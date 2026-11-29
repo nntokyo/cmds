@@ -1,13 +1,13 @@
 # Versioning, signing and release builds
 
 > How versions are numbered, how the apps are signed (hardened runtime, entitlements), and how to cut a release:
-> signed and notarized DMG, website, GitHub release; iOS distribution is not set up yet.
+> signed and notarized DMG, website, GitHub release; the companion's App Store builds.
 
 ## Versions
 
 | What | Where | Current |
 |---|---|---|
-| App version (`CFBundleShortVersionString`) | `MARKETING_VERSION` in `project.yml`, shared by the Mac app and the companion | 0.42.0 (Mac) |
+| App version (`CFBundleShortVersionString`) | `MARKETING_VERSION` in `project.yml`, shared by the Mac app and the companion | 0.42.0 (Mac and App Store companion) |
 | Build number (`CFBundleVersion`) | `CURRENT_PROJECT_VERSION` in `project.yml` | 61 |
 | Sync protocol | `SyncProtocol.version` (`CmdsCore/Sync/SyncProtocol.swift`); checked in `hello`, both sides must match ([sync-protocol.md](sync-protocol.md#versioning)) | 2 |
 | `cmds-remote.sh` | `CMDS_REMOTE_VERSION` in `CmdsCore/RemoteHelperScript.swift` | 2 |
@@ -34,7 +34,7 @@ Compatibility rules worth keeping:
 |---|---|---|
 | `cmds` (Mac app) | Apple Development, team `LY354RVYHA` (N.N. LLC), hardened runtime off | Hardened runtime on, entitlements `App/cmds.entitlements`; Xcode signs with Apple Development, `scripts/release/build-dmg.sh` re-signs with Developer ID |
 | `cmds-cli` | Ad-hoc (`-`), re-signed when embedded | Hardened runtime on; re-signed with Developer ID inside the app |
-| `CmdsCompanion`, `CmdsDeviceDriver` (iOS) | Automatic signing, team `LY354RVYHA` | Development provisioning only (no App Store distribution yet) |
+| `CmdsCompanion`, `CmdsDeviceDriver` (iOS) | Automatic signing, team `LY354RVYHA` | App Store distribution (automatic signing at export) |
 
 A stable identity keeps the firewall allowance and notification permission across rebuilds. Debug builds of the
 Mac app have their own bundle identifier, `tokyo.n-n.cmds.dev` (widget `tokyo.n-n.cmds.dev.widget`), name "cmds
@@ -218,11 +218,21 @@ Static files in `site/public` (no build step), Firebase Hosting in project `star
 
 ### iOS/iPadOS companion
 
-On the App Store since 0.1.0 (2026-10-31, "cmds Companion", id6828885265). Store releases need the App Store
-Connect app record for `tokyo.n-n.cmds.companion`, an App Store distribution profile, the app's privacy details (no data
-collected) and review notes (pairing needs a Mac: the reviewer can use **Try with demo data**). Then: archive the
-`CmdsCompanion` scheme (Release) for "Any iOS Device", upload with Xcode Organizer or `xcrun altool`/Transporter,
-test through TestFlight, submit. For development, build it to a device with Xcode or `xcrun devicectl device install app`
+On the App Store since 0.1.0 (2026-10-31, "cmds Companion", id6828885265); 0.42.0 since 2026-11-29. Store releases
+need the App Store Connect app record for `tokyo.n-n.cmds.companion`, the app's privacy details (no data collected)
+and review notes (pairing needs a Mac: the reviewer can use **Try with demo data**). Then:
+
+1. Archive the `CmdsCompanion` scheme (Release, `-destination generic/platform=iOS -allowProvisioningUpdates`) and
+   upload it with `xcodebuild -exportArchive -exportOptionsPlist build/release/ExportOptions-ios.plist` (method
+   `app-store-connect`, destination `upload`, team `LY354RVYHA`; it signs in with the Xcode account). Tag the version
+   commit `ios-vX.Y.Z`.
+2. In App Store Connect, add the version, fill in "What's New" in Japanese (primary) and English (U.S.), add the
+   processed build, update the last paragraph of the review notes ("New in X.Y.Z") and submit for review. Release is
+   automatic after approval.
+
+Availability: every country and region except mainland China, removed on 2026-11-29 rather than file the security
+assessment and AI-generated content declaration it now requires. The age rating is 4+ (no shared location, no
+dating). For development, build it to a device with Xcode or `xcrun devicectl device install app`
 ([testing.md](testing.md#testing-sync-on-a-device)).
 
 ### Local builds for your own Macs

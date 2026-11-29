@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.42.0] - 2026-11-28
 
+Mac and iPhone/iPad: the companion 0.42.0 is on the App Store since 2026-11-29, the first store build since
+0.15.0: it brings the iPhone/iPad entries of the releases in between.
+
 ### Fixed
 
 - A browser pane opened without a profile (File › New Browser, a link, an agent that set none) takes the login
