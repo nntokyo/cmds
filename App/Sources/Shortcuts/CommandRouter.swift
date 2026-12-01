@@ -204,6 +204,12 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         _ = try? controller.split(direction: .right, kind: .files)
     }
 
+    /// File › Open Folder Tree (⌃⌘E), also the sidebar's folder tree button: the workspace's folder as a tree.
+    @objc func openFolderTree(_ sender: Any?) {
+        windowController?.showWindow(nil)
+        do { try controller.openFolderTreePane() } catch { NSSound.beep() }
+    }
+
     /// File › New Remote Files Pane…: a folder on an SSH host.
     @objc func openRemoteFilesPane(_ sender: Any?) {
         windowController?.showWindow(nil)
@@ -468,7 +474,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
             Focus pane ⌥⌘←/→/↑/↓ · Swap pane ⌥⇧⌘←/→/↑/↓ · Latest attention ⇧⌘U
             Browser split ⇧⌘B · Address ⌘L · Reload ⌘R · Back ⌘[ · Forward ⌘]
             Open in Preview ⇧⌘O · ⌘-click a file path in a terminal to preview it
-            New Files Pane ⇧⌘E · in the list: Return open · Space preview · F5/F6 copy/move to the other pane · F2 rename · F7 new folder · ⌘⌫ Trash · ⌘↑ up · ⇧⌘. hidden files
+            New Files Pane ⇧⌘E · Open Folder Tree ⌃⌘E · in the list: Return open · Space preview · F5/F6 copy/move to the other pane · F2 rename · F7 new folder · ⌘⌫ Trash · ⌘↑ up · ⇧⌘. hidden files
             Toggle sidebar ⌘B · Rename workspace ⇧⌘R
             Tile workspaces: ⌘-click / ⇧-click in the sidebar · Tile all ⌃⌘T · Zoom tile ⇧⌘↩
             """)

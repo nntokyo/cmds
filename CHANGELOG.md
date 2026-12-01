@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- File › Open Folder Tree (⌃⌘E) and a tree button at the bottom of the sidebar (beside + and Recent Agent Sessions):
+  the focused pane's folder, else the workspace's, as a tree in a files pane split to the right. When the workspace
+  already has a files pane showing its tree, that pane is focused instead.
+
 ## [0.43.0] - 2026-12-01
 
 ### Added

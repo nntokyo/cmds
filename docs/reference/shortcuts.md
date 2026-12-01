@@ -89,6 +89,7 @@ cmds shortcuts reset                        # every item back to its default
 | Preview a file path shown in a terminal | ⌘-click the path | – |
 | New files pane (lists the focused pane's folder; an SSH pane's remote folder on its host) | ⇧⌘E | File |
 | New remote files pane (a folder on an SSH host) | ⌥⇧⌘E | File |
+| Open folder tree (the focused pane's folder as a tree in a files pane; focuses the workspace's tree pane if it has one; also the tree button at the bottom of the sidebar) | ⌃⌘E | File |
 | Transfers window | ⌥⌘T | Window |
 
 ## Browser, preview and SSH panes

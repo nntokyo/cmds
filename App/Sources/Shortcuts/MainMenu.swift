@@ -64,6 +64,7 @@ enum MainMenu {
         menu.addItem(item("Open in Preview…", #selector(CommandRouter.openInPreview(_:)), "o", [.command, .shift], target: router))
         menu.addItem(item("New Files Pane", #selector(CommandRouter.openFilesPane(_:)), "e", [.command, .shift], target: router))
         menu.addItem(item("New Remote Files Pane…", #selector(CommandRouter.openRemoteFilesPane(_:)), "e", [.command, .shift, .option], target: router))
+        menu.addItem(item("Open Folder Tree", #selector(CommandRouter.openFolderTree(_:)), "e", [.command, .control], target: router))
         menu.addItem(.separator())
         menu.addItem(submenu(router.recentAgentSessions.makeMenu()))
         menu.addItem(.separator())
