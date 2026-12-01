@@ -36,7 +36,7 @@ extension MenuBarReplyPanel {
         background.layer?.cornerRadius = Self.cornerRadius
         background.layer?.masksToBounds = true
         background.layer?.borderWidth = 1
-        background.layer?.borderColor = NSColor.separatorColor.cgColor
+        LayerColors.set(background, border: .separatorColor)
         panel.contentView = background
 
         let header = buildHeader()

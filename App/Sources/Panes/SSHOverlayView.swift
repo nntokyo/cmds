@@ -18,10 +18,17 @@ final class SSHOverlayView: NSView {
     private let reconnectButton = NSButton(title: String(localized: "Reconnect (⌘R)"), target: nil, action: nil)
     private let closeButton = NSButton(title: String(localized: "Close Pane"), target: nil, action: nil)
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        LayerColors.refresh(self)
+    }
+
     init(host: String, state: State) {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.82).cgColor
+        // The alpha is applied when the colour is resolved: `withAlphaComponent` on the dynamic colour here would fix
+        // it for the app's appearance (Light) before the overlay is in the dark window.
+        LayerColors.set(self, background: NSColor(name: nil) { _ in NSColor.windowBackgroundColor.withAlphaComponent(0.82) })
 
         let icon = NSImageView(image: NSImage(systemSymbolName: "network.slash", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 28, weight: .regular)
