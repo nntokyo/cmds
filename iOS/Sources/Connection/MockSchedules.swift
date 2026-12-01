@@ -57,4 +57,36 @@ enum MockSchedules {
         ]
         return .init(schedules: schedules, runs: [reviewing] + history)
     }
+
+    /// A `scheduleAction` on the demo list, as the Mac does it: Run Now starts a manual run (refused while one runs),
+    /// on/off sets the next run. `-mockScheduleActionFails` refuses every action (the error alert).
+    static func act(_ action: ClientMessage.ScheduleAction, on list: ServerMessage.Schedules,
+                    now: Date = Date()) -> (ServerMessage.ScheduleActionResult, ServerMessage.Schedules) {
+        func result(_ ok: Bool, _ message: String? = nil) -> ServerMessage.ScheduleActionResult {
+            .init(id: action.id, action: action.action, ok: ok, message: message)
+        }
+        if ProcessInfo.processInfo.arguments.contains("-mockScheduleActionFails") {
+            return (result(false, "schedule store is read only (made by a newer cmds)"), list)
+        }
+        guard let command = action.command else { return (result(false, "unknown schedule action: \(action.action)"), list) }
+        guard let index = list.schedules.firstIndex(where: { $0.id == action.id }) else {
+            return (result(false, "schedule not found: \(action.id)"), list)
+        }
+        var list = list
+        var schedule = list.schedules[index]
+        switch command {
+        case .runNow:
+            guard schedule.activeRun == nil else { return (result(false, "the schedule is already running"), list) }
+            let run = ScheduleRun(id: "r\(Int(now.timeIntervalSince1970))", scheduleID: schedule.id,
+                                  scheduleName: schedule.name, cause: .manual, dueAt: now, startedAt: now,
+                                  endedAt: nil, state: .waitingForAgent, reason: nil)
+            schedule.activeRun = run
+            list.runs.insert(run, at: 0)
+        case .enable, .disable:
+            schedule.enabled = command == .enable
+            schedule.nextFireAt = schedule.enabled ? now.addingTimeInterval(3 * 3600) : nil
+        }
+        list.schedules[index] = schedule
+        return (result(true), list)
+    }
 }

@@ -131,8 +131,8 @@ public enum SyncSchedules {
 
 extension ServerMessage {
     /// The Mac's schedules and their recent runs (`SyncFeature.schedules`): sent after `welcome` and `state`, and on
-    /// change at most once per `SyncSchedules.interval`, only to phones that announced the feature. Read only: there
-    /// is no message to change or run a schedule.
+    /// change at most once per `SyncSchedules.interval`, only to phones that announced the feature. The phone can only
+    /// run a schedule now or turn it on or off (`ClientMessage.ScheduleAction`, `SyncFeature.scheduleActions`).
     public struct Schedules: Codable, Equatable, Sendable {
         /// In the Mac's order.
         public var schedules: [SyncScheduleSummary]
@@ -158,5 +158,54 @@ extension ServerMessage {
             self.runs = runs.compactMap { try? $0.decode(ScheduleRun.self) }
             readOnly = c.lenientBool(.readOnly)
         }
+    }
+}
+
+// MARK: - Acting on a schedule from the phone (#497)
+
+/// What the phone asks the Mac to do with a schedule (`SyncFeature.scheduleActions`).
+public enum SyncScheduleCommand: String, Codable, Equatable, Sendable, CaseIterable {
+    /// Run Now, as in Window › Schedules: a manual run, also of a schedule that is off; its next run stays.
+    case runNow
+    /// Turn the schedule on (its next run is computed from now) or off.
+    case enable, disable
+}
+
+extension ClientMessage {
+    /// Run a schedule now or turn it on or off (`SyncFeature.scheduleActions`). The Mac does it as Window › Schedules
+    /// does (same checks; a schedule that is running cannot be run again) and answers `scheduleActionResult`, then
+    /// sends the changed `schedules`.
+    public struct ScheduleAction: Codable, Equatable, Sendable {
+        /// The schedule's id from `schedules`.
+        public var id: String
+        /// A `SyncScheduleCommand`, as a string so a newer phone's command reaches the Mac and gets a clear refusal.
+        public var action: String
+
+        public init(id: String, action: SyncScheduleCommand) {
+            self.id = id
+            self.action = action.rawValue
+        }
+
+        public var command: SyncScheduleCommand? { SyncScheduleCommand(rawValue: action) }
+    }
+}
+
+extension ServerMessage {
+    /// The answer to a `scheduleAction`: done, or why not (`message`, in English as the Mac's API errors are; the phone
+    /// shows its own text and this as the detail).
+    public struct ScheduleActionResult: Codable, Equatable, Sendable {
+        public var id: String
+        public var action: String
+        public var ok: Bool
+        public var message: String?
+
+        public init(id: String, action: String, ok: Bool, message: String? = nil) {
+            self.id = id
+            self.action = action
+            self.ok = ok
+            self.message = message
+        }
+
+        public var command: SyncScheduleCommand? { SyncScheduleCommand(rawValue: action) }
     }
 }

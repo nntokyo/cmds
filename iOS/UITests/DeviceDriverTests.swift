@@ -11,6 +11,7 @@ import XCTest
 ///     wait:<seconds>
 ///     pinch:<scale>                 pinch the terminal screen (>1 zooms in)
 ///     swipe:<down|up>[~count]       swipe the terminal screen (down scrolls back into earlier output)
+///     swipeLeft:<text>              swipe left the list row whose text contains <text> (its swipe actions)
 ///     value:<identifier>            print `CMDS_UI_VALUE <identifier> <accessibility value>`
 ///     waitValue:<id>~<text>[~secs]  wait (default 30 s) until that value contains <text>, else fail;
 ///                                   e.g. waitValue:connectionStatus~path=bluetooth (debug builds)
@@ -64,6 +65,10 @@ final class DeviceDriverTests: XCTestCase {
                 for _ in 0..<max(1, parts.count > 1 ? Int(parts[1]) ?? 1 : 1) {
                     if parts[0] == "up" { element.swipeUp(velocity: .fast) } else { element.swipeDown(velocity: .fast) }
                 }
+            case "swipeLeft":
+                let cell = app.cells.containing(NSPredicate(format: "label CONTAINS %@", argument)).firstMatch
+                XCTAssertTrue(cell.waitForExistence(timeout: 5), "no row containing \(argument)")
+                cell.swipeLeft()
             case "value":
                 let element = Self.element(app, argument)
                 XCTAssertTrue(element.waitForExistence(timeout: 5), "no element \(argument)")

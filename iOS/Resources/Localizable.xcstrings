@@ -728,12 +728,45 @@
         }
       }
     },
+    "Could not run “%@”" : {
+      "comment" : "Schedules: the Mac refused Run Now",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」を実行できませんでした"
+          }
+        }
+      }
+    },
     "Could not take a picture of the page" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "ページの画像を撮れませんでした"
+          }
+        }
+      }
+    },
+    "Could not turn on “%@”" : {
+      "comment" : "Schedules: the Mac refused turning a schedule on",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」をオンにできませんでした"
+          }
+        }
+      }
+    },
+    "Could not turn off “%@”" : {
+      "comment" : "Schedules: the Mac refused turning a schedule off",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」をオフにできませんでした"
           }
         }
       }
@@ -1817,6 +1850,16 @@
         }
       }
     },
+    "OK" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
     "On the Mac, choose cmds › Pair iPhone/iPad… and scan the QR code it shows." : {
       "localizations" : {
         "ja" : {
@@ -2238,6 +2281,17 @@
         }
       }
     },
+    "Run “%@” now?" : {
+      "comment" : "Schedules: Run Now confirmation",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」を今すぐ実行しますか？"
+          }
+        }
+      }
+    },
     "Size" : {
       "localizations" : {
         "ja" : {
@@ -2552,6 +2606,16 @@
         }
       }
     },
+    "Swipe a schedule to run it now. Make or change schedules on the Mac in Window › Schedules…." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スケジュールを左にスワイプすると今すぐ実行できます。スケジュールの作成と変更は Mac の ウインドウ › スケジュール… で行います。"
+          }
+        }
+      }
+    },
     "Switch Mac…" : {
       "localizations" : {
         "ja" : {
@@ -2703,6 +2767,16 @@
         }
       }
     },
+    "The Mac runs it now, as at its set time. Its next run stays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定した時刻と同じように、Mac で今すぐ実行します。次回の予定は変わりません。"
+          }
+        }
+      }
+    },
     "The Mac stopped responding." : {
       "localizations" : {
         "ja" : {
@@ -2739,6 +2813,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macがスリープしていました。"
+          }
+        }
+      }
+    },
+    "the schedule" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スケジュール"
           }
         }
       }
@@ -3270,6 +3354,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "デモデータで試す"
+          }
+        }
+      }
+    },
+    "Turn On %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ をオンにする"
+          }
+        }
+      }
+    },
+    "Turn On" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンにする"
+          }
+        }
+      }
+    },
+    "Turn Off %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ をオフにする"
+          }
+        }
+      }
+    },
+    "Turn Off" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフにする"
           }
         }
       }

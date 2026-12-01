@@ -22,6 +22,10 @@ public enum SyncFeature {
     /// Phone (`hello.features`) and Mac (`welcome.features`): the Mac sends `schedules`, a read-only summary of its
     /// schedules and their recent runs (#45 phase 3), after `welcome` and on change. Phones without it never get it.
     public static let schedules = "schedules"
+    /// Phone (`hello.features`) and Mac (`welcome.features`): the phone runs a schedule now or turns it on or off
+    /// (`scheduleAction` → `scheduleActionResult`, #497; SyncSchedules.swift). Phones without it never send it; with a
+    /// Mac without it the phone's schedules stay read only.
+    public static let scheduleActions = "scheduleActions"
     /// Phone (`hello.features`) and Mac (`welcome.features`): the phone browses a files pane's folders, read only
     /// (`requestListing` → `listing`, `requestFile` with `path` → `file`, #26 phase 4; SyncListing.swift). Phones
     /// without it never send these; with a Mac without it the phone shows the folder's path only.

@@ -47,6 +47,9 @@ final class MockTransport: SyncTransport {
               accountLimits: accountLimits.isEmpty ? nil : accountLimits)
     }
 
+    /// The demo Mac's schedules, changed by `scheduleAction`.
+    private lazy var schedules = MockSchedules.message()
+
     func start() {
         deliver(after: 0.15, .connected)
     }
@@ -57,14 +60,15 @@ final class MockTransport: SyncTransport {
         case .hello(let hello):
             phoneStreamsHistory = streamsHistory && hello.features?.contains(SyncFeature.scrollbackStream) == true
             phoneDrawsStyles = hello.features?.contains(SyncFeature.styles) == true
-            let features = [SyncFeature.scrollback, SyncFeature.styles, SyncFeature.schedules, SyncFeature.pageSnapshots]
+            let features = [SyncFeature.scrollback, SyncFeature.styles, SyncFeature.schedules,
+                            SyncFeature.scheduleActions, SyncFeature.pageSnapshots]
                 + (streamsHistory ? [SyncFeature.scrollbackStream] : [])
                 + (browsesFiles ? [SyncFeature.filesBrowse] : [])
             deliver(after: 0.1, .message(.welcome(.init(macName: "Demo Mac", token: "mock-token", features: features))))
             deliver(after: 0.1, .message(.state(currentState)))
             // Like a current Mac: the schedules follow `state`, only for phones that asked for them.
             if hello.features?.contains(SyncFeature.schedules) == true {
-                deliver(after: 0.1, .message(.schedules(MockSchedules.message())))
+                deliver(after: 0.1, .message(.schedules(schedules)))
             }
             DispatchQueue.main.async { self.startTimer() }
         case .subscribe(let sub):
@@ -122,6 +126,12 @@ final class MockTransport: SyncTransport {
             for piece in SyncFile.messages(paneID: request.paneID, name: "chart.png", mime: "image/png", data: MockData.chartPNG()) {
                 deliver(after: 0.2, .message(.file(piece)))
             }
+        case .scheduleAction(let action):
+            // Like the Mac (#497): the answer, then the changed schedules.
+            let (result, list) = MockSchedules.act(action, on: schedules)
+            schedules = list
+            deliver(after: 0.3, .message(.scheduleActionResult(result)))
+            if result.ok { deliver(after: 0.35, .message(.schedules(list))) }
         case .requestListing(let request):
             guard browsesFiles else {
                 return emit(.error(.init(code: .badRequest, message: "unknown message type requestListing")))

@@ -328,6 +328,7 @@ cmds stats                                # CPU and memory per workspace and for
         <li><strong>Safely</strong>: nothing is typed into a busy agent, one asking for input, or a pane running another program, and nothing runs twice. A run that cannot go ahead is skipped, and the history says why.</li>
         <li>A notification a minute before a run offers Skip, and the sidebar's footer shows the next run. Runs missed while the Mac slept or cmds was not running get one catch-up run, if not too late.</li>
         <li>When every account has hit its limit, Continue at 15:01 in the pane's bar makes a schedule that types <code>continue</code> after the reset.</li>
+        <li>On the iPhone and iPad, ⋯ › Schedules shows the list and the results; its switches turn schedules on or off, and a swipe to the left offers Run Now.</li>
       </ul>
 <pre><code># Continue this pane's session when the "work" account's limit resets
 cmds schedule add --name "Continue after reset" --after-limit work --continue

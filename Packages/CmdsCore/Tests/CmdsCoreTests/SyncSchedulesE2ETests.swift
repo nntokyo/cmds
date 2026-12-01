@@ -89,6 +89,78 @@ final class SyncSchedulesE2ETests: XCTestCase {
         try instance.api.call("schedule.remove", params: ["id": .string(id)])
         _ = try schedules(phone) { !$0.schedules.contains { $0.id == id } }
     }
+
+    /// #497: Run Now and on/off from the phone (`SyncFeature.scheduleActions`), against the same kind of instance
+    /// (`CMDS_SCHEDULES_E2E_PAIRING`). Run Now opens a workspace in the instance (`echo`, no agent).
+    func testPhoneRunsAndSwitchesSchedules() throws {
+        let instance = try SyncE2EInstance(pairingVariable: "CMDS_SCHEDULES_E2E_PAIRING")
+        let suffix = String(UUID().uuidString.prefix(8))
+        let phone = try SyncE2EPhone(instance, hello: .init(deviceName: "schedule actions test",
+                                                            deviceID: "schedule-actions-test",
+                                                            features: [SyncFeature.schedules, SyncFeature.scheduleActions],
+                                                            pairingCode: instance.payload.code))
+        XCTAssertEqual(phone.welcome.features?.contains(SyncFeature.scheduleActions), true)
+        _ = try schedules(phone)
+
+        let draft = ScheduleDraft(name: "e2e actions \(suffix)", trigger: .once(at: Date().addingTimeInterval(3 * 3600).rounded()),
+                                  action: .startWorkspace(StartWorkspace(cwd: "/tmp", title: "e2e \(suffix)",
+                                                                         command: "echo e2e \(suffix)", prompt: nil)))
+        let added = try instance.api.call("schedule.add", params: ["schedule": try JSONValue.from(draft)])
+        let id = try XCTUnwrap(added["schedule"]?["id"]?.stringValue)
+        defer { _ = try? instance.api.call("schedule.remove", params: ["id": .string(id)]) }
+        _ = try schedules(phone) { $0.schedules.contains { $0.id == id } }
+
+        func act(_ command: SyncScheduleCommand, id: String) throws -> ServerMessage.ScheduleActionResult {
+            try phone.send(.scheduleAction(.init(id: id, action: command)))
+            let deadline = Date().addingTimeInterval(10)
+            while Date() < deadline {
+                if case .scheduleActionResult(let result) = try phone.next(timeout: max(0.1, deadline.timeIntervalSinceNow)) {
+                    return result
+                }
+            }
+            throw SyncE2EFailure("no scheduleActionResult")
+        }
+
+        // Off, then on: the summary follows, with no next run while off.
+        XCTAssertEqual(try act(.disable, id: id), .init(id: id, action: "disable", ok: true))
+        let off = try schedules(phone) { $0.schedules.first { $0.id == id }?.enabled == false }
+        XCTAssertNil(off.0.schedules.first { $0.id == id }?.nextFireAt)
+        XCTAssertTrue(try act(.enable, id: id).ok)
+        let on = try schedules(phone) { $0.schedules.first { $0.id == id }?.enabled == true }
+        XCTAssertNotNil(on.0.schedules.first { $0.id == id }?.nextFireAt)
+        // Asking for what already is: done, nothing changes.
+        XCTAssertTrue(try act(.enable, id: id).ok)
+
+        // Run Now: a manual run of it shows in the runs.
+        XCTAssertTrue(try act(.runNow, id: id).ok)
+        let ran = try schedules(phone, within: 15) { list in
+            list.runs.contains { $0.scheduleID == id && $0.cause == .manual }
+        }
+        XCTAssertNotNil(ran.0.schedules.first { $0.id == id }?.nextFireAt, "Run Now keeps the next run")
+
+        // Refused: an unknown schedule and a command this Mac does not know.
+        let missing = try act(.runNow, id: "s-missing")
+        XCTAssertFalse(missing.ok)
+        XCTAssertNotNil(missing.message)
+        try phone.send(.scheduleAction(.init(id: id, action: .runNow)).withAction("pause"))
+        let deadline = Date().addingTimeInterval(10)
+        var unknown: ServerMessage.ScheduleActionResult?
+        while Date() < deadline, unknown == nil {
+            if case .scheduleActionResult(let result) = try phone.next(timeout: max(0.1, deadline.timeIntervalSinceNow)) {
+                unknown = result
+            }
+        }
+        XCTAssertEqual(unknown?.ok, false)
+        XCTAssertEqual(unknown?.action, "pause")
+    }
+}
+
+private extension ClientMessage {
+    func withAction(_ action: String) -> ClientMessage {
+        guard case .scheduleAction(var request) = self else { return self }
+        request.action = action
+        return .scheduleAction(request)
+    }
 }
 
 private extension Date {
