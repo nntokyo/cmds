@@ -123,11 +123,12 @@ final class AppSettings: NSObject {
     static let longCommandKey = "LongCommandNotificationSeconds"
     static let confirmedProjectFilesKey = "ConfirmedProjectFiles"
     static let customShortcutsKey = "CustomShortcuts"
+    static let treeExcludedKey = "FolderTreeExcludedNames"
     private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey,
                                showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey,
                                browserOpensTabsKey, chromeBookmarksKey, chromeProfileKey, suspendTabsKey,
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
-                               customShortcutsKey, workspaceProfilesKey] + MenuBarOption.allCases.map(\.rawValue)
+                               customShortcutsKey, workspaceProfilesKey, treeExcludedKey] + MenuBarOption.allCases.map(\.rawValue)
         + SidebarItem.allCases.map(\.rawValue) + assistantKeys
 
     static let fontSizeRange: ClosedRange<Double> = 6...72
@@ -228,6 +229,15 @@ final class AppSettings: NSObject {
         get { defaults.bool(forKey: Self.browserInspectableKey) }
         set { set(newValue ? true : nil, forKey: Self.browserInspectableKey) }
     }
+
+    /// Names folder trees of files panes hide like hidden files (Settings › General › Files, #490): the text as typed,
+    /// see `FolderTree.excludedPatterns`. Default `node_modules`; an empty text is stored (hides nothing).
+    static let defaultTreeExcluded = "node_modules"
+    var treeExcludedText: String {
+        get { defaults.string(forKey: Self.treeExcludedKey) ?? Self.defaultTreeExcluded }
+        set { set(newValue == Self.defaultTreeExcluded ? nil : newValue, forKey: Self.treeExcludedKey) }
+    }
+    var treeExcluded: [String] { FolderTree.excludedPatterns(treeExcludedText) }
 
     /// A notification when memory pressure stays at warning or worse for a minute (Settings › General, #193).
     /// On by default; only "off" is stored.

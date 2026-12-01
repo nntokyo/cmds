@@ -45,13 +45,16 @@ final class FolderTreePanel: NSView, NSOutlineViewDataSource, NSOutlineViewDeleg
 
     private(set) var root: Node?
     var showHidden = false {
-        didSet {
-            guard showHidden != oldValue, let root else { return }
-            rebuild(root)
-            outline.reloadData()
-            if let revealed { reveal(revealed) }
-        }
+        didSet { if showHidden != oldValue { rebuildAll() } }
     }
+    /// Names left out like hidden files (Settings › General › Files, #490; `FolderTree.excludedPatterns`).
+    private var excluded = AppSettings.shared.treeExcluded {
+        didSet { if excluded != oldValue { rebuildAll() } }
+    }
+    private var settingsObserver: NSObjectProtocol?
+    /// Watches the root and everything below it on this Mac (#490): folders read so far are read again when they
+    /// change, not only the one the list shows.
+    private var watcher: FolderTreeWatcher?
 
     let outline = FolderTreeOutlineView()
     private let scrollView = NSScrollView()
@@ -85,6 +88,9 @@ final class FolderTreePanel: NSView, NSOutlineViewDataSource, NSOutlineViewDeleg
         outline.draggingDestinationFeedbackStyle = .regular
         outline.setAccessibilityIdentifier("files.tree")
         outline.setAccessibilityLabel(String(localized: "Folder Tree"))
+        settingsObserver = NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.excluded = AppSettings.shared.treeExcluded }
+        }
         scrollView.documentView = outline
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
@@ -103,7 +109,29 @@ final class FolderTreePanel: NSView, NSOutlineViewDataSource, NSOutlineViewDeleg
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    private func rebuildAll() {
+        guard let root else { return }
+        rebuild(root)
+        outline.reloadData()
+        if let revealed { reveal(revealed) }
+    }
+
     // MARK: - What the pane tells it
+
+    /// Watches `path` and below for changes (a tree of this Mac's folders); nil stops (hidden tree, remote pane).
+    func watch(_ path: String?) {
+        guard watcher?.root != path else { return }
+        watcher?.stop()
+        watcher = path.map { root in
+            FolderTreeWatcher(root: root) { [weak self] changed in self?.foldersChanged(changed) }
+        }
+    }
+
+    /// Folders that changed on disk (nil: too many to tell, read everything again).
+    private func foldersChanged(_ folders: [String]?) {
+        guard let folders else { return reloadAll() }
+        for folder in Set(folders) { reload(folder) }
+    }
 
     /// Starts the tree at `path` (forgets what was read under another root).
     func setRoot(_ path: String) {
@@ -192,7 +220,7 @@ final class FolderTreePanel: NSView, NSOutlineViewDataSource, NSOutlineViewDeleg
     /// The node's children from its entries, reusing the nodes already made (open folders stay open).
     private func rebuild(_ node: Node) {
         guard let entries = node.entries else { return }
-        node.children = FolderTree.children(entries, showHidden: showHidden).map { entry in
+        node.children = FolderTree.children(entries, showHidden: showHidden, excluded: excluded).map { entry in
             let path = RemotePath.join(node.path, entry.name)
             if let existing = nodes[path] {
                 if existing.isFolder != entry.isFolder { existing.entries = nil }
@@ -369,6 +397,79 @@ final class FolderTreeOutlineView: NSOutlineView {
             panel.onFocusList?()
         default:
             super.keyDown(with: event)
+        }
+    }
+}
+
+/// FSEvents for a folder tree (#490): the folders below `root` whose entries changed, coalesced, on the main thread.
+/// Paths are given as below `root` even when the disk reports them through a link (`/tmp` → `/private/tmp`).
+@MainActor
+final class FolderTreeWatcher {
+    let root: String
+    private let onChange: ([String]?) -> Void
+    nonisolated(unsafe) private var stream: FSEventStreamRef?
+    /// `root` with its links resolved, as FSEvents reports paths.
+    private let resolvedRoot: String
+
+    init(root: String, onChange: @escaping ([String]?) -> Void) {
+        self.root = RemotePath.normalized(root)
+        self.onChange = onChange
+        // realpath, not `resolvingSymlinksInPath`: that one drops `/private` again (`/private/tmp` → `/tmp`).
+        resolvedRoot = RemotePath.normalized(realpath(root, nil).map { pointer in
+            defer { free(pointer) }
+            return String(cString: pointer)
+        } ?? root)
+        start()
+    }
+
+    private func start() {
+        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
+                                           retain: nil, release: nil, copyDescription: nil)
+        let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
+            guard let info else { return }
+            let watcher = Unmanaged<FolderTreeWatcher>.fromOpaque(info).takeUnretainedValue()
+            let raw = UnsafeBufferPointer(start: paths.assumingMemoryBound(to: UnsafePointer<CChar>.self), count: count)
+            let names = raw.map { String(cString: $0) }
+            let rescan = (0..<count).contains { index in
+                let flag = flags[index]
+                return flag & FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs) != 0
+                    || flag & FSEventStreamEventFlags(kFSEventStreamEventFlagRootChanged) != 0
+            }
+            MainActor.assumeIsolated { watcher.deliver(names, rescan: rescan) }
+        }
+        guard let stream = FSEventStreamCreate(nil, callback, &context, [root] as CFArray,
+                                               FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.3,
+                                               FSEventStreamCreateFlags(kFSEventStreamCreateFlagNone)) else { return }
+        FSEventStreamSetDispatchQueue(stream, .main)
+        FSEventStreamStart(stream)
+        self.stream = stream
+    }
+
+    private func deliver(_ paths: [String], rescan: Bool) {
+        guard stream != nil else { return }
+        if rescan { return onChange(nil) }
+        onChange(paths.compactMap { path in
+            let folder = RemotePath.normalized(path)
+            if RemotePath.isSameOrInside(folder, root) { return folder }
+            guard resolvedRoot != root, RemotePath.isSameOrInside(folder, resolvedRoot) else { return nil }
+            return RemotePath.normalized(root + folder.dropFirst(resolvedRoot.count))
+        })
+    }
+
+    func stop() {
+        guard let stream else { return }
+        self.stream = nil
+        FSEventStreamStop(stream)
+        FSEventStreamInvalidate(stream)
+        FSEventStreamRelease(stream)
+    }
+
+    deinit {
+        // `stop` runs before the last reference goes (FolderTreePanel.watch); a stream left here is released.
+        if let stream {
+            FSEventStreamStop(stream)
+            FSEventStreamInvalidate(stream)
+            FSEventStreamRelease(stream)
         }
     }
 }

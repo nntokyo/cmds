@@ -776,6 +776,7 @@ final class APIServer {
                                                    host: try params.string("host"),
                                                    direction: try splitDirection(params),
                                                    focus: try params.bool("focus") ?? true,
+                                                   tree: try params.bool("tree") ?? false,
                                                    recordOpener: try params.string("pane") != nil))
         case "pane.reconnect":
             try controller.connectSSH(paneID: try params.string("pane"))

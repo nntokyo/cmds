@@ -5611,7 +5611,8 @@
             "value": "ファイル一覧"
           }
         }
-      }
+      },
+      "comment": "Settings › General: section (files panes)"
     },
     "Fill Pane": {
       "localizations": {
@@ -6164,6 +6165,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "cmdsを非表示"
+          }
+        }
+      }
+    },
+    "Hide in folder trees": {
+      "comment": "Settings › General › Files",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダツリーで隠す"
+          }
+        }
+      }
+    },
+    "Hide in folder trees:": {
+      "comment": "Settings › General › Files",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダツリーで隠す名前:"
           }
         }
       }
@@ -7892,6 +7915,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "名前："
+          }
+        }
+      }
+    },
+    "Names the folder tree of files panes leaves out, like hidden files (Show Hidden Files shows them): separated by commas; * and ? are wildcards, e.g. node_modules, _backup*.": {
+      "comment": "Settings › General › Files",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルペインのフォルダツリーに出さない名前です。非表示ファイルと同じ扱いで、「非表示ファイルを表示」にすると表示されます。カンマで区切り、* と ? をワイルドカードに使えます（例：node_modules, _backup*）。"
           }
         }
       }

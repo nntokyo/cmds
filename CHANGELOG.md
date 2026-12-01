@@ -7,6 +7,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Agents can show a folder as a tree (#490): the MCP tool `open_file` given a folder opens a files pane with its
+  folder tree, split to the right of the agent's terminal without taking the focus (the next folder reuses that
+  pane); files clicked in it show in the preview pane. Also `cmds files --tree` and `tree` of `files.open`.
+- Settings › General › Files › Hide in folder trees: names the folder tree leaves out like hidden files
+  (`node_modules` by default; commas between names, `*` and `?` as wildcards, e.g. `_backup*`). Show Hidden Files
+  shows them.
+
+### Changed
+
+- The folder tree of a files pane follows changes on disk in every folder it has read, not only the one the list
+  shows: files added, removed or renamed anywhere below its top folder appear within a moment (folders on this Mac;
+  SSH folders still with ⌘R).
+
 ## [0.42.0] - 2026-11-28
 
 Mac and iPhone/iPad: the companion 0.42.0 is on the App Store since 2026-11-29, the first store build since

@@ -53,21 +53,26 @@ line between them to make the tree wider or narrower.
 
 - The tree starts at the folder the list showed when you turned it on. Folders open in place with their triangle
   (or Return); files are listed under their folder, folders first, by name. Hidden items follow **Show Hidden
-  Files**.
+  Files**, and so do the names in **Settings › General › Files › Hide in folder trees** (`node_modules` by
+  default; separate names with commas, `*` and `?` are wildcards: `node_modules, _backup*, *.log`).
 - The tree and the list follow each other. Click a folder in the tree to show it in the list (Back returns), click a
   file to show its folder with the file selected; double-click a file (or Return) to open it like in the list (in
   the preview pane), Space shows it in the preview pane. Whenever the list goes to another folder (opening a folder, Back, ⌘↑, the path, Go to Folder,
   Follow Terminal), the tree selects it and opens the folders above it.
 - While the list stays inside the tree's top folder, the tree keeps it; going to a folder outside it, or above it,
   starts the tree there.
-- The shown folder is read again when it changes on disk, like the list; other open folders of the tree are read again
-  with ⌘R and when you open them again.
+- Folders on this Mac are watched: a file added, removed or renamed anywhere under the tree's top folder shows in
+  the tree within a moment, in every folder it has read (also closed ones, when you open them again). Folders on SSH
+  hosts are read again with ⌘R and when you open them again.
 - Drop files on a folder of the tree to copy or move them into it, with the same rules as a drop on a folder of the
   list ([Copying and moving](#copying-and-moving)).
 - Tab goes from the tree back to the list. Rename, Move to Trash and the other commands work in the list.
 - Folders on SSH hosts get a tree too, read over the same connection (a pane restored from the session reads it after
   Connect).
 - The tree and its top folder are kept when cmds restarts. The iPhone and iPad keep showing the list.
+- Agents open a folder as a tree with the MCP tool `open_file` given the folder (#490): a files pane with the tree,
+  split to the right of their terminal without taking the focus; the next folder goes to the same pane. Click files
+  in it to read them in the preview pane while the agent works. From a terminal: `cmds files --tree [PATH]`.
 
 ## Opening and previewing files
 

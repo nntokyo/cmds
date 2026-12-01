@@ -4,10 +4,10 @@ import Foundation
 // `cmds files` and `cmds transfers`: files panes on this Mac or on SSH hosts, and the transfer queue
 // (docs/guide/files.md, docs/reference/cli.md).
 extension CLI {
-    static let filesUsage = "cmds files [--pane P] [--down] [--no-focus] [PATH | HOST:PATH]"
+    static let filesUsage = "cmds files [--pane P] [--down] [--no-focus] [--tree] [PATH | HOST:PATH]"
 
     static let filesCommands: [Command] = [
-        Command(name: "files", usage: "files [--pane P] [--down] [--no-focus] [PATH | HOST:PATH]",
+        Command(name: "files", usage: "files [--pane P] [--down] [--no-focus] [--tree] [PATH | HOST:PATH]",
                 summary: "List a folder (on this Mac or an SSH host) in a files pane split to the right of a pane.",
                 details: """
                     PATH defaults to the current directory; relative paths are resolved against it, and a file's folder
@@ -16,10 +16,11 @@ extension CLI {
                     relative to the remote home, or empty (home). A colon before any / makes it remote, as with scp:
                     write ./a:b for a local name with a colon. Connection errors show in the pane.
                     --pane naming a files pane (of the same host for HOST:PATH) shows the folder in that pane instead of
-                    splitting. --down splits below, --no-focus keeps the keyboard in the current pane.
+                    splitting. --down splits below, --no-focus keeps the keyboard in the current pane. --tree shows the
+                    folder tree on the left of the list (from the folder, unless the pane's tree already holds it).
                     Not available from SSH panes. Prints the files pane id.
                     """,
-                options: ["pane"], flags: ["down", "no-focus"]) { ctx in
+                options: ["pane"], flags: ["down", "no-focus", "tree"]) { ctx in
             try ctx.args.expectPositionals(0...1, usage: filesUsage)
             let argument = ctx.args.positionals.first ?? "."
             let location: FileLocation
@@ -32,6 +33,7 @@ extension CLI {
                 "pane": ctx.pane.json,
                 "direction": ctx.args.has("down") ? "down" : nil,
                 "focus": ctx.args.has("no-focus") ? false : nil,
+                "tree": ctx.args.has("tree") ? true : nil,
             ]
             if let host = location.host {
                 params["host"] = .string(host)

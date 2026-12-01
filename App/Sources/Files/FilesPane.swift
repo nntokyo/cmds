@@ -169,6 +169,7 @@ final class FilesPane: NSView {
     func tearDown() {
         watcher?.cancel()
         watcher = nil
+        treePanel.watch(nil)
         gitWatcher?.cancel()
         gitWatcher = nil
         if let keyObserver { NotificationCenter.default.removeObserver(keyObserver) }

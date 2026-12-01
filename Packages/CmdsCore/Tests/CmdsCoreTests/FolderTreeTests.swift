@@ -34,6 +34,29 @@ final class FolderTreeTests: XCTestCase {
         XCTAssertEqual(FolderTree.children(entries, showHidden: true).map(\.name), [".git", "Docs", "src", "A.md", "b.txt"])
     }
 
+    func testExcludedNamesCountAsHidden() {
+        let entries = [
+            FileEntry(name: "node_modules", isFolder: true),
+            FileEntry(name: "_backup-2026", isFolder: true),
+            FileEntry(name: "src", isFolder: true),
+            FileEntry(name: "a.log", isFolder: false),
+            FileEntry(name: "a.md", isFolder: false),
+        ]
+        let excluded = FolderTree.excludedPatterns("node_modules, _backup*\n*.log")
+        XCTAssertEqual(FolderTree.children(entries, showHidden: false, excluded: excluded).map(\.name), ["src", "a.md"])
+        XCTAssertEqual(FolderTree.children(entries, showHidden: true, excluded: excluded).count, 5)
+    }
+
+    func testExcludedPatterns() {
+        XCTAssertEqual(FolderTree.excludedPatterns(" node_modules/ ,,.git  dist,node_modules"), ["node_modules", ".git", "dist"])
+        XCTAssertEqual(FolderTree.excludedPatterns(""), [])
+        XCTAssertTrue(FolderTree.isExcluded("build", by: ["build"]))
+        XCTAssertFalse(FolderTree.isExcluded("build2", by: ["build"]))
+        XCTAssertTrue(FolderTree.isExcluded("x.tmp", by: ["*.tmp"]))
+        XCTAssertFalse(FolderTree.isExcluded(".env", by: ["*"]), "a wildcard does not match a leading dot")
+        XCTAssertTrue(FolderTree.isExcluded("a1", by: ["a?"]))
+    }
+
     func testNames() {
         XCTAssertEqual(FolderTree.name("/Users/me/app"), "app")
         XCTAssertEqual(FolderTree.name("/"), "/")
