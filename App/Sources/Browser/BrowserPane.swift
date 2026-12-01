@@ -188,7 +188,7 @@ final class BrowserPane: NSView {
         self.profile = profile
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
         wantsLayer = true
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        LayerColors.set(self, background: .windowBackgroundColor)
         pageDelegate.pane = self
         pageDelegate.attach(webView)
         buildLayout()

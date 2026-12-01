@@ -273,7 +273,8 @@ final class SidebarViewController: NSViewController {
         reorderHint.textColor = .labelColor
         reorderHint.alignment = .center
         reorderHint.drawsBackground = true
-        reorderHint.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.95)
+        // Alpha applied at resolve time, so the hint takes the dark window's colour, not the app's (Light mode).
+        reorderHint.backgroundColor = NSColor(name: nil) { _ in NSColor.windowBackgroundColor.withAlphaComponent(0.95) }
         reorderHint.isBezeled = false
         reorderHint.isHidden = true
         reorderHint.translatesAutoresizingMaskIntoConstraints = false

@@ -42,8 +42,7 @@ final class PreviewPane: NSView {
         self.path = path
         forcedFormat = format
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+        LayerColors.set(self, background: .textBackgroundColor)
         buildLayout()
         load()
         NotificationCenter.default.addObserver(self, selector: #selector(zoomSettingChanged),
