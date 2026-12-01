@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- iPhone/iPad: ⋯ › Schedules can act on the Mac's schedules (#497). A switch beside each one turns it on or off, and
+  swiping it left (or touching and holding it) offers Run Now, after a confirmation. The Mac does both as Window ›
+  Schedules does (same checks; Run Now is refused while the schedule runs) and the phone shows why when it cannot.
+  Adding, editing, skipping and removing stay on the Mac. Needs this release on both; with an older Mac or phone the
+  list stays read only (sync feature `scheduleActions`: `scheduleAction` → `scheduleActionResult`).
+
 ## [0.44.1] - 2026-12-01
 
 ### Fixed

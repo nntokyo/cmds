@@ -90,6 +90,7 @@ libghostty binding action after 3 s, `CMDS_HARNESS_DUMP=<path>` writes the curso
 | `-mockAccounts` | With `-mock`: the agent pane runs under the Claude account "work", which is at a limit for 2 h 10 min (the workspace row shows `@work` and when it resets, #112). |
 | `-mockNoHistoryStream` | With `-mock`: the demo Mac answers like cmds 0.3.0, without streaming the rows that scroll off a screen (`scrollbackStream`). |
 | `-mockNoSchedules` | With `-mock`: the demo Mac sends an empty schedules list (the empty state of ⋯ › Schedules). |
+| `-mockScheduleActionFails` | With `-mock`: the demo Mac refuses every Run Now and on/off (the error alert, #497). |
 | `-mockShowSchedules YES` | Opens ⋯ › Schedules at launch (screenshots; with `-mock` it shows the demo schedules, #45). |
 | `-mockPane <id>` | Selects that pane of the workspace opened at launch (with `-mockWorkspace`; e.g. `-mockWorkspace w-report -mockPane p-files` for the demo files pane). |
 | `-mockNoFilesBrowse` | With `-mock`: the demo Mac does not list folders of files panes (`filesBrowse`); the files pane shows its path only. |

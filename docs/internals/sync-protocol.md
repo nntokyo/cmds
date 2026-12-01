@@ -143,7 +143,7 @@ Mac should answer `error{badRequest}`). Optional fields are omitted when nil.
 
 | type | fields | notes |
 |---|---|---|
-| `hello` | `protocolVersion:Int, deviceName:String, deviceID?:String, pairingCode?:String, token?:String, features?:[String]` | First message, sent only after the TLS handshake passed the pin check. The token saved with that pin, or the 6-digit code while pairing. `features`: optional additions the phone understands (`SyncFeature`): `"preview"` (see "Preview panes"), `"files"` (see "Files panes"), `"scrollbackStream"` (see "Scrollback"), `"styles"` (see "Styles"), `"schedules"` (see "Schedules"), `"filesBrowse"` (see "Files panes"), `"pageSnapshots"` (see "Pictures of pages"). The Mac lists what it answers in `welcome.features`. |
+| `hello` | `protocolVersion:Int, deviceName:String, deviceID?:String, pairingCode?:String, token?:String, features?:[String]` | First message, sent only after the TLS handshake passed the pin check. The token saved with that pin, or the 6-digit code while pairing. `features`: optional additions the phone understands (`SyncFeature`): `"preview"` (see "Preview panes"), `"files"` (see "Files panes"), `"scrollbackStream"` (see "Scrollback"), `"styles"` (see "Styles"), `"schedules"` (see "Schedules"), `"scheduleActions"` (see "Schedules"), `"filesBrowse"` (see "Files panes"), `"pageSnapshots"` (see "Pictures of pages"). The Mac lists what it answers in `welcome.features`. |
 | `subscribe` | `paneIDs:[String]` | Replaces the streamed set. Mac sends a full `screen` for each new pane. `[]` stops streaming. |
 | `requestScreen` | `paneID` | Ask for a full `screen` (after a diff gap). |
 | `input` | `paneID, text` | Typed/pasted text, sent as-is (no newline translation). |
@@ -153,13 +153,14 @@ Mac should answer `error{badRequest}`). Optional fields are omitted when nil.
 | `ping` | `nonce?:Int` | Phone pings every 10 s; reconnects if nothing received for 30 s. |
 | `requestFile` | `paneID, path?, snapshot?` | Optional (feature `preview`). The file shown in that preview pane; with `path` (feature `filesBrowse`) that file of a files pane, see "Files panes"; with `snapshot` (feature `pageSnapshots`) a picture of a browser pane's page, see "Pictures of pages". Answered with `file` pieces or `error` (`notFound`: no such pane / file missing; `badRequest`: not a preview pane, feature not announced, a request already running). Older Macs answer `error{badRequest}` (unknown type). |
 | `requestListing` | `paneID, path?` | Optional (Macs whose `welcome.features` has `"filesBrowse"`). A folder of a files pane: `path` (absolute) or, absent, the folder the pane shows. Answered with `listing`, also on failure. See "Files panes". |
+| `scheduleAction` | `id, action` | Optional (Macs whose `welcome.features` has `"scheduleActions"`). `action`: `runNow`, `enable` or `disable` for the schedule `id` from `schedules`. Answered with `scheduleActionResult`. See "Schedules". |
 | `requestScrollback` | `paneID, lines:Int` | Optional (Macs whose `welcome.features` has `"scrollback"`). Up to `lines` rows above the pane's screen (1…1000, `SyncScrollback.maxLines`). Answered with a full `screen` and right after it `scrollback` under the same `seq`, or `error` (`notFound`: no such pane; `badRequest`: not a terminal pane, or not subscribed). Within 0.5 s of the previous answer for that pane, or while output keeps the screen moving, it is answered later (one waiting request per pane; a newer one replaces it). Older Macs answer `error{badRequest}` (unknown type). See "Scrollback". |
 
 ## Mac → Phone (`ServerMessage`)
 
 | type | fields | notes |
 |---|---|---|
-| `welcome` | `protocolVersion, macName, token, features?:[String]` | Auth OK. Phone stores `token` together with the pinned fingerprint in the Keychain per Mac. `features`: optional requests this Mac answers (`SyncFeature`): `"scrollback"`, `"scrollbackStream"` (see "Scrollback"), `"styles"` (see "Styles"), `"schedules"` (see "Schedules"), `"filesBrowse"` (see "Files panes"), `"pageSnapshots"` (see "Pictures of pages"); absent from older Macs. |
+| `welcome` | `protocolVersion, macName, token, features?:[String]` | Auth OK. Phone stores `token` together with the pinned fingerprint in the Keychain per Mac. `features`: optional requests this Mac answers (`SyncFeature`): `"scrollback"`, `"scrollbackStream"` (see "Scrollback"), `"styles"` (see "Styles"), `"schedules"`, `"scheduleActions"` (see "Schedules"), `"filesBrowse"` (see "Files panes"), `"pageSnapshots"` (see "Pictures of pages"); absent from older Macs. |
 | `error` | `code:SyncErrorCode, message` | Codes: `unsupportedVersion pairingRequired invalidPairingCode invalidToken rateLimited notAuthenticated badRequest notFound internal`. After auth errors (`isAuthFailure`) the Mac closes the socket. |
 | `state` | `workspaces:[WorkspaceInfo], system?:SystemStats, agentLimits?:[AgentLimits], accountLimits?:[{name, resetsAt, estimated}]` | `accountLimits` = the Mac's Claude accounts (Settings › Agents › Claude accounts) at a limit now, with its end (epoch s); `name` matches `PaneInfo.account`; names only; omitted when none is limited or by older Macs (#112). `agentLimits` = latest account limits per coding agent (`{agent: claude/codex/other, limits:[{id: five_hour/seven_day/spend/…, usedPercent, resetsAt? (epoch s), windowMinutes?, usedUSD?, limitUSD?, period?}], plan?, updatedAt}`), omitted when none is known or by older Macs; panes running an agent carry `PaneInfo.agent?` (`AgentUsage`, see [reference/api.md](../reference/api.md#types)). Agent figures alone change at the same ≤ 2 s cadence as CPU/memory. Full snapshot (CmdsCore `WorkspaceInfo`/`PaneInfo`/`LayoutNode`). Sent after `welcome` and on any change; changes of CPU/memory figures alone are pushed at most every 2 s and only while a phone is connected. `WorkspaceInfo.cpuPercent?` (processes of the workspace, 100 = one core) and `memoryBytes?` (physical footprint). `system` = `{cpuPercent (0–100, all cores), memoryUsedBytes, memoryTotalBytes, memoryPressure? (1 normal, 2 warning, 4 critical)}`; absent from Macs that predate it. |
 | `screen` | `paneID, seq:UInt64, rows, cols, lines:[String], cursorRow?, cursorCol?, scrolledOff?:[String], historyReset?:Bool, styles?:[{row, runs}]` | Full visible screen, i.e. the Mac's viewport (the rows above it: `requestScrollback`). Trailing spaces may be trimmed. Cursor nil = hidden. `scrolledOff` / `historyReset`: phones with `"scrollbackStream"` only, see "Scrollback". `styles`: phones with `"styles"` only, the rows that have colours or attributes, see "Styles"; `scrolledOffStyles?:[{row, runs}]` the same for `scrolledOff`. |
@@ -168,7 +169,8 @@ Mac should answer `error{badRequest}`). Optional fields are omitted when nil.
 | `pong` | `nonce?` | Echo of `ping.nonce`. |
 | `file` | `paneID, name, mime, size:Int, offset:Int, data:base64, truncated?:Bool, path?` | Answer to `requestFile`: bytes `offset ..< offset+len(data)` of the `size`-byte file, in pieces of ≤ 2 MiB (`SyncFile.chunkBytes`, so a frame stays under 4 MiB), in order; complete when the pieces reach `size` (an empty file is one piece with `size` 0). `truncated: true` (no data): over `SyncFile.maxBytes` (10 MB) or unreadable. `path`: the `requestFile.path` answered (files panes), in every piece; `snapshot`: the `requestFile.snapshot` answered (pictures of pages). |
 | `listing` | `paneID, path, entries:[{name, kind, linksToFolder?, size?, modified?}], truncated?:Bool, error?` | Phones with `"filesBrowse"` only: answer to `requestListing`. See "Files panes". |
-| `schedules` | `schedules:[{id, name, enabled, trigger?, action:{type, agent?, to?}, nextFireAt?, activeRun?, lastRun?}], runs:[ScheduleRun], readOnly?:Bool` | Phones with `"schedules"` only: the Mac's schedules, read only. Sent after `welcome` and `state`, and on change at most once per second. See "Schedules". |
+| `schedules` | `schedules:[{id, name, enabled, trigger?, action:{type, agent?, to?}, nextFireAt?, activeRun?, lastRun?}], runs:[ScheduleRun], readOnly?:Bool` | Phones with `"schedules"` only: the Mac's schedules. Sent after `welcome` and `state`, and on change at most once per second. See "Schedules". |
+| `scheduleActionResult` | `id, action, ok:Bool, message?` | Answer to `scheduleAction`: done, or (`ok` false) why not, in `message`. See "Schedules". |
 | `scrollback` | `paneID, seq, lines:[String], styles?:[{row, runs}]` | Answer to `requestScrollback`, sent right after the full `screen` with the same `seq`: the rows above that screen, oldest first, the last one directly above its first row. One entry per displayed row (soft wraps kept, trailing spaces trimmed); empty when there are none. `styles`: phones with `"styles"` only, see "Styles". |
 
 `seq` increases per pane for every `screen`/`screenDiff` and never goes backwards on a connection.
@@ -369,9 +371,19 @@ rows from Macs that list it in `welcome.features` (#113). Code: `CmdsCore/Termin
 ## Schedules
 
 A phone that lists `"schedules"` (`SyncFeature.schedules`) in `hello.features` gets the Mac's
-[schedules](../guide/schedules.md) from Macs that list it in `welcome.features` (#45 phase 3). Read only: there is no
-client message for schedules, so a paired phone cannot add, change, skip or run one. Code:
-`CmdsCore/Sync/SyncSchedules.swift`, `App/Sources/Sync/SyncServer+Schedules.swift`.
+[schedules](../guide/schedules.md) from Macs that list it in `welcome.features` (#45 phase 3). A phone and Mac that
+both list `"scheduleActions"` (#497) also let the phone run a schedule now or turn it on or off: nothing else (adding,
+editing, skipping, removing) has a client message. Code: `CmdsCore/Sync/SyncSchedules.swift`,
+`App/Sources/Sync/SyncServer+Schedules.swift`.
+
+- **`scheduleAction {id, action}`** (`runNow` | `enable` | `disable`; a string, so a newer phone's action gets a
+  refusal instead of a decoding error): done as Window › Schedules does. Run Now starts a manual run (also of a
+  schedule that is off; its next run stays) and is refused while the schedule has a run in progress; `enable` runs the
+  same checks as the window's switch (a schedule that is not valid any more stays off) and computes the next run from
+  now; asking for the state the schedule already has is answered `ok`. Refused also for an unknown id, an unknown
+  action or a read-only schedule store. The answer is `scheduleActionResult {id, action, ok, message?}` (`message`: the
+  reason, in English or the Mac's language for check failures), and after a success the phone gets the current
+  `schedules` at once. The Mac logs which phone ran or switched a schedule.
 
 - **When**: right after `welcome` and `state`, and when the Mac's schedules or runs change (`ScheduleRunner.changes`),
   at most once per second (`SyncSchedules.interval`); a summary equal to the last one broadcast is not sent again.

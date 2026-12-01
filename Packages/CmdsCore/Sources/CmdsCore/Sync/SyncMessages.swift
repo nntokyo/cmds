@@ -18,6 +18,8 @@ public enum ClientMessage: Equatable, Sendable {
     case requestScrollback(RequestScrollback)
     /// `SyncFeature.filesBrowse`: a folder of a files pane (`RequestListing`, SyncListing.swift).
     case requestListing(RequestListing)
+    /// `SyncFeature.scheduleActions`: run a schedule now, turn it on or off (`ScheduleAction`, SyncSchedules.swift).
+    case scheduleAction(ScheduleAction)
 
     /// First message on every connection. Give `token` when one is stored for this Mac,
     /// otherwise `pairingCode` (the 6 digits shown on the Mac).
@@ -134,6 +136,7 @@ public enum ClientMessage: Equatable, Sendable {
         case .requestFile: return "requestFile"
         case .requestScrollback: return "requestScrollback"
         case .requestListing: return "requestListing"
+        case .scheduleAction: return "scheduleAction"
         }
     }
 }
@@ -154,6 +157,8 @@ public enum ServerMessage: Equatable, Sendable {
     case schedules(Schedules)
     /// `SyncFeature.filesBrowse`: a folder of a files pane (`Listing`, SyncListing.swift).
     case listing(Listing)
+    /// `SyncFeature.scheduleActions`: how a `scheduleAction` went (`ScheduleActionResult`, SyncSchedules.swift).
+    case scheduleActionResult(ScheduleActionResult)
 
     /// Authentication succeeded. The phone stores `token` (Keychain, per Mac) for future connects.
     public struct Welcome: Codable, Equatable, Sendable {
@@ -400,6 +405,7 @@ public enum ServerMessage: Equatable, Sendable {
         case .scrollback: return "scrollback"
         case .schedules: return "schedules"
         case .listing: return "listing"
+        case .scheduleActionResult: return "scheduleActionResult"
         }
     }
 }
@@ -428,6 +434,7 @@ extension ClientMessage: Codable {
         case "requestFile": self = .requestFile(try RequestFile(from: decoder))
         case "requestScrollback": self = .requestScrollback(try RequestScrollback(from: decoder))
         case "requestListing": self = .requestListing(try RequestListing(from: decoder))
+        case "scheduleAction": self = .scheduleAction(try ScheduleAction(from: decoder))
         default: throw UnknownSyncMessageType(type: type)
         }
     }
@@ -445,6 +452,7 @@ extension ClientMessage: Codable {
         case .requestFile(let p): try p.encode(to: encoder)
         case .requestScrollback(let p): try p.encode(to: encoder)
         case .requestListing(let p): try p.encode(to: encoder)
+        case .scheduleAction(let p): try p.encode(to: encoder)
         }
         var c = encoder.container(keyedBy: SyncTypeKey.self)
         try c.encode(typeName, forKey: .type)
@@ -466,6 +474,7 @@ extension ServerMessage: Codable {
         case "scrollback": self = .scrollback(try Scrollback(from: decoder))
         case "schedules": self = .schedules(try Schedules(from: decoder))
         case "listing": self = .listing(try Listing(from: decoder))
+        case "scheduleActionResult": self = .scheduleActionResult(try ScheduleActionResult(from: decoder))
         default: throw UnknownSyncMessageType(type: type)
         }
     }
@@ -483,6 +492,7 @@ extension ServerMessage: Codable {
         case .scrollback(let p): try p.encode(to: encoder)
         case .schedules(let p): try p.encode(to: encoder)
         case .listing(let p): try p.encode(to: encoder)
+        case .scheduleActionResult(let p): try p.encode(to: encoder)
         }
         var c = encoder.container(keyedBy: SyncTypeKey.self)
         try c.encode(typeName, forKey: .type)

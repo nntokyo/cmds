@@ -1,8 +1,9 @@
 import CmdsCore
 import SwiftUI
 
-/// The Mac's schedules and their recent runs, read only (⋯ › Schedules, #45 phase 3). Shown only for Macs that send
-/// them (`SyncFeature.schedules`); schedules are made and changed on the Mac (Window › Schedules, `cmds schedule`).
+/// The Mac's schedules and their recent runs (⋯ › Schedules, #45 phase 3). Shown only for Macs that send them
+/// (`SyncFeature.schedules`); schedules are made and changed on the Mac (Window › Schedules, `cmds schedule`). Macs with
+/// `SyncFeature.scheduleActions` also take Run Now and the on/off switch from here (#497).
 struct SchedulesView: View {
     @Environment(CompanionClient.self) private var client
     @Environment(\.dismiss) private var dismiss
@@ -34,6 +35,11 @@ struct SchedulesView: View {
                 TimelineView(.everyMinute) { context in
                     ScheduleList(list: list, now: context.date)
                 }
+                .alert(failureTitle, isPresented: failureShown, presenting: client.scheduleActionFailure) { _ in
+                    Button("OK") {}
+                } message: { failure in
+                    if let detail = failure.detail { Text(verbatim: detail) }
+                }
             }
         } else {
             ContentUnavailableView {
@@ -44,19 +50,65 @@ struct SchedulesView: View {
     }
 }
 
+extension SchedulesView {
+    private var failureShown: Binding<Bool> {
+        Binding(get: { client.scheduleActionFailure != nil }, set: { if !$0 { client.scheduleActionFailure = nil } })
+    }
+
+    private var failureTitle: String {
+        guard let failure = client.scheduleActionFailure else { return "" }
+        let name = failure.scheduleName ?? String(localized: "the schedule")
+        switch failure.command {
+        case .runNow: return String(localized: "Could not run “\(name)”")
+        case .enable: return String(localized: "Could not turn on “\(name)”")
+        case .disable: return String(localized: "Could not turn off “\(name)”")
+        }
+    }
+}
+
 private struct ScheduleList: View {
+    @Environment(CompanionClient.self) private var client
     let list: ServerMessage.Schedules
     let now: Date
+    /// The schedule waiting for the Run Now confirmation.
+    @State private var confirmingRun: SyncScheduleSummary?
+
+    /// Run Now and the switches reach this Mac (#497); not for schedules made by a newer cmds (they never run here).
+    private var actionable: Bool { client.macActsOnSchedules && list.readOnly != true && client.status.isLive }
 
     var body: some View {
         List {
             Section {
                 ForEach(list.schedules, id: \.id) { schedule in
-                    ScheduleRow(schedule: schedule, now: now)
+                    ScheduleRow(schedule: schedule, now: now, actionable: actionable,
+                                pending: client.pendingScheduleActions.contains(schedule.id)) { on in
+                        client.act(onSchedule: schedule.id, on ? .enable : .disable)
+                    }
+                    .swipeActions(edge: .trailing) {
+                        if actionable && schedule.activeRun == nil {
+                            Button { confirmingRun = schedule } label: { Label("Run Now", systemImage: "play.fill") }
+                                .tint(.accentColor)
+                                .accessibilityIdentifier("scheduleRunNow")
+                        }
+                    }
+                    .contextMenu {
+                        if actionable {
+                            Button { confirmingRun = schedule } label: { Label("Run Now", systemImage: "play") }
+                                .disabled(schedule.activeRun != nil)
+                            Button {
+                                client.act(onSchedule: schedule.id, schedule.enabled ? .disable : .enable)
+                            } label: {
+                                schedule.enabled ? Label("Turn Off", systemImage: "pause.circle")
+                                    : Label("Turn On", systemImage: "play.circle")
+                            }
+                        }
+                    }
                 }
             } footer: {
                 if list.readOnly == true {
                     Text("These schedules were made by a newer cmds and do not run on this Mac.")
+                } else if client.macActsOnSchedules {
+                    Text("Swipe a schedule to run it now. Make or change schedules on the Mac in Window › Schedules….")
                 } else {
                     Text("Read only. Change schedules on the Mac in Window › Schedules….")
                 }
@@ -70,19 +122,52 @@ private struct ScheduleList: View {
             }
         }
         .accessibilityIdentifier("schedulesList")
+        .confirmationDialog(confirmingRun.map { String(localized: "Run “\($0.name)” now?") } ?? "",
+                            isPresented: Binding(get: { confirmingRun != nil }, set: { if !$0 { confirmingRun = nil } }),
+                            titleVisibility: .visible, presenting: confirmingRun) { schedule in
+            Button("Run Now") { client.act(onSchedule: schedule.id, .runNow) }
+                .accessibilityIdentifier("scheduleRunNowConfirm")
+        } message: { _ in
+            Text("The Mac runs it now, as at its set time. Its next run stays.")
+        }
     }
 }
 
 private struct ScheduleRow: View {
     let schedule: SyncScheduleSummary
     let now: Date
+    /// Shows the on/off switch (`SyncFeature.scheduleActions`) instead of the Off badge.
+    var actionable = false
+    /// An action on this schedule is on its way to the Mac.
+    var pending = false
+    var setEnabled: (Bool) -> Void = { _ in }
 
     var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            details
+            if actionable {
+                Group {
+                    if pending {
+                        ProgressView().frame(minWidth: 51)
+                    } else {
+                        Toggle(isOn: Binding(get: { schedule.enabled }, set: setEnabled)) {
+                            Text(schedule.enabled ? "Turn Off \(schedule.name)" : "Turn On \(schedule.name)")
+                        }
+                        .labelsHidden()
+                        .accessibilityIdentifier("scheduleToggle-\(schedule.id)")
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+    }
+
+    private var details: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(schedule.name).font(.headline).lineLimit(1)
                 Spacer()
-                if !schedule.enabled {
+                if !schedule.enabled && !actionable {
                     Text("Off")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 6)

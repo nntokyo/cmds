@@ -26,6 +26,10 @@ final class CompanionClient {
     /// The Mac's schedules and recent runs, read only (`SyncFeature.schedules`, #45); nil until the Mac sent them, and
     /// for Macs without the feature.
     private(set) var schedules: ServerMessage.Schedules?
+    /// Schedules with a `scheduleAction` sent and not answered yet (#497): their buttons wait.
+    private(set) var pendingScheduleActions: Set<String> = []
+    /// The last `scheduleAction` the Mac refused, shown once by the Schedules sheet (nil once shown).
+    var scheduleActionFailure: ScheduleActionFailure?
     /// Bumped whenever any screen changes (cheap observation hook).
     private(set) var screens: [String: ScreenSnapshot] = [:]
     /// Rows above each streamed pane's screen (`scrollback`); none for Macs without `SyncFeature.scrollback`. Asked
@@ -41,7 +45,8 @@ final class CompanionClient {
     let folders = FolderBrowserStore()
     /// Optional protocol additions this build understands (`hello.features`).
     static let features = [SyncFeature.previewPanes, SyncFeature.scrollbackStream, SyncFeature.filesPanes,
-                           SyncFeature.styles, SyncFeature.schedules, SyncFeature.filesBrowse, SyncFeature.pageSnapshots]
+                           SyncFeature.styles, SyncFeature.schedules, SyncFeature.scheduleActions,
+                           SyncFeature.filesBrowse, SyncFeature.pageSnapshots]
     /// Panes that raised a `notification` and have not been viewed since.
     private(set) var unreadPaneIDs: Set<String> = []
     private(set) var unreadWorkspaceIDs: Set<String> = []
@@ -90,6 +95,9 @@ final class CompanionClient {
     private var macFeatures: Set<String> = []
     /// The connected Mac sends its schedules (`SyncFeature.schedules`); ⋯ › Schedules is offered only then.
     var macSendsSchedules: Bool { macFeatures.contains(SyncFeature.schedules) }
+    /// The connected Mac runs a schedule now or turns it on or off when the phone asks (`SyncFeature.scheduleActions`,
+    /// #497); else the schedules are read only here.
+    var macActsOnSchedules: Bool { macFeatures.contains(SyncFeature.scheduleActions) }
     /// The connected Mac lists the folders of files panes (`SyncFeature.filesBrowse`); else a files pane shows its
     /// folder's path only.
     var macBrowsesFiles: Bool { macFeatures.contains(SyncFeature.filesBrowse) }
@@ -243,6 +251,7 @@ final class CompanionClient {
         agentLimits = []
         accountLimits = []
         schedules = nil
+        pendingScheduleActions = []
         screens = [:]
         mirror.removeAll()
     }
@@ -494,6 +503,13 @@ final class CompanionClient {
         case .schedules(let list):
             if schedules != list { schedules = list }
 
+        case .scheduleActionResult(let result):
+            pendingScheduleActions.remove(result.id)
+            if !result.ok, let command = result.command {
+                let name = schedules?.schedules.first { $0.id == result.id }?.name
+                scheduleActionFailure = .init(scheduleName: name, command: command, detail: result.message)
+            }
+
         case .listing(let listing):
             folders.receive(listing)
 
@@ -533,6 +549,14 @@ final class CompanionClient {
     }
 
     // MARK: Commands
+
+    /// Run Now, or turn a schedule on or off, on the Mac (#497). The answer clears `pendingScheduleActions`; a refusal
+    /// sets `scheduleActionFailure`.
+    func act(onSchedule id: String, _ command: SyncScheduleCommand) {
+        guard status.isLive, macActsOnSchedules, !pendingScheduleActions.contains(id) else { return }
+        pendingScheduleActions.insert(id)
+        send(.scheduleAction(.init(id: id, action: command)))
+    }
 
     private func send(_ message: ClientMessage) {
         transport?.send(message)
@@ -756,4 +780,13 @@ final class CompanionClient {
     func needsAttention(_ pane: PaneInfo) -> Bool {
         pane.attention || unreadPaneIDs.contains(pane.id)
     }
+}
+
+/// A `scheduleAction` the Mac refused (#497).
+struct ScheduleActionFailure: Identifiable, Equatable {
+    let id = UUID()
+    let scheduleName: String?
+    let command: SyncScheduleCommand
+    /// The Mac's reason, as it sent it.
+    let detail: String?
 }

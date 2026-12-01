@@ -162,10 +162,12 @@ the selected schedule (or of all schedules) with why each ended as it did. `cmds
 
 Run Now runs a schedule at once (also one that is off); Cancel Run stops an active run (nothing more is typed).
 
-**On the iPhone/iPad**: ⋯ › **Schedules** shows the same list and the recent runs, read only (with a cmds release
-after 0.13.0 on the Mac and the companion). The phone gets each schedule's name, trigger, kind of action, next run and
-results, never its prompt, command, text, folder or session; it cannot add, change, skip or run a schedule
-([iphone.md](iphone.md#what-the-companion-shows)).
+**On the iPhone/iPad**: ⋯ › **Schedules** shows the same list and the recent runs (with a cmds release after 0.13.0 on
+the Mac and the companion). The phone gets each schedule's name, trigger, kind of action, next run and results, never
+its prompt, command, text, folder or session. With 0.45.0 or later on both, each schedule has a switch that turns it
+on or off, and swiping it left (or touching and holding it) offers **Run Now**, after a confirmation; the Mac does
+both as Window › Schedules does, with the same checks, and the phone shows why when the Mac refuses. Schedules are
+still made, changed, skipped and removed on the Mac only ([iphone.md](iphone.md#what-the-companion-shows)).
 
 ## Where schedules are kept
 

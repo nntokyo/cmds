@@ -111,6 +111,28 @@ final class SyncSchedulesTests: XCTestCase {
         XCTAssertTrue(String(decoding: data, as: UTF8.self).contains(#""nextFireAt":1793003600"#))
     }
 
+    func testScheduleActionRoundTrip() throws {
+        for command in SyncScheduleCommand.allCases {
+            let message = ClientMessage.scheduleAction(.init(id: "s1", action: command))
+            let data = try codec.encode(message)
+            XCTAssertEqual(codec.peekType(data), "scheduleAction")
+            XCTAssertEqual(try codec.decodeClientMessage(data), message)
+            guard case .scheduleAction(let action) = try codec.decodeClientMessage(data) else { return XCTFail() }
+            XCTAssertEqual(action.command, command)
+        }
+        XCTAssertEqual(String(decoding: try codec.encode(.scheduleAction(.init(id: "s1", action: .runNow))), as: UTF8.self),
+                       #"{"action":"runNow","id":"s1","type":"scheduleAction"}"#)
+        // A newer phone's command reaches the Mac (which refuses it) instead of failing to decode.
+        let newer = try codec.decodeClientMessage(Data(#"{"type":"scheduleAction","id":"s1","action":"pause"}"#.utf8))
+        guard case .scheduleAction(let action) = newer else { return XCTFail() }
+        XCTAssertNil(action.command)
+
+        let result = ServerMessage.scheduleActionResult(.init(id: "s1", action: "enable", ok: false, message: "no"))
+        let resultData = try codec.encode(result)
+        XCTAssertEqual(codec.peekType(resultData), "scheduleActionResult")
+        XCTAssertEqual(try codec.decodeServerMessage(resultData), result)
+    }
+
     /// A newer Mac's trigger, action or run state does not cost the phone the rest of the list.
     func testDecodingIsLenient() throws {
         let json = #"""

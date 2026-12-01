@@ -469,8 +469,11 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
   three hours ahead through the socket (as `cmds schedule add`; it does not fire during the test) whose prompt, command
   and folder carry markers, and checks the summary (no marker in the frame), that a burst of changes arrives at most
   once a second ending with the last state, that a phone without the feature gets no `schedules`, and the removal.
-  It removes the schedule at the end. On the phone side, `-mock` sends demo schedules (`-mockNoSchedules`: none;
-  `-mockShowSchedules YES` opens ⋯ › Schedules at launch, for screenshots).
+  It removes the schedule at the end. `testPhoneRunsAndSwitchesSchedules` (same variable, #497) turns a schedule off
+  and on and runs it now from a phone with `scheduleActions` (Run Now opens a workspace in the instance running `echo`),
+  and checks the refusals. On the phone side, `-mock` sends demo schedules and acts on them (`-mockNoSchedules`: none;
+  `-mockScheduleActionFails`: every action refused; `-mockShowSchedules YES` opens ⋯ › Schedules at launch, for
+  screenshots); `swipeLeft:<text>` of the device driver opens a row's swipe actions.
 
 - Browsing files panes (#26 phase 4): `SyncListingTests` (CmdsCore) covers the messages, paths, the listing (order,
   cap, hidden items, links, pipes, permissions) and the files sent, on a temporary folder. On the phone side, `-mock`

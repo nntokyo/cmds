@@ -635,6 +635,8 @@ final class SyncServer {
             sendListing(request, to: client)
         case .requestScrollback(let request):
             sendScrollback(request, to: client)
+        case .scheduleAction(let action):
+            actOnSchedule(action, from: client)
         }
     }
 
@@ -765,7 +767,8 @@ final class SyncServer {
             client.snapshotsPages = hello.features?.contains(SyncFeature.pageSnapshots) == true
             send(.welcome(.init(macName: macName, token: plainToken,
                                 features: [SyncFeature.scrollback, SyncFeature.scrollbackStream, SyncFeature.styles,
-                                           SyncFeature.schedules, SyncFeature.filesBrowse, SyncFeature.pageSnapshots])),
+                                           SyncFeature.schedules, SyncFeature.scheduleActions, SyncFeature.filesBrowse,
+                                           SyncFeature.pageSnapshots])),
                  to: client)
             send(.state(currentState(for: client)), to: client)
             if client.wantsSchedules { sendSchedules(to: client) }
