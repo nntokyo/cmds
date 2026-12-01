@@ -773,11 +773,29 @@ final class AppController {
     /// the pane.
     @discardableResult
     func openFolder(paneID: String? = nil, path raw: String, host rawHost: String? = nil,
-                    direction: SplitDirection = .right, focus: Bool = true, recordOpener: Bool = false) throws -> PaneInfo {
+                    direction: SplitDirection = .right, focus: Bool = true, tree: Bool = false,
+                    recordOpener: Bool = false) throws -> PaneInfo {
         if let rawHost {
-            return try openRemoteFolder(paneID: paneID, host: rawHost, path: raw, direction: direction, focus: focus,
-                                        recordOpener: recordOpener)
+            let info = try openRemoteFolder(paneID: paneID, host: rawHost, path: raw, direction: direction, focus: focus,
+                                            recordOpener: recordOpener)
+            if tree { showFolderTree(paneID: info.id) }
+            return info
         }
+        let info = try openLocalFolder(paneID: paneID, path: raw, direction: direction, focus: focus,
+                                       recordOpener: recordOpener)
+        if tree { showFolderTree(paneID: info.id) }
+        return info
+    }
+
+    /// `tree` of `files.open` (#490): the files pane shows its folder tree, from the folder it lists unless the tree
+    /// it already shows holds that folder.
+    private func showFolderTree(paneID: String) {
+        guard let files = pane(id: paneID)?.files, !files.showsFolderTree else { return }
+        files.setFolderTree(files.folder)
+    }
+
+    private func openLocalFolder(paneID: String?, path raw: String, direction: SplitDirection, focus: Bool,
+                                 recordOpener: Bool) throws -> PaneInfo {
         guard raw.hasPrefix("/") else { throw RPCError.invalidParams("path must be absolute: \(raw)") }
         let path = (raw as NSString).standardizingPath
         guard FileManager.default.fileExists(atPath: path) else { throw RPCError.notFound("no such file or folder: \(path)") }

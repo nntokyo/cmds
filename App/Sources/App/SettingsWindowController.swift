@@ -6,11 +6,11 @@ enum SettingsTab: String {
     case general, browser, sidebar, agents, menuBar, assistant, updates
 }
 
-/// cmds › Settings… (⌘,): terminal font and size, preview zoom and the memory warning (General); the browser panes'
-/// zoom, tabs, sign-ins per workspace and bookmarks bar (Browser); sidebar text size and rows; subagent cards, Claude
-/// accounts and schedules (their own windows); the menu bar item; the assistant; automatic updates. Every control
-/// applies immediately (`AppSettings`, `Updater`); there is no OK button. Every tab scrolls when its rows are taller
-/// than the screen allows.
+/// cmds › Settings… (⌘,): terminal font and size, preview zoom, the names folder trees hide and the memory warning
+/// (General); the browser panes' zoom, tabs, sign-ins per workspace and bookmarks bar (Browser); sidebar text size and
+/// rows; subagent cards, Claude accounts and schedules (their own windows); the menu bar item; the assistant; automatic
+/// updates. Every control applies immediately (`AppSettings`, `Updater`); there is no OK button. Every tab scrolls when
+/// its rows are taller than the screen allows.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     static let shared = SettingsWindowController()
@@ -28,6 +28,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let menuBarCheckbox = NSButton(checkboxWithTitle: String(localized: "Show in menu bar"), target: nil, action: nil)
     private let inspectableCheckbox = NSButton(checkboxWithTitle: String(localized: "Allow Safari's Web Inspector"), target: nil, action: nil)
     private let mcpCheckbox = NSButton(checkboxWithTitle: String(localized: "Register cmds’ MCP server with your agents", comment: "Settings › Agents"), target: nil, action: nil)
+    private let treeExcludedField = NSTextField()
     private let memoryWarningCheckbox = NSButton(checkboxWithTitle: String(localized: "Warn when memory is short"), target: nil, action: nil)
     private let browserTabsCheckbox = NSButton(checkboxWithTitle: String(localized: "Open new pages in tabs", comment: "Settings › Browser"), target: nil, action: nil)
     private let workspaceProfilesCheckbox = NSButton(checkboxWithTitle: String(localized: "Separate sign-ins per workspace", comment: "Settings › Browser: each workspace's own login profile"), target: nil, action: nil)
@@ -179,6 +180,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         mcpCheckbox.action = #selector(mcpToggled)
         memoryWarningCheckbox.target = self
         memoryWarningCheckbox.action = #selector(memoryWarningToggled)
+        treeExcludedField.placeholderString = "node_modules, _backup*, *.log"
+        treeExcludedField.target = self
+        treeExcludedField.action = #selector(treeExcludedChanged)
+        (treeExcludedField.cell as? NSTextFieldCell)?.sendsActionOnEndEditing = true
+        treeExcludedField.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        treeExcludedField.setAccessibilityLabel(String(localized: "Hide in folder trees", comment: "Settings › General › Files"))
         browserTabsCheckbox.target = self
         browserTabsCheckbox.action = #selector(browserTabsToggled)
         workspaceProfilesCheckbox.target = self
@@ -238,6 +245,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "When a command that ran at least that long ends in a pane you are not looking at (a build, tests, a deploy): the pane's ring, the sidebar and, with cmds in the background, a notification; failures say so. Needs the shell integration (on by default for zsh, bash and fish). Not in panes where a coding agent runs: its hooks notify.", comment: "Settings › General › Terminal"))],
             [Self.header(String(localized: "Preview")), NSGridCell.emptyContentView],
             [Self.label(String(localized: "Preview zoom:")), previewZoomPopup],
+            [Self.header(String(localized: "Files", comment: "Settings › General: section (files panes)")), NSGridCell.emptyContentView],
+            [Self.label(String(localized: "Hide in folder trees:", comment: "Settings › General › Files")), treeExcludedField],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "Names the folder tree of files panes leaves out, like hidden files (Show Hidden Files shows them): separated by commas; * and ? are wildcards, e.g. node_modules, _backup*.", comment: "Settings › General › Files"))],
             [Self.header(String(localized: "Memory")), NSGridCell.emptyContentView],
             [NSGridCell.emptyContentView, memoryWarningCheckbox],
             [NSGridCell.emptyContentView, Self.note(String(localized: "A notification when memory pressure stays at warning or worse for a minute (at most every 30 minutes), with the swap in use and the heaviest process started from a cmds terminal."))],
@@ -535,6 +545,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         menuBarCheckbox.state = settings.showInMenuBar ? .on : .off
         inspectableCheckbox.state = settings.browserInspectable ? .on : .off
         memoryWarningCheckbox.state = settings.memoryWarning ? .on : .off
+        // Not while it is being typed in (another setting's change refreshes the window too).
+        if treeExcludedField.currentEditor() == nil { treeExcludedField.stringValue = settings.treeExcludedText }
         browserTabsCheckbox.state = settings.browserOpensTabs ? .on : .off
         workspaceProfilesCheckbox.state = settings.workspaceProfiles ? .on : .off
         // A value set with `defaults` that is not a choice: shown as itself, not as "Never".
@@ -656,6 +668,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 alert.runModal()
             }
         }
+    }
+
+    @objc private func treeExcludedChanged() {
+        let text = treeExcludedField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text != settings.treeExcludedText { settings.treeExcludedText = text }
     }
 
     @objc private func memoryWarningToggled() {

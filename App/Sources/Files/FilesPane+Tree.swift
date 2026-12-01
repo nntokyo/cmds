@@ -51,6 +51,7 @@ extension FilesPane {
         treeDividerWidthConstraint?.constant = on ? FolderTreeDivider.width : 0
         treeButton.state = on ? .on : .off
         treeButton.contentTintColor = on ? .controlAccentColor : nil
+        if !on { treePanel.watch(nil) }
     }
 
     /// The list moved to another folder (or the server resolved it): the tree follows.
@@ -65,6 +66,8 @@ extension FilesPane {
         }
         treePanel.showHidden = showHidden
         treePanel.setRoot(newRoot)
+        // SSH folders are read again with ⌘R; this Mac's are watched (#490).
+        treePanel.watch(isRemote ? nil : newRoot)
         treePanel.reveal(RemotePath.normalized(folder))
     }
 

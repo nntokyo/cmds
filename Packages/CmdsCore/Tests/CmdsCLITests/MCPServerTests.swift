@@ -657,6 +657,30 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(server.openedPanes, ["p5"])
     }
 
+    func testOpenFileShowsAFolderAsATreeAndReusesItsPane() throws {
+        let server = server()
+        let folder = FileManager.default.temporaryDirectory.path
+        XCTAssertEqual(callTool(server, "open_file", #"{"path":"\#(folder)","diff":true}"#)?["isError"], .bool(true))
+        XCTAssertTrue(requests.isEmpty)
+
+        replies["files.open"] = .object(["id": "f1", "kind": "files"])
+        XCTAssertEqual(callTool(server, "open_file", #"{"path":"\#(folder)"}"#)?["isError"], .bool(false))
+        XCTAssertEqual(requests.last?.method, "files.open")
+        XCTAssertEqual(requests.last?.params["pane"] ?? nil, .string("p1"))
+        XCTAssertEqual(requests.last?.params["tree"] ?? nil, .bool(true))
+        XCTAssertEqual(requests.last?.params["focus"] ?? nil, .bool(false))
+        XCTAssertEqual(server.openedPanes, ["f1"])
+
+        // The next folder goes to the same files pane; once the user closed it, a new one is split off.
+        _ = callTool(server, "open_file", #"{"path":"/"}"#)
+        XCTAssertEqual(requests.last?.params["pane"] ?? nil, .string("f1"))
+        closedPanes.insert("f1")
+        replies["files.open"] = .object(["id": "f2", "kind": "files"])
+        XCTAssertEqual(callTool(server, "open_file", #"{"path":"/"}"#)?["isError"], .bool(false))
+        XCTAssertEqual(requests.last?.params["pane"] ?? nil, .string("p1"))
+        XCTAssertEqual(server.openedPanes, ["f1", "f2"])
+    }
+
     func testSetStatusAcceptsEmptyTextToClear() {
         XCTAssertEqual(text(callTool(server(), "set_status", #"{"text":""}"#)), "Cleared the status.")
         XCTAssertEqual(requests.last?.params["workspace"] ?? nil, .string("w1"))

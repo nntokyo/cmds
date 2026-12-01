@@ -48,7 +48,7 @@ final class MCPServer {
         what the browser_* tools cannot do (native dialogs). To keep this session's sign-ins apart from other sessions' (or share them), set a \
         login profile with browser_profile. For front-end work, browser_console, browser_network, browser_source and browser_seo give the \
         page's console and errors, its fetch/XHR requests (failing API calls), its HTML and an SEO check. When it is unclear which element of a page the user means, ask them \
-        to click it with browser_point (you get its selector and source line). Show generated files (images, PDFs, Markdown reports, diffs) with open_file. Run a dev \
+        to click it with browser_point (you get its selector and source line). Show generated files (images, PDFs, Markdown reports, diffs) with open_file, and a folder to browse with the user as a tree with open_file on the folder. Run a dev \
         server or another long-running command in a terminal pane beside yours with terminal_split, read its output \
         with terminal_read and type into it with terminal_send (only panes opened from your terminal); after typing a \
         command (tests, a build), wait for it with terminal_wait rather than reading the pane again and again; list_ports shows \
@@ -74,6 +74,8 @@ final class MCPServer {
     private var commandSeqAtSend: [String: Int] = [:]
     /// The browser pane browser_* tools use when no pane is given: the last one this server opened.
     private var lastBrowserPane: String?
+    /// The files pane open_file showed a folder in (#490): the next folder goes there instead of another split.
+    private var lastFilesPane: String?
 
     init(environment: [String: String], call: @escaping Call) {
         self.environment = environment
@@ -295,8 +297,8 @@ final class MCPServer {
                 "off": .object(["type": "boolean", "description": "Stop reloading on file changes."]),
              ]),
         Tool(name: "open_file",
-             description: "Show a file on this Mac (image, PDF, video, Office, text/code, rendered Markdown, coloured diff) in a cmds preview pane split to the right, without taking the focus. The pane reloads when the file changes. Returns the pane id.",
-             properties: ["path": string("Absolute path (relative paths are resolved against the server's working directory)."),
+             description: "Show a file on this Mac (image, PDF, video, Office, text/code, rendered Markdown, coloured diff) in a cmds preview pane split to the right, without taking the focus. The pane reloads when the file changes. Given a folder, opens a files pane with the folder as a tree instead (the user opens folders in place and clicks files to preview them; it follows changes on disk; open_file with another folder reuses it). Returns the pane id.",
+             properties: ["path": string("Absolute path of a file or folder (relative paths are resolved against the server's working directory)."),
                           "diff": .object(["type": "boolean", "description": "Show the file as a unified diff."])],
              required: ["path"]),
         Tool(name: "terminal_split",
@@ -350,6 +352,24 @@ final class MCPServer {
     ]
 
     private struct ToolError: Error { let message: String }
+
+    /// open_file with a folder (#490): a files pane with its folder tree, split to the right (or the one it opened
+    /// before, while it is open); files clicked in it show in the preview pane.
+    private func openFolderTree(_ path: String, diff: Bool) throws -> [JSONValue] {
+        guard !diff else { throw ToolError(message: "\(path) is a folder: diff needs a file") }
+        var result: JSONValue?
+        if let previous = lastFilesPane, openedPanes.contains(previous) {
+            result = try? call("files.open", ["pane": .string(previous), "path": .string(path), "focus": .bool(false),
+                                              "tree": .bool(true)], Self.requestTimeout)
+        }
+        if result == nil {
+            result = try call("files.open", ["pane": envPane.json, "path": .string(path), "focus": .bool(false),
+                                             "tree": .bool(true)], Self.requestTimeout)
+        }
+        let id = try recordOpenedPane(result ?? .null)
+        lastFilesPane = id
+        return [Self.text("Showing the folder \(path) as a tree in files pane \(id); files clicked in it open in the preview pane.")]
+    }
 
     private func callTool(_ tool: Tool, arguments: JSONValue) -> JSONValue {
         guard insideCmds else { return Self.toolResult([Self.text(Self.notInsideCmds)], isError: true) }
@@ -632,7 +652,7 @@ final class MCPServer {
             guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
                 throw ToolError(message: "no such file: \(path)")
             }
-            guard !isDirectory.boolValue else { throw ToolError(message: "\(path) is a directory") }
+            if isDirectory.boolValue { return try openFolderTree(path, diff: arguments["diff"]?.boolValue == true) }
             let result = try call("pane.open_file", [
                 "pane": envPane.json, "path": .string(path), "focus": .bool(false),
                 "format": arguments["diff"]?.boolValue == true ? "diff" : nil,
