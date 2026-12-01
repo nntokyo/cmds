@@ -47,8 +47,11 @@ SSH pane instead.
 
 ## Folder tree
 
-The sidebar button at the left of the bar (also **Pane › Files › Show Folder Tree** and the context menu) shows a
-folder tree on the left of the list, like the navigation pane of Windows Explorer or the explorer of VS Code. Drag the
+**File › Open Folder Tree** (⌃⌘E), or the tree button at the bottom of the sidebar (beside + and Recent Agent
+Sessions), opens the focused pane's folder (else the workspace's) as a tree in a files pane split to the right; when
+the workspace already has a files pane showing its tree, it is focused instead. In a files pane, the sidebar button at
+the left of the bar (also **Pane › Files › Show Folder Tree** and the context menu) shows a folder tree on the left of
+the list, like the navigation pane of Windows Explorer or the explorer of VS Code. Drag the
 line between them to make the tree wider or narrower.
 
 - The tree starts at the folder the list showed when you turned it on. Folders open in place with their triangle

@@ -8145,12 +8145,12 @@
         }
       }
     },
-    "New workspace ⌘N · Close pane ⌘W · Close workspace ⇧⌘W\nWorkspace 1–9 ⌘1…⌘9 · Next/previous ⌃Tab / ⌃⇧Tab, ⇧⌘] / ⇧⌘[\nSplit right ⌘D · Split down ⇧⌘D · Zoom pane ⇧⌘↩\nNew tab ⌘T · Next/previous tab ⌥⌘] / ⌥⌘[ · Close tab ⌘W\nFocus pane ⌥⌘←/→/↑/↓ · Swap pane ⌥⇧⌘←/→/↑/↓ · Latest attention ⇧⌘U\nBrowser split ⇧⌘B · Address ⌘L · Reload ⌘R · Back ⌘[ · Forward ⌘]\nOpen in Preview ⇧⌘O · ⌘-click a file path in a terminal to preview it\nNew Files Pane ⇧⌘E · in the list: Return open · Space preview · F5/F6 copy/move to the other pane · F2 rename · F7 new folder · ⌘⌫ Trash · ⌘↑ up · ⇧⌘. hidden files\nToggle sidebar ⌘B · Rename workspace ⇧⌘R\nTile workspaces: ⌘-click / ⇧-click in the sidebar · Tile all ⌃⌘T · Zoom tile ⇧⌘↩": {
+    "New workspace ⌘N · Close pane ⌘W · Close workspace ⇧⌘W\nWorkspace 1–9 ⌘1…⌘9 · Next/previous ⌃Tab / ⌃⇧Tab, ⇧⌘] / ⇧⌘[\nSplit right ⌘D · Split down ⇧⌘D · Zoom pane ⇧⌘↩\nNew tab ⌘T · Next/previous tab ⌥⌘] / ⌥⌘[ · Close tab ⌘W\nFocus pane ⌥⌘←/→/↑/↓ · Swap pane ⌥⇧⌘←/→/↑/↓ · Latest attention ⇧⌘U\nBrowser split ⇧⌘B · Address ⌘L · Reload ⌘R · Back ⌘[ · Forward ⌘]\nOpen in Preview ⇧⌘O · ⌘-click a file path in a terminal to preview it\nNew Files Pane ⇧⌘E · Open Folder Tree ⌃⌘E · in the list: Return open · Space preview · F5/F6 copy/move to the other pane · F2 rename · F7 new folder · ⌘⌫ Trash · ⌘↑ up · ⇧⌘. hidden files\nToggle sidebar ⌘B · Rename workspace ⇧⌘R\nTile workspaces: ⌘-click / ⇧-click in the sidebar · Tile all ⌃⌘T · Zoom tile ⇧⌘↩": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "新規ワークスペース ⌘N · ペインを閉じる ⌘W · ワークスペースを閉じる ⇧⌘W\nワークスペース1〜9 ⌘1…⌘9 · 次／前 ⌃Tab / ⌃⇧Tab、⇧⌘] / ⇧⌘[\n右に分割 ⌘D · 下に分割 ⇧⌘D · ペインを拡大 ⇧⌘↩\n新規タブ ⌘T · 次／前のタブ ⌥⌘] / ⌥⌘[ · タブを閉じる ⌘W\nペインにフォーカス ⌥⌘←/→/↑/↓ · ペインを入れ替え ⌥⇧⌘←/→/↑/↓ · 最新の通知 ⇧⌘U\nブラウザを分割 ⇧⌘B · アドレス ⌘L · 再読み込み ⌘R · 戻る ⌘[ · 進む ⌘]\nプレビューで開く ⇧⌘O · ターミナルのファイルパスを ⌘-クリックでプレビュー\n新規ファイル一覧ペイン ⇧⌘E・一覧で：Return 開く・Space プレビュー・F5/F6 もう一方のペインにコピー/移動・F2 名前変更・F7 新規フォルダ・⌘⌫ ゴミ箱・⌘↑ 上の階層・⇧⌘. 非表示ファイル\nサイドバーを表示／隠す ⌘B · ワークスペース名を変更 ⇧⌘R\n並べて表示：サイドバーで ⌘-クリック／⇧-クリック · すべてを並べて表示 ⌃⌘T · タイルを拡大 ⇧⌘↩"
+            "value": "新規ワークスペース ⌘N · ペインを閉じる ⌘W · ワークスペースを閉じる ⇧⌘W\nワークスペース1〜9 ⌘1…⌘9 · 次／前 ⌃Tab / ⌃⇧Tab、⇧⌘] / ⇧⌘[\n右に分割 ⌘D · 下に分割 ⇧⌘D · ペインを拡大 ⇧⌘↩\n新規タブ ⌘T · 次／前のタブ ⌥⌘] / ⌥⌘[ · タブを閉じる ⌘W\nペインにフォーカス ⌥⌘←/→/↑/↓ · ペインを入れ替え ⌥⇧⌘←/→/↑/↓ · 最新の通知 ⇧⌘U\nブラウザを分割 ⇧⌘B · アドレス ⌘L · 再読み込み ⌘R · 戻る ⌘[ · 進む ⌘]\nプレビューで開く ⇧⌘O · ターミナルのファイルパスを ⌘-クリックでプレビュー\n新規ファイル一覧ペイン ⇧⌘E・フォルダツリーを開く ⌃⌘E・一覧で：Return 開く・Space プレビュー・F5/F6 もう一方のペインにコピー/移動・F2 名前変更・F7 新規フォルダ・⌘⌫ ゴミ箱・⌘↑ 上の階層・⇧⌘. 非表示ファイル\nサイドバーを表示／隠す ⌘B · ワークスペース名を変更 ⇧⌘R\n並べて表示：サイドバーで ⌘-クリック／⇧-クリック · すべてを並べて表示 ⌃⌘T · タイルを拡大 ⇧⌘↩"
           }
         }
       }
@@ -8917,6 +8917,27 @@
           "stringUnit": {
             "state": "translated",
             "value": "ブラウザを分割して開く"
+          }
+        }
+      }
+    },
+    "Open Folder Tree": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダツリーを開く"
+          }
+        }
+      }
+    },
+    "Open Folder Tree (⌃⌘E)": {
+      "comment": "sidebar button: the workspace's folder as a tree in a files pane",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダツリーを開く（⌃⌘E）"
           }
         }
       }

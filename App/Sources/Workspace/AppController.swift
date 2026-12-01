@@ -787,6 +787,33 @@ final class AppController {
         return info
     }
 
+    /// File › Open Folder Tree (⌃⌘E) and the folder tree button at the bottom of the sidebar: the focused pane's folder
+    /// (else the workspace's, else home) as a tree in a files pane split to the right. A files pane of the workspace that
+    /// already shows its tree is focused instead of opening another; a focused files pane shows its own tree.
+    @discardableResult
+    func openFolderTreePane() throws -> PaneInfo {
+        if focusedPane == nil { createWorkspace() }
+        guard let workspace = selectedWorkspace, let source = workspace.focusedPane else {
+            throw RPCError.notFound("no workspace")
+        }
+        if let existing = workspace.orderedPanes.first(where: { $0.files?.showsFolderTree == true }) {
+            try focusPane(id: existing.id)
+            return try paneInfo(id: existing.id)
+        }
+        if source.files != nil {
+            showFolderTree(paneID: source.id)
+            try focusPane(id: source.id)
+            return try paneInfo(id: source.id)
+        }
+        if let ssh = source.ssh {
+            return try openFolder(paneID: source.id, path: source.workingDirectory ?? ssh.launch.remoteCwd ?? "",
+                                  host: ssh.launch.host, tree: true)
+        }
+        let folder = [source.workingDirectory, workspace.localWorkingDirectory]
+            .compactMap { $0 }.first { $0.hasPrefix("/") && FilesPane.isFolder($0) } ?? NSHomeDirectory()
+        return try openFolder(paneID: source.id, path: folder, tree: true)
+    }
+
     /// `tree` of `files.open` (#490): the files pane shows its folder tree, from the folder it lists unless the tree
     /// it already shows holds that folder.
     private func showFolderTree(paneID: String) {

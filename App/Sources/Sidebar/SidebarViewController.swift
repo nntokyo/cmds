@@ -94,6 +94,8 @@ final class SidebarViewController: NSViewController {
     private let compactButton = NSButton()
     /// Next to New Workspace (full sidebar only): the Recent Agent Sessions menu (File › Recent Agent Sessions).
     private let recentButton = NSButton()
+    /// Opens the workspace's folder as a tree (File › Open Folder Tree, ⌃⌘E).
+    private let treeButton = NSButton()
     private lazy var recentSessions = RecentAgentSessionsMenu(controller: controller)
     /// Shown while a row is dragged over the sidebar but reordering is off (filter or grouping).
     private let reorderHint = NSTextField(wrappingLabelWithString: "")
@@ -245,6 +247,15 @@ final class SidebarViewController: NSViewController {
         recentButton.toolTip = String(localized: "Recent Agent Sessions")
         recentButton.translatesAutoresizingMaskIntoConstraints = false
 
+        treeButton.image = NSImage(systemSymbolName: "list.bullet.indent",
+                                   accessibilityDescription: String(localized: "Open Folder Tree"))
+        treeButton.isBordered = false
+        treeButton.target = self
+        treeButton.action = #selector(treeClicked)
+        treeButton.toolTip = String(localized: "Open Folder Tree (⌃⌘E)", comment: "sidebar button: the workspace's folder as a tree in a files pane")
+        treeButton.setAccessibilityIdentifier("sidebar.folderTree")
+        treeButton.translatesAutoresizingMaskIntoConstraints = false
+
         let separator = NSBox()
         separator.boxType = .separator
         separator.translatesAutoresizingMaskIntoConstraints = false
@@ -269,7 +280,7 @@ final class SidebarViewController: NSViewController {
 
         let view = NSView()
         for subview in [compactButton, filterField, scrollView, separator, usageFooter, compactFooter, addButton,
-                        recentButton, reorderHint] as [NSView] {
+                        recentButton, treeButton, reorderHint] as [NSView] {
             view.addSubview(subview)
         }
         NSLayoutConstraint.activate([
@@ -288,6 +299,8 @@ final class SidebarViewController: NSViewController {
             addButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10),
             recentButton.centerYAnchor.constraint(equalTo: addButton.centerYAnchor),
             recentButton.leadingAnchor.constraint(equalTo: addButton.trailingAnchor, constant: 10),
+            treeButton.centerYAnchor.constraint(equalTo: addButton.centerYAnchor),
+            treeButton.leadingAnchor.constraint(equalTo: recentButton.trailingAnchor, constant: 10),
         ])
         filterShownConstraints = [
             filterField.topAnchor.constraint(equalTo: compactButton.bottomAnchor, constant: 4),
@@ -326,6 +339,7 @@ final class SidebarViewController: NSViewController {
         if isCompact, isFilterShown { endFilter() }
         usageFooter.isHidden = isCompact
         recentButton.isHidden = isCompact
+        treeButton.isHidden = isCompact
         compactFooter.isHidden = !isCompact
         let symbol = isCompact ? "sidebar.right" : "sidebar.leading"
         compactButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
@@ -586,6 +600,10 @@ final class SidebarViewController: NSViewController {
 
     @objc private func addClicked() {
         controller.createWorkspace()
+    }
+
+    @objc private func treeClicked() {
+        do { try controller.openFolderTreePane() } catch { NSSound.beep() }
     }
 
     @objc private func recentClicked() {
