@@ -7,28 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.44.1</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.44.1</link>
-      <sparkle:version>64</sparkle:version>
-      <sparkle:shortVersionString>0.44.1</sparkle:shortVersionString>
+      <title>cmds 0.45.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.45.0</link>
+      <sparkle:version>65</sparkle:version>
+      <sparkle:shortVersionString>0.45.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 01 Dec 2026 07:45:25 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 09:26:58 GMT</pubDate>
       <description><![CDATA[
-<h3>修正</h3>
+<h3>新機能</h3>
 <ul>
-<li>Mac がライトモードのとき、ファイル一覧ペインのバー（フォルダのパス、戻る・進むなどのボタン、下の状態表示）とプレビューペインの見出しが白地に白文字になり読めなかった問題を修正しました。ブラウザペインと接続待ちの SSH ペインの背景、SSH ペインの「切断されました」の表示、サイドバーで並べ替えるときのヒント、検索バー・お知らせ・コマンドパレットの枠も、ウインドウの配色に合わせるようにしました。</li>
-<li>ファイル一覧ペインのフォルダツリーが一段明るい灰色の板のように見えていたのを、一覧と同じ背景にしました。</li>
+<li>iPhone・iPad の ⋯ › スケジュール から、Mac のスケジュールを操作できるようになりました（#497）。各スケジュールのスイッチでオン・オフ、左にスワイプ（または長押し）して確認のあと「今すぐ実行」できます。Mac はウインドウ › スケジュール と同じ確認をして実行し、できないときは理由が iPhone に表示されます。作成・変更・スキップ・削除はこれまでどおり Mac で行います。Mac と iPhone の両方がこの版以降のときに使えます。</li>
 </ul>
-<h3>Fixed</h3>
+<h3>Added</h3>
 <ul>
-<li>With macOS in Light mode, the bars of files panes (folder path, Back/Forward and the other buttons, status line) and the header of preview panes were white under white text. Browser panes and SSH panes waiting to connect, the "Disconnected" cover of SSH panes, the sidebar's reorder hint and the borders of the find bar, notices and command palette now follow the window's colours too.</li>
-<li>The folder tree of a files pane no longer sits on a lighter grey slab: it shares the list's background.</li>
+<li>iPhone/iPad: ⋯ › Schedules can act on the Mac's schedules (#497). A switch beside each one turns it on or off, and swiping it left (or touching and holding it) offers Run Now, after a confirmation. The Mac does both as Window › Schedules does and the phone shows why when it cannot. Adding, editing, skipping and removing stay on the Mac. Needs this release on both.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.44.1/cmds-0.44.1.dmg" length="19037456" type="application/octet-stream" sparkle:edSignature="A4viA7iFblBAcRLWIFu51HkMRX0xOAPcs0h9gTcjOHqCTx2hfFt4q4fhrHW0nG8QD+QRswAa7NR+SYeAp4WpAg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.45.0/cmds-0.45.0.dmg" length="19052372" type="application/octet-stream" sparkle:edSignature="5kezUucXn8kWBDm9gbWD+F0evjm2xtii7wSvChmNrE/seVkTWd15V6hwpgSEU4wo8/x3TXnOzC2re4jVlIJgCw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: OE1pnswY5Tl8qzOIxT5LfMB3y4AjGtQY3/vuHDoWyX7KbHZIQimyA3/DqYcS2fnU7Rl13Xc8Fo1o45rtuE1SBA==
-length: 2567
+edSignature: abIMu32TXunp6jwBoAcoQzXTWRNmnWudtw+3X0Xr5qlWRHJQ0eLqH5BJSHl0i/k9CZj/LAh9orj6AlzWSooIAQ==
+length: 2290
 -->
