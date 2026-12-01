@@ -7,36 +7,36 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.42.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.42.0</link>
-      <sparkle:version>61</sparkle:version>
-      <sparkle:shortVersionString>0.42.0</sparkle:shortVersionString>
+      <title>cmds 0.43.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.43.0</link>
+      <sparkle:version>62</sparkle:version>
+      <sparkle:shortVersionString>0.43.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 28 Nov 2026 07:34:16 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 04:43:25 GMT</pubDate>
       <description><![CDATA[
+<h3>新機能</h3>
+<ul>
+<li>エージェントがフォルダをツリーで開けるようになりました（#490）。MCP の <code>open_file</code> にフォルダを渡すと、そのフォルダのツリーを出したファイル一覧ペインがエージェントのターミナルの右に開きます（フォーカスは移りません。次のフォルダも同じペインに出ます）。ツリーでクリックしたファイルはプレビューペインに表示されます。ターミナルからは <code>cmds files --tree</code> で開けます。</li>
+<li>設定 › 一般 › ファイル一覧 に「フォルダツリーで隠す名前」を追加しました。ここに書いた名前（既定は <code>node_modules</code>。カンマ区切り、<code>*</code> と <code>?</code> はワイルドカード、例：<code>_backup*</code>）はツリーで非表示ファイルと同じ扱いになり、「非表示ファイルを表示」で表示されます。</li>
+</ul>
 <h3>変更</h3>
 <ul>
-<li>ファイル一覧ペインでファイルを開く（ダブルクリック、Return。フォルダツリーからも）と、外部の App ではなく、一覧の隣のプレビューペインに表示するようにしました。ディスクイメージ・インストーラ・圧縮ファイル・App・Web リンクと、複数のファイルをまとめて開いたときは、これまでどおり既定の App で開きます。⌥ を押しながらのダブルクリック（⌥Return）や右クリックの「デフォルトの App で開く」で、どのファイルも既定の App で開けます。</li>
-<li>エージェントへの案内を更新しました。ファイルのアップロードは Chrome に頼らず <code>browser_upload</code> で行うよう伝え、<code>browser_navigate</code> と <code>browser_url</code> の説明に、読み込みの完了の待ち方と共有ログインの注意を加えました。</li>
+<li>フォルダツリーが、一覧に出ているフォルダだけでなく、読み込んだすべてのフォルダの変更をすぐに反映するようになりました。ツリーの一番上のフォルダより下でファイルを追加・削除・名前変更すると、すぐにツリーに出ます（Mac のフォルダ。SSH のフォルダはこれまでどおり ⌘R で読み直します）。</li>
 </ul>
-<h3>修正</h3>
+<h3>Added</h3>
 <ul>
-<li>プロファイルを指定せずに開いたブラウザペイン（ファイル › 新規ブラウザ、リンク、プロファイルを決めていないエージェント）が、ワークスペースのほかのブラウザペインが使っているログインプロファイルではなく、ワークスペース専用のプロファイルを新しく作って使い、ログインしていない状態で開いていた問題を修正しました。ワークスペースのブラウザペインのプロファイル（なければターミナルに設定されたもの）を使います。</li>
+<li>Agents can show a folder as a tree (#490): the MCP tool <code>open_file</code> given a folder opens a files pane with its folder tree to the right of the agent's terminal, without taking the focus (the next folder reuses that pane); files clicked in it show in the preview pane. From a terminal: <code>cmds files --tree</code>.</li>
+<li>Settings › General › Files › Hide in folder trees: names the folder tree leaves out like hidden files (<code>node_modules</code> by default; commas between names, <code>*</code> and <code>?</code> as wildcards, e.g. <code>_backup*</code>). Show Hidden Files shows them.</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>Opening a file in a files pane (double-click, Return, also in the folder tree) shows it in the workspace's preview pane beside the list instead of an outside app. Disk images, installers, archives, apps and web links still open in their default app, as do several files at once; ⌥-double-click or ⌥Return (and right-click › Open in Default App) opens any file in its default app.</li>
-<li>Agents are told to give files to a page with <code>browser_upload</code> instead of turning to Chrome, and the <code>browser_navigate</code> and <code>browser_url</code> descriptions say how to wait for a page and warn about shared sign-ins.</li>
-</ul>
-<h3>Fixed</h3>
-<ul>
-<li>A browser pane opened without a profile (File › New Browser, a link, an agent that set none) made and used the workspace's own login profile instead of the one the workspace's other browser panes use, and came up signed out. It now takes that profile (else the one a terminal of the workspace was set to).</li>
+<li>The folder tree follows changes on disk in every folder it has read, not only the one the list shows: files added, removed or renamed anywhere below its top folder appear within a moment (folders on this Mac; SSH folders still with ⌘R).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.42.0/cmds-0.42.0.dmg" length="19013893" type="application/octet-stream" sparkle:edSignature="KWoZrcUTMZKR4gzkX9N+u4db+gmpCdEG19+3DymVcyQ328b+42x6ZYBe5qLNPPEkFQB4l6MPgLfuCyq05uCdBQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.43.0/cmds-0.43.0.dmg" length="19031935" type="application/octet-stream" sparkle:edSignature="sX7OMhDA0mvQLR+dXlLhdF+2u6EMLB29cvVrq/shQfRHzqd4CSHJdqS9Inq5oLHi/JPnzBkS5wC+o6q1F2SvAg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ytqiR1IX+N/uihH2WuRbObgJer6NEGJ1xpSl9iXON6BdcHPxt5ytSO6FnAUen42UNd3KOe/OuNGNcXGzRC0eAQ==
-length: 3893
+edSignature: 9IBdG8qWzsltNytG0dm/QIii9y1EXVPETYlABEDoNcMjpuW9rCJFJCmNRmctr0Rir0ZzsGgyw6tj0W4x2zRyDQ==
+length: 3631
 -->
