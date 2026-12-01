@@ -7,36 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.43.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.43.0</link>
-      <sparkle:version>62</sparkle:version>
-      <sparkle:shortVersionString>0.43.0</sparkle:shortVersionString>
+      <title>cmds 0.44.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.44.0</link>
+      <sparkle:version>63</sparkle:version>
+      <sparkle:shortVersionString>0.44.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 01 Dec 2026 04:43:25 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 05:21:56 GMT</pubDate>
       <description><![CDATA[
 <h3>新機能</h3>
 <ul>
-<li>エージェントがフォルダをツリーで開けるようになりました（#490）。MCP の <code>open_file</code> にフォルダを渡すと、そのフォルダのツリーを出したファイル一覧ペインがエージェントのターミナルの右に開きます（フォーカスは移りません。次のフォルダも同じペインに出ます）。ツリーでクリックしたファイルはプレビューペインに表示されます。ターミナルからは <code>cmds files --tree</code> で開けます。</li>
-<li>設定 › 一般 › ファイル一覧 に「フォルダツリーで隠す名前」を追加しました。ここに書いた名前（既定は <code>node_modules</code>。カンマ区切り、<code>*</code> と <code>?</code> はワイルドカード、例：<code>_backup*</code>）はツリーで非表示ファイルと同じ扱いになり、「非表示ファイルを表示」で表示されます。</li>
-</ul>
-<h3>変更</h3>
-<ul>
-<li>フォルダツリーが、一覧に出ているフォルダだけでなく、読み込んだすべてのフォルダの変更をすぐに反映するようになりました。ツリーの一番上のフォルダより下でファイルを追加・削除・名前変更すると、すぐにツリーに出ます（Mac のフォルダ。SSH のフォルダはこれまでどおり ⌘R で読み直します）。</li>
+<li>ファイル › フォルダツリーを開く（⌃⌘E）と、サイドバー下部のツリーのボタン（「＋」と「最近のエージェントセッション」の隣）を追加しました。フォーカスしているペインのフォルダ（なければワークスペースのフォルダ）を、ツリー付きのファイル一覧ペインで右に開きます。ワークスペースにツリーを出したファイル一覧ペインがすでにあれば、新しく開かずにそのペインへ移ります。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Agents can show a folder as a tree (#490): the MCP tool <code>open_file</code> given a folder opens a files pane with its folder tree to the right of the agent's terminal, without taking the focus (the next folder reuses that pane); files clicked in it show in the preview pane. From a terminal: <code>cmds files --tree</code>.</li>
-<li>Settings › General › Files › Hide in folder trees: names the folder tree leaves out like hidden files (<code>node_modules</code> by default; commas between names, <code>*</code> and <code>?</code> as wildcards, e.g. <code>_backup*</code>). Show Hidden Files shows them.</li>
-</ul>
-<h3>Changed</h3>
-<ul>
-<li>The folder tree follows changes on disk in every folder it has read, not only the one the list shows: files added, removed or renamed anywhere below its top folder appear within a moment (folders on this Mac; SSH folders still with ⌘R).</li>
+<li>File › Open Folder Tree (⌃⌘E) and a tree button at the bottom of the sidebar (beside + and Recent Agent Sessions): the focused pane's folder, else the workspace's, as a tree in a files pane split to the right. When the workspace already has a files pane showing its tree, that pane is focused instead.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.43.0/cmds-0.43.0.dmg" length="19031935" type="application/octet-stream" sparkle:edSignature="sX7OMhDA0mvQLR+dXlLhdF+2u6EMLB29cvVrq/shQfRHzqd4CSHJdqS9Inq5oLHi/JPnzBkS5wC+o6q1F2SvAg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.44.0/cmds-0.44.0.dmg" length="19032599" type="application/octet-stream" sparkle:edSignature="tVLWwAEyB3Q5ciXd6l24vihAjUjSv/4cRfvQ82fnw1pu1mAQHL28J7lAq0U3KKQx0Uee0LqbWHjQOSjpdVGrDA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 9IBdG8qWzsltNytG0dm/QIii9y1EXVPETYlABEDoNcMjpuW9rCJFJCmNRmctr0Rir0ZzsGgyw6tj0W4x2zRyDQ==
-length: 3631
+edSignature: +pw5YOLWRs8LcNtsJEYAJksWd8IUb5u2UqkGvvFl0eSIBFpjrYfUwEPQbBwzXnwAeAeNztA0/2kobdc9isy2DQ==
+length: 2173
 -->
