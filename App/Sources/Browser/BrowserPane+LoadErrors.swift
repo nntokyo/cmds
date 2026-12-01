@@ -148,7 +148,7 @@ final class BrowserLoadFailureView: NSView {
         self.buttons = buttons
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        LayerColors.set(self, background: .windowBackgroundColor)
         setAccessibilityIdentifier("browser-load-error")
         reload.target = self
         reload.action = #selector(reloadClicked)

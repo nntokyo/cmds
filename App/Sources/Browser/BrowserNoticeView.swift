@@ -45,7 +45,7 @@ final class BrowserNoticeView: NSVisualEffectView {
         layer?.cornerRadius = 7
         layer?.masksToBounds = true
         layer?.borderWidth = 1
-        layer?.borderColor = NSColor.separatorColor.cgColor
+        LayerColors.set(self, border: .separatorColor)
         setAccessibilityIdentifier("cmds.browserDownloadBanner")
 
         let symbol: String

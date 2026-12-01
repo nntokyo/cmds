@@ -74,7 +74,10 @@ final class FolderTreePanel: NSView, NSOutlineViewDataSource, NSOutlineViewDeleg
         outline.addTableColumn(column)
         outline.outlineTableColumn = column
         outline.headerView = nil
+        // Source-list rows and selection, but on the pane's own background: the source list's grey fill made the tree
+        // a lighter slab beside the list and the terminal.
         outline.style = .sourceList
+        outline.backgroundColor = .clear
         outline.rowHeight = 20
         outline.indentationPerLevel = 12
         outline.autoresizesOutlineColumn = false

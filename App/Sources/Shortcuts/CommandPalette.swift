@@ -123,7 +123,7 @@ final class CommandPalette: NSObject, NSWindowDelegate, NSTextFieldDelegate, NST
         background.layer?.cornerRadius = 10
         background.layer?.masksToBounds = true
         background.layer?.borderWidth = 1
-        background.layer?.borderColor = NSColor.separatorColor.cgColor
+        LayerColors.set(background, border: .separatorColor)
         panel.contentView = background
 
         field.placeholderString = String(localized: "Search workspaces, panes, commands, sessions and ports")

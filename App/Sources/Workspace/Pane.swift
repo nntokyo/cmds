@@ -156,8 +156,7 @@ final class Pane {
         title = ssh.launch.label
         workingDirectory = ssh.launch.remoteCwd
         let placeholder = NSView()
-        placeholder.wantsLayer = true
-        placeholder.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+        LayerColors.set(placeholder, background: .textBackgroundColor)
         container = PaneContainerView(paneID: id, content: placeholder)
     }
 

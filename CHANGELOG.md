@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- With macOS in Light mode, the bars of files panes (the folder path, Back/Forward and the other buttons, the status
+  line) and of preview panes were white under white text and could not be read; browser panes and SSH panes waiting
+  to connect had a light background in the dark window, and the borders of the find bar, notices and the command
+  palette were light. Their colours now follow the window's appearance (`LayerColors`).
+- The folder tree of a files pane no longer sits on a lighter grey slab: it shares the list's background, with the
+  divider between them.
+
 ## [0.44.0] - 2026-12-01
 
 ### Added

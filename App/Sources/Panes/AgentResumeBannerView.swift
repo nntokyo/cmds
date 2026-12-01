@@ -24,7 +24,7 @@ final class AgentResumeBannerView: NSVisualEffectView {
         layer?.cornerRadius = 7
         layer?.masksToBounds = true
         layer?.borderWidth = 1
-        layer?.borderColor = NSColor.separatorColor.cgColor
+        LayerColors.set(self, border: .separatorColor)
 
         let icon = NSImageView(image: NSImage(systemSymbolName: "arrow.counterclockwise.circle", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 13, weight: .medium)
