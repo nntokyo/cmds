@@ -435,6 +435,31 @@ keep each pane's profile name (the sign-ins themselves stay on the Mac).
   again within a minute, a notice with **Reload** stays instead. The address stays in the address bar and
   `cmds browser url` meanwhile.
 
+### Passwords
+
+Browser panes keep the passwords you submit in your **login Keychain** (#503), one item per site and user name,
+shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwords Safari or the Passwords app saved
+(iCloud Keychain) cannot be read by another app, and are not used.
+
+- **Saving**: after you sign in on a page (you pressed the button or Return in its form), a notice asks **Save
+  Password**, **Never for This Site** or **Not Now**; a changed password offers **Update Password**. It waits two
+  minutes, then the password is dropped. A user name typed on its own page (two-step sign-ins) is kept for the
+  password page that follows.
+- **Filling**: on a site with a saved password, the **key** button appears beside the address bar (blue when the page
+  has a sign-in form). Choose the account; after Touch ID or your Mac's password (on by default), its user name and
+  password are filled into the page's sign-in form. Nothing is ever filled by itself.
+- **Settings › Browser › Passwords**: Offer to save passwords, Ask for Touch ID or your password before filling, and
+  **Saved Passwords…** (sites and user names, with Remove; the passwords themselves are only in Keychain Access).
+- **Where**: https sites only, plus http on this Mac's own loopback names (`localhost`, `127.0.0.1`); a site is its
+  exact origin (scheme, host, port), so `www.example.com` and `example.com:8443` are other sites. Only the page
+  itself, never a frame of another site inside it.
+- **Agents**: a password is never offered for saving after an agent's clicks or typing (only your own events count),
+  never offered or filled while an agent works on the pane (its last browser tool within 20 seconds), and no API,
+  CLI command, MCP tool or iPhone message reads, lists or fills one. The scripts that watch the form and fill it run
+  apart from the page's own scripts and the agent tools, so a page cannot call them.
+- Passwords belong to your Mac user: every [login profile](#login-profiles) uses the same ones, as in Safari. An
+  isolated test instance (`CMDS_SUPPORT_DIR`) keeps its own.
+
 ### Finding text in a page
 
 **Edit › Find › Find…** (⌘F) in a browser pane opens the find bar of [terminal panes](#finding-text-in-a-terminal)

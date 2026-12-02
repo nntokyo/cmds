@@ -256,6 +256,39 @@ final class APIServer {
                         ["png_base64": .string(try await preview.debugSnapshot().base64EncodedString())]
                     }
                 }
+            case "debug.passwords":
+                // Tests only (#503): a browser pane's password state (user names, never a password); `action`:
+                // `trust` (the capture script also takes scripted events), `submit` (`username`, `password`: as the
+                // user's sign-in), `fill` (`username`, without Touch ID),
+                // `save` (presses Save on the offer), `saved` (the Saved Passwords rows), `deleteAll` (this instance's
+                // items only: the Keychain namespace is per support folder).
+                let action = try params.string("action") ?? "state"
+                if action == "saved" || action == "deleteAll" {
+                    if action == "deleteAll" {
+                        for entry in BrowserPasswordStore.all() { BrowserPasswordStore.delete(entry) }
+                        NotificationCenter.default.post(name: BrowserPane.passwordsDidChange, object: nil)
+                    }
+                    BrowserPasswordsWindowController.shared.reload()
+                    connection.reply(id: id, result: .array(BrowserPasswordsWindowController.shared.debugRows.map(JSONValue.string)))
+                    return
+                }
+                guard let browser = controller.pane(id: try params.required("pane"))?.browser else {
+                    throw RPCError.invalidParams("not a browser pane")
+                }
+                let username = try params.string("username")
+                let password = try params.string("password")
+                Task { @MainActor in
+                    await respond(id, to: connection) {
+                        switch action {
+                        case "trust": await browser.debugTrustScriptedPasswordEvents()
+                        case "fill": await browser.fillPassword(username: username ?? "", authenticate: false)
+                        case "save": browser.debugPressSave()
+                        case "submit": await browser.debugSubmitSignIn(username: username ?? "", password: password ?? "")
+                        default: break
+                        }
+                        return browser.debugPasswordState
+                    }
+                }
             case "debug.browser":
                 // Tests only: a browser pane's toolbar indicator and web view frame, and the pane drawn without its
                 // page (WebKit content does not draw this way; `browser.snapshot` has it); its pop-ups and the sheet a

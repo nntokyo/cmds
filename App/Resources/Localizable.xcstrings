@@ -1676,6 +1676,16 @@
         }
       }
     },
+    "(no user name)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（ユーザー名なし）"
+          }
+        }
+      }
+    },
     ", ": {
       "comment": "list separator",
       "localizations": {
@@ -2351,6 +2361,17 @@
         }
       }
     },
+    "An agent is working in this pane: sign in when it is done.": {
+      "comment": "browser pane notice when a saved password is not filled",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このペインではエージェントが作業中です。終わってからサインインしてください。"
+          }
+        }
+      }
+    },
     "An agent was running in the pane.": {
       "localizations": {
         "ja": {
@@ -2551,6 +2572,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "確認する"
+          }
+        }
+      }
+    },
+    "Ask for Touch ID or your password before filling": {
+      "comment": "Settings › Browser › Passwords",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力の前に Touch ID またはパスワードで確認"
           }
         }
       }
@@ -5624,6 +5656,27 @@
         }
       }
     },
+    "fill the password for %@": {
+      "comment": "Touch ID prompt; macOS shows it after “cmds is trying to”",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ のパスワードを入力"
+          }
+        }
+      }
+    },
+    "Fill Saved Password": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したパスワードを入力"
+          }
+        }
+      }
+    },
     "Filter": {
       "comment": "Console drawer: text filter",
       "localizations": {
@@ -7864,6 +7917,26 @@
         }
       }
     },
+    "No saved passwords": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したパスワードはありません"
+          }
+        }
+      }
+    },
+    "Never for This Site": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサイトでは保存しない"
+          }
+        }
+      }
+    },
     "NVIDIA API key": {
       "comment": "Settings › Assistant",
       "localizations": {
@@ -8766,6 +8839,17 @@
         }
       }
     },
+    "Offer to save passwords": {
+      "comment": "Settings › Browser › Passwords",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを保存するか尋ねる"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "ja": {
@@ -9323,6 +9407,38 @@
       }
     },
     "Password": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワード"
+          }
+        }
+      }
+    },
+    "Passwords you submit in browser panes are kept in your login Keychain, for https sites (and this Mac's localhost), and filled with the key button in the address bar. Never offered or filled while an agent works in the pane; agents cannot read them. Shared by every login profile.": {
+      "comment": "Settings › Browser › Passwords",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラウザペインで送信したパスワードを、https のサイト（とこの Mac の localhost）についてログインキーチェーンに保存し、アドレスバーの鍵のボタンで入力します。エージェントが作業中のペインでは保存も入力もせず、エージェントからは読めません。すべてのログインプロファイルで共通です。"
+          }
+        }
+      }
+    },
+    "Passwords that browser panes saved in your login Keychain. They are shared by every login profile of this Mac user. Keychain Access shows them as “<site> (cmds)”.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラウザペインがログインキーチェーンに保存したパスワードです。この Mac ユーザーのすべてのログインプロファイルで共通です。キーチェーンアクセスでは「<サイト> (cmds)」として表示されます。"
+          }
+        }
+      }
+    },
+    "Passwords": {
+      "comment": "Settings › Browser: section",
       "localizations": {
         "ja": {
           "stringUnit": {
@@ -10088,6 +10204,16 @@
         }
       }
     },
+    "Remove %lld passwords?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 件のパスワードを削除しますか？"
+          }
+        }
+      }
+    },
     "Remove Account": {
       "localizations": {
         "ja": {
@@ -10115,6 +10241,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "スケジュールを削除"
+          }
+        }
+      }
+    },
+    "Remove the password for %@?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ のパスワードを削除しますか？"
           }
         }
       }
@@ -10763,6 +10899,47 @@
         }
       }
     },
+    "Saved Passwords…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したパスワード…"
+          }
+        }
+      }
+    },
+    "Saved Passwords": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したパスワード"
+          }
+        }
+      }
+    },
+    "Save the password for %@ in the Keychain?": {
+      "comment": "browser pane notice; argument: site and user name",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ のパスワードをキーチェーンに保存しますか？"
+          }
+        }
+      }
+    },
+    "Save Password": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを保存"
+          }
+        }
+      }
+    },
     "SEO Report": {
       "localizations": {
         "ja": {
@@ -10800,6 +10977,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "サインイン"
+          }
+        }
+      }
+    },
+    "Site": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイト"
           }
         }
       }
@@ -12636,6 +12823,16 @@
         }
       }
     },
+    "The Keychain did not save the password.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーチェーンにパスワードを保存できませんでした。"
+          }
+        }
+      }
+    },
     "The Mac was asleep or cmds was not running.": {
       "localizations": {
         "ja": {
@@ -12652,6 +12849,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Macがスリープしていました。"
+          }
+        }
+      }
+    },
+    "The password could not be read from the Keychain.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーチェーンからパスワードを読み取れませんでした。"
           }
         }
       }
@@ -13619,6 +13826,16 @@
         }
       }
     },
+    "They are removed from your Keychain.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーチェーンから削除されます。"
+          }
+        }
+      }
+    },
     "Thinking": {
       "comment": "assistant state",
       "localizations": {
@@ -14147,6 +14364,27 @@
           "stringUnit": {
             "state": "translated",
             "value": "更新"
+          }
+        }
+      }
+    },
+    "Update the saved password for %@?": {
+      "comment": "browser pane notice; argument: site and user name",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存した %@ のパスワードを更新しますか？"
+          }
+        }
+      }
+    },
+    "Update Password": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを更新"
           }
         }
       }

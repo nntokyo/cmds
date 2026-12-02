@@ -24,7 +24,15 @@ final class BrowserNoticeView: NSVisualEffectView {
         /// The page uses the shared sign-ins, and `site` is signed in there (`SharedSignIn`): maybe as another
         /// workspace's account. `canMove`: the workspace has a profile of its own to move to.
         case sharedSignIn(site: String, canMove: Bool)
+        /// The user submitted a sign-in (#503): save its password (`update`: replace the one saved for `user`).
+        case savePassword(site: String, user: String, update: Bool)
+        /// A fill was refused or failed (#503); `text` says why.
+        case passwordProblem(text: String)
     }
+
+    /// `savePassword`'s Save / Update and Never for This Site.
+    var onSave: (() -> Void)?
+    var onNever: (() -> Void)?
 
     /// `sharedSignIn`'s "Use This Workspace's Profile".
     var onMove: (() -> Void)?
@@ -78,6 +86,21 @@ final class BrowserNoticeView: NSVisualEffectView {
             if canMove {
                 buttons.append(button(String(localized: "Use This Workspace's Profile"), #selector(moveClicked), primary: true))
             }
+            buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
+        case .savePassword(let site, let user, let update):
+            symbol = "key"
+            tint = .controlAccentColor
+            let who = user.isEmpty ? site : "\(site) (\(user))"
+            text = update ? String(localized: "Update the saved password for \(who)?", comment: "browser pane notice; argument: site and user name")
+                : String(localized: "Save the password for \(who) in the Keychain?", comment: "browser pane notice; argument: site and user name")
+            buttons.append(button(update ? String(localized: "Update Password") : String(localized: "Save Password"),
+                                  #selector(saveClicked), primary: true))
+            if !update { buttons.append(button(String(localized: "Never for This Site"), #selector(neverClicked))) }
+            buttons.append(button(String(localized: "Not Now"), #selector(dismissClicked)))
+        case .passwordProblem(let problem):
+            symbol = "key"
+            tint = .systemOrange
+            text = problem
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .passkey(let host, _):
             symbol = "person.badge.key"
@@ -176,6 +199,16 @@ final class BrowserNoticeView: NSVisualEffectView {
         onDismiss?()
     }
     @objc private func dismissClicked() { onDismiss?() }
+
+    @objc private func saveClicked() {
+        onSave?()
+        onDismiss?()
+    }
+
+    @objc private func neverClicked() {
+        onNever?()
+        onDismiss?()
+    }
 
     @objc private func moveClicked() {
         onMove?()

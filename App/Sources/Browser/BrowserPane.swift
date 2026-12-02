@@ -15,6 +15,9 @@ final class BrowserPane: NSView {
     private(set) var webView: WKWebView
     /// Rendering kept on while an agent works on the pane (BrowserPane+AgentRendering).
     let agentRendering = AgentRendering()
+    /// Saved passwords of the page (BrowserPane+Passwords, #503).
+    let passwords = PanePasswords()
+    let passwordButton = BrowserPane.toolbarButton("key", label: String(localized: "Fill Saved Password"))
     /// The site signed in in the shared data that this page uses (BrowserPane+SharedSignIn); nil otherwise.
     var sharedSignIn: String?
     var sharedSignInWarned: Set<String> = []
@@ -122,7 +125,7 @@ final class BrowserPane: NSView {
     let bookmarksBar = ChromeBookmarksBarView()
     private var bookmarksBarHeight: NSLayoutConstraint?
     let pageDelegate = BrowserPageDelegate()
-    private var noticeBanner: BrowserNoticeView?
+    private(set) var noticeBanner: BrowserNoticeView?
     private var noticeHide: DispatchWorkItem?
     // Reload on file changes (BrowserPane+Watch.swift, #252).
     /// The folder watched and whether remote pages reload too; nil: off.
@@ -196,6 +199,7 @@ final class BrowserPane: NSView {
         observeZoomSetting()
         startEmulation()
         startDevTools()
+        startPasswords()
     }
 
     @available(*, unavailable)
@@ -461,6 +465,7 @@ final class BrowserPane: NSView {
         BrowserPageDelegate.detach(webView)
         // The content controller keeps its handlers; the callbacks are the owner's. Neither may keep the pane (#338).
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
+        dropPendingPassword()
         onStateChange = nil
         onFocus = nil
         onEmulationChange = nil
@@ -488,20 +493,26 @@ final class BrowserPane: NSView {
     var debugNoticeText: String? { noticeBanner?.toolTip }
 
     func showNotice(_ state: BrowserNoticeView.State?, onCancel: (() -> Void)? = nil, onShowTerminal: (() -> Void)? = nil,
-                    onMove: (() -> Void)? = nil) {
+                    onMove: (() -> Void)? = nil, onSave: (() -> Void)? = nil, onNever: (() -> Void)? = nil,
+                    onDismiss: (() -> Void)? = nil) {
         noticeHide?.cancel()
         noticeHide = nil
         noticeBanner?.removeFromSuperview()
         noticeBanner = nil
         guard let state else { return }
         let banner = BrowserNoticeView(state: state)
-        banner.onDismiss = { [weak self, weak banner] in self?.removeNotice(banner) }
+        banner.onDismiss = { [weak self, weak banner] in
+            onDismiss?()
+            self?.removeNotice(banner)
+        }
         banner.onCancel = { [weak self, weak banner] in
             onCancel?()
             self?.removeNotice(banner)
         }
         banner.onShowTerminal = onShowTerminal
         banner.onMove = onMove
+        banner.onSave = onSave
+        banner.onNever = onNever
         noticeBanner = banner
         banner.translatesAutoresizingMaskIntoConstraints = false
         addSubview(banner)  // above the page and the responsive view
@@ -615,7 +626,7 @@ final class BrowserPane: NSView {
         profileButton.action = #selector(profileButtonClicked(_:))
         updateProfileButton()
         let toolbar = NSStackView(views: [backButton, forwardButton, reloadButton, watchButton, profileButton, notSecureIcon,
-                                          addressField, breakpointLabel,
+                                          addressField, passwordButton, breakpointLabel,
                                           deviceButton, pointButton, developerButton])
         toolbar.orientation = .horizontal
         toolbar.spacing = 6
@@ -708,6 +719,7 @@ final class BrowserPane: NSView {
         }
         let shown = currentURL
         notSecureIcon.isHidden = !(shown?.scheme?.lowercased() == "http" && !Favicon.isPrivateHost(shown?.host))
+        refreshPasswordButton()
         updateButtons()
         if watch != nil {
             updateWatcher()  // a page that does not reload (remote) pauses the watcher
