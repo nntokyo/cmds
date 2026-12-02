@@ -7,34 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.46.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.46.0</link>
-      <sparkle:version>66</sparkle:version>
-      <sparkle:shortVersionString>0.46.0</sparkle:shortVersionString>
+      <title>cmds 0.47.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.47.0</link>
+      <sparkle:version>67</sparkle:version>
+      <sparkle:shortVersionString>0.47.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 02 Dec 2026 08:34:16 GMT</pubDate>
+      <pubDate>Wed, 02 Dec 2026 10:12:28 GMT</pubDate>
       <description><![CDATA[
 <h3>新機能</h3>
 <ul>
-<li>ブラウザペインでパスワードを保存・入力できるようになりました（#503）。サインインすると、パスワードを Mac のログインキーチェーンに保存するか尋ねます（保存／このサイトでは保存しない／今はしない。変わったときは更新）。保存したサイトでは、アドレスバー横の鍵のボタンからアカウントを選び、Touch ID または Mac のパスワードで確認してから入力します。設定 › ブラウザ › パスワード で、保存するか尋ねる・入力前の確認・保存したパスワードの一覧と削除を設定できます。https のサイト（とこの Mac の localhost）だけが対象です。エージェントの操作では保存せず、エージェントが作業中のペインでは保存も入力もしません。エージェントからパスワードは読めません。</li>
-</ul>
-<h3>修正</h3>
-<ul>
-<li>ファイル一覧ペインで、ファイルやフォルダの名前を変更できなかった問題を修正しました（F2、右クリックの「名前を変更」、新規フォルダの名前。SSH のフォルダも）（#504）。</li>
+<li>保存したパスワードを、ページが開くサインイン用のポップアップ（「Google でログイン」など）と、HTTP 認証のサインイン欄でも使えるようになりました（#508）。ポップアップでのサインインは元のペインで保存を尋ね、ポップアップのタイトルバーの鍵のボタンで入力できます。HTTP 認証の欄には「保存したパスワードを入力」と「キーチェーンに保存」（初期状態はオフ）があります。</li>
+<li>エージェントが、保存したパスワードでサインインできる MCP ツール <code>browser_sign_in</code> を追加しました（#510）。エージェントのターミナルから開いた、画面に出ているブラウザペインだけが対象です。毎回ペインの上に確認が出て、あなたがアカウントを選んで許可し、Touch ID などで確認したときだけ、cmds がフォームに入力して送信します。エージェントにパスワードは渡しません（入力した欄はページに残るので、任せてよいエージェントにだけ許可してください）。すべての要求は記録とサイドバーに残ります。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Browser panes save passwords in your login Keychain and fill them (#503). After you sign in, a notice offers Save Password / Never for This Site / Not Now (Update Password when it changed); on a saved site the key button beside the address bar fills the chosen account after Touch ID or your Mac's password. Settings › Browser › Passwords. https sites (and this Mac's localhost) only; nothing is saved from an agent's actions or offered or filled while an agent works in the pane, and agents cannot read passwords.</li>
-</ul>
-<h3>Fixed</h3>
-<ul>
-<li>Files panes: renaming a file or folder did nothing (F2, right-click › Rename, a new folder's name; also on SSH hosts) (#504).</li>
+<li>Saved passwords also in sign-in pop-ups a page opens ("Sign in with …") and in HTTP sign-in sheets (#508): pop-up sign-ins are offered for saving in the pane, the pop-up's title bar has the key button, and the HTTP sheet has Fill Saved Password and Save in Keychain (off by default).</li>
+<li>MCP tool <code>browser_sign_in</code> (#510): an agent signs in with your saved password, only in a browser pane its terminal opened and on screen, after you allow it in a sheet, pick the account and confirm with Touch ID. cmds fills and sends the form; the agent never receives the password (the filled field stays in the page, so allow only an agent you trust with the account). Every request is noted in signins.log and the sidebar.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.46.0/cmds-0.46.0.dmg" length="19102662" type="application/octet-stream" sparkle:edSignature="sCOSkweXs50oi6kiFKfGG4Eor0zJolpG/WlQE1f4vESXvgyUi2yKt+OskxByEk6R2uKXBXVbPYg1rc6zhOp6CQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.47.0/cmds-0.47.0.dmg" length="19121965" type="application/octet-stream" sparkle:edSignature="t4SAAJ+BOJEbZgaKVrUQm0rUnjnJyH3sGfc4QXgtWyM6sUpCccTVev4f0ytbxA0xHw3PK6sr68nrGO4OMUyjBg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Dr6PIJi9i5354S7qC+MtEWH9G5oZ8SJMV0ACZ0x9562nLrf2VfW8BlZRI+M9oU31U+CR/m+a5s/rQp39g6UgCg==
-length: 3219
+edSignature: ko73QGajDy+9x/budI6o3ry4LO6ZRsz+07mHK3iPdcVI3RJsY2zUZph4z/VPnEMmVieJ0wBbaHsO0n3vNo/5Aw==
+length: 3298
 -->
