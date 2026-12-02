@@ -29,6 +29,21 @@ extension FilesPane {
             guard let name = params?["name"]?.stringValue, let newName = params?["newName"]?.stringValue,
                   let row = rows.firstIndex(where: { $0.name == name }) else { throw RPCError.invalidParams("name/newName") }
             rename(rows[row], to: newName)
+        case "beginRename":
+            // As F2 / Rename: the name of `name` becomes editable (#504).
+            guard let name = params?["name"]?.stringValue, let row = rows.firstIndex(where: { $0.name == name }) else {
+                throw RPCError.invalidParams("name")
+            }
+            window?.makeFirstResponder(tableView)
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            renameSelection()
+        case "typeRename":
+            // As typing `text` into the name being edited and pressing Return (#504).
+            guard let editor = window?.firstResponder as? NSTextView, editor.isFieldEditor else {
+                throw RPCError.invalidParams("no name is being edited")
+            }
+            editor.string = params?["text"]?.stringValue ?? ""
+            editor.insertNewline(nil)
         case "paste":
             let paths = (params?["paths"]?.arrayValue ?? []).compactMap(\.stringValue)
             let move = params?["move"]?.boolValue ?? false
@@ -91,6 +106,8 @@ extension FilesPane {
             "showHidden": .bool(showHidden),
             "follow": .bool(followsTerminal),
             "tree": treeRoot.map(JSONValue.string) ?? .null,
+            "renaming": .bool((window?.firstResponder as? NSTextView)?.isFieldEditor == true
+                              && (window?.firstResponder as? NSTextView)?.delegate is NSTextField),
             // Rows of the tree as shown: "  " per level, "▸"/"▾" for closed/open folders, "*" for the selected row.
             "treeRows": .array(showsFolderTree ? treePanel.debugRows().map(JSONValue.string) : []),
             "editing": .array(RemoteEdits.shared.sessions(of: self).map { session in

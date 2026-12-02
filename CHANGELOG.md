@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Files panes: Rename (F2, right-click › Rename, and the new folder's name) did nothing: the name never became
+  editable, so files and folders could not be renamed (#504). Also for folders on SSH hosts.
+
 ## [0.45.0] - 2026-12-01
 
 ### Added
