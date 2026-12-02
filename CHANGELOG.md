@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Schedules keep the Mac from idle sleep from 10 minutes before a run until it ends when cmds › Prevent Idle Sleep is
+  off (Settings › Agents › Keep the Mac awake for scheduled runs, on by default; #498). No administrator rights: a
+  Mac that is already asleep or has its lid closed is not woken.
+
 ## [0.47.0] - 2026-12-02
 
 ### Added

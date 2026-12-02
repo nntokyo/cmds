@@ -64,6 +64,10 @@ final class KeepAwakeCommandTests: XCTestCase {
         XCTAssertEqual(status.summary, "idle sleep blocked · closing the lid sleeps")
         XCTAssertTrue(KeepAwakeStatus(idleAssertion: false, lidCloseDisabled: true, lidCloseByCmds: true).summary
             .contains("restored on quit"))
+        XCTAssertEqual(KeepAwakeStatus(idleAssertion: true, lidCloseDisabled: false, forSchedule: true).summary,
+                       "idle sleep blocked for a scheduled run · closing the lid sleeps")
+        let older = try JSONDecoder().decode(KeepAwakeStatus.self, from: Data(#"{"idleAssertion":true}"#.utf8))
+        XCTAssertNil(older.forSchedule)
     }
 }
 

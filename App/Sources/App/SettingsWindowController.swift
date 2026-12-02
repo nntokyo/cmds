@@ -55,6 +55,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// Settings › Agents › Antigravity limits (#290).
     private let agySetupButton = NSButton(title: String(localized: "Set Up…", comment: "Settings › Agents › Antigravity limits"), target: nil, action: nil)
     private let agyNote = SettingsWindowController.note("")
+    /// Settings › Agents › Schedules (#498).
+    private let scheduleAwakeCheckbox = NSButton(checkboxWithTitle: String(localized: "Keep the Mac awake for scheduled runs", comment: "Settings › Agents › Schedules"), target: nil, action: nil)
     private let loginItemCheckbox = NSButton(checkboxWithTitle: String(localized: "Open cmds at login", comment: "Settings › Agents"), target: nil, action: nil)
     private let loginItemNote = SettingsWindowController.note("")
     private let schedulesButton = NSButton(title: String(localized: "Open…"), target: nil, action: nil)
@@ -172,6 +174,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         schedulesButton.bezelStyle = .rounded
         schedulesButton.target = self
         schedulesButton.action = #selector(openSchedules)
+        scheduleAwakeCheckbox.target = self
+        scheduleAwakeCheckbox.action = #selector(scheduleAwakeToggled)
         loginItemCheckbox.target = self
         loginItemCheckbox.action = #selector(loginItemToggled)
 
@@ -303,6 +307,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, agyNote],
             [Self.label(String(localized: "Schedules:")), schedulesButton],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Start a workspace or continue a Claude Code session at a set time, on weekdays, or when an account’s limit resets (also Window › Schedules…)."))],
+            [NSGridCell.emptyContentView, scheduleAwakeCheckbox],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "When cmds › Prevent Idle Sleep is off, the Mac does not go to sleep when idle from 10 minutes before a scheduled run until the run ends. A Mac that is already asleep, or has its lid closed, is not woken: the run is caught up or noted as missed when it wakes.", comment: "Settings › Agents › Schedules"))],
             [Self.label(String(localized: "After a restart:", comment: "Settings › Agents › Open cmds at login")), loginItemCheckbox],
             [NSGridCell.emptyContentView, loginItemNote],
         ]
@@ -561,6 +567,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         inspectableCheckbox.state = settings.browserInspectable ? .on : .off
         memoryWarningCheckbox.state = settings.memoryWarning ? .on : .off
         offerPasswordsCheckbox.state = settings.offerToSavePasswords ? .on : .off
+        scheduleAwakeCheckbox.state = settings.scheduleKeepAwake ? .on : .off
         passwordAuthCheckbox.state = settings.passwordFillNeedsAuthentication ? .on : .off
         // Not while it is being typed in (another setting's change refreshes the window too).
         if treeExcludedField.currentEditor() == nil { treeExcludedField.stringValue = settings.treeExcludedText }
@@ -687,6 +694,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    @objc private func scheduleAwakeToggled() { settings.scheduleKeepAwake = scheduleAwakeCheckbox.state == .on }
     @objc private func offerPasswordsToggled() { settings.offerToSavePasswords = offerPasswordsCheckbox.state == .on }
     @objc private func passwordAuthToggled() {
         settings.passwordFillNeedsAuthentication = passwordAuthCheckbox.state == .on

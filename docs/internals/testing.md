@@ -395,6 +395,8 @@ prints one PASS or FAIL line per check:
 - a restart of the instance with a schedule's time passing meanwhile: the four sessions are resumed, the time runs
   once (`--late skip`: only noted), an instruction kept before the restart is typed after it;
 - a sleep, as a moved schedule clock (`debug.schedule_clock` with `wake`): the Mac itself is never put to sleep.
+- keeping the Mac awake for runs: `debug.keep_awake '{"prevent_idle": false}'`, then a schedule 5 minutes ahead shows
+  `schedule_assertion` (and `pmset -g assertions`), a moved clock fires it, and the assertion goes when the run ends.
 
 Every check that types into an agent comes at least 130 s after the agent last answered. The agents answer one-word
 prompts under the Claude account `--account` (default: the first one without a limit; `--to-account` for the switch).

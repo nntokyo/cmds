@@ -655,6 +655,13 @@ in `CmdsCore/KeepAwake.swift` (`SleepDisabledCommand`, `LidSleepController`, uni
   `KeepAwakePreventIdleSleep`). cmds › Keep Display Awake (default off, `KeepAwakeKeepDisplayOn`) adds
   `PreventUserIdleDisplaySleep`. Assertions belong to the process, so they end when cmds quits, crashes or is killed.
   Check with `pmset -g assertions`. **They do not prevent sleep when the lid is closed.**
+- **Scheduled runs (#498, no admin)**: with Prevent Idle Sleep off, `ScheduleRunner+KeepAwake.swift` asks
+  `KeepAwakeManager.holdForSchedules` for one more `PreventUserIdleSystemSleep` assertion, named
+  `cmds: scheduled run "NAME" at HH:MM` (or `… in progress`), from `ScheduleKeepAwake.lead` (10 minutes) before an
+  enabled schedule's firing until it is handled and while runs are in progress (`ScheduleKeepAwake.decide`, unit-tested;
+  a timer re-decides at the next firing minus the lead). Settings › Agents › Keep the Mac awake for scheduled runs
+  (`ScheduleKeepAwake`, default on). `cmds stats` says "idle sleep blocked for a scheduled run". Waking a sleeping Mac
+  (`pmset schedule wake`) needs root and is not done.
 - **Lid closed (opt-in, needs an administrator)**: macOS has no unprivileged API against clamshell sleep. cmds › Keep
   Awake With Lid Closed… shows a warning, then runs `/usr/bin/pmset -a disablesleep 1` through
   `NSAppleScript("do shell script … with administrator privileges")`: macOS shows its own password dialog, cmds never
