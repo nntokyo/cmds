@@ -7,26 +7,34 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.45.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.45.0</link>
-      <sparkle:version>65</sparkle:version>
-      <sparkle:shortVersionString>0.45.0</sparkle:shortVersionString>
+      <title>cmds 0.46.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.46.0</link>
+      <sparkle:version>66</sparkle:version>
+      <sparkle:shortVersionString>0.46.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 01 Dec 2026 09:26:58 GMT</pubDate>
+      <pubDate>Wed, 02 Dec 2026 08:34:16 GMT</pubDate>
       <description><![CDATA[
 <h3>新機能</h3>
 <ul>
-<li>iPhone・iPad の ⋯ › スケジュール から、Mac のスケジュールを操作できるようになりました（#497）。各スケジュールのスイッチでオン・オフ、左にスワイプ（または長押し）して確認のあと「今すぐ実行」できます。Mac はウインドウ › スケジュール と同じ確認をして実行し、できないときは理由が iPhone に表示されます。作成・変更・スキップ・削除はこれまでどおり Mac で行います。Mac と iPhone の両方がこの版以降のときに使えます。</li>
+<li>ブラウザペインでパスワードを保存・入力できるようになりました（#503）。サインインすると、パスワードを Mac のログインキーチェーンに保存するか尋ねます（保存／このサイトでは保存しない／今はしない。変わったときは更新）。保存したサイトでは、アドレスバー横の鍵のボタンからアカウントを選び、Touch ID または Mac のパスワードで確認してから入力します。設定 › ブラウザ › パスワード で、保存するか尋ねる・入力前の確認・保存したパスワードの一覧と削除を設定できます。https のサイト（とこの Mac の localhost）だけが対象です。エージェントの操作では保存せず、エージェントが作業中のペインでは保存も入力もしません。エージェントからパスワードは読めません。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>ファイル一覧ペインで、ファイルやフォルダの名前を変更できなかった問題を修正しました（F2、右クリックの「名前を変更」、新規フォルダの名前。SSH のフォルダも）（#504）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>iPhone/iPad: ⋯ › Schedules can act on the Mac's schedules (#497). A switch beside each one turns it on or off, and swiping it left (or touching and holding it) offers Run Now, after a confirmation. The Mac does both as Window › Schedules does and the phone shows why when it cannot. Adding, editing, skipping and removing stay on the Mac. Needs this release on both.</li>
+<li>Browser panes save passwords in your login Keychain and fill them (#503). After you sign in, a notice offers Save Password / Never for This Site / Not Now (Update Password when it changed); on a saved site the key button beside the address bar fills the chosen account after Touch ID or your Mac's password. Settings › Browser › Passwords. https sites (and this Mac's localhost) only; nothing is saved from an agent's actions or offered or filled while an agent works in the pane, and agents cannot read passwords.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Files panes: renaming a file or folder did nothing (F2, right-click › Rename, a new folder's name; also on SSH hosts) (#504).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.45.0/cmds-0.45.0.dmg" length="19052372" type="application/octet-stream" sparkle:edSignature="5kezUucXn8kWBDm9gbWD+F0evjm2xtii7wSvChmNrE/seVkTWd15V6hwpgSEU4wo8/x3TXnOzC2re4jVlIJgCw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.46.0/cmds-0.46.0.dmg" length="19102662" type="application/octet-stream" sparkle:edSignature="sCOSkweXs50oi6kiFKfGG4Eor0zJolpG/WlQE1f4vESXvgyUi2yKt+OskxByEk6R2uKXBXVbPYg1rc6zhOp6CQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: abIMu32TXunp6jwBoAcoQzXTWRNmnWudtw+3X0Xr5qlWRHJQ0eLqH5BJSHl0i/k9CZj/LAh9orj6AlzWSooIAQ==
-length: 2290
+edSignature: Dr6PIJi9i5354S7qC+MtEWH9G5oZ8SJMV0ACZ0x9562nLrf2VfW8BlZRI+M9oU31U+CR/m+a5s/rQp39g6UgCg==
+length: 3219
 -->

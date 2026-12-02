@@ -51,7 +51,7 @@
       <h1>The terminal for running<br><span class="accent">many AI agents at once.</span></h1>
       <p class="lead">cmds is a native macOS terminal workspace for running Claude Code, Codex and friends side by side. The sidebar shows which agent is working and which one is waiting for you, and the pane that needs you lights up with an orange ring.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/nntokyo/cmds/releases/download/v0.45.0/cmds-0.45.0.dmg">Download for Mac <small>macOS 14+, Apple silicon</small></a>
+        <a class="btn btn-primary" href="https://github.com/nntokyo/cmds/releases/download/v0.46.0/cmds-0.46.0.dmg">Download for Mac <small>macOS 14+, Apple silicon</small></a>
         <a class="btn" href="/en/guide/">How to use</a>
       </div>
       <p class="note">Free and open source (GPL-3.0). No account, no telemetry.</p>
@@ -73,7 +73,7 @@
         <div class="card"><h3>Vertical tabs</h3><p>Every workspace shows its git branch, directory, listening ports, and the agent's state (Working, Needs Input, Done) and task. Filter them, or group them by project.</p></div>
         <div class="card"><h3>Notification ring</h3><p>When an agent asks for permission or input, its pane lights up orange and the sidebar shows the message. <kbd>⇧⌘U</kbd> jumps to the latest. Works with OSC 9/777, the bell and <code>cmds notify</code>.</p></div>
         <div class="card"><h3>Menu bar</h3><p>While you work in other apps, the menu bar icon shows how many workspaces need you (orange) and how many agents work (blue, with a turning ring). Its menu has ring charts for CPU, memory and your AI limits, and you can answer a waiting agent right from the menu bar, without switching to cmds. A widget shows the same; choose what it shows.</p></div>
-        <div class="card"><h3>In-app browser</h3><p>A WebKit browser next to your terminal for your dev server, where agents also open and check pages instead of Chrome (the <code>cmds mcp</code> MCP server, or <code>cmds browser</code>). New pages open as tabs, with Google Chrome's bookmarks bar at hand. Login profiles keep each agent session's sign-ins apart, or share them.</p></div>
+        <div class="card"><h3>In-app browser</h3><p>A WebKit browser next to your terminal for your dev server, where agents also open and check pages instead of Chrome (the <code>cmds mcp</code> MCP server, or <code>cmds browser</code>). New pages open as tabs, with Google Chrome's bookmarks bar at hand. Login profiles keep each agent session's sign-ins apart, or share them. Passwords are saved in your Mac's Keychain and filled after Touch ID (agents cannot read them).</p></div>
         <div class="card"><h3>Claude harness</h3><p>Reads the session logs and memory piling up in <code>~/.claude</code> and has Claude propose an improved CLAUDE.md, a skill from memory, and yesterday's review with a TODO list. Applied only after you saw the diff, with a backup; <code>~/.claude</code> is only read and secrets are masked (<code>cmds harness</code>, Window › Claude Harness).</p></div>
         <div class="card"><h3>Web developer tools</h3><p>View the page source (<kbd>⌥⌘U</kbd>), a console coloured by level with a JavaScript line (<kbd>⌥⌘C</kbd>), and an SEO report with a score: title, description, headings, canonical, robots, Open Graph, alt and structured data. Agents get the same through MCP (<code>browser_source</code>, <code>browser_seo</code>, <code>browser_console</code>).</p></div>
         <div class="card"><h3>Tabs</h3><p>Stack terminals, browsers, previews and files panes as tabs in any place of the layout (<kbd>⌘T</kbd>, <kbd>⌥⌘]</kbd> / <kbd>⌥⌘[</kbd>). Drag a tab into another pane's tabs or out into a split; tabs you don't see keep running.</p></div>
@@ -215,14 +215,14 @@
       <p class="eyebrow">Download</p>
       <h2>Download</h2>
       <div class="download-box">
-        <p><a class="btn btn-primary" href="https://github.com/nntokyo/cmds/releases/download/v0.45.0/cmds-0.45.0.dmg">Download cmds 0.45.0 (DMG, 18.1 MB)</a></p>
-        <p class="note">Signed with Developer ID (N.N. LLC.) and notarized by Apple. See the <a href="https://github.com/nntokyo/cmds/releases/tag/v0.45.0">GitHub release</a> for the changes. From 0.2.0 on, the app updates itself (from 0.1.x, replace it by hand once).</p>
+        <p><a class="btn btn-primary" href="https://github.com/nntokyo/cmds/releases/download/v0.46.0/cmds-0.46.0.dmg">Download cmds 0.46.0 (DMG, 18.1 MB)</a></p>
+        <p class="note">Signed with Developer ID (N.N. LLC.) and notarized by Apple. See the <a href="https://github.com/nntokyo/cmds/releases/tag/v0.46.0">GitHub release</a> for the changes. From 0.2.0 on, the app updates itself (from 0.1.x, replace it by hand once).</p>
         <dl>
-          <dt>File</dt><dd><code>cmds-0.45.0.dmg</code> (19,052,372 bytes, 2026-12-01)</dd>
-          <dt>SHA-256</dt><dd><code>9189125f18f58183c0b6e03dc42dc49e78e0b0fba68c10bdb2d52a0297f2a1f7</code></dd>
+          <dt>File</dt><dd><code>cmds-0.46.0.dmg</code> (19,102,662 bytes, 2026-12-02)</dd>
+          <dt>SHA-256</dt><dd><code>560917dcd8911a859fbc9ce70b546e094a64122c3f53505783ae6340ebb66ece</code></dd>
           <dt>Runs on</dt><dd>Apple silicon, macOS 14 or later</dd>
         </dl>
-        <p class="note">Check the download with <code>shasum -a 256 cmds-0.45.0.dmg</code>.</p>
+        <p class="note">Check the download with <code>shasum -a 256 cmds-0.46.0.dmg</code>.</p>
       </div>
     </div>
   </section>

@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-02
+
 ### Added
 
 - Browser panes save passwords in the login Keychain and fill them (#503). After you sign in, a notice offers Save
@@ -1441,7 +1443,8 @@ First release (`MARKETING_VERSION` 0.1.0, build 1). Development started 2026-10-
 - Website for cmds.n-n.tokyo in `site/` (Japanese and English, usage guide with screenshots, privacy policy;
   Firebase Hosting configuration).
 
-[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.45.0...master
+[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.46.0...master
+[0.46.0]: https://github.com/nntokyo/cmds/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/nntokyo/cmds/compare/v0.44.1...v0.45.0
 [0.44.1]: https://github.com/nntokyo/cmds/compare/v0.44.0...v0.44.1
 [0.44.0]: https://github.com/nntokyo/cmds/compare/v0.43.0...v0.44.0
