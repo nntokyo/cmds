@@ -277,13 +277,16 @@ final class APIServer {
                 }
                 let username = try params.string("username")
                 let password = try params.string("password")
+                // #508: `popup` true acts on the pane's first pop-up instead of its page.
+                let popup = try params.bool("popup") == true ? browser.pageDelegate.debugFirstPopupWebView : nil
                 Task { @MainActor in
                     await respond(id, to: connection) {
                         switch action {
-                        case "trust": await browser.debugTrustScriptedPasswordEvents()
-                        case "fill": await browser.fillPassword(username: username ?? "", authenticate: false)
+                        case "trust": await browser.debugTrustScriptedPasswordEvents(in: popup)
+                        case "fill": await browser.fillPassword(username: username ?? "", authenticate: false, in: popup)
                         case "save": browser.debugPressSave()
-                        case "submit": await browser.debugSubmitSignIn(username: username ?? "", password: password ?? "")
+                        case "fields": return await browser.debugSignInFields(in: popup)
+                        case "submit": await browser.debugSubmitSignIn(username: username ?? "", password: password ?? "", in: popup)
                         default: break
                         }
                         return browser.debugPasswordState

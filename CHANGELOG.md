@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Saved passwords also in sign-in pop-ups and HTTP sign-in sheets (#508). A sign-in in a pop-up a page opens (“Sign
+  in with …”) is offered for saving in the pane's notice, and the pop-up's title bar has the key button; the HTTP
+  sign-in sheet (Basic/Digest) has Fill Saved Password and a Save in Keychain checkbox (off by default). Same rules as
+  in the pane: exact origins, https (and this Mac's localhost), Touch ID or your password before filling, nothing
+  offered or filled while an agent works on the pane.
+
 ## [0.46.0] - 2026-12-02
 
 ### Added

@@ -429,8 +429,9 @@ keep each pane's profile name (the sign-ins themselves stay on the Mac).
   load: <reason>` on stderr (`--json`: `error`).
 - **Untrusted certificates** (self-signed, expired, unknown authority) are refused. **Continue Anyway** on the notice
   trusts that server (host and port) until cmds quits; nothing is saved, and there is no command for it.
-- **HTTP sign-in** (Basic and Digest): a sheet asks for the user name and password. They are kept until cmds quits,
-  never saved; Cancel shows the server's own answer (401).
+- **HTTP sign-in** (Basic and Digest): a sheet asks for the user name and password. They are kept until cmds quits;
+  the Keychain keeps them only with **Save in Keychain** ticked ([Passwords](#passwords)). Cancel shows the server's
+  own answer (401).
 - If a page's web content process ends (it crashed or was killed), the page reloads by itself; when that happens
   again within a minute, a notice with **Reload** stays instead. The address stays in the address bar and
   `cmds browser url` meanwhile.
@@ -448,11 +449,16 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
 - **Filling**: on a site with a saved password, the **key** button appears beside the address bar (blue when the page
   has a sign-in form). Choose the account; after Touch ID or your Mac's password (on by default), its user name and
   password are filled into the page's sign-in form. Nothing is ever filled by itself.
+- **Sign-in pop-ups** (“Sign in with …” windows a page opens): a sign-in there is offered for saving in the pane's
+  notice (it stays when the pop-up closes), and the pop-up's title bar has the key button for a site with a saved
+  password.
+- **HTTP sign-in sheets** (Basic and Digest): **Fill Saved Password** fills the sheet's fields (after Touch ID or your
+  password), and **Save in Keychain** (off until you tick it) keeps what you log in with.
 - **Settings › Browser › Passwords**: Offer to save passwords, Ask for Touch ID or your password before filling, and
   **Saved Passwords…** (sites and user names, with Remove; the passwords themselves are only in Keychain Access).
 - **Where**: https sites only, plus http on this Mac's own loopback names (`localhost`, `127.0.0.1`); a site is its
   exact origin (scheme, host, port), so `www.example.com` and `example.com:8443` are other sites. Only the page
-  itself, never a frame of another site inside it.
+  itself and its pop-ups, never a frame of another site inside it.
 - **Agents**: a password is never offered for saving after an agent's clicks or typing (only your own events count),
   never offered or filled while an agent works on the pane (its last browser tool within 20 seconds), and no API,
   CLI command, MCP tool or iPhone message reads, lists or fills one. The scripts that watch the form and fill it run

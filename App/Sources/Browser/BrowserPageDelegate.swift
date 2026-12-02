@@ -1,4 +1,6 @@
 import AppKit
+import LocalAuthentication
+import ObjectiveC
 import WebKit
 import CmdsCore
 
@@ -37,6 +39,13 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
 
     /// Pop-up windows the page opened are open (a sign-in in progress).
     var hasPopups: Bool { !popups.isEmpty }
+
+    #if DEBUG
+    var debugFirstPopupWebView: WKWebView? { popups.first?.webView }
+    #endif
+
+    /// The pop-up whose web view `webView` is, if it is one of this pane's (saved passwords, #508).
+    func popup(for webView: WKWebView) -> BrowserPopupWindow? { popups.first { $0.webView === webView } }
 
     /// The pane closes: dialogs answered, pop-ups closed.
     func tearDown() {
@@ -91,6 +100,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         child.isInspectable = AppSettings.shared.browserInspectable
         attach(child)
         let popup = BrowserPopupWindow(webView: child, contentSize: size, over: opener.window)
+        popup.pane = pane
         popup.onClose = { [weak self] popup in self?.popups.removeAll { $0 === popup } }
         popups.append(popup)
         popup.makeKeyAndOrderFront(nil)
@@ -300,23 +310,96 @@ extension BrowserPageDelegate {
         user.placeholderString = String(localized: "User Name")
         let password = NSSecureTextField(string: "")
         password.placeholderString = String(localized: "Password")
-        let fields = NSStackView(views: [user, password])
+        let saved = SignInSheetPasswords(user: user, password: password, space: space, pane: pane)
+        let fields = NSStackView(views: [user, password] + saved.views)
         fields.orientation = .vertical
+        fields.alignment = .leading
         fields.spacing = 8
         for field in [user, password] {
             field.widthAnchor.constraint(equalToConstant: Self.promptFieldSize.width).isActive = true
         }
-        fields.frame = NSRect(x: 0, y: 0, width: Self.promptFieldSize.width, height: Self.promptFieldSize.height * 2 + 8)
+        fields.frame = NSRect(x: 0, y: 0, width: Self.promptFieldSize.width,
+                              height: Self.promptFieldSize.height * CGFloat(2 + saved.views.count) + 8 * CGFloat(1 + saved.views.count))
         alert.accessoryView = fields
+        objc_setAssociatedObject(alert, &SignInSheetPasswords.key, saved, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         alert.window.initialFirstResponder = user.stringValue.isEmpty ? user : password
         present(alert, for: webView) { response in
             if response == .alertFirstButtonReturn {
+                saved.saveIfAsked()
                 completionHandler(.useCredential, URLCredential(user: user.stringValue, password: password.stringValue,
                                                                 persistence: .forSession))
             } else {
                 completionHandler(.performDefaultHandling, nil)
             }
         }
+    }
+}
+
+/// Saved passwords in the HTTP sign-in sheet (#508): "Fill Saved Password" (Touch ID or the Mac's password first, as the
+/// key button) and "Save in Keychain" (off by default; not offered when offers are off or the site is on the Never list).
+/// Only for sites passwords are kept for (`PasswordSite`: https, http on loopback names), so never for a password the
+/// sheet warns is sent unencrypted. The sheet is the app's own: no page script or agent tool can read it.
+@MainActor
+final class SignInSheetPasswords: NSObject {
+    nonisolated(unsafe) static var key: UInt8 = 0
+    let site: PasswordSite?
+    private weak var user: NSTextField?
+    private weak var password: NSSecureTextField?
+    private let fillMenu = NSPopUpButton(frame: .zero, pullsDown: true)
+    let saveCheckbox = NSButton(checkboxWithTitle: String(localized: "Save in Keychain", comment: "HTTP sign-in sheet"),
+                                target: nil, action: nil)
+    private(set) var views: [NSView] = []
+    let usernames: [String]
+
+    init(user: NSTextField, password: NSSecureTextField, space: URLProtectionSpace, pane: BrowserPane?) {
+        self.user = user
+        self.password = password
+        site = PasswordSite(scheme: space.protocol ?? "", host: space.host, port: space.port)
+        usernames = site.map(BrowserPasswordStore.usernames(for:)) ?? []
+        super.init()
+        guard let site else { return }
+        if !usernames.isEmpty {
+            fillMenu.addItem(withTitle: String(localized: "Fill Saved Password"))
+            for name in usernames {
+                fillMenu.addItem(withTitle: name.isEmpty ? String(localized: "(no user name)") : name)
+                fillMenu.lastItem?.representedObject = name
+            }
+            fillMenu.target = self
+            fillMenu.action = #selector(fillChosen(_:))
+            fillMenu.controlSize = .small
+            fillMenu.setAccessibilityIdentifier("cmds.signIn.fill")
+            views.append(fillMenu)
+        }
+        if AppSettings.shared.offerToSavePasswords, !AppSettings.shared.passwordNeverSites.contains(site.origin) {
+            saveCheckbox.state = .off
+            saveCheckbox.setAccessibilityIdentifier("cmds.signIn.save")
+            views.append(saveCheckbox)
+        }
+    }
+
+    @objc private func fillChosen(_ sender: NSPopUpButton) {
+        guard let name = sender.selectedItem?.representedObject as? String else { return }
+        Task { await fill(username: name) }
+    }
+
+    func fill(username: String) async {
+        guard let site else { return }
+        if AppSettings.shared.passwordFillNeedsAuthentication {
+            let reason = String(localized: "fill the password for \(site.display)",
+                                comment: "Touch ID prompt; macOS shows it after “cmds is trying to”")
+            guard (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true else { return }
+        }
+        guard let saved = BrowserPasswordStore.password(for: site, username: username) else { return NSSound.beep() }
+        user?.stringValue = username
+        password?.stringValue = saved
+    }
+
+    /// Log In with "Save in Keychain" ticked: keeps (or replaces) the password.
+    func saveIfAsked() {
+        guard let site, saveCheckbox.state == .on, let user, let password,
+              let captured = CapturedPassword(site: site, username: user.stringValue, password: password.stringValue),
+              BrowserPasswordStore.save(captured) else { return }
+        NotificationCenter.default.post(name: BrowserPane.passwordsDidChange, object: nil)
     }
 }
 
@@ -378,6 +461,13 @@ extension BrowserPageDelegate {
         guard let sheet = sheets.first else { return result }
         result["sheet"] = sheet.debugState
         guard let answer else { return result }
+        if answer == "fill" {
+            // #508: Fill Saved Password with the user name `text` (the Touch ID setting off in tests).
+            let passwords = sheet.signInPasswords
+            Task { await passwords?.fill(username: text ?? "") }
+            result["answered"] = .string(answer)
+            return result
+        }
         sheet.debugAnswer(ok: answer == "ok", text: text)
         result["answered"] = .string(answer)
         return result
@@ -392,6 +482,7 @@ private extension BrowserPopupWindow {
             "url": webView.url.map { .string($0.absoluteString) } ?? .null,
             "size": .array([webView.frame.width, webView.frame.height].map { .number(Double($0)) }),
             "key": .bool(isKeyWindow),
+            "passwordButton": .bool(!passwordButton.isHidden),
         ])
     }
 }
@@ -406,6 +497,10 @@ private extension PendingSheet {
             "buttons": .array(alert.buttons.map { .string($0.title) }),
             "field": (alert.accessoryView as? NSTextField).map { .string($0.stringValue) } ?? .null,
             "fields": .array(signInFields.map { .string($0 is NSSecureTextField ? "" : $0.stringValue) }),
+            // #508: the saved user names offered, and whether Save in Keychain is offered / ticked.
+            "savedUsers": signInPasswords.map { .array($0.usernames.map(JSONValue.string)) } ?? .null,
+            "save": signInPasswords.flatMap { $0.views.contains($0.saveCheckbox) ? .bool($0.saveCheckbox.state == .on) : nil } ?? .null,
+            "passwordFilled": .bool(signInFields.count == 2 && !signInFields[1].stringValue.isEmpty),
         ])
     }
 
@@ -414,9 +509,19 @@ private extension PendingSheet {
         (alert?.accessoryView as? NSStackView)?.arrangedSubviews.compactMap { $0 as? NSTextField } ?? []
     }
 
+    var signInPasswords: SignInSheetPasswords? {
+        alert.flatMap { objc_getAssociatedObject($0, &SignInSheetPasswords.key) as? SignInSheetPasswords }
+    }
+
     /// Ends the sheet as its OK (first) or Cancel (second, else first) button would; `text` goes into a prompt's
-    /// field, or is the file the open panel chooses.
+    /// field, or is the file the open panel chooses. Sign-in sheets (#508): `save!user:password` ticks Save in
+    /// Keychain first.
     func debugAnswer(ok: Bool, text: String?) {
+        var text = text
+        if let raw = text, raw.hasPrefix("save!") {
+            signInPasswords?.saveCheckbox.state = .on
+            text = String(raw.dropFirst(5))
+        }
         if let alert {
             if let text, let field = alert.accessoryView as? NSTextField { field.stringValue = text }
             // The sign-in sheet (#338): `text` is `user:password`.
