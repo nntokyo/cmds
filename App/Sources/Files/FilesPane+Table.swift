@@ -132,8 +132,9 @@ extension FilesPane: NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDele
             icon.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(icon)
             cell.imageView = icon
+            // Editable (and so selectable): a field that is not selectable cannot be edited either, and Rename did
+            // nothing (#504). Clicks never start editing: `FilesTableView.validateProposedFirstResponder`.
             field.isEditable = true
-            field.isSelectable = false
             field.delegate = self
             constraints += [
                 icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
@@ -200,6 +201,10 @@ extension FilesPane: NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDele
               rows.indices.contains(row) else { return }
         tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         tableView.scrollRowToVisible(row)
+        if let field = (tableView.view(atColumn: column, row: row, makeIfNecessary: true) as? NSTableCellView)?.textField,
+           !field.isEditable {
+            field.isEditable = true
+        }
         tableView.renaming = true
         tableView.editColumn(column, row: row, with: nil, select: true)
         tableView.renaming = false
