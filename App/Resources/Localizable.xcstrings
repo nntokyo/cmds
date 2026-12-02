@@ -10899,6 +10899,17 @@
         }
       }
     },
+    "Save in Keychain": {
+      "comment": "HTTP sign-in sheet",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーチェーンに保存"
+          }
+        }
+      }
+    },
     "Saved Passwords…": {
       "localizations": {
         "ja": {

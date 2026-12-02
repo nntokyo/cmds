@@ -63,12 +63,20 @@ extension BrowserPane {
 
     // MARK: - From the page
 
-    func receivePasswordMessage(_ body: [String: Any], securityOrigin: WKSecurityOrigin) {
-        guard let site = passwordSite,
+    /// A message of the capture script in `source`: the pane's own page, or one of its pop-ups (#508; a sign-in
+    /// pop-up's offer shows in the pane, which stays when the pop-up closes). Anything else is ignored.
+    func receivePasswordMessage(_ body: [String: Any], securityOrigin: WKSecurityOrigin, from source: WKWebView) {
+        let popup = source === webView ? nil : pageDelegate.popup(for: source)
+        guard source === webView || popup != nil else { return }
+        guard let site = source === webView ? passwordSite : PasswordSite(url: source.url),
               securityOrigin.protocol.lowercased() == site.scheme, securityOrigin.host.lowercased() == site.host,
               (securityOrigin.port == 0 ? (site.scheme == "https" ? 443 : 80) : securityOrigin.port) == site.port else { return }
         switch body["kind"] as? String {
         case "form":
+            if let popup {
+                popup.refreshPasswordButton(hasForm: body["password"] as? Bool ?? false || body["user"] as? Bool ?? false)
+                return
+            }
             passwords.pageHasPasswordField = body["password"] as? Bool ?? false
             passwords.pageHasUserField = body["user"] as? Bool ?? false
             refreshPasswordButton()
@@ -89,7 +97,7 @@ extension BrowserPane {
 
     /// A submitted sign-in: offer Save (or Update), unless the user turned offers off or chose Never for the site, an
     /// agent works on the pane (its clicks are not the user's, and it could read the page), or nothing changed.
-    private func offerToSave(_ captured: CapturedPassword) {
+    func offerToSave(_ captured: CapturedPassword) {
         guard AppSettings.shared.offerToSavePasswords, !agentRendering.isActive,
               !AppSettings.shared.passwordNeverSites.contains(captured.site.origin),
               passwords.pending != captured else { return }
@@ -159,10 +167,13 @@ extension BrowserPane {
         Task { await fillPassword(username: name) }
     }
 
-    /// Fills the saved password for `username` into the page's sign-in form, after Touch ID or the Mac's password when
-    /// the setting asks for it. Refused while an agent works on the pane: it could read the filled field.
-    func fillPassword(username: String, authenticate: Bool? = nil) async {
-        guard let site = passwordSite else { return }
+    /// Fills the saved password for `username` into the sign-in form of the pane's page, or of `popup` (one of its
+    /// pop-ups, #508), after Touch ID or the Mac's password when the setting asks for it. Refused while an agent works
+    /// on the pane: it could read the filled field.
+    func fillPassword(username: String, authenticate: Bool? = nil, in popup: WKWebView? = nil) async {
+        let target = popup ?? webView
+        let currentSite = { popup.map { PasswordSite(url: $0.url) } ?? self.passwordSite }
+        guard let site = currentSite() else { return }
         guard !agentRendering.isActive else {
             showNotice(.passwordProblem(text: String(localized: "An agent is working in this pane: sign in when it is done.",
                                                      comment: "browser pane notice when a saved password is not filled")))
@@ -175,12 +186,12 @@ extension BrowserPane {
             guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true else { return }
         }
         // The page may have moved on while the user confirmed.
-        guard passwordSite == site, !agentRendering.isActive else { return }
+        guard currentSite() == site, !agentRendering.isActive else { return }
         guard let password = BrowserPasswordStore.password(for: site, username: username) else {
             showNotice(.passwordProblem(text: String(localized: "The password could not be read from the Keychain.")))
             return
         }
-        let result = try? await webView.callScript(BrowserPasswords.fillScript,
+        let result = try? await target.callScript(BrowserPasswords.fillScript,
                                                    arguments: ["origin": site.origin, "username": username, "password": password],
                                                    in: PanePasswords.world, until: Date().addingTimeInterval(5))
         let filled = (result as? [String: Any])?["password"] as? Bool ?? false
@@ -200,7 +211,7 @@ extension BrowserPane {
 
     /// Tests only: as if the user typed `username` / `password` into the sign-in form and pressed its submit button
     /// (run in the passwords world, so it does not count as an agent's work; needs `debugTrustScriptedPasswordEvents`).
-    func debugSubmitSignIn(username: String, password: String) async {
+    func debugSubmitSignIn(username: String, password: String, in target: WKWebView? = nil) async {
         let script = """
             const pw = document.querySelector("input[type=password]");
             const user = document.querySelector("input[type=text], input[type=email], input:not([type])");
@@ -210,9 +221,22 @@ extension BrowserPane {
             form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
             return true;
             """
-        _ = try? await webView.callScript(script, arguments: ["username": username, "password": password],
+        _ = try? await (target ?? webView).callScript(script, arguments: ["username": username, "password": password],
                                           in: PanePasswords.world, until: Date().addingTimeInterval(3))
         try? await Task.sleep(for: .milliseconds(300))
+    }
+
+    /// Tests only: the sign-in form's user name and whether its password field holds something (never the password).
+    func debugSignInFields(in target: WKWebView? = nil) async -> JSONValue {
+        let script = """
+            const pw = document.querySelector("input[type=password]");
+            const user = document.querySelector("input[type=text], input[type=email], input:not([type])");
+            return { user: user ? user.value : null, passwordSet: !!(pw && pw.value) };
+            """
+        let value = try? await (target ?? webView).callScript(script, in: PanePasswords.world, until: Date().addingTimeInterval(3))
+        guard let fields = value as? [String: Any] else { return .null }
+        return .object(["user": (fields["user"] as? String).map(JSONValue.string) ?? .null,
+                        "passwordSet": .bool(fields["passwordSet"] as? Bool ?? false)])
     }
 
     /// Tests only: Save on the offer shown.
@@ -223,7 +247,8 @@ extension BrowserPane {
     }
 
     /// Tests only: trust scripted events in the capture script from now on (a page cannot make trusted ones).
-    func debugTrustScriptedPasswordEvents() async {
+    func debugTrustScriptedPasswordEvents(in target: WKWebView? = nil) async {
+        let webView = target ?? self.webView
         _ = try? await webView.callScript("window.__cmdsPasswords = false;", in: PanePasswords.world, until: Date().addingTimeInterval(3))
         _ = try? await webView.callScript(BrowserPasswords.captureScript(trustScripted: true) + "\nreturn true;",
                                           in: PanePasswords.world, until: Date().addingTimeInterval(3))
@@ -231,7 +256,7 @@ extension BrowserPane {
     #endif
 }
 
-/// The capture script's messages, from the pane's own web view's main frame only (not popups, not frames).
+/// The capture script's messages, from the main frame of the pane's own web view or its pop-ups (not frames).
 private final class PasswordMessageHandler: NSObject, WKScriptMessageHandler {
     weak var pane: BrowserPane?
 
@@ -240,8 +265,8 @@ private final class PasswordMessageHandler: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else { return }
         MainActor.assumeIsolated {
-            guard let pane, message.webView === pane.webView else { return }
-            pane.receivePasswordMessage(body, securityOrigin: message.frameInfo.securityOrigin)
+            guard let pane, let source = message.webView else { return }
+            pane.receivePasswordMessage(body, securityOrigin: message.frameInfo.securityOrigin, from: source)
         }
     }
 }
