@@ -7,28 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.47.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.47.0</link>
-      <sparkle:version>67</sparkle:version>
-      <sparkle:shortVersionString>0.47.0</sparkle:shortVersionString>
+      <title>cmds 0.48.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.48.0</link>
+      <sparkle:version>68</sparkle:version>
+      <sparkle:shortVersionString>0.48.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 02 Dec 2026 10:12:28 GMT</pubDate>
+      <pubDate>Wed, 02 Dec 2026 14:33:53 GMT</pubDate>
       <description><![CDATA[
 <h3>新機能</h3>
 <ul>
-<li>保存したパスワードを、ページが開くサインイン用のポップアップ（「Google でログイン」など）と、HTTP 認証のサインイン欄でも使えるようになりました（#508）。ポップアップでのサインインは元のペインで保存を尋ね、ポップアップのタイトルバーの鍵のボタンで入力できます。HTTP 認証の欄には「保存したパスワードを入力」と「キーチェーンに保存」（初期状態はオフ）があります。</li>
-<li>エージェントが、保存したパスワードでサインインできる MCP ツール <code>browser_sign_in</code> を追加しました（#510）。エージェントのターミナルから開いた、画面に出ているブラウザペインだけが対象です。毎回ペインの上に確認が出て、あなたがアカウントを選んで許可し、Touch ID などで確認したときだけ、cmds がフォームに入力して送信します。エージェントにパスワードは渡しません（入力した欄はページに残るので、任せてよいエージェントにだけ許可してください）。すべての要求は記録とサイドバーに残ります。</li>
+<li>cmds メニューの「アイドル時にスリープしない」をオフにしていても、スケジュール実行の10分前から実行が終わるまでは Mac がアイドルスリープしないようにしました（設定 › エージェント › 「スケジュール実行のときは Mac をスリープさせない」、初期状態はオン、#498）。管理者のパスワードは不要です。すでにスリープ中の Mac や蓋を閉じた Mac は起こせません。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Saved passwords also in sign-in pop-ups a page opens ("Sign in with …") and in HTTP sign-in sheets (#508): pop-up sign-ins are offered for saving in the pane, the pop-up's title bar has the key button, and the HTTP sheet has Fill Saved Password and Save in Keychain (off by default).</li>
-<li>MCP tool <code>browser_sign_in</code> (#510): an agent signs in with your saved password, only in a browser pane its terminal opened and on screen, after you allow it in a sheet, pick the account and confirm with Touch ID. cmds fills and sends the form; the agent never receives the password (the filled field stays in the page, so allow only an agent you trust with the account). Every request is noted in signins.log and the sidebar.</li>
+<li>Schedules keep the Mac from idle sleep from 10 minutes before a run until it ends when cmds › Prevent Idle Sleep is off (Settings › Agents › Keep the Mac awake for scheduled runs, on by default; #498). No administrator rights: a Mac that is already asleep or has its lid closed is not woken.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.47.0/cmds-0.47.0.dmg" length="19121965" type="application/octet-stream" sparkle:edSignature="t4SAAJ+BOJEbZgaKVrUQm0rUnjnJyH3sGfc4QXgtWyM6sUpCccTVev4f0ytbxA0xHw3PK6sr68nrGO4OMUyjBg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.48.0/cmds-0.48.0.dmg" length="19135498" type="application/octet-stream" sparkle:edSignature="3QyuqQJmAKmnX0RNb8x3CnRsC9+RVvxXKjku/LNJDCbLV5CXW2zlSxDjKs/Wpk0MAYDeywI1jHTQ3w/B/Uj0Bw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ko73QGajDy+9x/budI6o3ry4LO6ZRsz+07mHK3iPdcVI3RJsY2zUZph4z/VPnEMmVieJ0wBbaHsO0n3vNo/5Aw==
-length: 3298
+edSignature: zmsvOB0Tqahp+AV5yNuepWyLQJKmESrFVeafirBUGR9MEvzI04yZeQafxAL8q8NHZ5VNJ6e46s1AG4cWgXphDg==
+length: 2123
 -->
