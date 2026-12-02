@@ -16,6 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the page itself only; only your own sign-ins are offered, and nothing is offered or filled while an agent works on
   the pane; no API, CLI, MCP tool or sync message reads or fills a password.
 
+### Fixed
+
+- Files panes: Rename (F2, right-click › Rename, and the new folder's name) did nothing: the name never became
+  editable, so files and folders could not be renamed (#504). Also for folders on SSH hosts.
+
 ## [0.45.0] - 2026-12-01
 
 ### Added
