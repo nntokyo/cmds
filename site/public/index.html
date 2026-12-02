@@ -52,7 +52,7 @@
       <h1>AIエージェントを、<br><span class="accent">並べて走らせる</span>ターミナル。</h1>
       <p class="lead">cmds は Claude Code や Codex を何本も同時に動かすための、macOS ネイティブのターミナルワークスペースです。どのエージェントが作業中で、どれがあなたの入力を待っているかがサイドバーで分かり、待っているペインはオレンジのリングで光ります。</p>
       <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/nntokyo/cmds/releases/download/v0.46.0/cmds-0.46.0.dmg">Mac 版をダウンロード <small>macOS 14 以降・Apple シリコン</small></a>
+        <a class="btn btn-primary" href="https://github.com/nntokyo/cmds/releases/download/v0.47.0/cmds-0.47.0.dmg">Mac 版をダウンロード <small>macOS 14 以降・Apple シリコン</small></a>
         <a class="btn" href="/guide/">使い方を見る</a>
       </div>
       <p class="note">無料・オープンソース（GPL-3.0）。アカウント登録もテレメトリもありません。</p>
@@ -74,7 +74,7 @@
         <div class="card"><h3>縦タブのワークスペース</h3><p>ワークスペースごとに Git ブランチ、ディレクトリ、待ち受けポート、エージェントの状態（作業中・入力待ち・完了）とタスク名を表示。フィルタやプロジェクト別のグループ化も。</p></div>
         <div class="card"><h3>通知リング</h3><p>エージェントが許可や入力を求めると、そのペインがオレンジのリングで光り、サイドバーにメッセージが出ます。<kbd>⇧⌘U</kbd> で最新の通知へジャンプ。OSC 9/777・ベル・<code>cmds notify</code> に対応。</p></div>
         <div class="card"><h3>メニューバー</h3><p>ほかのアプリを使っていても、メニューバーのアイコンで対応待ち（オレンジ）と作業中（青、回転するリング）の数がひと目で分かります。メニューには CPU・メモリと AI の利用上限のリンググラフ。対応待ちのエージェントには、cmds に切り替えずにメニューバーから返信できます。同じ情報をウィジェットでも。表示する項目は自分で選べます。</p></div>
-        <div class="card"><h3>アプリ内ブラウザ</h3><p>WebKit のブラウザをターミナルの隣に。開発サーバーの画面を確認でき、エージェントも Chrome の代わりにここでページを開いて確かめます（MCP サーバー <code>cmds mcp</code> や <code>cmds browser</code>）。新しいページはタブで開き、Google Chrome のブックマークバーも使えます。ログインプロファイルで、エージェントのセッションごとにログイン状態を分けたり共有したりできます。パスワードは Mac のキーチェーンに保存し、Touch ID で確認して入力します（エージェントからは読めません）。</p></div>
+        <div class="card"><h3>アプリ内ブラウザ</h3><p>WebKit のブラウザをターミナルの隣に。開発サーバーの画面を確認でき、エージェントも Chrome の代わりにここでページを開いて確かめます（MCP サーバー <code>cmds mcp</code> や <code>cmds browser</code>）。新しいページはタブで開き、Google Chrome のブックマークバーも使えます。ログインプロファイルで、エージェントのセッションごとにログイン状態を分けたり共有したりできます。パスワードは Mac のキーチェーンに保存し、Touch ID で確認して入力します。エージェントもあなたの許可と Touch ID があればサインインでき、パスワード自体は渡しません。</p></div>
         <div class="card"><h3>Claude ハーネス</h3><p><code>~/.claude</code> にたまる会話ログやメモリを読み、CLAUDE.md の改善案、メモリからのスキル、前日の振り返りと TODO を Claude に作らせます。差分を見てから適用し、元のファイルはバックアップ。<code>~/.claude</code> は読むだけで、秘密情報は伏せて送ります（<code>cmds harness</code>、ウインドウ › Claude ハーネス）。</p></div>
         <div class="card"><h3>Web 開発ツール</h3><p>ページのソース表示（<kbd>⌥⌘U</kbd>）、レベル別に色分けされたコンソールと JavaScript の実行（<kbd>⌥⌘C</kbd>）、title・description・見出し・canonical・robots・OGP・alt・構造化データを点数付きで確認する SEO レポート。エージェントも MCP（<code>browser_source</code>、<code>browser_seo</code>、<code>browser_console</code>）で同じ結果を使えます。</p></div>
         <div class="card"><h3>タブ</h3><p>ターミナル、ブラウザ、プレビュー、ファイル一覧をレイアウトのどこにでもタブで重ねられます（<kbd>⌘T</kbd>、<kbd>⌥⌘]</kbd> / <kbd>⌥⌘[</kbd>）。ドラッグでタブを別のペインのタブにしたり、取り出して分割したり。見えていないタブのプログラムも動き続けます。</p></div>
@@ -216,14 +216,14 @@
       <p class="eyebrow">Download</p>
       <h2>ダウンロード</h2>
       <div class="download-box">
-        <p><a class="btn btn-primary" href="https://github.com/nntokyo/cmds/releases/download/v0.46.0/cmds-0.46.0.dmg">cmds 0.46.0 をダウンロード（DMG、18.1 MB）</a></p>
-        <p class="note">Developer ID（N.N. LLC.）で署名され、Apple による公証（notarization）を受けています。変更履歴は <a href="https://github.com/nntokyo/cmds/releases/tag/v0.46.0">GitHub のリリース</a>を参照してください。0.2.0 からはアプリが自動でアップデートされます（0.1.x からは一度だけ手動で入れ替えてください）。</p>
+        <p><a class="btn btn-primary" href="https://github.com/nntokyo/cmds/releases/download/v0.47.0/cmds-0.47.0.dmg">cmds 0.47.0 をダウンロード（DMG、18.1 MB）</a></p>
+        <p class="note">Developer ID（N.N. LLC.）で署名され、Apple による公証（notarization）を受けています。変更履歴は <a href="https://github.com/nntokyo/cmds/releases/tag/v0.47.0">GitHub のリリース</a>を参照してください。0.2.0 からはアプリが自動でアップデートされます（0.1.x からは一度だけ手動で入れ替えてください）。</p>
         <dl>
-          <dt>ファイル</dt><dd><code>cmds-0.46.0.dmg</code>（19,102,662 バイト、2026-12-02）</dd>
-          <dt>SHA-256</dt><dd><code>560917dcd8911a859fbc9ce70b546e094a64122c3f53505783ae6340ebb66ece</code></dd>
+          <dt>ファイル</dt><dd><code>cmds-0.47.0.dmg</code>（19,121,965 バイト、2026-12-02）</dd>
+          <dt>SHA-256</dt><dd><code>cc8812a8e9440ef1f28fdbed74773ec877e14ff662ea37b0f1cf1b3c8c03cae9</code></dd>
           <dt>対応</dt><dd>Apple シリコン、macOS 14 以降</dd>
         </dl>
-        <p class="note">ダウンロード後は <code>shasum -a 256 cmds-0.46.0.dmg</code> で SHA-256 を照合できます。</p>
+        <p class="note">ダウンロード後は <code>shasum -a 256 cmds-0.47.0.dmg</code> で SHA-256 を照合できます。</p>
       </div>
     </div>
   </section>
