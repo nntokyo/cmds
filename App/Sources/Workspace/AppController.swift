@@ -444,6 +444,48 @@ final class AppController {
         return result
     }
 
+    /// `browser.sign_in` (#510): an agent signs in with a saved password, only in a browser pane `openedBy`'s terminal
+    /// opened, after the user allows it and confirms with Touch ID (BrowserPane.agentSignIn). Every request is noted in
+    /// `<support dir>/signins.log` and the sidebar; the password is never returned.
+    func browserSignIn(paneID: String, openedBy: String) async throws -> JSONValue {
+        let pane = try resolvePane(paneID)
+        guard pane.id != openedBy, pane.openedBy == openedBy, resolvePaneIfTerminal(openedBy) else {
+            let message = "pane \(pane.id) was not opened from terminal pane \(openedBy): sign in only in a browser pane your terminal opened"
+            noteSignIn(origin: pane.browser?.currentURL.flatMap(Self.origin(of:)) ?? "(no page)", outcome: "refused: \(message)",
+                       pane: pane.id, opener: openedBy)
+            throw RPCError(code: 403, message: message)
+        }
+        guard let browser = pane.browser else { throw RPCError.invalidParams("pane \(pane.id) is not a browser pane") }
+        let terminal = self.pane(id: openedBy).map { $0.title.isEmpty ? openedBy : $0.title } ?? openedBy
+        let requester = String(localized: "The agent in “\(terminal)”", comment: "browser_sign_in sheet: who asks; argument: the terminal's title")
+        let origin = browser.currentURL.flatMap(Self.origin(of:)) ?? "(no page)"
+        do {
+            let result = try await browser.agentSignIn(requester: requester)
+            noteSignIn(origin: result.site.origin, outcome: result.submitted ? "submitted" : "filled", pane: pane.id, opener: openedBy)
+            let text = String(localized: "An agent signed in to \(result.site.display) with a saved password",
+                              comment: "sidebar status after browser_sign_in; argument: the site")
+            try? setStatus(workspaceID: pane.workspaceID, text: text, level: .warning)
+            return ["site": .string(result.site.origin), "submitted": .bool(result.submitted)]
+        } catch let error as RPCError {
+            noteSignIn(origin: origin, outcome: "refused: \(error.message)", pane: pane.id, opener: openedBy)
+            throw error
+        }
+    }
+
+    /// One line per request: time, origin, outcome, browser pane, terminal pane (0600, beside the session).
+    private func noteSignIn(origin: String, outcome: String, pane: String, opener: String) {
+        let url = CmdsEnv.supportDirectoryURL().appendingPathComponent("signins.log")
+        let line = "\(ISO8601DateFormatter().string(from: Date()))\t\(origin)\t\(outcome)\t\(pane)\t\(opener)\n"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            try? handle.close()
+        } else {
+            FileManager.default.createFile(atPath: url.path, contents: Data(line.utf8), attributes: [.posixPermissions: 0o600])
+        }
+        uploadLog.info("agent sign-in at \(origin, privacy: .public) in \(pane, privacy: .public) from \(opener, privacy: .public): \(outcome, privacy: .public)")
+    }
+
     private func resolvePaneIfTerminal(_ id: String) -> Bool { pane(id: id)?.kind == .terminal }
 
     private func browser(of pane: Pane) -> BrowserPane? { pane.browser }

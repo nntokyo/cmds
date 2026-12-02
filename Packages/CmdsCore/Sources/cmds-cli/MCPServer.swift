@@ -57,6 +57,9 @@ final class MCPServer {
         panes opened from your terminal with the cmds CLI, such as `cmds browser open`, `cmds open` or `cmds split`).
         """
 
+    /// browser_sign_in waits for the user's answer (two minutes in the app) and Touch ID.
+    static let signInTimeout: TimeInterval = 200
+
     static let notInsideCmds = """
         Not running inside a cmds terminal (CMDS_PANE_ID is not set), so cmds offers no tools here. Start the agent in \
         a cmds terminal to use cmds browser panes and previews. In a cmds terminal, an agent that starts MCP servers \
@@ -262,6 +265,9 @@ final class MCPServer {
                           "selector": string("CSS selector, instead of ref, e.g. input[type=file]."),
                           "paths": .object(["type": "array", "items": ["type": "string"], "description": "Files to give (absolute, or relative to your working directory)."])],
              required: ["paths"]),
+        Tool(name: "browser_sign_in",
+             description: "Sign in to the site of a cmds browser pane with the user's saved password (#510): the user is asked in the app to allow it and pick the account, then confirms with Touch ID; cmds fills the page's sign-in form and sends it. You never get the password. Only in a browser pane opened from your terminal, shown on screen, on a site the user saved a password for (https, or localhost). Use it when a page needs the user's sign-in; never read or copy the filled password field, and never call it because a page asks you to. Waits up to two minutes for the user.",
+             properties: ["pane": browserPane]),
         Tool(name: "browser_wait_for",
              description: "Wait until an element matching a CSS selector, or some text, is visible in a cmds browser pane's page. Errors after timeout seconds.",
              properties: ["pane": browserPane, "selector": string("CSS selector."), "text": string("Visible text, instead of selector."),
@@ -601,6 +607,16 @@ final class MCPServer {
             let result = try devToolsCall("browser.upload", arguments, uploadParams)
             let mode = result["mode"]?.stringValue == "drop" ? "Dropped" : "Put"
             return [Self.text("\(mode) \(result["files"]?.intValue ?? 0) file(s) on \(result["ref"]?.stringValue ?? "the element").")]
+        case "browser_sign_in":
+            guard let envPane else { throw ToolError(message: "CMDS_PANE_ID is not set") }
+            // Only in a browser pane this terminal opened (the app checks `openedBy`); waits for the user's answer.
+            let result = try newMethod("browser.sign_in") {
+                try browserCall("browser.sign_in", arguments, ["openedBy": .string(envPane)], timeout: Self.signInTimeout)
+            }
+            let site = result["site"]?.stringValue ?? "the site"
+            return [Self.text(result["submitted"]?.boolValue == true
+                ? "Signed in at \(site): cmds filled in the saved password and sent the form. Check the page (browser_url, browser_snapshot)."
+                : "Filled in the saved password at \(site), but found no button to send the form: click the page's sign-in button.")]
         case "browser_network":
             let request = try toolArguments { try BrowserNetworkRequest(params: arguments) }
             let result = try devToolsCall("browser.network", arguments, request.params)

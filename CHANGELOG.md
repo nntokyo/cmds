@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- MCP tool `browser_sign_in` (API `browser.sign_in`, #510): an agent signs in with the user's saved password. Only in
+  a browser pane opened from the agent's terminal and on screen; a sheet names the agent and the site, the user picks
+  the account and allows it (Deny, or no answer in two minutes, refuses), then confirms with Touch ID or the Mac's
+  password every time. cmds fills and sends the form; the agent never receives the password. Every request is noted
+  in `<support dir>/signins.log` (0600) and the sidebar. Refused on SSH panes' sockets.
+
 - Saved passwords also in sign-in pop-ups and HTTP sign-in sheets (#508). A sign-in in a pop-up a page opens (“Sign
   in with …”) is offered for saving in the pane's notice, and the pop-up's title bar has the key button; the HTTP
   sign-in sheet (Basic/Digest) has Fill Saved Password and a Save in Keychain checkbox (off by default). Same rules as

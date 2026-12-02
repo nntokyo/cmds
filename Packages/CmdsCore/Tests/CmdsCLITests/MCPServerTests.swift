@@ -94,7 +94,7 @@ final class MCPServerTests: XCTestCase {
         let inside = server().handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)?["result"]?["tools"]?.arrayValue ?? []
         XCTAssertEqual(inside.compactMap { $0["name"]?.stringValue },
                        ["browser_open", "browser_profile", "browser_navigate", "browser_url", "browser_eval", "browser_snapshot", "browser_set_viewport",
-                        "browser_console", "browser_source", "browser_seo", "browser_snapshot_tree", "browser_click", "browser_fill", "browser_upload", "browser_wait_for",
+                        "browser_console", "browser_source", "browser_seo", "browser_snapshot_tree", "browser_click", "browser_fill", "browser_upload", "browser_sign_in", "browser_wait_for",
                         "browser_network", "browser_point", "browser_responsive", "browser_watch", "open_file", "terminal_split", "terminal_read", "terminal_send", "terminal_wait", "list_panes",
                         "list_ports", "system_stats", "list_processes", "close_pane", "set_status"])
         XCTAssertEqual(server(inside: false).handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)?["result"]?["tools"], .array([]))
@@ -679,6 +679,26 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(callTool(server, "open_file", #"{"path":"/"}"#)?["isError"], .bool(false))
         XCTAssertEqual(requests.last?.params["pane"] ?? nil, .string("p1"))
         XCTAssertEqual(server.openedPanes, ["f1", "f2"])
+    }
+
+    /// #510: the request names this terminal as `openedBy` (the app allows only panes it opened) and waits for the user;
+    /// the answer never carries a password.
+    func testSignInAsksTheAppForThisTerminalsPane() {
+        let server = server()
+        replies["browser.sign_in"] = .object(["site": "https://example.com", "submitted": true])
+        let result = callTool(server, "browser_sign_in", #"{"pane":"p7"}"#)
+        XCTAssertEqual(result?["isError"], .bool(false))
+        XCTAssertEqual(requests.last?.method, "browser.sign_in")
+        XCTAssertEqual(requests.last?.params["pane"] ?? nil, .string("p7"))
+        XCTAssertEqual(requests.last?.params["openedBy"] ?? nil, .string("p1"))
+        XCTAssertTrue(text(result)?.hasPrefix("Signed in at https://example.com") == true)
+
+        replies["browser.sign_in"] = .object(["site": "https://example.com", "submitted": false])
+        XCTAssertTrue(text(callTool(server, "browser_sign_in", #"{"pane":"p7"}"#))?.contains("found no button") == true)
+        failure = CLIError.failure("the user did not allow the sign-in")
+        let refused = callTool(server, "browser_sign_in", #"{"pane":"p7"}"#)
+        XCTAssertEqual(refused?["isError"], .bool(true))
+        XCTAssertEqual(text(refused), "the user did not allow the sign-in")
     }
 
     func testSetStatusAcceptsEmptyTextToClear() {

@@ -169,10 +169,11 @@ public enum BrowserPasswords {
         """
     }
 
-    /// Body for `callAsyncJavaScript` in `worldName` with `origin`, `username` and `password`: fills the sign-in form of
-    /// the page (the focused password field, else the first visible one, and its user name field; on a page with only a
-    /// user name field, that one), if the page is still at `origin`. Returns `{user, password}` (what was filled) or
-    /// `{wrongSite: true}`.
+    /// Body for `callAsyncJavaScript` in `worldName` with `origin`, `username`, `password` and `submit`: fills the
+    /// sign-in form of the page (the focused password field, else the first visible one, and its user name field; on a
+    /// page with only a user name field, that one), if the page is still at `origin`; with `submit` (an agent's
+    /// `browser_sign_in`, #510) it then sends the form as its submit button would. Returns `{user, password, submitted}`
+    /// or `{wrongSite: true}`.
     public static let fillScript = """
         if (location.origin !== origin) return { wrongSite: true };
         \(helpers)
@@ -187,6 +188,14 @@ public enum BrowserPasswords {
         const user = pw ? cmdsUserField(pw) : cmdsLoneUserField(document);
         if (user && username) set(user, username);
         if (pw) set(pw, password);
-        return { user: !!(user && username), password: !!pw };
+        let submitted = false;
+        if (submit && (pw || user)) {
+          const form = (pw || user).form;
+          const button = form ? form.querySelector("button[type=submit], input[type=submit], button:not([type])")
+            : [...document.querySelectorAll("button, input[type=submit], [role=button]")].find(cmdsVisible);
+          if (form && form.requestSubmit) { form.requestSubmit(button && button.form === form ? button : undefined); submitted = true; }
+          else if (button) { button.click(); submitted = true; }
+        }
+        return { user: !!(user && username), password: !!pw, submitted };
         """
 }

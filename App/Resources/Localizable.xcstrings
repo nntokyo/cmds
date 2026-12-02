@@ -385,6 +385,17 @@
         }
       }
     },
+    "%@ asks to sign in to %@ with a saved password": {
+      "comment": "browser_sign_in sheet; arguments: the agent's terminal, the site",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@が、保存したパスワードで %2$@ にサインインしようとしています"
+          }
+        }
+      }
+    },
     "%@ asks you something": {
       "comment": "Point at Element notice when the agent needs an answer; argument: the terminal's name",
       "localizations": {
@@ -2372,6 +2383,17 @@
         }
       }
     },
+    "An agent signed in to %@ with a saved password": {
+      "comment": "sidebar status after browser_sign_in; argument: the site",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントが保存したパスワードで %@ にサインインしました"
+          }
+        }
+      }
+    },
     "An agent was running in the pane.": {
       "localizations": {
         "ja": {
@@ -2982,6 +3004,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "CLI"
+          }
+        }
+      }
+    },
+    "cmds fills in the password and sends the form; the agent never receives it. The filled field stays in the page, where scripts the agent runs could read it: allow only an agent you trust with this account.": {
+      "comment": "browser_sign_in sheet",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cmds がパスワードを入力してフォームを送信します。エージェントにパスワードは渡しません。ただし入力した欄はページに残るため、エージェントがそのページで動かすスクリプトからは読める可能性があります。このアカウントを任せてよいエージェントにだけ許可してください。"
           }
         }
       }
@@ -4942,6 +4975,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "削除"
+          }
+        }
+      }
+    },
+    "Deny": {
+      "comment": "browser_sign_in sheet",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可しない"
           }
         }
       }
@@ -7146,6 +7190,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "残存プロセス"
+          }
+        }
+      }
+    },
+    "let an agent sign in to %@ with your saved password": {
+      "comment": "Touch ID prompt for browser_sign_in; macOS shows it after “cmds is trying to”",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントが保存したパスワードで %@ にサインインすることを許可"
           }
         }
       }
@@ -12830,6 +12885,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "実行できませんでした。ペインが閉じられたか使用中です。"
+          }
+        }
+      }
+    },
+    "The agent in “%@”": {
+      "comment": "browser_sign_in sheet: who asks; argument: the terminal's title",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」のエージェント"
           }
         }
       }

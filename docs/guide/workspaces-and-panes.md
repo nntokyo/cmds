@@ -460,9 +460,16 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
   exact origin (scheme, host, port), so `www.example.com` and `example.com:8443` are other sites. Only the page
   itself and its pop-ups, never a frame of another site inside it.
 - **Agents**: a password is never offered for saving after an agent's clicks or typing (only your own events count),
-  never offered or filled while an agent works on the pane (its last browser tool within 20 seconds), and no API,
-  CLI command, MCP tool or iPhone message reads, lists or fills one. The scripts that watch the form and fill it run
-  apart from the page's own scripts and the agent tools, so a page cannot call them.
+  and never offered or filled while an agent works on the pane (its last browser tool within 20 seconds). No API, CLI
+  command, MCP tool or iPhone message reads or lists one. The scripts that watch the form and fill it run apart from
+  the page's own scripts and the agent tools, so a page cannot call them.
+- **Agents signing in** (#510): the MCP tool `browser_sign_in` lets an agent sign in with a saved password, in a
+  browser pane its terminal opened and that is on screen. A sheet over the pane names the agent and the site; you pick
+  the account and choose **Sign In** or **Deny** (no answer in two minutes: denied), then confirm with Touch ID or your
+  password every time, whatever the fill setting. cmds fills the form and sends it; the agent only learns that it was
+  sent. The filled field stays in the page, where scripts the agent runs could read it, so allow only an agent you
+  trust with that account. Every request is noted in `<support dir>/signins.log` (time, site, outcome, panes; 0600)
+  and in the workspace's sidebar text.
 - Passwords belong to your Mac user: every [login profile](#login-profiles) uses the same ones, as in Safari. An
   isolated test instance (`CMDS_SUPPORT_DIR`) keeps its own.
 
