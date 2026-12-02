@@ -29,6 +29,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let inspectableCheckbox = NSButton(checkboxWithTitle: String(localized: "Allow Safari's Web Inspector"), target: nil, action: nil)
     private let mcpCheckbox = NSButton(checkboxWithTitle: String(localized: "Register cmds’ MCP server with your agents", comment: "Settings › Agents"), target: nil, action: nil)
     private let treeExcludedField = NSTextField()
+    private let offerPasswordsCheckbox = NSButton(checkboxWithTitle: String(localized: "Offer to save passwords", comment: "Settings › Browser › Passwords"), target: nil, action: nil)
+    private let passwordAuthCheckbox = NSButton(checkboxWithTitle: String(localized: "Ask for Touch ID or your password before filling", comment: "Settings › Browser › Passwords"), target: nil, action: nil)
+    private let savedPasswordsButton = NSButton(title: String(localized: "Saved Passwords…"), target: nil, action: nil)
     private let memoryWarningCheckbox = NSButton(checkboxWithTitle: String(localized: "Warn when memory is short"), target: nil, action: nil)
     private let browserTabsCheckbox = NSButton(checkboxWithTitle: String(localized: "Open new pages in tabs", comment: "Settings › Browser"), target: nil, action: nil)
     private let workspaceProfilesCheckbox = NSButton(checkboxWithTitle: String(localized: "Separate sign-ins per workspace", comment: "Settings › Browser: each workspace's own login profile"), target: nil, action: nil)
@@ -180,6 +183,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         mcpCheckbox.action = #selector(mcpToggled)
         memoryWarningCheckbox.target = self
         memoryWarningCheckbox.action = #selector(memoryWarningToggled)
+        offerPasswordsCheckbox.target = self
+        offerPasswordsCheckbox.action = #selector(offerPasswordsToggled)
+        passwordAuthCheckbox.target = self
+        passwordAuthCheckbox.action = #selector(passwordAuthToggled)
+        savedPasswordsButton.bezelStyle = .rounded
+        savedPasswordsButton.target = self
+        savedPasswordsButton.action = #selector(showSavedPasswords)
         treeExcludedField.placeholderString = "node_modules, _backup*, *.log"
         treeExcludedField.target = self
         treeExcludedField.action = #selector(treeExcludedChanged)
@@ -265,6 +275,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [Self.header(String(localized: "Sign-ins", comment: "Settings › Browser: section (login profiles)")), NSGridCell.emptyContentView],
             [NSGridCell.emptyContentView, workspaceProfilesCheckbox],
             [NSGridCell.emptyContentView, workspaceProfilesNote],
+            [Self.header(String(localized: "Passwords", comment: "Settings › Browser: section")), NSGridCell.emptyContentView],
+            [NSGridCell.emptyContentView, offerPasswordsCheckbox],
+            [NSGridCell.emptyContentView, passwordAuthCheckbox],
+            [NSGridCell.emptyContentView, savedPasswordsButton],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "Passwords you submit in browser panes are kept in your login Keychain, for https sites (and this Mac's localhost), and filled with the key button in the address bar. Never offered or filled while an agent works in the pane; agents cannot read them. Shared by every login profile.", comment: "Settings › Browser › Passwords"))],
             [Self.header(String(localized: "Bookmarks", comment: "Settings › Browser: section")), NSGridCell.emptyContentView],
             [NSGridCell.emptyContentView, chromeBookmarksCheckbox],
             [Self.label(String(localized: "Bookmarks from:", comment: "Settings › Browser")), bookmarkSourcePopup],
@@ -545,6 +560,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         menuBarCheckbox.state = settings.showInMenuBar ? .on : .off
         inspectableCheckbox.state = settings.browserInspectable ? .on : .off
         memoryWarningCheckbox.state = settings.memoryWarning ? .on : .off
+        offerPasswordsCheckbox.state = settings.offerToSavePasswords ? .on : .off
+        passwordAuthCheckbox.state = settings.passwordFillNeedsAuthentication ? .on : .off
         // Not while it is being typed in (another setting's change refreshes the window too).
         if treeExcludedField.currentEditor() == nil { treeExcludedField.stringValue = settings.treeExcludedText }
         browserTabsCheckbox.state = settings.browserOpensTabs ? .on : .off
@@ -669,6 +686,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             }
         }
     }
+
+    @objc private func offerPasswordsToggled() { settings.offerToSavePasswords = offerPasswordsCheckbox.state == .on }
+    @objc private func passwordAuthToggled() {
+        settings.passwordFillNeedsAuthentication = passwordAuthCheckbox.state == .on
+    }
+    @objc private func showSavedPasswords() { BrowserPasswordsWindowController.shared.show() }
 
     @objc private func treeExcludedChanged() {
         let text = treeExcludedField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)

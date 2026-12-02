@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Browser panes save passwords in the login Keychain and fill them (#503). After you sign in, a notice offers Save
+  Password / Never for This Site / Not Now (Update Password when it changed); on a site with a saved password the key
+  button beside the address bar fills it after Touch ID or your Mac's password. Settings › Browser › Passwords: offer
+  to save, ask before filling, Saved Passwords… (remove). https sites (and this Mac's localhost) only, exact origins,
+  the page itself only; only your own sign-ins are offered, and nothing is offered or filled while an agent works on
+  the pane; no API, CLI, MCP tool or sync message reads or fills a password.
+
 ### Fixed
 
 - Files panes: Rename (F2, right-click › Rename, and the new folder's name) did nothing: the name never became

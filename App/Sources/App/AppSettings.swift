@@ -124,11 +124,15 @@ final class AppSettings: NSObject {
     static let confirmedProjectFilesKey = "ConfirmedProjectFiles"
     static let customShortcutsKey = "CustomShortcuts"
     static let treeExcludedKey = "FolderTreeExcludedNames"
+    static let passwordOfferKey = "BrowserOfferSavePasswords"
+    static let passwordAuthKey = "BrowserPasswordFillNeedsAuth"
+    static let passwordNeverKey = "BrowserPasswordNeverSites"
     private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey,
                                showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey,
                                browserOpensTabsKey, chromeBookmarksKey, chromeProfileKey, suspendTabsKey,
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
-                               customShortcutsKey, workspaceProfilesKey, treeExcludedKey] + MenuBarOption.allCases.map(\.rawValue)
+                               customShortcutsKey, workspaceProfilesKey, treeExcludedKey,
+                               passwordOfferKey, passwordAuthKey, passwordNeverKey] + MenuBarOption.allCases.map(\.rawValue)
         + SidebarItem.allCases.map(\.rawValue) + assistantKeys
 
     static let fontSizeRange: ClosedRange<Double> = 6...72
@@ -238,6 +242,24 @@ final class AppSettings: NSObject {
         set { set(newValue == Self.defaultTreeExcluded ? nil : newValue, forKey: Self.treeExcludedKey) }
     }
     var treeExcluded: [String] { FolderTree.excludedPatterns(treeExcludedText) }
+
+    /// Browser panes offer to save a password the user submits (#503, Settings › Browser › Passwords). On by default.
+    var offerToSavePasswords: Bool {
+        get { defaults.object(forKey: Self.passwordOfferKey) as? Bool ?? true }
+        set { set(newValue ? nil : false, forKey: Self.passwordOfferKey) }
+    }
+
+    /// Touch ID or the Mac's password before a saved password is filled (#503). On by default.
+    var passwordFillNeedsAuthentication: Bool {
+        get { defaults.object(forKey: Self.passwordAuthKey) as? Bool ?? true }
+        set { set(newValue ? nil : false, forKey: Self.passwordAuthKey) }
+    }
+
+    /// Sites (origins) the user answered Never for This Site; they are never offered again.
+    var passwordNeverSites: [String] {
+        get { defaults.stringArray(forKey: Self.passwordNeverKey) ?? [] }
+        set { set(newValue.isEmpty ? nil : Array(Set(newValue)).sorted(), forKey: Self.passwordNeverKey) }
+    }
 
     /// A notification when memory pressure stays at warning or worse for a minute (Settings › General, #193).
     /// On by default; only "off" is stored.

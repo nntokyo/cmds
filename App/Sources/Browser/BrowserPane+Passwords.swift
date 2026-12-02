@@ -1,0 +1,247 @@
+import AppKit
+import CmdsCore
+import LocalAuthentication
+import WebKit
+
+/// Saved passwords in browser panes (#503; docs/guide/workspaces-and-panes.md "Passwords"). The capture script
+/// (`BrowserPasswords.captureScript`) runs in a content world of its own: the page cannot post to its handler, and the
+/// agent tools (page world, `.defaultClient`) never run there. It reports the user's own submits only; the pane then
+/// offers to save (never while an agent works on it), and the key button fills a saved password after Touch ID or the
+/// Mac's password. No API, CLI, MCP tool or sync message reads or fills a password.
+@MainActor
+final class PanePasswords {
+    /// The page has a password field / a user name field (the capture script's `form` report).
+    var pageHasPasswordField = false
+    var pageHasUserField = false
+    /// A submitted sign-in waiting for Save / Not Now; dropped after `BrowserPasswords.offerLifetime`.
+    var pending: CapturedPassword?
+    var pendingExpiry: DispatchWorkItem?
+    /// A user name submitted on its own (the first page of a two-step sign-in).
+    var rememberedUser: (site: PasswordSite, name: String, at: Date)?
+    /// User names saved for the site shown (the key button's menu), read when the page changes.
+    var usernames: [String] = []
+    var usernamesSite: PasswordSite?
+    /// DEBUG test hook: trust scripted events (`debug.browser` `passwordsTrustScripted`).
+    var trustScripted = false
+
+    static let world = WKContentWorld.world(name: BrowserPasswords.worldName)
+}
+
+extension BrowserPane {
+    func startPasswords() {
+        let controller = webView.configuration.userContentController
+        controller.add(PasswordMessageHandler(self), contentWorld: PanePasswords.world, name: BrowserPasswords.handlerName)
+        controller.addUserScript(WKUserScript(source: BrowserPasswords.captureScript(), injectionTime: .atDocumentEnd,
+                                              forMainFrameOnly: true, in: PanePasswords.world))
+        passwordButton.target = self
+        passwordButton.action = #selector(passwordButtonClicked(_:))
+        passwordButton.isHidden = true
+        NotificationCenter.default.addObserver(self, selector: #selector(passwordSettingsChanged),
+                                               name: BrowserPane.passwordsDidChange, object: nil)
+    }
+
+    /// Posted when a password is saved or deleted anywhere, so every pane's key button follows.
+    static let passwordsDidChange = Notification.Name("CmdsBrowserPasswordsDidChange")
+
+    @objc private func passwordSettingsChanged() { refreshPasswordButton(force: true) }
+
+    /// The site of the page shown, if passwords may be kept for it.
+    var passwordSite: PasswordSite? { loadFailure == nil ? PasswordSite(url: webView.url) : nil }
+
+    /// Called on every page change (`stateDidChange`): reads the user names saved for a new site.
+    func refreshPasswordButton(force: Bool = false) {
+        let site = passwordSite
+        if force || site != passwords.usernamesSite {
+            passwords.usernamesSite = site
+            passwords.usernames = site.map(BrowserPasswordStore.usernames(for:)) ?? []
+            if site == nil { passwords.pageHasPasswordField = false }
+        }
+        passwordButton.isHidden = passwords.usernames.isEmpty
+        passwordButton.contentTintColor = passwords.pageHasPasswordField || passwords.pageHasUserField
+            ? .controlAccentColor : nil
+    }
+
+    // MARK: - From the page
+
+    func receivePasswordMessage(_ body: [String: Any], securityOrigin: WKSecurityOrigin) {
+        guard let site = passwordSite,
+              securityOrigin.protocol.lowercased() == site.scheme, securityOrigin.host.lowercased() == site.host,
+              (securityOrigin.port == 0 ? (site.scheme == "https" ? 443 : 80) : securityOrigin.port) == site.port else { return }
+        switch body["kind"] as? String {
+        case "form":
+            passwords.pageHasPasswordField = body["password"] as? Bool ?? false
+            passwords.pageHasUserField = body["user"] as? Bool ?? false
+            refreshPasswordButton()
+        case "username":
+            guard let name = body["username"] as? String, !name.isEmpty,
+                  name.count <= BrowserPasswords.maxUsernameLength else { return }
+            passwords.rememberedUser = (site, name.trimmingCharacters(in: .whitespacesAndNewlines), Date())
+        case "submit":
+            guard let password = body["password"] as? String else { return }
+            let name = BrowserPasswords.username(body["username"] as? String ?? "", remembered: passwords.rememberedUser,
+                                                 site: site)
+            guard let captured = CapturedPassword(site: site, username: name, password: password) else { return }
+            offerToSave(captured)
+        default:
+            break
+        }
+    }
+
+    /// A submitted sign-in: offer Save (or Update), unless the user turned offers off or chose Never for the site, an
+    /// agent works on the pane (its clicks are not the user's, and it could read the page), or nothing changed.
+    private func offerToSave(_ captured: CapturedPassword) {
+        guard AppSettings.shared.offerToSavePasswords, !agentRendering.isActive,
+              !AppSettings.shared.passwordNeverSites.contains(captured.site.origin),
+              passwords.pending != captured else { return }
+        let saved = BrowserPasswordStore.password(for: captured.site, username: captured.username)
+        let offer = BrowserPasswords.offer(captured, savedPassword: saved)
+        guard offer != .nothing else { return }
+        dropPendingPassword()
+        passwords.pending = captured
+        let expiry = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.passwords.pending != nil else { return }
+                self.dropPendingPassword()
+                if case .savePassword? = self.noticeBanner?.notice { self.showNotice(nil) }
+            }
+        }
+        passwords.pendingExpiry = expiry
+        DispatchQueue.main.asyncAfter(deadline: .now() + BrowserPasswords.offerLifetime, execute: expiry)
+        showNotice(.savePassword(site: captured.site.display, user: captured.username, update: offer == .update),
+                   onSave: { [weak self] in self?.savePendingPassword() },
+                   onNever: { [weak self] in
+                       AppSettings.shared.passwordNeverSites.append(captured.site.origin)
+                       self?.dropPendingPassword()
+                   },
+                   onDismiss: { [weak self] in self?.dropPendingPassword() })
+    }
+
+    private func savePendingPassword() {
+        guard let captured = passwords.pending else { return }
+        dropPendingPassword()
+        if BrowserPasswordStore.save(captured) {
+            NotificationCenter.default.post(name: Self.passwordsDidChange, object: nil)
+        } else {
+            showNotice(.passwordProblem(text: String(localized: "The Keychain did not save the password.")))
+        }
+    }
+
+    func dropPendingPassword() {
+        passwords.pendingExpiry?.cancel()
+        passwords.pendingExpiry = nil
+        passwords.pending = nil
+    }
+
+    // MARK: - Fill
+
+    @objc private func passwordButtonClicked(_ sender: NSButton) {
+        refreshPasswordButton(force: true)
+        let menu = NSMenu()
+        for name in passwords.usernames {
+            let item = NSMenuItem(title: name.isEmpty ? String(localized: "(no user name)") : name,
+                                  action: #selector(fillMenuItemChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = name
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let manage = NSMenuItem(title: String(localized: "Saved Passwords…"), action: #selector(showSavedPasswords),
+                                keyEquivalent: "")
+        manage.target = self
+        menu.addItem(manage)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc private func showSavedPasswords() { BrowserPasswordsWindowController.shared.show() }
+
+    @objc private func fillMenuItemChosen(_ item: NSMenuItem) {
+        guard let name = item.representedObject as? String else { return }
+        Task { await fillPassword(username: name) }
+    }
+
+    /// Fills the saved password for `username` into the page's sign-in form, after Touch ID or the Mac's password when
+    /// the setting asks for it. Refused while an agent works on the pane: it could read the filled field.
+    func fillPassword(username: String, authenticate: Bool? = nil) async {
+        guard let site = passwordSite else { return }
+        guard !agentRendering.isActive else {
+            showNotice(.passwordProblem(text: String(localized: "An agent is working in this pane: sign in when it is done.",
+                                                     comment: "browser pane notice when a saved password is not filled")))
+            return
+        }
+        if authenticate ?? AppSettings.shared.passwordFillNeedsAuthentication {
+            let context = LAContext()
+            let reason = String(localized: "fill the password for \(site.display)",
+                                comment: "Touch ID prompt; macOS shows it after “cmds is trying to”")
+            guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true else { return }
+        }
+        // The page may have moved on while the user confirmed.
+        guard passwordSite == site, !agentRendering.isActive else { return }
+        guard let password = BrowserPasswordStore.password(for: site, username: username) else {
+            showNotice(.passwordProblem(text: String(localized: "The password could not be read from the Keychain.")))
+            return
+        }
+        let result = try? await webView.callScript(BrowserPasswords.fillScript,
+                                                   arguments: ["origin": site.origin, "username": username, "password": password],
+                                                   in: PanePasswords.world, until: Date().addingTimeInterval(5))
+        let filled = (result as? [String: Any])?["password"] as? Bool ?? false
+        let userFilled = (result as? [String: Any])?["user"] as? Bool ?? false
+        if !filled && !userFilled { NSSound.beep() }
+    }
+
+    #if DEBUG
+    /// Tests only (`debug.browser`): what the pane knows, never a password.
+    var debugPasswordState: JSONValue {
+        .object(["site": passwordSite.map { .string($0.origin) } ?? .null,
+                 "usernames": .array(passwords.usernames.map(JSONValue.string)),
+                 "passwordField": .bool(passwords.pageHasPasswordField), "userField": .bool(passwords.pageHasUserField),
+                 "buttonShown": .bool(!passwordButton.isHidden),
+                 "pending": passwords.pending.map { .string($0.username) } ?? .null])
+    }
+
+    /// Tests only: as if the user typed `username` / `password` into the sign-in form and pressed its submit button
+    /// (run in the passwords world, so it does not count as an agent's work; needs `debugTrustScriptedPasswordEvents`).
+    func debugSubmitSignIn(username: String, password: String) async {
+        let script = """
+            const pw = document.querySelector("input[type=password]");
+            const user = document.querySelector("input[type=text], input[type=email], input:not([type])");
+            const set = (el, v) => { if (el) { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); } };
+            set(user, username); set(pw, password);
+            const form = (pw || user).form;
+            form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+            return true;
+            """
+        _ = try? await webView.callScript(script, arguments: ["username": username, "password": password],
+                                          in: PanePasswords.world, until: Date().addingTimeInterval(3))
+        try? await Task.sleep(for: .milliseconds(300))
+    }
+
+    /// Tests only: Save on the offer shown.
+    func debugPressSave() {
+        guard case .savePassword? = noticeBanner?.notice else { return }
+        noticeBanner?.onSave?()
+        showNotice(nil)
+    }
+
+    /// Tests only: trust scripted events in the capture script from now on (a page cannot make trusted ones).
+    func debugTrustScriptedPasswordEvents() async {
+        _ = try? await webView.callScript("window.__cmdsPasswords = false;", in: PanePasswords.world, until: Date().addingTimeInterval(3))
+        _ = try? await webView.callScript(BrowserPasswords.captureScript(trustScripted: true) + "\nreturn true;",
+                                          in: PanePasswords.world, until: Date().addingTimeInterval(3))
+    }
+    #endif
+}
+
+/// The capture script's messages, from the pane's own web view's main frame only (not popups, not frames).
+private final class PasswordMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var pane: BrowserPane?
+
+    init(_ pane: BrowserPane) { self.pane = pane }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else { return }
+        MainActor.assumeIsolated {
+            guard let pane, message.webView === pane.webView else { return }
+            pane.receivePasswordMessage(body, securityOrigin: message.frameInfo.securityOrigin)
+        }
+    }
+}
