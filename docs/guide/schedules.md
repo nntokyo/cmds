@@ -125,7 +125,11 @@ the Schedules window.
 ## When the Mac sleeps or cmds is not running
 
 Schedules run only while cmds runs; cmds keeps the Mac from idle sleep by default
-([Keeping the Mac awake](workspaces-and-panes.md#keeping-the-mac-awake)), but a closed lid still sleeps it. So that a
+([Keeping the Mac awake](workspaces-and-panes.md#keeping-the-mac-awake)), but a closed lid still sleeps it. With
+cmds › Prevent Idle Sleep off, Settings › Agents › **Keep the Mac awake for scheduled runs** (on by default) still keeps
+it from idle sleep from 10 minutes before a run until the run ends (`pmset -g assertions` shows
+`cmds: scheduled run "…" at 09:00`). cmds cannot wake a Mac that is already asleep: that needs administrator rights,
+and cmds never asks for them on its own. So that a
 restart (a macOS update, a power cut) does not stop them until someone opens cmds, turn on Settings › Agents ›
 **Open cmds at login** (`cmds launch-at-login on`; [Resuming sessions](ai-agents.md#resuming-sessions)).
 

@@ -9,6 +9,9 @@ import UserNotifications
 /// - Always (no admin): while cmds runs it holds a `PreventUserIdleSystemSleep` assertion (cmds › Prevent Idle Sleep,
 ///   default on) and, optionally, `PreventUserIdleDisplaySleep` (cmds › Keep Display Awake, default off).
 ///   Assertions die with the process, so nothing outlives cmds.
+/// - Scheduled runs (#498, Settings › Agents › Keep the Mac awake for scheduled runs, default on): with Prevent Idle Sleep
+///   off, a `PreventUserIdleSystemSleep` assertion named after the run from `ScheduleKeepAwake.lead` before a firing
+///   until the run ends (`ScheduleRunner.updateKeepAwake`). It cannot wake a sleeping Mac; nothing here needs an admin.
 /// - Opt-in: cmds › Keep Awake With Lid Closed… turns the system-wide `SleepDisabled` setting on with
 ///   `pmset -a disablesleep 1` through macOS's administrator dialog, and off again when unchecked or at quit.
 ///   No unprivileged API prevents clamshell sleep. A marker file notices runs that ended without restoring.
@@ -30,6 +33,8 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
 
     private var idleAssertionID: IOPMAssertionID?
     private var displayAssertionID: IOPMAssertionID?
+    private var scheduleAssertionID: IOPMAssertionID?
+    private var scheduleAssertionName: String?
     let lid: LidSleepController
     private(set) var onBattery: Bool?
     private var powerSource: CFRunLoopSource?
@@ -69,9 +74,11 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
     }
 
     var status: KeepAwakeStatus {
-        KeepAwakeStatus(idleAssertion: idleAssertionID != nil, displayAssertion: displayAssertionID != nil,
+        KeepAwakeStatus(idleAssertion: idleAssertionID != nil || scheduleAssertionID != nil,
+                        displayAssertion: displayAssertionID != nil,
                         lidCloseDisabled: lid.systemSleepDisabled, lidCloseByCmds: lid.ownedByCmds,
-                        lidCloseAvailable: lid.isAvailable, onBattery: onBattery)
+                        lidCloseAvailable: lid.isAvailable, onBattery: onBattery,
+                        forSchedule: idleAssertionID == nil && scheduleAssertionID != nil)
     }
 
     // MARK: Lifecycle
@@ -93,6 +100,7 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
         refreshTimer?.invalidate()
         release(&idleAssertionID)
         release(&displayAssertionID)
+        release(&scheduleAssertionID)
         if lid.ownedByCmds, !lid.restoreOnQuit() {
             NSLog("cmds: sleep is still disabled (pmset disablesleep 1); cmds offers to restore it at the next launch, "
                   + "or run: \(SleepDisabledCommand.manualRestore)")
@@ -122,8 +130,31 @@ final class KeepAwakeManager: NSObject, NSMenuItemValidation {
     private func applyAssertions() {
         sync(&idleAssertionID, wanted: preventIdleSleep, type: kIOPMAssertPreventUserIdleSystemSleep, name: Self.idleAssertionName)
         sync(&displayAssertionID, wanted: keepDisplayOn, type: kIOPMAssertPreventUserIdleDisplaySleep, name: Self.displayAssertionName)
+        applyScheduleAssertion()
         changed()
     }
+
+    /// What the schedules want (`ScheduleRunner.updateKeepAwake`): nil, or the name of the assertion to hold.
+    private var scheduleWanted: String?
+
+    /// Keep the Mac from idle sleep for a scheduled run (`name` says which, in `pmset -g assertions`); nil lets it go.
+    /// Held only while Prevent Idle Sleep is off (otherwise that assertion already does it).
+    func holdForSchedules(_ name: String?) {
+        guard name != scheduleWanted else { return }
+        scheduleWanted = name
+        applyScheduleAssertion()
+        changed()
+    }
+
+    private func applyScheduleAssertion() {
+        let name = preventIdleSleep ? nil : scheduleWanted
+        if name != scheduleAssertionName { release(&scheduleAssertionID) }
+        scheduleAssertionName = name
+        sync(&scheduleAssertionID, wanted: name != nil, type: kIOPMAssertPreventUserIdleSystemSleep, name: name ?? "")
+    }
+
+    /// The schedule assertion held now (tests, `debug.keep_awake`).
+    var scheduleAssertion: String? { scheduleAssertionID == nil ? nil : scheduleAssertionName }
 
     private func sync(_ id: inout IOPMAssertionID?, wanted: Bool, type: String, name: String) {
         if wanted, id == nil {

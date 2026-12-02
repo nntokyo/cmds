@@ -935,7 +935,9 @@ Agents can ask too: the `cmds mcp` tools `system_stats` (with advice `ok` or `wa
 ## Keeping the Mac awake
 
 While cmds runs, the Mac does not go to sleep when idle (**cmds › Prevent Idle Sleep**, on by default, no password).
-**cmds › Keep Display Awake** (off by default) keeps the screen on too. Both end when cmds quits.
+**cmds › Keep Display Awake** (off by default) keeps the screen on too. Both end when cmds quits. With Prevent Idle
+Sleep off, the Mac is still kept from idle sleep around [scheduled runs](schedules.md#when-the-mac-sleeps-or-cmds-is-not-running)
+(Settings › Agents › Keep the Mac awake for scheduled runs).
 
 Closing the lid still sleeps the Mac. To keep agents running with the lid closed, choose **cmds › Keep Awake With Lid
 Closed…**: after a warning, macOS asks for your administrator password and cmds runs `pmset -a disablesleep 1`; it

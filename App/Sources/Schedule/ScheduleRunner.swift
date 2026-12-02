@@ -56,7 +56,9 @@ final class ScheduleRunner {
     /// Ended runs, newest first (`ScheduleHistory.trimmed`).
     private(set) var history: [ScheduleRun] = []
     /// Runs in progress.
-    var active: [ActiveScheduleRun] = []
+    var active: [ActiveScheduleRun] = [] {
+        didSet { if active.count != oldValue.count { updateKeepAwake() } }
+    }
     /// Why nothing is saved (nil: the files can be written).
     private(set) var readOnlyReason: ReadOnlyReason?
     var readOnly: Bool { readOnlyReason != nil }
@@ -72,9 +74,11 @@ final class ScheduleRunner {
     var noticeShownFor: [String: Date] = [:]
     private var safetyTimer: Timer?
     var tickTimer: Timer?
+    /// When the Mac is next kept awake for a firing (`ScheduleRunner+KeepAwake.swift`).
+    var keepAwakeTimer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var workspaceObservers: [NSObjectProtocol] = []
-    private var started = false
+    private(set) var started = false
 
     /// DEBUG builds: `debug.schedule_clock` moves the runner's clock (a simulated sleep, for catch-up tests).
     var clockOffset: TimeInterval = 0
@@ -112,6 +116,9 @@ final class ScheduleRunner {
                 MainActor.assumeIsolated { self?.timeDidChange(zone: notification.name == .NSSystemTimeZoneDidChange) }
             })
         }
+        observers.append(center.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateKeepAwake() }
+        })
         for name in [AppController.accountsDidChange, AppController.codexLimitsDidChange] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.limitsDidChange() }
@@ -132,7 +139,8 @@ final class ScheduleRunner {
     /// cmds quits: active runs end (nothing more will be typed), the history is saved.
     func stop() {
         for run in active { finish(run, .cancelled, .appQuit, notify: false) }
-        [fireTimer, safetyTimer, tickTimer, noticeTimer].forEach { $0?.invalidate() }
+        [fireTimer, safetyTimer, tickTimer, noticeTimer, keepAwakeTimer].forEach { $0?.invalidate() }
+        KeepAwakeManager.shared.holdForSchedules(nil)
         observers.forEach(NotificationCenter.default.removeObserver)
         workspaceObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
     }
@@ -296,6 +304,7 @@ final class ScheduleRunner {
             fireTimer = timer
         }
         armNotice()
+        updateKeepAwake()
         if enabled.isEmpty {
             safetyTimer?.invalidate()
             safetyTimer = nil

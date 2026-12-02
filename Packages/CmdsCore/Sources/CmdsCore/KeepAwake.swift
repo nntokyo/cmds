@@ -17,9 +17,13 @@ public struct KeepAwakeStatus: Codable, Equatable, Sendable {
     public var lidCloseAvailable: Bool?
     /// The Mac currently runs on battery. nil if unknown (or there is no battery).
     public var onBattery: Bool?
+    /// Idle sleep is blocked only for a scheduled run (Prevent Idle Sleep is off; #498). nil from older cmds.
+    public var forSchedule: Bool?
 
     public init(idleAssertion: Bool, displayAssertion: Bool? = nil, lidCloseDisabled: Bool? = nil,
-                lidCloseByCmds: Bool? = nil, lidCloseAvailable: Bool? = nil, onBattery: Bool? = nil) {
+                lidCloseByCmds: Bool? = nil, lidCloseAvailable: Bool? = nil, onBattery: Bool? = nil,
+                forSchedule: Bool? = nil) {
+        self.forSchedule = forSchedule
         self.idleAssertion = idleAssertion
         self.displayAssertion = displayAssertion
         self.lidCloseDisabled = lidCloseDisabled
@@ -30,7 +34,8 @@ public struct KeepAwakeStatus: Codable, Equatable, Sendable {
 
     /// `awake: idle sleep blocked · lid close: sleeps` style line for `cmds stats`.
     public var summary: String {
-        var parts = [idleAssertion ? "idle sleep blocked" : "idle sleep allowed"]
+        var parts = [idleAssertion ? (forSchedule == true ? "idle sleep blocked for a scheduled run" : "idle sleep blocked")
+                                   : "idle sleep allowed"]
         if displayAssertion == true { parts.append("display kept on") }
         switch (lidCloseDisabled, lidCloseByCmds) {
         case (true?, true?): parts.append("lid closed OK (cmds turned sleep off; restored on quit)")

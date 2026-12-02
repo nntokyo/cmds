@@ -127,12 +127,13 @@ final class AppSettings: NSObject {
     static let passwordOfferKey = "BrowserOfferSavePasswords"
     static let passwordAuthKey = "BrowserPasswordFillNeedsAuth"
     static let passwordNeverKey = "BrowserPasswordNeverSites"
+    static let scheduleKeepAwakeKey = "ScheduleKeepAwake"
     private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey,
                                showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey,
                                browserOpensTabsKey, chromeBookmarksKey, chromeProfileKey, suspendTabsKey,
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
                                customShortcutsKey, workspaceProfilesKey, treeExcludedKey,
-                               passwordOfferKey, passwordAuthKey, passwordNeverKey] + MenuBarOption.allCases.map(\.rawValue)
+                               passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey] + MenuBarOption.allCases.map(\.rawValue)
         + SidebarItem.allCases.map(\.rawValue) + assistantKeys
 
     static let fontSizeRange: ClosedRange<Double> = 6...72
@@ -247,6 +248,12 @@ final class AppSettings: NSObject {
     var offerToSavePasswords: Bool {
         get { defaults.object(forKey: Self.passwordOfferKey) as? Bool ?? true }
         set { set(newValue ? nil : false, forKey: Self.passwordOfferKey) }
+    }
+
+    /// Keep the Mac from idle sleep before and during scheduled runs when Prevent Idle Sleep is off (#498). On by default.
+    var scheduleKeepAwake: Bool {
+        get { defaults.object(forKey: Self.scheduleKeepAwakeKey) as? Bool ?? true }
+        set { set(newValue ? nil : false, forKey: Self.scheduleKeepAwakeKey) }
     }
 
     /// Touch ID or the Mac's password before a saved password is filled (#503). On by default.

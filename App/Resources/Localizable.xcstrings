@@ -6946,6 +6946,17 @@
         }
       }
     },
+    "Keep the Mac awake for scheduled runs": {
+      "comment": "Settings › Agents › Schedules",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スケジュール実行のときは Mac をスリープさせない"
+          }
+        }
+      }
+    },
     "Keep Theirs": {
       "localizations": {
         "ja": {
@@ -14902,6 +14913,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "タイミング"
+          }
+        }
+      }
+    },
+    "When cmds › Prevent Idle Sleep is off, the Mac does not go to sleep when idle from 10 minutes before a scheduled run until the run ends. A Mac that is already asleep, or has its lid closed, is not woken: the run is caught up or noted as missed when it wakes.": {
+      "comment": "Settings › Agents › Schedules",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cmds メニューの「アイドル時にスリープしない」がオフでも、スケジュール実行の10分前から実行が終わるまでは、操作がなくても Mac がスリープしません。すでにスリープ中の Mac や蓋を閉じた Mac は起こせません。その場合は、起きたときに遅れて実行するか、実行されなかったと記録します。"
           }
         }
       }

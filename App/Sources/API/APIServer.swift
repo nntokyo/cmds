@@ -354,6 +354,14 @@ final class APIServer {
                 controller.scheduleRunner.checkDue()
                 connection.reply(id: id, result: ["now": .number(controller.scheduleRunner.now().timeIntervalSince1970),
                                                   "notifications": .array(debugNotifications)])
+            case "debug.keep_awake":
+                // Tests only: `prevent_idle` sets cmds › Prevent Idle Sleep (an isolated instance keeps it in memory);
+                // the reply says which schedule assertion is held (#498).
+                if let prevent = try params.bool("prevent_idle") { KeepAwakeManager.shared.preventIdleSleep = prevent }
+                let manager = KeepAwakeManager.shared
+                connection.reply(id: id, result: ["prevent_idle": .bool(manager.preventIdleSleep),
+                                                  "schedule_assertion": manager.scheduleAssertion.map(JSONValue.string) ?? .null,
+                                                  "summary": .string(manager.status.summary)])
             case "debug.power":
                 // Tests only: the power source the power notice reads (`on_battery`, `percent`); `clear` reads the
                 // Mac's again.
