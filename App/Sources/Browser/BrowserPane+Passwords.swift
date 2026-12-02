@@ -192,11 +192,69 @@ extension BrowserPane {
             return
         }
         let result = try? await target.callScript(BrowserPasswords.fillScript,
-                                                   arguments: ["origin": site.origin, "username": username, "password": password],
+                                                   arguments: ["origin": site.origin, "username": username, "password": password,
+                                                              "submit": false],
                                                    in: PanePasswords.world, until: Date().addingTimeInterval(5))
         let filled = (result as? [String: Any])?["password"] as? Bool ?? false
         let userFilled = (result as? [String: Any])?["user"] as? Bool ?? false
         if !filled && !userFilled { NSSound.beep() }
+    }
+
+    // MARK: - An agent's sign-in (#510)
+
+    struct AgentSignInResult {
+        let site: PasswordSite
+        let username: String
+        let submitted: Bool
+    }
+
+    /// `browser.sign_in`: the agent `requester` asks to sign in with a saved password. The user approves in a sheet and
+    /// picks the account, then confirms with Touch ID or the Mac's password (always, whatever the fill setting); cmds
+    /// fills the form and sends it. The password never leaves the app. Errors say why not (the agent sees them).
+    func agentSignIn(requester: String) async throws -> AgentSignInResult {
+        guard let site = passwordSite else {
+            throw RPCError(code: 409, message: "this page is not a site saved passwords are used for (https, or http on localhost)")
+        }
+        let usernames = BrowserPasswordStore.usernames(for: site)
+        guard !usernames.isEmpty else {
+            throw RPCError(code: 404, message: "no saved password for \(site.display): the user signs in once in this pane and saves it")
+        }
+        guard BrowserPageDelegate.isOnScreen(window) else {
+            throw RPCError(code: 409, message: "the browser pane is not on screen: ask the user to show it, then try again")
+        }
+        guard let username = await pageDelegate.askAgentSignIn(site: site, usernames: usernames, requester: requester,
+                                                               in: webView) else {
+            throw RPCError(code: 403, message: "the user did not allow the sign-in")
+        }
+        guard await Self.confirmAgentSignIn(site) else {
+            throw RPCError(code: 403, message: "the user did not confirm with Touch ID or the Mac's password")
+        }
+        guard passwordSite == site else { throw RPCError(code: 409, message: "the page changed while the user was asked") }
+        guard let password = BrowserPasswordStore.password(for: site, username: username) else {
+            throw RPCError(code: 500, message: "the saved password could not be read from the Keychain")
+        }
+        let result = try? await webView.callScript(BrowserPasswords.fillScript,
+                                                   arguments: ["origin": site.origin, "username": username, "password": password,
+                                                               "submit": true],
+                                                   in: PanePasswords.world, until: Date().addingTimeInterval(5))
+        let answer = result as? [String: Any]
+        guard answer?["password"] as? Bool == true || answer?["user"] as? Bool == true else {
+            throw RPCError(code: 409, message: "no sign-in form on the page to fill")
+        }
+        return AgentSignInResult(site: site, username: username, submitted: answer?["submitted"] as? Bool ?? false)
+    }
+
+    /// Touch ID or the Mac's password for an agent's sign-in. Tests only: an isolated DEBUG instance may skip it with
+    /// the `DebugAgentSignInSkipsAuth` default (so no system dialog shows during a test).
+    private static func confirmAgentSignIn(_ site: PasswordSite) async -> Bool {
+        #if DEBUG
+        if CmdsEnv.supportDirectoryOverride() != nil, AppSettings.shared.defaults.bool(forKey: "DebugAgentSignInSkipsAuth") {
+            return true
+        }
+        #endif
+        let reason = String(localized: "let an agent sign in to \(site.display) with your saved password",
+                            comment: "Touch ID prompt for browser_sign_in; macOS shows it after “cmds is trying to”")
+        return (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true
     }
 
     #if DEBUG

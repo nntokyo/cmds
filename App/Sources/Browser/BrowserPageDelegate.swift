@@ -44,6 +44,43 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     var debugFirstPopupWebView: WKWebView? { popups.first?.webView }
     #endif
 
+    /// `browser_sign_in` (#510): asks the user, in a sheet over the pane, whether the agent `requester` may sign in to
+    /// `site` with a saved password, and with which account. The user name chosen, or nil (Deny, no window, or no
+    /// answer within `agentSignInTimeout`).
+    func askAgentSignIn(site: PasswordSite, usernames: [String], requester: String, in webView: WKWebView) async -> String? {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "\(requester) asks to sign in to \(site.display) with a saved password",
+                                   comment: "browser_sign_in sheet; arguments: the agent's terminal, the site")
+        alert.informativeText = String(localized: "cmds fills in the password and sends the form; the agent never receives it. The filled field stays in the page, where scripts the agent runs could read it: allow only an agent you trust with this account.",
+                                       comment: "browser_sign_in sheet")
+        alert.addButton(withTitle: String(localized: "Sign In", comment: "browser_sign_in sheet"))
+        alert.addButton(withTitle: String(localized: "Deny", comment: "browser_sign_in sheet"))
+        let accounts = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: Self.promptFieldSize.width, height: 26), pullsDown: false)
+        for name in usernames {
+            accounts.addItem(withTitle: name.isEmpty ? String(localized: "(no user name)") : name)
+            accounts.lastItem?.representedObject = name
+        }
+        accounts.setAccessibilityIdentifier("cmds.agentSignIn.account")
+        alert.accessoryView = accounts
+        let answered = AnswerOnce()
+        return await withCheckedContinuation { continuation in
+            present(alert, for: webView) { response in
+                guard answered.take() else { return }
+                continuation.resume(returning: response == .alertFirstButtonReturn
+                                    ? accounts.selectedItem?.representedObject as? String : nil)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.agentSignInTimeout) { [weak alert] in
+                MainActor.assumeIsolated {
+                    guard let sheet = alert?.window, let parent = sheet.sheetParent else { return }
+                    parent.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+                }
+            }
+        }
+    }
+
+    static let agentSignInTimeout: TimeInterval = 120
+
     /// The pop-up whose web view `webView` is, if it is one of this pane's (saved passwords, #508).
     func popup(for webView: WKWebView) -> BrowserPopupWindow? { popups.first { $0.webView === webView } }
 
@@ -408,6 +445,17 @@ private extension WKSecurityOrigin {
     var label: String? { BrowserDialogOrigin.label(scheme: self.protocol, host: host, port: port) }
 }
 
+/// A continuation resumed once.
+@MainActor
+private final class AnswerOnce {
+    private var done = false
+    func take() -> Bool {
+        guard !done else { return false }
+        done = true
+        return true
+    }
+}
+
 /// A sheet a page waits for. `finish` answers once; `cancel` (the pane closed) also takes the sheet down.
 @MainActor
 private final class PendingSheet {
@@ -524,6 +572,8 @@ private extension PendingSheet {
         }
         if let alert {
             if let text, let field = alert.accessoryView as? NSTextField { field.stringValue = text }
+            // browser_sign_in (#510): `text` picks the account.
+            if let text, let accounts = alert.accessoryView as? NSPopUpButton { accounts.selectItem(withTitle: text) }
             // The sign-in sheet (#338): `text` is `user:password`.
             if let text, signInFields.count == 2, let colon = text.firstIndex(of: ":") {
                 signInFields[0].stringValue = String(text[..<colon])

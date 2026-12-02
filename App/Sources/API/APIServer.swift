@@ -143,6 +143,16 @@ final class APIServer {
                 Task { @MainActor in
                     await respond(id, to: connection) { try await self.controller.browserUpload(paneID: pane, action, openedBy: opener) }
                 }
+            case "browser.sign_in":
+                // #510: an agent signs in with a saved password after the user allows it (AppController.browserSignIn);
+                // only in a browser pane the caller's terminal opened. Waits for the user (up to two minutes).
+                let pane = try browserPaneID(params)
+                guard let opener = try params.string("openedBy") else {
+                    throw RPCError(code: 403, message: "browser.sign_in needs openedBy: the terminal pane that opened the browser pane")
+                }
+                Task { @MainActor in
+                    await respond(id, to: connection) { try await self.controller.browserSignIn(paneID: pane, openedBy: opener) }
+                }
             case "browser.snapshot_tree", "browser.click", "browser.fill", "browser.wait_for":
                 // Page scripts that may wait (wait_for up to a minute): BrowserPane+DevTools.swift, #167.
                 let pane = try browserPaneID(params)
