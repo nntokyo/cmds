@@ -1535,6 +1535,13 @@ final class AppController {
         content.sound = .default
         content.userInfo = ["paneID": pane.id]
         if let category { content.categoryIdentifier = category }
+        #if DEBUG
+        // Tests (`debug.schedule_clock` with `capture`): kept, not shown, so nothing appears on screen.
+        if debugCapturesNotifications {
+            debugNotifications.append(["title": .string(content.title), "body": .string(body), "pane": .string(pane.id)])
+            return
+        }
+        #endif
         let request = UNNotificationRequest(identifier: "cmds.\(pane.id).\(UUID().uuidString)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
