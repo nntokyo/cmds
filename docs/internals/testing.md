@@ -602,6 +602,20 @@ The phone must already be paired with the Mac instance under test (pairing over 
 scanned QR code; pairing codes are refused over SSH). For Bluetooth the instance must run without
 `CMDS_SYNC_NO_BLUETOOTH`, and `cmds sync` should show `authorization allowedAlways` and `advertising on`.
 
+## Testing on a device with an isolated instance
+
+A real iPhone can be checked against a DEBUG isolated instance instead of the Mac in use (#500): start it with
+`CMDS_SYNC_TEST_PAIRING=lan CMDS_SYNC_NO_BONJOUR=1 CMDS_SYNC_NO_BLUETOOTH=1` and its own `CMDS_SUPPORT_DIR`. It listens
+on the network and writes `sync-test-pairing.txt` with this Mac's LAN address. The firewall allowed the Apple Development
+signed Debug app without asking ("automatically allow downloaded signed software"). Set
+`debug.schedule_clock '{"offset": 0, "capture": true}'` first so `cmds notify` adds no macOS notifications.
+
+On the phone, with the device driver (below): ⋯ › Switch Mac… › manual host `<LAN address>:<port>` › Connect › Pair
+Without Camera, compare `pairingFingerprint` with `fp` (first 6 bytes in hex), It Matches, `tap:pairingCode;;type:<code>`.
+Screenshots: `xcrun devicectl device capture screenshot`. Afterwards: ⋯ › Unpair This Mac, cancel the pairing sheet,
+choose the Mac in use under "On This Network" and wait for `connectionStatus` to say `welcome`; uninstall
+`tokyo.n-n.cmds.devicedriver.xctrunner` if it was not there before.
+
 ## The device driver
 
 `iOS/UITests/DeviceDriverTests.swift` drives the already-installed, already-running companion (device or simulator)

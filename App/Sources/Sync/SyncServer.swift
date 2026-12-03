@@ -467,7 +467,7 @@ final class SyncServer {
 
     private static func makeListener(params: NWParameters, port: NWEndpoint.Port) throws -> NWListener {
         #if DEBUG
-        if testPairing {
+        if testPairing, !testPairingLAN {
             // End-to-end test mode: loopback only, so nothing on the network can reach the test
             // instance and the firewall never asks about it.
             params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: port)
@@ -1089,7 +1089,7 @@ final class SyncServer {
 
     private static func pairingHost() -> String? {
         #if DEBUG
-        if testPairing { return "127.0.0.1" }
+        if testPairing, !testPairingLAN { return "127.0.0.1" }
         #endif
         return lanHost()
     }
@@ -1127,8 +1127,11 @@ final class SyncServer {
     /// 127.0.0.1 only, keeps pairing open without the window and writes the QR payload to
     /// `sync-test-pairing.txt` (0600) in the support directory whenever it changes, for end-to-end tests
     /// (docs/internals/sync-protocol.md).
-    static let testPairing = ProcessInfo.processInfo.environment["CMDS_SYNC_TEST_PAIRING"] == "1"
+    static let testPairing = ["1", "lan"].contains(ProcessInfo.processInfo.environment["CMDS_SYNC_TEST_PAIRING"])
         && CmdsEnv.supportDirectoryOverride() != nil
+    /// `CMDS_SYNC_TEST_PAIRING=lan`: the same, but on the network with this Mac's LAN address, for a real iPhone
+    /// (docs/internals/testing.md "Testing on a device with an isolated instance").
+    static let testPairingLAN = testPairing && ProcessInfo.processInfo.environment["CMDS_SYNC_TEST_PAIRING"] == "lan"
 
     private func writeTestPairingPayload() {
         guard Self.testPairing, let uri = pairingPayload?.uri else { return }
