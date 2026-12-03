@@ -61,7 +61,7 @@ final class MockTransport: SyncTransport {
             phoneStreamsHistory = streamsHistory && hello.features?.contains(SyncFeature.scrollbackStream) == true
             phoneDrawsStyles = hello.features?.contains(SyncFeature.styles) == true
             let features = [SyncFeature.scrollback, SyncFeature.styles, SyncFeature.schedules,
-                            SyncFeature.scheduleActions, SyncFeature.pageSnapshots]
+                            SyncFeature.scheduleActions, SyncFeature.pageSnapshots, SyncFeature.assistant]
                 + (streamsHistory ? [SyncFeature.scrollbackStream] : [])
                 + (browsesFiles ? [SyncFeature.filesBrowse] : [])
             deliver(after: 0.1, .message(.welcome(.init(macName: "Demo Mac", token: "mock-token", features: features))))
@@ -126,6 +126,10 @@ final class MockTransport: SyncTransport {
             for piece in SyncFile.messages(paneID: request.paneID, name: "chart.png", mime: "image/png", data: MockData.chartPNG()) {
                 deliver(after: 0.2, .message(.file(piece)))
             }
+        case .assistantAsk(let ask):
+            // Like a Mac with the assistant on (`-mockAssistantOff`: off): thinking, then the answer.
+            deliver(after: 0.1, .message(.assistantUpdate(.init(id: ask.id, phase: .thinking))))
+            deliver(after: 0.8, .message(.assistantUpdate(MockAssistant.answer(ask))))
         case .scheduleAction(let action):
             // Like the Mac (#497): the answer, then the changed schedules.
             let (result, list) = MockSchedules.act(action, on: schedules)

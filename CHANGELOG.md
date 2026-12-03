@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Ask the Mac's assistant from the iPhone (#243): the waveform button on the companion's workspace list takes a typed
+  or spoken request (speech is turned into text on the iPhone; only the text goes to the Mac) and shows the answer,
+  read aloud when you spoke. The Mac answers without speaking; something that needs a confirmation waits as a card on
+  the Mac. Needs macOS 26 and the assistant on; Settings › Assistant › Allow requests from iPhone turns it off.
+
 ## [0.48.0] - 2026-12-02
 
 ### Added

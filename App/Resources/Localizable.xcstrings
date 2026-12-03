@@ -2315,6 +2315,17 @@
         }
       }
     },
+    "Allow requests from iPhone": {
+      "comment": "Settings › Assistant: a paired iPhone may ask the assistant",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone からの依頼を受け付ける"
+          }
+        }
+      }
+    },
     "Allow Safari's Web Inspector": {
       "localizations": {
         "ja": {
@@ -15374,6 +15385,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "リポジトリ内のフォルダ"
+          }
+        }
+      }
+    },
+    "A paired iPhone can ask by voice or in writing while the assistant is on (also while listening is paused). The iPhone recognises the speech and sends only the text; the Mac answers without speaking, and the iPhone reads the answer out. Anything it would do waits for your OK on the Mac.": {
+      "comment": "Settings › Assistant: under Allow requests from iPhone",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペアリングした iPhone から、アシスタントがオンの間（聞き取りの一時停止中も）声や文字で頼めます。音声は iPhone で文字にし、送るのは文字だけです。Mac は声を出さずに答え、答えは iPhone が読み上げます。実行する操作は、Mac での確認を待ちます。"
           }
         }
       }

@@ -46,7 +46,7 @@ final class CompanionClient {
     /// Optional protocol additions this build understands (`hello.features`).
     static let features = [SyncFeature.previewPanes, SyncFeature.scrollbackStream, SyncFeature.filesPanes,
                            SyncFeature.styles, SyncFeature.schedules, SyncFeature.scheduleActions,
-                           SyncFeature.filesBrowse, SyncFeature.pageSnapshots]
+                           SyncFeature.filesBrowse, SyncFeature.pageSnapshots, SyncFeature.assistant]
     /// Panes that raised a `notification` and have not been viewed since.
     private(set) var unreadPaneIDs: Set<String> = []
     private(set) var unreadWorkspaceIDs: Set<String> = []
@@ -98,6 +98,10 @@ final class CompanionClient {
     /// The connected Mac runs a schedule now or turns it on or off when the phone asks (`SyncFeature.scheduleActions`,
     /// #497); else the schedules are read only here.
     var macActsOnSchedules: Bool { macFeatures.contains(SyncFeature.scheduleActions) }
+    /// The Mac has the assistant (`SyncFeature.assistant`, #243 P3): the Ask button shows.
+    var macHasAssistant: Bool { macFeatures.contains(SyncFeature.assistant) }
+    /// The latest request to the Mac's assistant and how it went (`askAssistant`); nil until one is made.
+    var assistantExchange: AssistantExchange?
     /// The connected Mac lists the folders of files panes (`SyncFeature.filesBrowse`); else a files pane shows its
     /// folder's path only.
     var macBrowsesFiles: Bool { macFeatures.contains(SyncFeature.filesBrowse) }
@@ -306,6 +310,8 @@ final class CompanionClient {
     }
 
     private func teardown() {
+        // A request still being answered gets no answer on this connection.
+        if assistantExchange?.isDone == false { assistantExchange?.fail(.notConnected) }
         connectTimeoutTask?.cancel()
         connectTimeoutTask = nil
         reconnectTask?.cancel()
@@ -503,6 +509,10 @@ final class CompanionClient {
         case .schedules(let list):
             if schedules != list { schedules = list }
 
+        case .assistantUpdate(let update):
+            guard assistantExchange?.id == update.id else { break }
+            assistantExchange?.receive(update)
+
         case .scheduleActionResult(let result):
             pendingScheduleActions.remove(result.id)
             if !result.ok, let command = result.command {
@@ -560,6 +570,20 @@ final class CompanionClient {
 
     private func send(_ message: ClientMessage) {
         transport?.send(message)
+    }
+
+    /// Hands `text` to the Mac's assistant (`SyncFeature.assistant`); `spoken`: said rather than typed (the answer is
+    /// read out). A new request replaces the one before.
+    func askAssistant(_ text: String, spoken: Bool) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= SyncAssistant.maxLength else { return }
+        let exchange = AssistantExchange(question: trimmed, spoken: spoken)
+        assistantExchange = exchange
+        guard status.isLive, macHasAssistant else {
+            assistantExchange?.fail(.notConnected)
+            return
+        }
+        send(.assistantAsk(.init(id: exchange.id, text: trimmed, spoken: spoken)))
     }
 
     /// Panes whose screens should stream (visible panes).

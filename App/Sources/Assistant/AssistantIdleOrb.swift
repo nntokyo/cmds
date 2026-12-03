@@ -49,7 +49,7 @@ final class AssistantIdleOrb: NSObject {
         guard !isShown else { return }
         isShown = true
         generation += 1
-        panel.orderFrontRegardless()
+        if !AssistantHUD.keepOffScreen { panel.orderFrontRegardless() }
         guard !reduceMotion else {
             orb.setAppearance(scale: 1, opacity: 1)
             return
