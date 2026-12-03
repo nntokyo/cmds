@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Asking the Mac's assistant from the iPhone (#243 P3a; docs/guide/iphone.md "The assistant"): type a request, or say
 /// it with the microphone button (recognised on this iPhone; only the text goes to the Mac). The Mac answers with the
-/// state of its workspaces; a spoken request's answer is read out. Anything it would do waits for an OK on the Mac.
+/// state of its workspaces; a spoken request's answer is read out. Anything it would do comes back as a card (P3b):
+/// Confirm or Cancel here, or answer it on the Mac.
 struct AssistantView: View {
     @Environment(CompanionClient.self) private var client
     @Environment(\.dismiss) private var dismiss
@@ -17,7 +18,10 @@ struct AssistantView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         if let exchange = client.assistantExchange {
-                            ExchangeView(exchange: exchange)
+                            ExchangeView(exchange: exchange) { confirm in
+                                speech.stopSpeaking()
+                                client.answerAssistantCard(confirm: confirm)
+                            }
                         } else {
                             Text("Ask about your agents: “What's the status?”, “What is api doing?”, “Summarise web”.")
                                 .foregroundStyle(.secondary)
@@ -38,9 +42,18 @@ struct AssistantView: View {
             }
         }
         .onChange(of: client.assistantExchange) { old, new in
-            guard let new, new.spoken, new.isDone, old?.id != new.id || old?.isDone == false,
+            // A spoken request's card question and answer are read out once each.
+            guard let new, new.spoken, new.isDone || new.card != nil, old?.id != new.id || old?.state != new.state,
                   let answer = new.text else { return }
             speech.speak(answer)
+        }
+        .task {
+            // Screenshots (`-mock -mockShowAssistant YES -mockAssistantAsk "delete dist in web"`): a request at once.
+            if client.target?.kind == .mock, client.assistantExchange == nil,
+               let ask = UserDefaults.standard.string(forKey: "mockAssistantAsk") {
+                try? await Task.sleep(for: .seconds(1))
+                client.askAssistant(ask, spoken: false)
+            }
         }
         .onDisappear {
             speech.stop()
@@ -106,6 +119,7 @@ struct AssistantView: View {
 
 private struct ExchangeView: View {
     let exchange: AssistantExchange
+    let answerCard: (Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -114,7 +128,12 @@ private struct ExchangeView: View {
                 .background(.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .accessibilityIdentifier("assistantQuestion")
-            if exchange.isDone, let text = exchange.text {
+            if let card = exchange.card {
+                if let said = exchange.text {
+                    Label(said, systemImage: "questionmark.bubble").foregroundStyle(.primary)
+                }
+                CardView(card: card, answered: exchange.cardAnswered, answer: answerCard)
+            } else if exchange.isDone, let text = exchange.text {
                 Label {
                     Text(text).textSelection(.enabled)
                 } icon: {
@@ -142,8 +161,94 @@ private struct ExchangeView: View {
     private var color: Color {
         switch exchange.state {
         case .answer: return .accentColor
-        case .onMac: return .orange
         default: return .orange
         }
+    }
+}
+
+/// What the assistant would do, as the Mac's HUD shows it: where, exactly what is typed, why it needs care; Confirm
+/// or Cancel (#243 P3b). A tap is the phone's click, so it also confirms what needs Return or a click on the Mac.
+private struct CardView: View {
+    let card: SyncAssistantCard
+    let answered: Bool
+    let answer: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(card.items.enumerated()), id: \.offset) { _, item in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Self.target(item)).font(.subheadline.weight(.semibold))
+                    Text(item.label.map { "\(item.text)  — \($0)" } ?? item.text)
+                        .font(.system(.callout, design: .monospaced))
+                        .textSelection(.enabled)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                }
+            }
+            if !card.reasons.isEmpty {
+                Label(Self.caution(card.reasons), systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .accessibilityIdentifier("assistantCardCaution")
+            }
+            HStack(spacing: 12) {
+                Button(role: .cancel) { answer(false) } label: {
+                    Text("Cancel").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("assistantCancel")
+                Button { answer(true) } label: {
+                    Text(Self.confirmTitle(card)).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(card.reasons.isEmpty ? .accentColor : .orange)
+                .accessibilityIdentifier("assistantConfirm")
+            }
+            .controlSize(.large)
+            .disabled(answered)
+            if answered {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("The Mac is working on it…").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.orange.opacity(0.6)))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("assistantCard")
+    }
+
+    static func target(_ item: SyncAssistantCard.Item) -> String {
+        if item.kind == "start" { return String(localized: "New workspace in \(item.workspace)") }
+        guard let pane = item.pane, !pane.isEmpty else { return item.workspace }
+        return "\(item.workspace) › \(pane)"
+    }
+
+    static func confirmTitle(_ card: SyncAssistantCard) -> String {
+        if card.items.count > 1 { return String(localized: "All \(card.items.count)") }
+        switch card.items.first?.kind {
+        case "choose": return String(localized: "Choose")
+        case "start": return String(localized: "Start")
+        default: return String(localized: "Send")
+        }
+    }
+
+    /// Why the Mac wants Return or a click for it (a spoken yes is not enough there).
+    static func caution(_ reasons: [String]) -> String {
+        let why = reasons.map { reason -> String in
+            switch reason {
+            case "destructive": return String(localized: "it may delete things.")
+            case "publish": return String(localized: "it may push or publish.")
+            case "deploy": return String(localized: "it may deploy.")
+            case "permissions": return String(localized: "it widens permissions.")
+            case "sshPane": return String(localized: "the pane is an SSH session.")
+            default: return String(localized: "it needs care.")
+            }
+        }
+        let separator = Locale.current.language.languageCode == .japanese ? "" : " "
+        return ([String(localized: "Check before you confirm:")] + why).joined(separator: separator)
     }
 }

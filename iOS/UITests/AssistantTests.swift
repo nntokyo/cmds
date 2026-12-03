@@ -1,7 +1,8 @@
 import XCTest
 
-/// Asking the Mac's assistant from the phone (#243 P3a) against the `-mock` demo Mac: a typed request gets the answer,
-/// "start …" says the card waits on the Mac, and with `-mockAssistantOff` the refusal says why. Typing only: the
+/// Asking the Mac's assistant from the phone (#243 P3a, P3b) against the `-mock` demo Mac: a typed request gets the
+/// answer; "start …" shows a card that Confirm carries out, "delete …" one with a caution that Cancel drops; with
+/// `-mockAssistantOff` the refusal says why. Typing only: the
 /// microphone and speech recognition are not used here (they need a person and permissions).
 /// Run: `-only-testing:CmdsDeviceDriver/AssistantTests` on a simulator.
 final class AssistantTests: XCTestCase {
@@ -12,12 +13,22 @@ final class AssistantTests: XCTestCase {
         return app
     }
 
-    private func ask(_ app: XCUIApplication, _ text: String) -> XCUIElement {
+    private func type(_ app: XCUIApplication, _ text: String) {
         let field = app.textFields["assistantField"].exists ? app.textFields["assistantField"] : app.textViews["assistantField"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText(text)
         app.buttons["assistantSend"].tap()
+    }
+
+    private func answer(_ app: XCUIApplication) -> XCUIElement {
+        let answer = app.descendants(matching: .any).matching(identifier: "assistantAnswer").firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 10), "no answer")
+        return answer
+    }
+
+    private func ask(_ app: XCUIApplication, _ text: String) -> XCUIElement {
+        type(app, text)
         let answer = app.descendants(matching: .any).matching(identifier: "assistantAnswer").firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 10), "no answer to \(text)")
         return answer
@@ -36,10 +47,30 @@ final class AssistantTests: XCTestCase {
         XCTAssertTrue(ask(app, "status?").label.contains("Two agents are working"))
         XCTAssertTrue(app.staticTexts["status?"].exists, "the question stays shown")
 
-        XCTAssertTrue(ask(app, "start claude in api").label.contains("waits for your OK on the Mac"))
+        // A card: what it would do, then Confirm.
+        type(app, "start claude in api")
+        let confirm = app.buttons["assistantConfirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10), "no card")
+        XCTAssertTrue(app.staticTexts["New workspace in api"].exists)
+        XCTAssertTrue(app.staticTexts["claude"].exists, "the exact command is shown")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "assistantCardCaution").firstMatch.exists)
+        XCTAssertEqual(confirm.label, "Start")
+        confirm.tap()
+        XCTAssertTrue(answer(app).label.contains("Done"))
+
+        // A card the Mac would want a click for: the caution says why; Cancel drops it.
+        type(app, "delete dist in web")
+        let cancel = app.buttons["assistantCancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), "no card")
+        let caution = app.descendants(matching: .any).matching(identifier: "assistantCardCaution").firstMatch
+        XCTAssertTrue(caution.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "it may delete things")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["rm -rf dist"].exists)
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.lifetime = .keepAlways
         add(attachment)
+        cancel.tap()
+        XCTAssertTrue(answer(app).label.contains("Cancelled"))
     }
 
     func testAssistantOffOnTheMacIsExplained() throws {

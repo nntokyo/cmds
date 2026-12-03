@@ -8,21 +8,25 @@ private let remoteLog = Logger(subsystem: "tokyo.n-n.cmds", category: "assistant
 struct AssistantRemote: Equatable {
     /// The phone's name, shown in the HUD with what it asked.
     let device: String
-    /// The machine's request number once heard.
+    /// The machine's request number once heard; moves on with its card (`carryRemote`).
     var request: Int?
+    /// The request's card was sent to the phone (#243 P3b): the phone may confirm or cancel it.
+    var cardShown = false
 }
 
 /// Requests from a paired iPhone. The phone recognised the speech; this gets only the text, as if it was said with the
 /// assistant's name while the listen shortcut was held (`AssistantHeard.pushed`), and the machine handles it as any
-/// other request: the same planner, answers and safety rules. Differences: the Mac does not speak the answer (the phone
-/// does) and the HUD shows it as from the phone; listening paused still takes it (as the hotkey does while paused: the
-/// microphone stays off and the assistant goes back to paused afterwards); a card waiting for an OK is never answered
-/// from the phone (confirming on the phone is P3b), so the phone is told the card waits on the Mac.
+/// other request: the same planner, answers and safety rules. Differences: the Mac does not speak (the phone does) and
+/// the HUD shows the request as from the phone; listening paused still takes it (as the hotkey does while paused: the
+/// microphone stays off and the assistant goes back to paused afterwards). A card the request makes is sent to the
+/// phone (P3b) and shown on the HUD as always: a tap on the phone (the phone's click) or Return, a click or a "yes" on
+/// the Mac confirms it, whichever comes first. A card from an earlier request on the Mac is never answered from the
+/// phone: the phone is told it waits on the Mac.
 @available(macOS 26.0, *)
 extension AssistantController {
     enum RemoteOutcome: Equatable {
         case answer(String)
-        /// A card waits for an OK on the Mac; what the assistant said about it.
+        /// A card from elsewhere waits for an OK on the Mac; what the assistant said about it.
         case onMac(String)
         case refused(SyncAssistantRefusal)
     }
@@ -39,11 +43,35 @@ extension AssistantController {
         return String(localized: "\(remote.device): \(transcript)", comment: "Assistant HUD: what a paired iPhone asked (device name: request)")
     }
 
-    /// Handles a phone's request and waits for its outcome (at most `timeout`).
-    func handleRemote(_ text: String, from device: String, timeout: TimeInterval = SyncAssistant.timeout) async -> RemoteOutcome {
+    /// A card was confirmed, cancelled or timed out (the machine moved to the next request number): a phone's request
+    /// follows it, so what is said about it stays quiet here and goes to the phone. Called before the step is performed.
+    func carryRemote(_ step: AssistantMachine.Step) {
+        switch step {
+        case .execute, .cancelled, .expired:
+            guard let request = remote?.request, request == machine.request - 1 else { return }
+            remote?.request = machine.request
+        default:
+            return
+        }
+    }
+
+    /// The phone tapped Confirm or Cancel on its request's card. False when that card no longer waits.
+    @discardableResult
+    func answerRemoteCard(confirm: Bool) -> Bool {
+        guard let remote, remote.cardShown, remoteIsCurrent, machine.pending != nil,
+              machine.phase == .confirming || machine.phase == .speaking else { return false }
+        remoteLog.info("card \(confirm ? "confirmed" : "cancelled", privacy: .public) on a paired iPhone")
+        key(confirm ? .confirm : .cancel)
+        return true
+    }
+
+    /// Handles a phone's request and waits for its outcome (at most `timeout` for the answer, again after a card is
+    /// answered). `card` is called once when the request makes a card, with what the assistant said about it.
+    func handleRemote(_ text: String, from device: String, timeout: TimeInterval = SyncAssistant.timeout,
+                      card: (AssistantAction, String) -> Void = { _, _ in }) async -> RemoteOutcome {
         guard isOn else { return .refused(.off) }
         guard settings.assistantFromPhone else { return .refused(.notAllowed) }
-        // A card waits: a "yes" typed on the phone must not confirm what the phone does not show.
+        // A card from elsewhere waits: a "yes" typed on the phone must not confirm what the phone was not shown.
         if machine.pending != nil { return .onMac(machine.answer ?? "") }
         remote = AssistantRemote(device: device, request: nil)
         let before = machine.request
@@ -51,7 +79,7 @@ extension AssistantController {
         if machine.request != before { interrupt() }
         let started = machine.request
         hear(text, heard: AssistantHeard(pushed: true))
-        let request = machine.request
+        var request = machine.request
         guard request != started else {
             remote = nil
             refresh()
@@ -59,13 +87,34 @@ extension AssistantController {
         }
         remote?.request = request
         remoteLog.info("request from a paired iPhone (text not logged)")
-        let deadline = Date().addingTimeInterval(timeout)
+        var deadline = Date().addingTimeInterval(timeout)
+        var cardSent = false
         while Date() < deadline {
-            guard machine.request == request else { return .refused(.replaced) }
-            if machine.pending != nil, machine.phase == .confirming || machine.phase == .speaking {
-                return .onMac(machine.answer ?? "")
+            if Task.isCancelled {
+                // The phone went away or asked again: what follows of this request is the Mac's own again.
+                if remote?.request == request { remote = nil }
+                return .refused(.replaced)
             }
-            if machine.phase != .thinking, let answer = machine.answer { return .answer(answer) }
+            if machine.request != request {
+                // The card was answered (here or on the phone): its outcome is the answer.
+                guard cardSent, remote?.request == machine.request else { return .refused(.replaced) }
+                request = machine.request
+                cardSent = false
+                remote?.cardShown = false
+                deadline = Date().addingTimeInterval(timeout)
+                continue
+            }
+            if let pending = machine.pending, machine.phase == .confirming || machine.phase == .speaking {
+                if !cardSent {
+                    cardSent = true
+                    remote?.cardShown = true
+                    card(pending, machine.answer ?? "")
+                }
+                // The card waits as long as the machine lets it (`AssistantMachine.confirmationTimeout`).
+                deadline = Date().addingTimeInterval(timeout)
+            } else if machine.phase != .thinking, let answer = machine.answer {
+                return .answer(answer)
+            }
             try? await Task.sleep(for: .milliseconds(200))
         }
         return .refused(.timedOut)

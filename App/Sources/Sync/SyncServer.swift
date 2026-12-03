@@ -96,6 +96,8 @@ final class SyncServer {
         var drawsStyles = false
         /// The phone's `assistantAsk` being handled (SyncServer+Assistant; one at a time, a new one replaces it).
         var assistantTask: Task<Void, Never>?
+        /// The id of that `assistantAsk` (its card is answered with `assistantCard`).
+        var assistantAskID: String?
         /// `hello.features` has `SyncFeature.schedules`: gets the read-only `schedules` summary (SyncServer+Schedules).
         var wantsSchedules = false
         /// Streaming phones: per subscribed pane whose `requestScrollback` was answered, where their rows above the
@@ -642,6 +644,8 @@ final class SyncServer {
             actOnSchedule(action, from: client)
         case .assistantAsk(let ask):
             askAssistant(ask, from: client)
+        case .assistantCard(let answer):
+            answerAssistantCard(answer, from: client)
         }
     }
 

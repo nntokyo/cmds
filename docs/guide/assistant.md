@@ -206,8 +206,10 @@ Settings shows the last problem. NVIDIA's terms for its API trial apply to the k
 With the [iPhone companion](iphone.md) connected, its waveform button asks this assistant in words: typed, or spoken
 and turned into text on the iPhone (only the text is sent, over the companion's encrypted link). The request needs no
 "cmds" in front; the answer is not spoken on the Mac but shown on the phone and read aloud there when you spoke. The
-HUD shows the request with the phone's name. Something that needs a confirmation waits as a card on the Mac: the
-phone says so, and a "yes" from the phone does not confirm it. The assistant must be on (a request from the phone does
+HUD shows the request with the phone's name. A card the request makes shows on the phone (exactly what would be typed,
+where, and why it needs care) and on the HUD: a tap on the phone (the phone's click, so also for cards that need
+Return or a click here) or Return, a click or a "yes" here answers it, whichever comes first. A card made here waits
+here: a "yes" from the phone does not confirm it. The assistant must be on (a request from the phone does
 not turn it on); while its microphone is paused, phone requests are still answered. **Settings › Assistant › Allow
 requests from iPhone** (on by default) turns this off.
 
@@ -229,5 +231,5 @@ requests from iPhone** (on by default) turns this off.
 
 ## Not yet
 
-Announcing on its own when an agent needs you is planned (opt-in, phase 2). Confirming a card from the iPhone and
-hearing announcements there are planned (phase 3).
+Announcing on its own when an agent needs you is planned (opt-in, phase 2). Hearing announcements on the iPhone
+and Siri there are planned (phase 3c).

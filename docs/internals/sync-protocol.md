@@ -416,18 +416,28 @@ or later with the assistant unlocked; the phone shows its assistant button only 
 - **`assistantAsk {id, text, spoken?}`**: the request as text (the phone turns speech into text on the phone; no audio
   is sent). `text` is trimmed and at most 1,000 characters (`SyncAssistant.maxLength`). `spoken` only tells the Mac
   that the phone will read the answer aloud. One request per phone at a time: a new one replaces the one in progress.
-- **`assistantUpdate {id, phase, text?, reason?}`**: `thinking` at once, then one final update: `answer` (`text`: what
-  the assistant would have said), `onMac` (it wants a confirmation or is otherwise doing something on the Mac; `text`:
-  the card's question; the card waits on the Mac and is confirmed there or by the phone's tap in a later phase) or
-  `refused` with `reason` `unavailable` (no assistant on this Mac), `off` (the assistant is off; requests do not turn it
-  on), `notAllowed` (Settings › Assistant › Allow requests from iPhone is off), `invalid` (empty or too long),
-  `timedOut` (no answer within 120 s, `SyncAssistant.timeout`) or `replaced` (a newer request from the same phone).
-  `phase` and `reason` are strings, so a newer Mac's values read as unknown instead of failing to decode.
+- **`assistantUpdate {id, phase, text?, reason?, card?}`**: `thinking` at once, then `answer` (`text`: what the
+  assistant would have said; final), `card` (below; not final), `onMac` (a card from an earlier request on the Mac
+  waits there; `text`: its question; final) or `refused` (final) with `reason` `unavailable` (no assistant on this
+  Mac), `off` (the assistant is off; requests do not turn it on), `notAllowed` (Settings › Assistant › Allow requests
+  from iPhone is off), `invalid` (empty or too long), `timedOut` (no answer within 120 s, `SyncAssistant.timeout`) or
+  `replaced` (a newer request, from the phone or on the Mac). `phase` and `reason` are strings, so a newer Mac's values
+  read as unknown instead of failing to decode.
+- **Cards** (#243 phase 3b): a request that would type into a pane or start a session gets `card` with `text` (the
+  assistant's question) and `card {items: [{kind, workspace, pane?, text, label?}], reasons}`: what the HUD's card
+  shows, exactly what would be typed (`kind` `reply`, `choose` or `start`; several items: all run, or none) and why the
+  Mac wants Return or a click (`AssistantSafety.Reason` raw values; empty: a spoken yes would do there). No pane or
+  workspace ids, folders or tasks are sent. The phone answers with **`assistantCard {id, confirm}`**; a tap is the
+  phone's click, so it also confirms a card that needs Return or a click on the Mac. The card is shown on the Mac's
+  HUD too: the first answer wins (the phone's tap, Return, a click or a "yes" there), and a card nobody answers is
+  dropped after a minute (`AssistantMachine.confirmationTimeout`). Either way the request ends with `answer`: what the
+  assistant said after carrying it out, or that it was cancelled or timed out. An `assistantCard` for a request
+  without a waiting card is ignored.
 - **On the Mac** the request goes the way a request after the hotkey does (no wake word needed), muted on the Mac (the
-  phone speaks the answer), and the HUD shows it as `Phone name: text`. While the Mac's microphone is paused, a phone
-  request is still answered and the assistant is paused again afterwards. While a card waits for a confirmation, every
-  request gets `onMac` with that card and nothing is heard: a "yes" from the phone never confirms a card. The Mac logs
-  that a phone asked, never the text.
+  phone speaks the answer; also what is said after its card), and the HUD shows it as `Phone name: text`. While the
+  Mac's microphone is paused, a phone request is still answered and the assistant is paused again afterwards. While a
+  card from elsewhere waits for a confirmation, every request gets `onMac` and nothing is heard: a "yes" from the phone
+  never confirms a card it was not shown. The Mac logs that a phone asked or answered a card, never the text.
 - **Older phones** do not list the feature; **older Macs** and Macs without the assistant do not list it, and the
   phone hides the button.
 

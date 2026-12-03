@@ -1,6 +1,6 @@
 import Foundation
 
-// Asking the Mac's assistant from the phone (#243 P3a; docs/internals/sync-protocol.md "Assistant"). The Mac stays the
+// Asking the Mac's assistant from the phone (#243 P3a, cards P3b; docs/internals/sync-protocol.md "Assistant"). The Mac stays the
 // brain (its workspaces, planner, safety rules); the phone hears, shows and speaks. Only the text of a request is
 // sent, never audio. A paired phone can already read and type into every terminal, so this adds no new power.
 
@@ -28,6 +28,20 @@ extension ClientMessage {
             self.spoken = spoken
         }
     }
+
+    /// The answer to the card of an `assistantAsk` (`assistantUpdate` phase `card`, #243 P3b): a tap on Confirm or
+    /// Cancel. A tap is the phone's click, so it also confirms cards that need Return or a click on the Mac. Ignored
+    /// unless that request's card still waits (the Mac's Return, a "yes" there or the time limit may have come first).
+    public struct AssistantCard: Codable, Equatable, Sendable {
+        /// The `assistantAsk` whose card it answers.
+        public var id: String
+        public var confirm: Bool
+
+        public init(id: String, confirm: Bool) {
+            self.id = id
+            self.confirm = confirm
+        }
+    }
 }
 
 /// Where an `assistantAsk` is (`assistantUpdate.phase`). A phase of a newer Mac decodes as nil (`AssistantUpdate.state`).
@@ -36,8 +50,12 @@ public enum SyncAssistantPhase: String, Codable, Equatable, Sendable, CaseIterab
     case thinking
     /// The answer (`text`); the request is done.
     case answer
-    /// It would type into a pane or start a session: the card waits for an OK on the Mac (`text`: what the assistant
-    /// said about it). Confirming on the phone comes with P3b.
+    /// The request made a card (`card`; `text`: what the assistant said about it): it waits for `assistantCard` from
+    /// the phone or an OK on the Mac, whichever comes first. Not final: the request ends with an `answer` (what the
+    /// assistant said after doing it, or that it was cancelled or timed out).
+    case card
+    /// A card the phone did not make (an earlier request on the Mac) waits for an OK there (`text`: what the
+    /// assistant said about it); this request was not heard.
     case onMac
     /// Not handled (`reason`); the request is done.
     case refused
@@ -59,8 +77,58 @@ public enum SyncAssistantRefusal: String, Codable, Equatable, Sendable, CaseIter
     case replaced
 }
 
+/// What a card would do, as the Mac's HUD shows it (`assistantUpdate.card`, #243 P3b): exactly what would be typed, and
+/// where.
+public struct SyncAssistantCard: Codable, Equatable, Sendable {
+    public struct Item: Codable, Equatable, Sendable {
+        /// `reply` (the text and Return), `choose` (an option's number) or `start` (a new workspace running the
+        /// command), as a string so a newer Mac's kind reaches an older phone.
+        public var kind: String
+        /// The workspace's title (`start`: the folder's name).
+        public var workspace: String
+        /// The pane's title (none for `start`).
+        public var pane: String?
+        /// Exactly what is typed: the reply, the option's digit, the command line.
+        public var text: String
+        /// The option's label, for `choose`.
+        public var label: String?
+
+        public init(kind: String, workspace: String, pane: String?, text: String, label: String?) {
+            self.kind = kind
+            self.workspace = workspace
+            self.pane = pane
+            self.text = text
+            self.label = label
+        }
+    }
+
+    /// One or more (several sessions on one card: all run, or none).
+    public var items: [Item]
+    /// Why a spoken yes is not enough (`AssistantSafety.Reason` raw values: destructive, publish, deploy,
+    /// permissions, sshPane); empty: a "yes" on the Mac would do too.
+    public var reasons: [String]
+
+    public init(items: [Item], reasons: [String]) {
+        self.items = items
+        self.reasons = reasons
+    }
+
+    public init(_ action: AssistantAction) {
+        items = action.all.map { action in
+            let kind: String
+            switch action.kind {
+            case .reply: kind = "reply"
+            case .choose: kind = "choose"
+            case .startAgent: kind = "start"
+            }
+            return Item(kind: kind, workspace: action.workspaceTitle, pane: action.paneTitle, text: action.text, label: action.label)
+        }
+        reasons = action.allReasons.map(\.rawValue)
+    }
+}
+
 extension ServerMessage {
-    /// How an `assistantAsk` goes: `thinking`, then one of `answer`, `onMac` or `refused`.
+    /// How an `assistantAsk` goes: `thinking`, then one of `answer`, `onMac` or `refused`; or `card`, then `answer`.
     public struct AssistantUpdate: Codable, Equatable, Sendable {
         public var id: String
         /// A `SyncAssistantPhase`, as a string so a newer Mac's phase reaches an older phone.
@@ -68,18 +136,22 @@ extension ServerMessage {
         public var text: String?
         /// A `SyncAssistantRefusal` for `refused`, as a string for the same reason.
         public var reason: String?
+        /// For `card`: what it would do.
+        public var card: SyncAssistantCard?
 
-        public init(id: String, phase: SyncAssistantPhase, text: String? = nil, reason: SyncAssistantRefusal? = nil) {
+        public init(id: String, phase: SyncAssistantPhase, text: String? = nil, reason: SyncAssistantRefusal? = nil,
+                    card: SyncAssistantCard? = nil) {
             self.id = id
             self.phase = phase.rawValue
             self.text = text
             self.reason = reason?.rawValue
+            self.card = card
         }
 
         public var state: SyncAssistantPhase? { SyncAssistantPhase(rawValue: phase) }
         public var refusal: SyncAssistantRefusal? { reason.flatMap(SyncAssistantRefusal.init(rawValue:)) }
         /// Nothing more comes for this request.
-        public var isFinal: Bool { state != .thinking }
+        public var isFinal: Bool { state != .thinking && state != .card }
     }
 }
 

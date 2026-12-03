@@ -586,6 +586,14 @@ final class CompanionClient {
         send(.assistantAsk(.init(id: exchange.id, text: trimmed, spoken: spoken)))
     }
 
+    /// Confirm or Cancel on the card of the current request (#243 P3b). A tap is the phone's click: it also confirms
+    /// a card that needs Return or a click on the Mac.
+    func answerAssistantCard(confirm: Bool) {
+        guard let exchange = assistantExchange, exchange.card != nil, !exchange.cardAnswered else { return }
+        assistantExchange?.cardAnswered = true
+        send(.assistantCard(.init(id: exchange.id, confirm: confirm)))
+    }
+
     /// Panes whose screens should stream (visible panes).
     func setVisiblePanes(_ paneIDs: [String]) {
         guard paneIDs != subscribedPaneIDs else { return }
