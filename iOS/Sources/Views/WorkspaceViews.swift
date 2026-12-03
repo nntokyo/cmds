@@ -46,6 +46,7 @@ struct WorkspaceListView: View {
     @State private var showingRemoteAccess = false
     @State private var showingSettings = false
     @State private var showingSchedules = UserDefaults.standard.bool(forKey: "mockShowSchedules")
+    @State private var showingAssistant = UserDefaults.standard.bool(forKey: "mockShowAssistant")
 
     var body: some View {
         List(selection: $selection) {
@@ -97,6 +98,15 @@ struct WorkspaceListView: View {
             ToolbarItem(placement: .topBarLeading) {
                 ConnectionStatusBadge()
             }
+            if client.macHasAssistant {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingAssistant = true } label: {
+                        Image(systemName: "waveform.circle")
+                            .accessibilityLabel("Ask the Assistant")
+                    }
+                    .accessibilityIdentifier("askAssistant")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if case .failed = client.status, let target = client.target {
@@ -131,6 +141,7 @@ struct WorkspaceListView: View {
         }
         .sheet(isPresented: $showingSettings) { TerminalSettingsView() }
         .sheet(isPresented: $showingSchedules) { SchedulesView().environment(client) }
+        .sheet(isPresented: $showingAssistant) { AssistantView().environment(client) }
     }
 
     /// Debug builds connected to a real Mac show the connection diagnostics row.

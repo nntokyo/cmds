@@ -95,6 +95,11 @@ If a phone is lost, revoke it on the Mac: a paired phone can type into every ter
   zone; a weekly schedule's times of day are the Mac's. With 0.45.0 or later on both, the switch beside each schedule
   turns it on or off, and swiping it left (or touching and holding it) offers **Run Now** (after a confirmation); the
   Mac does it and says why when it cannot. Schedules are made and changed on the Mac only.
+- **Assistant**: with a cmds release after 0.48.0 on a Mac running macOS 26 or later, the waveform button on the
+  workspace list asks the Mac's [assistant](assistant.md#from-iphone): type a request or tap the microphone and speak
+  (speech is turned into text on the iPhone; only the text goes to the Mac), and the answer is shown and, when you
+  spoke, read aloud on the phone. Something that needs a confirmation (starting a session, sending text) waits on the
+  Mac. The assistant must be on on the Mac; Settings › Assistant › **Allow requests from iPhone** turns this off.
 - **Notifications**: every pane notification on the Mac (agent waiting, finished, OSC 9/777, bell, `cmds notify`) is
   posted on the phone while the app is connected, except for the pane you have open on the phone.
 - **Try with demo data** on the connect screen runs the app without a Mac.

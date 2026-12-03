@@ -114,6 +114,8 @@ final class AssistantController {
     private var answerByClaude = false
     /// A note shown instead of the answer (paused, goodbye, "press Return").
     private var hudNote: String?
+    /// A request from a paired iPhone (`+Remote`, #243 P3): answered without speaking here, shown as from that phone.
+    var remote: AssistantRemote?
     /// The current request's stage times, and the last few requests' (`+Timing`, #248).
     var timeline: AssistantTimeline?
     var timelines: [AssistantTimeline] = []
@@ -380,7 +382,7 @@ final class AssistantController {
     /// The voice, rate and language from the settings; muted as in effect unless given.
     func manner(muted: Bool? = nil) -> AssistantVoice.Manner {
         AssistantVoice.Manner(language: language.voiceLanguage, voice: settings.assistantVoice, rate: settings.assistantRate,
-                              muted: muted ?? self.muted)
+                              muted: muted ?? (self.muted || remoteIsCurrent))
     }
 
     /// Another sentence of the answer being spoken while it is written; `text` is all of it so far (HUD, echo).
@@ -468,7 +470,7 @@ final class AssistantController {
             controller.workspace(id: entry.id).map { .init(title: $0.displayTitle, state: entry.state) }
         }
         return AssistantHUDContent(phase: machine.phase, attention: world.needingUserCount > 0,
-                                   transcript: machine.transcript, answer: hudNote ?? machine.answer ?? problem,
+                                   transcript: remoteTranscript ?? machine.transcript, answer: hudNote ?? machine.answer ?? problem,
                                    pending: machine.pending, needsKey: needsKey, rings: rings, style: style,
                                    claude: claudeMark)
     }

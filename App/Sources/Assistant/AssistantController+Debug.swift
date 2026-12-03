@@ -9,7 +9,7 @@ import CmdsCore
 @available(macOS 26.0, *)
 extension AssistantController {
     /// `action`: `state` (default), `on` (`mute?`, `style?`, `web?`, `interpreter?`, `reportTasks?`, `projectFolders?`,
-    /// `showWhileWaiting?`, `orbSize?`, `listening?`), `off`, `pause`, `resume`, `recorders` (`apps`: bundle IDs to take
+    /// `showWhileWaiting?`, `orbSize?`, `listening?`, `offscreen?`: the HUD and orb never on screen), `off`, `pause`, `resume`, `recorders` (`apps`: bundle IDs to take
     /// as recording, #278; none: Core Audio again), `ignore_recorder` (the menu bar's "Don't Pause for …", #295),
     /// `clear_ignored` (Settings' Remove › Remove All), `unignore` (`app`: Remove › one app, #305), `live_recorders`
     /// (who records now by Core Audio, through the same rules; changes nothing, #310), `hotkey`, `hotkey_up` (push to talk),
@@ -32,6 +32,7 @@ extension AssistantController {
         case "state": break
         case "on":
             overrides.set(from: params)
+            if let offscreen = params?["offscreen"]?.boolValue { AssistantHUD.keepOffScreen = offscreen }
             turnOn(microphone: false)
         case "off": turnOff()
         case "pause": pause()

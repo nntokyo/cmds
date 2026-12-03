@@ -576,12 +576,32 @@
         }
       }
     },
+    "Allow the microphone and speech recognition for cmds in Settings, or type your request." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定アプリで cmds にマイクと音声認識を許可するか、依頼を入力してください。"
+          }
+        }
+      }
+    },
     "An agent was running in the pane." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "ペインでエージェントが動いていました。"
+          }
+        }
+      }
+    },
+    "Another request came first." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別の依頼が先に処理されました。"
           }
         }
       }
@@ -613,6 +633,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac と同じ"
+          }
+        }
+      }
+    },
+    "Ask about your agents: “What's the status?”, “What is api doing?”, “Summarise web”." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントについて尋ねてください。例：「状況は？」「api は何をしてる？」「web を要約して」。"
+          }
+        }
+      }
+    },
+    "Ask the assistant" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アシスタントに尋ねる"
+          }
+        }
+      }
+    },
+    "Ask the Assistant" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アシスタントに尋ねる"
+          }
+        }
+      }
+    },
+    "Assistant" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アシスタント"
           }
         }
       }
@@ -1573,6 +1633,16 @@
         }
       }
     },
+    "Listening…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聞き取り中…"
+          }
+        }
+      }
+    },
     "Loading Schedules…" : {
       "localizations" : {
         "ja" : {
@@ -1825,6 +1895,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未接続"
+          }
+        }
+      }
+    },
+    "Not connected to the Mac." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac に接続していません。"
           }
         }
       }
@@ -2585,6 +2665,26 @@
         }
       }
     },
+    "Start Claude in api?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "api で Claude を始めますか？"
+          }
+        }
+      }
+    },
+    "Stop and Send" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "止めて送信"
+          }
+        }
+      }
+    },
     "Succeeded" : {
       "localizations" : {
         "ja" : {
@@ -2717,6 +2817,16 @@
         }
       }
     },
+    "The assistant is off on the Mac. Turn it on in the cmds menu bar." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac のアシスタントがオフです。cmds のメニューバーからオンにしてください。"
+          }
+        }
+      }
+    },
     "The Bluetooth channel to the Mac has no streams." : {
       "localizations" : {
         "ja" : {
@@ -2737,6 +2847,26 @@
         }
       }
     },
+    "The Mac could not take that request." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac がこの依頼を受け付けられませんでした。"
+          }
+        }
+      }
+    },
+    "The Mac did not answer in time." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac から時間内に答えがありませんでした。"
+          }
+        }
+      }
+    },
     "The Mac did not answer. Check that cmds is running and allowed in the Mac's firewall." : {
       "localizations" : {
         "ja" : {
@@ -2747,12 +2877,42 @@
         }
       }
     },
+    "The Mac did not handle the request." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac が依頼を処理しませんでした。"
+          }
+        }
+      }
+    },
     "The Mac did not present a certificate." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macが証明書を提示しませんでした。"
+          }
+        }
+      }
+    },
+    "The Mac does not take requests from iPhone (Settings › Assistant)." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac が iPhone からの依頼を受け付けない設定です（設定 › アシスタント）。"
+          }
+        }
+      }
+    },
+    "The Mac is working on it…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac が考えています…"
           }
         }
       }
@@ -2963,6 +3123,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "識別情報が一致しなかったため、何も送信していません。別の機器がこのMacになりすまして応答している可能性があります。代わりにMacのペアリングウインドウに表示されたQRコードをスキャンしてください。"
+          }
+        }
+      }
+    },
+    "The microphone could not be started. Type your request." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクを開始できませんでした。依頼を入力してください。"
           }
         }
       }
@@ -3197,6 +3367,16 @@
         }
       }
     },
+    "This Mac has no assistant (it needs macOS 26 or later)." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この Mac にはアシスタントがありません（macOS 26 以降が必要です）。"
+          }
+        }
+      }
+    },
     "This Mac's identity changed — re-pair" : {
       "localizations" : {
         "ja" : {
@@ -3394,6 +3574,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "オフにする"
+          }
+        }
+      }
+    },
+    "Two agents are working. web is waiting for your answer." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2 つのエージェントが作業中です。web はあなたの返事を待っています。"
           }
         }
       }
@@ -3691,6 +3881,16 @@
         }
       }
     },
+    "It waits for your OK on the Mac." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac での確認を待っています。"
+          }
+        }
+      }
+    },
     "just now" : {
       "comment" : "age of agent figures",
       "localizations" : {
@@ -3709,6 +3909,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正常"
+          }
+        }
+      }
+    },
+    "Speak" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "話す"
+          }
+        }
+      }
+    },
+    "Speech recognition on this iPhone is not available for this language. Type your request." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この言語の音声認識はこの iPhone で使えません。依頼を入力してください。"
           }
         }
       }

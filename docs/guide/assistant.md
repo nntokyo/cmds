@@ -201,6 +201,16 @@ and the field never shows it again (a key stored from a terminal: macOS asks onc
 sent. A part that cannot be spoken that way (no key, offline, the key refused) is said by the system voice, and
 Settings shows the last problem. NVIDIA's terms for its API trial apply to the key.
 
+## From iPhone
+
+With the [iPhone companion](iphone.md) connected, its waveform button asks this assistant in words: typed, or spoken
+and turned into text on the iPhone (only the text is sent, over the companion's encrypted link). The request needs no
+"cmds" in front; the answer is not spoken on the Mac but shown on the phone and read aloud there when you spoke. The
+HUD shows the request with the phone's name. Something that needs a confirmation waits as a card on the Mac: the
+phone says so, and a "yes" from the phone does not confirm it. The assistant must be on (a request from the phone does
+not turn it on); while its microphone is paused, phone requests are still answered. **Settings › Assistant › Allow
+requests from iPhone** (on by default) turns this off.
+
 ## Privacy and cost
 
 - Speech is recognised on this Mac (SpeechAnalyzer). What is not addressed to the assistant is dropped at once; no
@@ -219,4 +229,5 @@ Settings shows the last problem. NVIDIA's terms for its API trial apply to the k
 
 ## Not yet
 
-Announcing on its own when an agent needs you is planned (opt-in, phase 2). Auto-pausing during calls is not done.
+Announcing on its own when an agent needs you is planned (opt-in, phase 2). Confirming a card from the iPhone and
+hearing announcements there are planned (phase 3).

@@ -169,6 +169,10 @@ final class AssistantHUD: NSObject {
         ])
     }
 
+    /// Tests (`debug.assistant` `on {offscreen: true}`): the HUD and the waiting orb keep their state and snapshots
+    /// but never come on screen.
+    static var keepOffScreen = false
+
     // MARK: Content
 
     /// Fades in as the waiting orb grows into it (`AssistantIdleOrb`); at once with Reduce Motion.
@@ -180,11 +184,11 @@ final class AssistantHUD: NSObject {
         place()
         if reduceMotion {
             panel.alphaValue = 1
-            panel.orderFrontRegardless()
+            if !Self.keepOffScreen { panel.orderFrontRegardless() }
             return
         }
         if !panel.isVisible { panel.alphaValue = 0 }
-        panel.orderFrontRegardless()
+        if !Self.keepOffScreen { panel.orderFrontRegardless() }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = AssistantTuning.orbTransition
             panel.animator().alphaValue = 1

@@ -477,6 +477,16 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
   `-mockScheduleActionFails`: every action refused; `-mockShowSchedules YES` opens ⋯ › Schedules at launch, for
   screenshots); `swipeLeft:<text>` of the device driver opens a row's swipe actions.
 
+- Asking the assistant from a phone (#243 phase 3a): `SyncAssistantTests` (CmdsCore) covers the messages and the text
+  checks. On macOS 26 or later, `CMDS_ASSISTANT_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt swift test --filter
+  SyncAssistantE2ETests` (in `Packages/CmdsCore`) drives the instance's assistant with `debug.assistant` (`on` with
+  `offscreen: true`, so its HUD never appears on screen, and without a microphone) and checks: off → refused; on → an
+  answer, not spoken on the Mac and shown in the HUD with the phone's name; paused → answered and paused again; empty →
+  invalid; a request that would start a session → `onMac`, and a "yes" from the phone leaves that card waiting. It is
+  skipped on a Mac without the assistant. On the phone side, `-mock` answers requests (`MockAssistant`; one starting
+  with "start" gets `onMac`, `-mockAssistantOff` refuses them all) and `-mockShowAssistant YES` opens the sheet at
+  launch; `AssistantTests` (UI tests) type a request and check the answer and the refusal.
+
 - Browsing files panes (#26 phase 4): `SyncListingTests` (CmdsCore) covers the messages, paths, the listing (order,
   cap, hidden items, links, pipes, permissions) and the files sent, on a temporary folder. On the phone side, `-mock`
   has a files pane in the report workspace with a small demo tree (`MockFiles`); `-mockWorkspace w-report -mockPane

@@ -94,6 +94,8 @@ final class SyncServer {
         /// `hello.features` has `SyncFeature.styles`: screens carry the rows' colours and attributes; other phones get
         /// `ScreenSnapshot.withoutStyles`.
         var drawsStyles = false
+        /// The phone's `assistantAsk` being handled (SyncServer+Assistant; one at a time, a new one replaces it).
+        var assistantTask: Task<Void, Never>?
         /// `hello.features` has `SyncFeature.schedules`: gets the read-only `schedules` summary (SyncServer+Schedules).
         var wantsSchedules = false
         /// Streaming phones: per subscribed pane whose `requestScrollback` was answered, where their rows above the
@@ -575,6 +577,7 @@ final class SyncServer {
 
     private func closed(_ connection: SyncConnection) {
         guard let client = clients.removeValue(forKey: connection.id) else { return }
+        client.assistantTask?.cancel()
         client.helloTimer?.cancel()
         pruneScreenCache()
         if client.authenticated { didChange() }
@@ -637,6 +640,8 @@ final class SyncServer {
             sendScrollback(request, to: client)
         case .scheduleAction(let action):
             actOnSchedule(action, from: client)
+        case .assistantAsk(let ask):
+            askAssistant(ask, from: client)
         }
     }
 
@@ -768,7 +773,7 @@ final class SyncServer {
             send(.welcome(.init(macName: macName, token: plainToken,
                                 features: [SyncFeature.scrollback, SyncFeature.scrollbackStream, SyncFeature.styles,
                                            SyncFeature.schedules, SyncFeature.scheduleActions, SyncFeature.filesBrowse,
-                                           SyncFeature.pageSnapshots])),
+                                           SyncFeature.pageSnapshots] + Self.assistantFeatures)),
                  to: client)
             send(.state(currentState(for: client)), to: client)
             if client.wantsSchedules { sendSchedules(to: client) }

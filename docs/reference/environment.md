@@ -64,6 +64,7 @@ Mac launch argument: `-AppleLanguages '(ja)'` or `'(en)'` starts the app in that
 
 | Variable | Used by |
 |---|---|
+| `CMDS_ASSISTANT_E2E_PAIRING=<file>` | `SyncAssistantE2ETests` (CmdsCore): asking the assistant from a phone against an isolated instance started with `CMDS_SYNC_TEST_PAIRING=1` on macOS 26 or later (driven with `debug.assistant`, muted and off screen). |
 | `CMDS_RELAY_E2E_PAIRING=<file>` | `SyncRelayTests` (CmdsCore): pairs through the Bluetooth relay against an isolated instance started with `CMDS_SYNC_TEST_PAIRING=1`. |
 | `CMDS_SCROLLBACK_E2E_PAIRING=<file>` | `SyncScrollbackTests` (CmdsCore): `requestScrollback` and the history stream (`scrollbackStream`) against an isolated instance started with `CMDS_SYNC_TEST_PAIRING=1`, in workspaces the tests create through that instance's socket. |
 | `CMDS_SSH_E2E_DIR`, `CMDS_SSH_E2E_PORT`, `CMDS_SSH_E2E_PAIRING`, `CMDS_SSH_E2E_RELAY_PORT` | `SSHTunnelTests` (CmdsSSH): end-to-end remote access through a throwaway sshd. |

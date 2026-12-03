@@ -98,6 +98,7 @@ extension AppSettings {
     static let assistantMicrophoneKey = "AssistantMicrophone"
     static let assistantShareMicrophoneKey = "AssistantShareMicrophone"
     static let assistantIgnoredRecordersKey = "AssistantIgnoredRecorders"
+    static let assistantFromPhoneKey = "AssistantFromPhone"
     /// Where the user dragged the waiting orb ("x,y", its centre in screen points). Not observed: dragging it is no
     /// settings change.
     static let assistantOrbCenterKey = "AssistantOrbCenter"
@@ -105,7 +106,7 @@ extension AppSettings {
                                 assistantMutedKey, assistantHotkeyKey, assistantWebKey, assistantInterpreterKey,
                                 assistantReportTasksKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
                                 assistantOrbSizeKey, assistantListeningKey, assistantMicrophoneKey,
-                                assistantShareMicrophoneKey, assistantIgnoredRecordersKey]
+                                assistantShareMicrophoneKey, assistantIgnoredRecordersKey, assistantFromPhoneKey]
 
     /// The rates the voice may take (AVSpeechUtterance rates; 0.5 is the system default).
     static let assistantRateRange: ClosedRange<Double> = 0.35...0.65
@@ -163,6 +164,12 @@ extension AppSettings {
 
     /// Say when a session the assistant started with a task, or gave an instruction to, is done or needs the user
     /// (`AssistantTaskWatch`). On unless the user turns it off; other sessions are never announced.
+    /// A paired iPhone may ask the assistant (#243 P3; `SyncFeature.assistant`). On by default.
+    var assistantFromPhone: Bool {
+        get { defaults.object(forKey: Self.assistantFromPhoneKey) as? Bool ?? true }
+        set { set(newValue ? nil : false, forKey: Self.assistantFromPhoneKey) }
+    }
+
     var assistantReportTasks: Bool {
         get { defaults.object(forKey: Self.assistantReportTasksKey) == nil ? true : defaults.bool(forKey: Self.assistantReportTasksKey) }
         set { set(newValue ? nil : false, forKey: Self.assistantReportTasksKey) }

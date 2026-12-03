@@ -51,6 +51,40 @@
           }
         }
       }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmds hears what you ask the assistant on your Mac while its microphone button is on."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクのボタンがオンの間、cmdsはMacのアシスタントへの質問を聞き取ります。"
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmds turns what you ask the assistant into text on this iPhone; only the text is sent to your Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmdsはアシスタントへの質問をこのiPhone上で文字にします。Macに送るのは文字だけです。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
