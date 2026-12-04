@@ -643,7 +643,7 @@ separated by `;;`:
 | `type:<text>` | Type into the focused element (`\n` = return) |
 | `wait:<seconds>` | Wait |
 | `pinch:<scale>` | Pinch the terminal screen (>1 zooms in) |
-| `swipe:<down\|up>[~count]` | Swipe the terminal screen (down scrolls back into earlier output) |
+| `swipe:<down\|up>[~count]` | Swipe the terminal screen (down scrolls back into earlier output); without one, the window (scrolls a list) |
 | `value:<identifier>` | Print `CMDS_UI_VALUE <identifier> <accessibility value>` |
 | `waitValue:<id>~<text>[~secs]` | Wait (default 30 s) until that value contains the text, else fail |
 | `back` | Navigation bar back button |

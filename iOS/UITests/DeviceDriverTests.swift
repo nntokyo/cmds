@@ -10,7 +10,8 @@ import XCTest
 ///     type:<text>                   type into the focused element (\n = return)
 ///     wait:<seconds>
 ///     pinch:<scale>                 pinch the terminal screen (>1 zooms in)
-///     swipe:<down|up>[~count]       swipe the terminal screen (down scrolls back into earlier output)
+///     swipe:<down|up>[~count]       swipe the terminal screen (down scrolls back into earlier output); without
+///                                   one, the window (scrolls a list)
 ///     swipeLeft:<text>              swipe left the list row whose text contains <text> (its swipe actions)
 ///     value:<identifier>            print `CMDS_UI_VALUE <identifier> <accessibility value>`
 ///     waitValue:<id>~<text>[~secs]  wait (default 30 s) until that value contains <text>, else fail;
@@ -51,17 +52,19 @@ final class DeviceDriverTests: XCTestCase {
             case "wait":
                 Thread.sleep(forTimeInterval: Double(argument) ?? 1)
             case "pinch":
-                let element = app.descendants(matching: .any).matching(
+                // The terminal screen when a pane is open, else the whole window (lists, forms).
+                let screen = app.descendants(matching: .any).matching(
                     NSPredicate(format: "identifier == %@", "terminalScreen")).firstMatch
-                XCTAssertTrue(element.waitForExistence(timeout: 5), "no terminal screen")
+                let element: XCUIElement = screen.waitForExistence(timeout: 2) ? screen : app.windows.firstMatch
                 let scale = CGFloat(Double(argument) ?? 2)
                 element.pinch(withScale: scale, velocity: scale >= 1 ? 1 : -1)
             case "swipe":
                 // swipe:<down|up>[~count]
                 let parts = argument.components(separatedBy: "~")
-                let element = app.descendants(matching: .any).matching(
+                // The terminal screen when a pane is open, else the whole window (lists, forms).
+                let screen = app.descendants(matching: .any).matching(
                     NSPredicate(format: "identifier == %@", "terminalScreen")).firstMatch
-                XCTAssertTrue(element.waitForExistence(timeout: 5), "no terminal screen")
+                let element: XCUIElement = screen.waitForExistence(timeout: 2) ? screen : app.windows.firstMatch
                 for _ in 0..<max(1, parts.count > 1 ? Int(parts[1]) ?? 1 : 1) {
                     if parts[0] == "up" { element.swipeUp(velocity: .fast) } else { element.swipeDown(velocity: .fast) }
                 }

@@ -103,6 +103,8 @@ struct AssistantView: View {
     private func sendTyped() {
         let request = text
         text = ""
+        // The keyboard would cover the card and its buttons.
+        fieldFocused = false
         client.askAssistant(request, spoken: false)
     }
 

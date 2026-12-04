@@ -65,6 +65,17 @@ extension AssistantController {
         return true
     }
 
+    /// The card's question for the phone: without the last sentence on how to confirm it here ("Confirm by voice or
+    /// press Return."), as the phone has its own buttons.
+    static func phoneQuestion(_ said: String) -> String {
+        let strings = AssistantStrings.localized
+        var question = said.trimmingCharacters(in: .whitespacesAndNewlines)
+        for hint in [strings(.sayYesOrPressReturn), strings(.pressReturnToConfirm)] where question.hasSuffix(hint) {
+            question = String(question.dropLast(hint.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return question
+    }
+
     /// Handles a phone's request and waits for its outcome (at most `timeout` for the answer, again after a card is
     /// answered). `card` is called once when the request makes a card, with what the assistant said about it.
     func handleRemote(_ text: String, from device: String, timeout: TimeInterval = SyncAssistant.timeout,
@@ -108,7 +119,7 @@ extension AssistantController {
                 if !cardSent {
                     cardSent = true
                     remote?.cardShown = true
-                    card(pending, machine.answer ?? "")
+                    card(pending, Self.phoneQuestion(machine.answer ?? ""))
                 }
                 // The card waits as long as the machine lets it (`AssistantMachine.confirmationTimeout`).
                 deadline = Date().addingTimeInterval(timeout)
