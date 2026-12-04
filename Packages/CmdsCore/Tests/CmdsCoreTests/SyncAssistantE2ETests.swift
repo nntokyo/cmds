@@ -121,6 +121,9 @@ final class SyncAssistantE2ETests: XCTestCase {
         let marker = "phonecard\(Int.random(in: 1000...9999))"
         let send = try card(phone, "send echo \(marker) to e2eassist")
         XCTAssertEqual(send.update.card?.reasons, [])
+        // The question has no "Confirm by voice or press Return." (the phone has buttons).
+        XCTAssertFalse(send.update.text?.isEmpty ?? true)
+        XCTAssertFalse(send.update.text?.contains("Return") ?? true, send.update.text ?? "")
         try phone.send(.assistantCard(.init(id: send.id, confirm: true)))
         let sent = try updates(phone, id: send.id)
         XCTAssertEqual(sent.last?.state, .answer, "\(sent)")

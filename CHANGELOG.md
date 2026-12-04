@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The assistant's card on the iPhone no longer ends with "Confirm by voice or press Return." (meant for the Mac), and
+  the keyboard goes away after a typed request so it does not cover the card (#243).
+
 ## [0.49.0] - 2026-12-04
 
 ### Added
