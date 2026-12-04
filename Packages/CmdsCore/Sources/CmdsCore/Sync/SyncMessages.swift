@@ -22,6 +22,8 @@ public enum ClientMessage: Equatable, Sendable {
     case scheduleAction(ScheduleAction)
     /// `SyncFeature.assistant`: a request for the Mac's assistant (`AssistantAsk`, SyncAssistant.swift).
     case assistantAsk(AssistantAsk)
+    /// `SyncFeature.assistant`: Confirm or Cancel tapped on a request's card (`AssistantCard`, #243 P3b).
+    case assistantCard(AssistantCard)
 
     /// First message on every connection. Give `token` when one is stored for this Mac,
     /// otherwise `pairingCode` (the 6 digits shown on the Mac).
@@ -140,6 +142,7 @@ public enum ClientMessage: Equatable, Sendable {
         case .requestListing: return "requestListing"
         case .scheduleAction: return "scheduleAction"
         case .assistantAsk: return "assistantAsk"
+        case .assistantCard: return "assistantCard"
         }
     }
 }
@@ -442,6 +445,7 @@ extension ClientMessage: Codable {
         case "requestListing": self = .requestListing(try RequestListing(from: decoder))
         case "scheduleAction": self = .scheduleAction(try ScheduleAction(from: decoder))
         case "assistantAsk": self = .assistantAsk(try AssistantAsk(from: decoder))
+        case "assistantCard": self = .assistantCard(try AssistantCard(from: decoder))
         default: throw UnknownSyncMessageType(type: type)
         }
     }
@@ -461,6 +465,7 @@ extension ClientMessage: Codable {
         case .requestListing(let p): try p.encode(to: encoder)
         case .scheduleAction(let p): try p.encode(to: encoder)
         case .assistantAsk(let p): try p.encode(to: encoder)
+        case .assistantCard(let p): try p.encode(to: encoder)
         }
         var c = encoder.container(keyedBy: SyncTypeKey.self)
         try c.encode(typeName, forKey: .type)

@@ -98,8 +98,10 @@ If a phone is lost, revoke it on the Mac: a paired phone can type into every ter
 - **Assistant**: with a cmds release after 0.48.0 on a Mac running macOS 26 or later, the waveform button on the
   workspace list asks the Mac's [assistant](assistant.md#from-iphone): type a request or tap the microphone and speak
   (speech is turned into text on the iPhone; only the text goes to the Mac), and the answer is shown and, when you
-  spoke, read aloud on the phone. Something that needs a confirmation (starting a session, sending text) waits on the
-  Mac. The assistant must be on on the Mac; Settings › Assistant › **Allow requests from iPhone** turns this off.
+  spoke, read aloud on the phone. Something it would do (sending text to a pane, starting a session) comes back as a
+  card with exactly what it would type and where: tap the button to confirm (also for what needs a click on the
+  Mac, such as `rm` or `git push`; the card says why to check it) or **Cancel**; it can be answered on the Mac too.
+  The assistant must be on on the Mac; Settings › Assistant › **Allow requests from iPhone** turns this off.
 - **Notifications**: every pane notification on the Mac (agent waiting, finished, OSC 9/777, bell, `cmds notify`) is
   posted on the phone while the app is connected, except for the pane you have open on the phone.
 - **Try with demo data** on the connect screen runs the app without a Mac.

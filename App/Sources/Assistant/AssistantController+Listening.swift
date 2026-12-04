@@ -80,6 +80,7 @@ extension AssistantController {
 
     func perform(_ step: AssistantMachine.Step) {
         if step != .ignore { lastStep = step }
+        carryRemote(step)
         switch step {
         case .ignore:
             return

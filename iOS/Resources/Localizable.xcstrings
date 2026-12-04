@@ -566,6 +566,17 @@
         }
       }
     },
+    "All %lld" : {
+      "comment" : "assistant card: confirm button for several sessions",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件すべて"
+          }
+        }
+      }
+    },
     "Allow camera access for cmds in Settings, or pair without the camera." : {
       "localizations" : {
         "ja" : {
@@ -774,6 +785,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ブラウザ"
+          }
+        }
+      }
+    },
+    "Check before you confirm:" : {
+      "comment" : "assistant card: before the reasons",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確定する前に確認してください："
+          }
+        }
+      }
+    },
+    "Choose" : {
+      "comment" : "assistant card: confirm button for an option",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択"
           }
         }
       }
@@ -1211,6 +1244,17 @@
         }
       }
     },
+    "Done." : {
+      "comment" : "demo assistant: after a confirmed card",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完了しました。"
+          }
+        }
+      }
+    },
     "Double-check it" : {
       "comment" : "quick reply sent to a coding agent",
       "localizations" : {
@@ -1554,6 +1598,61 @@
         }
       }
     },
+    "it may delete things." : {
+      "comment" : "assistant card: why to check first",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除する可能性があります。"
+          }
+        }
+      }
+    },
+    "it may deploy." : {
+      "comment" : "assistant card: why to check first",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デプロイする可能性があります。"
+          }
+        }
+      }
+    },
+    "it may push or publish." : {
+      "comment" : "assistant card: why to check first",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プッシュや公開をする可能性があります。"
+          }
+        }
+      }
+    },
+    "it needs care." : {
+      "comment" : "assistant card: why to check first (a reason of a newer Mac)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "注意が必要です。"
+          }
+        }
+      }
+    },
+    "it widens permissions." : {
+      "comment" : "assistant card: why to check first",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "権限を広げます。"
+          }
+        }
+      }
+    },
     "Keys go straight to the terminal" : {
       "localizations" : {
         "ja" : {
@@ -1785,6 +1884,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要確認"
+          }
+        }
+      }
+    },
+    "New workspace in %@" : {
+      "comment" : "assistant card: where a new session starts (folder name)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@に新しいワークスペース"
           }
         }
       }
@@ -2372,6 +2482,17 @@
         }
       }
     },
+    "Send this to web?" : {
+      "comment" : "demo assistant: the card's question",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "web に送りますか？"
+          }
+        }
+      }
+    },
     "Size" : {
       "localizations" : {
         "ja" : {
@@ -2661,6 +2782,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "利用額の上限"
+          }
+        }
+      }
+    },
+    "Start" : {
+      "comment" : "assistant card: confirm button for a new session",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "起動"
           }
         }
       }
@@ -2973,6 +3105,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macがスリープしていました。"
+          }
+        }
+      }
+    },
+    "the pane is an SSH session." : {
+      "comment" : "assistant card: why to check first",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSHペインです。"
           }
         }
       }

@@ -1,12 +1,15 @@
 import CmdsCore
 import Foundation
 
-/// One request to the Mac's assistant and how it went (#243 P3a; `CompanionClient.askAssistant`).
+/// One request to the Mac's assistant and how it went (#243 P3a, cards P3b; `CompanionClient.askAssistant`).
 struct AssistantExchange: Equatable, Identifiable {
     enum State: Equatable {
         case thinking
         case answer(String)
-        /// It would type into a pane or start a session: the card waits on the Mac (what the assistant said).
+        /// It would type into a pane or start a session: the card, and what the assistant said about it. Confirm or
+        /// Cancel here (`CompanionClient.answerAssistantCard`) or on the Mac; the answer follows.
+        case card(SyncAssistantCard, String)
+        /// A card made on the Mac waits there (what the assistant said); this request was not heard.
         case onMac(String)
         case refused(SyncAssistantRefusal?)
         /// The phone lost the Mac before the answer came.
@@ -17,6 +20,8 @@ struct AssistantExchange: Equatable, Identifiable {
     let question: String
     let spoken: Bool
     private(set) var state: State = .thinking
+    /// Confirm or Cancel was tapped on the card: the buttons wait for the Mac's answer.
+    var cardAnswered = false
 
     init(id: String = UUID().uuidString, question: String, spoken: Bool) {
         self.id = id
@@ -24,12 +29,24 @@ struct AssistantExchange: Equatable, Identifiable {
         self.spoken = spoken
     }
 
-    var isDone: Bool { state != .thinking }
+    var isDone: Bool {
+        switch state {
+        case .thinking, .card: return false
+        default: return true
+        }
+    }
+
+    var card: SyncAssistantCard? {
+        if case .card(let card, _) = state { return card }
+        return nil
+    }
 
     mutating func receive(_ update: ServerMessage.AssistantUpdate) {
         switch update.state {
         case .thinking: state = .thinking
         case .answer: state = .answer(update.text ?? "")
+        case .card:
+            if let card = update.card { state = .card(card, update.text ?? "") } else { state = .refused(nil) }
         case .onMac: state = .onMac(update.text ?? "")
         case .refused, nil: state = .refused(update.refusal)
         }
@@ -42,6 +59,7 @@ struct AssistantExchange: Equatable, Identifiable {
         switch state {
         case .thinking: return nil
         case .answer(let text): return text
+        case .card(_, let said): return said.isEmpty ? nil : said
         case .onMac(let said):
             let note = String(localized: "It waits for your OK on the Mac.")
             return said.isEmpty ? note : said + "\n" + note

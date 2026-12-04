@@ -130,6 +130,8 @@ final class MockTransport: SyncTransport {
             // Like a Mac with the assistant on (`-mockAssistantOff`: off): thinking, then the answer.
             deliver(after: 0.1, .message(.assistantUpdate(.init(id: ask.id, phase: .thinking))))
             deliver(after: 0.8, .message(.assistantUpdate(MockAssistant.answer(ask))))
+        case .assistantCard(let answer):
+            deliver(after: 0.5, .message(.assistantUpdate(MockAssistant.answer(answer))))
         case .scheduleAction(let action):
             // Like the Mac (#497): the answer, then the changed schedules.
             let (result, list) = MockSchedules.act(action, on: schedules)

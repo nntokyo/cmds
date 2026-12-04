@@ -29,11 +29,36 @@ final class SyncAssistantTests: XCTestCase {
 
     /// A newer Mac's phase or reason reaches an older phone, which ends the request instead of failing to decode.
     func testNewerPhaseAndReasonDecode() throws {
-        let data = Data(#"{"type":"assistantUpdate","id":"a1","phase":"card","reason":"sleepy"}"#.utf8)
+        let data = Data(#"{"type":"assistantUpdate","id":"a1","phase":"nap","reason":"sleepy"}"#.utf8)
         guard case .assistantUpdate(let update) = try codec.decodeServerMessage(data) else { return XCTFail() }
         XCTAssertNil(update.state)
         XCTAssertNil(update.refusal)
         XCTAssertTrue(update.isFinal)
+    }
+
+    func testCardRoundTripAndAnswer() throws {
+        let action = AssistantAction(kind: .reply, workspaceID: "w1", workspaceTitle: "api", paneID: "p1", paneTitle: "claude",
+                                     text: "git push", reasons: [.publish],
+                                     also: [AssistantAction(kind: .startAgent(.claude, directory: "/tmp/web", task: nil), workspaceID: nil,
+                                                            workspaceTitle: "web", paneID: nil, paneTitle: nil, text: "claude",
+                                                            reasons: [])])
+        let card = SyncAssistantCard(action)
+        XCTAssertEqual(card.items.map(\.kind), ["reply", "start"])
+        XCTAssertEqual(card.items.first?.pane, "claude")
+        XCTAssertEqual(card.items.last?.pane, nil)
+        XCTAssertEqual(card.reasons, ["publish"])
+        let update = ServerMessage.AssistantUpdate(id: "a1", phase: .card, text: "Push in api?", card: card)
+        XCTAssertFalse(update.isFinal, "the request goes on after its card")
+        let data = try codec.encode(.assistantUpdate(update))
+        XCTAssertEqual(try codec.decodeServerMessage(data), .assistantUpdate(update))
+        // Pane and folder ids, paths and tasks are not sent: only what the HUD's card shows.
+        let json = String(decoding: data, as: UTF8.self)
+        for hidden in ["w1", "p1", "/tmp/web"] { XCTAssertFalse(json.contains(hidden), hidden) }
+
+        let answer = ClientMessage.assistantCard(.init(id: "a1", confirm: true))
+        let answerData = try codec.encode(answer)
+        XCTAssertEqual(codec.peekType(answerData), "assistantCard")
+        XCTAssertEqual(try codec.decodeClientMessage(answerData), answer)
     }
 
     func testTextIsTrimmedAndLimited() {
