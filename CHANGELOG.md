@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-04
+
 ### Added
 
 - Ask the Mac's assistant from the iPhone (#243): the waveform button on the companion's workspace list takes a typed
@@ -1476,7 +1478,8 @@ First release (`MARKETING_VERSION` 0.1.0, build 1). Development started 2026-10-
 - Website for cmds.n-n.tokyo in `site/` (Japanese and English, usage guide with screenshots, privacy policy;
   Firebase Hosting configuration).
 
-[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.48.0...master
+[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.49.0...master
+[0.49.0]: https://github.com/nntokyo/cmds/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/nntokyo/cmds/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/nntokyo/cmds/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/nntokyo/cmds/compare/v0.45.0...v0.46.0
