@@ -32,6 +32,8 @@ final class BrowserPasswordsWindowController: NSWindowController, NSWindowDelega
     private var entries: [BrowserPasswordStore.Entry] = []
     private var shown: [BrowserPasswordStore.Entry] = []
     private var clipboardClear: Task<Void, Never>?
+    /// The clipboard's change count right after Copy Password (nil: nothing of ours is there).
+    private var copiedChangeCount: Int?
 
     private init() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 420),
@@ -46,6 +48,9 @@ final class BrowserPasswordsWindowController: NSWindowController, NSWindowDelega
         build()
         NotificationCenter.default.addObserver(forName: BrowserPane.passwordsDidChange, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { BrowserPasswordsWindowController.shared.reload() }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { BrowserPasswordsWindowController.shared.clearCopiedPassword() }
         }
     }
 
@@ -297,19 +302,29 @@ final class BrowserPasswordsWindowController: NSWindowController, NSWindowDelega
     /// clears it after `clipboardSeconds` unless something else was copied since.
     private func copyConcealed(_ password: String) {
         let board = NSPasteboard.general
-        board.clearContents()
+        // This Mac only: not to the iPhone or iPad by Universal Clipboard, where the clearing below cannot reach.
+        board.prepareForNewContents(with: .currentHostOnly)
         let item = NSPasteboardItem()
         item.setString(password, forType: .string)
         item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
         item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         board.writeObjects([item])
         let count = board.changeCount
+        copiedChangeCount = count
         clipboardClear?.cancel()
         clipboardClear = Task { @MainActor in
             try? await Task.sleep(for: .seconds(Self.clipboardSeconds))
             guard !Task.isCancelled, board.changeCount == count else { return }
             board.clearContents()
+            self.copiedChangeCount = nil
         }
+    }
+
+    /// Clears a copied password that is still on the clipboard (cmds quits before `clipboardSeconds`).
+    func clearCopiedPassword() {
+        guard let count = copiedChangeCount, NSPasteboard.general.changeCount == count else { return }
+        NSPasteboard.general.clearContents()
+        copiedChangeCount = nil
     }
 
     // MARK: - Import and export
@@ -325,25 +340,52 @@ final class BrowserPasswordsWindowController: NSWindowController, NSWindowDelega
         }
     }
 
+    /// Reads a regular file of at most `PasswordCSV.maxBytes` (a link or a device is refused).
+    nonisolated static func readImportFile(_ url: URL) throws -> String {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true, (values.fileSize ?? 0) <= PasswordCSV.maxBytes else {
+            throw PasswordCSV.Problem.notAPasswordFile
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: PasswordCSV.maxBytes + 1) ?? Data()
+        guard data.count <= PasswordCSV.maxBytes, let text = String(data: data, encoding: .utf8) else {
+            throw PasswordCSV.Problem.notAPasswordFile
+        }
+        return text
+    }
+
     private func importFile(_ url: URL) {
         guard let window else { return }
-        let parsed: PasswordCSV.Parsed
-        do {
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            guard size <= PasswordCSV.maxBytes else { throw PasswordCSV.Problem.notAPasswordFile }
-            parsed = try PasswordCSV.parse(try String(contentsOf: url, encoding: .utf8))
-        } catch {
-            let alert = NSAlert()
-            alert.messageText = String(localized: "This file has no passwords cmds can read.", comment: "Saved Passwords: import")
-            alert.informativeText = String(localized: "Use a CSV file with url, username and password columns, as browsers export them.", comment: "Saved Passwords: import")
-            alert.beginSheetModal(for: window)
-            return
-        }
         Task {
+            // Read and parsed off the main thread: a large file does not stop the app.
+            let result = await Task.detached { () -> PasswordCSV.Parsed? in
+                try? PasswordCSV.parse(Self.readImportFile(url))
+            }.value
+            guard let parsed = result else {
+                let alert = NSAlert()
+                alert.messageText = String(localized: "This file has no passwords cmds can read.", comment: "Saved Passwords: import")
+                alert.informativeText = String(localized: "Use a CSV file with url, username and password columns, as browsers export them.", comment: "Saved Passwords: import")
+                await alert.beginSheetModal(for: window)
+                return
+            }
             // Reading the saved passwords to compare them, and possibly replacing them: the owner confirms first.
             guard await Self.authorize(String(localized: "import passwords", comment: "Touch ID prompt; macOS shows it after “cmds is trying to”")) else { return }
             let plan = BrowserPasswordStore.classify(parsed.records)
-            var toSave = plan.new
+            var toSave: [PasswordRecord] = []
+            // What would be added, by site, before anything is saved: a file made by someone else (a page, an agent)
+            // could add accounts of theirs for real sites, which would then be offered for filling.
+            if !plan.new.isEmpty {
+                let sites = Array(Set(plan.new.map(\.site.display))).sorted()
+                let shown = sites.prefix(12).joined(separator: ", ") + (sites.count > 12 ? " …" : "")
+                let alert = NSAlert()
+                alert.messageText = String(localized: "Add \(plan.new.count) passwords for \(sites.count) sites?", comment: "Saved Passwords: import")
+                alert.informativeText = shown + "\n\n" + String(localized: "Import only a file you exported yourself.", comment: "Saved Passwords: import")
+                alert.addButton(withTitle: String(localized: "Add", comment: "Saved Passwords: import"))
+                alert.addButton(withTitle: String(localized: "Cancel"))
+                guard await alert.beginSheetModal(for: window) == .alertFirstButtonReturn else { return }
+                toSave = plan.new
+            }
             if !plan.changed.isEmpty {
                 let alert = NSAlert()
                 alert.messageText = String(localized: "\(plan.changed.count) passwords in the file differ from the saved ones.", comment: "Saved Passwords: import")
@@ -364,6 +406,9 @@ final class BrowserPasswordsWindowController: NSWindowController, NSWindowDelega
             if parsed.skipped > 0 {
                 details.append(String(localized: "\(parsed.skipped) rows were skipped (no password, or a site that is not https).", comment: "Saved Passwords: import"))
             }
+            if parsed.truncated > 0 {
+                details.append(String(localized: "\(parsed.truncated) rows after the first \(PasswordCSV.maxRows) were not read.", comment: "Saved Passwords: import"))
+            }
             details.append(String(localized: "The CSV file holds your passwords as plain text. Move it to the Trash when you no longer need it.", comment: "Saved Passwords: import"))
             done.informativeText = details.joined(separator: " ")
             done.addButton(withTitle: String(localized: "Move File to Trash", comment: "Saved Passwords: import"))
@@ -379,7 +424,7 @@ final class BrowserPasswordsWindowController: NSWindowController, NSWindowDelega
         let warning = NSAlert()
         warning.alertStyle = .warning
         warning.messageText = String(localized: "Export \(entries.count) passwords as plain text?", comment: "Saved Passwords: export")
-        warning.informativeText = String(localized: "Anyone or any app that can read the file sees every password in it. Keep it out of shared and synced folders, and delete it after you import it elsewhere.", comment: "Saved Passwords: export")
+        warning.informativeText = String(localized: "Anyone or any app that can read the file, agents included, sees every password in it. Keep it out of shared and synced folders, do not open it in a spreadsheet app, and delete it after you import it elsewhere.", comment: "Saved Passwords: export")
         warning.addButton(withTitle: String(localized: "Export…", comment: "Saved Passwords: export"))
         warning.addButton(withTitle: String(localized: "Cancel"))
         warning.beginSheetModal(for: window) { response in
@@ -404,15 +449,28 @@ final class BrowserPasswordsWindowController: NSWindowController, NSWindowDelega
         }
     }
 
-    /// Writes every saved password to `url` as Chrome's CSV, readable and writable by the user alone; how many.
+    /// Writes every saved password to `url` as Chrome's CSV, readable and writable by the user alone from the first
+    /// byte: a new temporary file beside it made with mode 0600 (never following a link), written and synced, then
+    /// renamed over `url` (the save panel asked before replacing a file). How many.
     static func export(to url: URL) throws -> Int {
         let records = BrowserPasswordStore.allRecords()
         let data = Data(PasswordCSV.export(records).utf8)
-        let manager = FileManager.default
-        if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
-        guard manager.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        let fd = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        var written = false
+        defer {
+            if !written { unlink(temporary.path) }
         }
+        do {
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            fchmod(fd, 0o600)
+            try handle.write(contentsOf: data)
+            try handle.synchronize()
+            try handle.close()
+        }
+        guard rename(temporary.path, url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        written = true
         return records.count
     }
 

@@ -81,10 +81,22 @@ enum BrowserPasswordStore {
     /// removed only after the new one is saved). False when the Keychain refused or the record is not valid.
     @discardableResult
     static func update(_ entry: Entry, to record: PasswordRecord) -> Bool {
-        guard let captured = CapturedPassword(site: record.site, username: record.username, password: record.password),
-              save(captured) else { return false }
-        if entry.site != record.site || entry.username != record.username { delete(entry) }
-        return true
+        guard let captured = CapturedPassword(site: record.site, username: record.username, password: record.password) else {
+            return false
+        }
+        guard entry.site != record.site || entry.username != record.username else { return save(captured) }
+        // Another site or user name: one update of the old item (also when only the user name's case changes, which
+        // the Keychain may match as the same account), so the password is never lost between a save and a delete.
+        var old = query(entry.site)
+        old[kSecAttrAccount as String] = entry.username
+        let new = query(record.site)
+        var changes: [String: Any] = [kSecAttrAccount as String: record.username,
+                                      kSecValueData as String: Data(record.password.utf8),
+                                      kSecAttrLabel as String: "\(record.site.display) (cmds)"]
+        for key in [kSecAttrServer, kSecAttrPort, kSecAttrProtocol] as [CFString] { changes[key as String] = new[key as String] }
+        let status = withoutDialogs { SecItemUpdate(old as CFDictionary, changes as CFDictionary) }
+        if status == errSecItemNotFound { return save(captured) }
+        return status == errSecSuccess
     }
 
     /// What an import would do: records not saved yet, records saved with another password, records saved as they are.

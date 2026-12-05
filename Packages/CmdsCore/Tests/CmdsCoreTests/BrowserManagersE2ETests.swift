@@ -91,7 +91,8 @@ final class BrowserManagersE2ETests: XCTestCase {
         let state = try instance.api.call("browser.profile", params: ["pane": .string(browserID)])
         XCTAssertEqual(state["profile"]?.stringValue, second)
         let used = try rows()
-        XCTAssertTrue(used.contains("\(second): 1 panes · default of 1 workspaces"), "\(used)")
+        // The usage text is in the instance's language: "1 panes · default of 1 workspaces" / "1 ペイン · …".
+        XCTAssertTrue(used.contains { $0.hasPrefix("\(second): 1 ") && $0.contains(" · ") }, "\(used)")
         XCTAssertThrowsError(try profiles(instance, "remove", ["profile": .string(second)]), "in use")
 
         // Renaming a profile in use: the pane follows without reloading.

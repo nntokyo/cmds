@@ -292,7 +292,8 @@ final class BrowserProfilesWindowController: NSWindowController, NSWindowDelegat
 
     @objc private func dataClicked() {
         guard let profile = selectedProfile, let window else { return }
-        BrowserSiteDataSheet(profile: profile, title: Self.name(profile)).begin(on: window)
+        BrowserSiteDataSheet(profile: profile, storeID: profile.flatMap(BrowserProfiles.storeID(of:)),
+                             title: Self.name(profile)).begin(on: window)
     }
 
     private func select(_ name: String) {
@@ -341,6 +342,8 @@ final class BrowserProfilesWindowController: NSWindowController, NSWindowDelegat
 @MainActor
 final class BrowserSiteDataSheet: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     private let profile: String?
+    /// The profile's store when the sheet opened: acts only while the name still means it.
+    private let storeID: UUID?
     private let panel: NSPanel
     private let table = NSTableView()
     private let search = NSSearchField()
@@ -352,8 +355,9 @@ final class BrowserSiteDataSheet: NSObject, NSTableViewDataSource, NSTableViewDe
     /// Keeps the sheet alive while it is shown.
     private static var open: Set<BrowserSiteDataSheet> = []
 
-    init(profile: String?, title: String) {
+    init(profile: String?, storeID: UUID?, title: String) {
         self.profile = profile
+        self.storeID = storeID
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 420), styleMask: [.titled, .resizable],
                         backing: .buffered, defer: true)
         super.init()
@@ -408,7 +412,8 @@ final class BrowserSiteDataSheet: NSObject, NSTableViewDataSource, NSTableViewDe
 
     private func reload() async {
         status.stringValue = String(localized: "Loading…")
-        all = await BrowserProfiles.sites(in: profile)
+        guard let store = BrowserProfiles.existingStore(profile, storeID: storeID) else { return closeChanged() }
+        all = await BrowserProfiles.sites(in: store)
         filter()
     }
 
@@ -457,11 +462,25 @@ final class BrowserSiteDataSheet: NSObject, NSTableViewDataSource, NSTableViewDe
             MainActor.assumeIsolated {
                 Task { @MainActor in
                     guard let self else { return }
-                    await BrowserProfiles.removeData(of: sites, in: self.profile)
+                    guard let store = BrowserProfiles.existingStore(self.profile, storeID: self.storeID) else {
+                        return self.closeChanged()
+                    }
+                    await BrowserProfiles.removeData(of: sites, in: store)
                     await self.reload()
                 }
             }
         }
+    }
+
+    /// The profile was renamed or removed while the sheet was open: nothing is done to whatever has the name now.
+    private func closeChanged() {
+        let parent = panel.sheetParent
+        doneClicked()
+        guard let parent else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "The profile was renamed or removed meanwhile.", comment: "Website Data")
+        alert.informativeText = String(localized: "Open Website Data… again from the profile's row.", comment: "Website Data")
+        alert.beginSheetModal(for: parent) { _ in }
     }
 
     @objc private func doneClicked() {

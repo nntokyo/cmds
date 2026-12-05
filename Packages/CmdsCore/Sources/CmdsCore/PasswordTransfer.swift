@@ -24,6 +24,8 @@ public enum PasswordCSV {
         public var records: [PasswordRecord]
         /// Rows without a usable site or password.
         public var skipped: Int
+        /// Rows after `maxRows`, not read.
+        public var truncated: Int = 0
     }
 
     public enum Problem: Error, Equatable, Sendable {
@@ -33,6 +35,8 @@ public enum PasswordCSV {
 
     /// The largest file read (a list of thousands of sign-ins is well under it).
     public static let maxBytes = 8 * 1024 * 1024
+    /// The most rows imported from one file.
+    public static let maxRows = 10_000
 
     private static let urlColumns = ["url", "login_uri", "website", "web site", "login url", "uri"]
     private static let userColumns = ["username", "login_username", "user name", "login", "email", "login name"]
@@ -46,9 +50,10 @@ public enum PasswordCSV {
         guard let url = column(urlColumns), let password = column(passwordColumns) else { throw Problem.notAPasswordFile }
         let user = column(userColumns)
         var records: [PasswordRecord] = []
-        var seen = Set<String>()
+        var index: [String: Int] = [:]
         var skipped = 0
-        for row in rows where !(row.count == 1 && row[0].isEmpty) {
+        let filled = rows.filter { !($0.count == 1 && $0[0].isEmpty) }
+        for row in filled.prefix(maxRows) {
             func field(_ index: Int?) -> String { index.flatMap { row.indices.contains($0) ? row[$0] : nil } ?? "" }
             let raw = field(url).trimmingCharacters(in: .whitespaces)
             let secret = field(password)
@@ -60,11 +65,15 @@ public enum PasswordCSV {
             }
             // The same site and user name twice: the later row wins, as an import into a browser does.
             let key = site.origin + "\n" + name
-            if seen.contains(key) { records.removeAll { $0.site == site && $0.username == name } }
-            seen.insert(key)
-            records.append(PasswordRecord(site: site, username: name, password: secret))
+            let record = PasswordRecord(site: site, username: name, password: secret)
+            if let at = index[key] {
+                records[at] = record
+            } else {
+                index[key] = records.count
+                records.append(record)
+            }
         }
-        return Parsed(records: records, skipped: skipped)
+        return Parsed(records: records, skipped: skipped, truncated: max(0, filled.count - maxRows))
     }
 
     /// Chrome's format, which Chrome, Edge, Safari, Firefox and most password managers import.

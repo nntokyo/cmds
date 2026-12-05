@@ -15,6 +15,7 @@ extension AppController {
             throw RPCError.invalidParams("pane \(pane.id) is neither a browser nor a local terminal")
         }
         if let change {
+            if BrowserProfiles.isRemoving(change) { throw RPCError.invalidParams("profile \"\(change ?? "")\" is being removed") }
             if let browser = pane.browser {
                 browser.setProfile(change)
             } else {
@@ -71,11 +72,12 @@ extension AppController {
     /// `browser.profile_remove`: deletes a profile's cookies and storage; refused while a pane uses it.
     func removeBrowserProfile(_ raw: String) async throws -> [String] {
         guard let name = try BrowserProfile.validated(raw) else { throw RPCError.invalidParams("missing param: profile") }
-        let users = workspaces.flatMap(\.orderedPanes).filter { $0.profileForOpenedPages == name }.map(\.id)
-        guard users.isEmpty else {
-            throw RPCError.invalidParams("profile \"\(name)\" is used by \(users.joined(separator: ", ")); move or close them first")
+        func users() -> [String] { workspaces.flatMap(\.orderedPanes).filter { $0.profileForOpenedPages == name }.map(\.id) }
+        let using = users()
+        guard using.isEmpty else {
+            throw RPCError.invalidParams("profile \"\(name)\" is used by \(using.joined(separator: ", ")); move or close them first")
         }
-        try await BrowserProfiles.remove(name)
+        try await BrowserProfiles.remove(name) { users().isEmpty }
         // Workspaces that chose it go back to automatic (else their next pane would make it again, empty).
         for workspace in workspacesChoosing(name) { chooseBrowserProfile(nil, forWorkspace: workspace.id) }
         return BrowserProfiles.names

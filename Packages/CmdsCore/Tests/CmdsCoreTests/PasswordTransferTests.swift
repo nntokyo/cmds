@@ -25,6 +25,10 @@ final class PasswordTransferTests: XCTestCase {
     func testLaterDuplicateWinsAndBadFilesAreRefused() throws {
         let parsed = try PasswordCSV.parse("url,username,password\nhttps://a.dev,u,one\nhttps://a.dev/x,u,two\n")
         XCTAssertEqual(parsed.records.map(\.password), ["two"])
+        let many = "url,username,password\n" + (0..<(PasswordCSV.maxRows + 5)).map { "https://s\($0).dev,u,p\n" }.joined()
+        let capped = try PasswordCSV.parse(many)
+        XCTAssertEqual(capped.records.count, PasswordCSV.maxRows)
+        XCTAssertEqual(capped.truncated, 5)
         XCTAssertThrowsError(try PasswordCSV.parse("name,note\nx,y\n"))
         XCTAssertThrowsError(try PasswordCSV.parse(""))
     }

@@ -67,17 +67,27 @@ public struct BrowserProfileState: Codable, Equatable, Sendable {
 
 /// The login profiles and the WebKit data store each one uses (Settings › Browser › Login Profiles…). A profile's store
 /// is `BrowserProfile.identifier(for:)` of the name it was created with; renaming keeps the store, so its sign-ins
-/// stay. A name whose own identifier is already another profile's store (it was renamed away from that name) gets a
-/// new random store: a profile made with an old name never sees the renamed profile's sign-ins.
+/// stay. No two names ever share a store: a name whose own identifier is already another profile's store (it was
+/// renamed away from that name) gets a new random store, at creation and when the lists are read back, so a profile
+/// made with an old name never sees the renamed profile's sign-ins.
 public struct BrowserProfileCatalog: Equatable, Sendable {
     public private(set) var stores: [String: UUID]
 
-    /// `names`: `browser-profiles.json`; `overrides`: the stores that are not their name's identifier
-    /// (`browser-profile-stores.json`).
-    public init(names: [String], overrides: [String: UUID] = [:]) {
-        var stores: [String: UUID] = [:]
-        for name in names { stores[name] = overrides[name] ?? BrowserProfile.identifier(for: name) }
-        self.stores = stores
+    /// `map`: every profile's store (`browser-profile-stores.json`, written first and atomically); `names`: the names
+    /// in `browser-profiles.json` (what older versions read and write), for names the map lacks (made by an older
+    /// version, or a lost map). A store listed twice keeps its first name (sorted); the others get new stores.
+    public init(map: [String: UUID] = [:], names: [String] = []) {
+        stores = [:]
+        var used = Set<UUID>()
+        for name in map.keys.sorted() {
+            var store = map[name]!
+            if used.contains(store) { store = UUID() }
+            used.insert(store)
+            stores[name] = store
+        }
+        for name in names.sorted() where stores[name] == nil {
+            _ = store(for: name)
+        }
     }
 
     public var names: [String] { stores.keys.sorted() }
@@ -104,9 +114,4 @@ public struct BrowserProfileCatalog: Equatable, Sendable {
 
     @discardableResult
     public mutating func remove(_ name: String) -> UUID? { stores.removeValue(forKey: name) }
-
-    /// The stores that differ from their name's identifier (renamed profiles, and names made after a rename).
-    public var overrides: [String: UUID] {
-        stores.filter { $0.value != BrowserProfile.identifier(for: $0.key) }
-    }
 }

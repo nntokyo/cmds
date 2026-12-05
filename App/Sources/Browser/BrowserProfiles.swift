@@ -4,9 +4,9 @@ import CmdsCore
 
 /// The data stores of login profiles (`BrowserProfile`): one persistent `WKWebsiteDataStore` per profile
 /// (`BrowserProfileCatalog`: the identifier of the name it was created with, so a profile finds its sign-ins again
-/// after a relaunch even if the list is lost, unless it was renamed). `browser-profiles.json` in cmds' support folder
-/// lists the names (as older versions read it); `browser-profile-stores.json` keeps the stores of renamed profiles.
-/// Panes without a profile use `WKWebsiteDataStore.default()`.
+/// after a relaunch even if the list is lost, unless it was renamed). `browser-profile-stores.json` in cmds' support
+/// folder maps every name to its store and is written first; `browser-profiles.json` lists the names as older versions
+/// read them. Panes without a profile use `WKWebsiteDataStore.default()`.
 @MainActor
 enum BrowserProfiles {
     static var fileURL: URL { CmdsEnv.supportDirectoryURL().appendingPathComponent("browser-profiles.json") }
@@ -17,6 +17,14 @@ enum BrowserProfiles {
     private static var stores: [String: WKWebsiteDataStore] = [:]
 
     static var names: [String] { catalog.names }
+
+    /// Profiles being removed: no pane may move to one meanwhile (`isRemoving`).
+    private static var removing: Set<String> = []
+
+    static func isRemoving(_ name: String?) -> Bool { name.map { removing.contains($0) } ?? false }
+
+    /// The store identifier of a listed profile (nil: not listed), without listing it.
+    static func storeID(of name: String) -> UUID? { catalog.stores[name] }
 
     /// The data store of `name` (listed from then on), or the default one for nil.
     static func store(for name: String?) -> WKWebsiteDataStore {
@@ -47,16 +55,20 @@ enum BrowserProfiles {
         save()
     }
 
-    /// Deletes `name`'s cookies and storage, then forgets it (the caller makes sure no pane uses it). When WebKit
-    /// refuses (a web view of the profile is still alive), the profile stays listed and the error is thrown.
-    static func remove(_ name: String) async throws {
-        guard catalog.contains(name) else { throw RPCError.notFound("no profile named \"\(name)\"") }
-        let identifier = catalog.store(for: name)
-        stores[name] = nil
+    /// Deletes `name`'s cookies and storage, then forgets it. `unused` says whether no pane uses it; it is asked
+    /// before each attempt, and no pane can move to the profile meanwhile (`isRemoving`). When WebKit refuses (a web
+    /// view of the profile is still alive), the profile stays listed and the error is thrown.
+    static func remove(_ name: String, unused: () -> Bool) async throws {
+        guard let identifier = catalog.stores[name] else { throw RPCError.notFound("no profile named \"\(name)\"") }
+        guard removing.insert(name).inserted else { throw RPCError.invalidParams("profile \"\(name)\" is being removed") }
+        defer { removing.remove(name) }
         // A pane closed just before keeps the store busy in WebKit's network process for a moment: try for a few
-        // seconds before giving up.
+        // seconds before giving up. Each try checks that the name still means the same store and nothing uses it.
         var attempt = 0
         while true {
+            guard catalog.stores[name] == identifier else { throw RPCError.notFound("profile \"\(name)\" changed meanwhile") }
+            guard unused() else { throw RPCError.invalidParams("profile \"\(name)\" is in use") }
+            stores[name] = nil
             do {
                 try await WKWebsiteDataStore.remove(forIdentifier: identifier)
                 break
@@ -67,10 +79,9 @@ enum BrowserProfiles {
                                    + "pages have closed")
                 }
                 try? await Task.sleep(for: .milliseconds(500))
-                guard catalog.contains(name) else { throw RPCError.notFound("no profile named \"\(name)\"") }
             }
         }
-        catalog.remove(name)
+        if catalog.stores[name] == identifier { catalog.remove(name) }
         save()
     }
 
@@ -82,17 +93,24 @@ enum BrowserProfiles {
         let types: Set<String>
     }
 
-    /// The sites with data in `profile` (nil: the shared data), sorted by name.
-    static func sites(in profile: String?) async -> [SiteData] {
-        let store = store(for: profile)
+    /// The data store of a Website Data sheet: the shared data (nil), or the profile's store as it was when the sheet
+    /// opened (`storeID`). Nil when the name no longer means that store (renamed or removed meanwhile): never a new,
+    /// empty profile made by asking.
+    static func existingStore(_ profile: String?, storeID: UUID?) -> WKWebsiteDataStore? {
+        guard let profile else { return .default() }
+        guard let storeID, catalog.stores[profile] == storeID else { return nil }
+        return store(for: profile)
+    }
+
+    /// The sites with data in `store`, sorted by name.
+    static func sites(in store: WKWebsiteDataStore) async -> [SiteData] {
         let records = await store.dataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes())
         return records.map { SiteData(name: $0.displayName, types: $0.dataTypes) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// Deletes every kind of data of `sites` (their names) in `profile`: their sign-ins there end.
-    static func removeData(of sites: Set<String>, in profile: String?) async {
-        let store = store(for: profile)
+    /// Deletes every kind of data of `sites` (their names) in `store`: their sign-ins there end.
+    static func removeData(of sites: Set<String>, in store: WKWebsiteDataStore) async {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let records = await store.dataRecords(ofTypes: types).filter { sites.contains($0.displayName) }
         guard !records.isEmpty else { return }
@@ -104,9 +122,10 @@ enum BrowserProfiles {
     private static func load() -> BrowserProfileCatalog {
         let names: [String] = (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode([String].self, from: $0) }
             .map { $0.compactMap { (try? BrowserProfile.validated($0)) ?? nil } } ?? []
-        let overrides: [String: UUID] = (try? Data(contentsOf: storesFileURL))
-            .flatMap { try? JSONDecoder().decode([String: UUID].self, from: $0) } ?? [:]
-        return BrowserProfileCatalog(names: names, overrides: overrides)
+        let map: [String: UUID] = ((try? Data(contentsOf: storesFileURL))
+            .flatMap { try? JSONDecoder().decode([String: UUID].self, from: $0) } ?? [:])
+            .filter { (try? BrowserProfile.validated($0.key)) == $0.key }
+        return BrowserProfileCatalog(map: map, names: names)
     }
 
     private static func save() {
@@ -114,13 +133,9 @@ enum BrowserProfiles {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            // The map first: it decides which store a name uses; the names list is for older versions.
+            try encoder.encode(catalog.stores).write(to: storesFileURL, options: .atomic)
             try encoder.encode(names).write(to: fileURL, options: .atomic)
-            let overrides = catalog.overrides
-            if overrides.isEmpty {
-                try? FileManager.default.removeItem(at: storesFileURL)
-            } else {
-                try encoder.encode(overrides).write(to: storesFileURL, options: .atomic)
-            }
         } catch {
             NSLog("cmds: could not save browser profiles: \(error)")
         }

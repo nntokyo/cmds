@@ -500,7 +500,8 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
   Touch ID, in the instance's own Keychain namespace, everything deleted at the end) and `debug.profiles` (`create`,
   `rename`, `choose`, `sites`, `clearSites`, `remove`: a workspace's chosen profile opens its new browser pane, a
   profile in use is not removed, a rename follows the pane). Touch ID prompts, the clipboard and the sheets are checked
-  by hand.
+  by hand. These debug methods let anything on a Debug build's socket add, overwrite and export that build's
+  passwords without Touch ID: never save real passwords in cmds Dev.
 
 - Browsing files panes (#26 phase 4): `SyncListingTests` (CmdsCore) covers the messages, paths, the listing (order,
   cap, hidden items, links, pipes, permissions) and the files sent, on a temporary folder. On the phone side, `-mock`

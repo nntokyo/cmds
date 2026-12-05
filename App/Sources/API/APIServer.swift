@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import WebKit
 import CmdsCore
 
 /// Socket API (docs/reference/api.md): maps JSON-RPC methods onto `AppController`.
@@ -275,7 +276,13 @@ final class APIServer {
                 let profile = try params.string("profile")
                 Task { @MainActor in
                     await respond(id, to: connection) {
-                        let store: String? = (profile?.isEmpty ?? true) ? nil : profile
+                        let name: String? = (profile?.isEmpty ?? true) ? nil : profile
+                        @MainActor func store() throws -> WKWebsiteDataStore {
+                            guard let store = BrowserProfiles.existingStore(name, storeID: name.flatMap(BrowserProfiles.storeID(of:))) else {
+                                throw RPCError.notFound("no profile named \"\(name ?? "")\"")
+                            }
+                            return store
+                        }
                         switch action {
                         case "create": _ = try self.controller.createBrowserProfile(profile ?? "")
                         case "remove": _ = try await self.controller.removeBrowserProfile(profile ?? "")
@@ -284,10 +291,10 @@ final class APIServer {
                             let choice: String?? = profile.map { $0.isEmpty ? .some(nil) : .some($0) } ?? nil
                             self.controller.chooseBrowserProfile(choice, forWorkspace: try params.required("workspace"))
                         case "sites":
-                            return .array(await BrowserProfiles.sites(in: store).map { .string($0.name) })
+                            return .array(await BrowserProfiles.sites(in: try store()).map { .string($0.name) })
                         case "clearSites":
                             let sites = try params.strings("sites") ?? []
-                            await BrowserProfiles.removeData(of: Set(sites), in: store)
+                            await BrowserProfiles.removeData(of: Set(sites), in: try store())
                         default: break
                         }
                         var state = BrowserProfilesWindowController.shared.debugState

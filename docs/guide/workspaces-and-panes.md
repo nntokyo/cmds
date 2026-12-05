@@ -467,12 +467,16 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
   last changed, with search and sorting by column, and
   - **Add…** and **Edit…** (double-click): the site's address, the user name and the password, with **Generate** for
     a strong one (three groups of six letters and digits, like Safari's); another site or user name moves the item.
-  - **Show…** shows a password for 30 seconds; **Copy Password** copies it marked as concealed (clipboard history
-    apps skip it) and clears the clipboard after a minute unless you copied something else.
+  - **Show…** shows a password for 30 seconds; **Copy Password** copies it for this Mac only (not to your other
+    devices by Universal Clipboard), marked as concealed (clipboard history apps skip it), and clears the clipboard
+    after a minute, or when cmds quits, unless you copied something else. While it is on the clipboard, any app (also
+    an agent's `pbpaste`) can read it.
   - **Import / Export**: **Import from CSV…** reads the passwords file Chrome, Edge, Safari, Firefox, Bitwarden or
-    1Password exports (rows that are not https, or have no password, are skipped; when a saved password differs you
-    choose **Replace** or **Keep Saved**) and offers to move the file to the Trash; **Export to CSV…** writes Chrome's
-    format after a warning, readable by you alone.
+    1Password exports (up to 10,000 rows; rows that are not https, or have no password, are skipped). Before anything
+    is saved it names the sites it would add, and when a saved password differs you choose **Replace** or **Keep
+    Saved**; then it offers to move the file to the Trash. Import only a file you exported yourself: a file made by a
+    page or an agent could add their accounts for real sites. **Export to CSV…** writes Chrome's format after a
+    warning, readable by you alone from the start (do not open it in a spreadsheet app).
   - Showing, copying, editing, importing and exporting ask for Touch ID or your Mac's password every time, whatever
     the fill setting. The window and its sheets are left out of screenshots and screen recordings, so an agent's
     screenshot never shows a password. None of it is in the CLI, the API or MCP.

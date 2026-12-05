@@ -625,6 +625,7 @@ final class AppController {
         if asked == nil, profile == nil, requester.kind != .browser, !(recordOpener && requester.browserProfileChosen) {
             profile = defaultBrowserProfile(for: requester.workspaceID)
         }
+        if BrowserProfiles.isRemoving(profile) { throw RPCError.invalidParams("profile \"\(profile ?? "")\" is being removed") }
         // An agent (`reuse`: MCP browser_open, `cmds browser open --reuse`) opening a page it already has open (also in
         // a split): that tab again; and it keeps at most `maxAgentTabs` tabs.
         let agent = reuse && recordOpener && requester.kind == .terminal

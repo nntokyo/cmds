@@ -16830,6 +16830,17 @@
         }
       }
     },
+    "%lld rows after the first %lld were not read." : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初の %2$lld 行より後の %1$lld 行は読み込みませんでした。"
+          }
+        }
+      }
+    },
     "%lld rows were skipped (no password, or a site that is not https)." : {
       "comment" : "Saved Passwords: import",
       "localizations" : {
@@ -16874,6 +16885,17 @@
         }
       }
     },
+    "Add %lld passwords for %lld sites?" : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld 件のサイトの %1$lld 件のパスワードを追加しますか？"
+          }
+        }
+      }
+    },
     "Add Password" : {
       "comment" : "Saved Passwords",
       "localizations" : {
@@ -16896,13 +16918,13 @@
         }
       }
     },
-    "Anyone or any app that can read the file sees every password in it. Keep it out of shared and synced folders, and delete it after you import it elsewhere." : {
+    "Anyone or any app that can read the file, agents included, sees every password in it. Keep it out of shared and synced folders, do not open it in a spreadsheet app, and delete it after you import it elsewhere." : {
       "comment" : "Saved Passwords: export",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このファイルを読める人やアプリには、すべてのパスワードが見えます。共有フォルダや同期フォルダには置かず、ほかへ読み込んだら削除してください。"
+            "value" : "このファイルを読める人やアプリ（エージェントを含む）には、すべてのパスワードが見えます。共有フォルダや同期フォルダには置かず、表計算アプリでは開かず、ほかへ読み込んだら削除してください。"
           }
         }
       }
@@ -17127,6 +17149,17 @@
         }
       }
     },
+    "Import only a file you exported yourself." : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分で書き出したファイルだけを読み込んでください。"
+          }
+        }
+      }
+    },
     "import passwords" : {
       "comment" : "Touch ID prompt; macOS shows it after “cmds is trying to”",
       "localizations" : {
@@ -17266,6 +17299,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このプロファイルを使っているペインはありません。"
+          }
+        }
+      }
+    },
+    "Open Website Data… again from the profile's row." : {
+      "comment" : "Website Data",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロファイルの行から「サイトのデータ…」を開き直してください。"
           }
         }
       }
@@ -17453,6 +17497,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "プロファイルを変更できませんでした。"
+          }
+        }
+      }
+    },
+    "The profile was renamed or removed meanwhile." : {
+      "comment" : "Website Data",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その間にプロファイルの名前が変わったか、削除されました。"
           }
         }
       }

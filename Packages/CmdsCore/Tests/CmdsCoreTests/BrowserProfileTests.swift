@@ -47,21 +47,32 @@ final class BrowserProfileCatalogTests: XCTestCase {
         var catalog = BrowserProfileCatalog(names: ["work"])
         let work = catalog.store(for: "work")
         XCTAssertEqual(work, BrowserProfile.identifier(for: "work"), "existing profiles keep their data")
-        XCTAssertTrue(catalog.overrides.isEmpty)
         try catalog.rename("work", to: "client")
         XCTAssertEqual(catalog.names, ["client"])
         XCTAssertEqual(catalog.store(for: "client"), work, "renaming keeps the sign-ins")
         let again = catalog.store(for: "work")
         XCTAssertNotEqual(again, work, "a new profile with the old name never gets the renamed one's sign-ins")
-        XCTAssertEqual(Set(catalog.overrides.keys), ["client", "work"])
 
-        // Read back from the two files.
-        let reloaded = BrowserProfileCatalog(names: catalog.names, overrides: catalog.overrides)
-        XCTAssertEqual(reloaded, catalog)
+        // Read back from the map (and the names list older versions keep).
+        XCTAssertEqual(BrowserProfileCatalog(map: catalog.stores, names: catalog.names), catalog)
 
         XCTAssertThrowsError(try catalog.rename("client", to: "work"), "the name is taken")
         XCTAssertThrowsError(try catalog.rename("nope", to: "x"))
         XCTAssertEqual(catalog.remove("client"), work)
         XCTAssertFalse(catalog.contains("client"))
+    }
+
+    func testReadingBackNeverSharesAStore() {
+        let work = BrowserProfile.identifier(for: "work")
+        // A map that lost the old name's new store, with the names file still listing it: "work" must not get
+        // "client"'s store (the renamed profile's sign-ins).
+        let lost = BrowserProfileCatalog(map: ["client": work], names: ["client", "work"])
+        XCTAssertEqual(lost.stores["client"], work)
+        XCTAssertNotEqual(lost.stores["work"], work)
+        // A map with one store twice: only one name keeps it.
+        let twice = BrowserProfileCatalog(map: ["a": work, "b": work])
+        XCTAssertEqual(Set(twice.stores.values).count, 2)
+        // Names from an older version (no map) keep their identifiers.
+        XCTAssertEqual(BrowserProfileCatalog(names: ["x"]).stores["x"], BrowserProfile.identifier(for: "x"))
     }
 }
