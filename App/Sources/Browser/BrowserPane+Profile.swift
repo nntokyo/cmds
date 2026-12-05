@@ -26,6 +26,15 @@ extension BrowserPane {
         onEmulationChange?()  // saved with the session
     }
 
+    /// The pane's profile was renamed (Login Profiles…): same data store, so the page stays as it is.
+    func renameProfile(from old: String, to new: String) {
+        guard profile == old else { return }
+        profile = new
+        updateProfileButton()
+        stateDidChange()
+        onEmulationChange?()  // saved with the session
+    }
+
     func updateProfileButton() {
         profileButton.title = profile ?? ""
         profileButton.imagePosition = profile == nil ? .imageOnly : .imageLeading
@@ -54,7 +63,15 @@ extension BrowserPane {
         let new = NSMenuItem(title: String(localized: "New Profile…"), action: #selector(newProfileChosen(_:)), keyEquivalent: "")
         new.target = self
         menu.addItem(new)
+        let manage = NSMenuItem(title: String(localized: "Manage Login Profiles…"), action: #selector(manageProfilesChosen(_:)),
+                                keyEquivalent: "")
+        manage.target = self
+        menu.addItem(manage)
         return menu
+    }
+
+    @objc private func manageProfilesChosen(_ sender: NSMenuItem) {
+        BrowserProfilesWindowController.shared.show()
     }
 
     @objc private func profileChosen(_ sender: NSMenuItem) {

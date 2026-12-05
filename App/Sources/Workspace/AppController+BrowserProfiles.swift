@@ -35,7 +35,9 @@ extension AppController {
     /// it was set to (`browser_profile`, `cmds browser profile`); only when there is neither, the workspace's own
     /// (`workspaceBrowserProfile`). Before, the workspace's own was made beside a profile its panes used, and a page
     /// opened from the menu came up signed out.
+    /// A profile chosen for the workspace in Settings › Browser › Login Profiles… comes first.
     func defaultBrowserProfile(for workspaceID: String) -> String? {
+        if let chosen = workspace(id: workspaceID)?.chosenBrowserProfile { return chosen }
         if let workspace = workspace(id: workspaceID) {
             let panes = workspace.orderedPanes.sorted { $0.focusedAt > $1.focusedAt }
             if let browser = panes.lazy.compactMap(\.browser).first { return browser.profile }
@@ -74,6 +76,74 @@ extension AppController {
             throw RPCError.invalidParams("profile \"\(name)\" is used by \(users.joined(separator: ", ")); move or close them first")
         }
         try await BrowserProfiles.remove(name)
+        // Workspaces that chose it go back to automatic (else their next pane would make it again, empty).
+        for workspace in workspacesChoosing(name) { chooseBrowserProfile(nil, forWorkspace: workspace.id) }
         return BrowserProfiles.names
+    }
+
+    // MARK: - Login Profiles window
+
+    /// A pane that uses a profile, for the Login Profiles window: "workspace › pane".
+    struct BrowserProfileUser: Equatable {
+        let paneID: String
+        let workspaceTitle: String
+        let paneTitle: String
+        let isBrowser: Bool
+    }
+
+    /// The panes using `name` (nil: the shared data): browser panes, and terminals whose pages open in it on purpose.
+    func browserProfileUsers(_ name: String?) -> [BrowserProfileUser] {
+        workspaces.flatMap { workspace in
+            workspace.orderedPanes.compactMap { pane -> BrowserProfileUser? in
+                let uses = pane.browser.map { $0.profile == name } ?? (pane.kind == .terminal && pane.browserProfileChosen
+                                                                        && pane.browserProfile == name)
+                guard uses else { return nil }
+                return BrowserProfileUser(paneID: pane.id, workspaceTitle: DefaultTitle.localized(workspace.title),
+                                          paneTitle: DefaultTitle.localized(pane.title), isBrowser: pane.browser != nil)
+            }
+        }
+    }
+
+    /// The workspaces that open new browser panes in `name` by choice.
+    func workspacesChoosing(_ name: String?) -> [Workspace] {
+        workspaces.filter { $0.chosenBrowserProfile == .some(name) }
+    }
+
+    /// `browser.profile_create`: lists a new, empty profile.
+    func createBrowserProfile(_ raw: String) throws -> [String] {
+        guard let name = try BrowserProfile.validated(raw) else { throw RPCError.invalidParams("missing param: profile") }
+        guard BrowserProfiles.create(name) else { throw RPCError.invalidParams("a profile named \"\(name)\" already exists") }
+        return BrowserProfiles.names
+    }
+
+    /// `browser.profile_rename`: gives a profile another name; its sign-ins stay, and the panes and workspaces using it
+    /// go on with it under the new name (pages are not reloaded).
+    func renameBrowserProfile(_ rawOld: String, to rawNew: String) throws -> [String] {
+        guard let old = try BrowserProfile.validated(rawOld), let new = try BrowserProfile.validated(rawNew) else {
+            throw RPCError.invalidParams("missing param: profile or name")
+        }
+        guard old != new else { return BrowserProfiles.names }
+        try BrowserProfiles.rename(old, to: new)
+        for workspace in workspaces {
+            if workspace.browserProfile == old { workspace.browserProfile = new }
+            if workspace.chosenBrowserProfile == .some(old) { workspace.chosenBrowserProfile = .some(new) }
+            for pane in workspace.orderedPanes {
+                if pane.browserProfile == old { pane.browserProfile = new }
+                pane.browser?.renameProfile(from: old, to: new)
+            }
+            emit(.workspace(id: workspace.id))
+        }
+        scheduleSave()
+        return BrowserProfiles.names
+    }
+
+    /// Settings › Browser › Login Profiles…: the profile new browser panes of `workspaceID` use (`.some(nil)`: the
+    /// shared data; nil: automatic). Panes already open keep theirs.
+    func chooseBrowserProfile(_ choice: String??, forWorkspace workspaceID: String) {
+        guard let workspace = workspace(id: workspaceID), workspace.chosenBrowserProfile != choice else { return }
+        workspace.chosenBrowserProfile = choice
+        if case .some(.some(let name)) = choice { _ = BrowserProfiles.create(name) }
+        scheduleSave()
+        emit(.workspace(id: workspace.id))
     }
 }

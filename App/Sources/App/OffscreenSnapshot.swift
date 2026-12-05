@@ -5,11 +5,11 @@ import AppKit
 /// be checked without bringing anything to the front.
 @MainActor
 enum OffscreenSnapshot {
-    static func png(of view: NSView) -> Data? {
-        // Light, on white: a transparent bitmap in Dark Mode shows white text on nothing.
-        let light = NSAppearance(named: .aqua)
-        view.window?.appearance = light
-        view.appearance = light
+    static func png(of view: NSView, dark: Bool = false) -> Data? {
+        // Light on white (or Dark on a dark grey): a transparent bitmap shows text on nothing.
+        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        view.window?.appearance = appearance
+        view.appearance = appearance
         view.window?.layoutIfNeeded()
         view.layoutSubtreeIfNeeded()
         var bounds = view.bounds
@@ -28,7 +28,7 @@ enum OffscreenSnapshot {
         canvas.size = bounds.size
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: canvas)
-        NSColor.white.setFill()
+        (dark ? NSColor(white: 0.16, alpha: 1) : NSColor.white).setFill()
         NSRect(origin: .zero, size: bounds.size).fill()
         image.draw(in: NSRect(origin: .zero, size: bounds.size))
         NSGraphicsContext.restoreGraphicsState()

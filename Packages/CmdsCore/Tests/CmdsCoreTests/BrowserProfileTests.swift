@@ -41,3 +41,27 @@ final class BrowserProfileTests: XCTestCase {
         XCTAssertTrue("89AB".contains(id.uuidString.dropFirst(19).first!))  // RFC 4122 variant
     }
 }
+
+final class BrowserProfileCatalogTests: XCTestCase {
+    func testRenameKeepsTheStoreAndAnOldNameGetsANewOne() throws {
+        var catalog = BrowserProfileCatalog(names: ["work"])
+        let work = catalog.store(for: "work")
+        XCTAssertEqual(work, BrowserProfile.identifier(for: "work"), "existing profiles keep their data")
+        XCTAssertTrue(catalog.overrides.isEmpty)
+        try catalog.rename("work", to: "client")
+        XCTAssertEqual(catalog.names, ["client"])
+        XCTAssertEqual(catalog.store(for: "client"), work, "renaming keeps the sign-ins")
+        let again = catalog.store(for: "work")
+        XCTAssertNotEqual(again, work, "a new profile with the old name never gets the renamed one's sign-ins")
+        XCTAssertEqual(Set(catalog.overrides.keys), ["client", "work"])
+
+        // Read back from the two files.
+        let reloaded = BrowserProfileCatalog(names: catalog.names, overrides: catalog.overrides)
+        XCTAssertEqual(reloaded, catalog)
+
+        XCTAssertThrowsError(try catalog.rename("client", to: "work"), "the name is taken")
+        XCTAssertThrowsError(try catalog.rename("nope", to: "x"))
+        XCTAssertEqual(catalog.remove("client"), work)
+        XCTAssertFalse(catalog.contains("client"))
+    }
+}

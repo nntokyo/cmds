@@ -32,6 +32,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let offerPasswordsCheckbox = NSButton(checkboxWithTitle: String(localized: "Offer to save passwords", comment: "Settings › Browser › Passwords"), target: nil, action: nil)
     private let passwordAuthCheckbox = NSButton(checkboxWithTitle: String(localized: "Ask for Touch ID or your password before filling", comment: "Settings › Browser › Passwords"), target: nil, action: nil)
     private let savedPasswordsButton = NSButton(title: String(localized: "Saved Passwords…"), target: nil, action: nil)
+    private let loginProfilesButton = NSButton(title: String(localized: "Login Profiles…", comment: "Settings › Browser › Sign-ins: opens the profile manager"), target: nil, action: nil)
     private let memoryWarningCheckbox = NSButton(checkboxWithTitle: String(localized: "Warn when memory is short"), target: nil, action: nil)
     private let browserTabsCheckbox = NSButton(checkboxWithTitle: String(localized: "Open new pages in tabs", comment: "Settings › Browser"), target: nil, action: nil)
     private let workspaceProfilesCheckbox = NSButton(checkboxWithTitle: String(localized: "Separate sign-ins per workspace", comment: "Settings › Browser: each workspace's own login profile"), target: nil, action: nil)
@@ -194,6 +195,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         savedPasswordsButton.bezelStyle = .rounded
         savedPasswordsButton.target = self
         savedPasswordsButton.action = #selector(showSavedPasswords)
+        loginProfilesButton.bezelStyle = .rounded
+        loginProfilesButton.target = self
+        loginProfilesButton.action = #selector(showLoginProfiles)
         treeExcludedField.placeholderString = "node_modules, _backup*, *.log"
         treeExcludedField.target = self
         treeExcludedField.action = #selector(treeExcludedChanged)
@@ -279,6 +283,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [Self.header(String(localized: "Sign-ins", comment: "Settings › Browser: section (login profiles)")), NSGridCell.emptyContentView],
             [NSGridCell.emptyContentView, workspaceProfilesCheckbox],
             [NSGridCell.emptyContentView, workspaceProfilesNote],
+            [NSGridCell.emptyContentView, loginProfilesButton],
             [Self.header(String(localized: "Passwords", comment: "Settings › Browser: section")), NSGridCell.emptyContentView],
             [NSGridCell.emptyContentView, offerPasswordsCheckbox],
             [NSGridCell.emptyContentView, passwordAuthCheckbox],
@@ -700,6 +705,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         settings.passwordFillNeedsAuthentication = passwordAuthCheckbox.state == .on
     }
     @objc private func showSavedPasswords() { BrowserPasswordsWindowController.shared.show() }
+    @objc private func showLoginProfiles() { BrowserProfilesWindowController.shared.show() }
 
     @objc private func treeExcludedChanged() {
         let text = treeExcludedField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)

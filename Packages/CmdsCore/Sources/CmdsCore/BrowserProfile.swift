@@ -64,3 +64,49 @@ public struct BrowserProfileState: Codable, Equatable, Sendable {
         self.profiles = profiles
     }
 }
+
+/// The login profiles and the WebKit data store each one uses (Settings › Browser › Login Profiles…). A profile's store
+/// is `BrowserProfile.identifier(for:)` of the name it was created with; renaming keeps the store, so its sign-ins
+/// stay. A name whose own identifier is already another profile's store (it was renamed away from that name) gets a
+/// new random store: a profile made with an old name never sees the renamed profile's sign-ins.
+public struct BrowserProfileCatalog: Equatable, Sendable {
+    public private(set) var stores: [String: UUID]
+
+    /// `names`: `browser-profiles.json`; `overrides`: the stores that are not their name's identifier
+    /// (`browser-profile-stores.json`).
+    public init(names: [String], overrides: [String: UUID] = [:]) {
+        var stores: [String: UUID] = [:]
+        for name in names { stores[name] = overrides[name] ?? BrowserProfile.identifier(for: name) }
+        self.stores = stores
+    }
+
+    public var names: [String] { stores.keys.sorted() }
+
+    public func contains(_ name: String) -> Bool { stores[name] != nil }
+
+    /// The store of `name`, listing it first when it is new.
+    public mutating func store(for name: String) -> UUID {
+        if let store = stores[name] { return store }
+        var store = BrowserProfile.identifier(for: name)
+        if stores.values.contains(store) { store = UUID() }
+        stores[name] = store
+        return store
+    }
+
+    /// Gives the profile `old` the name `new` (validated by the caller), keeping its store.
+    public mutating func rename(_ old: String, to new: String) throws {
+        guard let store = stores[old] else { throw RPCError.notFound("no profile named \"\(old)\"") }
+        guard old != new else { return }
+        guard stores[new] == nil else { throw RPCError.invalidParams("a profile named \"\(new)\" already exists") }
+        stores[old] = nil
+        stores[new] = store
+    }
+
+    @discardableResult
+    public mutating func remove(_ name: String) -> UUID? { stores.removeValue(forKey: name) }
+
+    /// The stores that differ from their name's identifier (renamed profiles, and names made after a rename).
+    public var overrides: [String: UUID] {
+        stores.filter { $0.value != BrowserProfile.identifier(for: $0.key) }
+    }
+}
