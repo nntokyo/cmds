@@ -31,6 +31,8 @@ final class SyncSignInsE2ETests: XCTestCase {
     private func act(_ phone: SyncE2EPhone, _ action: SyncSignIns.Action, site: String? = nil, username: String? = nil,
                      profile: String? = nil, workspace: String? = nil) throws
         -> (ServerMessage.SignInActionResult, ServerMessage.SignIns) {
+        // The Mac takes at most 5 sign-ins messages a second from one phone.
+        Thread.sleep(forTimeInterval: 0.25)
         let id = UUID().uuidString
         try phone.send(.signInAction(.init(id: id, action: action.rawValue, site: site, username: username,
                                            profile: profile, workspace: workspace)))
@@ -109,6 +111,7 @@ final class SyncSignInsE2ETests: XCTestCase {
 
         // Anything else is refused: the phone cannot show, add or edit passwords or rename profiles.
         for action in ["showPassword", "addPassword", "renameProfile", "removeProfile", "export"] {
+            Thread.sleep(forTimeInterval: 0.25)
             let id = UUID().uuidString
             try phone.send(.signInAction(.init(id: id, action: action, site: "https://alpha.example", username: "ann",
                                                profile: profile)))
@@ -119,5 +122,30 @@ final class SyncSignInsE2ETests: XCTestCase {
             XCTAssertEqual(answer?.ok, false, action)
         }
         XCTAssertTrue(try profiles(instance, "state")["profiles"]?.arrayValue?.contains { $0.stringValue?.hasPrefix(profile + ":") == true } == true)
+    }
+
+    /// A phone that did not announce the feature is refused; a burst of requests is limited.
+    func testSignInsNeedTheFeatureAndArePaced() throws {
+        let instance = try SyncE2EInstance(pairingVariable: "CMDS_SIGNINS_E2E_PAIRING")
+        let plain = try SyncE2EPhone(instance, hello: .init(deviceName: "sign-ins old test", deviceID: "signins-old-test",
+                                                            pairingCode: instance.payload.code))
+        try plain.send(.requestSignIns(.init(id: "old")))
+        XCTAssertEqual(try plain.nextError(), .badRequest)
+
+        Thread.sleep(forTimeInterval: 1)
+        let phone = try SyncE2EPhone(instance, hello: .init(deviceName: "sign-ins burst test", deviceID: "signins-burst-test",
+                                                            features: [SyncFeature.signIns], token: plain.welcome.token))
+        for index in 0..<8 { try phone.send(.requestSignIns(.init(id: "burst-\(index)"))) }
+        var answered = 0, limited = 0
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline, answered + limited < 8 {
+            switch try phone.next(timeout: max(0.1, deadline.timeIntervalSinceNow)) {
+            case .signIns: answered += 1
+            case .error(let info) where info.code == .rateLimited: limited += 1
+            default: continue
+            }
+        }
+        XCTAssertEqual(answered, 5)
+        XCTAssertEqual(limited, 3)
     }
 }

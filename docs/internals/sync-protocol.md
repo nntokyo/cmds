@@ -458,16 +458,21 @@ new browser panes (⋯ › Sign-ins). Code: `CmdsCore/Sync/SyncSignIns.swift`, `
   `SyncSignInsTests` and `SyncSignInsE2ETests` check that no frame carries a password.
 - **`requestSignIns {id}`** → **`signIns {id, passwords, profiles, workspaces}`**: `passwords` = `{site (origin, e.g.
   `https://example.com`), username, modified? (epoch s)}`; `profiles` = the shared data first (`name` absent), then
-  each profile by name, with `panes` ("workspace › pane" of the browser panes using it) and `chosenBy` (how many
+  each profile by name, with `panes` ("workspace › pane" of the browser panes using it and of terminal panes whose
+  browser panes open in it) and `chosenBy` (how many
   workspaces chose it); `workspaces` = `{id, title, choice?}` (`choice`: a profile name, `""` for the shared data,
   absent for automatic). Sent only when asked: the phone asks when the screen opens, on pull to refresh and after a
   reconnect.
 - **`signInAction {id, action, …}`** (a string, so a newer phone's action gets a refusal instead of a decoding
   error): `deletePassword` (`site`, `username`) removes that item from the Keychain; `createProfile` (`profile`) as
   Login Profiles › New; `chooseProfile` (`workspace`, `profile` as `choice` above) as the workspace popup in Login
-  Profiles. Refused for an unknown workspace, profile, item or action, a taken or invalid name. The answer is
+  Profiles. Refused for an unknown workspace, profile, item or action, a taken or invalid name, a profile being removed,
+  and past 100 profiles. The answer is
   **`signInActionResult {id, ok, message?}`**, then `signIns` with the same `id`. The Mac logs which phone removed the
-  password of which site (never the password) and which made or chose a profile.
+  password of a site (the site as private data, never the password) and which made or chose a profile.
+- **Limits**: a phone that did not list `"signIns"` in `hello.features` gets `error{badRequest}`; more than 5 sign-ins
+  messages within a second from one phone get `error{rateLimited}` (each reads the Keychain's list on the main thread).
+  The phone covers the screen while the app is not active, so the app switcher's picture shows no sites.
 - **Older phones** do not list the feature; **older Macs** do not list it, and the phone hides ⋯ › Sign-ins.
 
 ## Mac identity

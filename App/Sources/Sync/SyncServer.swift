@@ -81,6 +81,10 @@ final class SyncServer {
         var browsesFiles = false
         /// `hello.features` has `SyncFeature.pageSnapshots`: may ask for pictures of browser panes' pages.
         var snapshotsPages = false
+        /// `hello.features` has `SyncFeature.signIns`: may list saved passwords and login profiles (SyncServer+SignIns).
+        var managesSignIns = false
+        /// When its latest sign-ins requests came (`SyncServer+SignIns`: a few per second at most).
+        var signInsRequests: [Date] = []
         /// A `requestListing` is being read (one at a time per phone); the latest one asked for meanwhile waits.
         var readingListing = false
         var pendingListing: ClientMessage.RequestListing?
@@ -647,8 +651,10 @@ final class SyncServer {
         case .assistantCard(let answer):
             answerAssistantCard(answer, from: client)
         case .requestSignIns(let request):
+            guard allowsSignIns(client) else { return }
             sendSignIns(id: request.id, to: client)
         case .signInAction(let action):
+            guard allowsSignIns(client) else { return }
             actOnSignIns(action, from: client)
         }
     }
@@ -778,6 +784,7 @@ final class SyncServer {
             client.wantsSchedules = SyncSchedules.isWanted(by: hello)
             client.browsesFiles = hello.features?.contains(SyncFeature.filesBrowse) == true
             client.snapshotsPages = hello.features?.contains(SyncFeature.pageSnapshots) == true
+            client.managesSignIns = hello.features?.contains(SyncFeature.signIns) == true
             send(.welcome(.init(macName: macName, token: plainToken,
                                 features: [SyncFeature.scrollback, SyncFeature.scrollbackStream, SyncFeature.styles,
                                            SyncFeature.schedules, SyncFeature.scheduleActions, SyncFeature.filesBrowse,

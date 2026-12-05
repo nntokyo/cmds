@@ -9,6 +9,28 @@ import Foundation
 /// stay on the Mac (Settings › Browser). Only an authenticated phone gets here; the Mac logs what it did, never a site's
 /// password.
 extension SyncServer {
+    /// Requests per client within `signInsWindow`: each one reads the Keychain's list on the main thread.
+    static let maxSignInsRequests = 5
+    static let signInsWindow: TimeInterval = 1
+    /// Most profiles the phone may make (the Mac's own window has no limit).
+    static let maxProfilesFromPhone = 100
+
+    /// A phone that announced `SyncFeature.signIns`, within its budget of requests; else answered with an error.
+    func allowsSignIns(_ client: Client) -> Bool {
+        guard client.managesSignIns else {
+            sendError(.badRequest, "signIns was not announced in hello.features", to: client)
+            return false
+        }
+        let now = Date()
+        client.signInsRequests = client.signInsRequests.filter { now.timeIntervalSince($0) < Self.signInsWindow }
+        guard client.signInsRequests.count < Self.maxSignInsRequests else {
+            sendError(.rateLimited, "too many sign-ins requests; slow down", to: client)
+            return false
+        }
+        client.signInsRequests.append(now)
+        return true
+    }
+
     /// `requestSignIns`, and after every `signInAction`.
     func sendSignIns(id: String, to client: Client) {
         let controller = AppController.shared
@@ -40,8 +62,12 @@ extension SyncServer {
                 else { return answer(false, "no saved password for that site and user name") }
                 guard BrowserPasswordStore.delete(entry) else { return answer(false, "the Keychain did not remove it") }
                 NotificationCenter.default.post(name: BrowserPane.passwordsDidChange, object: nil)
-                syncLog.notice("saved password for \(site.display, privacy: .public) removed from \(client.deviceName, privacy: .public)")
+                // Which site stays out of the log readable by other programs (`privacy: .private`).
+                syncLog.notice("saved password for \(site.display, privacy: .private) removed from \(client.deviceName, privacy: .public)")
             case .createProfile:
+                guard BrowserProfiles.names.count < Self.maxProfilesFromPhone else {
+                    return answer(false, "too many login profiles; remove some on the Mac first")
+                }
                 _ = try controller.createBrowserProfile(request.profile ?? "")
                 syncLog.info("login profile created from \(client.deviceName, privacy: .public)")
             case .chooseProfile:
@@ -49,13 +75,14 @@ extension SyncServer {
                     return answer(false, "workspace not found")
                 }
                 let choice = try SyncSignIns.choice(request.profile)
-                if case .some(.some(let name)) = choice, !BrowserProfiles.names.contains(name) {
-                    return answer(false, "no profile named \"\(name)\"")
+                if case .some(.some(let name)) = choice {
+                    guard BrowserProfiles.names.contains(name) else { return answer(false, "no profile named \"\(name)\"") }
+                    guard !BrowserProfiles.isRemoving(name) else { return answer(false, "profile \"\(name)\" is being removed") }
                 }
                 controller.chooseBrowserProfile(choice, forWorkspace: workspace)
                 syncLog.info("workspace \(workspace, privacy: .public) browser profile chosen from \(client.deviceName, privacy: .public)")
             case nil:
-                return answer(false, "unknown sign-in action: \(request.action)")
+                return answer(false, "unknown sign-in action: \(request.action.prefix(40))")
             }
             answer(true)
         } catch let error as RPCError {

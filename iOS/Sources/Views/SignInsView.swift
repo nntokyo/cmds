@@ -9,6 +9,7 @@ import SwiftUI
 struct SignInsView: View {
     @Environment(CompanionClient.self) private var client
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
     @State private var removing: SyncSavedPassword?
     @State private var naming = false
@@ -52,6 +53,13 @@ struct SignInsView: View {
         }
         // Asked again once connected (the sheet may open first) and after a reconnect, which drops what was shown.
         .task(id: client.status.isLive && client.macSharesSignIns) { client.requestSignIns() }
+        // Sites and user names stay out of the app switcher's picture.
+        .overlay {
+            if scenePhase != .active {
+                Rectangle().fill(.background).ignoresSafeArea()
+                    .overlay { Image(systemName: "key").font(.largeTitle).foregroundStyle(.secondary) }
+            }
+        }
     }
 
     private var canAct: Bool { client.status.isLive && client.signIns != nil && client.pendingSignInAction == nil }
