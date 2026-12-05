@@ -62,6 +62,9 @@ struct SessionState: Codable {
         var browserProfile: String? = nil
         /// `Workspace.separateSignIns`. Absent (a workspace saved before it existed): false, its sign-ins stay as they were.
         var separateSignIns: Bool? = nil
+        /// `Workspace.chosenBrowserProfile`: a name, "" for the shared data; absent: automatic. Added later: older
+        /// versions ignore it.
+        var chosenBrowserProfile: String? = nil
     }
 
     /// The pane at `paneIndex` was opened from the terminal pane at `openerIndex` (reading order of `layout`).
@@ -168,7 +171,7 @@ enum SessionStore {
 extension SessionState.WorkspaceState {
     private enum CodingKeys: String, CodingKey {
         case title, workingDirectory, layout, focusedPaneIndex, agentSessions, paneAccounts, paneTags, paneOpeners, worktree,
-             tabGroups, paneProfiles, environment, browserProfile, separateSignIns
+             tabGroups, paneProfiles, environment, browserProfile, separateSignIns, chosenBrowserProfile
     }
 
     init(from decoder: Decoder) throws {
@@ -195,6 +198,8 @@ extension SessionState.WorkspaceState {
         environment = try? c.decodeIfPresent([String].self, forKey: .environment)
         browserProfile = (try? c.decodeIfPresent(String.self, forKey: .browserProfile)).flatMap { try? BrowserProfile.validated($0) }
         separateSignIns = try? c.decodeIfPresent(Bool.self, forKey: .separateSignIns)
+        chosenBrowserProfile = (try? c.decodeIfPresent(String.self, forKey: .chosenBrowserProfile))
+            .flatMap { $0.isEmpty ? "" : (try? BrowserProfile.validated($0)) ?? nil }
     }
 }
 

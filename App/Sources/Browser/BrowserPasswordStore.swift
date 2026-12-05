@@ -23,7 +23,14 @@ enum BrowserPasswordStore {
     struct Entry: Hashable, Comparable {
         let site: PasswordSite
         let username: String
+        /// When the Keychain item last changed (saved, updated); not part of the identity.
+        var modified: Date? = nil
         static func < (a: Entry, b: Entry) -> Bool { (a.site, a.username) < (b.site, b.username) }
+        static func == (a: Entry, b: Entry) -> Bool { a.site == b.site && a.username == b.username }
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(site)
+            hasher.combine(username)
+        }
     }
 
     private static func query(_ site: PasswordSite?) -> [String: Any] {
@@ -60,7 +67,66 @@ enum BrowserPasswordStore {
                   let proto = item[kSecAttrProtocol as String] as? String,
                   let site = PasswordSite(scheme: proto == (kSecAttrProtocolHTTP as String) ? "http" : "https", host: host, port: port)
             else { return nil }
-            return Entry(site: site, username: item[kSecAttrAccount as String] as? String ?? "")
+            return Entry(site: site, username: item[kSecAttrAccount as String] as? String ?? "",
+                         modified: item[kSecAttrModificationDate as String] as? Date)
+        }
+    }
+
+    /// Whether a password is saved for `username` on `site`.
+    static func exists(_ site: PasswordSite, username: String) -> Bool {
+        usernames(for: site).contains(username)
+    }
+
+    /// The password manager's Edit: `entry` becomes `record` (another site or user name moves it; the old item is
+    /// removed only after the new one is saved). False when the Keychain refused or the record is not valid.
+    @discardableResult
+    static func update(_ entry: Entry, to record: PasswordRecord) -> Bool {
+        guard let captured = CapturedPassword(site: record.site, username: record.username, password: record.password) else {
+            return false
+        }
+        guard entry.site != record.site || entry.username != record.username else { return save(captured) }
+        // Another site or user name: one update of the old item (also when only the user name's case changes, which
+        // the Keychain may match as the same account), so the password is never lost between a save and a delete.
+        var old = query(entry.site)
+        old[kSecAttrAccount as String] = entry.username
+        let new = query(record.site)
+        var changes: [String: Any] = [kSecAttrAccount as String: record.username,
+                                      kSecValueData as String: Data(record.password.utf8),
+                                      kSecAttrLabel as String: "\(record.site.display) (cmds)"]
+        for key in [kSecAttrServer, kSecAttrPort, kSecAttrProtocol] as [CFString] { changes[key as String] = new[key as String] }
+        let status = withoutDialogs { SecItemUpdate(old as CFDictionary, changes as CFDictionary) }
+        if status == errSecItemNotFound { return save(captured) }
+        return status == errSecSuccess
+    }
+
+    /// What an import would do: records not saved yet, records saved with another password, records saved as they are.
+    static func classify(_ records: [PasswordRecord]) -> (new: [PasswordRecord], changed: [PasswordRecord], same: Int) {
+        var new: [PasswordRecord] = []
+        var changed: [PasswordRecord] = []
+        var same = 0
+        for record in records {
+            switch password(for: record.site, username: record.username) {
+            case nil: new.append(record)
+            case record.password?: same += 1
+            default: changed.append(record)
+            }
+        }
+        return (new, changed, same)
+    }
+
+    /// Saves `records`; how many the Keychain took.
+    static func save(_ records: [PasswordRecord]) -> Int {
+        records.filter { record in
+            CapturedPassword(site: record.site, username: record.username, password: record.password).map { save($0) } ?? false
+        }.count
+    }
+
+    /// Every saved sign-in with its password, for Export (after the user authenticated). Kept only as long as the file
+    /// takes to write.
+    static func allRecords() -> [PasswordRecord] {
+        all().compactMap { entry in
+            password(for: entry.site, username: entry.username)
+                .map { PasswordRecord(site: entry.site, username: entry.username, password: $0) }
         }
     }
 

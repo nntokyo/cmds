@@ -92,6 +92,7 @@ extension AppController {
         // The moved pane keeps its sign-ins: the new workspace browses as the one it came from.
         destination.separateSignIns = source.separateSignIns
         destination.browserProfile = source.browserProfile
+        destination.chosenBrowserProfile = source.chosenBrowserProfile
         detach(pane, from: source)
         destination.root = SplitNode(paneID: pane.id)
         attach(pane, to: destination, from: source)

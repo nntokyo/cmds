@@ -78,7 +78,7 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
     /// shown, so nothing on the screen changes.
     static func debugSnapshot(of schedule: Schedule?) -> Data? {
         let editor = ScheduleEditorController(schedule: schedule)
-        return editor.window?.contentView.flatMap(OffscreenSnapshot.png(of:))
+        return editor.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0) }
     }
     #endif
 

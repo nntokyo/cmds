@@ -420,6 +420,14 @@ keep each pane's profile name (the sign-ins themselves stay on the Mac).
 - Agents set it with the MCP tool `browser_profile` ([AI agents](ai-agents.md#mcp-server)): an agent session that
   names a profile of its own keeps its sign-ins apart from other sessions'; naming the same profile as another session
   shares them.
+- **Settings › Browser › Login Profiles…** (also **Manage Login Profiles…** in the person menu) lists the profiles with
+  the panes that use each, and has **New…**, **Rename…** (the sign-ins stay, and the panes, workspaces and terminals
+  using it follow without reloading), **Remove…** (deletes its cookies and storage; refused while a pane uses it) and
+  **Website Data…**: the sites with cookies or storage in the profile (names only), with **Remove** and **Remove All**
+  to sign out of them there. Below, each workspace's **New Browser Panes Use**: **Automatic** (as above), **Shared
+  (Default)** or a profile; panes already open keep theirs. A profile made with an old name after a rename starts
+  empty: it never gets the renamed profile's sign-ins. Renaming and the workspace choice are only in this window, not
+  in the CLI, the API or MCP.
 
 ### Pages that do not load, sign-in and crashes
 
@@ -455,7 +463,23 @@ shown in Keychain Access as “<site> (cmds)”. They are cmds' own: the passwor
 - **HTTP sign-in sheets** (Basic and Digest): **Fill Saved Password** fills the sheet's fields (after Touch ID or your
   password), and **Save in Keychain** (off until you tick it) keeps what you log in with.
 - **Settings › Browser › Passwords**: Offer to save passwords, Ask for Touch ID or your password before filling, and
-  **Saved Passwords…** (sites and user names, with Remove; the passwords themselves are only in Keychain Access).
+  **Saved Passwords…**, the password manager (also in the key button's menu): the sites, user names and when each
+  last changed, with search and sorting by column, and
+  - **Add…** and **Edit…** (double-click): the site's address, the user name and the password, with **Generate** for
+    a strong one (three groups of six letters and digits, like Safari's); another site or user name moves the item.
+  - **Show…** shows a password for 30 seconds; **Copy Password** copies it for this Mac only (not to your other
+    devices by Universal Clipboard), marked as concealed (clipboard history apps skip it), and clears the clipboard
+    after a minute, or when cmds quits, unless you copied something else. While it is on the clipboard, any app (also
+    an agent's `pbpaste`) can read it.
+  - **Import / Export**: **Import from CSV…** reads the passwords file Chrome, Edge, Safari, Firefox, Bitwarden or
+    1Password exports (up to 10,000 rows; rows that are not https, or have no password, are skipped). Before anything
+    is saved it names the sites it would add, and when a saved password differs you choose **Replace** or **Keep
+    Saved**; then it offers to move the file to the Trash. Import only a file you exported yourself: a file made by a
+    page or an agent could add their accounts for real sites. **Export to CSV…** writes Chrome's format after a
+    warning, readable by you alone from the start (do not open it in a spreadsheet app).
+  - Showing, copying, editing, importing and exporting ask for Touch ID or your Mac's password every time, whatever
+    the fill setting. The window and its sheets are left out of screenshots and screen recordings, so an agent's
+    screenshot never shows a password. None of it is in the CLI, the API or MCP.
 - **Where**: https sites only, plus http on this Mac's own loopback names (`localhost`, `127.0.0.1`); a site is its
   exact origin (scheme, host, port), so `www.example.com` and `example.com:8443` are other sites. Only the page
   itself and its pop-ups, never a frame of another site inside it.
