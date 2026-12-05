@@ -566,6 +566,17 @@
         }
       }
     },
+    "Alerts" : {
+      "comment" : "Settings section header",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知"
+          }
+        }
+      }
+    },
     "All %lld" : {
       "comment" : "assistant card: confirm button for several sessions",
       "localizations" : {
@@ -2281,6 +2292,17 @@
         }
       }
     },
+    "Read alerts aloud" : {
+      "comment" : "Settings: speak alerts while the app is open",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知を読み上げる"
+          }
+        }
+      }
+    },
     "Read only. Change schedules on the Mac in Window › Schedules…." : {
       "localizations" : {
         "ja" : {
@@ -2478,6 +2500,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "「%@」を今すぐ実行しますか？"
+          }
+        }
+      }
+    },
+    "Say yes or no." : {
+      "comment" : "assistant: read out after a card a spoken yes may confirm",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「はい」か「いいえ」で答えてください。"
+          }
+        }
+      }
+    },
+    "Say yes or no…" : {
+      "comment" : "assistant sheet: listening for a spoken answer to the card",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「はい」か「いいえ」と言ってください…"
           }
         }
       }
@@ -2884,6 +2928,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "撮り直す"
+          }
+        }
+      }
+    },
+    "Tap to confirm." : {
+      "comment" : "assistant: read out after a card that needs a tap",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確定するにはタップしてください。"
           }
         }
       }
@@ -3918,6 +3973,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "「%@」のリセット時"
+          }
+        }
+      }
+    },
+    "While cmds is open on this iPhone, an alert such as an agent waiting for you is also read out. In the background alerts stay notifications. The silent switch mutes it." : {
+      "comment" : "Settings › Alerts footer",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この iPhone で cmds を開いている間、エージェントの入力待ちなどの通知を読み上げます。バックグラウンドでは通常の通知のままです。消音モードでは読み上げません。"
           }
         }
       }

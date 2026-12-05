@@ -427,8 +427,10 @@ or later with the assistant unlocked; the phone shows its assistant button only 
   assistant's question) and `card {items: [{kind, workspace, pane?, text, label?}], reasons}`: what the HUD's card
   shows, exactly what would be typed (`kind` `reply`, `choose` or `start`; several items: all run, or none) and why the
   Mac wants Return or a click (`AssistantSafety.Reason` raw values; empty: a spoken yes would do there). No pane or
-  workspace ids, folders or tasks are sent. The phone answers with **`assistantCard {id, confirm}`**; a tap is the
-  phone's click, so it also confirms a card that needs Return or a click on the Mac. The card is shown on the Mac's
+  workspace ids, folders or tasks are sent. The phone answers with **`assistantCard {id, confirm, spoken?}`**; a tap is
+  the phone's click, so it also confirms a card that needs Return or a click on the Mac. `spoken: true` marks an
+  answer said on the phone ("yes" / 「はい」 after the card was read out, #243 P3c): the Mac ignores a spoken
+  confirmation of a card with `reasons` (as it ignores a spoken yes for it on the Mac), and the phone does not send one. The card is shown on the Mac's
   HUD too: the first answer wins (the phone's tap, Return, a click or a "yes" there), and a card nobody answers is
   dropped after a minute (`AssistantMachine.confirmationTimeout`). Either way the request ends with `answer`: what the
   assistant said after carrying it out, or that it was cancelled or timed out. An `assistantCard` for a request

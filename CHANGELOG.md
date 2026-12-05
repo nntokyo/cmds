@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- iPhone assistant (#243): a spoken request's card is read out and the phone listens a few seconds for "yes" /
+  「はい」 or "no" / 「いいえ」; a card that needs a click on the Mac (`rm`, `git push`, deploys, SSH panes) is still
+  confirmed only by a tap, and the Mac ignores a spoken yes for it. ⋯ › Settings › **Read alerts aloud** (off by
+  default) reads alerts out while the companion is open.
+
 ### Fixed
 
 - The assistant's card on the iPhone no longer ends with "Confirm by voice or press Return." (meant for the Mac), and
