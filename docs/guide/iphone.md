@@ -101,9 +101,14 @@ If a phone is lost, revoke it on the Mac: a paired phone can type into every ter
   spoke, read aloud on the phone. Something it would do (sending text to a pane, starting a session) comes back as a
   card with exactly what it would type and where: tap the button to confirm (also for what needs a click on the
   Mac, such as `rm` or `git push`; the card says why to check it) or **Cancel**; it can be answered on the Mac too.
-  The assistant must be on on the Mac; Settings › Assistant › **Allow requests from iPhone** turns this off.
+  When you spoke the request, the card is read out and the phone listens a few seconds for "yes" / 「はい」 or "no" /
+  「いいえ」 (with a release after 0.49.0 on both); a card that needs a click on the Mac is only confirmed by a tap
+  ("no" still cancels it). The assistant must be on on the Mac; Settings › Assistant › **Allow requests from
+  iPhone** turns this off.
 - **Notifications**: every pane notification on the Mac (agent waiting, finished, OSC 9/777, bell, `cmds notify`) is
-  posted on the phone while the app is connected, except for the pane you have open on the phone.
+  posted on the phone while the app is connected, except for the pane you have open on the phone. With ⋯ ›
+  Settings › **Read alerts aloud** on, an alert that comes while cmds is open on the phone is also read out (not in
+  the background; the silent switch mutes it).
 - **Try with demo data** on the connect screen runs the app without a Mac.
 
 ## How it connects

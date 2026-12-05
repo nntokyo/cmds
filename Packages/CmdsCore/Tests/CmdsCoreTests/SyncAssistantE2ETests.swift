@@ -9,7 +9,8 @@ import XCTest
 /// the phone; paused → answered and paused again; empty → invalid. Cards (P3b): the phone's request that would type
 /// into a pane gets a `card`; Cancel on the phone drops it (also a card that needs a click on the Mac), Confirm types
 /// the text, Return on the Mac answers it too; a card made on the Mac gets `onMac` and a "yes" from the phone does not
-/// confirm it. Turns the assistant off at the end.
+/// confirm it. A spoken answer (P3c) confirms a card without cautions and not one that needs a tap. Turns the
+/// assistant off at the end.
 final class SyncAssistantE2ETests: XCTestCase {
     private func updates(_ phone: SyncE2EPhone, id: String, timeout: TimeInterval = 60) throws -> [ServerMessage.AssistantUpdate] {
         var seen: [ServerMessage.AssistantUpdate] = []
@@ -111,6 +112,10 @@ final class SyncAssistantE2ETests: XCTestCase {
         XCTAssertEqual(risky.update.card?.items.first?.workspace, "e2eassist")
         XCTAssertEqual(risky.update.card?.reasons.contains("destructive"), true)
         XCTAssertTrue(try hasCard(instance))
+        // A spoken yes on the phone does not confirm it (#243 P3c): it needs a tap.
+        try phone.send(.assistantCard(.init(id: risky.id, confirm: true, spoken: true)))
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertTrue(try hasCard(instance), "a spoken yes confirmed a card that needs a tap")
         try phone.send(.assistantCard(.init(id: risky.id, confirm: false)))
         let cancelled = try updates(phone, id: risky.id)
         XCTAssertEqual(cancelled.last?.state, .answer, "\(cancelled)")
@@ -142,6 +147,19 @@ final class SyncAssistantE2ETests: XCTestCase {
         XCTAssertEqual(try updates(phone, id: onMacKey.id).last?.state, .answer)
         // A late tap on the phone changes nothing.
         try phone.send(.assistantCard(.init(id: onMacKey.id, confirm: false)))
+
+        // A spoken yes on the phone confirms a card without cautions (#243 P3c).
+        let byVoice = try card(phone, "send echo voice-\(marker) to e2eassist")
+        XCTAssertEqual(byVoice.update.card?.reasons, [])
+        try phone.send(.assistantCard(.init(id: byVoice.id, confirm: true, spoken: true)))
+        XCTAssertEqual(try updates(phone, id: byVoice.id).last?.state, .answer)
+        var spokenTyped = false
+        let spokenBy = Date().addingTimeInterval(10)
+        while Date() < spokenBy, !spokenTyped {
+            spokenTyped = try paneText(instance, paneID).contains("voice-\(marker)")
+            if !spokenTyped { Thread.sleep(forTimeInterval: 0.3) }
+        }
+        XCTAssertTrue(spokenTyped, "the card confirmed by voice did not run in the pane")
 
         // A card made on the Mac waits there, and a "yes" from the phone does not confirm it.
         _ = try instance.api.call("debug.assistant", params: ["action": "hotkey"])

@@ -100,8 +100,10 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   background tab), and `tabGroups` in session.json across a relaunch. Without the variable, a Debug build is usually
   refused Chrome's real folder by macOS: Settings › Browser then shows the Full Disk Access note.
 - A window that is not on screen (another Space, hidden) is not drawn, so `screencapture` shows nothing. DEBUG
-  builds answer `debug.preview_snapshot {pane}` → `{"png_base64"}` with a picture of a preview pane drawn off screen
-  (web content via WKWebView's snapshot; Quick Look's out-of-process view stays blank), and
+  builds answer `debug.preview_snapshot {pane}` → `{"png_base64", "loads"}` with a picture of a preview pane drawn off
+  screen (web content via WKWebView's snapshot; Quick Look's out-of-process view stays blank) and how often it has
+  loaded its file (`cmds open page.html`: `loads` must stay put while nothing changes, and go up by one for an append,
+  a `touch` and an atomic save, not for a `cat`; Quick Look reading the file used to reload it in a loop), and
   `debug.files_snapshot {pane}` the same for a files pane. `debug.files {pane, action?, …}` drives a files pane
   without UI scripting and returns its folder, rows, selection, Git states and status line: `select {names}`,
   `copyToOther`, `moveToOther`, `newFolder`, `rename {name, newName}`, `paste {paths, move?}`, `hidden {on?}`,
@@ -478,18 +480,20 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
   `-mockScheduleActionFails`: every action refused; `-mockShowSchedules YES` opens ⋯ › Schedules at launch, for
   screenshots); `swipeLeft:<text>` of the device driver opens a row's swipe actions.
 
-- Asking the assistant from a phone (#243 phases 3a and 3b): `SyncAssistantTests` (CmdsCore) covers the messages and the text
-  checks. On macOS 26 or later, `CMDS_ASSISTANT_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt swift test --filter
+- Asking the assistant from a phone (#243 phases 3a to 3c): `SyncAssistantTests` (CmdsCore) covers the messages, the text
+  checks and what a spoken answer to a card means. On macOS 26 or later, `CMDS_ASSISTANT_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt swift test --filter
   SyncAssistantE2ETests` (in `Packages/CmdsCore`) drives the instance's assistant with `debug.assistant` (`on` with
   `offscreen: true`, so its HUD never appears on screen, and without a microphone) and checks: off → refused; on → an
   answer, not spoken on the Mac and shown in the HUD with the phone's name; paused → answered and paused again; empty →
   invalid; cards (in a workspace it creates): Cancel on the phone drops one that needs a click (`rm -rf`, nothing runs),
   Confirm types `echo marker` and it runs, Return on the Mac answers the phone's card, and a card made on the Mac gets
-  `onMac` with a "yes" from the phone leaving it waiting. It is skipped on a Mac without the assistant. On the phone
+  `onMac` with a "yes" from the phone leaving it waiting; a spoken yes from the phone (P3c) leaves the `rm -rf` card
+  waiting and confirms an `echo` card. It is skipped on a Mac without the assistant. On the phone
   side, `-mock` answers requests (`MockAssistant`; "start …" makes a card, "delete …" one with a caution,
   `-mockAssistantOff` refuses them all), `-mockShowAssistant YES` opens the sheet at launch and `-mockAssistantAsk
-  <text>` sends a request there (screenshots); `AssistantTests` (UI tests) check the answer, Confirm and Cancel on
-  cards and the refusal.
+  <text>` sends a request there (screenshots; `-mockAssistantSpoken YES` as said, and `-mockAssistantSpokenAnswer
+  <text>` stands for what the microphone heard after the card); `AssistantTests` (UI tests) check the answer, Confirm
+  and Cancel on cards, a spoken yes (it confirms only the card without a caution) and the refusal.
 
 - The password manager and the login profile manager: `PasswordTransferTests` (CmdsCore) covers the CSV import and
   export (Chrome, Safari, Bitwarden headers, quoting, skipped rows, the later duplicate winning) and the password

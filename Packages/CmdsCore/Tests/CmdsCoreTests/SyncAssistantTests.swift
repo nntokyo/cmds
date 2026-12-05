@@ -59,6 +59,21 @@ final class SyncAssistantTests: XCTestCase {
         let answerData = try codec.encode(answer)
         XCTAssertEqual(codec.peekType(answerData), "assistantCard")
         XCTAssertEqual(try codec.decodeClientMessage(answerData), answer)
+        XCTAssertFalse(String(decoding: answerData, as: UTF8.self).contains("spoken"), "a tap sends no spoken field")
+    }
+
+    func testSpokenAnswerToCard() throws {
+        let said = ClientMessage.assistantCard(.init(id: "a1", confirm: true, spoken: true))
+        XCTAssertEqual(try codec.decodeClientMessage(try codec.encode(said)), said)
+        // An older phone's answer (no spoken field) is a tap.
+        let old = Data(#"{"type":"assistantCard","id":"a1","confirm":false}"#.utf8)
+        XCTAssertEqual(try codec.decodeClientMessage(old), .assistantCard(.init(id: "a1", confirm: false)))
+
+        XCTAssertTrue(SyncAssistantCard(items: [], reasons: []).allowsSpokenYes)
+        XCTAssertFalse(SyncAssistantCard(items: [], reasons: ["destructive"]).allowsSpokenYes)
+        for yes in ["はい", "yes", "OK", "お願いします", "Yes please"] { XCTAssertEqual(SyncAssistantCard.spokenAnswer(yes), true, yes) }
+        for no in ["いいえ", "キャンセル", "no", "cancel", "やめて"] { XCTAssertEqual(SyncAssistantCard.spokenAnswer(no), false, no) }
+        for other in ["", "what is api doing", "api の状況は"] { XCTAssertNil(SyncAssistantCard.spokenAnswer(other), other) }
     }
 
     func testTextIsTrimmedAndLimited() {
