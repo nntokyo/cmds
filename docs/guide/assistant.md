@@ -231,5 +231,5 @@ requests from iPhone** (on by default) turns this off.
 
 ## Not yet
 
-Announcing on its own when an agent needs you is planned (opt-in, phase 2). Hearing announcements on the iPhone
-and Siri there are planned (phase 3c).
+Announcing on its own when an agent needs you is planned (opt-in, phase 2). Siri and Shortcuts on the iPhone are
+planned (phase 3c).

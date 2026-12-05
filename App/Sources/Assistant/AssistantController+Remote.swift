@@ -55,12 +55,18 @@ extension AssistantController {
         }
     }
 
-    /// The phone tapped Confirm or Cancel on its request's card. False when that card no longer waits.
+    /// The phone tapped Confirm or Cancel on its request's card, or answered it by voice (`spoken`, #243 P3c). False
+    /// when that card no longer waits, or for a spoken yes to a card that needs Return or a click here (a tap is the
+    /// phone's click; a spoken yes never confirms such a card, on the Mac or on the phone).
     @discardableResult
-    func answerRemoteCard(confirm: Bool) -> Bool {
-        guard let remote, remote.cardShown, remoteIsCurrent, machine.pending != nil,
+    func answerRemoteCard(confirm: Bool, spoken: Bool = false) -> Bool {
+        guard let remote, remote.cardShown, remoteIsCurrent, let pending = machine.pending,
               machine.phase == .confirming || machine.phase == .speaking else { return false }
-        remoteLog.info("card \(confirm ? "confirmed" : "cancelled", privacy: .public) on a paired iPhone")
+        if confirm, spoken, !pending.allReasons.isEmpty {
+            remoteLog.info("spoken yes from a paired iPhone ignored: the card needs a tap")
+            return false
+        }
+        remoteLog.info("card \(confirm ? "confirmed" : "cancelled", privacy: .public) \(spoken ? "by voice" : "", privacy: .public) on a paired iPhone")
         key(confirm ? .confirm : .cancel)
         return true
     }

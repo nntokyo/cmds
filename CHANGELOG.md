@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- iPhone assistant (#243): a spoken request's card is read out and the phone listens a few seconds for "yes" /
+  「はい」 or "no" / 「いいえ」; a card that needs a click on the Mac (`rm`, `git push`, deploys, SSH panes) is still
+  confirmed only by a tap, and the Mac ignores a spoken yes for it. ⋯ › Settings › **Read alerts aloud** (off by
+  default) reads alerts out while the companion is open.
 - Password manager for browser panes (Settings › Browser › Saved Passwords…): search and sort, Add and Edit with a
   strong password generator, Show and Copy (concealed, cleared after a minute), and import from / export to the CSV
   files of Chrome, Edge, Safari, Firefox, Bitwarden and 1Password. Reading a password always asks for Touch ID or the
@@ -25,6 +29,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Removing a login profile right after closing its last pane no longer fails with "Data store is in use".
 - The assistant's card on the iPhone no longer ends with "Confirm by voice or press Return." (meant for the Mac), and
   the keyboard goes away after a typed request so it does not cover the card (#243).
+- A preview of a local HTML file (and other Quick Look previews) no longer flickers: Quick Look's own reads of the file
+  were taken for changes, so the pane reloaded itself about three times a second. Only real changes (a write, `touch`,
+  a save that replaces the file) reload it now.
 
 ## [0.49.0] - 2026-12-04
 
