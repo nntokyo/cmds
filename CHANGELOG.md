@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The assistant's card on the iPhone no longer ends with "Confirm by voice or press Return." (meant for the Mac), and
   the keyboard goes away after a typed request so it does not cover the card (#243).
+- A preview of a local HTML file (and other Quick Look previews) no longer flickers: Quick Look's own reads of the file
+  were taken for changes, so the pane reloaded itself about three times a second. Only real changes (a write, `touch`,
+  a save that replaces the file) reload it now.
 
 ## [0.49.0] - 2026-12-04
 

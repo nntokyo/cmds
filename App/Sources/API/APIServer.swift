@@ -263,7 +263,8 @@ final class APIServer {
                 }
                 Task { @MainActor in
                     await respond(id, to: connection) {
-                        ["png_base64": .string(try await preview.debugSnapshot().base64EncodedString())]
+                        ["png_base64": .string(try await preview.debugSnapshot().base64EncodedString()),
+                         "loads": .number(Double(preview.debugLoadCount))]
                     }
                 }
             case "debug.passwords":
