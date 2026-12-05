@@ -32,14 +32,19 @@ extension ClientMessage {
     /// The answer to the card of an `assistantAsk` (`assistantUpdate` phase `card`, #243 P3b): a tap on Confirm or
     /// Cancel. A tap is the phone's click, so it also confirms cards that need Return or a click on the Mac. Ignored
     /// unless that request's card still waits (the Mac's Return, a "yes" there or the time limit may have come first).
+    /// A spoken answer on the phone (#243 P3c, `spoken`) confirms only a card a spoken yes may confirm
+    /// (`SyncAssistantCard.allowsSpokenYes`); the Mac ignores a spoken confirmation of any other card.
     public struct AssistantCard: Codable, Equatable, Sendable {
         /// The `assistantAsk` whose card it answers.
         public var id: String
         public var confirm: Bool
+        /// Said ("yes" / 「はい」) rather than tapped. Absent from older phones: a tap.
+        public var spoken: Bool?
 
-        public init(id: String, confirm: Bool) {
+        public init(id: String, confirm: Bool, spoken: Bool? = nil) {
             self.id = id
             self.confirm = confirm
+            self.spoken = spoken
         }
     }
 }
@@ -124,6 +129,20 @@ public struct SyncAssistantCard: Codable, Equatable, Sendable {
             return Item(kind: kind, workspace: action.workspaceTitle, pane: action.paneTitle, text: action.text, label: action.label)
         }
         reasons = action.allReasons.map(\.rawValue)
+    }
+
+    /// Whether a spoken yes may confirm it (#243 P3c): only when nothing on it needs Return or a click on the Mac.
+    public var allowsSpokenYes: Bool { reasons.isEmpty }
+
+    /// What a spoken answer to the card means (`heard`: what the phone recognised after reading the card out): true
+    /// for yes (also for a card that needs a tap: the caller checks `allowsSpokenYes`), false for no / cancel, nil
+    /// for anything else (the card keeps waiting for a tap).
+    public static func spokenAnswer(_ heard: String) -> Bool? {
+        switch AssistantIntent.parse(heard) {
+        case .confirm: return true
+        case .cancel: return false
+        default: return nil
+        }
     }
 }
 

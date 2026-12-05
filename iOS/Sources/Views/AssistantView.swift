@@ -4,12 +4,15 @@ import SwiftUI
 /// Asking the Mac's assistant from the iPhone (#243 P3a; docs/guide/iphone.md "The assistant"): type a request, or say
 /// it with the microphone button (recognised on this iPhone; only the text goes to the Mac). The Mac answers with the
 /// state of its workspaces; a spoken request's answer is read out. Anything it would do comes back as a card (P3b):
-/// Confirm or Cancel here, or answer it on the Mac.
+/// Confirm or Cancel here, or answer it on the Mac. A spoken request's card is read out and, when a spoken yes may
+/// confirm it, the phone listens a few seconds for "yes" or "no" (P3c); one that needs care waits for a tap.
 struct AssistantView: View {
     @Environment(CompanionClient.self) private var client
     @Environment(\.dismiss) private var dismiss
     @State private var speech = AssistantSpeech()
     @State private var text = ""
+    /// Listening for "yes" or "no" to the card just read out.
+    @State private var answering: Task<Void, Never>?
     @FocusState private var fieldFocused: Bool
 
     var body: some View {
@@ -19,6 +22,7 @@ struct AssistantView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         if let exchange = client.assistantExchange {
                             ExchangeView(exchange: exchange) { confirm in
+                                stopAnswering()
                                 speech.stopSpeaking()
                                 client.answerAssistantCard(confirm: confirm)
                             }
@@ -42,20 +46,26 @@ struct AssistantView: View {
             }
         }
         .onChange(of: client.assistantExchange) { old, new in
+            if new?.card == nil || new?.cardAnswered == true { stopAnswering() }
             // A spoken request's card question and answer are read out once each.
-            guard let new, new.spoken, new.isDone || new.card != nil, old?.id != new.id || old?.state != new.state,
-                  let answer = new.text else { return }
-            speech.speak(answer)
+            guard let new, new.spoken, new.isDone || new.card != nil, old?.id != new.id || old?.state != new.state else { return }
+            if let card = new.card {
+                readOut(card, said: new.text)
+            } else if let answer = new.text {
+                speech.speak(answer)
+            }
         }
         .task {
-            // Screenshots (`-mock -mockShowAssistant YES -mockAssistantAsk "delete dist in web"`): a request at once.
+            // Screenshots (`-mock -mockShowAssistant YES -mockAssistantAsk "delete dist in web"`): a request at once;
+            // `-mockAssistantSpoken YES` sends it as said.
             if client.target?.kind == .mock, client.assistantExchange == nil,
                let ask = UserDefaults.standard.string(forKey: "mockAssistantAsk") {
                 try? await Task.sleep(for: .seconds(1))
-                client.askAssistant(ask, spoken: false)
+                client.askAssistant(ask, spoken: UserDefaults.standard.bool(forKey: "mockAssistantSpoken"))
             }
         }
         .onDisappear {
+            stopAnswering()
             speech.stop()
             speech.stopSpeaking()
         }
@@ -64,7 +74,9 @@ struct AssistantView: View {
     private var inputBar: some View {
         VStack(alignment: .leading, spacing: 6) {
             if speech.isListening {
-                Text(speech.transcript.isEmpty ? String(localized: "Listening…") : speech.transcript)
+                Text(speech.transcript.isEmpty
+                     ? (answering != nil ? String(localized: "Say yes or no…") : String(localized: "Listening…"))
+                     : speech.transcript)
                     .font(.callout)
                     .foregroundStyle(speech.transcript.isEmpty ? .secondary : .primary)
                     .accessibilityIdentifier("assistantHeard")
@@ -108,12 +120,52 @@ struct AssistantView: View {
         client.askAssistant(request, spoken: false)
     }
 
+    /// Reads a spoken request's card out; then, when a spoken yes may confirm it, listens for "yes" or "no" (a card that
+    /// needs care is only confirmed by a tap; "no" still cancels it). Screenshots and UI tests
+    /// (`-mockAssistantSpokenAnswer yes`, mock only) answer at once without the microphone.
+    private func readOut(_ card: SyncAssistantCard, said: String?) {
+        let hint = card.allowsSpokenYes ? String(localized: "Say yes or no.") : String(localized: "Tap to confirm.")
+        let question = [said, hint].compactMap { $0 }.joined(separator: " ")
+        if client.target?.kind == .mock, let heard = UserDefaults.standard.string(forKey: "mockAssistantSpokenAnswer") {
+            answering = Task {
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled { answerBySpeech(SyncAssistantCard.spokenAnswer(heard)) }
+            }
+            return
+        }
+        speech.speak(question) {
+            answering = Task {
+                let answer = await speech.listenForAnswer()
+                if !Task.isCancelled { answerBySpeech(answer) }
+            }
+        }
+    }
+
+    private func answerBySpeech(_ answer: Bool?) {
+        answering = nil
+        guard let answer else { return } // nothing heard: the card waits for a tap
+        client.answerAssistantCard(confirm: answer, spoken: true)
+    }
+
+    private func stopAnswering() {
+        guard let task = answering else { return }
+        answering = nil
+        task.cancel()
+        speech.stop()
+    }
+
     private func toggleMicrophone() {
+        if answering != nil {
+            // Stop: what was heard so far answers the card (or nothing does).
+            speech.stop()
+            return
+        }
         if speech.isListening {
             let heard = speech.stop()
             if !heard.isEmpty { client.askAssistant(heard, spoken: true) }
         } else {
             fieldFocused = false
+            speech.stopSpeaking()
             Task { await speech.start() }
         }
     }

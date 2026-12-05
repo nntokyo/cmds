@@ -492,6 +492,7 @@ final class CompanionClient {
             unreadWorkspaceIDs.insert(note.workspaceID)
             AttentionNotifier.shared.post(title: note.title, body: note.body, macName: macName,
                                           workspaceID: note.workspaceID, paneID: note.paneID)
+            if isAppActive { AttentionNotifier.shared.speak(title: note.title, body: note.body, macName: macName) }
 
         case .file(let piece):
             previewFiles.receive(piece)
@@ -588,10 +589,13 @@ final class CompanionClient {
 
     /// Confirm or Cancel on the card of the current request (#243 P3b). A tap is the phone's click: it also confirms
     /// a card that needs Return or a click on the Mac.
-    func answerAssistantCard(confirm: Bool) {
-        guard let exchange = assistantExchange, exchange.card != nil, !exchange.cardAnswered else { return }
+    /// Confirm or Cancel on the card, tapped or said (`spoken`, #243 P3c). A spoken yes is not sent for a card that
+    /// needs a tap (`SyncAssistantCard.allowsSpokenYes`; the Mac would ignore it too).
+    func answerAssistantCard(confirm: Bool, spoken: Bool = false) {
+        guard let exchange = assistantExchange, let card = exchange.card, !exchange.cardAnswered,
+              !(spoken && confirm && !card.allowsSpokenYes) else { return }
         assistantExchange?.cardAnswered = true
-        send(.assistantCard(.init(id: exchange.id, confirm: confirm)))
+        send(.assistantCard(.init(id: exchange.id, confirm: confirm, spoken: spoken ? true : nil)))
     }
 
     /// Panes whose screens should stream (visible panes).

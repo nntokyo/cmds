@@ -43,6 +43,7 @@ struct TerminalSettingsView: View {
     @AppStorage(TerminalTextSettings.fontSizeKey) private var fontSize = 12.0
     @AppStorage(TerminalTextSettings.rememberZoomKey) private var rememberZoom = false
     @AppStorage(QuickReplies.key) private var quickRepliesStorage = QuickReplies.defaultStorage
+    @AppStorage(AttentionNotifier.speakKey) private var speakAlerts = false
     @State private var quickReplies: [QuickReplyRow] = []
     @State private var quickRepliesLoaded = false
 
@@ -93,6 +94,14 @@ struct TerminalSettingsView: View {
                     Text("Only changes how this device shows the terminal; the size on the Mac stays the same.")
                 }
                 quickReplySection
+                Section {
+                    Toggle("Read alerts aloud", isOn: $speakAlerts)
+                        .accessibilityIdentifier("speakAlerts")
+                } header: {
+                    Text("Alerts")
+                } footer: {
+                    Text("While cmds is open on this iPhone, an alert such as an agent waiting for you is also read out. In the background alerts stay notifications. The silent switch mutes it.")
+                }
             }
             .onAppear {
                 guard !quickRepliesLoaded else { return }

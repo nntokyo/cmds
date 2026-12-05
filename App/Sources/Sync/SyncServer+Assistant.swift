@@ -45,6 +45,6 @@ extension SyncServer {
         guard client.assistantAskID == answer.id, client.assistantTask != nil,
               #available(macOS 26.0, *), let assistant = AssistantController.shared else { return }
         // The request's update follows from `handleRemote` (the answer after it ran or was cancelled).
-        assistant.answerRemoteCard(confirm: answer.confirm)
+        assistant.answerRemoteCard(confirm: answer.confirm, spoken: answer.spoken == true)
     }
 }
