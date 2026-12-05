@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Login profile manager (Settings › Browser › Login Profiles…, also in the person menu): the profiles and the panes
   using them, New, Rename (the sign-ins stay), Remove, each profile's website data with Remove, and the profile each
   workspace's new browser panes use.
+- iPhone and iPad: ⋯ › Sign-ins lists the Mac's saved passwords as sites and user names (search, swipe to remove after
+  a confirmation) and its login profiles with the panes using them; a new profile can be made and each workspace's
+  profile for new browser panes chosen. Passwords themselves never leave the Mac.
 
 ### Fixed
 

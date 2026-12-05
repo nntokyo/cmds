@@ -143,7 +143,7 @@ Mac should answer `error{badRequest}`). Optional fields are omitted when nil.
 
 | type | fields | notes |
 |---|---|---|
-| `hello` | `protocolVersion:Int, deviceName:String, deviceID?:String, pairingCode?:String, token?:String, features?:[String]` | First message, sent only after the TLS handshake passed the pin check. The token saved with that pin, or the 6-digit code while pairing. `features`: optional additions the phone understands (`SyncFeature`): `"preview"` (see "Preview panes"), `"files"` (see "Files panes"), `"scrollbackStream"` (see "Scrollback"), `"styles"` (see "Styles"), `"schedules"` (see "Schedules"), `"scheduleActions"` (see "Schedules"), `"filesBrowse"` (see "Files panes"), `"pageSnapshots"` (see "Pictures of pages"). The Mac lists what it answers in `welcome.features`. |
+| `hello` | `protocolVersion:Int, deviceName:String, deviceID?:String, pairingCode?:String, token?:String, features?:[String]` | First message, sent only after the TLS handshake passed the pin check. The token saved with that pin, or the 6-digit code while pairing. `features`: optional additions the phone understands (`SyncFeature`): `"preview"` (see "Preview panes"), `"files"` (see "Files panes"), `"scrollbackStream"` (see "Scrollback"), `"styles"` (see "Styles"), `"schedules"` (see "Schedules"), `"scheduleActions"` (see "Schedules"), `"filesBrowse"` (see "Files panes"), `"pageSnapshots"` (see "Pictures of pages"), `"assistant"` (see "Assistant"), `"signIns"` (see "Sign-ins"). The Mac lists what it answers in `welcome.features`. |
 | `subscribe` | `paneIDs:[String]` | Replaces the streamed set. Mac sends a full `screen` for each new pane. `[]` stops streaming. |
 | `requestScreen` | `paneID` | Ask for a full `screen` (after a diff gap). |
 | `input` | `paneID, text` | Typed/pasted text, sent as-is (no newline translation). |
@@ -154,13 +154,15 @@ Mac should answer `error{badRequest}`). Optional fields are omitted when nil.
 | `requestFile` | `paneID, path?, snapshot?` | Optional (feature `preview`). The file shown in that preview pane; with `path` (feature `filesBrowse`) that file of a files pane, see "Files panes"; with `snapshot` (feature `pageSnapshots`) a picture of a browser pane's page, see "Pictures of pages". Answered with `file` pieces or `error` (`notFound`: no such pane / file missing; `badRequest`: not a preview pane, feature not announced, a request already running). Older Macs answer `error{badRequest}` (unknown type). |
 | `requestListing` | `paneID, path?` | Optional (Macs whose `welcome.features` has `"filesBrowse"`). A folder of a files pane: `path` (absolute) or, absent, the folder the pane shows. Answered with `listing`, also on failure. See "Files panes". |
 | `scheduleAction` | `id, action` | Optional (Macs whose `welcome.features` has `"scheduleActions"`). `action`: `runNow`, `enable` or `disable` for the schedule `id` from `schedules`. Answered with `scheduleActionResult`. See "Schedules". |
+| `requestSignIns` | `id` | Optional (Macs whose `welcome.features` has `"signIns"`). The saved passwords (sites and user names) and login profiles. Answered with `signIns`. See "Sign-ins". |
+| `signInAction` | `id, action, site?, username?, profile?, workspace?` | Optional (`"signIns"`). `action`: `deletePassword`, `createProfile` or `chooseProfile`. Answered with `signInActionResult`, then `signIns`. See "Sign-ins". |
 | `requestScrollback` | `paneID, lines:Int` | Optional (Macs whose `welcome.features` has `"scrollback"`). Up to `lines` rows above the pane's screen (1…1000, `SyncScrollback.maxLines`). Answered with a full `screen` and right after it `scrollback` under the same `seq`, or `error` (`notFound`: no such pane; `badRequest`: not a terminal pane, or not subscribed). Within 0.5 s of the previous answer for that pane, or while output keeps the screen moving, it is answered later (one waiting request per pane; a newer one replaces it). Older Macs answer `error{badRequest}` (unknown type). See "Scrollback". |
 
 ## Mac → Phone (`ServerMessage`)
 
 | type | fields | notes |
 |---|---|---|
-| `welcome` | `protocolVersion, macName, token, features?:[String]` | Auth OK. Phone stores `token` together with the pinned fingerprint in the Keychain per Mac. `features`: optional requests this Mac answers (`SyncFeature`): `"scrollback"`, `"scrollbackStream"` (see "Scrollback"), `"styles"` (see "Styles"), `"schedules"`, `"scheduleActions"` (see "Schedules"), `"filesBrowse"` (see "Files panes"), `"pageSnapshots"` (see "Pictures of pages"); absent from older Macs. |
+| `welcome` | `protocolVersion, macName, token, features?:[String]` | Auth OK. Phone stores `token` together with the pinned fingerprint in the Keychain per Mac. `features`: optional requests this Mac answers (`SyncFeature`): `"scrollback"`, `"scrollbackStream"` (see "Scrollback"), `"styles"` (see "Styles"), `"schedules"`, `"scheduleActions"` (see "Schedules"), `"filesBrowse"` (see "Files panes"), `"pageSnapshots"` (see "Pictures of pages"), `"assistant"` (see "Assistant"), `"signIns"` (see "Sign-ins"); absent from older Macs. |
 | `error` | `code:SyncErrorCode, message` | Codes: `unsupportedVersion pairingRequired invalidPairingCode invalidToken rateLimited notAuthenticated badRequest notFound internal`. After auth errors (`isAuthFailure`) the Mac closes the socket. |
 | `state` | `workspaces:[WorkspaceInfo], system?:SystemStats, agentLimits?:[AgentLimits], accountLimits?:[{name, resetsAt, estimated}]` | `accountLimits` = the Mac's Claude accounts (Settings › Agents › Claude accounts) at a limit now, with its end (epoch s); `name` matches `PaneInfo.account`; names only; omitted when none is limited or by older Macs (#112). `agentLimits` = latest account limits per coding agent (`{agent: claude/codex/other, limits:[{id: five_hour/seven_day/spend/…, usedPercent, resetsAt? (epoch s), windowMinutes?, usedUSD?, limitUSD?, period?}], plan?, updatedAt}`), omitted when none is known or by older Macs; panes running an agent carry `PaneInfo.agent?` (`AgentUsage`, see [reference/api.md](../reference/api.md#types)). Agent figures alone change at the same ≤ 2 s cadence as CPU/memory. Full snapshot (CmdsCore `WorkspaceInfo`/`PaneInfo`/`LayoutNode`). Sent after `welcome` and on any change; changes of CPU/memory figures alone are pushed at most every 2 s and only while a phone is connected. `WorkspaceInfo.cpuPercent?` (processes of the workspace, 100 = one core) and `memoryBytes?` (physical footprint). `system` = `{cpuPercent (0–100, all cores), memoryUsedBytes, memoryTotalBytes, memoryPressure? (1 normal, 2 warning, 4 critical)}`; absent from Macs that predate it. |
 | `screen` | `paneID, seq:UInt64, rows, cols, lines:[String], cursorRow?, cursorCol?, scrolledOff?:[String], historyReset?:Bool, styles?:[{row, runs}]` | Full visible screen, i.e. the Mac's viewport (the rows above it: `requestScrollback`). Trailing spaces may be trimmed. Cursor nil = hidden. `scrolledOff` / `historyReset`: phones with `"scrollbackStream"` only, see "Scrollback". `styles`: phones with `"styles"` only, the rows that have colours or attributes, see "Styles"; `scrolledOffStyles?:[{row, runs}]` the same for `scrolledOff`. |
@@ -171,6 +173,8 @@ Mac should answer `error{badRequest}`). Optional fields are omitted when nil.
 | `listing` | `paneID, path, entries:[{name, kind, linksToFolder?, size?, modified?}], truncated?:Bool, error?` | Phones with `"filesBrowse"` only: answer to `requestListing`. See "Files panes". |
 | `schedules` | `schedules:[{id, name, enabled, trigger?, action:{type, agent?, to?}, nextFireAt?, activeRun?, lastRun?}], runs:[ScheduleRun], readOnly?:Bool` | Phones with `"schedules"` only: the Mac's schedules. Sent after `welcome` and `state`, and on change at most once per second. See "Schedules". |
 | `scheduleActionResult` | `id, action, ok:Bool, message?` | Answer to `scheduleAction`: done, or (`ok` false) why not, in `message`. See "Schedules". |
+| `signIns` | `id, passwords:[{site, username, modified?}], profiles:[{name?, panes, chosenBy}], workspaces:[{id, title, choice?}]` | Answer to `requestSignIns` and after every `signInAction`. Never a password. See "Sign-ins". |
+| `signInActionResult` | `id, ok:Bool, message?` | Answer to `signInAction`. See "Sign-ins". |
 | `scrollback` | `paneID, seq, lines:[String], styles?:[{row, runs}]` | Answer to `requestScrollback`, sent right after the full `screen` with the same `seq`: the rows above that screen, oldest first, the last one directly above its first row. One entry per displayed row (soft wraps kept, trailing spaces trimmed); empty when there are none. `styles`: phones with `"styles"` only, see "Styles". |
 
 `seq` increases per pane for every `screen`/`screenDiff` and never goes backwards on a connection.
@@ -441,6 +445,31 @@ or later with the assistant unlocked; the phone shows its assistant button only 
 - **Older phones** do not list the feature; **older Macs** and Macs without the assistant do not list it, and the
   phone hides the button.
 
+## Sign-ins
+
+A phone and Mac that both list `"signIns"` (`SyncFeature.signIns`) let the phone see the saved passwords of the Mac's
+browser panes and its login profiles, remove a saved password, make a profile and choose the profile of a workspace's
+new browser panes (⋯ › Sign-ins). Code: `CmdsCore/Sync/SyncSignIns.swift`, `App/Sources/Sync/SyncServer+SignIns.swift`.
+
+- **A password never leaves the Mac.** `SyncSavedPassword` has no field for one, and the Mac builds the list from the
+  Keychain items' attributes without reading their data (no Touch ID prompt happens). Showing, copying, adding,
+  editing, importing and exporting passwords, renaming and removing profiles and clearing website data have no client
+  message: they stay in Settings › Browser on the Mac, behind Touch ID where a password is read.
+  `SyncSignInsTests` and `SyncSignInsE2ETests` check that no frame carries a password.
+- **`requestSignIns {id}`** → **`signIns {id, passwords, profiles, workspaces}`**: `passwords` = `{site (origin, e.g.
+  `https://example.com`), username, modified? (epoch s)}`; `profiles` = the shared data first (`name` absent), then
+  each profile by name, with `panes` ("workspace › pane" of the browser panes using it) and `chosenBy` (how many
+  workspaces chose it); `workspaces` = `{id, title, choice?}` (`choice`: a profile name, `""` for the shared data,
+  absent for automatic). Sent only when asked: the phone asks when the screen opens, on pull to refresh and after a
+  reconnect.
+- **`signInAction {id, action, …}`** (a string, so a newer phone's action gets a refusal instead of a decoding
+  error): `deletePassword` (`site`, `username`) removes that item from the Keychain; `createProfile` (`profile`) as
+  Login Profiles › New; `chooseProfile` (`workspace`, `profile` as `choice` above) as the workspace popup in Login
+  Profiles. Refused for an unknown workspace, profile, item or action, a taken or invalid name. The answer is
+  **`signInActionResult {id, ok, message?}`**, then `signIns` with the same `id`. The Mac logs which phone removed the
+  password of which site (never the password) and which made or chose a profile.
+- **Older phones** do not list the feature; **older Macs** do not list it, and the phone hides ⋯ › Sign-ins.
+
 ## Mac identity
 
 - Created on the first sync start (`SyncIdentityStore`, `App/Sources/Sync/SyncIdentity.swift`): an
@@ -581,7 +610,8 @@ total per minute (then 1 minute); a client that does not read 8 MiB of output is
   read files of the Mac user (10 MB at a time, read only). Anyone with the unlocked phone, a malicious app able
   to read its Keychain item (jailbreak), or the token itself has that access. Revoke the device on the
   Mac ("Revoke All Devices…") if a phone is lost. There is no client certificate or per-command
-  confirmation.
+  confirmation. It can also list the sites and user names of the passwords saved in browser panes and remove them
+  (`signIns`), never read a password.
 - **A compromised Mac account.** Malware running as the user can read terminals directly; it can also
   use the sync key in the login keychain (subject to the keychain's access control), and read the
   device list.

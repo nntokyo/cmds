@@ -49,6 +49,8 @@ final class MockTransport: SyncTransport {
 
     /// The demo Mac's schedules, changed by `scheduleAction`.
     private lazy var schedules = MockSchedules.message()
+    /// The demo Mac's saved passwords and login profiles, changed by `signInAction`.
+    private lazy var signIns = MockSignIns()
 
     func start() {
         deliver(after: 0.15, .connected)
@@ -61,7 +63,8 @@ final class MockTransport: SyncTransport {
             phoneStreamsHistory = streamsHistory && hello.features?.contains(SyncFeature.scrollbackStream) == true
             phoneDrawsStyles = hello.features?.contains(SyncFeature.styles) == true
             let features = [SyncFeature.scrollback, SyncFeature.styles, SyncFeature.schedules,
-                            SyncFeature.scheduleActions, SyncFeature.pageSnapshots, SyncFeature.assistant]
+                            SyncFeature.scheduleActions, SyncFeature.pageSnapshots, SyncFeature.assistant,
+                            SyncFeature.signIns]
                 + (streamsHistory ? [SyncFeature.scrollbackStream] : [])
                 + (browsesFiles ? [SyncFeature.filesBrowse] : [])
             deliver(after: 0.1, .message(.welcome(.init(macName: "Demo Mac", token: "mock-token", features: features))))
@@ -138,6 +141,13 @@ final class MockTransport: SyncTransport {
             schedules = list
             deliver(after: 0.3, .message(.scheduleActionResult(result)))
             if result.ok { deliver(after: 0.35, .message(.schedules(list))) }
+        case .requestSignIns(let request):
+            deliver(after: 0.15, .message(.signIns(signIns.message(id: request.id, workspaces: workspaces))))
+        case .signInAction(let action):
+            // Like the Mac: the answer, then the sign-ins as they are now.
+            let refusal = signIns.act(action)
+            deliver(after: 0.3, .message(.signInActionResult(.init(id: action.id, ok: refusal == nil, message: refusal))))
+            deliver(after: 0.35, .message(.signIns(signIns.message(id: action.id, workspaces: workspaces))))
         case .requestListing(let request):
             guard browsesFiles else {
                 return emit(.error(.init(code: .badRequest, message: "unknown message type requestListing")))

@@ -698,6 +698,17 @@
         }
       }
     },
+    "Automatic" : {
+      "comment" : "Sign-ins: a workspace's profile choice",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動"
+          }
+        }
+      }
+    },
     "Back" : {
       "localizations" : {
         "ja" : {
@@ -789,6 +800,17 @@
         }
       }
     },
+    "Browser panes in a profile keep their own sign-ins, apart from the other profiles." : {
+      "comment" : "Sign-ins: new profile alert",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロファイル内のブラウザペインは、ほかのプロファイルとは別にサインイン状態を保ちます。"
+          }
+        }
+      }
+    },
     "Check before you confirm:" : {
       "comment" : "assistant card: before the reasons",
       "localizations" : {
@@ -860,6 +882,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "「%@」をオフにできませんでした"
+          }
+        }
+      }
+    },
+    "Couldn’t Change Sign-ins" : {
+      "comment" : "Sign-ins: the Mac refused an action",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインインを変更できませんでした"
           }
         }
       }
@@ -1170,6 +1203,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bluetoothの中継を開始できませんでした：%@"
+          }
+        }
+      }
+    },
+    "Create" : {
+      "comment" : "Sign-ins: make the new profile",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作成"
+          }
+        }
+      }
+    },
+    "Default of ^[%lld workspace](inflect: true)" : {
+      "comment" : "Sign-ins: how many workspaces chose the profile",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個のワークスペースの既定"
           }
         }
       }
@@ -1578,6 +1633,17 @@
         }
       }
     },
+    "It is removed from the Mac’s Keychain; the site will ask for it again." : {
+      "comment" : "Sign-ins: removal confirmation",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac のキーチェーンから削除されます。サイトでは再度入力が必要になります。"
+          }
+        }
+      }
+    },
     "It Matches" : {
       "localizations" : {
         "ja" : {
@@ -1752,6 +1818,17 @@
         }
       }
     },
+    "Loading Sign-ins…" : {
+      "comment" : "Sign-ins: waiting for the Mac",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインインを読み込み中…"
+          }
+        }
+      }
+    },
     "Local network" : {
       "localizations" : {
         "ja" : {
@@ -1768,6 +1845,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ローカルネットワークへのアクセスがオフになっています。設定 › プライバシーとセキュリティ › ローカルネットワークでオンにしてください。"
+          }
+        }
+      }
+    },
+    "Login Profiles" : {
+      "comment" : "Sign-ins: section",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログインプロファイル"
           }
         }
       }
@@ -1878,12 +1966,45 @@
         }
       }
     },
+    "Name" : {
+      "comment" : "Sign-ins: new profile name field",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前"
+          }
+        }
+      }
+    },
     "Needs attention" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "要確認"
+          }
+        }
+      }
+    },
+    "New Browser Panes" : {
+      "comment" : "Sign-ins: section with each workspace's profile",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいブラウザペイン"
+          }
+        }
+      }
+    },
+    "New Login Profile" : {
+      "comment" : "Sign-ins: button and alert title",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいログインプロファイル"
           }
         }
       }
@@ -1915,6 +2036,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "カメラがありません"
+          }
+        }
+      }
+    },
+    "No matches." : {
+      "comment" : "Sign-ins: search found nothing",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一致する項目はありません。"
+          }
+        }
+      }
+    },
+    "No saved passwords." : {
+      "comment" : "Sign-ins: empty list",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存したパスワードはありません。"
           }
         }
       }
@@ -2230,6 +2373,17 @@
         }
       }
     },
+    "Passwords stay on the Mac: show, copy, add or edit them there in Settings › Browser › Saved Passwords." : {
+      "comment" : "Sign-ins: passwords footer",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードは Mac から出ません。表示・コピー・追加・編集は Mac の 設定 › ブラウザ › 保存したパスワード で行います。"
+          }
+        }
+      }
+    },
     "Permission denied on the Mac." : {
       "localizations" : {
         "ja" : {
@@ -2421,6 +2575,61 @@
         }
       }
     },
+    "Remove" : {
+      "comment" : "Sign-ins: swipe action",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除"
+          }
+        }
+      }
+    },
+    "Remove Password" : {
+      "comment" : "Sign-ins: confirm removing a saved password",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードを削除"
+          }
+        }
+      }
+    },
+    "Remove Password…" : {
+      "comment" : "Sign-ins: row context menu",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードを削除…"
+          }
+        }
+      }
+    },
+    "Remove the password of %@ for %@?" : {
+      "comment" : "Sign-ins: removal confirmation title (user name, site)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ の %1$@ のパスワードを削除しますか？"
+          }
+        }
+      }
+    },
+    "Rename or remove profiles and clear their website data on the Mac in Settings › Browser › Login Profiles." : {
+      "comment" : "Sign-ins: profiles footer",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロファイルの名前変更・削除とWebサイトデータの消去は、Mac の 設定 › ブラウザ › ログインプロファイル で行います。"
+          }
+        }
+      }
+    },
     "Restore Defaults" : {
       "localizations" : {
         "ja" : {
@@ -2482,6 +2691,28 @@
         }
       }
     },
+    "Saved Passwords" : {
+      "comment" : "Sign-ins: section",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存したパスワード"
+          }
+        }
+      }
+    },
+    "Search Saved Passwords" : {
+      "comment" : "Sign-ins: search field",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存したパスワードを検索"
+          }
+        }
+      }
+    },
     "Send this to web?" : {
       "comment" : "demo assistant: the card's question",
       "localizations" : {
@@ -2489,6 +2720,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "web に送りますか？"
+          }
+        }
+      }
+    },
+    "Shared" : {
+      "comment" : "Sign-ins: the shared (default) browser data",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共有"
+          }
+        }
+      }
+    },
+    "Sign-ins" : {
+      "comment" : "⋯ menu and title of the screen with the Mac's saved passwords and login profiles",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインイン"
           }
         }
       }
@@ -2979,6 +3232,17 @@
         }
       }
     },
+    "The Mac could not do that." : {
+      "comment" : "Sign-ins: refusal without a reason",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac で実行できませんでした。"
+          }
+        }
+      }
+    },
     "The Mac could not take that request." : {
       "localizations" : {
         "ja" : {
@@ -3116,6 +3380,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SSHペインです。"
+          }
+        }
+      }
+    },
+    "The profile a workspace’s new browser panes open in. Automatic: the one its browser panes already use, else its own. Panes already open keep theirs." : {
+      "comment" : "Sign-ins: workspaces footer",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークスペースで新しく開くブラウザペインのプロファイルです。自動：そのワークスペースのブラウザペインが使っているもの、なければワークスペース専用のもの。開いているペインはそのままです。"
           }
         }
       }

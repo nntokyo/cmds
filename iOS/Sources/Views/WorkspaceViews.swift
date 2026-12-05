@@ -47,6 +47,7 @@ struct WorkspaceListView: View {
     @State private var showingSettings = false
     @State private var showingSchedules = UserDefaults.standard.bool(forKey: "mockShowSchedules")
     @State private var showingAssistant = UserDefaults.standard.bool(forKey: "mockShowAssistant")
+    @State private var showingSignIns = UserDefaults.standard.bool(forKey: "mockShowSignIns")
 
     var body: some View {
         List(selection: $selection) {
@@ -122,6 +123,10 @@ struct WorkspaceListView: View {
                         Button("Schedules", systemImage: "calendar.badge.clock") { showingSchedules = true }
                             .accessibilityIdentifier("schedulesMenuItem")
                     }
+                    if client.macSharesSignIns {
+                        Button("Sign-ins", systemImage: "key") { showingSignIns = true }
+                            .accessibilityIdentifier("signInsMenuItem")
+                    }
                     Button("Settings…", systemImage: "textformat.size") { showingSettings = true }
                         .accessibilityIdentifier("settingsMenuItem")
                     #if DEBUG
@@ -142,6 +147,7 @@ struct WorkspaceListView: View {
         .sheet(isPresented: $showingSettings) { TerminalSettingsView() }
         .sheet(isPresented: $showingSchedules) { SchedulesView().environment(client) }
         .sheet(isPresented: $showingAssistant) { AssistantView().environment(client) }
+        .sheet(isPresented: $showingSignIns) { SignInsView().environment(client) }
     }
 
     /// Debug builds connected to a real Mac show the connection diagnostics row.

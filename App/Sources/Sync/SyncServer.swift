@@ -646,6 +646,10 @@ final class SyncServer {
             askAssistant(ask, from: client)
         case .assistantCard(let answer):
             answerAssistantCard(answer, from: client)
+        case .requestSignIns(let request):
+            sendSignIns(id: request.id, to: client)
+        case .signInAction(let action):
+            actOnSignIns(action, from: client)
         }
     }
 
@@ -777,7 +781,7 @@ final class SyncServer {
             send(.welcome(.init(macName: macName, token: plainToken,
                                 features: [SyncFeature.scrollback, SyncFeature.scrollbackStream, SyncFeature.styles,
                                            SyncFeature.schedules, SyncFeature.scheduleActions, SyncFeature.filesBrowse,
-                                           SyncFeature.pageSnapshots] + Self.assistantFeatures)),
+                                           SyncFeature.pageSnapshots, SyncFeature.signIns] + Self.assistantFeatures)),
                  to: client)
             send(.state(currentState(for: client)), to: client)
             if client.wantsSchedules { sendSchedules(to: client) }
