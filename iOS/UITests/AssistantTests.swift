@@ -1,8 +1,8 @@
 import XCTest
 
-/// Asking the Mac's assistant from the phone (#243 P3a, P3b) against the `-mock` demo Mac: a typed request gets the
-/// answer; "start …" shows a card that Confirm carries out, "delete …" one with a caution that Cancel drops; with
-/// `-mockAssistantOff` the refusal says why. Typing only: the
+/// Asking the Mac's assistant from the phone (#243 P3a to P3c) against the `-mock` demo Mac: a typed request gets the
+/// answer; "start …" shows a card that Confirm carries out, "delete …" one with a caution that Cancel drops; a spoken
+/// yes confirms only the first; with `-mockAssistantOff` the refusal says why. Typing only: the
 /// microphone and speech recognition are not used here (they need a person and permissions).
 /// Run: `-only-testing:CmdsDeviceDriver/AssistantTests` on a simulator.
 final class AssistantTests: XCTestCase {
@@ -71,6 +71,29 @@ final class AssistantTests: XCTestCase {
         add(attachment)
         cancel.tap()
         XCTAssertTrue(answer(app).label.contains("Cancelled"))
+    }
+
+    /// A spoken request's card (#243 P3c): "yes" confirms one without cautions; for one that needs care a spoken yes
+    /// is not sent and the card waits for a tap. The heard answer comes from `-mockAssistantSpokenAnswer` (no
+    /// microphone in tests).
+    func testSpokenYesAnswersOnlyCardsWithoutCautions() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        let spoken = ["-mockShowAssistant", "YES", "-mockAssistantSpoken", "YES", "-mockAssistantSpokenAnswer", "yes"]
+        var app = launch(spoken + ["-mockAssistantAsk", "start claude in api"])
+        XCTAssertTrue(answer(app).label.contains("Done"), "a spoken yes confirms a card without cautions")
+        app.terminate()
+
+        app = launch(spoken + ["-mockAssistantAsk", "delete dist in web"])
+        defer { app.terminate() }
+        let confirm = app.buttons["assistantConfirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10), "no card")
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(confirm.isEnabled, "a spoken yes answered a card that needs a tap")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "assistantAnswer").firstMatch.exists)
+        confirm.tap()
+        XCTAssertTrue(answer(app).label.contains("Done"), "a tap still confirms it")
     }
 
     func testAssistantOffOnTheMacIsExplained() throws {
