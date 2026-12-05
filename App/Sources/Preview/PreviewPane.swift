@@ -34,6 +34,10 @@ final class PreviewPane: NSView {
     private var imageView: NSImageView?
     private var watcher: FileWatcher?
     private var reloadScheduled = false
+    #if DEBUG
+    /// Loads since the pane opened (tests: a file that does not change must not reload; `debug.preview_snapshot`).
+    private(set) var debugLoadCount = 0
+    #endif
 
     var format: PreviewFormat { forcedFormat ?? PreviewFormat.forFile(path) }
     var fileName: String { (path as NSString).lastPathComponent }
@@ -115,6 +119,9 @@ final class PreviewPane: NSView {
     // MARK: - Loading
 
     private func load(keepScroll: Bool = false) {
+        #if DEBUG
+        debugLoadCount += 1
+        #endif
         let url = URL(fileURLWithPath: path)
         var isDirectory: ObjCBool = false
         let existed = fileExists
@@ -520,6 +527,8 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
 
 /// Watches one path with a vnode DispatchSource. Writes call `onChange`; when the file is deleted or renamed
 /// (atomic save) the watch moves to whatever is at the path again, polling once a second while nothing is there.
+/// Attribute-only events call it only when the file's `FileSignature` changed: reading the file (Quick Look does on
+/// every load) updates its access time and fires one, which made previews of HTML files reload in a loop.
 @MainActor
 final class FileWatcher {
     let path: String
@@ -527,6 +536,8 @@ final class FileWatcher {
     private var source: DispatchSourceFileSystemObject?
     private var retry: DispatchWorkItem?
     private var cancelled = false
+    /// The file as last reported (or first watched), to drop attribute events that changed nothing.
+    private var signature: FileSignature?
 
     init(path: String, onChange: @escaping () -> Void) {
         self.path = path
@@ -555,6 +566,7 @@ final class FileWatcher {
             scheduleRetry(after: 1)
             return
         }
+        signature = FileSignature.of(path: path)
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd, eventMask: [.write, .extend, .delete, .rename, .revoke, .attrib], queue: .main)
         source.setEventHandler { [weak self] in
@@ -576,6 +588,11 @@ final class FileWatcher {
             scheduleRetry(after: 0.05)
             return
         }
+        let now = FileSignature.of(path: path)
+        guard FileSignature.isChange(attributesOnly: events.isSubset(of: .attrib), before: signature, after: now) else {
+            return
+        }
+        signature = now
         onChange()
     }
 

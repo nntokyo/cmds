@@ -184,3 +184,32 @@ final class OpenFilePolicyTests: XCTestCase {
         XCTAssertEqual(PreviewFormat.forFile("x.png"), .quickLook)
     }
 }
+
+final class FileSignatureTests: XCTestCase {
+    func testReadingIsNotAChangeButWritesAndTouchAre() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FileSignatureTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("page.html")
+        try Data("<h1>a</h1>".utf8).write(to: file)
+        let start = try XCTUnwrap(FileSignature.of(path: file.path))
+
+        // Reading updates the access time (an attribute event for a vnode watch): no change.
+        _ = try Data(contentsOf: file)
+        let afterRead = FileSignature.of(path: file.path)
+        XCTAssertEqual(afterRead, start)
+        XCTAssertFalse(FileSignature.isChange(attributesOnly: true, before: start, after: afterRead))
+
+        // `touch` (attributes only, new modification time): a change.
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)],
+                                              ofItemAtPath: file.path)
+        let afterTouch = FileSignature.of(path: file.path)
+        XCTAssertTrue(FileSignature.isChange(attributesOnly: true, before: start, after: afterTouch))
+
+        // A write is always a change; so is the file going away.
+        XCTAssertTrue(FileSignature.isChange(attributesOnly: false, before: afterTouch, after: afterTouch))
+        try FileManager.default.removeItem(at: file)
+        XCTAssertNil(FileSignature.of(path: file.path))
+        XCTAssertTrue(FileSignature.isChange(attributesOnly: true, before: afterTouch, after: nil))
+    }
+}

@@ -99,8 +99,10 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   background tab), and `tabGroups` in session.json across a relaunch. Without the variable, a Debug build is usually
   refused Chrome's real folder by macOS: Settings › Browser then shows the Full Disk Access note.
 - A window that is not on screen (another Space, hidden) is not drawn, so `screencapture` shows nothing. DEBUG
-  builds answer `debug.preview_snapshot {pane}` → `{"png_base64"}` with a picture of a preview pane drawn off screen
-  (web content via WKWebView's snapshot; Quick Look's out-of-process view stays blank), and
+  builds answer `debug.preview_snapshot {pane}` → `{"png_base64", "loads"}` with a picture of a preview pane drawn off
+  screen (web content via WKWebView's snapshot; Quick Look's out-of-process view stays blank) and how often it has
+  loaded its file (`cmds open page.html`: `loads` must stay put while nothing changes, and go up by one for an append,
+  a `touch` and an atomic save, not for a `cat`; Quick Look reading the file used to reload it in a loop), and
   `debug.files_snapshot {pane}` the same for a files pane. `debug.files {pane, action?, …}` drives a files pane
   without UI scripting and returns its folder, rows, selection, Git states and status line: `select {names}`,
   `copyToOther`, `moveToOther`, `newFolder`, `rename {name, newName}`, `paste {paths, move?}`, `hidden {on?}`,
