@@ -64,3 +64,54 @@ public struct BrowserProfileState: Codable, Equatable, Sendable {
         self.profiles = profiles
     }
 }
+
+/// The login profiles and the WebKit data store each one uses (Settings › Browser › Login Profiles…). A profile's store
+/// is `BrowserProfile.identifier(for:)` of the name it was created with; renaming keeps the store, so its sign-ins
+/// stay. No two names ever share a store: a name whose own identifier is already another profile's store (it was
+/// renamed away from that name) gets a new random store, at creation and when the lists are read back, so a profile
+/// made with an old name never sees the renamed profile's sign-ins.
+public struct BrowserProfileCatalog: Equatable, Sendable {
+    public private(set) var stores: [String: UUID]
+
+    /// `map`: every profile's store (`browser-profile-stores.json`, written first and atomically); `names`: the names
+    /// in `browser-profiles.json` (what older versions read and write), for names the map lacks (made by an older
+    /// version, or a lost map). A store listed twice keeps its first name (sorted); the others get new stores.
+    public init(map: [String: UUID] = [:], names: [String] = []) {
+        stores = [:]
+        var used = Set<UUID>()
+        for name in map.keys.sorted() {
+            var store = map[name]!
+            if used.contains(store) { store = UUID() }
+            used.insert(store)
+            stores[name] = store
+        }
+        for name in names.sorted() where stores[name] == nil {
+            _ = store(for: name)
+        }
+    }
+
+    public var names: [String] { stores.keys.sorted() }
+
+    public func contains(_ name: String) -> Bool { stores[name] != nil }
+
+    /// The store of `name`, listing it first when it is new.
+    public mutating func store(for name: String) -> UUID {
+        if let store = stores[name] { return store }
+        var store = BrowserProfile.identifier(for: name)
+        if stores.values.contains(store) { store = UUID() }
+        stores[name] = store
+        return store
+    }
+
+    /// Gives the profile `old` the name `new` (validated by the caller), keeping its store.
+    public mutating func rename(_ old: String, to new: String) throws {
+        guard let store = stores[old] else { throw RPCError.notFound("no profile named \"\(old)\"") }
+        guard old != new else { return }
+        guard stores[new] == nil else { throw RPCError.invalidParams("a profile named \"\(new)\" already exists") }
+        stores[old] = nil
+        stores[new] = store
+    }
+
+    @discardableResult
+    public mutating func remove(_ name: String) -> UUID? { stores.removeValue(forKey: name) }
+}

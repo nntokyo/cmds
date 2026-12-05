@@ -13,9 +13,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   「はい」 or "no" / 「いいえ」; a card that needs a click on the Mac (`rm`, `git push`, deploys, SSH panes) is still
   confirmed only by a tap, and the Mac ignores a spoken yes for it. ⋯ › Settings › **Read alerts aloud** (off by
   default) reads alerts out while the companion is open.
+- Password manager for browser panes (Settings › Browser › Saved Passwords…): search and sort, Add and Edit with a
+  strong password generator, Show and Copy (concealed, cleared after a minute), and import from / export to the CSV
+  files of Chrome, Edge, Safari, Firefox, Bitwarden and 1Password. Reading a password always asks for Touch ID or the
+  Mac's password; the window is left out of screenshots; none of it is reachable from the CLI, the API or MCP.
+- Login profile manager (Settings › Browser › Login Profiles…, also in the person menu): the profiles and the panes
+  using them, New, Rename (the sign-ins stay), Remove, each profile's website data with Remove, and the profile each
+  workspace's new browser panes use.
 
 ### Fixed
 
+- Removing a login profile right after closing its last pane no longer fails with "Data store is in use".
 - The assistant's card on the iPhone no longer ends with "Confirm by voice or press Return." (meant for the Mac), and
   the keyboard goes away after a typed request so it does not cover the card (#243).
 - A preview of a local HTML file (and other Quick Look previews) no longer flickers: Quick Look's own reads of the file

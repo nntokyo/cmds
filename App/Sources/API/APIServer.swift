@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import WebKit
 import CmdsCore
 
 /// Socket API (docs/reference/api.md): maps JSON-RPC methods onto `AppController`.
@@ -267,21 +268,96 @@ final class APIServer {
                          "loads": .number(Double(preview.debugLoadCount))]
                     }
                 }
+            case "debug.profiles":
+                // Tests only: the Login Profiles window. `action`: `state` (rows, the selected profile's users),
+                // `create` / `remove` (`profile`), `rename` (`profile`, `name`), `choose` (`workspace`, `profile`: a
+                // name, "" shared, absent automatic), `sites` (`profile`: the site names with data), `clearSites`
+                // (`profile`, `sites`).
+                let action = try params.string("action") ?? "state"
+                let profile = try params.string("profile")
+                Task { @MainActor in
+                    await respond(id, to: connection) {
+                        let name: String? = (profile?.isEmpty ?? true) ? nil : profile
+                        @MainActor func store() throws -> WKWebsiteDataStore {
+                            guard let store = BrowserProfiles.existingStore(name, storeID: name.flatMap(BrowserProfiles.storeID(of:))) else {
+                                throw RPCError.notFound("no profile named \"\(name ?? "")\"")
+                            }
+                            return store
+                        }
+                        switch action {
+                        case "create": _ = try self.controller.createBrowserProfile(profile ?? "")
+                        case "remove": _ = try await self.controller.removeBrowserProfile(profile ?? "")
+                        case "rename": _ = try self.controller.renameBrowserProfile(profile ?? "", to: try params.required("name"))
+                        case "choose":
+                            let choice: String?? = profile.map { $0.isEmpty ? .some(nil) : .some($0) } ?? nil
+                            self.controller.chooseBrowserProfile(choice, forWorkspace: try params.required("workspace"))
+                        case "sites":
+                            return .array(await BrowserProfiles.sites(in: try store()).map { .string($0.name) })
+                        case "clearSites":
+                            let sites = try params.strings("sites") ?? []
+                            await BrowserProfiles.removeData(of: Set(sites), in: try store())
+                        default: break
+                        }
+                        var state = BrowserProfilesWindowController.shared.debugState
+                        if case .object(var object) = state {
+                            object["workspaces"] = .object(Dictionary(uniqueKeysWithValues: self.controller.workspaces.map { workspace in
+                                (workspace.id, workspace.chosenBrowserProfile.map { $0.map(JSONValue.string) ?? .string("") } ?? .null)
+                            }))
+                            state = .object(object)
+                        }
+                        return state
+                    }
+                }
             case "debug.passwords":
                 // Tests only (#503): a browser pane's password state (user names, never a password); `action`:
                 // `trust` (the capture script also takes scripted events), `submit` (`username`, `password`: as the
                 // user's sign-in), `fill` (`username`, without Touch ID),
                 // `save` (presses Save on the offer), `saved` (the Saved Passwords rows), `deleteAll` (this instance's
                 // items only: the Keychain namespace is per support folder).
+                // Password manager (Saved Passwords window), without Touch ID: `add` (`site`, `username`, `password`),
+                // `edit` (also `newSite`, `newUsername`), `import` (`csv`, `replace`: counts), `export` (`path`: how
+                // many; the file is 0600), `search` (`text`: the rows shown). Never returns a password.
                 let action = try params.string("action") ?? "state"
-                if action == "saved" || action == "deleteAll" {
+                let manager = BrowserPasswordsWindowController.shared
+                func record(_ siteKey: String, _ userKey: String) throws -> PasswordRecord {
+                    guard let site = PasswordSite(url: URL(string: try params.required(siteKey))) else {
+                        throw RPCError.invalidParams("not a site passwords are kept for")
+                    }
+                    return PasswordRecord(site: site, username: try params.string(userKey) ?? "", password: try params.string("password") ?? "")
+                }
+                switch action {
+                case "saved", "deleteAll", "search":
                     if action == "deleteAll" {
                         for entry in BrowserPasswordStore.all() { BrowserPasswordStore.delete(entry) }
                         NotificationCenter.default.post(name: BrowserPane.passwordsDidChange, object: nil)
                     }
-                    BrowserPasswordsWindowController.shared.reload()
-                    connection.reply(id: id, result: .array(BrowserPasswordsWindowController.shared.debugRows.map(JSONValue.string)))
+                    manager.reload()
+                    manager.debugSearch(action == "search" ? try params.string("text") ?? "" : "")
+                    connection.reply(id: id, result: .array(manager.debugRows.map(JSONValue.string)))
                     return
+                case "add", "edit":
+                    let old = try record("site", "username")
+                    let new = action == "edit" ? try record(params.string("newSite") == nil ? "site" : "newSite",
+                                                            params.string("newUsername") == nil ? "username" : "newUsername")
+                        : old
+                    let ok = BrowserPasswordStore.update(BrowserPasswordStore.Entry(site: old.site, username: old.username), to: new)
+                    NotificationCenter.default.post(name: BrowserPane.passwordsDidChange, object: nil)
+                    connection.reply(id: id, result: .object(["ok": .bool(ok)]))
+                    return
+                case "import":
+                    let parsed = try PasswordCSV.parse(try params.required("csv"))
+                    let plan = BrowserPasswordStore.classify(parsed.records)
+                    let saved = BrowserPasswordStore.save(plan.new + (try params.bool("replace") == true ? plan.changed : []))
+                    NotificationCenter.default.post(name: BrowserPane.passwordsDidChange, object: nil)
+                    connection.reply(id: id, result: .object(["saved": .number(Double(saved)), "changed": .number(Double(plan.changed.count)),
+                                                              "same": .number(Double(plan.same)), "skipped": .number(Double(parsed.skipped))]))
+                    return
+                case "export":
+                    let count = try BrowserPasswordsWindowController.export(to: URL(fileURLWithPath: try params.required("path")))
+                    connection.reply(id: id, result: .object(["count": .number(Double(count))]))
+                    return
+                default:
+                    break
                 }
                 guard let browser = controller.pane(id: try params.required("pane"))?.browser else {
                     throw RPCError.invalidParams("not a browser pane")
@@ -568,8 +644,16 @@ final class APIServer {
                 case "schedule_editor":
                     let schedule = try params.value?["schedule"].map { try $0.decode(Schedule.self) }
                     png = ScheduleEditorController.debugSnapshot(of: schedule)
+                case "passwords", "profiles":
+                    // The password and login profile managers (`dark`: in the dark appearance).
+                    let manager: NSWindowController = try params.string("what") == "passwords"
+                        ? BrowserPasswordsWindowController.shared : BrowserProfilesWindowController.shared
+                    (manager as? BrowserPasswordsWindowController)?.reload()
+                    (manager as? BrowserProfilesWindowController)?.reload()
+                    let dark = try params.bool("dark") ?? false
+                    png = manager.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
                 default:
-                    throw RPCError.invalidParams("what must be settings or schedule_editor")
+                    throw RPCError.invalidParams("what must be settings, schedule_editor, passwords or profiles")
                 }
                 guard let png else { throw RPCError.invalidParams("nothing to draw") }
                 // `windowsShown`: windows of this instance on screen besides the main one (should stay 0).

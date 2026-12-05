@@ -28,6 +28,10 @@ final class Workspace {
     /// with Use This Workspace's Profile). Workspaces from before keep their sign-ins: false, so they go on with the
     /// profile they used (the shared data unless chosen) and nobody has to sign in again. Saved with the session.
     var separateSignIns = true
+    /// The login profile new browser panes here use, chosen in Settings › Browser › Login Profiles… (`.some(nil)`: the
+    /// shared data); nil: automatic (the profile the workspace's panes use, else `browserProfile`). Saved with the
+    /// session.
+    var chosenBrowserProfile: String??
     /// Changes and ahead / behind of a local repository (MetadataMonitor, the sidebar's branch line).
     var gitSummary: GitSummary?
     /// Files this workspace's worktree changed that another worktree of the same repository changed too (#174 G18).

@@ -625,6 +625,7 @@ final class AppController {
         if asked == nil, profile == nil, requester.kind != .browser, !(recordOpener && requester.browserProfileChosen) {
             profile = defaultBrowserProfile(for: requester.workspaceID)
         }
+        if BrowserProfiles.isRemoving(profile) { throw RPCError.invalidParams("profile \"\(profile ?? "")\" is being removed") }
         // An agent (`reuse`: MCP browser_open, `cmds browser open --reuse`) opening a page it already has open (also in
         // a split): that tab again; and it keeps at most `maxAgentTabs` tabs.
         let agent = reuse && recordOpener && requester.kind == .terminal
@@ -1235,7 +1236,8 @@ final class AppController {
                 tabGroups: tabGroups.isEmpty ? nil : tabGroups,
                 paneProfiles: paneProfiles.isEmpty ? nil : paneProfiles,
                 environment: workspace.environment.isEmpty ? nil : workspace.environment.lines,
-                browserProfile: workspace.browserProfile, separateSignIns: workspace.separateSignIns)
+                browserProfile: workspace.browserProfile, separateSignIns: workspace.separateSignIns,
+                chosenBrowserProfile: workspace.chosenBrowserProfile.map { $0 ?? "" })
         }
         var state = SessionState(workspaces: states, selectedIndex: workspaces.firstIndex { $0.id == selectedWorkspaceID })
         saveTiling(into: &state, savedWorkspaces: workspaces.filter { $0.root != nil })
@@ -1314,6 +1316,7 @@ final class AppController {
             workspace.browserProfile = saved.browserProfile
             // Saved before workspaces had their own sign-ins (or imported from then): they keep the shared data.
             workspace.separateSignIns = saved.separateSignIns ?? false
+            workspace.chosenBrowserProfile = saved.chosenBrowserProfile.map { $0.isEmpty ? nil : $0 }
             leafIndex = 0
             accounts = Dictionary((saved.paneAccounts ?? []).compactMap { entry in
                 claudeAccounts.account(named: entry.account).map { (entry.paneIndex, $0) }

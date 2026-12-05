@@ -75,7 +75,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `PreviewPageZoom`). `defaults delete` the suite afterwards. DEBUG builds open the window with
   `cmds rpc debug.show_settings` (→ `{"window"}`, its window number for `screencapture -l`). To check a layout without
   anything on the screen changing, prefer `cmds rpc debug.offscreen_snapshot '{"what": "settings", "tab": "agents"}'`
-  or `{"what": "schedule_editor", "schedule": {…a Schedule…}}` (none: a new schedule): the window is built and drawn
+  or `{"what": "schedule_editor", "schedule": {…a Schedule…}}` (none: a new schedule), or `{"what": "passwords" |
+  "profiles", "dark": true}` (the password and login profile managers, in either appearance): the window is built and drawn
   off screen in the light appearance, never shown; `png_base64` is the picture and `windowsShown` the number of this
   instance's windows on screen besides the main one (stays 0). `{"tab": "assistant"}`
   picks a tab; the Assistant tab scrolls (at most 540 pt, less on a small screen, #264): `scroll: "top"|"bottom"`
@@ -493,6 +494,18 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
   <text>` sends a request there (screenshots; `-mockAssistantSpoken YES` as said, and `-mockAssistantSpokenAnswer
   <text>` stands for what the microphone heard after the card); `AssistantTests` (UI tests) check the answer, Confirm
   and Cancel on cards, a spoken yes (it confirms only the card without a caution) and the refusal.
+
+- The password manager and the login profile manager: `PasswordTransferTests` (CmdsCore) covers the CSV import and
+  export (Chrome, Safari, Bitwarden headers, quoting, skipped rows, the later duplicate winning) and the password
+  generator; `BrowserProfileCatalogTests` renaming (the store stays; a profile made with the old name gets a new one).
+  Against an isolated instance, `CMDS_MANAGERS_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt swift test --filter
+  BrowserManagersE2ETests` (in `Packages/CmdsCore`) drives `debug.passwords` (`add`, `edit`, `search`, `import`,
+  `export`: never a password over the socket, the 0600 export file is checked instead; DEBUG builds only, without
+  Touch ID, in the instance's own Keychain namespace, everything deleted at the end) and `debug.profiles` (`create`,
+  `rename`, `choose`, `sites`, `clearSites`, `remove`: a workspace's chosen profile opens its new browser pane, a
+  profile in use is not removed, a rename follows the pane). Touch ID prompts, the clipboard and the sheets are checked
+  by hand. These debug methods let anything on a Debug build's socket add, overwrite and export that build's
+  passwords without Touch ID: never save real passwords in cmds Dev.
 
 - Browsing files panes (#26 phase 4): `SyncListingTests` (CmdsCore) covers the messages, paths, the listing (order,
   cap, hidden items, links, pipes, permissions) and the files sent, on a temporary folder. On the phone side, `-mock`

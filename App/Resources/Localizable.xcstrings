@@ -16807,6 +16807,864 @@
           }
         }
       }
+    },
+    "%lld panes" : {
+      "comment" : "Login Profiles: how many panes use a profile",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ペイン"
+          }
+        }
+      }
+    },
+    "%lld passwords in the file differ from the saved ones." : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイル内の %lld 件のパスワードが、保存済みのものと異なります。"
+          }
+        }
+      }
+    },
+    "%lld rows after the first %lld were not read." : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初の %2$lld 行より後の %1$lld 行は読み込みませんでした。"
+          }
+        }
+      }
+    },
+    "%lld rows were skipped (no password, or a site that is not https)." : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 行は読み込みませんでした（パスワードがない、または https でないサイト）。"
+          }
+        }
+      }
+    },
+    "%lld websites" : {
+      "comment" : "Website Data: count",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 件のサイト"
+          }
+        }
+      }
+    },
+    "%lld were already saved." : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 件は保存済みでした。"
+          }
+        }
+      }
+    },
+    "A password for this site and user name is already saved. Edit that one instead." : {
+      "comment" : "Saved Passwords",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサイトとユーザ名のパスワードはすでに保存されています。そちらを編集してください。"
+          }
+        }
+      }
+    },
+    "Add %lld passwords for %lld sites?" : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld 件のサイトの %1$lld 件のパスワードを追加しますか？"
+          }
+        }
+      }
+    },
+    "Add Password" : {
+      "comment" : "Saved Passwords",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードを追加"
+          }
+        }
+      }
+    },
+    "Add…" : {
+      "comment" : "Saved Passwords",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加…"
+          }
+        }
+      }
+    },
+    "Anyone or any app that can read the file, agents included, sees every password in it. Keep it out of shared and synced folders, do not open it in a spreadsheet app, and delete it after you import it elsewhere." : {
+      "comment" : "Saved Passwords: export",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファイルを読める人やアプリ（エージェントを含む）には、すべてのパスワードが見えます。共有フォルダや同期フォルダには置かず、表計算アプリでは開かず、ほかへ読み込んだら削除してください。"
+          }
+        }
+      }
+    },
+    "Automatic: the profile the workspace's browser panes already use, else its own (Settings › Browser › Separate sign-ins per workspace). Panes already open keep their profile." : {
+      "comment" : "Login Profiles",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動：ワークスペースのブラウザペインがすでに使っているプロファイル、なければそのワークスペース専用のもの（設定 › ブラウザ › ワークスペースごとにログインを分ける）。開いているペインのプロファイルは変わりません。"
+          }
+        }
+      }
+    },
+    "Changed" : {
+      "comment" : "Saved Passwords: column, last change",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更日"
+          }
+        }
+      }
+    },
+    "Choose a passwords CSV file exported from Chrome, Safari, Firefox, Edge, Bitwarden or 1Password." : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome、Safari、Firefox、Edge、Bitwarden、1Password から書き出したパスワードの CSV ファイルを選んでください。"
+          }
+        }
+      }
+    },
+    "Close its panes or move them to another profile first: %@" : {
+      "comment" : "",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先にペインを閉じるか、別のプロファイルに移してください：%@"
+          }
+        }
+      }
+    },
+    "cmds Passwords.csv" : {
+      "comment" : "Saved Passwords: export file name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmds パスワード.csv"
+          }
+        }
+      }
+    },
+    "Copy Password" : {
+      "comment" : "Saved Passwords",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードをコピー"
+          }
+        }
+      }
+    },
+    "copy the password for %@" : {
+      "comment" : "Touch ID prompt; macOS shows it after “cmds is trying to”",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のパスワードをコピー"
+          }
+        }
+      }
+    },
+    "default of %lld workspaces" : {
+      "comment" : "Login Profiles",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 件のワークスペースの既定"
+          }
+        }
+      }
+    },
+    "Each profile keeps its own cookies and sign-ins; panes with the same profile share them. Renaming keeps the sign-ins. Removing a profile deletes its cookies and storage. Saved passwords are shared by every profile." : {
+      "comment" : "Login Profiles",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロファイルごとに Cookie とログイン状態を分けて保ちます。同じプロファイルのペインはそれを共有します。名前を変えてもログイン状態は残ります。削除すると Cookie と保存データが消えます。保存済みパスワードはすべてのプロファイルで共通です。"
+          }
+        }
+      }
+    },
+    "Edit Password" : {
+      "comment" : "Saved Passwords",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードを編集"
+          }
+        }
+      }
+    },
+    "edit the password for %@" : {
+      "comment" : "Touch ID prompt; macOS shows it after “cmds is trying to”",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のパスワードを編集"
+          }
+        }
+      }
+    },
+    "Enter a password (at most 4096 characters; user names at most 512)." : {
+      "comment" : "Password editor",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードを入力してください（4096 文字まで。ユーザ名は 512 文字まで）。"
+          }
+        }
+      }
+    },
+    "Export %lld passwords as plain text?" : {
+      "comment" : "Saved Passwords: export",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 件のパスワードを平文で書き出しますか？"
+          }
+        }
+      }
+    },
+    "Export to CSV…" : {
+      "comment" : "Saved Passwords",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CSV に書き出す…"
+          }
+        }
+      }
+    },
+    "export your saved passwords" : {
+      "comment" : "Touch ID prompt; macOS shows it after “cmds is trying to”",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存済みのパスワードを書き出す"
+          }
+        }
+      }
+    },
+    "Export…" : {
+      "comment" : "Saved Passwords: export",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き出す…"
+          }
+        }
+      }
+    },
+    "Generate" : {
+      "comment" : "Password editor: make a strong password",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生成"
+          }
+        }
+      }
+    },
+    "Hidden again in %lld seconds." : {
+      "comment" : "Saved Passwords: shown password",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 秒後に隠れます。"
+          }
+        }
+      }
+    },
+    "Import / Export" : {
+      "comment" : "Saved Passwords: menu",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込み／書き出し"
+          }
+        }
+      }
+    },
+    "Import from CSV…" : {
+      "comment" : "Saved Passwords",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CSV から読み込む…"
+          }
+        }
+      }
+    },
+    "Import only a file you exported yourself." : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分で書き出したファイルだけを読み込んでください。"
+          }
+        }
+      }
+    },
+    "import passwords" : {
+      "comment" : "Touch ID prompt; macOS shows it after “cmds is trying to”",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードを読み込む"
+          }
+        }
+      }
+    },
+    "Imported %lld passwords." : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 件のパスワードを読み込みました。"
+          }
+        }
+      }
+    },
+    "Its cookies, storage and sign-ins are deleted. Saved passwords stay." : {
+      "comment" : "Login Profiles",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cookie、保存データ、ログイン状態が削除されます。保存済みパスワードは残ります。"
+          }
+        }
+      }
+    },
+    "Keep File" : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルを残す"
+          }
+        }
+      }
+    },
+    "Keep Saved" : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存済みを残す"
+          }
+        }
+      }
+    },
+    "Loading…" : {
+      "comment" : "",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込み中…"
+          }
+        }
+      }
+    },
+    "Login Profiles" : {
+      "comment" : "",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログインプロファイル"
+          }
+        }
+      }
+    },
+    "Login Profiles…" : {
+      "comment" : "Settings › Browser › Sign-ins: opens the profile manager",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログインプロファイル…"
+          }
+        }
+      }
+    },
+    "Manage Login Profiles…" : {
+      "comment" : "",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログインプロファイルを管理…"
+          }
+        }
+      }
+    },
+    "Move File to Trash" : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルをゴミ箱に入れる"
+          }
+        }
+      }
+    },
+    "New Browser Panes Use" : {
+      "comment" : "Login Profiles: column",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいブラウザペインで使う"
+          }
+        }
+      }
+    },
+    "New…" : {
+      "comment" : "Login Profiles: new profile",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新規…"
+          }
+        }
+      }
+    },
+    "No pane uses this profile." : {
+      "comment" : "Login Profiles",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプロファイルを使っているペインはありません。"
+          }
+        }
+      }
+    },
+    "Open Website Data… again from the profile's row." : {
+      "comment" : "Website Data",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロファイルの行から「サイトのデータ…」を開き直してください。"
+          }
+        }
+      }
+    },
+    "Password:" : {
+      "comment" : "Password editor",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワード："
+          }
+        }
+      }
+    },
+    "Passwords that browser panes saved in your login Keychain. They are shared by every login profile of this Mac user. Showing, copying, editing or exporting one asks for Touch ID or your password. This window is left out of screenshots. Keychain Access shows them as “<site> (cmds)”." : {
+      "comment" : "",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラウザペインがログインキーチェーンに保存したパスワードです。この Mac ユーザのすべてのログインプロファイルで共通です。表示・コピー・編集・書き出しの前に Touch ID かパスワードを求めます。このウィンドウはスクリーンショットに写りません。キーチェーンアクセスでは「<サイト> (cmds)」と表示されます。"
+          }
+        }
+      }
+    },
+    "Profile" : {
+      "comment" : "",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロファイル"
+          }
+        }
+      }
+    },
+    "Remove the data of %@?" : {
+      "comment" : "Website Data",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のデータを削除しますか？"
+          }
+        }
+      }
+    },
+    "Remove the data of %lld websites?" : {
+      "comment" : "Website Data",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 件のサイトのデータを削除しますか？"
+          }
+        }
+      }
+    },
+    "Remove the profile “%@”?" : {
+      "comment" : "Login Profiles",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロファイル「%@」を削除しますか？"
+          }
+        }
+      }
+    },
+    "Remove…" : {
+      "comment" : "Login Profiles: delete a profile",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除…"
+          }
+        }
+      }
+    },
+    "Rename “%@”" : {
+      "comment" : "Login Profiles",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」の名前を変更"
+          }
+        }
+      }
+    },
+    "Replace the saved passwords with the file's, or keep the saved ones?" : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存済みのパスワードをファイルの内容で置き換えますか？それとも保存済みのものを残しますか？"
+          }
+        }
+      }
+    },
+    "Search" : {
+      "comment" : "",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検索"
+          }
+        }
+      }
+    },
+    "Search sites and user names" : {
+      "comment" : "Saved Passwords",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイトとユーザ名を検索"
+          }
+        }
+      }
+    },
+    "Show password" : {
+      "comment" : "Password editor",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードを表示"
+          }
+        }
+      }
+    },
+    "show the password for %@" : {
+      "comment" : "Touch ID prompt; macOS shows it after “cmds is trying to”",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のパスワードを表示"
+          }
+        }
+      }
+    },
+    "Show…" : {
+      "comment" : "Saved Passwords: show a password",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示…"
+          }
+        }
+      }
+    },
+    "The CSV file holds your passwords as plain text. Move it to the Trash when you no longer need it." : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CSV ファイルにはパスワードが平文で入っています。不要になったらゴミ箱に入れてください。"
+          }
+        }
+      }
+    },
+    "The passwords could not be exported." : {
+      "comment" : "Saved Passwords: export",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードを書き出せませんでした。"
+          }
+        }
+      }
+    },
+    "The profile could not be changed." : {
+      "comment" : "Login Profiles",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロファイルを変更できませんでした。"
+          }
+        }
+      }
+    },
+    "The profile was renamed or removed meanwhile." : {
+      "comment" : "Website Data",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その間にプロファイルの名前が変わったか、削除されました。"
+          }
+        }
+      }
+    },
+    "Their cookies and storage in this profile are deleted, and you are signed out of them here." : {
+      "comment" : "Website Data",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプロファイルでの Cookie と保存データが削除され、これらのサイトからログアウトします。"
+          }
+        }
+      }
+    },
+    "This file has no passwords cmds can read." : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファイルには cmds が読み込めるパスワードがありません。"
+          }
+        }
+      }
+    },
+    "Use a CSV file with url, username and password columns, as browsers export them." : {
+      "comment" : "Saved Passwords: import",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラウザが書き出すような、url・username・password の列がある CSV ファイルを使ってください。"
+          }
+        }
+      }
+    },
+    "Use an https address (or http on this Mac's localhost)." : {
+      "comment" : "Password editor",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "https のアドレス（またはこの Mac の localhost の http）を入力してください。"
+          }
+        }
+      }
+    },
+    "Used By" : {
+      "comment" : "Login Profiles: column",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用中"
+          }
+        }
+      }
+    },
+    "Used by: %@" : {
+      "comment" : "Login Profiles: the panes using the selected profile",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用中：%@"
+          }
+        }
+      }
+    },
+    "User name or email" : {
+      "comment" : "Password editor",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ユーザ名またはメールアドレス"
+          }
+        }
+      }
+    },
+    "User name:" : {
+      "comment" : "Password editor",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ユーザ名："
+          }
+        }
+      }
+    },
+    "Website" : {
+      "comment" : "Website Data: column",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイト"
+          }
+        }
+      }
+    },
+    "Website Data…" : {
+      "comment" : "Login Profiles: a profile's cookies and storage per site",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイトのデータ…"
+          }
+        }
+      }
+    },
+    "Website:" : {
+      "comment" : "Password editor",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイト："
+          }
+        }
+      }
+    },
+    "Websites with cookies or storage in “%@”. Removing a site's data signs you out of it in this profile." : {
+      "comment" : "Website Data",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」に Cookie や保存データがあるサイトです。サイトのデータを削除すると、このプロファイルではそのサイトからログアウトします。"
+          }
+        }
+      }
+    },
+    "Workspaces" : {
+      "comment" : "Login Profiles: section",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークスペース"
+          }
+        }
+      }
+    },
+    "“%@” is in use." : {
+      "comment" : "Login Profiles",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」は使用中です。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
