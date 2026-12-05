@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-06
+
 ### Added
 
 - iPhone assistant (#243): a spoken request's card is read out and the phone listens a few seconds for "yes" /
@@ -1504,7 +1506,8 @@ First release (`MARKETING_VERSION` 0.1.0, build 1). Development started 2026-10-
 - Website for cmds.n-n.tokyo in `site/` (Japanese and English, usage guide with screenshots, privacy policy;
   Firebase Hosting configuration).
 
-[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.49.0...master
+[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.50.0...master
+[0.50.0]: https://github.com/nntokyo/cmds/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/nntokyo/cmds/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/nntokyo/cmds/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/nntokyo/cmds/compare/v0.46.0...v0.47.0
