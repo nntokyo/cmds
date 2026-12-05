@@ -30,6 +30,13 @@ final class CompanionClient {
     private(set) var pendingScheduleActions: Set<String> = []
     /// The last `scheduleAction` the Mac refused, shown once by the Schedules sheet (nil once shown).
     var scheduleActionFailure: ScheduleActionFailure?
+    /// The Mac's saved passwords (sites and user names, never a password) and login profiles
+    /// (`SyncFeature.signIns`); nil until asked for with `requestSignIns()` and answered.
+    private(set) var signIns: ServerMessage.SignIns?
+    /// The `signInAction` sent and not answered yet: the Sign-ins screen waits.
+    private(set) var pendingSignInAction: String?
+    /// Why the Mac refused the last `signInAction`, shown once by the Sign-ins screen (nil once shown).
+    var signInFailure: String?
     /// Bumped whenever any screen changes (cheap observation hook).
     private(set) var screens: [String: ScreenSnapshot] = [:]
     /// Rows above each streamed pane's screen (`scrollback`); none for Macs without `SyncFeature.scrollback`. Asked
@@ -46,7 +53,8 @@ final class CompanionClient {
     /// Optional protocol additions this build understands (`hello.features`).
     static let features = [SyncFeature.previewPanes, SyncFeature.scrollbackStream, SyncFeature.filesPanes,
                            SyncFeature.styles, SyncFeature.schedules, SyncFeature.scheduleActions,
-                           SyncFeature.filesBrowse, SyncFeature.pageSnapshots, SyncFeature.assistant]
+                           SyncFeature.filesBrowse, SyncFeature.pageSnapshots, SyncFeature.assistant,
+                           SyncFeature.signIns]
     /// Panes that raised a `notification` and have not been viewed since.
     private(set) var unreadPaneIDs: Set<String> = []
     private(set) var unreadWorkspaceIDs: Set<String> = []
@@ -100,6 +108,8 @@ final class CompanionClient {
     var macActsOnSchedules: Bool { macFeatures.contains(SyncFeature.scheduleActions) }
     /// The Mac has the assistant (`SyncFeature.assistant`, #243 P3): the Ask button shows.
     var macHasAssistant: Bool { macFeatures.contains(SyncFeature.assistant) }
+    /// The Mac lists its saved passwords and login profiles (`SyncFeature.signIns`): ⋯ › Sign-ins is offered only then.
+    var macSharesSignIns: Bool { macFeatures.contains(SyncFeature.signIns) }
     /// The latest request to the Mac's assistant and how it went (`askAssistant`); nil until one is made.
     var assistantExchange: AssistantExchange?
     /// The connected Mac lists the folders of files panes (`SyncFeature.filesBrowse`); else a files pane shows its
@@ -256,6 +266,8 @@ final class CompanionClient {
         accountLimits = []
         schedules = nil
         pendingScheduleActions = []
+        signIns = nil
+        pendingSignInAction = nil
         screens = [:]
         mirror.removeAll()
     }
@@ -415,6 +427,9 @@ final class CompanionClient {
             macFeatures = Set(welcome.features ?? [])
             // The Mac sends its schedules right after `state`; a Mac without the feature never does.
             if !macSendsSchedules { schedules = nil }
+            // Possibly another Mac: its sign-ins are asked for again by the screen showing them.
+            signIns = nil
+            pendingSignInAction = nil
             cancelHistoryRequests()
             // Possibly another Mac (pane ids are per Mac) or one without `scrollback`: the views ask again. With a
             // streaming Mac, rows being read stay until reading ends.
@@ -521,6 +536,14 @@ final class CompanionClient {
                 scheduleActionFailure = .init(scheduleName: name, command: command, detail: result.message)
             }
 
+        case .signIns(let list):
+            if signIns != list { signIns = list }
+
+        case .signInActionResult(let result):
+            guard pendingSignInAction == result.id else { break }
+            pendingSignInAction = nil
+            if !result.ok { signInFailure = result.message ?? String(localized: "The Mac could not do that.") }
+
         case .listing(let listing):
             folders.receive(listing)
 
@@ -571,6 +594,39 @@ final class CompanionClient {
 
     private func send(_ message: ClientMessage) {
         transport?.send(message)
+    }
+
+    // MARK: Sign-ins (`SyncFeature.signIns`)
+
+    /// Asks the Mac for its saved passwords (sites and user names) and login profiles; the answer sets `signIns`.
+    func requestSignIns() {
+        guard status.isLive, macSharesSignIns else { return }
+        send(.requestSignIns(.init(id: UUID().uuidString)))
+    }
+
+    /// Removes the saved password of `username` on `site` from the Mac's Keychain.
+    func deleteSavedPassword(site: String, username: String) {
+        signInAction(.init(id: UUID().uuidString, action: SyncSignIns.Action.deletePassword.rawValue, site: site,
+                           username: username))
+    }
+
+    /// Makes a login profile on the Mac.
+    func createLoginProfile(_ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        signInAction(.init(id: UUID().uuidString, action: SyncSignIns.Action.createProfile.rawValue, profile: trimmed))
+    }
+
+    /// The profile of `workspace`'s new browser panes: a name, "" for the shared data, nil for automatic.
+    func chooseLoginProfile(_ choice: String?, forWorkspace workspace: String) {
+        signInAction(.init(id: UUID().uuidString, action: SyncSignIns.Action.chooseProfile.rawValue, profile: choice,
+                           workspace: workspace))
+    }
+
+    private func signInAction(_ action: ClientMessage.SignInAction) {
+        guard status.isLive, macSharesSignIns, pendingSignInAction == nil else { return }
+        pendingSignInAction = action.id
+        send(.signInAction(action))
     }
 
     /// Hands `text` to the Mac's assistant (`SyncFeature.assistant`); `spoken`: said rather than typed (the answer is

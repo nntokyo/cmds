@@ -143,6 +143,8 @@ extension AppController {
     /// shared data; nil: automatic). Panes already open keep theirs.
     func chooseBrowserProfile(_ choice: String??, forWorkspace workspaceID: String) {
         guard let workspace = workspace(id: workspaceID), workspace.chosenBrowserProfile != choice else { return }
+        // A profile being removed is about to go: choosing it now would leave the workspace pointing at nothing.
+        if case .some(.some(let name)) = choice, BrowserProfiles.isRemoving(name) { return }
         workspace.chosenBrowserProfile = choice
         if case .some(.some(let name)) = choice { _ = BrowserProfiles.create(name) }
         scheduleSave()

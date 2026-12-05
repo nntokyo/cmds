@@ -24,6 +24,10 @@ public enum ClientMessage: Equatable, Sendable {
     case assistantAsk(AssistantAsk)
     /// `SyncFeature.assistant`: Confirm or Cancel tapped on a request's card (`AssistantCard`, #243 P3b).
     case assistantCard(AssistantCard)
+    /// `SyncFeature.signIns`: the saved passwords (no passwords) and login profiles (`RequestSignIns`, SyncSignIns.swift).
+    case requestSignIns(RequestSignIns)
+    /// `SyncFeature.signIns`: remove a saved password, make a profile, pick a workspace's profile (`SignInAction`).
+    case signInAction(SignInAction)
 
     /// First message on every connection. Give `token` when one is stored for this Mac,
     /// otherwise `pairingCode` (the 6 digits shown on the Mac).
@@ -143,6 +147,8 @@ public enum ClientMessage: Equatable, Sendable {
         case .scheduleAction: return "scheduleAction"
         case .assistantAsk: return "assistantAsk"
         case .assistantCard: return "assistantCard"
+        case .requestSignIns: return "requestSignIns"
+        case .signInAction: return "signInAction"
         }
     }
 }
@@ -167,6 +173,10 @@ public enum ServerMessage: Equatable, Sendable {
     case scheduleActionResult(ScheduleActionResult)
     /// `SyncFeature.assistant`: how an `assistantAsk` goes (`AssistantUpdate`, SyncAssistant.swift).
     case assistantUpdate(AssistantUpdate)
+    /// `SyncFeature.signIns`: the saved passwords and login profiles (`SignIns`, SyncSignIns.swift).
+    case signIns(SignIns)
+    /// `SyncFeature.signIns`: how a `signInAction` went.
+    case signInActionResult(SignInActionResult)
 
     /// Authentication succeeded. The phone stores `token` (Keychain, per Mac) for future connects.
     public struct Welcome: Codable, Equatable, Sendable {
@@ -415,6 +425,8 @@ public enum ServerMessage: Equatable, Sendable {
         case .listing: return "listing"
         case .scheduleActionResult: return "scheduleActionResult"
         case .assistantUpdate: return "assistantUpdate"
+        case .signIns: return "signIns"
+        case .signInActionResult: return "signInActionResult"
         }
     }
 }
@@ -446,6 +458,8 @@ extension ClientMessage: Codable {
         case "scheduleAction": self = .scheduleAction(try ScheduleAction(from: decoder))
         case "assistantAsk": self = .assistantAsk(try AssistantAsk(from: decoder))
         case "assistantCard": self = .assistantCard(try AssistantCard(from: decoder))
+        case "requestSignIns": self = .requestSignIns(try RequestSignIns(from: decoder))
+        case "signInAction": self = .signInAction(try SignInAction(from: decoder))
         default: throw UnknownSyncMessageType(type: type)
         }
     }
@@ -466,6 +480,8 @@ extension ClientMessage: Codable {
         case .scheduleAction(let p): try p.encode(to: encoder)
         case .assistantAsk(let p): try p.encode(to: encoder)
         case .assistantCard(let p): try p.encode(to: encoder)
+        case .requestSignIns(let p): try p.encode(to: encoder)
+        case .signInAction(let p): try p.encode(to: encoder)
         }
         var c = encoder.container(keyedBy: SyncTypeKey.self)
         try c.encode(typeName, forKey: .type)
@@ -489,6 +505,8 @@ extension ServerMessage: Codable {
         case "listing": self = .listing(try Listing(from: decoder))
         case "scheduleActionResult": self = .scheduleActionResult(try ScheduleActionResult(from: decoder))
         case "assistantUpdate": self = .assistantUpdate(try AssistantUpdate(from: decoder))
+        case "signIns": self = .signIns(try SignIns(from: decoder))
+        case "signInActionResult": self = .signInActionResult(try SignInActionResult(from: decoder))
         default: throw UnknownSyncMessageType(type: type)
         }
     }
@@ -508,6 +526,8 @@ extension ServerMessage: Codable {
         case .listing(let p): try p.encode(to: encoder)
         case .scheduleActionResult(let p): try p.encode(to: encoder)
         case .assistantUpdate(let p): try p.encode(to: encoder)
+        case .signIns(let p): try p.encode(to: encoder)
+        case .signInActionResult(let p): try p.encode(to: encoder)
         }
         var c = encoder.container(keyedBy: SyncTypeKey.self)
         try c.encode(typeName, forKey: .type)

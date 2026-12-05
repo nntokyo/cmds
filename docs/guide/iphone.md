@@ -105,6 +105,12 @@ If a phone is lost, revoke it on the Mac: a paired phone can type into every ter
   「いいえ」 (with a release after 0.49.0 on both); a card that needs a click on the Mac is only confirmed by a tap
   ("no" still cancels it). The assistant must be on on the Mac; Settings › Assistant › **Allow requests from
   iPhone** turns this off.
+- **Sign-ins**: with a cmds release after 0.49.0 on the Mac, ⋯ › **Sign-ins** on the workspace list shows the
+  passwords saved in the Mac's browser panes as sites and user names (search them; swipe one left to remove it from
+  the Mac's Keychain, after a confirmation), the [login profiles](workspaces-and-panes.md#login-profiles) with the panes using them,
+  and the profile each workspace's new browser panes open in, which you can change here; the person button makes a new
+  profile. Passwords themselves never reach the phone: show, copy, add, edit, import and export them on the Mac in
+  Settings › Browser › Saved Passwords…; rename or remove profiles and their website data in Login Profiles….
 - **Notifications**: every pane notification on the Mac (agent waiting, finished, OSC 9/777, bell, `cmds notify`) is
   posted on the phone while the app is connected, except for the pane you have open on the phone. With ⋯ ›
   Settings › **Read alerts aloud** on, an alert that comes while cmds is open on the phone is also read out (not in

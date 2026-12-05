@@ -503,7 +503,12 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
   `export`: never a password over the socket, the 0600 export file is checked instead; DEBUG builds only, without
   Touch ID, in the instance's own Keychain namespace, everything deleted at the end) and `debug.profiles` (`create`,
   `rename`, `choose`, `sites`, `clearSites`, `remove`: a workspace's chosen profile opens its new browser pane, a
-  profile in use is not removed, a rename follows the pane). Touch ID prompts, the clipboard and the sheets are checked
+  profile in use is not removed, a rename follows the pane). `CMDS_SIGNINS_E2E_PAIRING` (same file) with `--filter
+  SyncSignInsE2ETests` checks ⋯ › Sign-ins on the phone (`SyncFeature.signIns`): the list carries no password (a
+  marker password never appears in the frame), `deletePassword` removes exactly one item, a profile made from the
+  phone can be chosen for a workspace (shared and automatic too), and any other action is refused.
+  `SignInsTests` (UI tests, `-mock`) check the list, search, Remove with its confirmation, a new profile, a refused
+  name and the workspace picker; `-mockNoSignIns` the empty state. Touch ID prompts, the clipboard and the sheets are checked
   by hand. These debug methods let anything on a Debug build's socket add, overwrite and export that build's
   passwords without Touch ID: never save real passwords in cmds Dev.
 
