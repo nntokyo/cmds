@@ -18,7 +18,8 @@ public struct S3Endpoint: Codable, Hashable, Sendable {
         public let description: String
     }
 
-    /// Checks an endpoint as typed: http(s), a host, no path, query, user or password (keys go in the Keychain).
+    /// Checks an endpoint as typed: http(s), a host, no path, query, user or password (keys come from the AWS CLI's
+    /// profiles, never from the address).
     /// Plain http only for this Mac and the local network names (`localhost`, `*.local`, private addresses): keys and
     /// files would otherwise travel readable.
     public static func validated(_ text: String, region: String, pathStyle: Bool) throws -> S3Endpoint {
@@ -44,19 +45,31 @@ public struct S3Endpoint: Codable, Hashable, Sendable {
         return S3Endpoint(url: clean.url!, region: region, pathStyle: pathStyle)
     }
 
-    static func isLocal(_ host: String) -> Bool {
-        let host = host.lowercased()
-        if host == "localhost" || host.hasSuffix(".local") || host == "127.0.0.1" || host == "::1" { return true }
-        let parts = host.split(separator: ".").compactMap { Int($0) }
-        guard parts.count == 4 else { return false }
-        return parts[0] == 10 || (parts[0] == 172 && (16...31).contains(parts[1])) || (parts[0] == 192 && parts[1] == 168)
+    /// This Mac or the local network: `localhost`, `*.local`, loopback, and private IPv4 / IPv6 addresses written as
+    /// numbers (a name such as `10.1.2.3.example.com` is not one).
+    static func isLocal(_ raw: String) -> Bool {
+        let host = raw.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        if host == "localhost" || host.hasSuffix(".local") { return true }
+        if host.contains(":") {
+            // IPv6: loopback, unique local (fc00::/7), link local (fe80::/10).
+            return host == "::1" || host.hasPrefix("fc") || host.hasPrefix("fd") || host.hasPrefix("fe8")
+                || host.hasPrefix("fe9") || host.hasPrefix("fea") || host.hasPrefix("feb")
+        }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        let parts = labels.map { Int($0) }
+        guard parts.count == 4, labels.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }) else { return false }
+        let octets = parts.compactMap { $0 }
+        guard octets.count == 4, octets.allSatisfy({ (0...255).contains($0) }) else { return false }
+        return octets[0] == 127 || octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1]))
+            || (octets[0] == 192 && octets[1] == 168)
     }
 
     /// The URL of `key` in `bucket` (key percent-encoded once, `/` kept), with `query`.
     public func url(bucket: String, key: String = "", query: [URLQueryItem] = []) -> URL {
         var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
         let encodedKey = S3Signer.encode(key, keepSlash: true)
-        if pathStyle {
+        // A bucket name with dots breaks the TLS name of virtual-hosted style (*.s3.REGION.amazonaws.com): path style.
+        if pathStyle || bucket.contains(".") {
             components.percentEncodedPath = "/" + S3Signer.encode(bucket) + "/" + encodedKey
         } else {
             components.host = "\(bucket).\(components.host ?? "")"
@@ -76,7 +89,9 @@ public enum S3Bucket {
     public static func validated(_ name: String) throws -> String {
         func allowed(_ c: Character) -> Bool { c.isASCII && (c.isLowercase || c.isNumber || c == "-" || c == ".") }
         func edge(_ c: Character?) -> Bool { c.map { $0.isASCII && ($0.isLowercase || $0.isNumber) } ?? false }
-        guard (3...63).contains(name.count), name.allSatisfy(allowed), edge(name.first), edge(name.last) else {
+        let looksLikeIP = name.split(separator: ".").count == 4 && name.split(separator: ".").allSatisfy { Int($0) != nil }
+        guard (3...63).contains(name.count), name.allSatisfy(allowed), edge(name.first), edge(name.last),
+              !name.contains(".."), !looksLikeIP else {
             throw S3Endpoint.Invalid(description: "a bucket name has 3–63 lowercase letters, digits, dots or hyphens")
         }
         return name
@@ -93,11 +108,30 @@ public final class S3Client: @unchecked Sendable {
     private let session: URLSession
     public static let maxSinglePut: Int64 = 5 * 1024 * 1024 * 1024
 
-    public init(endpoint: S3Endpoint, bucket: String, credentials: S3Credentials, session: URLSession = .shared) {
+    /// `session`: tests only; by default a session of its own that never follows redirects (a 3xx could carry the
+    /// session token or an upload's body to another host), caches nothing and keeps no cookies.
+    public init(endpoint: S3Endpoint, bucket: String, credentials: S3Credentials, session: URLSession? = nil) {
         self.endpoint = endpoint
         self.bucket = bucket
         self.credentials = credentials
-        self.session = session
+        self.session = session ?? Self.makeSession()
+    }
+
+    static func makeSession() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }
+
+    /// Refuses every redirect: the 3xx comes back as the response (`check` reports it).
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
     }
 
     /// The request for `method` on `key`, signed.
@@ -127,7 +161,12 @@ public final class S3Client: @unchecked Sendable {
             all.prefixes += page.prefixes
             all.objects += page.objects.filter { $0.key != prefix }  // a "folder marker" object for the prefix itself
             token = page.isTruncated ? page.nextContinuationToken : nil
-        } while token != nil && all.objects.count + all.prefixes.count < limit
+            if token != nil, all.objects.count + all.prefixes.count >= limit {
+                // Never a silently shortened folder (compare and sync would take the rest for missing).
+                if limit >= 1000 { throw S3Error.malformed("more than \(limit) items in one folder: too many to list") }
+                break
+            }
+        } while token != nil
         return all
     }
 
@@ -168,7 +207,12 @@ public final class S3Client: @unchecked Sendable {
 
     public func download(key: String, to destination: URL) async throws {
         let (temporary, response) = try await session.download(for: request("GET", key: key))
-        try check(response, (try? Data(contentsOf: temporary)) ?? Data())
+        // The body is read only when it is an error document (an object can be gigabytes).
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            let body = (try? Data(contentsOf: temporary)) ?? Data()
+            try? FileManager.default.removeItem(at: temporary)
+            try check(response, body)
+        }
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: temporary, to: destination)
     }
@@ -176,7 +220,9 @@ public final class S3Client: @unchecked Sendable {
     public func upload(file: URL, key: String) async throws {
         let size = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? 0
         guard size <= Self.maxSinglePut else { throw S3Error.malformed("files over 5 GB cannot be uploaded to S3 yet") }
-        var request = request("PUT", key: key, headers: ["Content-Length": String(size)], payloadHash: S3Signer.unsignedPayload)
+        // If-None-Match: * — never over an object that appeared since the name was checked (AWS, R2, MinIO).
+        var request = request("PUT", key: key, headers: ["Content-Length": String(size), "If-None-Match": "*"],
+                              payloadHash: S3Signer.unsignedPayload)
         request.setValue(String(size), forHTTPHeaderField: "Content-Length")
         let (data, response) = try await session.upload(for: request, fromFile: file)
         try check(response, data)
@@ -205,8 +251,17 @@ public final class S3Client: @unchecked Sendable {
 
     private func check(_ response: URLResponse, _ data: Data) throws {
         guard let http = response as? HTTPURLResponse else { throw S3Error.malformed("no HTTP answer") }
+        if (300..<400).contains(http.statusCode) {
+            throw S3Error.service(code: "Redirect", message: "the server sent this request elsewhere: check the profile's region and endpoint_url",
+                                  status: http.statusCode)
+        }
         guard (200..<300).contains(http.statusCode) else {
-            throw S3Error.parse(data, status: http.statusCode) ?? .service(code: "HTTP \(http.statusCode)", message: "", status: http.statusCode)
+            let error = S3Error.parse(data, status: http.statusCode) ?? .service(code: "HTTP \(http.statusCode)", message: "", status: http.statusCode)
+            // The server's own words, kept short.
+            if case .service(let code, let message, let status) = error, message.count > 200 {
+                throw S3Error.service(code: String(code.prefix(60)), message: String(message.prefix(200)) + "…", status: status)
+            }
+            throw error
         }
     }
 }

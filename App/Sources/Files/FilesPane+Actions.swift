@@ -86,6 +86,7 @@ extension FilesPane {
     /// The selected folder (one), else the shown folder, in a new terminal pane.
     @objc func openTerminalHere() {
         let entries = targetEntries
+        if isS3 { return NSSound.beep() }
         if let host {
             let target = entries.count == 1 && entries[0].isFolder ? remotePath(entries[0]) : folder
             return onOpenSSHTerminal?(host, target) ?? ()
@@ -445,8 +446,11 @@ extension FilesPane {
         add(String(localized: "New Folder"), #selector(newFolder))
         add(String(localized: "Compare and Sync with Other Pane…"), #selector(compareWithOtherPane),
             enabled: otherPane?() != nil)
-        add(isRemote ? String(localized: "Open SSH Terminal Here") : String(localized: "Open Terminal Here"),
-            #selector(openTerminalHere))
+        // An S3 bucket has no shell to open.
+        if !isS3 {
+            add(isRemote ? String(localized: "Open SSH Terminal Here") : String(localized: "Open Terminal Here"),
+                #selector(openTerminalHere))
+        }
         add(String(localized: "Show Folder Tree"), #selector(toggleFolderTree), checked: showsFolderTree)
         add(String(localized: "Show Hidden Files"), #selector(toggleHiddenFiles), checked: showHidden)
         if !isRemote {

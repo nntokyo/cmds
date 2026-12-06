@@ -89,6 +89,18 @@ final class S3FileTreeTests: XCTestCase {
                                            session: URLSession(configuration: configuration)))
     }
 
+    /// S3FileTree blocks its thread and refuses the main thread (as in the app): run a test body on another one.
+    private func offMain(_ body: @escaping () throws -> Void) throws {
+        let done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var failure: Error?
+        DispatchQueue.global().async {
+            do { try body() } catch { failure = error }
+            done.signal()
+        }
+        done.wait()
+        if let failure { throw failure }
+    }
+
     private func write(_ path: String, _ text: String) throws {
         let writer = try tree.createFile(path, permissions: nil)
         try writer.write(Data(text.utf8))
@@ -104,48 +116,56 @@ final class S3FileTreeTests: XCTestCase {
     }
 
     func testFoldersFilesAndListing() throws {
-        try tree.makeFolder("/docs", permissions: nil)
-        XCTAssertNotNil(FakeS3.objects["docs/"], "a folder marker, as the console makes")
-        XCTAssertEqual(try tree.item(at: "/docs")?.kind, .folder)
-        try write("/docs/a.txt", "hello")
-        try write("/top.txt", "x")
-        XCTAssertEqual(try read("/docs/a.txt"), "hello")
-        XCTAssertEqual(try tree.item(at: "/docs/a.txt"), FileItem(name: "a.txt", kind: .file, size: 5, modified: try tree.item(at: "/docs/a.txt")?.modified))
-        XCTAssertEqual(try tree.list("/").map(\.name).sorted(), ["docs", "top.txt"])
-        XCTAssertEqual(try tree.list("/docs").map(\.name), ["a.txt"], "the folder's own marker is left out")
-        XCTAssertNil(try tree.item(at: "/nope"))
-        XCTAssertThrowsError(try tree.list("/nope"))
-        XCTAssertThrowsError(try tree.createFile("/top.txt", permissions: nil), "never overwrites")
-        XCTAssertThrowsError(try tree.makeFolder("/docs", permissions: nil))
-        XCTAssertThrowsError(try tree.readLink("/top.txt"))
+        try offMain { [self] in
+            try tree.makeFolder("/docs", permissions: nil)
+            XCTAssertNotNil(FakeS3.objects["docs/"], "a folder marker, as the console makes")
+            XCTAssertEqual(try tree.item(at: "/docs")?.kind, .folder)
+            try write("/docs/a.txt", "hello")
+            try write("/top.txt", "x")
+            XCTAssertEqual(try read("/docs/a.txt"), "hello")
+            XCTAssertEqual(try tree.item(at: "/docs/a.txt"), FileItem(name: "a.txt", kind: .file, size: 5), "no date: S3 cannot keep one")
+            XCTAssertNil(try tree.list("/docs").first?.modified, "compared by size")
+            XCTAssertNotNil(try tree.listWithDates("/docs").first?.modified, "upload dates for showing")
+            XCTAssertEqual(try tree.list("/").map(\.name).sorted(), ["docs", "top.txt"])
+            XCTAssertEqual(try tree.list("/docs").map(\.name), ["a.txt"], "the folder's own marker is left out")
+            XCTAssertNil(try tree.item(at: "/nope"))
+            XCTAssertThrowsError(try tree.list("/nope"))
+            XCTAssertThrowsError(try tree.createFile("/top.txt", permissions: nil), "never overwrites")
+            XCTAssertThrowsError(try tree.makeFolder("/docs", permissions: nil))
+            XCTAssertThrowsError(try tree.readLink("/top.txt"))
+        }
     }
 
     func testRenameAndTrashNeverDelete() throws {
-        try write("/a/one.txt", "1")
-        try write("/a/sub/two.txt", "2")
-        try write("/b.txt", "b")
-        try tree.rename("/b.txt", to: "/c.txt")
-        XCTAssertNil(FakeS3.objects["b.txt"])
-        XCTAssertEqual(try read("/c.txt"), "b")
-        XCTAssertThrowsError(try tree.rename("/c.txt", to: "/a/one.txt"), "refuses an existing target")
-        try tree.rename("/a", to: "/z")
-        XCTAssertEqual(Set(FakeS3.objects.keys), ["z/one.txt", "z/sub/two.txt", "c.txt"])
-
-        try tree.trash("/z/sub")
-        let trashed = FakeS3.objects.keys.filter { $0.hasPrefix(".cmds-trash/") }
-        XCTAssertEqual(trashed.count, 1)
-        XCTAssertTrue(trashed[0].hasSuffix("/sub/two.txt"), trashed[0])
-        XCTAssertEqual(FakeS3.objects[trashed[0]]?.data, Data("2".utf8), "kept, only moved")
-        XCTAssertThrowsError(try tree.trash("/" + trashed[0]), "nothing leaves the trash folder by trashing")
-        XCTAssertThrowsError(try tree.removePart("/c.txt"), "only a transfer's own part files")
+        try offMain { [self] in
+            try write("/a/one.txt", "1")
+            try write("/a/sub/two.txt", "2")
+            try write("/b.txt", "b")
+            try tree.rename("/b.txt", to: "/c.txt")
+            XCTAssertNil(FakeS3.objects["b.txt"])
+            XCTAssertEqual(try read("/c.txt"), "b")
+            XCTAssertThrowsError(try tree.rename("/c.txt", to: "/a/one.txt"), "refuses an existing target")
+            try tree.rename("/a", to: "/z")
+            XCTAssertEqual(Set(FakeS3.objects.keys), ["z/one.txt", "z/sub/two.txt", "c.txt"])
+    
+            try tree.trash("/z/sub")
+            let trashed = FakeS3.objects.keys.filter { $0.hasPrefix(".cmds-trash/") }
+            XCTAssertEqual(trashed.count, 1)
+            XCTAssertTrue(trashed[0].hasSuffix("/sub/two.txt"), trashed[0])
+            XCTAssertEqual(FakeS3.objects[trashed[0]]?.data, Data("2".utf8), "kept, only moved")
+            XCTAssertThrowsError(try tree.trash("/" + trashed[0]), "nothing leaves the trash folder by trashing")
+            XCTAssertThrowsError(try tree.removePart("/c.txt"), "only a transfer's own part files")
+        }
     }
 
-    func testErrorsMapToTheTransferErrors() {
-        XCTAssertThrowsError(try tree.openForReading("/missing")) { error in
-            XCTAssertEqual((error as? SFTPError)?.statusCode, .noSuchFile)
+    func testErrorsMapToTheTransferErrors() throws {
+        try offMain { [self] in
+            XCTAssertThrowsError(try tree.openForReading("/missing")) { error in
+                XCTAssertEqual((error as? SFTPError)?.statusCode, .noSuchFile)
+            }
+            XCTAssertEqual(S3FileTree.mapped(URLError(.notConnectedToInternet)) as? SFTPError,
+                           .disconnected(URLError(.notConnectedToInternet).localizedDescription))
         }
-        XCTAssertEqual(S3FileTree.mapped(URLError(.notConnectedToInternet)) as? SFTPError,
-                       .disconnected(URLError(.notConnectedToInternet).localizedDescription))
     }
 
     func testLocationsAndArguments() throws {

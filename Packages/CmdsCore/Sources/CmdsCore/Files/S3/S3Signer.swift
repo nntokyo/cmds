@@ -3,8 +3,12 @@ import Foundation
 
 /// AWS Signature Version 4 for S3-compatible storage (#499 part 2): AWS S3, Cloudflare R2, MinIO, Backblaze B2,
 /// Wasabi… Requests are signed with the access key; the secret key never leaves this process (it is read from the
-/// Keychain by the app and only used here to derive the signing key). Pure, tested against AWS's published examples.
-public struct S3Credentials: Sendable, Equatable {
+/// AWS CLI's profile and only used here to derive the signing key). Pure, tested against AWS's published examples.
+/// Its description never shows the secret or token.
+public struct S3Credentials: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "S3Credentials(\(accessKeyID), secret hidden)" }
+    public var debugDescription: String { description }
+
     public var accessKeyID: String
     public var secretAccessKey: String
     /// Temporary credentials (STS) add a session token.

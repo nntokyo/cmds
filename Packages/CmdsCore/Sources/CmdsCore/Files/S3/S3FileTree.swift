@@ -44,12 +44,21 @@ public struct S3Location: Equatable, Hashable, Sendable {
     public var host: String { profile == "default" ? "s3://\(bucket)" : "s3://\(profile)@\(bucket)" }
 }
 
+/// The host of a remote files pane: an SSH host (`SSHLaunch.validateHost`) or an S3 bucket (`S3Location`).
+public enum RemoteFilesHost {
+    public static func validate(_ host: String) throws -> String {
+        S3Location.isS3(host) ? try S3Location.parse(host: host).host : try SSHLaunch.validateHost(host)
+    }
+}
+
 /// An S3 bucket as a `FileTree` (#499 part 2), so transfers, compare and sync, and the files pane work on it. Paths
 /// are `/key` with `/` as folders: a folder is a key prefix (or an empty `prefix/` marker, as the AWS console makes
 /// them). S3 has no rename, links, permissions or trash, so:
 /// - `rename` is a server-side copy then delete (a folder: every object under it), refusing an existing target;
 /// - `trash` moves into `/.cmds-trash/DATE/…` in the same bucket — nothing is ever deleted outright (owner, #499);
-/// - links are unsupported, `setAttributes` does nothing, `modified` is the upload time.
+/// - links are unsupported and `setAttributes` does nothing: S3 cannot keep a file's date (an object's date is when it
+///   was uploaded), so items reach transfers and compare/sync without a date and are compared by size;
+///   `listWithDates` gives the upload dates for showing them.
 /// Calls block (transfers make them on their own threads); network failures are `SFTPError.disconnected`, a missing
 /// item `.status(noSuchFile)`, so the existing transfer and pane error handling applies.
 public final class S3FileTree: FileTree, @unchecked Sendable {
@@ -75,10 +84,13 @@ public final class S3FileTree: FileTree, @unchecked Sendable {
 
     // MARK: Blocking bridge
 
+    /// Blocks the calling thread until `body` is done. Only from GCD threads and transfer threads, never the main
+    /// thread nor an async context (it would starve the cooperative pool).
     private func wait<T>(_ body: @escaping @Sendable () async throws -> T) throws -> T {
+        dispatchPrecondition(condition: .notOnQueue(.main))
         let semaphore = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var result: Result<T, Error>!
-        Task.detached {
+        Task.detached(priority: .userInitiated) {
             do { result = .success(try await body()) } catch { result = .failure(error) }
             semaphore.signal()
         }
@@ -120,7 +132,7 @@ public final class S3FileTree: FileTree, @unchecked Sendable {
         if key.isEmpty { return FileItem(name: "/", kind: .folder) }
         let client = self.client
         if let head = try call({ try await client.head(key: key) }) {
-            return FileItem(name: name, kind: .file, size: head.size, modified: head.modified)
+            return FileItem(name: name, kind: .file, size: head.size)
         }
         let page = try call({ try await client.list(prefix: key + "/", limit: 1) })
         if !page.objects.isEmpty || !page.prefixes.isEmpty { return FileItem(name: name, kind: .folder) }
@@ -130,6 +142,15 @@ public final class S3FileTree: FileTree, @unchecked Sendable {
     }
 
     public func list(_ path: String) throws -> [FileItem] {
+        try listWithDates(path).map { item in
+            var item = item
+            item.modified = nil
+            return item
+        }
+    }
+
+    /// `list` with each object's upload date (for the files pane's Date column).
+    public func listWithDates(_ path: String) throws -> [FileItem] {
         let prefix = Self.prefix(path)
         let client = self.client
         let page = try call({ try await client.list(prefix: prefix) })
@@ -153,7 +174,12 @@ public final class S3FileTree: FileTree, @unchecked Sendable {
         let client = self.client
         let key = Self.key(path)
         try call({ try await client.download(key: key, to: file) })
-        return try TemporaryFileReader(file)
+        do {
+            return try TemporaryFileReader(file)
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
     }
 
     public func createFile(_ path: String, permissions: UInt32?) throws -> FileTreeWriter {
@@ -177,6 +203,9 @@ public final class S3FileTree: FileTree, @unchecked Sendable {
     public func trash(_ path: String) throws {
         guard let source = try item(at: path) else {
             throw SFTPError.status(code: SFTP.StatusCode.noSuchFile.rawValue, message: "No such file or folder")
+        }
+        guard RemotePath.normalized(path) != "/" else {
+            throw SFTPError.status(code: SFTP.StatusCode.permissionDenied.rawValue, message: "The whole bucket cannot go to \(Self.trashFolder)")
         }
         guard !RemotePath.isSameOrInside(RemotePath.normalized(path), Self.trashFolder) else {
             throw SFTPError.status(code: SFTP.StatusCode.permissionDenied.rawValue, message: "Already in \(Self.trashFolder)")
@@ -208,17 +237,31 @@ public final class S3FileTree: FileTree, @unchecked Sendable {
         if kind != .folder {
             let (from, to) = (Self.key(path), Self.key(newPath))
             try call({ try await client.copy(from: from, to: to) })
+            try verifyCopy(from: from, to: to)
             try call({ try await client.delete(key: from) })
             return
         }
         let (fromPrefix, toPrefix) = (Self.prefix(path), Self.prefix(newPath))
         let keys = try call({ try await client.listAll(prefix: fromPrefix) })
         for key in keys {
-            let target = toPrefix + key.dropFirst(fromPrefix.count)
+            let target = String(toPrefix + key.dropFirst(fromPrefix.count))
             try call({ try await client.copy(from: key, to: target) })
+            try verifyCopy(from: key, to: target)
         }
         // Only after every copy succeeded.
         for key in keys { try call({ try await client.delete(key: key) }) }
+    }
+
+    /// The copy is there with the source's size before the source is deleted (a server answering 200 without copying
+    /// must not cost data).
+    private func verifyCopy(from source: String, to target: String) throws {
+        let client = self.client
+        let original = try call({ try await client.head(key: source) })
+        let copied = try call({ try await client.head(key: target) })
+        guard let copied, copied.size == original?.size else {
+            throw SFTPError.status(code: SFTP.StatusCode.failure.rawValue,
+                                   message: "The copy of \(RemotePath.name("/" + source)) did not arrive; nothing was removed")
+        }
     }
 
     func upload(file: URL, key: String) throws {
@@ -278,4 +321,6 @@ private final class UploadWriter: FileTreeWriter {
         try? handle.close()
         try? FileManager.default.removeItem(at: url)
     }
+
+    deinit { abandon() }
 }

@@ -6,7 +6,9 @@ import Foundation
 /// Cloudflare R2, MinIO and other S3-compatible services. SSO, `credential_process` and role assumption are not:
 /// a profile using them is refused with a hint to export temporary keys into a profile.
 public enum AWSProfiles {
-    public struct Profile: Equatable, Sendable {
+    public struct Profile: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+        public var description: String { "AWSProfile(\(name), \(endpoint.url.absoluteString))" }
+        public var debugDescription: String { description }
         public var name: String
         public var credentials: S3Credentials
         public var region: String

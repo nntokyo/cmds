@@ -18325,6 +18325,28 @@
           }
         }
       }
+    },
+    "For an S3 bucket (AWS, Cloudflare R2, MinIO…), type s3://bucket or s3://profile@bucket: the keys come from that AWS CLI profile (~/.aws)." : {
+      "comment" : "New Remote Files Pane",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3 のバケット（AWS、Cloudflare R2、MinIO など）は s3://バケット名 または s3://プロファイル@バケット名 と入力します。キーはその AWS CLI のプロファイル（~/.aws）から読みます。"
+          }
+        }
+      }
+    },
+    "host, user@host, ~/.ssh/config alias or s3://bucket" : {
+      "comment" : "New Remote Files Pane: host field",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホスト、ユーザ@ホスト、~/.ssh/config の別名、または s3://バケット名"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

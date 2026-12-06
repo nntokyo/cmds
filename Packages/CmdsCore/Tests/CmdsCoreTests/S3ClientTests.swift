@@ -36,4 +36,21 @@ final class S3ClientTests: XCTestCase {
         XCTAssertTrue(request.value(forHTTPHeaderField: "Authorization")?.hasPrefix("AWS4-HMAC-SHA256 Credential=a/") == true)
         XCTAssertFalse(request.allHTTPHeaderFields?.values.contains { $0.contains("s3cr") || $0 == "s" } == true, "the secret is never sent")
     }
+
+    /// From the security review: local means numbers or local names, dotted buckets use path style, secrets never print.
+    func testReviewFindings() throws {
+        for local in ["http://localhost:9000", "http://[::1]:9000", "http://127.0.0.2", "http://10.0.0.5", "http://nas.local:9000"] {
+            XCTAssertNoThrow(try S3Endpoint.validated(local, region: "us-east-1", pathStyle: true), local)
+        }
+        for remote in ["http://10.1.2.3.evil.com", "http://192.168.0.1.nip.io", "http://localhost.evil.com", "http://0x7f000001",
+                       "http://300.1.1.1"] {
+            XCTAssertThrowsError(try S3Endpoint.validated(remote, region: "us-east-1", pathStyle: true), remote)
+        }
+        for bad in ["a..b", "192.168.1.1"] { XCTAssertThrowsError(try S3Bucket.validated(bad), bad) }
+        let virtual = S3Endpoint(url: URL(string: "https://s3.us-east-1.amazonaws.com")!, region: "us-east-1", pathStyle: false)
+        XCTAssertEqual(virtual.url(bucket: "my.bucket", key: "k").absoluteString, "https://s3.us-east-1.amazonaws.com/my.bucket/k")
+        let credentials = S3Credentials(accessKeyID: "AKIA", secretAccessKey: "topsecret", sessionToken: "tok")
+        XCTAssertFalse("\(credentials)".contains("topsecret"))
+        XCTAssertFalse(String(reflecting: credentials).contains("tok"))
+    }
 }
