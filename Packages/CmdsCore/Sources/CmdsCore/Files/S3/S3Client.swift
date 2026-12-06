@@ -120,6 +120,7 @@ public final class S3Client: @unchecked Sendable {
             var query = [URLQueryItem(name: "list-type", value: "2"), URLQueryItem(name: "delimiter", value: "/"),
                          URLQueryItem(name: "prefix", value: prefix)]
             if let token { query.append(URLQueryItem(name: "continuation-token", value: token)) }
+            if limit < 1000 { query.append(URLQueryItem(name: "max-keys", value: String(limit + 1))) }
             let (data, response) = try await session.data(for: request("GET", query: query))
             try check(response, data)
             let page = try S3ListPage.parse(data)
@@ -128,6 +129,41 @@ public final class S3Client: @unchecked Sendable {
             token = page.isTruncated ? page.nextContinuationToken : nil
         } while token != nil && all.objects.count + all.prefixes.count < limit
         return all
+    }
+
+    /// Size and date of the object `key`, or nil when there is none.
+    public func head(key: String) async throws -> (size: Int64, modified: Date?)? {
+        let (data, response) = try await session.data(for: request("HEAD", key: key))
+        guard let http = response as? HTTPURLResponse else { throw S3Error.malformed("no HTTP answer") }
+        if http.statusCode == 404 { return nil }
+        try check(response, data)
+        let size = Int64(http.value(forHTTPHeaderField: "Content-Length") ?? "") ?? 0
+        let modified = http.value(forHTTPHeaderField: "Last-Modified").flatMap(Self.httpDate)
+        return (size, modified)
+    }
+
+    /// Every key under `prefix`, at any depth (for moving a folder).
+    public func listAll(prefix: String) async throws -> [String] {
+        var keys: [String] = []
+        var token: String?
+        repeat {
+            var query = [URLQueryItem(name: "list-type", value: "2"), URLQueryItem(name: "prefix", value: prefix)]
+            if let token { query.append(URLQueryItem(name: "continuation-token", value: token)) }
+            let (data, response) = try await session.data(for: request("GET", query: query))
+            try check(response, data)
+            let page = try S3ListPage.parse(data)
+            keys += page.objects.map(\.key)
+            token = page.isTruncated ? page.nextContinuationToken : nil
+        } while token != nil
+        return keys
+    }
+
+    static func httpDate(_ text: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return formatter.date(from: text)
     }
 
     public func download(key: String, to destination: URL) async throws {
