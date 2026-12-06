@@ -25,6 +25,8 @@ public enum FileLocation: Hashable, Sendable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .local(let path): return path
+        // An S3 bucket reads back as typed: s3://[profile@]bucket/path.
+        case .remote(let host, let path) where S3Location.isS3(host): return host + (path.hasPrefix("/") ? path : "/" + path)
         case .remote(let host, let path): return "\(host):\(path)"
         }
     }
@@ -61,6 +63,11 @@ public enum FileLocation: Hashable, Sendable, CustomStringConvertible {
         // smb://, https://, afp://: a share to mount (`NetworkShare`), not an SSH host named "smb".
         if NetworkShare.looksLikeShare(argument) {
             throw NetworkShare.Invalid(description: "\(NetworkShare.serverName(argument)) is a network share: connect to it first (Files › Connect to Server…, or `cmds files URL`)")
+        }
+        // s3://[PROFILE@]BUCKET/PATH: an S3 bucket (#499 part 2), its host string kept as typed.
+        if argument.hasPrefix("s3://") {
+            let parsed = try S3Location.parseArgument(argument)
+            return .remote(host: parsed.host, path: parsed.path)
         }
         if argument.hasPrefix("ssh://") {
             let rest = argument.dropFirst("ssh://".count)

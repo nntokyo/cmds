@@ -361,9 +361,9 @@ extension WorkspaceBundle {
                 throw TransferError("\(label): files pane with terminal/browser/preview fields")
             }
             if let host = pane.host {
-                // A folder on an SSH host: absolute or `~/…`; none = the remote home.
+                // A folder on an SSH host (or an S3 bucket): absolute or `~/…`; none = the remote home.
                 do {
-                    pane.host = try SSHLaunch.validateHost(host)
+                    pane.host = try RemoteFilesHost.validate(host)
                 } catch {
                     throw TransferError("\(label): files pane: \(error)")
                 }

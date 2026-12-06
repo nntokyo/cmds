@@ -55,8 +55,9 @@ public enum RemoteFileCopy {
 
     /// Downloads the server's file at `path` (a link is followed to its file) into `copy`, a new file on this Mac
     /// readable by this user only (written as a part file next to it, then renamed). Blocks; never on the main thread.
-    public static func download(_ path: String, from tree: SFTPFileTree, to copy: String) throws -> Downloaded {
-        let resolved = try tree.client.realpath(path)
+    public static func download(_ path: String, from tree: FileTree, to copy: String) throws -> Downloaded {
+        // SFTP resolves links; S3 has none, its paths are already what they are.
+        let resolved = try (tree as? SFTPFileTree).map { try $0.client.realpath(path) } ?? RemotePath.normalized(path)
         guard let item = try tree.item(at: resolved) else { throw TransferFailure.noSuchItem }
         guard item.kind == .file else { throw TransferFailure.notAFile(name: RemotePath.name(resolved)) }
         let (part, hash) = try downloadToPart(resolved, from: tree, nextTo: copy)

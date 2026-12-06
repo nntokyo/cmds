@@ -18,6 +18,9 @@ final class RemoteConnections: @unchecked Sendable {
 
     private let lock = NSLock()
     private var connections: [String: SSHFileConnection] = [:]
+    /// S3 buckets (#499 part 2) by host `s3://[PROFILE@]BUCKET`: an HTTP client with the profile's keys, made on first
+    /// use (keys read from the AWS CLI's files each time one is made, never stored by cmds).
+    private var s3Trees: [String: S3FileTree] = [:]
     private var lastUsed: [String: Date] = [:]
     /// One lock per host, so two panes opening the same host start one ssh, not two.
     private var connectLocks: [String: NSLock] = [:]
@@ -78,7 +81,30 @@ final class RemoteConnections: @unchecked Sendable {
     /// The tree a transfer location is on.
     func tree(for location: FileLocation) throws -> FileTree {
         guard let host = location.host else { return LocalFileTree() }
-        return try tree(host: host)
+        return try fileTree(host: host)
+    }
+
+    /// The host's files: an SSH host over SFTP, or an S3 bucket (`s3://…`).
+    func fileTree(host: String) throws -> FileTree {
+        S3Location.isS3(host) ? try s3Tree(host: host) : try tree(host: host)
+    }
+
+    /// The S3 bucket's tree, made with the AWS CLI profile's keys on first use. Throws `AWSProfiles.Problem` (shown in
+    /// the pane as a connection error) when the profile is missing or unsupported.
+    func s3Tree(host: String) throws -> S3FileTree {
+        lock.lock()
+        if let tree = s3Trees[host] {
+            lock.unlock()
+            return tree
+        }
+        lock.unlock()
+        let location = try S3Location.parse(host: host)
+        let profile = try AWSProfiles.load(location.profile)
+        let tree = S3FileTree(client: S3Client(endpoint: profile.endpoint, bucket: location.bucket, credentials: profile.credentials))
+        lock.lock()
+        s3Trees[host] = tree
+        lock.unlock()
+        return tree
     }
 
     /// Marks the host's connection as used now (running transfers keep it open through `busyHosts`).
@@ -97,9 +123,10 @@ final class RemoteConnections: @unchecked Sendable {
         all.forEach(Self.quietlyClose)
     }
 
-    /// Closes the connection to `host` (Reconnect starts a fresh one).
+    /// Closes the connection to `host` (Reconnect starts a fresh one; for S3, the keys are read again).
     func close(_ host: String) {
         lock.lock()
+        s3Trees[host] = nil
         let connection = connections.removeValue(forKey: host)
         lock.unlock()
         connection.map(Self.quietlyClose)

@@ -915,9 +915,11 @@ final class AppController {
         let host: String
         let path: String
         do {
-            host = try SSHLaunch.validateHost(rawHost)
+            host = try RemoteFilesHost.validate(rawHost)
             path = try RemotePath.checked(raw)
         } catch let error as SSHLaunch.InvalidInput {
+            throw RPCError.invalidParams(error.description)
+        } catch let error as S3Endpoint.Invalid {
             throw RPCError.invalidParams(error.description)
         } catch let error as RemotePath.Invalid {
             throw RPCError.invalidParams(error.description)
@@ -1317,8 +1319,8 @@ final class AppController {
                 let target = PreviewTarget(path: path, format: format.flatMap(PreviewFormat.init(rawValue:)))
                 return SplitNode(paneID: makePane(kind: .preview, in: workspace, cwd: nil, command: nil, url: nil, file: target).id)
             case .files(let path, let showHidden, let follow, let host, let tree):
-                // A folder on an SSH host never connects on launch: the pane offers Connect (⌘R).
-                let remote = host.flatMap { try? SSHLaunch.validateHost($0) }
+                // A folder on an SSH host (or an S3 bucket) never connects on launch: the pane offers Connect (⌘R).
+                let remote = host.flatMap { try? RemoteFilesHost.validate($0) }
                 let pane = remote.map { makeRemoteFilesPane(host: $0, path: path, in: workspace, connect: false) }
                     ?? makePane(kind: .files, in: workspace, cwd: existing(path), command: nil, url: nil)
                 pane.files?.restore(showHidden: showHidden ?? false, followsTerminal: follow ?? false, tree: tree)

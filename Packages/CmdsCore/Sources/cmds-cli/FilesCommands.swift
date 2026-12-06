@@ -18,6 +18,8 @@ extension CLI {
                     --pane naming a files pane (of the same host for HOST:PATH) shows the folder in that pane instead of
                     splitting. --down splits below, --no-focus keeps the keyboard in the current pane. --tree shows the
                     folder tree on the left of the list (from the folder, unless the pane's tree already holds it).
+                    s3://[PROFILE@]BUCKET[/PATH] lists an S3-compatible bucket with the keys of that AWS CLI profile
+                    (~/.aws; default when none); endpoint_url in the profile for R2, MinIO and others.
                     SHARE-URL (smb://server/share[/folder], https://server/path for WebDAV, afp://…) mounts the network
                     share as Finder's Connect to Server does, after you agree in cmds (macOS asks for the password and
                     keeps it in your Keychain; never put it in the URL), and lists it.

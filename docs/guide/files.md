@@ -187,6 +187,25 @@ always waits for **Connect** in cmds first: the confirmation names the terminal 
 another request is refused while one is being asked. A plain `http://` WebDAV server gets a warning first (a password
 typed for it travels unencrypted). Addresses with a password, `.` or `..` folders, a query or a fragment are refused.
 
+## S3 buckets (AWS, Cloudflare R2, MinIO…)
+
+A files pane can show an S3-compatible bucket (#499): **File › New Remote Files Pane…** (⌥⇧⌘E) with
+`s3://bucket` or `s3://profile@bucket` as the host, or `cmds files s3://[profile@]bucket[/folder]`. The keys come from
+that profile of the AWS CLI (`~/.aws/config` and `~/.aws/credentials`, `default` when no profile is given); cmds
+stores none. A profile's `region` and `endpoint_url` (also under `s3 =`, with `addressing_style`) point it at Cloudflare
+R2 (`region = auto`), MinIO and other S3-compatible services; plain `http://` endpoints only on this Mac or the local
+network. Profiles that use SSO, `credential_process` or roles are refused: put access keys in a profile
+(`aws configure`).
+
+What works as on an SSH host: browsing (key prefixes are folders; empty folders are `name/` markers, as the AWS
+console makes them), new folder, rename (a copy then a delete on S3; a folder object by object), open and preview
+through a downloaded copy, editing with save back, copying and moving with the transfer queue, compare and sync.
+Differences: S3 has no Trash, so **Move to Trash moves items into `.cmds-trash/DATE…/` in the same bucket** — nothing
+is deleted; empty it yourself in the console or with `aws s3 rm`. S3 keeps no file dates (an object's date is when it
+was uploaded), so compare and sync go by size for S3 sides, and the Date column shows upload times. Files over 5 GB
+cannot be uploaded yet, links are not supported, and there is no terminal to open. A paired iPhone does not browse S3
+panes.
+
 ## Editing files on a server
 
 **Edit** (F4, the right-click menu or **Pane › Files**) on a file in a remote pane downloads it into an editable copy on
