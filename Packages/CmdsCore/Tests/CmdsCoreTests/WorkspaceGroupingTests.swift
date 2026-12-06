@@ -222,3 +222,16 @@ extension WorkspaceGroupingTests {
         XCTAssertEqual(G.setGroup("G", for: ["a"], order: order, groupOf: groupOf).order, order)
     }
 }
+
+extension WorkspaceGroupingTests {
+    /// The phone's sections (#529): runs of the Mac's order.
+    func testSectionsFollowTheMacsOrder() {
+        func info(_ id: String, _ group: String?) -> WorkspaceInfo { WorkspaceInfo(id: id, title: id, selected: false, group: group) }
+        let sections = G.sections([info("a", nil), info("b", "G"), info("c", "G"), info("d", nil), info("e", nil), info("f", "H")])
+        XCTAssertEqual(sections.map(\.group), [nil, "G", nil, "H"])
+        XCTAssertEqual(sections.map { $0.workspaces.map(\.id) }, [["a"], ["b", "c"], ["d", "e"], ["f"]])
+        XCTAssertTrue(G.sections([]).isEmpty)
+        XCTAssertEqual(Set(sections.map(\.id)).count, sections.count, "ids are unique")
+        XCTAssertEqual(G.sections([info("a", " "), info("b", nil)]).map(\.group), [nil], "a blank name is no group")
+    }
+}

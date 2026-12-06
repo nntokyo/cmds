@@ -38,6 +38,16 @@ final class MockTransport: SyncTransport {
 
     init() {
         workspaces = MockData.workspaces
+        // `-mockGroups`: the demo Mac's sidebar has groups (#529): "Client A" open, "Reports" collapsed.
+        if UserDefaults.standard.bool(forKey: "mockGroups") {
+            for index in workspaces.indices {
+                switch workspaces[index].id {
+                case "w-api", "w-dot": workspaces[index].group = "Client A"
+                case "w-report": (workspaces[index].group, workspaces[index].groupCollapsed) = ("Reports", true)
+                default: break
+                }
+            }
+        }
         shells = MockData.shells()
         updateUsage()
     }

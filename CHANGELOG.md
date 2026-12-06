@@ -23,7 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the groups too). With named groups, Group by
   Project becomes Make Groups from Projects. CLI `cmds group ls|set|unset|rename|rm|collapse|expand`, API
   `workspace.groups`, `workspace.set_group`, `workspace.group_rename`, `workspace.ungroup`, `workspace.group_collapse`;
-  `WorkspaceInfo.group`. The iPhone keeps its list without groups for now.
+  `WorkspaceInfo.group`.
+- iPhone and iPad: the workspace list in sections by the Mac's groups (#529): name, count and, in orange, how many
+  need you; collapsed as on the Mac; tap a header to open or close it on the phone.
 - Reordering workspaces from the keyboard and scripts (#525): Workspace › Move Workspace Up / Down (⌃⌥⌘↑ / ⌃⌥⌘↓,
   also Move Up / Move Down in the row's context menu), `cmds move [ws] up|down|<position>`, `cmds move --group G
   up|down`, API `workspace.move`.
