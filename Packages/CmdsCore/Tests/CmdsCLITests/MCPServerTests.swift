@@ -80,6 +80,73 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(unknown?["result"]?["protocolVersion"]?.stringValue, MCPServer.protocolVersions[0])
     }
 
+    func testSkillsThatAreOnAreListedReadAndOfferedAsPrompts() throws {
+        replies["skills.list"] = .object(["enabled": .array(["web-check", "seo-check", "unknown"])])
+        let initialize = server().handle(line: #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#)?["result"]
+        XCTAssertNotNil(initialize?["capabilities"]?["prompts"])
+        let instructions = try XCTUnwrap(initialize?["instructions"]?.stringValue)
+        XCTAssertTrue(instructions.contains("- web-check: "))
+        XCTAssertTrue(instructions.contains("- seo-check: "))
+        XCTAssertFalse(instructions.contains("- test-run: "), "only the skills that are on")
+
+        let read = text(callTool(server(), "skill", #"{"name":"web-check"}"#))
+        XCTAssertTrue(read?.hasPrefix("# Skill: web-check") == true)
+        let off = callTool(server(), "skill", #"{"name":"test-run"}"#)
+        XCTAssertEqual(off?["isError"], .bool(true))
+        XCTAssertTrue(text(off)?.contains("turned off") == true)
+        XCTAssertTrue(text(callTool(server(), "skill", #"{"name":"../etc"}"#))?.contains("No cmds skill") == true)
+
+        let prompts = server().handle(line: #"{"jsonrpc":"2.0","id":2,"method":"prompts/list"}"#)?["result"]?["prompts"]?.arrayValue ?? []
+        XCTAssertEqual(prompts.compactMap { $0["name"]?.stringValue }, ["web-check", "seo-check"])
+        let prompt = server().handle(line: #"{"jsonrpc":"2.0","id":3,"method":"prompts/get","params":{"name":"seo-check","arguments":{"task":"the top page"}}}"#)?["result"]
+        let message = try XCTUnwrap(prompt?["messages"]?.arrayValue?.first?["content"]?["text"]?.stringValue)
+        XCTAssertTrue(message.contains("# Skill: seo-check"))
+        XCTAssertTrue(message.hasSuffix("## Task\n\nthe top page"))
+        XCTAssertEqual(server().handle(line: #"{"jsonrpc":"2.0","id":4,"method":"prompts/get","params":{"name":"test-run"}}"#)?["error"]?["code"], .number(-32602))
+
+        // Outside cmds, and with an app that cannot tell: no skills.
+        XCTAssertEqual(server(inside: false).handle(line: #"{"jsonrpc":"2.0","id":5,"method":"prompts/list"}"#)?["result"]?["prompts"], .array([]))
+        failure = CLIError.failure("unknown method")
+        let failing = server()
+        XCTAssertEqual(failing.handle(line: #"{"jsonrpc":"2.0","id":6,"method":"initialize","params":{}}"#)?["result"]?["instructions"]?.stringValue,
+                       MCPServer.instructions)
+        let unavailable = callTool(failing, "skill", #"{"name":"web-check"}"#)
+        XCTAssertEqual(unavailable?["isError"], .bool(true))
+        XCTAssertEqual(text(unavailable), MCPServer.skillsUnavailable, "not \"turned off\"")
+        // A failed app is not asked again at once.
+        let asked = requests.filter { $0.method == "skills.list" }.count
+        _ = failing.handle(line: #"{"jsonrpc":"2.0","id":7,"method":"prompts/list"}"#)
+        XCTAssertEqual(requests.filter { $0.method == "skills.list" }.count, asked)
+    }
+
+    /// Every `snake_case` tool a skill names in backticks is one of ours, and every skill it points to exists, so a
+    /// renamed tool cannot leave a guide pointing at nothing.
+    func testSkillsNameOnlyToolsAndSkillsThatExist() throws {
+        let tools = Set(MCPServer.tools.map(\.name))
+        let names = Set(SkillCatalog.all.map(\.name))
+        let code = try NSRegularExpression(pattern: "`([a-z0-9_-]+)`")
+        for skill in SkillCatalog.all {
+            let text = skill.description + "\n" + skill.body
+            for match in code.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                let word = String(text[Range(match.range(at: 1), in: text)!])
+                if word.contains("_"), word.hasPrefix("browser") || word.hasPrefix("terminal") || word.hasPrefix("list")
+                    || ["open_file", "system_stats", "close_pane", "set_status"].contains(word) {
+                    XCTAssertTrue(tools.contains(word), "\(skill.name) names the unknown tool \(word)")
+                }
+            }
+            for match in try NSRegularExpression(pattern: "skill `([a-z0-9-]+)`").matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                let other = String(text[Range(match.range(at: 1), in: text)!])
+                XCTAssertTrue(names.contains(other), "\(skill.name) points to the unknown skill \(other)")
+            }
+        }
+        // Plain mentions of browser_sign_in etc. in descriptions (without backticks) are tools too.
+        for skill in SkillCatalog.all {
+            for word in skill.description.split(whereSeparator: { !$0.isLetter && $0 != "_" }) where word.contains("_") {
+                XCTAssertTrue(tools.contains(String(word)), "\(skill.name): \(word)")
+            }
+        }
+    }
+
     func testNotificationsGetNoResponseAndUnknownMethodsAnError() {
         let server = server()
         XCTAssertNil(server.handle(line: #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#))
@@ -96,7 +163,7 @@ final class MCPServerTests: XCTestCase {
                        ["browser_open", "browser_profile", "browser_navigate", "browser_url", "browser_eval", "browser_snapshot", "browser_set_viewport",
                         "browser_console", "browser_source", "browser_seo", "browser_snapshot_tree", "browser_click", "browser_fill", "browser_upload", "browser_sign_in", "browser_wait_for",
                         "browser_network", "browser_point", "browser_responsive", "browser_watch", "open_file", "terminal_split", "terminal_read", "terminal_send", "terminal_wait", "list_panes",
-                        "list_ports", "system_stats", "list_processes", "close_pane", "set_status"])
+                        "list_ports", "system_stats", "list_processes", "close_pane", "set_status", "skill"])
         XCTAssertEqual(server(inside: false).handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)?["result"]?["tools"], .array([]))
 
         let result = callTool(server(inside: false), "browser_open", #"{"url":"http://localhost:3000"}"#)

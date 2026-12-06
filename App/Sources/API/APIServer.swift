@@ -633,14 +633,14 @@ final class APIServer {
                 connection.reply(id: id, result: .object(result))
             case "debug.offscreen_snapshot":
                 // Tests only: a window drawn off screen, never shown (nothing on the screen changes). `what`:
-                // `settings` (with `tab`), or `schedule_editor` (with `schedule`, a Schedule; none: a new one).
+                // `settings` (with `tab`; `dark`: in the dark appearance), or `schedule_editor` (with `schedule`, a Schedule; none: a new one).
                 let png: Data?
                 switch try params.string("what") {
                 case "settings":
                     guard let tab = try params.string("tab").flatMap(SettingsTab.init(rawValue:)) else {
                         throw RPCError.invalidParams("tab must be a Settings tab")
                     }
-                    png = SettingsWindowController.shared.debugOffscreenSnapshot(tab: tab)
+                    png = SettingsWindowController.shared.debugOffscreenSnapshot(tab: tab, dark: try params.bool("dark") ?? false)
                 case "schedule_editor":
                     let schedule = try params.value?["schedule"].map { try $0.decode(Schedule.self) }
                     png = ScheduleEditorController.debugSnapshot(of: schedule)
@@ -725,6 +725,9 @@ final class APIServer {
             ]
         case "system.stats":
             return try .from(controller.statsSnapshot())
+        case "skills.list":
+            // The skills cmds mcp offers (Settings › Skills). Read only: no method turns one on. Local socket only.
+            return SkillSettings.list()
         case "system.processes":
             // Local socket only, like sync.status (#193): not in RemoteAPIPolicy.allowedMethods.
             return try .from(controller.processList(try ProcessListRequest(params: params.value)))

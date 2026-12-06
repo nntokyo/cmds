@@ -3,12 +3,12 @@ import CmdsCore
 
 /// The tabs of Settings.
 enum SettingsTab: String {
-    case general, browser, sidebar, agents, menuBar, assistant, updates
+    case general, browser, sidebar, agents, skills, menuBar, assistant, updates
 }
 
 /// cmds › Settings… (⌘,): terminal font and size, preview zoom, the names folder trees hide and the memory warning
 /// (General); the browser panes' zoom, tabs, sign-ins per workspace and bookmarks bar (Browser); sidebar text size and
-/// rows; subagent cards, Claude accounts and schedules (their own windows); the menu bar item; the assistant; automatic
+/// rows; subagent cards, Claude accounts and schedules (their own windows); the skills agents get (Skills); the menu bar item; the assistant; automatic
 /// updates. Every control applies immediately (`AppSettings`, `Updater`); there is no OK button. Every tab scrolls when
 /// its rows are taller than the screen allows.
 @MainActor
@@ -64,6 +64,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private var observer: NSObjectProtocol?
     private var assistantObserver: NSObjectProtocol?
     private var tabController: NSTabViewController?
+    private var skillCheckboxes: [NSButton] = []
     /// Settings › Assistant (#243), shown on macOS 26 and later.
     private let assistantPane = AssistantSettingsPane()
     /// The scrolled tabs' height limits, fitted to the screen when the window opens (#264).
@@ -330,6 +331,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, option(.replyPanel)],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Choosing a workspace opens a panel under the icon to answer its agent without switching to cmds; hold ⌥ to open it in cmds instead."))],
         ]
+        let skills = skillRows()
         let updates: [[NSView]] = [
             [NSGridCell.emptyContentView, checkUpdatesCheckbox],
             [NSGridCell.emptyContentView, installUpdatesCheckbox],
@@ -350,6 +352,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             (.browser, String(localized: "Browser", comment: "Settings tab"), "globe", browser, []),
             (.sidebar, String(localized: "Sidebar"), "sidebar.left", sidebar, []),
             (.agents, String(localized: "Agents"), "sparkles", agents, []),
+            (.skills, String(localized: "Skills", comment: "Settings tab"), "books.vertical", skills, []),
             (.menuBar, String(localized: "Menu Bar"), "menubar.rectangle", menuBar, []),
         ] + assistantTab + [
             (.updates, String(localized: "Updates"), "arrow.triangle.2.circlepath", updates, []),
@@ -469,7 +472,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     #if DEBUG
     /// Tests only (`debug.offscreen_snapshot`): a tab drawn off screen without showing Settings (nothing on the screen
     /// changes, unlike `debug.show_settings`).
-    func debugOffscreenSnapshot(tab: SettingsTab) -> Data? {
+    func debugOffscreenSnapshot(tab: SettingsTab, dark: Bool = false) -> Data? {
         refresh()
         guard let tabs = tabController,
               let index = tabs.tabViewItems.firstIndex(where: { ($0.identifier as? String) == tab.rawValue }) else { return nil }
@@ -478,7 +481,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         guard let view = tabs.tabView.selectedTabViewItem?.view else { return nil }
         // A scrolled tab: its whole document, not just the visible part.
         let content = (view as? NSScrollView)?.documentView ?? view
-        return OffscreenSnapshot.png(of: content)
+        // The snapshot sets an appearance on the window and the view: put back what they had.
+        let (windowAppearance, contentAppearance) = (window?.appearance, content.appearance)
+        defer {
+            window?.appearance = windowAppearance
+            content.appearance = contentAppearance
+        }
+        return OffscreenSnapshot.png(of: content, dark: dark)
     }
     #endif
 
@@ -550,6 +559,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private func refresh() {
         refreshAntigravity()
         refreshLoginItem()
+        for checkbox in skillCheckboxes {
+            guard let skill = checkbox.identifier.flatMap({ SkillCatalog.skill(named: $0.rawValue) }) else { continue }
+            checkbox.state = SkillSettings.isEnabled(skill) ? .on : .off
+        }
         if let family = settings.terminalFontFamily {
             if fontPopup.indexOfItem(withRepresentedObject: family) < 0 { fillFontPopup() }
             fontPopup.selectItem(at: fontPopup.indexOfItem(withRepresentedObject: family))
@@ -858,6 +871,35 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let on = sender.state == .on
         if let item = SidebarItem(rawValue: key) { settings.set(item, on: on) }
         if let option = MenuBarOption(rawValue: key) { settings.set(option, on: on) }
+    }
+
+    /// Settings › Skills: one checkbox per skill of the catalog, recommended ones first (`SkillSettings`).
+    private func skillRows() -> [[NSView]] {
+        // The introduction spans both columns (merged like a header), so the checkboxes start at the left.
+        let intro = Self.note(String(localized: "Guides cmds’ MCP server gives agents (Claude Code, Codex, …) in cmds terminals: how to check pages, run servers and tests, show results and sign in safely with cmds’ panes. The recommended ones are on from the start. Agents started after a change list the skills that are on; cmds gives agents no way to turn skills on.", comment: "Settings › Skills"))
+        intro.identifier = Self.headerIdentifier
+        intro.preferredMaxLayoutWidth = 470
+        var rows: [[NSView]] = [[intro, NSGridCell.emptyContentView]]
+        for recommended in [true, false] {
+            rows.append([Self.header(recommended ? String(localized: "Recommended", comment: "Settings › Skills")
+                                                 : String(localized: "More skills", comment: "Settings › Skills")), NSGridCell.emptyContentView])
+            for skill in SkillCatalog.all where skill.recommended == recommended {
+                let checkbox = NSButton(checkboxWithTitle: SkillSettings.title(skill), target: self, action: #selector(skillToggled))
+                checkbox.identifier = NSUserInterfaceItemIdentifier(skill.name)
+                checkbox.state = SkillSettings.isEnabled(skill) ? .on : .off
+                skillCheckboxes.append(checkbox)
+                rows.append([NSGridCell.emptyContentView, checkbox])
+                let note = Self.note(SkillSettings.summary(skill))
+                note.preferredMaxLayoutWidth = 440
+                rows.append([NSGridCell.emptyContentView, note])
+            }
+        }
+        return rows
+    }
+
+    @objc private func skillToggled(_ sender: NSButton) {
+        guard let name = sender.identifier?.rawValue else { return }
+        SkillSettings.set(name, enabled: sender.state == .on)
     }
 
     /// One checkbox per option, titled and identified by it.

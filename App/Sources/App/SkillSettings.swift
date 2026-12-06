@@ -1,0 +1,76 @@
+import Foundation
+import CmdsCore
+
+/// Settings › Skills: which skills of the catalog (`SkillCatalog`) cmds' MCP server gives agents. Only the user's
+/// changes are stored (`SkillCatalog.choicesKey` in `AppSettings.defaults`, so an isolated instance keeps its own),
+/// so recommended skills are on from the start and a skill whose recommendation changes in a later version follows it
+/// until the user touches it. cmds has no API or MCP tool to change this: agents read the list (`skills.list`) only.
+@MainActor
+enum SkillSettings {
+    private static var defaults: UserDefaults { AppSettings.shared.defaults }
+
+    static var choices: [String: Bool] {
+        defaults.dictionary(forKey: SkillCatalog.choicesKey)?.compactMapValues { $0 as? Bool } ?? [:]
+    }
+
+    static func isEnabled(_ skill: AgentSkill) -> Bool { SkillCatalog.isEnabled(skill, choices: choices) }
+
+    static func set(_ name: String, enabled: Bool) {
+        let updated = SkillCatalog.choices(choices, setting: name, enabled: enabled)
+        defaults.set(updated.isEmpty ? nil : updated, forKey: SkillCatalog.choicesKey)
+    }
+
+    /// `skills.list`: the names that are on (what `cmds mcp` offers) and every skill with its state.
+    static func list() -> JSONValue {
+        let choices = choices
+        return .object([
+            "enabled": .array(SkillCatalog.enabled(choices: choices).map { .string($0.name) }),
+            "skills": .array(SkillCatalog.all.map { skill in
+                .object(["name": .string(skill.name), "enabled": .bool(SkillCatalog.isEnabled(skill, choices: choices)),
+                         "recommended": .bool(skill.recommended)])
+            }),
+        ])
+    }
+
+    /// The checkbox title in Settings.
+    static func title(_ skill: AgentSkill) -> String {
+        switch skill.name {
+        case "web-check": return String(localized: "Check web pages", comment: "Settings › Skills")
+        case "dev-server": return String(localized: "Run dev servers", comment: "Settings › Skills")
+        case "test-run": return String(localized: "Run builds and tests", comment: "Settings › Skills")
+        case "show-results": return String(localized: "Show results", comment: "Settings › Skills")
+        case "sign-in-safely": return String(localized: "Sign in safely", comment: "Settings › Skills")
+        case "seo-check": return String(localized: "SEO check", comment: "Settings › Skills")
+        case "accessibility-check": return String(localized: "Accessibility check", comment: "Settings › Skills")
+        case "point-and-fix": return String(localized: "Fix what the user points at", comment: "Settings › Skills")
+        case "port-cleanup": return String(localized: "Free ports and memory", comment: "Settings › Skills")
+        default: return skill.name
+        }
+    }
+
+    /// The note under the checkbox: what the agent does with it.
+    static func summary(_ skill: AgentSkill) -> String {
+        switch skill.name {
+        case "web-check":
+            return String(localized: "Before calling a page done, the agent opens it in a browser pane and checks console errors, failing requests, phone and desktop sizes, light and dark.", comment: "Settings › Skills")
+        case "dev-server":
+            return String(localized: "Starts the project’s dev server in a pane beside the agent’s terminal (or uses the one running), finds its port and stops it when done.", comment: "Settings › Skills")
+        case "test-run":
+            return String(localized: "Checks memory before builds and tests, runs one heavy job at a time, long ones in a pane beside the terminal, and reports failures as they are.", comment: "Settings › Skills")
+        case "show-results":
+            return String(localized: "Shows the screenshots, reports, PDFs and diffs it made in a preview pane instead of only describing them.", comment: "Settings › Skills")
+        case "sign-in-safely":
+            return String(localized: "Signs in with your saved passwords only through your approval and Touch ID, keeps sessions apart with login profiles, and never asks for passwords or codes in the chat.", comment: "Settings › Skills")
+        case "seo-check":
+            return String(localized: "Checks pages for search engines and link previews, fixes what the project controls and reports the score before and after.", comment: "Settings › Skills")
+        case "accessibility-check":
+            return String(localized: "Checks labels, headings, keyboard use, focus, contrast, dark mode and narrow screens, and fixes what it can.", comment: "Settings › Skills")
+        case "point-and-fix":
+            return String(localized: "When you say “this button”, the agent lets you click it in the page, changes the right source and shows the result.", comment: "Settings › Skills")
+        case "port-cleanup":
+            return String(localized: "Finds what holds a port or leftover servers using memory; stops only its own and tells you about the rest.", comment: "Settings › Skills")
+        default:
+            return skill.description
+        }
+    }
+}
