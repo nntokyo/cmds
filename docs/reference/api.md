@@ -104,6 +104,10 @@ One JSON object per line, in both directions. Lines are capped at 8 MB.
 | `workspace.close` | `id`, `removeWorktree?` | – ; with `removeWorktree: true` `{"removed", "branch"}`: also removes the worktree cmds created for the workspace (`git worktree remove`), or fails and leaves the workspace open when it has uncommitted changes, untracked files or unpushed commits, when cmds did not create it or another workspace is in it |
 | `view.tile` | one of `off: true`, `all: true`, `workspaces` ([id], at least two); `active?` (workspace to give the keyboard); `zoom?` (bool: show the active tile alone); no params = query | `TileStatus` `{"mode": "off"/"all"/"selected", "workspaces": [id] (display order), "active"?, "zoomed"?, "hidden"}` (`hidden` = left out beyond 9), `"rows"?` ([[id]], top to bottom: only while the user's dragged arrangement is shown; `workspaces` lists the same ids in reading order). Calling with `workspaces` resets to the automatic layout. [Tiled view](../guide/workspaces-and-panes.md#tiled-view); local socket only |
 | `workspace.rename` | `id`, `title` | – |
+| `workspace.move` | `workspace?`, and `index` (0-based in the whole list; keeps the group) or `by` (-1 / 1: one step in the sidebar); or `group` + `by` (a whole group) | `[WorkspaceInfo]` in the new order (#525) |
+| `workspace.groups` | – | `[{"name", "collapsed", "workspaces": [id]}]` in sidebar order |
+| `workspace.set_group` | `workspaces?` (ids) or `workspace?` (default: selected), `group` (a name, made when new; `null`: out of its group) | groups as `workspace.groups` |
+| `workspace.group_rename` / `workspace.ungroup` / `workspace.group_collapse` | `group`, and `name` / – / `collapsed` | groups as `workspace.groups` |
 | `project.show` | `workspace?` | `{path, lines, confirmed}`: the workspace's `.cmds.json` (in its local folder or a parent up to the repository) and whether the user confirmed this version; 404 when there is none, invalid params when it is invalid |
 | `shortcuts.list` | – | `{shortcuts: [{id, menu, shortcut, keys, default, custom}]}`: every main menu item with an action, its key now (`⇧⌘D`; `keys` as `cmds shortcuts set` takes it) and by default, and whether the user changed it |
 | `shortcuts.set` | `id`, `keys?` | The item's entry as in `shortcuts.list`: `keys` a shortcut (`cmd+shift+d`), `""` none, absent the default. Invalid params for an unknown id, an invalid key, or a key another item has (named) |
@@ -208,7 +212,7 @@ The Swift definitions are in `Packages/CmdsCore/Sources/CmdsCore` (`Models.swift
   failed, pending}`: the branch's pull request and its checks, from the GitHub CLI), `gitOverlaps?` (`[{workspaces,
   files, count}]`: other worktrees of the same repository that changed some of the same files, with their workspace ids;
   at most 20 files listed, `count` all), `workingDirectory?`, `ports`, `notificationText?`, `attention`, `panes`
-  (`[PaneInfo]`), `layout?` (split tree), and optional `cpuPercent` (100 = one core), `memoryBytes` (physical
+  (`[PaneInfo]`), `layout?` (split tree), `group?` (its sidebar group, #525; a group's workspaces are next to each other in the list) and `groupCollapsed?` (true while that group is collapsed), and optional `cpuPercent` (100 = one core), `memoryBytes` (physical
   footprint), `remoteHost` (while the focused pane is an SSH pane), `worktree` = `{path, branch, base}` (the git
   worktree cmds created the workspace in; never for worktrees made otherwise).
 - `PaneInfo` = `id`, `kind` (`terminal` / `browser` / `preview` / `files`), `title`, `focused`, `attention`,

@@ -102,6 +102,26 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     @objc func previousWorkspace(_ sender: Any?) { controller.selectAdjacentWorkspace(offset: -1) }
     @objc func renameWorkspace(_ sender: Any?) { windowController?.sidebar.promptRename() }
 
+    // MARK: Workspace order and groups (#525)
+
+    @objc func moveWorkspaceUp(_ sender: Any?) {
+        if (try? controller.stepWorkspace(id: nil, by: -1)) != true { NSSound.beep() }
+    }
+    @objc func moveWorkspaceDown(_ sender: Any?) {
+        if (try? controller.stepWorkspace(id: nil, by: 1)) != true { NSSound.beep() }
+    }
+    @objc func newWorkspaceGroup(_ sender: Any?) { windowController?.sidebar.promptNewGroup() }
+    @objc func removeFromWorkspaceGroup(_ sender: Any?) {
+        guard let id = controller.selectedWorkspaceID else { return }
+        let ids = controller.isTiling ? controller.tiledWorkspaceIDs : [id]
+        try? controller.setGroup(nil, for: ids)
+    }
+    @objc func toggleWorkspaceGroupCollapsed(_ sender: Any?) {
+        guard let group = controller.selectedWorkspace?.group else { return }
+        try? controller.setGroup(group, collapsed: !controller.collapsedGroups.contains(group))
+    }
+    @objc func makeGroupsFromProjects(_ sender: Any?) { windowController?.sidebar.makeGroupsFromProjects() }
+
     // MARK: Pane
 
     @objc func splitRight(_ sender: Any?) { _ = try? controller.split(direction: .right) }
@@ -617,8 +637,23 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
             menuItem.state = SidebarPreferences.showsWorkspaceUsage ? .on : .off
             return true
         case #selector(toggleGroupByProject(_:)):
-            menuItem.state = windowController?.sidebar.groupsByProject == true ? .on : .off
-            return true
+            // Named groups take its place (Make Groups from Projects).
+            let named = controller.workspaces.contains { $0.group != nil }
+            menuItem.state = windowController?.sidebar.groupsByProject == true && !named ? .on : .off
+            return !named
+        case #selector(makeGroupsFromProjects(_:)):
+            return controller.workspaces.count >= 2
+        case #selector(removeFromWorkspaceGroup(_:)):
+            // As the action: the tiled workspaces while tiled, else the selected one.
+            let ids = controller.isTiling ? controller.tiledWorkspaceIDs : controller.selectedWorkspaceID.map { [$0] } ?? []
+            return ids.contains { controller.workspace(id: $0)?.group != nil }
+        case #selector(toggleWorkspaceGroupCollapsed(_:)):
+            let group = controller.selectedWorkspace?.group
+            menuItem.title = group.map { controller.collapsedGroups.contains($0) } == true
+                ? String(localized: "Expand Group") : String(localized: "Collapse Group")
+            return group != nil
+        case #selector(moveWorkspaceUp(_:)), #selector(moveWorkspaceDown(_:)), #selector(newWorkspaceGroup(_:)):
+            return controller.selectedWorkspaceID != nil
         case #selector(toggleZoom(_:)):
             if controller.isTiling {
                 menuItem.title = String(localized: "Zoom Tile")

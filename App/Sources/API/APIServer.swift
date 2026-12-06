@@ -652,8 +652,12 @@ final class APIServer {
                     (manager as? BrowserProfilesWindowController)?.reload()
                     let dark = try params.bool("dark") ?? false
                     png = manager.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+                case "sidebar":
+                    // The sidebar's rows (#525: group headers), drawn off screen (`dark`: in the dark appearance).
+                    let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
+                    png = sidebar?.debugRowsSnapshot(dark: try params.bool("dark") ?? false)
                 default:
-                    throw RPCError.invalidParams("what must be settings, schedule_editor, passwords or profiles")
+                    throw RPCError.invalidParams("what must be settings, schedule_editor, passwords, profiles or sidebar")
                 }
                 guard let png else { throw RPCError.invalidParams("nothing to draw") }
                 // `windowsShown`: windows of this instance on screen besides the main one (should stay 0).
@@ -869,6 +873,55 @@ final class APIServer {
                                             workspaceID: try params.string("workspace"))
         case "workspace.rename":
             try controller.renameWorkspace(id: try params.string("id"), title: try params.required("title"))
+
+        // Groups and order (#525). Local socket only (not in RemoteAPIPolicy.allowedMethods).
+        case "workspace.groups":
+            return try .from(controller.groupInfos())
+        case "workspace.set_group":
+            // `workspaces` (not empty), else `workspace`, else the selected one.
+            let ids = try params.strings("workspaces") ?? [try controller.workspaceInfo(id: try params.string("workspace")).id]
+            let group: String?
+            switch params.value?["group"] {
+            case .null?: group = nil
+            case .string(let name)?: group = name
+            case nil: throw RPCError.invalidParams("missing param: group (a name, or null for none)")
+            default: throw RPCError.invalidParams("group must be a name or null")
+            }
+            try controller.setGroup(group, for: ids)
+            return try .from(controller.groupInfos())
+        case "workspace.group_rename":
+            try controller.renameGroup(try params.required("group"), to: try params.required("name"))
+            return try .from(controller.groupInfos())
+        case "workspace.group_collapse":
+            guard let collapsed = try params.bool("collapsed") else { throw RPCError.invalidParams("collapsed is required") }
+            try controller.setGroup(try params.required("group"), collapsed: collapsed)
+            return try .from(controller.groupInfos())
+        case "workspace.ungroup":
+            try controller.removeGroup(try params.required("group"))
+            return try .from(controller.groupInfos())
+        case "workspace.move":
+            // `index` (0-based, in the whole list) or `by` (-1 / 1: one step in the sidebar); `group` moves a group by one.
+            // `by` is -1 or 1 (`Params.int` / `double` take only numbers ≥ 0).
+            let by: Int?
+            switch params.value?["by"] {
+            case nil, .null?: by = nil
+            case .number(let value)? where value == 1 || value == -1: by = Int(value)
+            default: throw RPCError.invalidParams("by must be -1 or 1")
+            }
+            if let group = try params.string("group") {
+                guard let by else { throw RPCError.invalidParams("moving a group needs by (-1 or 1)") }
+                guard try controller.stepGroup(group, by: by) else { throw RPCError.invalidParams("the group cannot move further") }
+            } else if let index = try params.int("index") {
+                let id = try controller.workspaceInfo(id: try params.string("workspace")).id
+                try controller.moveWorkspace(id: id, to: index)
+            } else if let by {
+                guard try controller.stepWorkspace(id: try params.string("workspace"), by: by) else {
+                    throw RPCError.invalidParams("the workspace cannot move further")
+                }
+            } else {
+                throw RPCError.invalidParams("give index or by")
+            }
+            return try .from(controller.listWorkspaces())
 
         case "view.tile":
             return try tile(params)

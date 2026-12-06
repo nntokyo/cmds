@@ -15,6 +15,17 @@ final class WorkspaceCellView: NSTableCellView {
     /// Memory starts at a fixed tab stop so changing CPU digits never shift it.
     private static var usageTabStop: CGFloat { (64 * SidebarTextSize.scale).rounded() }
     private static let horizontalInset: CGFloat = 10
+    /// Members of a named group (#525) are indented under its header by this much.
+    static let groupIndent: CGFloat = 12
+    private lazy var stackLeading = stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.horizontalInset)
+    private lazy var stripLeading = progressStrip.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.horizontalInset)
+    /// Extra space at the left (a group member: `groupIndent`).
+    var indent: CGFloat = 0 {
+        didSet {
+            stackLeading.constant = Self.horizontalInset + indent
+            stripLeading.constant = Self.horizontalInset + indent
+        }
+    }
     private static let verticalInset: CGFloat = 6
     private static let spacing: CGFloat = 2
     private static var titleHeight: CGFloat { (17 * SidebarTextSize.scale).rounded() }
@@ -199,13 +210,13 @@ final class WorkspaceCellView: NSTableCellView {
         progressStrip.translatesAutoresizingMaskIntoConstraints = false
         addSubview(progressStrip)
         NSLayoutConstraint.activate([
-            progressStrip.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.horizontalInset),
+            stripLeading,
             progressStrip.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.horizontalInset),
             progressStrip.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
             progressStrip.heightAnchor.constraint(equalToConstant: ProgressStripView.height),
         ])
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.horizontalInset),
+            stackLeading,
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.horizontalInset),
             stack.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalInset),
             titleRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
