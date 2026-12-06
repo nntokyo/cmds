@@ -72,9 +72,10 @@ final class MockTransport: SyncTransport {
         case .hello(let hello):
             phoneStreamsHistory = streamsHistory && hello.features?.contains(SyncFeature.scrollbackStream) == true
             phoneDrawsStyles = hello.features?.contains(SyncFeature.styles) == true
+            // `-mockNoAssistant`: a Mac without the assistant (older macOS).
+            let assistant = UserDefaults.standard.bool(forKey: "mockNoAssistant") ? [] : [SyncFeature.assistant]
             let features = [SyncFeature.scrollback, SyncFeature.styles, SyncFeature.schedules,
-                            SyncFeature.scheduleActions, SyncFeature.pageSnapshots, SyncFeature.assistant,
-                            SyncFeature.signIns]
+                            SyncFeature.scheduleActions, SyncFeature.pageSnapshots, SyncFeature.signIns] + assistant
                 + (streamsHistory ? [SyncFeature.scrollbackStream] : [])
                 + (browsesFiles ? [SyncFeature.filesBrowse] : [])
             deliver(after: 0.1, .message(.welcome(.init(macName: "Demo Mac", token: "mock-token", features: features))))

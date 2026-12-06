@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- iPhone and iPad: Siri and Shortcuts (#243 P3c): "Ask cmds" / 「cmdsに頼む」 and "cmds status" / 「cmdsの状況」, and the
+  Shortcuts actions Ask the Mac's Assistant and Agent Status on the Mac. The companion opens and hands the request to
+  the Mac's assistant once connected (the answer is read out; anything it would do waits on its card, confirmed only by
+  a tap). A request not sent within 90 seconds is dropped.
+
 ## [0.51.0] - 2026-12-06
 
 ### Added
