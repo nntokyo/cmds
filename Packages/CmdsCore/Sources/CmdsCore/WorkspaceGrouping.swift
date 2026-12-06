@@ -284,4 +284,28 @@ public enum WorkspaceGrouping {
         rest.insert(id, at: at)
         return (normalized(rest, groupOf: groups), groups)
     }
+
+    /// The phone's workspace list (#529): the Mac's list cut into runs, a group's members (contiguous) under its
+    /// name, workspaces without a group in runs of their own (no header).
+    /// A blank name (from a Mac that sent one) counts as no group.
+    public static func sections(_ workspaces: [WorkspaceInfo]) -> [Section] {
+        var result: [Section] = []
+        for workspace in workspaces {
+            let group = workspace.group.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+            if let last = result.last, last.group == group {
+                result[result.count - 1].workspaces.append(workspace)
+            } else {
+                result.append(Section(group: group, workspaces: [workspace]))
+            }
+        }
+        return result
+    }
+
+    /// A run of the phone's list: a group's members, or workspaces without a group.
+    public struct Section: Sendable {
+        public var group: String?
+        public var workspaces: [WorkspaceInfo]
+        /// Stable while the group and its first member stay (workspace ids are unique).
+        public var id: String { "\(group ?? "")|\(workspaces.first?.id ?? "")" }
+    }
 }

@@ -40,6 +40,49 @@ struct MainView: View {
     }
 }
 
+/// A group's section header (#529): name, how many workspaces, and how many need you (orange); tap to open or close.
+private struct GroupHeader: View {
+    let name: String
+    let count: Int
+    let waiting: Int
+    let expanded: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .rotationEffect(.degrees(expanded ? 90 : 0))
+                Text(verbatim: name)
+                    .lineLimit(1)
+                Spacer()
+                if waiting > 0 {
+                    Label { Text(verbatim: "\(waiting)") } icon: { Image(systemName: "circle.fill") }
+                        .labelStyle(.titleAndIcon)
+                        .foregroundStyle(.orange)
+                }
+                Text(verbatim: "\(count)")
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: name))
+        .accessibilityValue(GroupHeader.value(count: count, waiting: waiting, expanded: expanded))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("group-\(name)")
+    }
+
+    static func value(count: Int, waiting: Int, expanded: Bool) -> Text {
+        let state = expanded ? String(localized: "Expanded") : String(localized: "Collapsed")
+        let workspaces = String(AttributedString(localized: "^[\(count) workspace](inflect: true)").characters)
+        guard waiting > 0 else { return Text(verbatim: "\(state), \(workspaces)") }
+        return Text(verbatim: "\(state), \(workspaces), " + String(localized: "\(waiting) need you"))
+    }
+}
+
 struct WorkspaceListView: View {
     @Environment(CompanionClient.self) private var client
     @Binding var selection: String?
@@ -49,19 +92,52 @@ struct WorkspaceListView: View {
     @State private var showingAssistant = UserDefaults.standard.bool(forKey: "mockShowAssistant")
     @State private var showingSignIns = UserDefaults.standard.bool(forKey: "mockShowSignIns")
 
+    /// Groups opened or closed on the phone; the others follow the Mac (`groupCollapsed`). Never sent to the Mac.
+    @State private var expanded: [String: Bool] = [:]
+
+    private func isExpanded(_ group: String, _ members: [WorkspaceInfo]) -> Bool {
+        expanded[group] ?? (members.first?.groupCollapsed != true)
+    }
+
+    private func openGroup(of id: String?) {
+        guard let id, let workspace = client.workspaces.first(where: { $0.id == id }), let group = workspace.group,
+              !isExpanded(group, client.workspaces.filter { $0.group == group }) else { return }
+        expanded[group] = true
+    }
+
+    private func row(_ workspace: WorkspaceInfo) -> some View {
+        NavigationLink(value: workspace.id) {
+            WorkspaceRow(workspace: workspace, attention: client.needsAttention(workspace),
+                         agentLimits: client.agentLimits, accountLimits: client.accountLimits)
+        }
+        .contextMenu {
+            Button {
+                client.selectWorkspaceOnMac(workspace.id)
+            } label: {
+                Label("Show on Mac", systemImage: "desktopcomputer")
+            }
+        }
+    }
+
     var body: some View {
         List(selection: $selection) {
-            ForEach(client.workspaces) { workspace in
-                NavigationLink(value: workspace.id) {
-                    WorkspaceRow(workspace: workspace, attention: client.needsAttention(workspace),
-                                 agentLimits: client.agentLimits, accountLimits: client.accountLimits)
-                }
-                .contextMenu {
-                    Button {
-                        client.selectWorkspaceOnMac(workspace.id)
-                    } label: {
-                        Label("Show on Mac", systemImage: "desktopcomputer")
+            // The Mac's sidebar groups (#529): a section per group, in the Mac's order; ungrouped runs without a header.
+            // Identified by group and first member, so a section added above another moves instead of changing.
+            ForEach(WorkspaceGrouping.sections(client.workspaces), id: \.id) { section in
+                if let group = section.group {
+                    Section {
+                        if isExpanded(group, section.workspaces) {
+                            ForEach(section.workspaces) { row($0) }
+                        }
+                    } header: {
+                        GroupHeader(name: group, count: section.workspaces.count,
+                                    waiting: section.workspaces.filter { client.needsAttention($0) }.count,
+                                    expanded: isExpanded(group, section.workspaces)) {
+                            expanded[group] = !isExpanded(group, section.workspaces)
+                        }
                     }
+                } else {
+                    Section { ForEach(section.workspaces) { row($0) } }
                 }
             }
         }
@@ -94,6 +170,11 @@ struct WorkspaceListView: View {
                 .opacity(client.status.isLive ? 1 : 0.5)
             }
         }
+        // Another Mac: its groups start as that Mac has them.
+        .onChange(of: client.target) { _, _ in expanded = [:] }
+        // A workspace chosen (iPad's detail, or the Mac's choice at the start) is shown: its group opens. Only when the
+        // choice changes, so the user can still close that group afterwards.
+        .onChange(of: selection, initial: true) { _, id in openGroup(of: id) }
         .navigationTitle(client.macName.isEmpty ? "cmds" : client.macName)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {

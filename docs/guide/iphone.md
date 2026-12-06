@@ -56,7 +56,10 @@ If a phone is lost, revoke it on the Mac: a paired phone can type into every ter
   files and commits ahead / behind (`±3 ↑1 ↓2`, orange while there are changes), the pull request and its checks
   (`#405 ✓` green, `✗` red, `●` running) and `⚠︎2` in red for files another worktree changed too. Notification text
   has the Mac's colour and symbol: `✓` success in green, `⚠︎` warning in orange, `✗` error in red (with a cmds release
-  after 0.32.0 on the Mac).
+  after 0.32.0 on the Mac). The Mac's [workspace groups](workspaces-and-panes.md) show as sections (#529, with a cmds
+  release after 0.50.0 on the Mac): a header with the group's name, how many workspaces it has and, in orange, how
+  many need you; collapsed as on the Mac. Tap a header to open or close it on the phone (the Mac's sidebar stays as
+  it is).
 - **Panes**: each terminal's live screen, with pinch to zoom; it follows the cursor row. Colours and bold, italic,
   underlined or inverse text are shown as on the Mac (with a cmds release after 0.12.0 on the Mac; earlier ones send
   plain text), also in the earlier output above the screen. Swipe down for earlier output

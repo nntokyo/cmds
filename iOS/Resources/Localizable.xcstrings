@@ -4459,6 +4459,50 @@
           }
         }
       }
+    },
+    "Expanded" : {
+      "comment" : "workspace list: group header, accessibility",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展開"
+          }
+        }
+      }
+    },
+    "Collapsed" : {
+      "comment" : "workspace list: group header, accessibility",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "折りたたみ"
+          }
+        }
+      }
+    },
+    "^[%lld workspace](inflect: true)" : {
+      "comment" : "workspace list: group header, accessibility",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個のワークスペース"
+          }
+        }
+      }
+    },
+    "%lld need you" : {
+      "comment" : "workspace list: group header, accessibility",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 件の対応待ち"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
