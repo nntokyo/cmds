@@ -170,6 +170,7 @@ status:
 | `list_processes` | Processes of the agent's terminal and the panes opened from it (memory, CPU, command), plus leftovers: processes whose pane or workspace was closed but which still run. No tool stops them: that is for the user (`cmds kill`, the sidebar's leftover row); in panes it opened, the agent sends Ctrl-C with `terminal_send` |
 | `close_pane` | Close a pane opened from the agent's terminal: by this server, an earlier one or the CLI (`cmds browser open`, `cmds open`, `cmds split`); refuses others |
 | `set_status` | Sidebar status text for the agent's workspace; `level` `success`, `warning` or `error` colours it (e.g. tests failed) |
+| `skill` | A guide of the [skill catalog](#skill-catalog) that is on in Settings › Skills (`name`) |
 
 The browser tools use the last browser pane the server opened unless given `pane`. cmds remembers which terminal pane
 each pane was opened from over the API (also across a relaunch), so `close_pane` works after the MCP server restarted and
@@ -216,6 +217,38 @@ env_vars = ["CMDS_PANE_ID", "CMDS_WORKSPACE_ID", "CMDS_SOCKET_PATH"]
 
 Other MCP clients take the same command (`cmds mcp`). The [skill](#skill) adds the working rules around it (helper
 panes, dev servers, when to notify); both can be used together.
+
+### Skill catalog
+
+cmds ships a catalog of skills — short, step-by-step guides for tasks done with its MCP tools — and `cmds mcp` gives
+the ones that are on to the agent, so nothing has to be installed: with cmds installed (and its MCP server
+registered, which it does by itself), turn skills on or off in **Settings › Skills**. The recommended ones are on from
+the start.
+
+| Skill | Recommended | What the agent does |
+| --- | --- | --- |
+| `web-check` | ✓ | Before calling a page done: opens it in a browser pane, checks console errors, failing requests, phone and desktop sizes, light and dark |
+| `dev-server` | ✓ | Runs the dev server in a pane beside its terminal (or reuses one running), finds the port, stops it when done |
+| `test-run` | ✓ | Checks memory first, one heavy job at a time, long runs in a pane with `terminal_wait`, reports failures as they are |
+| `show-results` | ✓ | Shows screenshots, reports, PDFs and diffs it made with `open_file` |
+| `sign-in-safely` | ✓ | Signs in only through `browser_sign_in` (your approval and Touch ID), separates sessions with login profiles, never asks for passwords or codes |
+| `seo-check` | | `browser_seo`, fixes what the project controls, score before and after |
+| `accessibility-check` | | Names, labels, headings, keyboard, focus, contrast, dark mode, narrow screens |
+| `point-and-fix` | | You click the element you mean (`browser_point`); it changes that source and shows the result |
+| `port-cleanup` | | What holds a port or memory; stops only its own processes and tells you about the rest |
+
+How the agent gets them:
+
+- The server's instructions list the skills that are on, one line each; the agent reads a guide with the `skill` tool
+  (`name`) before doing that task.
+- Each skill that is on is also an MCP prompt, so Claude Code offers it as a slash command (`/mcp__cmds__web-check`,
+  with an optional task).
+- Agents read the list and the slash commands when they start, so a change shows in agents started afterwards; the
+  `skill` tool and running a prompt follow Settings at once (a skill turned off is refused).
+
+Safety: the guides are part of the app (nothing is downloaded; no scripts, tool permissions or hooks) and only use
+cmds' own tools and the project's commands. Agents can read the skills that are on (`skills.list` on the local socket
+only; not over SSH panes' sockets); cmds has no API or MCP tool to turn one on or change it.
 
 ### Pages that are not on screen
 

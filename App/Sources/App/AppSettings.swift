@@ -134,7 +134,7 @@ final class AppSettings: NSObject {
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
                                customShortcutsKey, workspaceProfilesKey, treeExcludedKey,
                                passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey] + MenuBarOption.allCases.map(\.rawValue)
-        + SidebarItem.allCases.map(\.rawValue) + assistantKeys
+        + SidebarItem.allCases.map(\.rawValue) + assistantKeys + [SkillCatalog.choicesKey]
 
     static let fontSizeRange: ClosedRange<Double> = 6...72
     static let zoomRange: ClosedRange<Double> = 0.5...3

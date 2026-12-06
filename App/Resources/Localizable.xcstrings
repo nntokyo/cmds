@@ -17665,6 +17665,248 @@
           }
         }
       }
+    },
+    "Skills" : {
+      "comment" : "Settings tab",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スキル図鑑"
+          }
+        }
+      }
+    },
+    "Recommended" : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "おすすめ"
+          }
+        }
+      }
+    },
+    "More skills" : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "そのほかのスキル"
+          }
+        }
+      }
+    },
+    "Guides cmds’ MCP server gives agents (Claude Code, Codex, …) in cmds terminals: how to check pages, run servers and tests, show results and sign in safely with cmds’ panes. The recommended ones are on from the start. Agents started after a change list the skills that are on; cmds gives agents no way to turn skills on." : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmds の MCP サーバーが、cmds のターミナルで動くエージェント（Claude Code、Codex など）に渡す作業手順です。cmds のペインを使ったページの確認、サーバーやテストの実行、結果の表示、安全なサインインの方法をまとめています。おすすめのものは最初からオンです。変更後に起動したエージェントには、オンのスキルが一覧で伝わります。cmds にはエージェントがスキルをオンにする手段はありません。"
+          }
+        }
+      }
+    },
+    "Check web pages" : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web ページの確認"
+          }
+        }
+      }
+    },
+    "Run dev servers" : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開発サーバーの実行"
+          }
+        }
+      }
+    },
+    "Run builds and tests" : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルドとテストの実行"
+          }
+        }
+      }
+    },
+    "Show results" : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結果の表示"
+          }
+        }
+      }
+    },
+    "Sign in safely" : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安全なサインイン"
+          }
+        }
+      }
+    },
+    "SEO check" : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SEO チェック"
+          }
+        }
+      }
+    },
+    "Accessibility check" : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクセシビリティチェック"
+          }
+        }
+      }
+    },
+    "Fix what the user points at" : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指さした箇所の修正"
+          }
+        }
+      }
+    },
+    "Free ports and memory" : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ポートとメモリの解放"
+          }
+        }
+      }
+    },
+    "Before calling a page done, the agent opens it in a browser pane and checks console errors, failing requests, phone and desktop sizes, light and dark." : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ページの完成を報告する前に、ブラウザペインで開き、コンソールのエラー、失敗したリクエスト、スマホとデスクトップでの表示、ライトとダークを確かめます。"
+          }
+        }
+      }
+    },
+    "Starts the project’s dev server in a pane beside the agent’s terminal (or uses the one running), finds its port and stops it when done." : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクトの開発サーバーを、エージェントのターミナルの隣のペインで起動します（動いていればそれを使います）。ポートを調べ、終わったら止めます。"
+          }
+        }
+      }
+    },
+    "Checks memory before builds and tests, runs one heavy job at a time, long ones in a pane beside the terminal, and reports failures as they are." : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルドやテストの前にメモリを確かめ、重い処理は一つずつ、長いものはターミナルの隣のペインで実行し、失敗はそのまま報告します。"
+          }
+        }
+      }
+    },
+    "Shows the screenshots, reports, PDFs and diffs it made in a preview pane instead of only describing them." : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作ったスクリーンショット、レポート、PDF、差分を、言葉で説明するだけでなくプレビューペインで見せます。"
+          }
+        }
+      }
+    },
+    "Signs in with your saved passwords only through your approval and Touch ID, keeps sessions apart with login profiles, and never asks for passwords or codes in the chat." : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存したパスワードでのサインインは、あなたの許可と Touch ID を通してだけ行います。ログインプロファイルでセッションを分け、パスワードや確認コードをチャットで尋ねることはしません。"
+          }
+        }
+      }
+    },
+    "Checks pages for search engines and link previews, fixes what the project controls and reports the score before and after." : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検索エンジンとリンクプレビュー向けにページを確かめ、プロジェクトで直せるところを直して、前後のスコアを報告します。"
+          }
+        }
+      }
+    },
+    "Checks labels, headings, keyboard use, focus, contrast, dark mode and narrow screens, and fixes what it can." : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ラベル、見出し、キーボード操作、フォーカス、コントラスト、ダークモード、狭い画面を確かめ、直せるところを直します。"
+          }
+        }
+      }
+    },
+    "When you say “this button”, the agent lets you click it in the page, changes the right source and shows the result." : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「このボタン」のように伝えると、ページ上でクリックして指してもらい、該当するソースを直して結果を見せます。"
+          }
+        }
+      }
+    },
+    "Finds what holds a port or leftover servers using memory; stops only its own and tells you about the rest." : {
+      "comment" : "Settings › Skills",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ポートを使っているプロセスや、メモリを使ったまま残っているサーバーを見つけます。止めるのは自分で起動したものだけで、ほかは知らせます。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

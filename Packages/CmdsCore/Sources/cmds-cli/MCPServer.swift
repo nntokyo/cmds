@@ -38,6 +38,8 @@ final class MCPServer {
     static let terminalWaitMax: TimeInterval = 600
     /// Snapshots at other sizes load the page once per size.
     static let devicesTimeout: TimeInterval = 300
+    /// skills.list is asked at initialize: a stuck app must not hold up the agent's start for long.
+    static let skillsTimeout: TimeInterval = 5
 
     static let instructions = """
         You are running inside cmds, a terminal workspace app; these tools act on the cmds window next to your terminal.
@@ -79,6 +81,8 @@ final class MCPServer {
     private var lastBrowserPane: String?
     /// The files pane open_file showed a folder in (#490): the next folder goes there instead of another split.
     private var lastFilesPane: String?
+    /// When skills.list last failed (`enabledSkills`).
+    private var skillsFailedAt: Date?
 
     init(environment: [String: String], call: @escaping Call) {
         self.environment = environment
@@ -140,6 +144,14 @@ final class MCPServer {
                 return Self.error(id: id, code: -32602, message: "unknown tool: \(params["name"]?.stringValue ?? "")")
             }
             return Self.result(id: id, callTool(tool, arguments: params["arguments"] ?? .object([:])))
+        case "prompts/list":
+            return Self.result(id: id, .object(["prompts": .array(insideCmds ? enabledSkills().map(Self.promptDefinition) : [])]))
+        case "prompts/get":
+            let name = params["name"]?.stringValue ?? ""
+            guard insideCmds, let skill = enabledSkills().first(where: { $0.name == name }) else {
+                return Self.error(id: id, code: -32602, message: "unknown prompt: \(name.prefix(60))")
+            }
+            return Self.result(id: id, Self.prompt(skill, task: params["arguments"]?["task"]?.stringValue))
         default:
             return Self.error(id: id, code: -32601, message: "method not found: \(method)")
         }
@@ -150,9 +162,55 @@ final class MCPServer {
         let version = Self.protocolVersions.contains(requested) ? requested : Self.protocolVersions[0]
         return .object([
             "protocolVersion": .string(version),
-            "capabilities": .object(["tools": .object([:])]),
+            "capabilities": .object(["tools": .object([:]), "prompts": .object([:])]),
             "serverInfo": .object(["name": "cmds", "version": .string(CLI.version)]),
-            "instructions": .string(insideCmds ? Self.instructions : Self.notInsideCmds),
+            "instructions": .string(insideCmds ? instructionsWithSkills() : Self.notInsideCmds),
+        ])
+    }
+
+    // MARK: Skills
+
+    /// The catalog's skills the user has on (Settings › Skills), asked of the app each time, so the `skill` tool and
+    /// prompts/get follow a change at once (the instructions and prompts/list are read by agents when they start).
+    /// None when the app cannot tell (an older app, an SSH pane's socket, a stuck app; `skillsUnavailable`).
+    private func enabledSkills() -> [AgentSkill] { (try? loadSkills()) ?? [] }
+
+    /// Like `enabledSkills`, but throws when the app cannot tell. An app that failed is not asked again for 10 s, so
+    /// a stuck app does not hold up every request by `skillsTimeout`.
+    private func loadSkills() throws -> [AgentSkill] {
+        if let failed = skillsFailedAt, Date().timeIntervalSince(failed) < 10 { throw ToolError(message: Self.skillsUnavailable) }
+        guard let names = try? call("skills.list", [:], Self.skillsTimeout)["enabled"]?.arrayValue else {
+            skillsFailedAt = Date()
+            throw ToolError(message: Self.skillsUnavailable)
+        }
+        skillsFailedAt = nil
+        return SkillCatalog.skills(named: names.compactMap(\.stringValue))
+    }
+
+    static let skillsUnavailable = """
+        cmds could not tell which skills are on (an older cmds, an SSH pane, or cmds not answering); try again later.
+        """
+
+    private func instructionsWithSkills() -> String {
+        guard let skills = SkillCatalog.instructions(for: enabledSkills()) else { return Self.instructions }
+        return Self.instructions + "\n\n" + skills
+    }
+
+    private static func promptDefinition(_ skill: AgentSkill) -> JSONValue {
+        .object([
+            "name": .string(skill.name),
+            "description": .string(skill.description),
+            "arguments": .array([.object(["name": "task", "description": "What to do with it (optional).", "required": false])]),
+        ])
+    }
+
+    /// prompts/get: the skill's guide as the user's message, with the task given.
+    private static func prompt(_ skill: AgentSkill, task: String?) -> JSONValue {
+        var text = "Follow this cmds skill.\n\n\(skill.text)"
+        if let task = task?.trimmingCharacters(in: .whitespacesAndNewlines), !task.isEmpty { text += "\n\n## Task\n\n\(task)" }
+        return .object([
+            "description": .string(skill.description),
+            "messages": .array([.object(["role": "user", "content": .object(["type": "text", "text": .string(text)])])]),
         ])
     }
 
@@ -355,6 +413,9 @@ final class MCPServer {
                           "level": .object(["type": "string", "enum": .array(NotificationLevel.allCases.map { .string($0.rawValue) }),
                                             "description": "success, warning or error colour the text and add ✓ ⚠︎ ✗ (e.g. tests failed: error). Default: info."])],
              required: ["text"]),
+        Tool(name: "skill",
+             description: "Read a cmds skill: a step-by-step guide for a kind of task in cmds (checking a web page, running a dev server or tests, showing results, signing in safely, …). The skills the user turned on are listed in this server's instructions; read one before doing its task.",
+             properties: ["name": string("The skill's name from the instructions, e.g. web-check.")], required: ["name"]),
     ]
 
     private struct ToolError: Error { let message: String }
@@ -809,6 +870,17 @@ final class MCPServer {
             openedPanes.removeAll { $0 == pane }
             if lastBrowserPane == pane { lastBrowserPane = nil }
             return [Self.text("Closed \(pane).")]
+        case "skill":
+            let wanted = try argument(arguments, "name")
+            let skills = try loadSkills()
+            guard let skill = skills.first(where: { $0.name == wanted }) else {
+                let known = SkillCatalog.skill(named: wanted) != nil
+                let on = skills.isEmpty ? "none" : skills.map(\.name).joined(separator: ", ")
+                throw ToolError(message: known
+                    ? "The skill \(wanted) is turned off (cmds › Settings › Skills). Skills on: \(on)."
+                    : "No cmds skill named \(wanted.prefix(60)). Skills on: \(on).")
+            }
+            return [Self.text(skill.text)]
         case "set_status":
             let text = try argument(arguments, "text", allowEmpty: true)
             var params: [String: JSONValue?] = ["workspace": currentWorkspace().json, "text": .string(text)]

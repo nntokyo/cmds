@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Skill catalog for agents (Settings › Skills): step-by-step guides that `cmds mcp` gives Claude Code, Codex and
+  other agents in cmds terminals, with nothing to install: checking web pages, running dev servers, builds and tests,
+  showing results, signing in safely (on from the start, as recommended), and SEO and accessibility checks, fixing
+  what the user points at and freeing ports (off until turned on). The server's instructions list the skills that are
+  on, the new `skill` tool gives a guide, and each one is an MCP prompt (a slash command in Claude Code). Agents can
+  read the skills that are on; cmds gives them no way to turn one on.
+
 ## [0.50.0] - 2026-12-06
 
 ### Added
