@@ -7,44 +7,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.50.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.50.0</link>
-      <sparkle:version>70</sparkle:version>
-      <sparkle:shortVersionString>0.50.0</sparkle:shortVersionString>
+      <title>cmds 0.51.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.51.0</link>
+      <sparkle:version>71</sparkle:version>
+      <sparkle:shortVersionString>0.51.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 05 Dec 2026 21:04:33 GMT</pubDate>
+      <pubDate>Sun, 06 Dec 2026 13:35:48 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>iPhone のアシスタント（#243）：声で頼んだときのカードを読み上げ、数秒だけ「はい」「いいえ」を聞き取って確定・キャンセルします。Mac でクリックが必要なカード（rm、git push、デプロイ、SSH のペイン）はこれまでどおりタップでだけ確定でき、声の「はい」は Mac 側でも無視します。設定 ›「通知を読み上げる」（既定はオフ）で、アプリを開いている間の通知を読み上げます。</li>
-<li>ブラウザペインのパスワードマネージャー（設定 › ブラウザ › 保存したパスワード…）：検索・並べ替え、追加・編集（強いパスワードの生成）、表示とコピー（毎回 Touch ID かMacのパスワード、コピーは1分で消去）、Chrome・Edge・Safari・Firefox・Bitwarden・1Password の CSV の取り込みと書き出し。ウインドウはスクリーンショットに写らず、CLI・API・MCP からは使えません。</li>
-<li>ログインプロファイルマネージャー（設定 › ブラウザ › ログインプロファイル…）：プロファイルと使用中のペイン、作成・名前変更（サインインはそのまま）・削除、サイトごとのWebサイトデータの消去、ワークスペースごとの新しいブラウザペインのプロファイル。</li>
-<li>iPhone・iPad：⋯ › サインイン で、Mac に保存したパスワードをサイトとユーザ名で一覧（検索、確認のうえスワイプで削除）し、ログインプロファイルと使用中のペインを表示します。新しいプロファイルの作成と、ワークスペースごとのプロファイルの選択もできます。パスワード自体は Mac から出ません。</li>
-</ul>
-<h3>修正</h3>
-<ul>
-<li>iPhone に届くアシスタントのカードに、Mac 向けの「声かReturnキーで確定してください。」が付かないようにしました。また、文字で頼んだあとはキーボードを閉じ、カードが隠れないようにしました（#243）。</li>
-<li>ローカルの HTML ファイル（ほかの Quick Look プレビューも）のプレビューが点滅しないようにしました。Quick Look がファイルを読むことを変更と取り違え、1秒に約3回読み込み直していました。保存などの実際の変更でだけ読み込み直します。</li>
-<li>ペインを閉じた直後にログインプロファイルを削除すると「Data store is in use」で失敗することがあったのを直しました。</li>
+<li>スキル図鑑（設定 › スキル図鑑）：cmds の MCP サーバーが、cmds のターミナルで動くエージェント（Claude Code、Codex など）に作業手順を渡します。インストールは不要で、設定でオンにするだけで使えます。おすすめの「Web ページの確認」「開発サーバーの実行」「ビルドとテストの実行」「結果の表示」「安全なサインイン」は最初からオンです。「SEO チェック」「アクセシビリティチェック」「指さした箇所の修正」「ポートとメモリの解放」は必要なときにオンにできます。Claude Code ではスラッシュコマンド（/mcp__cmds__web-check など）としても使えます。エージェントはスキルを読めますが、オンにすることはできません。</li>
+<li>ワークスペースのグループ（#525）：サイドバーで名前付きのグループにまとめ、折りたためます。右クリック ›「グループに移動」か、ワークスペース ›「選択からグループを作成…」で作ります。折りたたんでも対応待ちの件数と作業中の印は見出しに出ます。ドラッグでグループへの出し入れやグループごとの移動ができ、CLI（cmds group）と API にも対応しました。</li>
+<li>ワークスペースの並べ替え：ワークスペース ›「ワークスペースを上へ／下へ移動」（⌃⌥⌘↑／↓）、右クリックの「上へ移動／下へ移動」、cmds move。</li>
+<li>iPhone・iPad（#529）：ワークスペースの一覧を Mac のグループごとに分けて表示します。折りたたんだグループの見出しにも対応待ちの件数が出ます。開閉は iPhone の中だけで、Mac のサイドバーは変わりません。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>iPhone assistant (#243): a spoken request's card is read out and the phone listens a few seconds for "yes" or "no"; a card that needs a click on the Mac (rm, git push, deploys, SSH panes) is still confirmed only by a tap, and the Mac ignores a spoken yes for it. Settings › Read alerts aloud (off by default) reads alerts out while the companion is open.</li>
-<li>Password manager for browser panes (Settings › Browser › Saved Passwords…): search and sort, Add and Edit with a strong password generator, Show and Copy (Touch ID or the Mac's password every time; a copy is cleared after a minute), and CSV import and export for Chrome, Edge, Safari, Firefox, Bitwarden and 1Password. The window is left out of screenshots and none of it is reachable from the CLI, the API or MCP.</li>
-<li>Login profile manager (Settings › Browser › Login Profiles…): the profiles and the panes using them, New, Rename (sign-ins stay), Remove, each profile's website data per site, and each workspace's profile for new browser panes.</li>
-<li>iPhone and iPad: ⋯ › Sign-ins lists the Mac's saved passwords as sites and user names (search; swipe to remove after a confirmation) and its login profiles with the panes using them; a new profile can be made and each workspace's profile chosen. Passwords themselves never leave the Mac.</li>
-</ul>
-<h3>Fixed</h3>
-<ul>
-<li>The assistant's card on the iPhone no longer ends with "Confirm by voice or press Return." (meant for the Mac), and the keyboard goes away after a typed request so it does not cover the card (#243).</li>
-<li>A preview of a local HTML file (and other Quick Look previews) no longer flickers: Quick Look's own reads of the file were taken for changes, so the pane reloaded about three times a second. Only real changes reload it now.</li>
-<li>Removing a login profile right after closing its last pane no longer fails with "Data store is in use".</li>
+<li>Skill catalog (Settings › Skills): step-by-step guides that cmds' MCP server gives agents in cmds terminals (Claude Code, Codex, …), with nothing to install. The recommended ones are on from the start: checking web pages, running dev servers, builds and tests, showing results and signing in safely; SEO and accessibility checks, fixing what you point at and freeing ports can be turned on. In Claude Code they are slash commands too (/mcp__cmds__web-check, …). Agents can read them but cannot turn them on.</li>
+<li>Workspace groups (#525): named, collapsible groups in the sidebar (right-click › Move to Group, or Workspace › New Group from Selection…). A collapsed header still shows how many workspaces need you and whether one works. Drag rows into and out of groups or move a whole group; CLI <code>cmds group</code> and the API too.</li>
+<li>Reordering workspaces: Workspace › Move Workspace Up / Down (⌃⌥⌘↑ / ↓), Move Up / Move Down in the row's menu, <code>cmds move</code>.</li>
+<li>iPhone and iPad (#529): the workspace list in sections by the Mac's groups; a collapsed group's header still shows how many workspaces need you. Opening or closing one on the phone leaves the Mac's sidebar as it is.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.50.0/cmds-0.50.0.dmg" length="19360757" type="application/octet-stream" sparkle:edSignature="lssKoAtJBZSLJ0ouj8D0fRhCHhFKu3Wvog9L6xxo7qthDMu2wa0eJNJPT5o9qNyXKuTbslDp2Q4cU9SEZX+5CA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.51.0/cmds-0.51.0.dmg" length="19480824" type="application/octet-stream" sparkle:edSignature="m/NBiltH90I3SfJc7s0O/JW/Y3NscK31JsCdcpjM+PN9RIO1PyY25oWxRq3YcXb1F0SgOBNiSNI6+VWdA2ubCg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 7Kx0SXPTjXJkJArXB5vx9X6j/6xzKP2LLyNs7APY95mRuSx+GAcy7xhwcwPJRDC9qnPo0w+VRXa8S3666RyiDA==
-length: 5883
+edSignature: Dz+/MPDFtm0pkKJPW4wMGIaPbwvQj7YXFfW5DLAxh3ZvVHioY6zm9SzAEEN0RCPXldR78pJiGGX/lKnzhJ6aCQ==
+length: 4421
 -->
