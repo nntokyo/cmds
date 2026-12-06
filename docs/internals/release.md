@@ -216,6 +216,19 @@ Static files in `site/public` (no build step), Firebase Hosting in project `star
     '.[] | .tag_name as $t | .assets[] | "\($t) \(.download_count)"'`.
   - iOS installs and App Store page views: App Store Connect › Analytics.
 
+### Discord announcement
+
+After the release is live (site deployed, appcast updated), post it to the cmds Discord channel:
+
+```sh
+scripts/release/post-discord.sh build/release/discord-X.Y.Z.md   # --dry-run prints the payload only
+```
+
+- The post is short Japanese Markdown (at most 2000 characters): the main additions and fixes from the release notes
+  and the download link `https://cmds.n-n.tokyo/`. It is not committed (`build/` is ignored).
+- The channel's webhook URL is a secret and never goes into the repository: the script reads `CMDS_DISCORD_WEBHOOK`
+  or `~/.config/cmds-release/discord-webhook` (mode 600, one line). Mentions are not pinged (`allowed_mentions`).
+
 ### iOS/iPadOS companion
 
 On the App Store since 0.1.0 (2026-10-31, "cmds Companion", id6828885265); 0.42.0 since 2026-11-29. Store releases
