@@ -50,11 +50,14 @@ struct AssistantView: View {
             // A spoken request's card question and answer are read out once each.
             guard let new, new.spoken, new.isDone || new.card != nil, old?.id != new.id || old?.state != new.state else { return }
             if let card = new.card {
-                readOut(card, said: new.text)
+                readOut(card, said: new.text, listens: new.id != shortcutExchangeID)
             } else if let answer = new.text {
                 speech.speak(answer)
             }
         }
+        // A Siri or Shortcuts request (AssistantInbox): sent as said (the answer is read out) once the Mac is there.
+        .task(id: client.status.isLive) { sendShortcutRequest() }
+        .onChange(of: AssistantInbox.shared.pending) { _, _ in sendShortcutRequest() }
         .task {
             // Screenshots (`-mock -mockShowAssistant YES -mockAssistantAsk "delete dist in web"`): a request at once;
             // `-mockAssistantSpoken YES` sends it as said.
@@ -65,6 +68,8 @@ struct AssistantView: View {
             }
         }
         .onDisappear {
+            // Closed before it could be sent: not sent later.
+            AssistantInbox.shared.pending = nil
             stopAnswering()
             speech.stop()
             speech.stopSpeaking()
@@ -80,8 +85,9 @@ struct AssistantView: View {
                     .font(.callout)
                     .foregroundStyle(speech.transcript.isEmpty ? .secondary : .primary)
                     .accessibilityIdentifier("assistantHeard")
-            } else if let problem = speech.problem {
+            } else if let problem = speech.problem ?? shortcutProblem {
                 Text(problem).font(.footnote).foregroundStyle(.orange)
+                    .accessibilityIdentifier("assistantProblem")
             }
             HStack(spacing: 10) {
                 TextField("Ask the assistant", text: $text, axis: .vertical)
@@ -112,6 +118,30 @@ struct AssistantView: View {
         .disabled(!client.status.isLive)
     }
 
+    @State private var shortcutProblem: String?
+    /// The exchange a Siri or Shortcuts request started: read out, but its card is never confirmed by a spoken yes
+    /// (an automation may run it with nobody at the phone, and anything nearby could say "yes"): a tap only.
+    @State private var shortcutExchangeID: AssistantExchange.ID?
+
+    private func sendShortcutRequest() {
+        guard let pending = AssistantInbox.shared.pending else { return }
+        guard Date().timeIntervalSince(pending.createdAt) <= AssistantInbox.lifetime else {
+            AssistantInbox.shared.pending = nil
+            shortcutProblem = String(localized: "The request from Siri or Shortcuts was not sent: the Mac could not be reached in time.")
+            return
+        }
+        guard client.status.isLive else { return }
+        guard client.macHasAssistant else {
+            AssistantInbox.shared.pending = nil
+            shortcutProblem = String(localized: "This Mac's assistant is not available (it needs macOS 26 and the assistant turned on).")
+            return
+        }
+        guard let request = AssistantInbox.shared.take() else { return }
+        shortcutProblem = nil
+        client.askAssistant(request.text, spoken: true)
+        shortcutExchangeID = client.assistantExchange?.id
+    }
+
     private func sendTyped() {
         let request = text
         text = ""
@@ -123,8 +153,9 @@ struct AssistantView: View {
     /// Reads a spoken request's card out; then, when a spoken yes may confirm it, listens for "yes" or "no" (a card that
     /// needs care is only confirmed by a tap; "no" still cancels it). Screenshots and UI tests
     /// (`-mockAssistantSpokenAnswer yes`, mock only) answer at once without the microphone.
-    private func readOut(_ card: SyncAssistantCard, said: String?) {
-        let hint = card.allowsSpokenYes ? String(localized: "Say yes or no.") : String(localized: "Tap to confirm.")
+    private func readOut(_ card: SyncAssistantCard, said: String?, listens: Bool = true) {
+        let hint = card.allowsSpokenYes && listens ? String(localized: "Say yes or no.") : String(localized: "Tap to confirm.")
+        guard listens else { return speech.speak([said, hint].compactMap { $0 }.joined(separator: " ")) }
         let question = [said, hint].compactMap { $0 }.joined(separator: " ")
         if client.target?.kind == .mock, let heard = UserDefaults.standard.string(forKey: "mockAssistantSpokenAnswer") {
             answering = Task {

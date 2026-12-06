@@ -104,4 +104,45 @@ final class AssistantTests: XCTestCase {
         defer { app.terminate() }
         XCTAssertTrue(ask(app, "status?").label.contains("The assistant is off on the Mac"))
     }
+
+    /// A Siri or Shortcuts request (#243 P3c, `AskMacIntent`): the app opens the assistant and sends it once
+    /// connected. `-mockAskIntent` leaves the request as the shortcut would (Siri itself cannot run in a test).
+    func testAShortcutRequestOpensTheAssistantAndIsSent() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        let app = launch(["-mockAskIntent", "status?"])
+        defer { app.terminate() }
+        XCTAssertTrue(answer(app).label.contains("Two agents are working"))
+        XCTAssertTrue(app.staticTexts["status?"].exists, "the request shows as asked")
+    }
+
+    /// A Mac without the assistant: the request is not sent and the screen says why.
+    func testAShortcutRequestToAMacWithoutTheAssistantSaysSo() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        let app = launch(["-mockAskIntent", "status?", "-mockNoAssistant", "YES"])
+        defer { app.terminate() }
+        let problem = app.descendants(matching: .any).matching(identifier: "assistantProblem").firstMatch
+        XCTAssertTrue(problem.waitForExistence(timeout: 10))
+        XCTAssertTrue(problem.label.contains("not available"), problem.label)
+    }
+
+    /// A shortcut's card is confirmed only by a tap: the phone does not listen for "yes" (an automation may run with
+    /// nobody at the phone). `-mockAssistantSpokenAnswer yes` would answer at once if it listened.
+    func testAShortcutsCardWaitsForATap() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        let app = launch(["-mockAskIntent", "start claude in api", "-mockAssistantSpokenAnswer", "yes"])
+        defer { app.terminate() }
+        let confirm = app.buttons["assistantConfirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10), "no card")
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(confirm.isEnabled, "a spoken yes answered a shortcut's card")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "assistantAnswer").firstMatch.exists)
+        confirm.tap()
+        XCTAssertTrue(answer(app).label.contains("Done"), "a tap confirms it")
+    }
 }

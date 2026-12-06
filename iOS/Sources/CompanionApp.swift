@@ -25,6 +25,10 @@ struct CompanionApp: App {
                     guard client.target == nil else { return }
                     if Self.isMock {
                         client.connect(to: .mock)
+                        // UI tests: a request as a shortcut would leave it (`-mockAskIntent "status?"`).
+                        if let ask = UserDefaults.standard.string(forKey: "mockAskIntent") {
+                            AssistantInbox.shared.pending = AssistantInbox.Request(text: ask)
+                        }
                     } else if let last = RecentMacs.load().first {
                         client.connect(to: last)
                     }

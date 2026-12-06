@@ -228,6 +228,10 @@ struct WorkspaceListView: View {
         .sheet(isPresented: $showingSettings) { TerminalSettingsView() }
         .sheet(isPresented: $showingSchedules) { SchedulesView().environment(client) }
         .sheet(isPresented: $showingAssistant) { AssistantView().environment(client) }
+        // A Siri or Shortcuts request (#243 P3c): the assistant screen sends it once the Mac is connected.
+        .onChange(of: AssistantInbox.shared.pending, initial: true) { _, request in
+            if request != nil { showingAssistant = true }
+        }
         .sheet(isPresented: $showingSignIns) { SignInsView().environment(client) }
     }
 

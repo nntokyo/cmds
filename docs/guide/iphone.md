@@ -108,6 +108,13 @@ If a phone is lost, revoke it on the Mac: a paired phone can type into every ter
   「いいえ」 (with a release after 0.49.0 on both); a card that needs a click on the Mac is only confirmed by a tap
   ("no" still cancels it). The assistant must be on on the Mac; Settings › Assistant › **Allow requests from
   iPhone** turns this off.
+- **Siri and Shortcuts** (#243, companion 0.52.0 or later): say "Ask cmds" / 「cmdsに頼む」 (Siri asks what to ask)
+  or "cmds status" / 「cmdsの状況」, or use the **Ask the Mac's Assistant** and **Agent Status on the Mac** actions in
+  Shortcuts. The companion opens and sends the request to the Mac's assistant as soon as it is connected, as if you
+  had said it in the app: the answer is read out, and anything it would do still waits for you on its card, which a
+  request from Siri or Shortcuts confirms only by a tap (the phone does not listen for "yes": an automation may run
+  it with nobody there). The phone has no answer of its own, so the app has to open (after unlocking). A request
+  the Mac does not get within 90 seconds, or whose assistant screen is closed first, is dropped, never sent later.
 - **Sign-ins**: with a cmds release after 0.49.0 on the Mac, ⋯ › **Sign-ins** on the workspace list shows the
   passwords saved in the Mac's browser panes as sites and user names (search them; swipe one left to remove it from
   the Mac's Keychain, after a confirmation), the [login profiles](workspaces-and-panes.md#login-profiles) with the panes using them,

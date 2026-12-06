@@ -4503,6 +4503,138 @@
           }
         }
       }
+    },
+    "Ask the Mac's Assistant" : {
+      "comment" : "Shortcuts action: a request for the Mac's assistant",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac のアシスタントに頼む"
+          }
+        }
+      }
+    },
+    "Opens cmds and asks the paired Mac's assistant, as if you said it in the app. The answer is read out; anything it would do waits for your confirmation on its card." : {
+      "comment" : "Shortcuts action description",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmds を開き、ペアリングした Mac のアシスタントに、アプリで声に出して頼んだときと同じように頼みます。答えは読み上げます。実行を伴うものは、カードで確認するまで実行しません。"
+          }
+        }
+      }
+    },
+    "Request" : {
+      "comment" : "Shortcuts action parameter: what to ask the Mac's assistant",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依頼"
+          }
+        }
+      }
+    },
+    "What should I ask your Mac?" : {
+      "comment" : "Siri asks for the request",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac に何を頼みますか？"
+          }
+        }
+      }
+    },
+    "Ask the Mac's assistant ${request}" : {
+      "comment" : "Shortcuts action summary",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac のアシスタントに ${request} を頼む"
+          }
+        }
+      }
+    },
+    "Agent Status on the Mac" : {
+      "comment" : "Shortcuts action: the Mac's agents' status",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac のエージェントの状況"
+          }
+        }
+      }
+    },
+    "Opens cmds and asks the paired Mac's assistant which agents are working and which wait for you; the answer is read out." : {
+      "comment" : "Shortcuts action description",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmds を開き、ペアリングした Mac のアシスタントに、作業中と対応待ちのエージェントを尋ねます。答えは読み上げます。"
+          }
+        }
+      }
+    },
+    "What's the status?" : {
+      "comment" : "the request the status shortcut sends",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状況は？"
+          }
+        }
+      }
+    },
+    "Say what to ask your Mac." : {
+      "comment" : "Shortcuts error",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac に頼むことを話してください。"
+          }
+        }
+      }
+    },
+    "That request is too long." : {
+      "comment" : "Shortcuts error",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依頼が長すぎます。"
+          }
+        }
+      }
+    },
+    "This Mac's assistant is not available (it needs macOS 26 and the assistant turned on)." : {
+      "comment" : "Assistant screen: a shortcut's request could not be sent",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この Mac のアシスタントは使えません（macOS 26 と、アシスタントをオンにすることが必要です）。"
+          }
+        }
+      }
+    },
+    "The request from Siri or Shortcuts was not sent: the Mac could not be reached in time." : {
+      "comment" : "Assistant screen: a shortcut's request expired",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri またはショートカットからの依頼は送られませんでした：時間内に Mac につながりませんでした。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

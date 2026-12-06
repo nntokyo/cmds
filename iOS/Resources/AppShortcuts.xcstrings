@@ -1,0 +1,56 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Ask ${applicationName}": {
+      "localizations": {
+        "ja": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName}に頼む",
+              "${applicationName}に聞く"
+            ]
+          }
+        }
+      }
+    },
+    "Ask my Mac in ${applicationName}": {
+      "localizations": {
+        "ja": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName}でMacに頼む"
+            ]
+          }
+        }
+      }
+    },
+    "${applicationName} status": {
+      "localizations": {
+        "ja": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName}の状況",
+              "${applicationName}で状況を教えて"
+            ]
+          }
+        }
+      }
+    },
+    "What are my agents doing in ${applicationName}": {
+      "localizations": {
+        "ja": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName}でエージェントは何をしてる"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
