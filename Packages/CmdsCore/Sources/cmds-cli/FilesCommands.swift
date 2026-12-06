@@ -4,10 +4,10 @@ import Foundation
 // `cmds files` and `cmds transfers`: files panes on this Mac or on SSH hosts, and the transfer queue
 // (docs/guide/files.md, docs/reference/cli.md).
 extension CLI {
-    static let filesUsage = "cmds files [--pane P] [--down] [--no-focus] [--tree] [PATH | HOST:PATH]"
+    static let filesUsage = "cmds files [--pane P] [--down] [--no-focus] [--tree] [PATH | HOST:PATH | SHARE-URL]"
 
     static let filesCommands: [Command] = [
-        Command(name: "files", usage: "files [--pane P] [--down] [--no-focus] [--tree] [PATH | HOST:PATH]",
+        Command(name: "files", usage: "files [--pane P] [--down] [--no-focus] [--tree] [PATH | HOST:PATH | SHARE-URL]",
                 summary: "List a folder (on this Mac or an SSH host) in a files pane split to the right of a pane.",
                 details: """
                     PATH defaults to the current directory; relative paths are resolved against it, and a file's folder
@@ -18,11 +18,21 @@ extension CLI {
                     --pane naming a files pane (of the same host for HOST:PATH) shows the folder in that pane instead of
                     splitting. --down splits below, --no-focus keeps the keyboard in the current pane. --tree shows the
                     folder tree on the left of the list (from the folder, unless the pane's tree already holds it).
+                    SHARE-URL (smb://server/share[/folder], https://server/path for WebDAV, afp://…) mounts the network
+                    share as Finder's Connect to Server does, after you agree in cmds (macOS asks for the password and
+                    keeps it in your Keychain; never put it in the URL), and lists it.
                     Not available from SSH panes. Prints the files pane id.
                     """,
                 options: ["pane"], flags: ["down", "no-focus", "tree"]) { ctx in
             try ctx.args.expectPositionals(0...1, usage: filesUsage)
-            let argument = ctx.args.positionals.first ?? "."
+            var argument = ctx.args.positionals.first ?? "."
+            if NetworkShare.looksLikeShare(argument) {
+                do { _ = try NetworkShare.parse(argument) } catch { throw CLIError.usage("\(error)") }
+                // Waits for the confirmation in cmds and the server's login (#499).
+                let mounted = try ctx.call("files.connect", ["url": .string(argument), "pane": ctx.envPane.json], timeout: 600)
+                guard let path = mounted["path"]?.stringValue else { throw CLIError.failure("the share was not mounted") }
+                argument = path
+            }
             let location: FileLocation
             do {
                 location = try FileLocation.parse(argument)

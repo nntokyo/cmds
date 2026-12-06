@@ -18149,6 +18149,182 @@
           }
         }
       }
+    },
+    "Not connected." : {
+      "comment" : "Connect to Server: the user said no",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続しませんでした。"
+          }
+        }
+      }
+    },
+    "The server did not accept the name or password." : {
+      "comment" : "Connect to Server",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバーが名前またはパスワードを受け付けませんでした。"
+          }
+        }
+      }
+    },
+    "The server has no such share or folder." : {
+      "comment" : "Connect to Server",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバーにその共有またはフォルダがありません。"
+          }
+        }
+      }
+    },
+    "The server could not be reached." : {
+      "comment" : "Connect to Server",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバーに接続できませんでした。"
+          }
+        }
+      }
+    },
+    "Couldn’t connect to the server (error %d)." : {
+      "comment" : "Connect to Server",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバーに接続できませんでした（エラー %d）。"
+          }
+        }
+      }
+    },
+    "Connect to %@?" : {
+      "comment" : "Connect to Server confirmation (from the CLI/API)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ に接続しますか？"
+          }
+        }
+      }
+    },
+    "Connect to Server needs a files pane on this Mac." : {
+      "comment" : "Connect to Server",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「サーバへ接続」は、この Mac のファイル一覧ペインで使ってください。"
+          }
+        }
+      }
+    },
+    "Connect to Server" : {
+      "comment" : "Connect to Server",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバへ接続"
+          }
+        }
+      }
+    },
+    "smb://server/share, https://server/path (WebDAV) or afp://server/share. macOS asks for the name and password when the server needs them and keeps them in your Keychain." : {
+      "comment" : "Connect to Server",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "smb://サーバ/共有、https://サーバ/パス（WebDAV）、afp://サーバ/共有 のいずれか。サーバーが求めるときは macOS が名前とパスワードを尋ね、キーチェーンに保存します。"
+          }
+        }
+      }
+    },
+    "Couldn’t Connect to the Server" : {
+      "comment" : "Connect to Server",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバーに接続できませんでした"
+          }
+        }
+      }
+    },
+    "Connect to Server…" : {
+      "comment" : "Pane › Files menu",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバへ接続…"
+          }
+        }
+      }
+    },
+    "This server is not encrypted (http): a password you type for it is sent readable." : {
+      "comment" : "Connect to Server",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバーは暗号化されていません（http）。入力したパスワードは読める形で送られます。"
+          }
+        }
+      }
+    },
+    "Asked from the terminal “%@” (`cmds files` or the API, maybe an agent)." : {
+      "comment" : "Connect to Server confirmation",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ターミナル「%@」からの依頼です（`cmds files` または API。エージェントの場合もあります）。"
+          }
+        }
+      }
+    },
+    "Asked by `cmds files` or the API, for example by an agent." : {
+      "comment" : "Connect to Server confirmation",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "`cmds files` または API（エージェントの場合もあります）からの依頼です。"
+          }
+        }
+      }
+    },
+    "Your Mac may send the password saved for this server. Connect only to servers you know." : {
+      "comment" : "Connect to Server confirmation",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac がこのサーバー用に保存したパスワードを送ることがあります。知っているサーバーにだけ接続してください。"
+          }
+        }
+      }
+    },
+    "Connect without Encryption?" : {
+      "comment" : "Connect to Server: http",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暗号化せずに接続しますか？"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

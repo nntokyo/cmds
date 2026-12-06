@@ -168,6 +168,25 @@ A files pane can list a folder on any host you reach with `ssh`, over SFTP. Noth
 
 Copying and moving between a remote pane and a local one, or two hosts, goes through the transfer queue.
 
+## Network shares (SMB, WebDAV, AFP)
+
+**Pane › Files › Connect to Server…** (⌘K in a files list, as in Finder) takes `smb://server/share` (Windows and NAS
+shares), `https://server/path` (WebDAV, e.g. Nextcloud; `http://` too, as in Finder) or `afp://server/share`, and
+shows the share in the pane (#499). macOS mounts it, as Finder's Connect to Server does: when the server asks for a
+name and password, macOS shows its own sheet and keeps them in your Keychain; cmds never sees them, and a password in
+the address is refused. A share that is already mounted is reused; `smb://server/share/folder` opens that folder.
+Recent servers are offered in the field (without passwords).
+
+A mounted share is a folder on this Mac (`/Volumes/…`), so everything this page describes works on it: copying and
+moving between panes and with the transfer queue, comparing and syncing, previews, the folder tree. Eject it in
+Finder when you are done.
+
+From a terminal: `cmds files smb://server/share[/folder]` (or an `https://` / `afp://` address). Connecting can make
+macOS send the password saved for that server, so a connection asked for by the CLI or the API (also by an agent)
+always waits for **Connect** in cmds first: the confirmation names the terminal that asked, Return means Cancel, and
+another request is refused while one is being asked. A plain `http://` WebDAV server gets a warning first (a password
+typed for it travels unencrypted). Addresses with a password, `.` or `..` folders, a query or a fragment are refused.
+
 ## Editing files on a server
 
 **Edit** (F4, the right-click menu or **Pane › Files**) on a file in a remote pane downloads it into an editable copy on
