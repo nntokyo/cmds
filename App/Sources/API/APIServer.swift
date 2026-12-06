@@ -144,6 +144,30 @@ final class APIServer {
                 Task { @MainActor in
                     await respond(id, to: connection) { try await self.controller.browserUpload(paneID: pane, action, openedBy: opener) }
                 }
+            case "files.connect":
+                // #499: mounts an SMB / WebDAV / AFP share after the user agrees in cmds (connecting can make macOS send
+                // a saved password, and the caller may be an agent). Local socket only. Returns the local folder.
+                let url: URL
+                do { url = try NetworkShare.parse(try params.required("url")) } catch let error as NetworkShare.Invalid {
+                    throw RPCError.invalidParams(error.description)
+                }
+                // The terminal that asked, shown in the confirmation (as browser.sign_in names it).
+                let asker = try params.string("pane").flatMap { self.controller.pane(id: $0)?.title }
+                Task { @MainActor in
+                    await respond(id, to: connection) {
+                        if NetworkShareMounter.isAsking {
+                            throw RPCError(code: 409, message: "cmds is already asking about another connection")
+                        }
+                        guard await NetworkShareMounter.confirmConnection(to: url, asker: asker, window: self.controller.window) else {
+                            throw RPCError(code: 403, message: "the user did not allow connecting to \(NetworkShare.displayName(url))")
+                        }
+                        do {
+                            return ["path": .string(try await NetworkShareMounter.mount(url))]
+                        } catch let failure as NetworkShareMounter.Failure {
+                            throw RPCError.invalidParams(failure.description)
+                        }
+                    }
+                }
             case "browser.sign_in":
                 // #510: an agent signs in with a saved password after the user allows it (AppController.browserSignIn);
                 // only in a browser pane the caller's terminal opened. Waits for the user (up to two minutes).

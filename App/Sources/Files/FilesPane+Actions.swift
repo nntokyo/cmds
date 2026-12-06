@@ -123,6 +123,56 @@ extension FilesPane {
         }
     }
 
+    /// Files › Connect to Server… (⌘K, #499): mounts an SMB, WebDAV or AFP share (`NetworkShareMounter`) and shows it.
+    /// A files pane on an SSH host cannot show a folder of this Mac.
+    @objc func connectToServer() {
+        guard !isRemote else {
+            return showError(String(localized: "Connect to Server needs a files pane on this Mac."), detail: nil)
+        }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Connect to Server")
+        alert.informativeText = String(localized: "smb://server/share, https://server/path (WebDAV) or afp://server/share. macOS asks for the name and password when the server needs them and keeps them in your Keychain.",
+                                       comment: "Connect to Server")
+        let field = NSComboBox(frame: NSRect(x: 0, y: 0, width: 340, height: 26))
+        field.addItems(withObjectValues: NetworkShareMounter.recent)
+        field.stringValue = NetworkShareMounter.recent.first ?? "smb://"
+        field.completes = true
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "Connect"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.window.initialFirstResponder = field
+        present(alert) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            let url: URL
+            do {
+                url = try NetworkShare.parse(field.stringValue)
+            } catch {
+                return self.showError(String(localized: "Couldn’t Connect to the Server"), detail: "\(error)")
+            }
+            if let note = NetworkShareMounter.unencryptedNote(url) {
+                // Plain http: say so before macOS asks for a password.
+                let warning = NSAlert()
+                warning.alertStyle = .warning
+                warning.messageText = String(localized: "Connect without Encryption?", comment: "Connect to Server: http")
+                warning.informativeText = note
+                let connect = warning.addButton(withTitle: String(localized: "Connect"))
+                let cancel = warning.addButton(withTitle: String(localized: "Cancel"))
+                connect.keyEquivalent = ""
+                cancel.keyEquivalent = "\r"
+                guard warning.runModal() == .alertFirstButtonReturn else { return }
+            }
+            Task { @MainActor in
+                do {
+                    let path = try await NetworkShareMounter.mount(url)
+                    self.navigate(to: path)
+                    self.focus()
+                } catch {
+                    self.showError(String(localized: "Couldn’t Connect to the Server"), detail: "\(error)")
+                }
+            }
+        }
+    }
+
     // MARK: - Rename, new folder, trash
 
     @objc func renameSelection() {

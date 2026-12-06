@@ -253,6 +253,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     @objc func filesStopEditing(_ sender: Any?) { focusedFiles?.stopEditing() }
     @objc func filesEnclosingFolder(_ sender: Any?) { focusedFiles?.goUp() }
     @objc func filesGoToFolder(_ sender: Any?) { focusedFiles?.goToFolder() }
+    @objc func filesConnectToServer(_ sender: Any?) { focusedFiles?.connectToServer() }
     @objc func filesToggleHidden(_ sender: Any?) { focusedFiles?.toggleHiddenFiles() }
     @objc func filesToggleTree(_ sender: Any?) { focusedFiles?.toggleFolderTree() }
     @objc func filesToggleFollow(_ sender: Any?) { focusedFiles?.toggleFollowTerminal() }
@@ -598,7 +599,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         case #selector(filesRename(_:)):
             // One row, like Rename in the list's context menu.
             return focusedFiles?.selectedEntries.count == 1
-        case #selector(filesNewFolder(_:)), #selector(filesEnclosingFolder(_:)), #selector(filesGoToFolder(_:)),
+        case #selector(filesNewFolder(_:)), #selector(filesEnclosingFolder(_:)), #selector(filesGoToFolder(_:)), #selector(filesConnectToServer(_:)),
              #selector(filesOpenTerminal(_:)):
             return focusedFiles != nil
         case #selector(browserViewSource(_:)), #selector(browserSEOReport(_:)):

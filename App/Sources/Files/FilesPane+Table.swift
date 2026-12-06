@@ -409,6 +409,7 @@ final class FilesTableView: NSTableView, NSMenuItemValidation {
         case (Self.tabKeyCode, []): pane.focusOtherPane()
         case (Self.periodKeyCode, [.command, .shift]): pane.toggleHiddenFiles()
         case (Self.gKeyCode, [.command, .shift]): pane.goToFolder()
+        case (Self.kKeyCode, [.command]): pane.connectToServer()  // as in Finder (#499)
         case (Self.vKeyCode, [.command, .option]): pane.paste(move: true)
         default: super.keyDown(with: event)
         }
@@ -429,6 +430,7 @@ final class FilesTableView: NSTableView, NSMenuItemValidation {
     private static let f7KeyCode: UInt16 = 98
     private static let periodKeyCode: UInt16 = 47
     private static let gKeyCode: UInt16 = 5
+    private static let kKeyCode: UInt16 = 40
     private static let vKeyCode: UInt16 = 9
 
     override func menu(for event: NSEvent) -> NSMenu? {

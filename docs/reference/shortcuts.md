@@ -114,6 +114,7 @@ as menu shortcuts, so programs in terminals keep them.
 | Enclosing folder | ⌘↑ | Pane › Files |
 | Back / forward | ⌘[ / ⌘] | View |
 | Go to folder (type a path; the list takes ⇧⌘G before Find Previous) | ⇧⌘G | Pane › Files |
+| Connect to a server (SMB, WebDAV, AFP; in a files list) | ⌘K | Pane › Files |
 | Show hidden files (toggle) | ⇧⌘. | Pane › Files |
 | Select by name | type its first letters | – |
 | Copy / move to the other files pane | F5 / F6 | Pane › Files |

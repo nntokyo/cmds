@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Files panes: network shares (#499 part 1). Pane › Files › Connect to Server… (⌘K in a files list) mounts an SMB,
+  WebDAV (https/http) or AFP share as Finder does (macOS asks for the password and keeps it in the Keychain; a
+  password in the address is refused) and shows it, so transfers, compare and sync, previews and the folder tree work
+  on it. Recent servers are offered. `cmds files smb://server/share` and API `files.connect` connect too, always after
+  a confirmation in cmds (connecting can make macOS send a saved password).
+
 - iPhone and iPad: Siri and Shortcuts (#243 P3c): "Ask cmds" / 「cmdsに頼む」 and "cmds status" / 「cmdsの状況」, and the
   Shortcuts actions Ask the Mac's Assistant and Agent Status on the Mac. The companion opens and hands the request to
   the Mac's assistant once connected (the answer is read out; anything it would do waits on its card, confirmed only by

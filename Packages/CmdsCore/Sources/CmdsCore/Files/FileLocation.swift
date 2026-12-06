@@ -58,6 +58,10 @@ public enum FileLocation: Hashable, Sendable, CustomStringConvertible {
     /// local path, returned as typed. Throws when the host is not one `ssh` may be given (`SSHLaunch.validateHost`)
     /// or the remote path has control characters.
     public static func parse(_ argument: String) throws -> FileLocation {
+        // smb://, https://, afp://: a share to mount (`NetworkShare`), not an SSH host named "smb".
+        if NetworkShare.looksLikeShare(argument) {
+            throw NetworkShare.Invalid(description: "\(NetworkShare.serverName(argument)) is a network share: connect to it first (Files › Connect to Server…, or `cmds files URL`)")
+        }
         if argument.hasPrefix("ssh://") {
             let rest = argument.dropFirst("ssh://".count)
             let slash = rest.firstIndex(of: "/") ?? rest.endIndex
