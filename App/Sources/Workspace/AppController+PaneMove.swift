@@ -105,6 +105,8 @@ extension AppController {
             destination.workingDirectory = directory
             destination.gitBranch = GitInfo.branch(at: directory)
         }
+        // Next to the workspace the pane came from, in its group (#525).
+        destination.group = source.group
         insertWorkspace(destination, at: index + 1)
         // A chosen tiling set takes the new workspace in, so the pane stays on screen.
         if case .selected(let ids) = tileMode {

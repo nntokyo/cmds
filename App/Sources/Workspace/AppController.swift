@@ -55,6 +55,8 @@ final class AppController {
 
     private(set) var workspaces: [Workspace] = []
     private(set) var selectedWorkspaceID: String?
+    /// Sidebar groups that are collapsed (#525; AppController+Groups). Saved with the session.
+    var collapsedGroups: Set<String> = []
     /// The main window; used to decide whether a focused pane is actually visible to the user.
     weak var window: NSWindow?
     let socketPath = CmdsEnv.appSocketPath()
@@ -159,6 +161,8 @@ final class AppController {
         if id != selectedWorkspaceID { tileZoomedWorkspaceID = nil }
         // Any workspace of the set (also one beyond the 9-tile cap, which then takes the last tile) keeps tiling.
         if let id, isTiling, !tileCandidates.contains(id) { tileMode = .off }
+        // A workspace in a collapsed group shows its group (⌘N, next/previous, a notification, the API).
+        if let group = id.flatMap(workspace(id:))?.group { collapsedGroups.remove(group) }
         selectedWorkspaceID = id
     }
 
@@ -170,12 +174,12 @@ final class AppController {
     // MARK: - Queries
 
     func listWorkspaces() -> [WorkspaceInfo] {
-        workspaces.map { $0.info(selected: $0.id == selectedWorkspaceID) }
+        workspaces.map { $0.info(selected: $0.id == selectedWorkspaceID, groupCollapsed: isCollapsed($0)) }
     }
 
     func workspaceInfo(id: String?) throws -> WorkspaceInfo {
         let workspace = try resolveWorkspace(id)
-        return workspace.info(selected: workspace.id == selectedWorkspaceID)
+        return workspace.info(selected: workspace.id == selectedWorkspaceID, groupCollapsed: isCollapsed(workspace))
     }
 
     func listPanes(workspaceID: String? = nil) throws -> [PaneInfo] {
@@ -257,6 +261,7 @@ final class AppController {
         workspace.panes.removeAll()
         let tiled = tiledWorkspaceIDs
         workspaces.remove(at: index)
+        normalizeGroups()  // a group left empty is gone, also its collapsed state
         workspaceDidClose(workspace.id)
         removeChangesFolder(workspaceID: workspace.id)
         if selectedWorkspaceID == workspace.id {
@@ -279,18 +284,36 @@ final class AppController {
         emit(.workspace(id: workspace.id))
     }
 
+    /// Moves a workspace to `newIndex` of the order (`WorkspaceGrouping.move`: between two members of a group it
+    /// joins it, beside its own group it stays in it, elsewhere it leaves it). The API's index and the compact rail.
     func moveWorkspace(id: String, to newIndex: Int) throws {
-        guard let index = workspaces.firstIndex(where: { $0.id == id }) else {
+        guard workspaces.contains(where: { $0.id == id }) else {
             throw RPCError.notFound("workspace not found: \(id)")
         }
-        let workspace = workspaces.remove(at: index)
-        workspaces.insert(workspace, at: max(0, min(newIndex, workspaces.count)))
+        let groups = Dictionary(uniqueKeysWithValues: workspaces.compactMap { w in w.group.map { (w.id, $0) } })
+        let result = WorkspaceGrouping.move(id, to: newIndex, order: workspaces.map(\.id), groupOf: groups)
+        let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
+        for workspace in workspaces { workspace.group = result.groupOf[workspace.id] }
+        workspaces = result.order.compactMap { byID[$0] }
+        normalizeGroups()
         emit(.workspaces)
     }
 
-    /// Adds a workspace made elsewhere (a pane moved into a new one, AppController+PaneMove) at `index`. No emit.
+    /// The same workspaces in another order (AppController+Groups, which keeps groups together). No emit.
+    func replaceWorkspaceOrder(_ ordered: [Workspace]) {
+        guard ordered.count == workspaces.count, Set(ordered.map(\.id)) == Set(workspaces.map(\.id)) else { return }
+        workspaces = ordered
+    }
+
+    /// Adds a workspace made elsewhere (a pane moved into a new one, AppController+PaneMove) at `index`. Without a
+    /// group of its own, inside a group (between two members) it joins that group. No emit.
     func insertWorkspace(_ workspace: Workspace, at index: Int) {
-        workspaces.insert(workspace, at: max(0, min(index, workspaces.count)))
+        let index = max(0, min(index, workspaces.count))
+        if workspace.group == nil, index > 0, let group = workspaces[index - 1].group, workspaces[safe: index]?.group == group {
+            workspace.group = group
+        }
+        workspaces.insert(workspace, at: index)
+        normalizeGroups()
     }
 
     /// Sets the sidebar notification text without lighting the ring.
@@ -1237,9 +1260,12 @@ final class AppController {
                 paneProfiles: paneProfiles.isEmpty ? nil : paneProfiles,
                 environment: workspace.environment.isEmpty ? nil : workspace.environment.lines,
                 browserProfile: workspace.browserProfile, separateSignIns: workspace.separateSignIns,
-                chosenBrowserProfile: workspace.chosenBrowserProfile.map { $0 ?? "" })
+                chosenBrowserProfile: workspace.chosenBrowserProfile.map { $0 ?? "" }, group: workspace.group)
         }
         var state = SessionState(workspaces: states, selectedIndex: workspaces.firstIndex { $0.id == selectedWorkspaceID })
+        let groups = Set(workspaces.compactMap(\.group))
+        let collapsed = collapsedGroups.filter(groups.contains).sorted()
+        state.collapsedGroups = collapsed.isEmpty ? nil : collapsed
         saveTiling(into: &state, savedWorkspaces: workspaces.filter { $0.root != nil })
         return state
     }
@@ -1247,7 +1273,10 @@ final class AppController {
     /// Recreates workspaces from a saved session (cwd + layout; running programs are not restored).
     func restore(_ state: SessionState) {
         let restored = restoreWorkspaces(state, resumeMode: AgentResumeSettings.mode)
+        collapsedGroups = Set(state.collapsedGroups ?? [])
+        normalizeGroups()
         selectedWorkspaceID = restored[safe: state.selectedIndex ?? 0]?.id ?? workspaces.first?.id
+        if let group = selectedWorkspace?.group { collapsedGroups.remove(group) }
         restoreTiling(state, workspaces: restored)
         emit(.workspaces)
         focusSelectedPaneView()
@@ -1317,6 +1346,7 @@ final class AppController {
             // Saved before workspaces had their own sign-ins (or imported from then): they keep the shared data.
             workspace.separateSignIns = saved.separateSignIns ?? false
             workspace.chosenBrowserProfile = saved.chosenBrowserProfile.map { $0.isEmpty ? nil : $0 }
+            workspace.group = saved.group
             leafIndex = 0
             accounts = Dictionary((saved.paneAccounts ?? []).compactMap { entry in
                 claudeAccounts.account(named: entry.account).map { (entry.paneIndex, $0) }

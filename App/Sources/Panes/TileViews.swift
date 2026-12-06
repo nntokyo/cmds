@@ -6,6 +6,8 @@ extension NSPasteboard.PasteboardType {
     static let cmdsWorkspace = NSPasteboard.PasteboardType("tokyo.n-n.cmds.workspace")
     /// Also set when the drag started at a tile header (dropping it on the sidebar takes it out of the tiled view).
     static let cmdsTile = NSPasteboard.PasteboardType("tokyo.n-n.cmds.tile")
+    /// A named group's name: its header dragged in the sidebar to move the whole group (#525).
+    static let cmdsWorkspaceGroup = NSPasteboard.PasteboardType("tokyo.n-n.cmds.workspace-group")
 }
 
 extension NSDraggingInfo {
@@ -13,6 +15,9 @@ extension NSDraggingInfo {
     var cmdsWorkspaceIDs: [String] {
         (draggingPasteboard.pasteboardItems ?? []).compactMap { $0.string(forType: .cmdsWorkspace) }
     }
+
+    /// The group whose header is dragged (`cmdsWorkspaceGroup`).
+    var cmdsWorkspaceGroup: String? { draggingPasteboard.pasteboardItems?.first?.string(forType: .cmdsWorkspaceGroup) }
 
     var isCmdsTileDrag: Bool { draggingPasteboard.availableType(from: [.cmdsTile]) != nil }
 

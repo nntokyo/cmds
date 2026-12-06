@@ -19,6 +19,7 @@ enum Format {
         var out = ""
         for (index, workspace) in workspaces.enumerated() {
             var line = "\(workspace.selected ? "*" : " ") \(index + 1). \(workspace.id)  \(workspace.title)"
+            if let group = workspace.group { line += "  {\(group)\(workspace.groupCollapsed == true ? " ▸" : "")}" }
             if let host = workspace.remoteHost { line += "  (ssh \(host))" }
             if let branch = workspace.gitBranch { line += "  [\(branch)]" }
             if let cwd = workspace.workingDirectory { line += "  \(workspace.remoteHost == nil ? abbreviate(cwd) : cwd)" }

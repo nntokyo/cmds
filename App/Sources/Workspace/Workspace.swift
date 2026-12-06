@@ -28,6 +28,9 @@ final class Workspace {
     /// with Use This Workspace's Profile). Workspaces from before keep their sign-ins: false, so they go on with the
     /// profile they used (the shared data unless chosen) and nobody has to sign in again. Saved with the session.
     var separateSignIns = true
+    /// The sidebar group it is in (#525, `WorkspaceGrouping`); members stay next to each other in
+    /// `AppController.workspaces`. Saved with the session.
+    var group: String?
     /// The login profile new browser panes here use, chosen in Settings › Browser › Login Profiles… (`.some(nil)`: the
     /// shared data); nil: automatic (the profile the workspace's panes use, else `browserProfile`). Saved with the
     /// session.
@@ -146,7 +149,7 @@ final class Workspace {
         TerminalProgress.pick(panes.values.compactMap { pane in pane.progress.map { ($0, pane.progressAt ?? .distantPast) } })
     }
 
-    func info(selected: Bool) -> WorkspaceInfo {
+    func info(selected: Bool, groupCollapsed: Bool = false) -> WorkspaceInfo {
         WorkspaceInfo(id: id, title: title, selected: selected, gitBranch: gitBranch,
                       workingDirectory: workingDirectory, ports: ports, notificationText: notificationText,
                       attention: attention, panes: paneInfos(), layout: root?.layoutNode,
@@ -154,7 +157,8 @@ final class Workspace {
                       worktree: createdWorktree?.info, gitSummary: isRemote ? nil : gitSummary,
                       gitOverlaps: isRemote || gitOverlaps.isEmpty ? nil : gitOverlaps,
                       pullRequest: isRemote ? nil : pullRequest,
-                      notificationLevel: notificationText == nil || notificationLevel == .info ? nil : notificationLevel)
+                      notificationLevel: notificationText == nil || notificationLevel == .info ? nil : notificationLevel,
+                      group: group, groupCollapsed: group != nil && groupCollapsed ? true : nil)
     }
 
     /// The worktree cmds created that this workspace is in: the one it was created in, else the one its local

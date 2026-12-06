@@ -81,10 +81,12 @@ final class RemoteAPIPolicyTests: XCTestCase {
         }
     }
 
+    /// The pane's own workspace only, without its layout, worktree folder or sidebar group (#525).
     func testFiltersResults() {
         let workspaces: JSONValue = [
             ["id": "w1", "panes": [["id": "p1"]]],
-            ["id": "w3", "panes": [["id": "p6"], ["id": "p7"]], "layout": ["pane": ["id": "p6"]]],
+            ["id": "w3", "panes": [["id": "p6"], ["id": "p7"]], "layout": ["pane": ["id": "p6"]],
+             "group": "Client A", "groupCollapsed": true],
         ]
         let filtered = RemoteAPIPolicy.filterResult(method: "workspace.list", result: workspaces, scope: scope)
         XCTAssertEqual(filtered, [["id": "w3", "panes": [["id": "p7"]]]])

@@ -53,10 +53,24 @@ With many workspaces:
 - **View › Filter Workspaces** (⌥⌘F, or ⌘F while the sidebar has the keyboard) shows a filter field above the rows. It
   matches titles, tasks, directories, branches, notification text and state names; Return goes to the first match,
   Esc closes the filter and shows all rows again.
+- **Groups** (#525): named, collapsible groups of workspaces. Right-click a row › **Move to Group** › **New Group…** (or
+  an existing group), or select several rows and use **Workspace › New Group from Selection…**. A group's workspaces
+  stay together and are indented under its header; the header's triangle (or **Workspace › Collapse Group**)
+  collapses it. A collapsed header still shows how many of its workspaces need you (orange) and a dot while one works;
+  choosing a hidden workspace (⌘1…9, next/previous, a notification) opens its group. Drag a row onto a header to join
+  that group, between a group's rows to join it there, or to a group's edge to take it out; drag a header to move the
+  whole group. The header's context menu has Rename Group…, Move Group Up / Down and Ungroup (its workspaces stay
+  where they are). Groups are kept with the session and in exports (`cmds export`); which are collapsed, with the
+  session only.
+- **Reordering**: drag rows, or **Workspace › Move Workspace Up / Down** (⌃⌥⌘↑ / ⌃⌥⌘↓, also in the row's context menu
+  as Move Up / Move Down). Inside a group a workspace swaps with its neighbour and leaves the group past its edge; one
+  without a group steps over a whole group. ⌘1…9 and `cmds select N` follow the sidebar's order.
 - **View › Group Workspaces by Project** (also in the sidebar's context menu) puts rows under a header per project:
   the git repository (a linked worktree counts as its main repository), else the directory; SSH workspaces by host and
-  directory. Rows cannot be reordered while filtered or grouped (dragging one says so at the bottom of the sidebar);
-  they can still be dragged onto the content area to [tile](#tiled-view) them.
+  directory. Once named groups exist it is replaced by **Make Groups from Projects**, which turns each project with two
+  or more ungrouped workspaces into a named group. Rows cannot be reordered while filtered or grouped by project
+  (dragging one says so at the bottom of the sidebar); they can still be dragged onto the content area to
+  [tile](#tiled-view) them. The compact rail shows every workspace without group headers.
 - The Dock icon shows the number of panes with unseen attention.
 
 The row's context menu also has **Clear Notification** (drops the text and the attention of all its panes).

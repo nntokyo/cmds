@@ -71,6 +71,81 @@ private final class GroupHeaderView: NSTableCellView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
+/// A named group's header (#525): disclosure, name, member count; collapsed, also how many members need you (orange)
+/// and a dot while one works. Drag it to move the whole group; right-click for Rename, Ungroup, Move.
+private final class NamedGroupHeaderView: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("SidebarNamedGroupHeader")
+    let disclosure = NSButton()
+    let label = NSTextField(labelWithString: "")
+    let badges = NSTextField(labelWithString: "")
+    var onToggle: (() -> Void)?
+
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.identifier
+        disclosure.bezelStyle = .disclosure
+        disclosure.setButtonType(.pushOnPushOff)
+        disclosure.title = ""
+        disclosure.controlSize = .small
+        disclosure.target = self
+        disclosure.action = #selector(toggled)
+        label.lineBreakMode = .byTruncatingTail
+        badges.alignment = .right
+        badges.setContentCompressionResistancePriority(.required, for: .horizontal)
+        disclosure.setContentCompressionResistancePriority(.required, for: .horizontal)
+        // A long name is cut, never the triangle or the counts.
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        badges.setAccessibilityElement(false)
+        for view in [disclosure, label, badges] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            disclosure.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            disclosure.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.leadingAnchor.constraint(equalTo: disclosure.trailingAnchor, constant: 2),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            badges.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 6),
+            badges.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            badges.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func toggled() { onToggle?() }
+
+    func configure(name: String, collapsed: Bool, members: [Workspace], selectedID: String?) {
+        disclosure.state = collapsed ? .off : .on
+        let hidesSelection = collapsed && members.contains { $0.id == selectedID }
+        label.stringValue = name
+        label.font = .systemFont(ofSize: SidebarTextSize.size(11), weight: .semibold)
+        label.textColor = hidesSelection ? .controlAccentColor : .secondaryLabelColor
+        let font = NSFont.systemFont(ofSize: SidebarTextSize.size(10), weight: .medium)
+        let text = NSMutableAttributedString()
+        let waiting = members.filter { AgentActivityStyle.needsUser($0) }.count
+        let working = members.contains { AgentActivityStyle.isWorking($0) }
+        if collapsed {
+            if waiting > 0 {
+                text.append(NSAttributedString(string: "● \(waiting)  ", attributes: [.font: font, .foregroundColor: NSColor.systemOrange]))
+            }
+            if working {
+                text.append(NSAttributedString(string: "●  ", attributes: [.font: font, .foregroundColor: NSColor.controlAccentColor]))
+            }
+        }
+        text.append(NSAttributedString(string: "\(members.count)", attributes: [.font: font, .foregroundColor: NSColor.tertiaryLabelColor]))
+        badges.attributedStringValue = text
+        let state = collapsed ? String(localized: "collapsed", comment: "sidebar group header, accessibility")
+            : String(localized: "expanded", comment: "sidebar group header, accessibility")
+        var parts = [name, String(localized: "\(members.count) workspaces", comment: "sidebar group header, accessibility"), state]
+        if waiting > 0 { parts.append(String(localized: "\(waiting) need you", comment: "sidebar group header, accessibility")) }
+        if working { parts.append(String(localized: "an agent is working", comment: "sidebar group header, accessibility")) }
+        setAccessibilityLabel(parts.joined(separator: ", "))
+        disclosure.setAccessibilityLabel(collapsed ? String(localized: "Expand Group") : String(localized: "Collapse Group"))
+    }
+}
+
 /// Vertical tabs: one row per workspace. Drag to reorder, double-click to rename, context menu, filter (⌥⌘F),
 /// optional grouping by project.
 @MainActor
@@ -78,6 +153,8 @@ final class SidebarViewController: NSViewController {
     private enum Row: Equatable {
         /// A project header (grouping on): its title and tooltip (the project directory).
         case group(title: String, path: String)
+        /// A named group's header (#525).
+        case named(String)
         case workspace(String)
 
         var workspaceID: String? {
@@ -151,13 +228,19 @@ final class SidebarViewController: NSViewController {
         return UserDefaults.standard.bool(forKey: groupDefaultsKey)
     }()
 
-    /// Drag-reordering maps rows 1:1 to workspaces: only without filter and grouping.
-    private var canReorder: Bool { filterText.isEmpty && (!groupsByProject || isCompact) }
+    /// Named groups exist (#525): they take the place of Group by Project, which then makes groups once.
+    private var hasNamedGroups: Bool { controller.workspaces.contains { $0.group != nil } }
+
+    /// Group by Project shows: on, and no named groups.
+    private var groupsRowsByProject: Bool { groupsByProject && !hasNamedGroups }
+
+    /// Drag-reordering: not while filtered or grouped by project (named groups reorder: `WorkspaceGrouping.drop`).
+    private var canReorder: Bool { filterText.isEmpty && (!groupsRowsByProject || isCompact) }
 
     /// Why rows cannot be dragged to reorder right now (nil = they can).
     private var reorderBlockedReason: String? {
         let filtered = !filterText.isEmpty
-        let grouped = groupsByProject && !isCompact
+        let grouped = groupsRowsByProject && !isCompact
         switch (filtered, grouped) {
         case (true, true): return String(localized: "Clear the filter and turn off Group by Project to reorder workspaces.")
         case (true, false): return String(localized: "Clear the filter to reorder workspaces.")
@@ -201,7 +284,7 @@ final class SidebarViewController: NSViewController {
         tableView.delegate = self
         tableView.target = self
         tableView.doubleAction = #selector(renameClicked)
-        tableView.registerForDraggedTypes([.cmdsWorkspace, .cmdsPane])
+        tableView.registerForDraggedTypes([.cmdsWorkspace, .cmdsPane, .cmdsWorkspaceGroup])
         // ⌥ narrows the mask to copy: keep drags working with it held.
         tableView.setDraggingSourceOperationMask([.move, .copy, .generic], forLocal: true)
         tableView.onMouseDownEnded = { [weak self] wasClick in self?.mouseDownEnded(wasClick: wasClick) }
@@ -419,6 +502,17 @@ final class SidebarViewController: NSViewController {
     private func computeRows() -> [Row] {
         let query = filterText.trimmingCharacters(in: .whitespaces)
         let shown = controller.workspaces.filter { query.isEmpty || Self.matches($0, query) }
+        if hasNamedGroups, !isCompact {
+            // While filtering, the matching members show under their headers whether collapsed or not.
+            let entries = WorkspaceGrouping.entries(shown.map(\.id), groupOf: controller.groupOf,
+                                                    collapsed: query.isEmpty ? controller.collapsedGroups : [])
+            return entries.map { entry in
+                switch entry {
+                case .header(let name): return .named(name)
+                case .workspace(let id): return .workspace(id)
+                }
+            }
+        }
         guard groupsByProject, !isCompact else { return shown.map { .workspace($0.id) } }
         var order: [String] = []
         var members: [String: [String]] = [:]
@@ -484,11 +578,16 @@ final class SidebarViewController: NSViewController {
         } else {
             var changed = IndexSet()
             for (row, item) in rows.enumerated() {
+                if case .named(let name) = item {
+                    (tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NamedGroupHeaderView).map { configureHeader($0, name) }
+                    continue
+                }
                 guard let id = item.workspaceID, let workspace = controller.workspace(id: id) else { continue }
                 let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false)
+                (cell as? WorkspaceCellView)?.indent = indent(of: workspace)
                 (cell as? WorkspaceCellView)?.configure(with: workspace, index: globalIndex(of: workspace))
                 (cell as? CompactWorkspaceCellView)?.configure(with: workspace, index: globalIndex(of: workspace))
-                if !isCompact, rowHeights[id] != WorkspaceCellView.height(for: workspace, width: tableView.bounds.width) {
+                if !isCompact, rowHeights[id] != WorkspaceCellView.height(for: workspace, width: tableView.bounds.width - indent(of: workspace)) {
                     changed.insert(row)
                 }
             }
@@ -655,6 +754,15 @@ final class SidebarViewController: NSViewController {
     /// The row's × and the context menu: asks first while an agent is still around in the workspace, and offers to
     /// remove a worktree cmds created for it (WorktreeCloseAlert).
     #if DEBUG
+    /// For `debug.offscreen_snapshot` `sidebar`: the table of rows as drawn now.
+    func debugRowsSnapshot(dark: Bool) -> Data? {
+        reload()
+        tableView.layoutSubtreeIfNeeded()
+        let saved = (tableView.appearance, view.window?.appearance)
+        defer { tableView.appearance = saved.0; view.window?.appearance = saved.1 }
+        return OffscreenSnapshot.png(of: tableView, dark: dark)
+    }
+
     /// For `debug.sidebar_row`: the workspace row's branch line, tooltip and picture.
     func debugRow(workspaceID: String) -> (branch: String?, branchToolTip: String?, notification: String?, png: Data?)? {
         guard let row = rows.firstIndex(where: { $0.workspaceID == workspaceID }),
@@ -727,6 +835,138 @@ final class SidebarViewController: NSViewController {
     }
 
     /// Shows a rename sheet for the workspace (default: the selected one).
+    /// Group members are indented under their header (named groups only, full sidebar).
+    private func indent(of workspace: Workspace) -> CGFloat {
+        workspace.group != nil && !isCompact && hasNamedGroups ? WorkspaceCellView.groupIndent : 0
+    }
+
+    private func configureHeader(_ header: NamedGroupHeaderView, _ name: String) {
+        let members = controller.workspaces.filter { $0.group == name }
+        // While filtering every matching member shows: the header reads open and cannot be collapsed.
+        let filtering = !filterText.trimmingCharacters(in: .whitespaces).isEmpty
+        header.configure(name: name, collapsed: !filtering && controller.collapsedGroups.contains(name), members: members,
+                         selectedID: controller.selectedWorkspaceID)
+        header.disclosure.isEnabled = !filtering
+        header.onToggle = { [weak self] in
+            guard let self else { return }
+            try? self.controller.setGroup(name, collapsed: !self.controller.collapsedGroups.contains(name))
+        }
+    }
+
+    /// The workspaces a group command acts on: the selected rows when the clicked one is among them, else that one.
+    private func targetWorkspaceIDs(clicked id: String) -> [String] {
+        let selected = tableView.selectedRowIndexes.compactMap { rows[safe: $0]?.workspaceID }
+        return selected.contains(id) ? selected : [id]
+    }
+
+    /// Asks for a group name (New Group…, Rename Group…); `done` gets it when confirmed.
+    func promptGroupName(title: String, button: String, initial: String = "", done: @escaping (String) -> Void) {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = initial
+        field.placeholderString = String(localized: "Group name", comment: "sidebar: New Group / Rename Group field")
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            MainActor.assumeIsolated {
+                self?.controller.focusedPane?.focus()
+                // After this sheet is gone: `done` may show an error sheet, which then keeps the keyboard.
+                if response == .alertFirstButtonReturn { DispatchQueue.main.async { done(field.stringValue) } }
+            }
+        }
+    }
+
+    private func report(_ error: Error) {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Couldn’t Change the Group")
+        alert.informativeText = (error as? RPCError)?.message ?? (error as? CustomStringConvertible)?.description
+            ?? error.localizedDescription
+        alert.beginSheetModal(for: window) { [weak self] _ in
+            MainActor.assumeIsolated { self?.controller.focusedPane?.focus() }
+        }
+    }
+
+    /// New Group… / New Group from Selection: the workspaces given (else the selection) in a new group.
+    func promptNewGroup(for ids: [String]? = nil) {
+        let tiled = controller.isTiling ? controller.tiledWorkspaceIDs : []
+        let ids = ids ?? (tiled.isEmpty ? controller.selectedWorkspaceID.map { [$0] } ?? [] : tiled)
+        guard !ids.isEmpty else { return NSSound.beep() }
+        promptGroupName(title: String(localized: "New Group"), button: String(localized: "Create")) { [weak self] name in
+            do { try self?.controller.setGroup(name, for: ids) } catch { self?.report(error) }
+        }
+    }
+
+    @objc private func newGroupClicked(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        promptNewGroup(for: targetWorkspaceIDs(clicked: id))
+    }
+
+    @objc private func moveToGroupClicked(_ sender: NSMenuItem) {
+        guard let (id, group) = sender.representedObject as? (String, String) else { return }
+        do { try controller.setGroup(group, for: targetWorkspaceIDs(clicked: id)) } catch { report(error) }
+    }
+
+    @objc private func removeFromGroupClicked(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        try? controller.setGroup(nil, for: targetWorkspaceIDs(clicked: id))
+    }
+
+    @objc private func moveUpClicked(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        if (try? controller.stepWorkspace(id: id, by: -1)) != true { NSSound.beep() }
+    }
+
+    @objc private func moveDownClicked(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        if (try? controller.stepWorkspace(id: id, by: 1)) != true { NSSound.beep() }
+    }
+
+    @objc private func renameGroupClicked(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        promptGroupName(title: String(localized: "Rename Group"), button: String(localized: "Rename"), initial: name) { [weak self] new in
+            do { try self?.controller.renameGroup(name, to: new) } catch { self?.report(error) }
+        }
+    }
+
+    @objc private func toggleGroupClicked(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        try? controller.setGroup(name, collapsed: !controller.collapsedGroups.contains(name))
+    }
+
+    @objc private func ungroupClicked(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        try? controller.removeGroup(name)
+    }
+
+    @objc private func moveGroupUpClicked(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        if (try? controller.stepGroup(name, by: -1)) != true { NSSound.beep() }
+    }
+
+    @objc private func moveGroupDownClicked(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        if (try? controller.stepGroup(name, by: 1)) != true { NSSound.beep() }
+    }
+
+    @objc private func makeGroupsFromProjectsClicked(_ sender: Any?) { makeGroupsFromProjects() }
+
+    /// View › Make Groups from Projects: named groups from the projects Group by Project shows (two or more
+    /// workspaces each; "Other" is left out).
+    func makeGroupsFromProjects() {
+        projectRoots = [:]
+        let made = controller.makeGroupsFromProjects { [weak self] workspace in
+            guard let self, workspace.workingDirectory != nil else { return nil }
+            let project = self.project(of: workspace)
+            return (project.key, project.title)
+        }
+        if made == 0 { NSSound.beep() }
+    }
+
     func promptRename(workspaceID: String? = nil) {
         guard let window = view.window,
               let workspace = (workspaceID ?? controller.selectedWorkspaceID).flatMap(controller.workspace(id:)) else { return }
@@ -760,6 +1000,12 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
             header.toolTip = path.isEmpty ? nil : path
             return header
         }
+        if case .named(let name)? = rows[safe: row] {
+            let header = tableView.makeView(withIdentifier: NamedGroupHeaderView.identifier, owner: nil) as? NamedGroupHeaderView
+                ?? NamedGroupHeaderView()
+            configureHeader(header, name)
+            return header
+        }
         guard let workspace = workspace(atRow: row) else { return nil }
         if isCompact {
             let cell = tableView.makeView(withIdentifier: CompactWorkspaceCellView.identifier, owner: nil)
@@ -771,13 +1017,16 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
             ?? WorkspaceCellView()
         cell.onClose = { [weak self] id in self?.confirmClose(workspaceID: id) }
         cell.onOpenPort = { [weak self] id, port in self?.controller.openPort(port, workspaceID: id) }
+        cell.indent = indent(of: workspace)
         cell.configure(with: workspace, index: globalIndex(of: workspace))
         return cell
     }
 
     func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
-        if case .group? = rows[safe: row] { return true }
-        return false
+        switch rows[safe: row] {
+        case .group?, .named?: return true
+        default: return false
+        }
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
@@ -786,9 +1035,10 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         if case .group? = rows[safe: row] { return (20 * SidebarTextSize.scale).rounded() }
+        if case .named? = rows[safe: row] { return (22 * SidebarTextSize.scale).rounded() }
         if isCompact { return CompactWorkspaceCellView.height }
         guard let workspace = workspace(atRow: row) else { return 40 }
-        let height = WorkspaceCellView.height(for: workspace, width: tableView.bounds.width)
+        let height = WorkspaceCellView.height(for: workspace, width: tableView.bounds.width - indent(of: workspace))
         rowHeights[workspace.id] = height
         return height
     }
@@ -834,7 +1084,14 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// Drags carry the row under the mouse only (in the tiled view every tile's row is selected). Rows can always
     /// be dragged onto the content area; reordering within the sidebar needs `canReorder`.
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        guard row == self.tableView.mouseDownRow, let id = rows[safe: row]?.workspaceID else { return nil }
+        guard row == self.tableView.mouseDownRow else { return nil }
+        if case .named(let name)? = rows[safe: row] {
+            // A header moves its whole group (only within the sidebar).
+            let item = NSPasteboardItem()
+            item.setString(name, forType: .cmdsWorkspaceGroup)
+            return item
+        }
+        guard let id = rows[safe: row]?.workspaceID else { return nil }
         let item = NSPasteboardItem()
         item.setString(id, forType: .cmdsWorkspace)
         return item
@@ -855,7 +1112,8 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
             tableView.setDropRow(target.row, dropOperation: .on)
             return .move
         }
-        guard !info.cmdsWorkspaceIDs.isEmpty else { return [] }
+        let draggedGroup = info.cmdsWorkspaceGroup
+        guard !info.cmdsWorkspaceIDs.isEmpty || draggedGroup != nil else { return [] }
         if info.isCmdsTileDrag {
             // A tile header dropped on the sidebar leaves the tiled view.
             guard controller.isTiling else { return [] }
@@ -869,7 +1127,11 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
             return []
         }
         reorderHint.isHidden = true
-        if dropOperation == .on { tableView.setDropRow(row, dropOperation: .above) }
+        // On a named group's header: a workspace joins the group; anything else drops between rows.
+        let onHeader: Bool = { if case .named? = rows[safe: row] { return true } else { return false } }()
+        // Below the last row (row -1): the end.
+        let target = row < 0 ? rows.count : row
+        if dropOperation == .on, !(onHeader && draggedGroup == nil) || row < 0 { tableView.setDropRow(target, dropOperation: .above) }
         return info.cmdsDropOperation
     }
 
@@ -881,14 +1143,30 @@ extension SidebarViewController: NSTableViewDataSource, NSTableViewDelegate {
             DispatchQueue.main.async { [weak self] in self?.controller.dropPane(pane, .workspace(target.workspaceID)) }
             return true
         }
+        if let group = info.cmdsWorkspaceGroup {
+            guard canReorder, !isCompact else { return false }
+            let members = controller.workspaces.filter { $0.group == group }.map(\.id)
+            controller.dropWorkspaces(members, on: .gap(row), keepGroups: true)
+            return true
+        }
         let ids = info.cmdsWorkspaceIDs
         if info.isCmdsTileDrag {
             guard let id = ids.first else { return false }
             DispatchQueue.main.async { [weak self] in self?.controller.removeFromTiles(id) }
             return true
         }
+        guard canReorder else { return false }
+        if hasNamedGroups, !isCompact {
+            // Rows are headers and the shown members (`WorkspaceGrouping.entries`).
+            if dropOperation == .on, case .named(let name)? = rows[safe: row] {
+                controller.dropWorkspaces(ids, on: .header(name), keepGroups: false)
+            } else {
+                controller.dropWorkspaces(ids, on: .gap(row), keepGroups: false)
+            }
+            return true
+        }
         // Rows map 1:1 to workspaces here (`canReorder`): the drop row is a gap index into the workspace order.
-        guard canReorder, let order = ReorderMath.reorder(controller.workspaces.map(\.id), moving: ids, toGap: row)
+        guard let order = ReorderMath.reorder(controller.workspaces.map(\.id), moving: ids, toGap: row)
         else { return false }
         for (index, id) in order.enumerated() where ids.contains(id) {
             try? controller.moveWorkspace(id: id, to: index)
@@ -906,15 +1184,50 @@ extension SidebarViewController: NSMenuDelegate {
             item.representedObject = id
             return item
         }
-        let group = item(String(localized: "Group by Project"), #selector(groupClicked(_:)), nil)
-        group.state = groupsByProject ? .on : .off
+        // With named groups, Group by Project would be a second grouping: it makes named groups instead.
+        let group = hasNamedGroups
+            ? item(String(localized: "Make Groups from Projects"), #selector(makeGroupsFromProjectsClicked(_:)), nil)
+            : item(String(localized: "Group by Project"), #selector(groupClicked(_:)), nil)
+        group.state = groupsRowsByProject ? .on : .off
         let filter = item(String(localized: "Filter Workspaces…"), #selector(filterClicked(_:)), nil)
+        if case .named(let name)? = rows[safe: tableView.clickedRow] {
+            let collapsed = controller.collapsedGroups.contains(name)
+            menu.items = [
+                item(collapsed ? String(localized: "Expand Group") : String(localized: "Collapse Group"), #selector(toggleGroupClicked(_:)), name),
+                item(String(localized: "Rename Group…"), #selector(renameGroupClicked(_:)), name),
+                .separator(),
+                item(String(localized: "Move Group Up"), #selector(moveGroupUpClicked(_:)), name),
+                item(String(localized: "Move Group Down"), #selector(moveGroupDownClicked(_:)), name),
+                .separator(),
+                item(String(localized: "Ungroup"), #selector(ungroupClicked(_:)), name),
+            ]
+            return
+        }
         guard let workspace = workspace(atRow: tableView.clickedRow) else {
             menu.items = [filter, group]
             return
         }
         let id = workspace.id
         var items = [item(String(localized: "Rename…"), #selector(renameMenuClicked(_:)), id)]
+        // Groups and order (#525).
+        let moveTo = NSMenuItem(title: String(localized: "Move to Group", comment: "sidebar context menu: submenu"),
+                                action: nil, keyEquivalent: "")
+        let groupsMenu = NSMenu()
+        for existing in controller.workspaceGroups.map(\.name) {
+            let entry = NSMenuItem(title: existing, action: #selector(moveToGroupClicked(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = (id, existing)
+            entry.state = workspace.group == existing ? .on : .off
+            groupsMenu.addItem(entry)
+        }
+        if !groupsMenu.items.isEmpty { groupsMenu.addItem(.separator()) }
+        groupsMenu.addItem(item(String(localized: "New Group…"), #selector(newGroupClicked(_:)), id))
+        if workspace.group != nil {
+            groupsMenu.addItem(item(String(localized: "Remove from Group"), #selector(removeFromGroupClicked(_:)), id))
+        }
+        moveTo.submenu = groupsMenu
+        items += [moveTo, item(String(localized: "Move Up", comment: "sidebar context menu: workspace order"), #selector(moveUpClicked(_:)), id),
+                  item(String(localized: "Move Down", comment: "sidebar context menu: workspace order"), #selector(moveDownClicked(_:)), id)]
         if workspace.notificationText != nil || workspace.attention {
             items.append(item(String(localized: "Clear Notification"), #selector(clearNotificationClicked(_:)), id))
         }

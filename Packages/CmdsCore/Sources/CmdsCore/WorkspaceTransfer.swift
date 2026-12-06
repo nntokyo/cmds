@@ -52,12 +52,16 @@ public struct WorkspaceBundle: Codable, Equatable, Sendable {
         /// Index of the focused pane in reading order of `layout`.
         public var focusedPaneIndex: Int?
         public var layout: Node
+        /// The sidebar group (#525). Added later: bundles without it import without groups; older versions ignore it.
+        public var group: String?
 
-        public init(title: String? = nil, workingDirectory: String? = nil, focusedPaneIndex: Int? = nil, layout: Node) {
+        public init(title: String? = nil, workingDirectory: String? = nil, focusedPaneIndex: Int? = nil, layout: Node,
+                    group: String? = nil) {
             self.title = title
             self.workingDirectory = workingDirectory
             self.focusedPaneIndex = focusedPaneIndex
             self.layout = layout
+            self.group = group
         }
 
         /// Panes in reading order (left-to-right, top-to-bottom), as `focusedPaneIndex` counts them.

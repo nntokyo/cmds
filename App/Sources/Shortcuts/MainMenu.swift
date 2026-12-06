@@ -106,6 +106,7 @@ enum MainMenu {
         menu.addItem(item("Compact Sidebar", #selector(CommandRouter.toggleCompactSidebar(_:)), "s", [.command, .control], target: router))
         menu.addItem(item("Filter Workspaces", #selector(CommandRouter.filterWorkspaces(_:)), "f", [.command, .option], target: router))
         menu.addItem(item("Group Workspaces by Project", #selector(CommandRouter.toggleGroupByProject(_:)), "", target: router))
+        menu.addItem(item("Make Groups from Projects", #selector(CommandRouter.makeGroupsFromProjects(_:)), "", target: router))
         menu.addItem(item("Show CPU and Memory per Workspace", #selector(CommandRouter.toggleWorkspaceUsage(_:)), "", target: router))
         menu.addItem(item("Zoom Pane", #selector(CommandRouter.toggleZoom(_:)), "\r", [.command, .shift], target: router))
         menu.addItem(.separator())
@@ -243,6 +244,16 @@ enum MainMenu {
         menu.addItem(item("Rename Workspace…", #selector(CommandRouter.renameWorkspace(_:)), "r", [.command, .shift], target: router))
         menu.addItem(item("Run Project Commands", #selector(CommandRouter.runProjectCommands(_:)), "", target: router))
         menu.addItem(item("Environment Variables…", #selector(CommandRouter.editWorkspaceEnvironment(_:)), "", target: router))
+        menu.addItem(.separator())
+        // Order and groups (#525). ⌃⌥⌘↑/↓: ⌥⌘ arrows focus panes, ⌥⇧⌘ swap them, ⌃⇧⌘ move tiles; window managers
+        // take ⌃⌥⌘←/→ only.
+        menu.addItem(item("Move Workspace Up", #selector(CommandRouter.moveWorkspaceUp(_:)),
+                          String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), [.control, .option, .command], target: router))
+        menu.addItem(item("Move Workspace Down", #selector(CommandRouter.moveWorkspaceDown(_:)),
+                          String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)), [.control, .option, .command], target: router))
+        menu.addItem(item("New Group from Selection…", #selector(CommandRouter.newWorkspaceGroup(_:)), "", target: router))
+        menu.addItem(item("Remove from Group", #selector(CommandRouter.removeFromWorkspaceGroup(_:)), "", target: router))
+        menu.addItem(item("Collapse Group", #selector(CommandRouter.toggleWorkspaceGroupCollapsed(_:)), "", target: router))
         menu.addItem(.separator())
         menu.addItem(item("Next Workspace", #selector(CommandRouter.nextWorkspace(_:)), "}", target: router))
         menu.addItem(item("Previous Workspace", #selector(CommandRouter.previousWorkspace(_:)), "{", target: router))

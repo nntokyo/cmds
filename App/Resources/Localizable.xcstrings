@@ -17907,6 +17907,248 @@
           }
         }
       }
+    },
+    "collapsed" : {
+      "comment" : "sidebar group header, accessibility",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "折りたたみ"
+          }
+        }
+      }
+    },
+    "expanded" : {
+      "comment" : "sidebar group header, accessibility",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展開"
+          }
+        }
+      }
+    },
+    "Expand Group" : {
+      "comment" : "sidebar: workspace groups",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループを展開"
+          }
+        }
+      }
+    },
+    "Collapse Group" : {
+      "comment" : "sidebar: workspace groups",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループを折りたたむ"
+          }
+        }
+      }
+    },
+    "Group name" : {
+      "comment" : "sidebar: New Group / Rename Group field",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループ名"
+          }
+        }
+      }
+    },
+    "Couldn’t Change the Group" : {
+      "comment" : "sidebar: workspace groups",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループを変更できませんでした"
+          }
+        }
+      }
+    },
+    "New Group" : {
+      "comment" : "sidebar: workspace groups",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいグループ"
+          }
+        }
+      }
+    },
+    "Rename Group" : {
+      "comment" : "sidebar: workspace groups",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループ名を変更"
+          }
+        }
+      }
+    },
+    "Make Groups from Projects" : {
+      "comment" : "sidebar: workspace groups",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロジェクトからグループを作成"
+          }
+        }
+      }
+    },
+    "Rename Group…" : {
+      "comment" : "sidebar: workspace groups",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループ名を変更…"
+          }
+        }
+      }
+    },
+    "Move Group Up" : {
+      "comment" : "sidebar: workspace groups",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループを上へ移動"
+          }
+        }
+      }
+    },
+    "Move Group Down" : {
+      "comment" : "sidebar: workspace groups",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループを下へ移動"
+          }
+        }
+      }
+    },
+    "Ungroup" : {
+      "comment" : "sidebar: workspace groups",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループを解除"
+          }
+        }
+      }
+    },
+    "Move to Group" : {
+      "comment" : "sidebar context menu: submenu",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループに移動"
+          }
+        }
+      }
+    },
+    "New Group…" : {
+      "comment" : "sidebar: workspace groups",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいグループ…"
+          }
+        }
+      }
+    },
+    "Remove from Group" : {
+      "comment" : "sidebar: workspace groups",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グループから外す"
+          }
+        }
+      }
+    },
+    "Move Workspace Up" : {
+      "comment" : "Workspace menu",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークスペースを上へ移動"
+          }
+        }
+      }
+    },
+    "Move Workspace Down" : {
+      "comment" : "Workspace menu",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークスペースを下へ移動"
+          }
+        }
+      }
+    },
+    "New Group from Selection…" : {
+      "comment" : "Workspace menu",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択からグループを作成…"
+          }
+        }
+      }
+    },
+    "%lld workspaces" : {
+      "comment" : "sidebar group header, accessibility",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個のワークスペース"
+          }
+        }
+      }
+    },
+    "%lld need you" : {
+      "comment" : "sidebar group header, accessibility",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 件の対応待ち"
+          }
+        }
+      }
+    },
+    "an agent is working" : {
+      "comment" : "sidebar group header, accessibility",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントが作業中"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

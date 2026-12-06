@@ -39,6 +39,7 @@ cmds shortcuts reset                        # every item back to its default
 | Close workspace | ⇧⌘W | File |
 | Rename workspace… | ⇧⌘R | Workspace |
 | Next / previous workspace | ⇧⌘] / ⇧⌘[, also ⌃Tab / ⌃⇧Tab | Workspace |
+| Move the workspace up / down in the sidebar (#525) | ⌃⌥⌘↑ / ⌃⌥⌘↓ | Workspace |
 | Select workspace 1–9 | ⌘1 … ⌘9 | Workspace |
 
 ## Tiled view

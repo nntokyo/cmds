@@ -15,6 +15,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   what the user points at and freeing ports (off until turned on). The server's instructions list the skills that are
   on, the new `skill` tool gives a guide, and each one is an MCP prompt (a slash command in Claude Code). Agents can
   read the skills that are on; cmds gives them no way to turn one on.
+- Workspace groups (#525): named, collapsible groups in the sidebar. Move to Group › New Group… (row context menu)
+  or Workspace › New Group from Selection…; members stay together, indented under the header; a collapsed header
+  still shows how many workspaces need you and whether one works, and choosing a hidden workspace opens its group.
+  Drag rows onto a header or into a group to join, to its edge to leave; drag a header to move the whole group;
+  Rename Group…, Move Group Up / Down, Ungroup. Saved with the session and in exports (an exported file now names
+  the groups too). With named groups, Group by
+  Project becomes Make Groups from Projects. CLI `cmds group ls|set|unset|rename|rm|collapse|expand`, API
+  `workspace.groups`, `workspace.set_group`, `workspace.group_rename`, `workspace.ungroup`, `workspace.group_collapse`;
+  `WorkspaceInfo.group`. The iPhone keeps its list without groups for now.
+- Reordering workspaces from the keyboard and scripts (#525): Workspace › Move Workspace Up / Down (⌃⌥⌘↑ / ⌃⌥⌘↓,
+  also Move Up / Move Down in the row's context menu), `cmds move [ws] up|down|<position>`, `cmds move --group G
+  up|down`, API `workspace.move`.
 
 ## [0.50.0] - 2026-12-06
 

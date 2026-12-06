@@ -65,6 +65,8 @@ struct SessionState: Codable {
         /// `Workspace.chosenBrowserProfile`: a name, "" for the shared data; absent: automatic. Added later: older
         /// versions ignore it.
         var chosenBrowserProfile: String? = nil
+        /// `Workspace.group` (#525). Added later: older versions ignore it (and drop it when they save).
+        var group: String? = nil
     }
 
     /// The pane at `paneIndex` was opened from the terminal pane at `openerIndex` (reading order of `layout`).
@@ -126,6 +128,8 @@ struct SessionState: Codable {
     var selectedIndex: Int?
     var tiling: TilingState? = nil
     var tileLayouts: [TileLayoutState]? = nil
+    /// Sidebar groups that are collapsed (#525, `AppController.collapsedGroups`). Added later.
+    var collapsedGroups: [String]? = nil
 }
 
 enum SessionStore {
@@ -171,7 +175,7 @@ enum SessionStore {
 extension SessionState.WorkspaceState {
     private enum CodingKeys: String, CodingKey {
         case title, workingDirectory, layout, focusedPaneIndex, agentSessions, paneAccounts, paneTags, paneOpeners, worktree,
-             tabGroups, paneProfiles, environment, browserProfile, separateSignIns, chosenBrowserProfile
+             tabGroups, paneProfiles, environment, browserProfile, separateSignIns, chosenBrowserProfile, group
     }
 
     init(from decoder: Decoder) throws {
@@ -200,6 +204,7 @@ extension SessionState.WorkspaceState {
         separateSignIns = try? c.decodeIfPresent(Bool.self, forKey: .separateSignIns)
         chosenBrowserProfile = (try? c.decodeIfPresent(String.self, forKey: .chosenBrowserProfile))
             .flatMap { $0.isEmpty ? "" : (try? BrowserProfile.validated($0)) ?? nil }
+        group = (try? c.decodeIfPresent(String.self, forKey: .group)).flatMap { try? WorkspaceGrouping.validatedName($0) }
     }
 }
 

@@ -46,7 +46,7 @@ extension AppController {
             let layout = convert(saved.layout, sessions: sessions, profiles: profiles, next: &next)
             return WorkspaceBundle.Workspace(title: saved.title, workingDirectory: saved.workingDirectory,
                                              focusedPaneIndex: saved.focusedPaneIndex.flatMap { $0 < next ? $0 : nil },
-                                             layout: layout)
+                                             layout: layout, group: saved.group)
         }
         let info = Bundle.main.infoDictionary ?? [:]
         let bundle = WorkspaceBundle(
@@ -67,9 +67,13 @@ extension AppController {
         let resumeMode = resume ?? AgentResumeSettings.mode
         let previous = workspaces.map(\.id)
         let created = restoreWorkspaces(SessionState(bundle: bundle), resumeMode: resumeMode)
+        // Imported members of a group that exists already join it (members stay together).
+        normalizeGroups()
         var closed = 0
         if mode == .replace {
             for id in previous where (try? closeWorkspace(id: id)) != nil { closed += 1 }
+            // The replaced session's collapsed groups do not carry over.
+            collapsedGroups = []
         }
         if let selected = created[safe: bundle.selectedIndex ?? 0] ?? created.first {
             try? selectWorkspace(id: selected.id)
@@ -128,7 +132,8 @@ extension SessionState {
                                   workingDirectory: isRemote ? workspace.workingDirectory : local(workspace.workingDirectory),
                                   layout: layout, focusedPaneIndex: workspace.focusedPaneIndex,
                                   agentSessions: sessions.isEmpty ? nil : sessions,
-                                  paneProfiles: profiles.isEmpty ? nil : profiles)
+                                  paneProfiles: profiles.isEmpty ? nil : profiles,
+                                  group: workspace.group.flatMap { try? WorkspaceGrouping.validatedName($0) })
         }
         selectedIndex = bundle.selectedIndex
     }

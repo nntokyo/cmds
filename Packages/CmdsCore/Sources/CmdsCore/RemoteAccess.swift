@@ -107,6 +107,8 @@ public enum RemoteAPIPolicy {
                 }
                 object["layout"] = nil
                 object["worktree"] = nil  // a folder on this Mac
+                object["group"] = nil  // the Mac's sidebar label (#525): nothing for the server
+                object["groupCollapsed"] = nil
                 return .object(object)
             })
         case "pane.list":

@@ -136,13 +136,18 @@ public struct WorkspaceInfo: Codable, Equatable, Sendable, Identifiable {
     /// The pull request of the branch and its checks, from the GitHub CLI (#174 G16); nil when there is none or it
     /// is not asked (not GitHub, no `gh`, main branches, turned off).
     public var pullRequest: PullRequestSummary?
+    /// The sidebar group it is in (#525); nil without one. Members of a group are next to each other in the list.
+    public var group: String?
+    /// Its group is collapsed in the sidebar; nil when not.
+    public var groupCollapsed: Bool?
 
     public init(id: String, title: String, selected: Bool, gitBranch: String? = nil, workingDirectory: String? = nil,
                 ports: [Int] = [], notificationText: String? = nil, attention: Bool = false,
                 panes: [PaneInfo] = [], layout: LayoutNode? = nil,
                 cpuPercent: Double? = nil, memoryBytes: UInt64? = nil, remoteHost: String? = nil,
                 worktree: WorktreeInfo? = nil, gitSummary: GitSummary? = nil, gitOverlaps: [GitOverlap]? = nil,
-                pullRequest: PullRequestSummary? = nil, notificationLevel: NotificationLevel? = nil) {
+                pullRequest: PullRequestSummary? = nil, notificationLevel: NotificationLevel? = nil,
+                group: String? = nil, groupCollapsed: Bool? = nil) {
         self.id = id
         self.title = title
         self.selected = selected
@@ -161,6 +166,21 @@ public struct WorkspaceInfo: Codable, Equatable, Sendable, Identifiable {
         self.gitSummary = gitSummary
         self.gitOverlaps = gitOverlaps
         self.pullRequest = pullRequest
+        self.group = group
+        self.groupCollapsed = groupCollapsed
+    }
+}
+
+/// A sidebar group of workspaces (#525, `workspace.groups`): its members in order.
+public struct WorkspaceGroupInfo: Codable, Equatable, Sendable {
+    public var name: String
+    public var collapsed: Bool
+    public var workspaces: [String]
+
+    public init(name: String, collapsed: Bool, workspaces: [String]) {
+        self.name = name
+        self.collapsed = collapsed
+        self.workspaces = workspaces
     }
 }
 
