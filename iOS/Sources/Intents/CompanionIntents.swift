@@ -10,8 +10,9 @@ import Observation
 struct AskMacIntent: AppIntent {
     static let title: LocalizedStringResource = LocalizedStringResource("Ask the Mac's Assistant",
                                                                         comment: "Shortcuts action: a request for the Mac's assistant")
+    // App Store processing refuses an intent description that names the Mac (ITMS-90626, 0.52.0).
     static let description = IntentDescription(LocalizedStringResource(
-        "Opens cmds and asks the paired Mac's assistant, as if you said it in the app. The answer is read out; anything it would do waits for your confirmation on its card.",
+        "Opens cmds and asks the assistant of the paired computer, as if you said it in the app. The answer is read out; anything it would do waits for your confirmation on its card.",
         comment: "Shortcuts action description"))
     static let openAppWhenRun = true  // `supportedModes` needs iOS 26; the companion runs on 17
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
@@ -38,8 +39,9 @@ struct AskMacIntent: AppIntent {
 struct MacStatusIntent: AppIntent {
     static let title: LocalizedStringResource = LocalizedStringResource("Agent Status on the Mac",
                                                                         comment: "Shortcuts action: the Mac's agents' status")
+    // App Store processing refuses an intent description that names the Mac (ITMS-90626, 0.52.0).
     static let description = IntentDescription(LocalizedStringResource(
-        "Opens cmds and asks the paired Mac's assistant which agents are working and which wait for you; the answer is read out.",
+        "Opens cmds and asks the assistant of the paired computer which agents are working and which wait for you; the answer is read out.",
         comment: "Shortcuts action description"))
     static let openAppWhenRun = true  // `supportedModes` needs iOS 26; the companion runs on 17
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
