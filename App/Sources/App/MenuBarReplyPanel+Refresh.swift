@@ -44,7 +44,7 @@ extension MenuBarReplyPanel {
         let state = AgentOverview.summary(controller).entries.first { $0.id == workspace.id }?.state ?? .idle
         stateIcon.image = MenuBarIcon.stateImage(state, phase: Self.stateIconPhase)
         stateIcon.setAccessibilityLabel(AgentOverview.stateTitle(state))
-        set(titleLabel, workspace.displayTitle)
+        set(titleLabel, workspace.group.map { "\($0) › \(workspace.displayTitle)" } ?? workspace.displayTitle)  // #543
         let detail = AgentOverview.detail(workspace, state: state, age: true)
         set(detailLabel, [AgentOverview.stateTitle(state), detail].filter { !$0.isEmpty }.joined(separator: " · "))
         if let paneID, let pane = workspace.panes[paneID] {

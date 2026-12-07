@@ -316,6 +316,13 @@ final class ScheduleValidationTests: XCTestCase {
         }
         XCTAssertEqual(problems(StartWorkspace(cwd: "src/app")), [.folderInvalid])
         XCTAssertEqual(problems(StartWorkspace(cwd: "/tmp", title: "a\u{7}")), [.titleInvalid])
+        // The sidebar group (#543): a name the sidebar takes, kept through JSON.
+        XCTAssertEqual(problems(StartWorkspace(cwd: "/tmp", group: "Client A")), [])
+        XCTAssertEqual(problems(StartWorkspace(cwd: "/tmp", group: "a\u{202E}b")), [.groupInvalid])
+        XCTAssertEqual(problems(StartWorkspace(cwd: "/tmp", group: " padded")), [.groupInvalid])
+        XCTAssertEqual(problems(StartWorkspace(cwd: "/tmp", group: String(repeating: "g", count: 61))), [.groupInvalid])
+        let action = ScheduleAction.startWorkspace(StartWorkspace(cwd: "/tmp", group: "Client A"))
+        XCTAssertEqual(try? JSONDecoder().decode(ScheduleAction.self, from: JSONEncoder().encode(action)), action)
         XCTAssertEqual(problems(StartWorkspace(cwd: "/tmp", command: "echo a\nrm -rf ~")), [.commandInvalid])
         XCTAssertEqual(problems(StartWorkspace(cwd: "/tmp", command: "echo \u{1b}[31m")), [.commandInvalid])
         XCTAssertEqual(problems(StartWorkspace(cwd: "/tmp", command: String(repeating: "a", count: 1025))), [.commandInvalid])

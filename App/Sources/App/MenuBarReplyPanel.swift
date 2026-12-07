@@ -160,7 +160,7 @@ final class MenuBarReplyPanel: NSObject, NSWindowDelegate {
 
     /// The previous (-1) or next (+1) workspace in the menu's order (`MenuBarSummary`); beeps at either end.
     func move(_ offset: Int) {
-        let order = AgentOverview.summary(controller).entries.map(\.id)
+        let order = AgentOverview.sections(controller).flatMap(\.entries).map(\.id)
         guard let index = order.firstIndex(of: workspaceID), order.indices.contains(index + offset) else {
             NSSound.beep()
             return

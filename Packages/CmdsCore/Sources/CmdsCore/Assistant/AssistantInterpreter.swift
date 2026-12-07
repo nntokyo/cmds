@@ -83,6 +83,7 @@ public struct AssistantInterpretation: Equatable, Sendable, Decodable {
     public func intent(in world: AssistantWorld) -> AssistantIntent? {
         let names = targets.map(AssistantText.trimmed).filter { name in
             guard !AssistantText.key(name).isEmpty else { return false }
+            if world.group(named: name) != nil { return true }  // "group Backend" (#543)
             if case .notFound = world.find(name) { return false }
             return true
         }

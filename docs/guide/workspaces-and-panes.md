@@ -59,7 +59,10 @@ With many workspaces:
   collapses it. A collapsed header still shows how many of its workspaces need you (orange) and a dot while one works;
   choosing a hidden workspace (⌘1…9, next/previous, a notification) opens its group. Drag a row onto a header to join
   that group, between a group's rows to join it there, or to a group's edge to take it out; drag a header to move the
-  whole group. The header's context menu has Rename Group…, Move Group Up / Down and Ungroup (its workspaces stay
+  whole group. **Click a header** (not its triangle) to show the group: its workspaces side by side in the
+  [tiled view](#tiled-view) (the first nine; a group of one shows just that workspace), with the header in the accent
+  colour while it is shown; Esc in the sidebar or ⌃⌘T shows one workspace again (#543). The header's context menu has
+  Show Group, Rename Group…, Move Group Up / Down and Ungroup (its workspaces stay
   where they are). Groups are kept with the session and in exports (`cmds export`); which are collapsed, with the
   session only.
 - **Reordering**: drag rows, or **Workspace › Move Workspace Up / Down** (⌃⌥⌘↑ / ⌃⌥⌘↓, also in the row's context menu

@@ -112,10 +112,15 @@ public enum AssistantPlanner {
         case .counts:
             return .answer(AssistantReport.counts(world, strings: strings))
         case .workspaceStatus(let name):
+            // "How is the Client A group?" (#543): that group's workspaces.
+            if let group = world.group(named: name) { return .answer(AssistantReport.groupStatus(group, world, strings: strings)) }
             return workspace(name, in: world, strings: strings) { workspace in
                 summarize(workspace, detailed: false, world: world, strings: strings)
             }
         case .summary(let name, let detailed):
+            if world.group(named: name) != nil {
+                return plan(.checkAll(.named([name ?? ""]), detailed: detailed), world: world, strings: strings)
+            }
             guard name != nil || world.workspaces.filter({ $0.state == .needsUser }).count == 1 else {
                 return .answer(AssistantReport.status(world, strings: strings))
             }
@@ -123,6 +128,8 @@ public enum AssistantPlanner {
                 summarize(workspace, detailed: detailed, world: world, strings: strings)
             }
         case .reply(let name, let text):
+            // A group (#543): every agent in it, confirmed as one card.
+            if let name, world.group(named: name) != nil { return plan(.replyMany(.named([name]), text: text), world: world, strings: strings) }
             if let names = several(name, in: world) {
                 return plan(.replyMany(.named(names), text: text), world: world, strings: strings)
             }
@@ -131,6 +138,7 @@ public enum AssistantPlanner {
                         strings: strings)
             }
         case .approve(let name):
+            if let name, world.group(named: name) != nil { return plan(.approveMany(.named([name])), world: world, strings: strings) }
             if let names = several(name, in: world) { return plan(.approveMany(.named(names)), world: world, strings: strings) }
             return choose(1, name, world: world, strings: strings)
         case .choose(let name, let number):
@@ -264,12 +272,20 @@ public enum AssistantPlanner {
         case .named(let names):
             var found: [AssistantWorld.Workspace] = []
             for name in names {
+                // A group's name: its workspaces with an agent (#543), e.g. "approve all in Client A group".
+                if let group = world.group(named: name) {
+                    for workspace in world.withAgents where workspace.group == group && !found.contains(where: { $0.id == workspace.id }) {
+                        found.append(workspace)
+                    }
+                    continue
+                }
                 switch world.find(name) {
                 case .found(let workspace): if !found.contains(where: { $0.id == workspace.id }) { found.append(workspace) }
                 case .ambiguous(let workspaces): return .failure(.init(.askBack(strings(.whichWorkspace(workspaces.map(\.title))))))
                 case .notFound: return .failure(.init(.askBack(strings(.notFound(name)))))
                 }
             }
+            if found.isEmpty { return .failure(.init(.answer(strings(.noAgents)))) }
             return .success(found)
         case .all:
             let agents = world.withAgents

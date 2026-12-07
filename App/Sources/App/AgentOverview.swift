@@ -13,6 +13,11 @@ enum AgentOverview {
         })
     }
 
+    /// The menu bar's list by workspace group (#543): what the menu and the reply panel's previous/next follow.
+    static func sections(_ controller: AppController) -> [MenuBarSummary.Section] {
+        summary(controller).sections(groups: controller.workspaceGroups)
+    }
+
     static func state(_ badge: AgentActivityStyle.Badge?) -> MenuBarSummary.State? {
         switch badge {
         case .working: return .working

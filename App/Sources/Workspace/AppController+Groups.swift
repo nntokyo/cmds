@@ -158,6 +158,29 @@ extension AppController {
         return made
     }
 
+    /// Shows a group's workspaces (#543): side by side in the tiled view (the first `TileLayout.maxTiles`), or its
+    /// only workspace. `active` (a member) gets the keyboard, else the selected workspace when it is a member, else
+    /// the first. Clicking a group's header in the sidebar, the command palette and `cmds group show` use it.
+    func showGroup(_ name: String, active: String? = nil) throws {
+        let name = try requireGroup(name)
+        let members = workspaces.filter { $0.group == name }.map(\.id)
+        guard let first = members.first else { throw RPCError.notFound("no such group: \(name)") }
+        let keyboard = active.flatMap { members.contains($0) ? $0 : nil }
+            ?? selectedWorkspaceID.flatMap { members.contains($0) ? $0 : nil } ?? first
+        if members.count == 1 {
+            if isTiling { try setTiling(.off, active: first) } else { try selectWorkspace(id: first) }
+        } else {
+            try setTiling(.selected(members), active: keyboard, keepArrangement: false)
+        }
+    }
+
+    /// The group whose workspaces the tiled view shows, exactly (nil when tiling something else).
+    var shownGroup: String? {
+        guard isTiling, case .selected(let ids) = tileMode, let group = workspace(id: ids[0])?.group else { return nil }
+        let members = workspaces.filter { $0.group == group }.map(\.id)
+        return Set(members) == Set(ids) ? group : nil
+    }
+
     /// `workspace.groups`: the groups in order with their members and whether collapsed.
     func groupInfos() -> [WorkspaceGroupInfo] {
         workspaceGroups.map { WorkspaceGroupInfo(name: $0.name, collapsed: collapsedGroups.contains($0.name), workspaces: $0.members) }

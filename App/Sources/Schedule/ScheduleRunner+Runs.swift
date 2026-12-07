@@ -244,6 +244,8 @@ extension ScheduleRunner {
         case .startWorkspace(let action):
             guard let cwd = existingFolder(action.cwd) else { return finish(run, .failed, .folderMissing) }
             openWorkspace(for: run, title: action.title ?? run.schedule.name, cwd: cwd, account: account)
+            // In its group (#543); a name the sidebar would refuse leaves it without one (the editor checks it).
+            if let group = action.group, let id = run.record.workspace { try? controller.setGroup(group, for: [id]) }
             guard let command = action.command else { return finish(run, .succeeded, .workspaceOpened) }
             plan(run, [.shell(command: command, resume: nil)] + (action.prompt.map { [.agent(prompt: $0)] } ?? []),
                  expect: ScheduleRunTiming.Expectation(sessionID: nil, startsAgent: true, ownsPane: true), now: now)

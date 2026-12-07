@@ -57,10 +57,13 @@ public struct AssistantWorld: Equatable, Sendable {
         public var directory: String?
         /// Its terminal panes, in reading order.
         public var panes: [Pane]
+        /// Its sidebar group (#543).
+        public var group: String?
 
         public init(id: String, title: String, state: MenuBarSummary.State? = nil, agent: String? = nil,
                     topic: String? = nil, notification: String? = nil, waitingSince: Date? = nil,
-                    directory: String? = nil, panes: [Pane] = []) {
+                    directory: String? = nil, panes: [Pane] = [], group: String? = nil) {
+            self.group = group
             self.id = id
             self.title = title
             self.state = state
@@ -78,8 +81,30 @@ public struct AssistantWorld: Equatable, Sendable {
         }
     }
 
-    /// In sidebar order.
+    /// In sidebar order (a group's members together).
     public var workspaces: [Workspace]
+
+    /// The sidebar group `name` means (#543): its name, with or without "group" / 「グループ」 said around it (case,
+    /// width and kana folded), exact, else the one group whose name starts with it. A plain name means a workspace
+    /// first: only a name said with "group", or one no workspace has, means a group.
+    public func group(named name: String?) -> String? {
+        guard let name else { return nil }
+        var key = AssistantText.key(name)
+        let markers = ["グループ", "group", "ぐるーぷ"].map(AssistantText.key)
+        var marked = false
+        for marker in markers {
+            if key.hasSuffix(marker), key.count > marker.count { key.removeLast(marker.count); marked = true }
+            if key.hasPrefix(marker), key.count > marker.count { key.removeFirst(marker.count); marked = true }
+        }
+        if key.hasSuffix("の") { key.removeLast() }
+        guard !key.isEmpty else { return nil }
+        if !marked, find(name) != .notFound { return nil }
+        var names: [String] = []
+        for workspace in workspaces { if let group = workspace.group, !names.contains(group) { names.append(group) } }
+        if let exact = names.first(where: { AssistantText.key($0) == key }) { return exact }
+        let started = names.filter { AssistantText.key($0).hasPrefix(key) }
+        return started.count == 1 ? started[0] : nil
+    }
     public var now: Date
     /// The workspace selected in the window.
     public var focusedID: String?

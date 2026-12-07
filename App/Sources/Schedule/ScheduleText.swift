@@ -46,6 +46,7 @@ enum ScheduleText {
         case .noAccounts: return String(localized: "Add Claude accounts first (Settings › Agents).")
         case .folderInvalid: return String(localized: "Choose a folder (an absolute path or ~/…).")
         case .titleInvalid: return String(localized: "The title must be at most 64 characters on one line.")
+        case .groupInvalid: return String(localized: "The group name must be at most 60 characters on one line.", comment: "schedule editor problem (#543)")
         case .commandInvalid: return String(localized: "The command must be one line of at most 1 KB.")
         case .promptWithoutCommand: return String(localized: "A prompt needs a command that starts Claude Code.")
         case .promptInvalid: return String(localized: "The prompt must not be empty or contain control characters.")

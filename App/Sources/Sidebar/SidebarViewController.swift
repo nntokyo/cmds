@@ -116,12 +116,13 @@ private final class NamedGroupHeaderView: NSTableCellView {
 
     @objc private func toggled() { onToggle?() }
 
-    func configure(name: String, collapsed: Bool, members: [Workspace], selectedID: String?) {
+    /// `shown`: the tiled view shows exactly this group (a click on the header did, #543).
+    func configure(name: String, collapsed: Bool, members: [Workspace], selectedID: String?, shown: Bool = false) {
         disclosure.state = collapsed ? .off : .on
         let hidesSelection = collapsed && members.contains { $0.id == selectedID }
         label.stringValue = name
-        label.font = .systemFont(ofSize: SidebarTextSize.size(11), weight: .semibold)
-        label.textColor = hidesSelection ? .controlAccentColor : .secondaryLabelColor
+        label.font = .systemFont(ofSize: SidebarTextSize.size(11), weight: shown ? .bold : .semibold)
+        label.textColor = hidesSelection || shown ? .controlAccentColor : .secondaryLabelColor
         let font = NSFont.systemFont(ofSize: SidebarTextSize.size(10), weight: .medium)
         let text = NSMutableAttributedString()
         let waiting = members.filter { AgentActivityStyle.needsUser($0) }.count
@@ -251,6 +252,12 @@ final class SidebarViewController: NSViewController {
 
     /// The deferred plain click (see `deferredClickRow`): select the row now unless the mouse-down became a drag.
     private func mouseDownEnded(wasClick: Bool) {
+        // A click on a named group's header (not its triangle) shows the group's workspaces side by side (#543).
+        if deferredClickRow == nil, wasClick, case .named(let name)? = rows[safe: tableView.mouseDownRow],
+           NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty ?? true {
+            do { try controller.showGroup(name) } catch { report(error) }
+            return
+        }
         guard let row = deferredClickRow else { return }
         deferredClickRow = nil
         guard wasClick, rows[safe: row]?.workspaceID != nil else { return }
@@ -845,7 +852,9 @@ final class SidebarViewController: NSViewController {
         // While filtering every matching member shows: the header reads open and cannot be collapsed.
         let filtering = !filterText.trimmingCharacters(in: .whitespaces).isEmpty
         header.configure(name: name, collapsed: !filtering && controller.collapsedGroups.contains(name), members: members,
-                         selectedID: controller.selectedWorkspaceID)
+                         selectedID: controller.selectedWorkspaceID, shown: controller.shownGroup == name)
+        header.toolTip = String(localized: "Click to show the group's workspaces side by side",
+                                comment: "sidebar group header tooltip (#543)")
         header.disclosure.isEnabled = !filtering
         header.onToggle = { [weak self] in
             guard let self else { return }
@@ -931,6 +940,11 @@ final class SidebarViewController: NSViewController {
         promptGroupName(title: String(localized: "Rename Group"), button: String(localized: "Rename"), initial: name) { [weak self] new in
             do { try self?.controller.renameGroup(name, to: new) } catch { self?.report(error) }
         }
+    }
+
+    @objc private func showGroupClicked(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        do { try controller.showGroup(name) } catch { report(error) }
     }
 
     @objc private func toggleGroupClicked(_ sender: NSMenuItem) {
@@ -1193,6 +1207,8 @@ extension SidebarViewController: NSMenuDelegate {
         if case .named(let name)? = rows[safe: tableView.clickedRow] {
             let collapsed = controller.collapsedGroups.contains(name)
             menu.items = [
+                item(String(localized: "Show Group", comment: "sidebar group header menu: its workspaces side by side"),
+                     #selector(showGroupClicked(_:)), name),
                 item(collapsed ? String(localized: "Expand Group") : String(localized: "Collapse Group"), #selector(toggleGroupClicked(_:)), name),
                 item(String(localized: "Rename Group…"), #selector(renameGroupClicked(_:)), name),
                 .separator(),

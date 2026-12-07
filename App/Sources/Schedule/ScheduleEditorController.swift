@@ -28,6 +28,8 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
     private let folderField = NSTextField()
     private let startAccountPopup = NSPopUpButton()
     private let titleField = NSTextField()
+    /// The sidebar group the started workspace joins (#543): the existing groups to choose from, or a new name.
+    private let groupBox = NSComboBox()
     private let commandField = NSTextField()
     private let promptView = NSTextView()
     private let sessionPopup = NSPopUpButton()
@@ -136,6 +138,10 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         let folderRow = NSStackView(views: [folderField, choose])
         folderRow.spacing = 6
         titleField.placeholderString = String(localized: "The schedule’s name")
+        groupBox.placeholderString = String(localized: "None", comment: "schedule editor: no sidebar group (#543)")
+        groupBox.addItems(withObjectValues: AppController.shared.workspaceGroups.map(\.name))
+        groupBox.completes = true
+        groupBox.delegate = self
         commandField.placeholderString = "claude"
         promptView.isRichText = false
         promptView.font = .systemFont(ofSize: NSFont.systemFontSize)
@@ -175,7 +181,7 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         zoneBox.action = #selector(changed)
         zoneBox.delegate = self
         for field in [delayField, lateField, intervalField] { field.widthAnchor.constraint(equalToConstant: 60).isActive = true }
-        for field in [nameField, timesField, folderField, titleField, commandField, continuePromptField, sendTextField] {
+        for field in [nameField, timesField, folderField, titleField, groupBox, commandField, continuePromptField, sendTextField] {
             field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
         }
         targetTitleField.widthAnchor.constraint(greaterThanOrEqualToConstant: 140).isActive = true
@@ -200,6 +206,7 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
             [Self.label(String(localized: "Folder:")), folderRow],
             [Self.label(String(localized: "Account:")), startAccountPopup],
             [Self.label(String(localized: "Title:")), titleField],
+            [Self.label(String(localized: "Group:", comment: "schedule editor: the sidebar group of the started workspace (#543)")), groupBox],
             [Self.label(String(localized: "Command:")), commandField],
             [Self.label(String(localized: "First prompt:")), promptScroll],
         ]
@@ -371,6 +378,7 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
             actionPopup.selectItem(at: ActionKind.start.rawValue)
             folderField.stringValue = start.cwd
             titleField.stringValue = start.title ?? ""
+            groupBox.stringValue = start.group ?? ""
             commandField.stringValue = start.command ?? ""
             promptView.string = start.prompt ?? ""
             switch start.account {
@@ -437,7 +445,9 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
                 if case .tag(let tag) = current, pane.scheduleTag == tag { selected = targets.count }
                 targets.append(pane.scheduleTag.map(PaneTarget.tag) ?? .pane(pane.id))
                 let paneTitle = pane.title.isEmpty ? ((pane.workingDirectory ?? "") as NSString).lastPathComponent : pane.title
-                targetPopup.addItem(withTitle: "\(workspace.displayTitle) — \(paneTitle) (\(pane.id))")
+                // The group first (#543): the popup lists them in sidebar order, so a group's panes read together.
+                let place = workspace.group.map { "\($0) › \(workspace.displayTitle)" } ?? workspace.displayTitle
+                targetPopup.addItem(withTitle: "\(place) — \(paneTitle) (\(pane.id))")
             }
         }
         if case .tag = current, selected == nil {
@@ -528,7 +538,8 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
             return .startWorkspace(StartWorkspace(cwd: folderField.stringValue.trimmingCharacters(in: .whitespaces),
                                                   title: Self.nonEmpty(titleField.stringValue), account: account,
                                                   command: Self.nonEmpty(commandField.stringValue),
-                                                  prompt: Self.nonEmpty(promptView.string)))
+                                                  prompt: Self.nonEmpty(promptView.string),
+                                                  group: Self.nonEmpty(groupBox.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))))
         case .resume:
             guard sessionPopup.isEnabled, var session = sessions[safe: sessionPopup.indexOfSelectedItem] else {
                 problems.append(.sessionIDInvalid)

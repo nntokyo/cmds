@@ -47,6 +47,12 @@ extension CLI {
             let result = try ctx.call("workspace.ungroup", ["group": .string(ctx.args.positionals[0])])
             if ctx.json { ctx.printJSON(result) }
         },
+        Command(name: "group show", usage: "group show <group>",
+                summary: "Show a group's workspaces side by side (tiled view), as clicking its header in the sidebar does.") { ctx in
+            try ctx.args.expectPositionals(1...1, usage: "cmds group show <group>")
+            let result = try ctx.call("workspace.group_show", ["group": .string(ctx.args.positionals[0])])
+            if ctx.json { ctx.printJSON(result) }
+        },
         Command(name: "group collapse", usage: "group collapse <group>", summary: "Collapse a group in the sidebar.") { ctx in
             try ctx.args.expectPositionals(1...1, usage: "cmds group collapse <group>")
             let result = try ctx.call("workspace.group_collapse", ["group": .string(ctx.args.positionals[0]), "collapsed": true])
