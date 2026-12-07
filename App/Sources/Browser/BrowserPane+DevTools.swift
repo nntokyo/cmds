@@ -87,12 +87,80 @@ extension BrowserPane {
     }
 
     /// `browser.click`.
+    /// A file dialog the click opens is not shown (an agent cannot answer it, the user did not ask for it): the
+    /// result says `fileDialog: true`, and the agent gives files with `browser.upload` instead (#540).
     func click(_ target: ElementTarget) async throws -> JSONValue {
-        try await runPageScript(PageScripts.click, Self.arguments(target))
+        let started = Date()
+        pageDelegate.agentClicking(for: BrowserEval.defaultTimeout + Self.clickDialogWait)
+        defer { pageDelegate.agentClicking(for: nil) }
+        let result = try await runPageScript(PageScripts.click, Self.arguments(target))
+        try? await Task.sleep(for: .seconds(Self.clickDialogWait))
+        guard let refused = pageDelegate.refusedDialogAt, refused >= started, case .object(var object) = result else { return result }
+        object["fileDialog"] = .bool(true)
+        return .object(object)
     }
 
-    /// `browser.upload`: the files into a file field, or dropped on a drop zone.
-    func upload(_ target: ElementTarget, files: [BrowserUpload.File]) async throws -> JSONValue {
+    /// How long after a click a file dialog still counts as its own.
+    static let clickDialogWait: TimeInterval = 0.4
+
+    /// `browser.upload` (#540): through the page's file dialog for a file field or its label (`via: chooser` also for a
+    /// button that opens one): cmds clicks it and answers the dialog with staged copies, so the page gets the files
+    /// as a person's choice (real files, trusted events), which sites that ignore a script-set field need. A file field
+    /// whose click opens no dialog is set directly; anything else gets the files dropped (`via: drop` always).
+    func upload(_ target: ElementTarget, files: [BrowserUpload.File], via: BrowserUpload.Via) async throws -> JSONValue {
+        let probe = try await runPageScript(PageScripts.uploadTarget, Self.arguments(target))
+        let isField = probe["kind"]?.stringValue == "input"
+        let name: String = {
+            switch target {
+            case .ref(let ref): return ref
+            case .selector(let selector): return selector
+            }
+        }()
+        if via == .drop || (via == .auto && !isField) { return try await scriptUpload(target, files: files) }
+        if isField {
+            if probe["disabled"]?.boolValue == true { throw RPCError.invalidParams("\(name) is disabled") }
+            if files.count > 1, probe["multiple"]?.boolValue != true { throw RPCError.invalidParams("\(name) takes one file") }
+        }
+        let staged = try BrowserUploadStaging.stage(files)
+        let armed = pageDelegate.armFiles(staged.urls, page: webView.url, seconds: BrowserUpload.chooserWait)
+        // Any other dialog while this runs (a second one the page opens, a frame of another site) is refused, not shown.
+        pageDelegate.agentClicking(for: BrowserEval.defaultTimeout + BrowserUpload.chooserWait)
+        defer { pageDelegate.agentClicking(for: nil) }
+        do {
+            _ = try await runPageScript(PageScripts.click, Self.arguments(target))
+        } catch {
+            pageDelegate.disarmFiles()
+            BrowserUploadStaging.remove(staged.folder)
+            throw error
+        }
+        switch await armed.wait() {
+        case .chosen?:
+            keepUploadFolder(staged.folder)
+            return ["ref": probe["ref"] ?? .null, "mode": "chooser", "files": .number(Double(files.count))]
+        case .takesOne?:
+            BrowserUploadStaging.remove(staged.folder)
+            throw RPCError.invalidParams("the file dialog \(name) opened takes one file")
+        case nil:
+            BrowserUploadStaging.remove(staged.folder)
+            guard isField else {
+                throw RPCError(code: 409, message: "clicking \(name) opened no file dialog within \(Int(BrowserUpload.chooserWait)) s: aim at the page's file field or its drop zone instead")
+            }
+            return try await scriptUpload(target, files: files)
+        }
+    }
+
+    /// Keeps the copies a dialog got (the page reads them when it sends the form) until the pane closes, at most
+    /// `BrowserUploadStaging.keptPerPane` uploads (the oldest go first); none once the pane has closed.
+    private func keepUploadFolder(_ folder: URL) {
+        guard !isTornDown else { return BrowserUploadStaging.remove(folder) }
+        uploadFolders.append(folder)
+        while uploadFolders.count > BrowserUploadStaging.keptPerPane {
+            BrowserUploadStaging.remove(uploadFolders.removeFirst())
+        }
+    }
+
+    /// The files set on a file field, or dropped, by a script in the page.
+    private func scriptUpload(_ target: ElementTarget, files: [BrowserUpload.File]) async throws -> JSONValue {
         var arguments = Self.arguments(target)
         arguments["files"] = files.map { ["name": $0.name, "type": $0.type, "data": $0.data.base64EncodedString()] }
         return try await runPageScript(PageScripts.upload, arguments)

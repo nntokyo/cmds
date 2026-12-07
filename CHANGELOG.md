@@ -7,8 +7,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Agents' uploads in browser panes (#540): `browser_upload` / `cmds browser upload` / API `browser.upload` give a file
+  field (or its label) the files through the page's own file dialog: cmds clicks it and answers the dialog with the
+  files, unseen, so the page gets them exactly as a person's choice. Sites that ignored a field set by a script
+  (uploads that seemed to work but never arrived) take them now. `via: "chooser"` does the same for an "Upload"
+  button that opens the dialog itself, `via: "drop"` drops on a drop zone. A file dialog an agent's `browser_click`
+  opens is closed at once instead of waiting on the user's screen, and the agent is told to use `browser_upload`.
+
 ### Fixed
 
+- A page opened as a tab with `cmds browser open` (without `--reuse`) is counted as opened by that terminal, so
+  `cmds browser upload` and the other actions for panes a terminal opened work there (#540).
 - iPhone and iPad: the Shortcuts actions' descriptions say "the paired computer" instead of naming the Mac, which App
   Store processing refused (ITMS-90626), so the 0.52.0 companion can be submitted.
 

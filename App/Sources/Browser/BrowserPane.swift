@@ -81,6 +81,10 @@ final class BrowserPane: NSView {
     let passkeyEventName = "cmds-passkey-" + UUID().uuidString
     /// The page's fetch, XHR and other requests (BrowserNetwork.swift in CmdsCore; `browser.network`).
     var networkBuffer = NetworkBuffer()
+    /// Copies of files an agent chose in this page's file dialogs (`BrowserUploadStaging`), removed with the pane.
+    var uploadFolders: [URL] = []
+    /// `tearDown()` ran: nothing more is kept for the page.
+    private(set) var isTornDown = false
     let networkEventName = "cmds-network-" + UUID().uuidString
     // Pop-ups, `_blank` links, dialogs, uploads and downloads (BrowserPageDelegate.swift, #235).
     /// Opens a `target="_blank"` link in a new browser pane beside this one; false: none could be opened.
@@ -456,6 +460,9 @@ final class BrowserPane: NSView {
         responsiveView?.close()  // frees the extra frames' WebContent processes
         responsiveView = nil
         pageDelegate.tearDown()  // answers open dialogs, closes pop-ups
+        isTornDown = true
+        for folder in uploadFolders { BrowserUploadStaging.remove(folder) }
+        uploadFolders.removeAll()
         stopWatching()
         noticeHide?.cancel()
         observations.removeAll()

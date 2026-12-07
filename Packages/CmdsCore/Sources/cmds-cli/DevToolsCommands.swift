@@ -89,6 +89,9 @@ extension CLI {
         let result = try devToolsCall(ctx, "browser.click", BrowserPageAction.click(target).params)
         if ctx.json { return ctx.printJSON(result) }
         print("clicked \(result["ref"]?.stringValue ?? target.description)")
+        if result["fileDialog"]?.boolValue == true {
+            print("it opened a file dialog, which cmds closed: give files with `cmds browser upload --via chooser`")
+        }
     }
 
     static let fillCommand = Command(
@@ -119,17 +122,19 @@ extension CLI {
 
     static let uploadCommand = Command(
         name: "browser upload",
-        usage: "browser upload [--pane P] <ref|selector> <file…>",
-        summary: "Give files to a browser pane's page: into a file field as if chosen, or dropped on a drop zone.",
+        usage: "browser upload [--pane P] [--via auto|chooser|drop] <ref|selector> <file…>",
+        summary: "Give files to a browser pane's page: chosen in its file dialog, or dropped on a drop zone.",
         details: """
-            An <input type=file> (also a hidden one) gets the files as if chosen in the file dialog (`input` and `change`
-            events); any other element gets them dropped (`dragenter`, `dragover`, `drop`). The files are read here, with
+            An <input type=file> (also a hidden one) or its <label>: cmds clicks it and answers the page's file dialog
+            with the files, as a person choosing them would (when no dialog opens, the field is set directly). Any other
+            element gets them dropped (`dragenter`, `dragover`, `drop`). --via chooser: click this element (an "Upload"
+            button) and answer the dialog it opens; --via drop: drop even on a file field. The files are read here, with
             your rights, and sent to cmds: at most \(BrowserUpload.maxFiles), \(BrowserUpload.maxBytes / 1024 / 1024) MB together.
             \(browserPaneNote)
             """,
-        options: ["pane"]
+        options: ["pane", "via"]
     ) { ctx in
-        let usage = "cmds browser upload [--pane P] <ref|selector> <file…>"
+        let usage = "cmds browser upload [--pane P] [--via auto|chooser|drop] <ref|selector> <file…>"
         guard ctx.args.positionals.count >= 2 else { throw CLIError.usage("usage: " + usage) }
         // Files go only to a browser pane this terminal opened (the app checks it).
         guard let opener = ctx.envPane else { throw CLIError(message: "run it in a cmds terminal: files go only to a browser pane it opened", code: .failure) }
@@ -141,13 +146,15 @@ extension CLI {
             throw CLIError(message: error.description, code: .failure)
         }
         let action = try usageError {
-            try BrowserPageAction(method: "browser.upload", params: .object(target.params.compactMapValues { $0 }.merging(["files": BrowserUpload.json(files)]) { $1 }))
+            var params = target.params.compactMapValues { $0 }.merging(["files": BrowserUpload.json(files)]) { $1 }
+            if let via = ctx.args[option: "via"] { params["via"] = .string(via) }
+            return try BrowserPageAction(method: "browser.upload", params: .object(params))
         }
         var params = action.params
         params["openedBy"] = .string(opener)
         let result = try devToolsCall(ctx, action.method, params)
         if ctx.json { return ctx.printJSON(result) }
-        let mode = result["mode"]?.stringValue == "drop" ? "dropped" : "put"
+        let mode = ["drop": "dropped", "chooser": "chose"][result["mode"]?.stringValue ?? ""] ?? "put"
         print("\(mode) \(result["files"]?.intValue ?? files.count) file(s) on \(result["ref"]?.stringValue ?? target.description)")
     }
 
