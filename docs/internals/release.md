@@ -7,7 +7,7 @@
 
 | What | Where | Current |
 |---|---|---|
-| App version (`CFBundleShortVersionString`) | `MARKETING_VERSION` in `project.yml`, shared by the Mac app and the companion | 0.52.0 (Mac; App Store companion 0.42.0, 0.50.0 in review) |
+| App version (`CFBundleShortVersionString`) | `MARKETING_VERSION` in `project.yml`, shared by the Mac app and the companion | 0.52.0 (Mac; App Store companion 0.50.0, 0.52.0 in review) |
 | Build number (`CFBundleVersion`) | `CURRENT_PROJECT_VERSION` in `project.yml` | 72 |
 | Sync protocol | `SyncProtocol.version` (`CmdsCore/Sync/SyncProtocol.swift`); checked in `hello`, both sides must match ([sync-protocol.md](sync-protocol.md#versioning)) | 2 |
 | `cmds-remote.sh` | `CMDS_REMOTE_VERSION` in `CmdsCore/RemoteHelperScript.swift` | 2 |
@@ -240,6 +240,9 @@ and review notes (pairing needs a Mac: the reviewer can use **Try with demo data
    upload it with `xcodebuild -exportArchive -exportOptionsPlist build/release/ExportOptions-ios.plist` (method
    `app-store-connect`, destination `upload`, team `LY354RVYHA`; it signs in with the Xcode account). Tag the version
    commit `ios-vX.Y.Z`.
+   `EXPORT SUCCEEDED` only means the upload went through: App Store processing can still refuse the build. Check
+   TestFlight › Build Uploads, where a failed build's reason shows when you click Failed (0.52.0: ITMS-90626, an App
+   Intent description may not contain "Mac").
 2. In App Store Connect, add the version, fill in "What's New" in Japanese (primary) and English (U.S.), add the
    processed build, update the last paragraph of the review notes ("New in X.Y.Z") and submit for review. Release is
    automatic after approval.
