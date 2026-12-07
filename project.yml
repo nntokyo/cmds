@@ -51,6 +51,8 @@ targets:
     platform: macOS
     sources:
       - App/Sources
+      # The XPC interface to the wake helper (#498), shared with the cmds-wake-helper target.
+      - App/WakeHelperShared
       # UI text for CmdsCore values, shared with the iOS app (docs/internals/localization.md).
       - Shared/Sources
       - path: App/Resources
@@ -65,6 +67,13 @@ targets:
         copy:
           destination: resources
           subpath: bin
+      # The privileged wake helper (#498), cmds.app/Contents/MacOS/cmds-wake-helper: an SMAppService daemon, off until the
+      # user turns on Settings › Agents › Wake the Mac for scheduled runs and approves it in System Settings.
+      - target: cmds-wake-helper
+        embed: true
+        codeSign: true
+        copy:
+          destination: executables
       # The widget (#96), in cmds.app/Contents/PlugIns.
       - target: CmdsWidget
         embed: true
@@ -183,6 +192,22 @@ targets:
         Release:
           ENABLE_HARDENED_RUNTIME: YES
     postBuildScripts:
+      # The wake helper's launchd property list (#498), named after the app's identifier so the Debug build
+      # (tokyo.n-n.cmds.dev) registers its own daemon. Runs before code signing, which seals it into the bundle.
+      - name: Wake helper launchd plist
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          LABEL="$PRODUCT_BUNDLE_IDENTIFIER.wakehelper"
+          DIR="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Library/LaunchDaemons"
+          mkdir -p "$DIR"
+          PLIST="$DIR/$LABEL.plist"
+          /bin/rm -f "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :Label string $LABEL" \
+            -c "Add :BundleProgram string Contents/MacOS/cmds-wake-helper" \
+            -c "Add :MachServices dict" -c "Add :MachServices:$LABEL bool true" \
+            -c "Add :AssociatedBundleIdentifiers array" -c "Add :AssociatedBundleIdentifiers:0 string $PRODUCT_BUNDLE_IDENTIFIER" \
+            "$PLIST"
       - name: Bundle Ghostty resources
         basedOnDependencyAnalysis: false
         script: |
@@ -244,6 +269,37 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: tokyo.n-n.cmds.dev.widget
           CMDS_APP_NAME: cmds Dev
           CMDS_SUPPORT_FOLDER: cmds-dev
+        Release:
+          ENABLE_HARDENED_RUNTIME: YES
+  cmds-wake-helper:
+    # The privileged wake helper (#498; App/WakeHelper/main.swift): runs as root under launchd, only schedules wake
+    # events for cmds. Its identifier is the app's plus .wakehelper (label, Mach service and code-signing identity).
+    type: tool
+    productName: cmds-wake-helper
+    platform: macOS
+    sources:
+      - App/WakeHelper
+      - App/WakeHelperShared
+      # The same limits as the app (dependency-free; the helper does not link CmdsCore).
+      - path: Packages/CmdsCore/Sources/CmdsCore/WakePolicy.swift
+    dependencies:
+      - sdk: IOKit.framework
+    settings:
+      base:
+        PRODUCT_NAME: cmds-wake-helper
+        PRODUCT_BUNDLE_IDENTIFIER: tokyo.n-n.cmds.wakehelper
+        # Bundle.main.bundleIdentifier (the label) from an Info.plist section in the binary, which also gives the
+        # signature that identifier.
+        GENERATE_INFOPLIST_FILE: YES
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        DEVELOPMENT_TEAM: LY354RVYHA
+        CODE_SIGN_IDENTITY: "Apple Development"
+        ENABLE_HARDENED_RUNTIME: NO
+        ARCHS: arm64
+        SKIP_INSTALL: YES
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: tokyo.n-n.cmds.dev.wakehelper
         Release:
           ENABLE_HARDENED_RUNTIME: YES
   cmds-cli:

@@ -660,8 +660,25 @@ in `CmdsCore/KeepAwake.swift` (`SleepDisabledCommand`, `LidSleepController`, uni
   `cmds: scheduled run "NAME" at HH:MM` (or `… in progress`), from `ScheduleKeepAwake.lead` (10 minutes) before an
   enabled schedule's firing until it is handled and while runs are in progress (`ScheduleKeepAwake.decide`, unit-tested;
   a timer re-decides at the next firing minus the lead). Settings › Agents › Keep the Mac awake for scheduled runs
-  (`ScheduleKeepAwake`, default on). `cmds stats` says "idle sleep blocked for a scheduled run". Waking a sleeping Mac
-  (`pmset schedule wake`) needs root and is not done.
+  (`ScheduleKeepAwake`, default on). `cmds stats` says "idle sleep blocked for a scheduled run".
+- **Waking a sleeping Mac (opt-in, #498)**: `IOPMSchedulePowerEvent` needs root, so it is done by a privileged helper,
+  `cmds.app/Contents/MacOS/cmds-wake-helper` (target `cmds-wake-helper`, `App/WakeHelper/main.swift`), registered as
+  an `SMAppService` daemon (`Contents/Library/LaunchDaemons/<app id>.wakehelper.plist`, written by a build phase) only
+  when the user turns on Settings › Agents › Wake the Mac for scheduled runs (`WakeHelper`); macOS then needs the
+  user's approval in System Settings › Login Items & Extensions. launchd starts it on demand; it exits a minute after
+  the last connection. Its whole interface (`WakeHelperProtocol`, `App/WakeHelperShared`) is `replaceWakes(seconds)`
+  and `scheduledWakes`: it keeps only `kIOPMAutoWake` events tagged with its label and the caller's uid
+  (`<label>.uid<N>`: the daemon is shared by every account, one user's cmds cannot touch another's wakes), cancels
+  only its own, schedules nothing after a failed cancel, and refuses more than 20 times, times less than a minute
+  ahead, less than 15 minutes apart or beyond 8 days (`WakePolicy.validate`, the same file compiled into the helper;
+  unit-tested), with at most 60 wakes for all users and 8 connections. Both sides check the other's code signature
+  over XPC (`setConnectionCodeSigningRequirement` / `setCodeSigningRequirement`, also per connection): anchor apple
+  generic, the same team as their own signature, the exact identifier (`<app id>` ⇄ `<app id>.wakehelper`) and, in
+  Release builds, a Developer ID certificate, so the bundled CLI, other processes, Apple Development builds and the
+  Debug build (`tokyo.n-n.cmds.dev`) cannot use the release helper. Turning the setting off clears the wakes first and
+  stays on if the helper does not confirm (nothing could clear them once it is removed). `ScheduleRunner.updateKeepAwake` sends `WakePolicy.wakeTimes` (each enabled
+  schedule's next firing minus 2 minutes, at most 20) when they change; `applicationWillTerminate` clears them; an
+  isolated instance never registers or connects.
 - **Lid closed (opt-in, needs an administrator)**: macOS has no unprivileged API against clamshell sleep. cmds › Keep
   Awake With Lid Closed… shows a warning, then runs `/usr/bin/pmset -a disablesleep 1` through
   `NSAppleScript("do shell script … with administrator privileges")`: macOS shows its own password dialog, cmds never

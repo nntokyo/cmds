@@ -60,6 +60,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let scheduleAwakeCheckbox = NSButton(checkboxWithTitle: String(localized: "Keep the Mac awake for scheduled runs", comment: "Settings › Agents › Schedules"), target: nil, action: nil)
     private let loginItemCheckbox = NSButton(checkboxWithTitle: String(localized: "Open cmds at login", comment: "Settings › Agents"), target: nil, action: nil)
     private let loginItemNote = SettingsWindowController.note("")
+    private let wakeCheckbox = NSButton(checkboxWithTitle: String(localized: "Wake the Mac for scheduled runs", comment: "Settings › Agents › Schedules (#498)"), target: nil, action: nil)
+    private let wakeNote = SettingsWindowController.note("")
+    private let wakeSettingsButton = NSButton(title: String(localized: "Open Login Items & Extensions…", comment: "Settings › Agents › Wake the Mac for scheduled runs: opens System Settings"), target: nil, action: nil)
+    private var wakeObserver: NSObjectProtocol?
     private let schedulesButton = NSButton(title: String(localized: "Open…"), target: nil, action: nil)
     private var observer: NSObjectProtocol?
     private var assistantObserver: NSObjectProtocol?
@@ -91,6 +95,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         buildContent()
         observer = NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { SettingsWindowController.shared.refresh() }
+        }
+        wakeObserver = NotificationCenter.default.addObserver(forName: WakeHelper.didChange, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { SettingsWindowController.shared.refreshWake() }
         }
         // The assistant's problem row comes and goes while Settings is open (the microphone refused after turning
         // it on here).
@@ -180,6 +187,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         scheduleAwakeCheckbox.action = #selector(scheduleAwakeToggled)
         loginItemCheckbox.target = self
         loginItemCheckbox.action = #selector(loginItemToggled)
+        wakeCheckbox.target = self
+        wakeCheckbox.action = #selector(wakeToggled)
+        wakeSettingsButton.bezelStyle = .rounded
+        wakeSettingsButton.target = self
+        wakeSettingsButton.action = #selector(openWakeSettings)
 
         menuBarCheckbox.target = self
         menuBarCheckbox.action = #selector(menuBarToggled)
@@ -314,7 +326,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [Self.label(String(localized: "Schedules:")), schedulesButton],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Start a workspace or continue a Claude Code session at a set time, on weekdays, or when an account’s limit resets (also Window › Schedules…)."))],
             [NSGridCell.emptyContentView, scheduleAwakeCheckbox],
-            [NSGridCell.emptyContentView, Self.note(String(localized: "When cmds › Prevent Idle Sleep is off, the Mac does not go to sleep when idle from 10 minutes before a scheduled run until the run ends. A Mac that is already asleep, or has its lid closed, is not woken: the run is caught up or noted as missed when it wakes.", comment: "Settings › Agents › Schedules"))],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "When cmds › Prevent Idle Sleep is off, the Mac does not go to sleep when idle from 10 minutes before a scheduled run until the run ends. A Mac that is already asleep is not woken unless Wake the Mac for scheduled runs is on: the run is caught up or noted as missed when it wakes.", comment: "Settings › Agents › Schedules"))],
+            [NSGridCell.emptyContentView, wakeCheckbox],
+            [NSGridCell.emptyContentView, wakeNote],
+            [NSGridCell.emptyContentView, wakeSettingsButton],
             [Self.label(String(localized: "After a restart:", comment: "Settings › Agents › Open cmds at login")), loginItemCheckbox],
             [NSGridCell.emptyContentView, loginItemNote],
         ]
@@ -559,6 +574,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private func refresh() {
         refreshAntigravity()
         refreshLoginItem()
+        refreshWake()
         for checkbox in skillCheckboxes {
             guard let skill = checkbox.identifier.flatMap({ SkillCatalog.skill(named: $0.rawValue) }) else { continue }
             checkbox.state = SkillSettings.isEnabled(skill) ? .on : .off
@@ -848,6 +864,50 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             loginItemNote.stringValue = String(localized: "When the Mac restarts, cmds opens by itself. With View › Resume Agent Sessions on Launch › Always, the agents continue and schedules run without anyone opening cmds.", comment: "Settings › Agents › Open cmds at login")
         }
     }
+
+    /// Wake the Mac for scheduled runs (#498): the helper's state from macOS, and what to do next.
+    private func refreshWake() {
+        let helper = WakeHelper.shared
+        let status = helper.status
+        wakeCheckbox.state = status == .on || status == .needsApproval ? .on : .off
+        wakeSettingsButton.isHidden = status != .needsApproval
+        // The whole grid row, or its spacing stays as a gap.
+        if let grid = wakeSettingsButton.superview as? NSGridView {
+            grid.cell(for: wakeSettingsButton)?.row?.isHidden = status != .needsApproval
+        }
+        var text: String
+        switch status {
+        case .needsApproval:
+            wakeCheckbox.isEnabled = true
+            text = String(localized: "Allow “cmds” in System Settings › General › Login Items & Extensions (macOS asks for an administrator password once). Until then, nothing is woken.", comment: "Settings › Agents › Wake the Mac for scheduled runs")
+        case .unavailable(let reason):
+            wakeCheckbox.isEnabled = false
+            text = reason == LoginItemPolicy.notInApplications
+                ? String(localized: "Move cmds to the Applications folder to use this.", comment: "Settings › Agents › Open cmds at login")
+                : reason
+        case .on, .off:
+            wakeCheckbox.isEnabled = true
+            text = String(localized: "Wakes a sleeping Mac 2 minutes before each scheduled run, through a helper that can only schedule wakes. Needs your approval once in System Settings. With the lid closed, a Mac on battery may go back to sleep at once.", comment: "Settings › Agents › Wake the Mac for scheduled runs")
+        }
+        if status == .on, let problem = helper.problem { text += "\n" + problem }
+        wakeNote.stringValue = text
+    }
+
+    @objc private func wakeToggled() {
+        do {
+            try WakeHelper.shared.set(wakeCheckbox.state == .on)
+            // The runner sends the wake times once the helper is allowed.
+            NotificationCenter.default.post(name: AppSettings.didChange, object: nil)
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Could not change Wake the Mac for scheduled runs", comment: "Settings › Agents")
+            alert.informativeText = (error as? RPCError)?.message ?? error.localizedDescription
+            if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+        }
+        refreshWake()
+    }
+
+    @objc private func openWakeSettings() { WakeHelper.shared.openSystemSettings() }
 
     @objc private func loginItemToggled() {
         do {

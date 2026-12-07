@@ -106,6 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         metadataMonitor?.stop()
         apiServer?.stop()
         controller.scheduleRunner.stop()
+        // No wakes left for runs that only a running cmds starts (#498).
+        WakeHelper.shared.clearNow()
         // Before the queue stops: copies whose uploads would be cut off are kept.
         RemoteEdits.shared.shutdown()
         TransferCenter.shared.shutdown()

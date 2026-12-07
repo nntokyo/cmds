@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Schedules: wake a sleeping Mac for scheduled runs (#498). Settings › Agents › Wake the Mac for scheduled runs (off
+  by default) installs a helper that can only schedule wakes, which you allow once in System Settings › General ›
+  Login Items & Extensions; cmds then wakes the Mac 2 minutes before each schedule's next run and clears the wakes
+  when it quits.
 - Files panes: network shares (#499 part 1). Pane › Files › Connect to Server… (⌘K in a files list) mounts an SMB,
   WebDAV (https/http) or AFP share as Finder does (macOS asks for the password and keeps it in the Keychain; a
   password in the address is refused) and shows it, so transfers, compare and sync, previews and the folder tree work

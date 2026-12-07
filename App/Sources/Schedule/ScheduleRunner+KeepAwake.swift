@@ -7,6 +7,11 @@ import CmdsCore
 /// off. No administrator rights: a Mac that already sleeps, or has its lid closed, is not woken.
 extension ScheduleRunner {
     func updateKeepAwake() {
+        // Wakes for a Mac already asleep (#498; WakeHelper, only when the user turned it on). Not from a read-only copy:
+        // the instance that runs the schedules owns them.
+        if started, !readOnly {
+            WakeHelper.shared.update(fireTimes: ScheduleKeepAwake.nextFireTimes(schedules).map { $0.addingTimeInterval(-clockOffset) })
+        }
         keepAwakeTimer?.invalidate()
         keepAwakeTimer = nil
         guard started, !readOnly, AppSettings.shared.scheduleKeepAwake else {
