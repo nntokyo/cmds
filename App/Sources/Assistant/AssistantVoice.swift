@@ -13,6 +13,9 @@ final class AssistantVoice: NSObject, AVSpeechSynthesizerDelegate {
     private var utterances = AssistantUtterances<() -> Void>()
     /// Whom to tell when utterance number … starts.
     private var started: (number: Int, call: (() -> Void)?)?
+    /// The utterance begun muted or silenced: its later parts stay unspoken (#243 P2: a quiet time ending in the
+    /// middle of an answer does not start speaking from its middle).
+    private var unspoken: Int?
 
     override init() {
         super.init()
@@ -66,6 +69,7 @@ final class AssistantVoice: NSObject, AVSpeechSynthesizerDelegate {
         if !queued { stop() }
         guard !text.isEmpty || open else { return finished() }
         let number = utterances.start(finished, open: open)
+        unspoken = manner.muted ? number : nil
         guard !manner.muted, !text.isEmpty else {
             utterances.ended(number)?()
             return
@@ -86,7 +90,7 @@ final class AssistantVoice: NSObject, AVSpeechSynthesizerDelegate {
     /// Another part of the open utterance (the next sentence of an answer still being written).
     func append(_ text: String, _ manner: Manner) {
         guard let number = utterances.add() else { return }
-        guard !manner.muted, !text.isEmpty else {
+        guard !manner.muted, unspoken != number, !text.isEmpty else {
             utterances.ended(number)?()
             return
         }
@@ -107,6 +111,15 @@ final class AssistantVoice: NSObject, AVSpeechSynthesizerDelegate {
         utterance.rate = Float(manner.rate)
         utterance.number = number
         return utterance
+    }
+
+    /// A quiet time began (#243 P2): what is being said stops, and an answer still being written goes on unspoken
+    /// (its parts end at once; `close` ends it as usual).
+    func silence() {
+        unspoken = utterances.current
+        if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
+        nvidia.stop()
+        utterances.silence()?()
     }
 
     func stop() {

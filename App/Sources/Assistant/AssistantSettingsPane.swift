@@ -18,6 +18,19 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
     private let rateSlider = NSSlider()
     private let mutedCheckbox = NSButton(checkboxWithTitle: String(localized: "Show answers without speaking", comment: "Settings › Assistant"),
                                          target: nil, action: nil)
+    /// Quiet times (#243 P2): silent while a camera is on, and during set hours.
+    private let quietCameraCheckbox = NSButton(checkboxWithTitle: String(localized: "Silent while a camera is on", comment: "Settings › Assistant: no spoken answers or reports during a video call"),
+                                               target: nil, action: nil)
+    private let quietHoursCheckbox = NSButton(checkboxWithTitle: String(localized: "Silent from", comment: "Settings › Assistant: quiet hours, followed by a start time, “to” and an end time"),
+                                              target: nil, action: nil)
+    private let quietStartPicker = AssistantSettingsPane.timePicker()
+    private let quietEndPicker = AssistantSettingsPane.timePicker()
+    private lazy var quietHoursRow: NSStackView = {
+        let to = NSTextField(labelWithString: String(localized: "to", comment: "Settings › Assistant: quiet hours, between the start and end times"))
+        let row = NSStackView(views: [quietHoursCheckbox, quietStartPicker, to, quietEndPicker])
+        row.spacing = 6
+        return row
+    }()
     private let webCheckbox = NSButton(checkboxWithTitle: String(localized: "Use Claude for web questions", comment: "Settings › Assistant: weather, news, “search…” go to claude -p with web search"),
                                        target: nil, action: nil)
     private let interpreterCheckbox = NSButton(checkboxWithTitle: String(localized: "Use Claude to understand free commands", comment: "Settings › Assistant: commands in free words are interpreted by claude -p without tools"),
@@ -120,6 +133,16 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         reportTasksCheckbox.action = #selector(reportTasksToggled)
         shareCheckbox.target = self
         shareCheckbox.action = #selector(shareToggled)
+        quietCameraCheckbox.target = self
+        quietCameraCheckbox.action = #selector(quietChanged)
+        quietHoursCheckbox.target = self
+        quietHoursCheckbox.action = #selector(quietChanged)
+        for picker in [quietStartPicker, quietEndPicker] {
+            picker.target = self
+            picker.action = #selector(quietChanged)
+        }
+        quietStartPicker.setAccessibilityLabel(String(localized: "Quiet hours start", comment: "Settings › Assistant: accessibility"))
+        quietEndPicker.setAccessibilityLabel(String(localized: "Quiet hours end", comment: "Settings › Assistant: accessibility"))
         ignoredNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         ignoredNote.textColor = .secondaryLabelColor
         ignoredNote.preferredMaxLayoutWidth = 230
@@ -181,6 +204,9 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             [NSGridCell.emptyContentView, nvidiaNote],
             [label(String(localized: "Rate:", comment: "Settings › Assistant: speaking rate")), rateSlider],
             [NSGridCell.emptyContentView, mutedCheckbox],
+            [NSGridCell.emptyContentView, quietCameraCheckbox],
+            [NSGridCell.emptyContentView, quietHoursRow],
+            [NSGridCell.emptyContentView, note(String(localized: "During a video call (any app using a camera) and in the quiet hours, answers and reports show as text only.", comment: "Settings › Assistant: under the quiet-time settings"))],
             section(String(localized: "Claude Code", comment: "Settings › Assistant: section header (what the assistant asks Claude Code)")),
             [NSGridCell.emptyContentView, webCheckbox],
             [NSGridCell.emptyContentView, note(String(localized: "Weather, news, prices and “search…” go to Claude Code (claude -p) with web search only. This uses your Claude Code usage.", comment: "Settings › Assistant: under Use Claude for web questions"))],
@@ -210,6 +236,12 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         fillVoices()
         rateSlider.doubleValue = settings.assistantRate
         mutedCheckbox.state = settings.assistantMuted ? .on : .off
+        quietCameraCheckbox.state = settings.assistantQuietCamera ? .on : .off
+        quietHoursCheckbox.state = settings.assistantQuietHours ? .on : .off
+        quietStartPicker.dateValue = Self.date(minute: settings.assistantQuietStart)
+        quietEndPicker.dateValue = Self.date(minute: settings.assistantQuietEnd)
+        quietStartPicker.isEnabled = settings.assistantQuietHours
+        quietEndPicker.isEnabled = settings.assistantQuietHours
         webCheckbox.state = settings.assistantWeb ? .on : .off
         interpreterCheckbox.state = settings.assistantInterpreter ? .on : .off
         reportTasksCheckbox.state = settings.assistantReportTasks ? .on : .off
@@ -411,6 +443,30 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
 
     @objc private func rateChanged() {
         settings.assistantRate = (rateSlider.doubleValue * 100).rounded() / 100
+    }
+
+    @objc private func quietChanged() {
+        settings.assistantQuietCamera = quietCameraCheckbox.state == .on
+        settings.assistantQuietHours = quietHoursCheckbox.state == .on
+        settings.assistantQuietStart = AssistantQuiet.minute(of: quietStartPicker.dateValue)
+        settings.assistantQuietEnd = AssistantQuiet.minute(of: quietEndPicker.dateValue)
+        quietStartPicker.isEnabled = settings.assistantQuietHours
+        quietEndPicker.isEnabled = settings.assistantQuietHours
+    }
+
+    /// An hours-and-minutes field (the user's clock format).
+    private static func timePicker() -> NSDatePicker {
+        let picker = NSDatePicker()
+        picker.datePickerStyle = .textFieldAndStepper
+        picker.datePickerElements = .hourMinute
+        picker.datePickerMode = .single
+        picker.isBordered = true
+        return picker
+    }
+
+    /// `minute` after midnight on a fixed day without a clock change, for a time picker.
+    private static func date(minute: Int) -> Date {
+        Calendar.current.date(from: DateComponents(year: 2001, month: 1, day: 2, hour: minute / 60, minute: minute % 60)) ?? Date()
     }
 
     @objc private func mutedToggled() {

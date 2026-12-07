@@ -31,6 +31,10 @@ struct AssistantOverrides: Equatable {
     var listening: AssistantListening?
     /// Bundle IDs of apps to take as recording instead of Core Audio's (#278: `on {recorders}`).
     var recorders: [String]?
+    /// A camera in use or not instead of Core Media IO's, and the minute of the day for the quiet hours (#243 P2:
+    /// `quiet {camera, clock}`).
+    var camera: Bool?
+    var minute: Int?
 }
 
 extension AssistantListening {
@@ -99,6 +103,10 @@ extension AppSettings {
     static let assistantShareMicrophoneKey = "AssistantShareMicrophone"
     static let assistantIgnoredRecordersKey = "AssistantIgnoredRecorders"
     static let assistantFromPhoneKey = "AssistantFromPhone"
+    static let assistantQuietCameraKey = "AssistantQuietCamera"
+    static let assistantQuietHoursKey = "AssistantQuietHours"
+    static let assistantQuietStartKey = "AssistantQuietStart"
+    static let assistantQuietEndKey = "AssistantQuietEnd"
     /// Where the user dragged the waiting orb ("x,y", its centre in screen points). Not observed: dragging it is no
     /// settings change.
     static let assistantOrbCenterKey = "AssistantOrbCenter"
@@ -106,7 +114,8 @@ extension AppSettings {
                                 assistantMutedKey, assistantHotkeyKey, assistantWebKey, assistantInterpreterKey,
                                 assistantReportTasksKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
                                 assistantOrbSizeKey, assistantListeningKey, assistantMicrophoneKey,
-                                assistantShareMicrophoneKey, assistantIgnoredRecordersKey, assistantFromPhoneKey]
+                                assistantShareMicrophoneKey, assistantIgnoredRecordersKey, assistantFromPhoneKey,
+                                assistantQuietCameraKey, assistantQuietHoursKey, assistantQuietStartKey, assistantQuietEndKey]
 
     /// The rates the voice may take (AVSpeechUtterance rates; 0.5 is the system default).
     static let assistantRateRange: ClosedRange<Double> = 0.35...0.65
@@ -187,6 +196,35 @@ extension AppSettings {
     var assistantShareMicrophone: Bool {
         get { defaults.object(forKey: Self.assistantShareMicrophoneKey) == nil ? true : defaults.bool(forKey: Self.assistantShareMicrophoneKey) }
         set { set(newValue ? nil : false, forKey: Self.assistantShareMicrophoneKey) }
+    }
+
+    /// Silent while a camera is on, a video call for one (#243 P2: `AssistantQuiet`). On unless the user turns it off.
+    var assistantQuietCamera: Bool {
+        get { defaults.object(forKey: Self.assistantQuietCameraKey) == nil ? true : defaults.bool(forKey: Self.assistantQuietCameraKey) }
+        set { set(newValue ? nil : false, forKey: Self.assistantQuietCameraKey) }
+    }
+
+    /// Silent during the quiet hours (#243 P2). Off until the user turns it on.
+    var assistantQuietHours: Bool {
+        get { defaults.bool(forKey: Self.assistantQuietHoursKey) }
+        set { set(newValue ? true : nil, forKey: Self.assistantQuietHoursKey) }
+    }
+
+    /// The quiet hours, minutes after midnight (default 22:00 to 07:00).
+    var assistantQuietStart: Int {
+        get { (defaults.object(forKey: Self.assistantQuietStartKey) as? Int).map { min(max($0, 0), 1439) } ?? AssistantQuiet.defaultHours.start }
+        set { set(newValue == AssistantQuiet.defaultHours.start ? nil : newValue, forKey: Self.assistantQuietStartKey) }
+    }
+
+    var assistantQuietEnd: Int {
+        get { (defaults.object(forKey: Self.assistantQuietEndKey) as? Int).map { min(max($0, 0), 1439) } ?? AssistantQuiet.defaultHours.end }
+        set { set(newValue == AssistantQuiet.defaultHours.end ? nil : newValue, forKey: Self.assistantQuietEndKey) }
+    }
+
+    /// The rules the settings make.
+    var assistantQuiet: AssistantQuiet {
+        AssistantQuiet(whileCamera: assistantQuietCamera,
+                       hours: assistantQuietHours ? (assistantQuietStart, assistantQuietEnd) : nil)
     }
 
     /// Bundle IDs of apps that never pause it although they record (#295: voice control, a noise filter, OBS keep the

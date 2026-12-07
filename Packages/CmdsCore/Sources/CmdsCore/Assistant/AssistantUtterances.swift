@@ -45,6 +45,14 @@ public struct AssistantUtterances<Completion> {
         return parts == 0 ? stop() : nil
     }
 
+    /// Silenced (a quiet time began, #243 P2): the parts given so far count as ended and the utterance stays open for
+    /// more (said muted); its completion when it was already closed.
+    public mutating func silence() -> Completion? {
+        guard current != nil else { return nil }
+        parts = 0
+        return isOpen ? nil : stop()
+    }
+
     /// Stopped (barge-in, a new answer, turning off): the current utterance's completion, to run now.
     public mutating func stop() -> Completion? {
         current = nil

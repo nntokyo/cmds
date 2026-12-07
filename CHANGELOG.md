@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Assistant quiet times (#243): while a camera is in use (a video call in any app) and during quiet hours you set, the
+  assistant speaks nothing; answers show as text only (reports wait for a call to end, and show as text in the quiet hours), and the menu bar says why. Settings › Assistant ›
+  Silent while a camera is on (on by default) and Silent from … to … (off by default, 22:00–07:00). cmds only asks
+  macOS whether a camera runs; it never opens one.
+
 ## [0.54.0] - 2026-12-08
 
 ### Added

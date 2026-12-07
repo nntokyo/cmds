@@ -12,7 +12,8 @@ extension AssistantController {
     /// `showWhileWaiting?`, `orbSize?`, `listening?`, `offscreen?`: the HUD and orb never on screen), `off`, `pause`, `resume`, `recorders` (`apps`: bundle IDs to take
     /// as recording, #278; none: Core Audio again), `ignore_recorder` (the menu bar's "Don't Pause for …", #295),
     /// `clear_ignored` (Settings' Remove › Remove All), `unignore` (`app`: Remove › one app, #305), `live_recorders`
-    /// (who records now by Core Audio, through the same rules; changes nothing, #310), `hotkey`, `hotkey_up` (push to talk),
+    /// (who records now by Core Audio, through the same rules; changes nothing, #310), `quiet` (`camera`, `clock`: as if a
+    /// camera were on / off and the time were "HH:MM", #243 P2; null: the real ones), `hotkey`, `hotkey_up` (push to talk),
     /// `hear` (`text`; `noisy?`, `pushed?`: as heard in a loud room / with the shortcut held),
     /// `speak` (`text`: speaking it without a voice until `spoken`; `card: true`: reading out the card that waits),
     /// `spoken`, `hear_audio` (`path`: an audio file through speech recognition instead of the microphone; `tail?`
@@ -38,6 +39,14 @@ extension AssistantController {
         case "off": turnOff()
         case "pause": pause()
         case "resume": resume()
+        case "quiet":
+            // #243 P2: a camera in use or not (`camera`; null: Core Media IO again) and the time of day for the quiet
+            // hours (`clock` "HH:MM"; null: the clock again).
+            if let params, case .object(let fields) = params {
+                if let camera = fields["camera"] { overrides.camera = camera.boolValue }
+                if let clock = fields["clock"] { overrides.minute = clock.stringValue.flatMap(AssistantQuiet.minute(fromClock:)) }
+            }
+            updateQuiet()
         case "recorders":
             // Apps to take as recording instead of Core Audio's (#278); none: Core Audio again.
             overrides.recorders = params?["apps"]?.arrayValue?.compactMap(\.stringValue)
@@ -149,6 +158,11 @@ extension AssistantController {
             "held": .bool(listener.isHeld),
             // Paused for another app's recording (#278), and the user resumed during it.
             "pausedFor": pausedForApp.map(JSONValue.string) ?? .null,
+            // Silent now and why (#243 P2: camera, hours), and whether a camera was in use at the last check.
+            "quiet": quietReason.map { .string($0.rawValue) } ?? .null,
+            "cameraInUse": .bool(cameraInUse),
+            // Whether the next answer would be spoken (muted, a phone's request, or quiet).
+            "silent": .bool(manner().muted),
             "shareOverridden": .bool(microphoneShare.overridden),
             // Its bundle ID, the menu bar's "Don't Pause for …" (null: not offered) and the ignore list (#295).
             "pausedForBundleID": pausedForBundleID.map(JSONValue.string) ?? .null,
@@ -176,6 +190,9 @@ extension AssistantController {
                 "showWhileWaiting": .bool(settings.assistantShowWhileWaiting), "orbSize": .string(settings.assistantOrbSize.rawValue),
                 "listening": .string(settings.assistantListening.rawValue), "microphone": .string(settings.assistantMicrophone),
                 "shareMicrophone": .bool(settings.assistantShareMicrophone),
+                "quietCamera": .bool(settings.assistantQuietCamera), "quietHours": .bool(settings.assistantQuietHours),
+                "quietStart": .string(AssistantQuiet.clock(settings.assistantQuietStart)),
+                "quietEnd": .string(AssistantQuiet.clock(settings.assistantQuietEnd)),
                 "voice": .string(settings.assistantVoice ?? ""),
             ]),
             // NVIDIA's voice: whether answers go there now, and its last failure.
