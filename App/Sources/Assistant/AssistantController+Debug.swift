@@ -17,7 +17,8 @@ extension AssistantController {
     /// `speak` (`text`: speaking it without a voice until `spoken`; `card: true`: reading out the card that waits),
     /// `spoken`, `hear_audio` (`path`: an audio file through speech recognition instead of the microphone; `tail?`
     /// seconds of quiet after it, default 10; `endpoint?` false: only the recogniser ends the utterance; `release?`
-    /// seconds: push to talk, the shortcut held from the start and let go then; `heardAudio` in the state), `problem`
+    /// seconds: push to talk, the shortcut held from the start and let go then; `gate?` false: recognition of all the audio,
+    /// not only while speech is heard; `heardAudio` in the state, with `audioSeconds` and `analyzerSeconds`), `problem`
     /// (`text`, none clears it: as if the microphone had failed, for Settings' problem row),
     /// `key` (`confirm` / `cancel`: Return / Esc), `click` (`confirm` / `cancel`: the card's buttons; `orb`: the
     /// waiting orb), `level` (`value` 0…1: as the microphone's level), `move_orb` (`x`, `y`: as if the orb were
@@ -73,12 +74,14 @@ extension AssistantController {
             let tail = Self.number(params?["tail"]) ?? 10
             let release = Self.number(params?["release"])
             listener.finalizesEarly = params?["endpoint"]?.boolValue ?? true
+            let gate = params?["gate"]?.boolValue
             let locale = language.locale
             Task { [weak self] in
-                // `endpoint: false` is for this call only (#272).
+                // `endpoint: false` is for this call only (#272); `gate` is applied by the feed itself (#243 P4).
                 defer { self?.listener.finalizesEarly = true }
                 do {
-                    try await self?.listener.debugFeed(URL(fileURLWithPath: path), locale: locale, tail: tail, release: release)
+                    try await self?.listener.debugFeed(URL(fileURLWithPath: path), locale: locale, tail: tail, release: release,
+                                                       gate: gate)
                 } catch {
                     self?.debugSetProblem("hear_audio: \(error.localizedDescription)")
                 }
@@ -200,6 +203,8 @@ extension AssistantController {
                     }),
                     "finalizes": .array(record.finalizes.map(JSONValue.number)),
                     "floor": .number(Double(record.floor)),
+                    "audioSeconds": .number(record.audioSeconds),
+                    "analyzerSeconds": .number(record.analyzerSeconds),
                 ])
             } ?? .null,
         ]

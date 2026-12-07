@@ -53,6 +53,9 @@ public struct AssistantEndpoint: Equatable, Sendable {
         max(Self.minimumLevel, (floor ?? 0) * (inSpeech ? Self.continueMargin : Self.speechMargin))
     }
 
+    /// The level that keeps speech going once it began (`AssistantSpeechGate`: soft speech keeps recognition open).
+    public var continueLevel: Float { max(Self.minimumLevel, (floor ?? 0) * Self.continueMargin) }
+
     /// The room is loud (its floor is above `noisyFloor`).
     public var isNoisy: Bool { (floor ?? 0) >= Self.noisyFloor }
 
