@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Manage GitHub issues (#545), a skill in Settings › Skills (off until you turn it on): in any repository with a
+  GitHub remote, agents turn each request into an issue (or a comment on the open one), keep its status and dates on
+  the linked GitHub Project and close it when done, with your `gh` sign-in. New MCP tool `track_issue` (it works only
+  while the skill is on); public repositories need your yes first; Claude Code gets a reminder with each prompt.
 - Workspace groups everywhere (#543):
   - **Show a group**: click a group's header in the sidebar (not its triangle), choose it in the menu bar item or
     the command palette, or `cmds group show G` / API `workspace.group_show`: its workspaces side by side in the

@@ -84,10 +84,20 @@ final class MCPServer {
     /// When skills.list last failed (`enabledSkills`).
     private var skillsFailedAt: Date?
 
-    init(environment: [String: String], call: @escaping Call) {
+    init(environment: [String: String], call: @escaping Call, issueRunner: @escaping IssueTool.Run = IssueTool.runProcess,
+         directory: String? = nil) {
         self.environment = environment
         self.call = call
+        self.issueRunner = issueRunner
+        self.directory = directory
     }
+
+    /// Runs gh and git for `track_issue` (tests replace it).
+    private let issueRunner: IssueTool.Run
+    /// The working folder (tests); else the agent's, where it started this server.
+    private let directory: String?
+
+    private func issueDirectory() -> String { directory ?? FileManager.default.currentDirectoryPath }
 
     private var envPane: String? { nonEmpty(environment[CmdsEnv.paneID]) }
     var insideCmds: Bool { envPane != nil }
@@ -138,6 +148,8 @@ final class MCPServer {
         case "ping":
             return Self.result(id: id, .object([:]))
         case "tools/list":
+            // Every tool, track_issue too: clients keep the list, so turning the skill on later must not need a restart.
+            // track_issue refuses to run while Manage GitHub issues is off (#545).
             return Self.result(id: id, .object(["tools": .array(insideCmds ? Self.tools.map(\.definition) : [])]))
         case "tools/call":
             guard let name = params["name"]?.stringValue, let tool = Self.tools.first(where: { $0.name == name }) else {
@@ -415,6 +427,21 @@ final class MCPServer {
                           "level": .object(["type": "string", "enum": .array(NotificationLevel.allCases.map { .string($0.rawValue) }),
                                             "description": "success, warning or error colour the text and add ✓ ⚠︎ ✗ (e.g. tests failed: error). Default: info."])],
              required: ["text"]),
+        Tool(name: "track_issue",
+             description: "GitHub issues of the repository you work in (#545), while the user has turned on Settings › Skills › Manage GitHub issues (read skill issue-tracking first). list: open issues; create: a new issue, put on the GitHub Project linked to the repository with status in progress, start today and a target date; update: a comment and/or a new status or target; close: with an optional comment, status done. Uses the user's gh sign-in.",
+             properties: [
+                "action": .object(["type": "string", "enum": .array(IssueTracking.Action.allCases.map { .string($0.rawValue) }),
+                                   "description": "list, create, update or close."]),
+                "title": string("create: the issue's title (one line)."),
+                "body": string("create: the request in the user's words and what you plan (Markdown). Nothing private."),
+                "number": .object(["type": "integer", "description": "update / close: the issue number."]),
+                "comment": string("update / close: a short progress note or what was done."),
+                "status": .object(["type": "string", "enum": .array(IssueTracking.Status.allCases.map { .string($0.rawValue) }),
+                                   "description": "create / update: the project status (create default in_progress; close sets done)."]),
+                "target": string("create / update: the target date YYYY-MM-DD (create default: a week from today)."),
+                "public": .object(["type": "boolean", "description": "Only after the user agreed that requests may be posted to this public repository's issues."]),
+                "directory": string("Optional: the absolute path of the project folder, when it is not the folder your terminal started in."),
+             ], required: ["action"]),
         Tool(name: "skill",
              description: "Read a cmds skill: a step-by-step guide for a kind of task in cmds (checking a web page, running a dev server or tests, showing results, signing in safely, …). The skills the user turned on are listed in this server's instructions; read one before doing its task.",
              properties: ["name": string("The skill's name from the instructions, e.g. web-check.")], required: ["name"]),
@@ -892,6 +919,19 @@ final class MCPServer {
             openedPanes.removeAll { $0 == pane }
             if lastBrowserPane == pane { lastBrowserPane = nil }
             return [Self.text("Closed \(pane).")]
+        case "track_issue":
+            // Only with the skill on: the user chose to let agents write to their repositories' issues.
+            guard try loadSkills().contains(where: { $0.name == "issue-tracking" }) else {
+                throw ToolError(message: "Issue tracking is turned off (cmds › Settings › Skills › Manage GitHub issues). Don't make issues; go on with the work.")
+            }
+            let tool = IssueTool(directory: issueDirectory(), gh: IssueTool.findGH(environment: environment), git: "/usr/bin/git",
+                                 run: issueRunner)
+            do {
+                guard case .object(let fields) = arguments else { throw ToolError(message: "track_issue needs arguments") }
+                return [Self.text(try tool.perform(fields))]
+            } catch let failure as IssueTool.Failure {
+                throw ToolError(message: failure.message)
+            }
         case "skill":
             let wanted = try argument(arguments, "name")
             let skills = try loadSkills()

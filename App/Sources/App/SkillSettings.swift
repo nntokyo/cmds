@@ -44,6 +44,7 @@ enum SkillSettings {
         case "accessibility-check": return String(localized: "Accessibility check", comment: "Settings › Skills")
         case "point-and-fix": return String(localized: "Fix what the user points at", comment: "Settings › Skills")
         case "port-cleanup": return String(localized: "Free ports and memory", comment: "Settings › Skills")
+        case "issue-tracking": return String(localized: "Manage GitHub issues", comment: "Settings › Skills (#545)")
         default: return skill.name
         }
     }
@@ -69,6 +70,8 @@ enum SkillSettings {
             return String(localized: "When you say “this button”, the agent lets you click it in the page, changes the right source and shows the result.", comment: "Settings › Skills")
         case "port-cleanup":
             return String(localized: "Finds what holds a port or leftover servers using memory; stops only its own and tells you about the rest.", comment: "Settings › Skills")
+        case "issue-tracking":
+            return String(localized: "In any GitHub repository, the agent turns each request into an issue (or a comment on the open one), keeps its status and dates on the linked GitHub Project and closes it when done, with your gh sign-in. Public repositories: it asks you first.", comment: "Settings › Skills (#545)")
         default:
             return skill.description
         }
