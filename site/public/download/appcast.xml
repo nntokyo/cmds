@@ -7,32 +7,40 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.51.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.51.0</link>
-      <sparkle:version>71</sparkle:version>
-      <sparkle:shortVersionString>0.51.0</sparkle:shortVersionString>
+      <title>cmds 0.52.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.52.0</link>
+      <sparkle:version>72</sparkle:version>
+      <sparkle:shortVersionString>0.52.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sun, 06 Dec 2026 13:35:48 GMT</pubDate>
+      <pubDate>Mon, 07 Dec 2026 07:40:52 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>スキル図鑑（設定 › スキル図鑑）：cmds の MCP サーバーが、cmds のターミナルで動くエージェント（Claude Code、Codex など）に作業手順を渡します。インストールは不要で、設定でオンにするだけで使えます。おすすめの「Web ページの確認」「開発サーバーの実行」「ビルドとテストの実行」「結果の表示」「安全なサインイン」は最初からオンです。「SEO チェック」「アクセシビリティチェック」「指さした箇所の修正」「ポートとメモリの解放」は必要なときにオンにできます。Claude Code ではスラッシュコマンド（/mcp__cmds__web-check など）としても使えます。エージェントはスキルを読めますが、オンにすることはできません。</li>
-<li>ワークスペースのグループ（#525）：サイドバーで名前付きのグループにまとめ、折りたためます。右クリック ›「グループに移動」か、ワークスペース ›「選択からグループを作成…」で作ります。折りたたんでも対応待ちの件数と作業中の印は見出しに出ます。ドラッグでグループへの出し入れやグループごとの移動ができ、CLI（cmds group）と API にも対応しました。</li>
-<li>ワークスペースの並べ替え：ワークスペース ›「ワークスペースを上へ／下へ移動」（⌃⌥⌘↑／↓）、右クリックの「上へ移動／下へ移動」、cmds move。</li>
-<li>iPhone・iPad（#529）：ワークスペースの一覧を Mac のグループごとに分けて表示します。折りたたんだグループの見出しにも対応待ちの件数が出ます。開閉は iPhone の中だけで、Mac のサイドバーは変わりません。</li>
+<li>iPhone・iPad の Siri とショートカット（#243）：「cmdsに頼む」「cmdsの状況」と話しかけるか、ショートカットの「Mac のアシスタントに頼む」「Mac のエージェントの状況」で、Mac のアシスタントに頼めます。cmds が開いて依頼を渡し、答えを読み上げます。実行を伴うものはカードをタップして確かめるまで実行しません。</li>
+<li>ファイル一覧ペインでネットワーク共有に接続（#499）：ペイン › ファイル ›「サーバへ接続…」（⌘K）で、SMB・WebDAV・AFP の共有を Finder と同じ仕組みでマウントして開きます。パスワードは macOS が尋ねてキーチェーンに保存します。cmds files smb://… でも開けます（cmds での確認のあと）。</li>
+<li>ファイル一覧ペインで S3 互換ストレージ（#499）：「新しいリモートのファイル一覧」で s3://バケット名（または s3://プロファイル@バケット名）を指定するか、cmds files s3://… で、AWS S3・Cloudflare R2・MinIO などのバケットを開けます。キーは AWS CLI のプロファイルから読み、cmds は保存しません。ゴミ箱へ移した項目は、バケット内の .cmds-trash/ に残ります。</li>
+<li>スリープ中の Mac をスケジュール実行のために起こす（#498）：設定 › エージェント ›「スケジュール実行のときにスリープ中の Mac を起こす」をオンにし、システム設定 › 一般 › ログイン項目と機能拡張 で「cmds」を一度だけ許可すると、各スケジュールの実行の2分前に Mac を起こします。使う補助プログラムは、起こす時刻を予約することしかできません。cmds を終了すると予約は消えます。</li>
+</ul>
+<h3>変更</h3>
+<ul>
+<li>Mac のアシスタントは、話し声が聞こえている間だけ音声認識を動かすようになりました（#243）。静かな部屋では負荷と電池の消費が大きく減り、短い「はい」もすぐに届きます。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Skill catalog (Settings › Skills): step-by-step guides that cmds' MCP server gives agents in cmds terminals (Claude Code, Codex, …), with nothing to install. The recommended ones are on from the start: checking web pages, running dev servers, builds and tests, showing results and signing in safely; SEO and accessibility checks, fixing what you point at and freeing ports can be turned on. In Claude Code they are slash commands too (/mcp__cmds__web-check, …). Agents can read them but cannot turn them on.</li>
-<li>Workspace groups (#525): named, collapsible groups in the sidebar (right-click › Move to Group, or Workspace › New Group from Selection…). A collapsed header still shows how many workspaces need you and whether one works. Drag rows into and out of groups or move a whole group; CLI <code>cmds group</code> and the API too.</li>
-<li>Reordering workspaces: Workspace › Move Workspace Up / Down (⌃⌥⌘↑ / ↓), Move Up / Move Down in the row's menu, <code>cmds move</code>.</li>
-<li>iPhone and iPad (#529): the workspace list in sections by the Mac's groups; a collapsed group's header still shows how many workspaces need you. Opening or closing one on the phone leaves the Mac's sidebar as it is.</li>
+<li>Siri and Shortcuts on the iPhone and iPad (#243): say "Ask cmds" or "cmds status", or use the Shortcuts actions Ask the Mac's Assistant and Agent Status on the Mac. cmds opens, hands the request to the Mac's assistant and reads the answer out; anything it would do waits until you tap its card.</li>
+<li>Files panes connect to network shares (#499): Pane › Files › Connect to Server… (⌘K) mounts an SMB, WebDAV or AFP share as Finder does (macOS asks for the password and keeps it in the Keychain) and shows it; also <code>cmds files smb://…</code> after a confirmation in cmds.</li>
+<li>Files panes open S3-compatible buckets (#499): s3://bucket or s3://profile@bucket in New Remote Files Pane…, or <code>cmds files s3://…</code> (AWS S3, Cloudflare R2, MinIO…). Keys come from the AWS CLI profile; cmds stores none. Items moved to the Trash stay in .cmds-trash/ in the bucket.</li>
+<li>Wake a sleeping Mac for scheduled runs (#498): turn on Settings › Agents › Wake the Mac for scheduled runs and allow "cmds" once in System Settings › General › Login Items & Extensions; cmds then wakes the Mac 2 minutes before each schedule's run, through a helper that can only schedule wakes. Quitting cmds clears them.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>The Mac assistant now runs speech recognition only while someone is speaking (#243): far less energy in a quiet room, and a short "yes" gets through sooner.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.51.0/cmds-0.51.0.dmg" length="19480824" type="application/octet-stream" sparkle:edSignature="m/NBiltH90I3SfJc7s0O/JW/Y3NscK31JsCdcpjM+PN9RIO1PyY25oWxRq3YcXb1F0SgOBNiSNI6+VWdA2ubCg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.52.0/cmds-0.52.0.dmg" length="19753119" type="application/octet-stream" sparkle:edSignature="+WEV6xfIb/O0inrqz+1XRIiVbIqGsGhVuAcyedxxPv08SASAc4VficM7bix0Z8MizWPkeCvfj8gojIXUtjwSAA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Dz+/MPDFtm0pkKJPW4wMGIaPbwvQj7YXFfW5DLAxh3ZvVHioY6zm9SzAEEN0RCPXldR78pJiGGX/lKnzhJ6aCQ==
-length: 4421
+edSignature: QIR6f34dPXx4o1jE4IStkkIMMDZw9YzhAfDs/6RcQX8nV+E+NkJvUXBKJd2Lc6ElQVpJvEHH4qtNPTjEaT/3Dg==
+length: 4897
 -->
