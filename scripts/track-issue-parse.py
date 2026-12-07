@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 
 REPO = "nntokyo/cmds"
@@ -21,40 +22,80 @@ VALUED = {"-c", "--comment", "-r", "--reason", "-R", "--repo", "-b", "--body", "
           "-a", "--assignee", "-m", "--milestone", "-p", "--project", "-q", "--jq", "--json", "-e", "--editor"}
 # Words that may stand before a command in a segment.
 PREFIX = {"do", "then", "else", "elif", "time", "!", "{", "}", "$", "`", "command", "builtin", "exec", "nohup", "env"}
-OPERATORS = set(";&|()<>\n")
+SEPARATORS = set(";&|()\n")
+REDIRECTS = set("<>")
+
+
+class Unsure(Exception):
+    """The line has shell the parser does not follow: nothing in it is trusted."""
+
+
+def heredoc_ends(line):
+    """The delimiters of the here-documents a line starts (<<WORD, <<-WORD, quoted or escaped), with whether tabs
+    may stand before them; a << whose word cannot be read makes the line Unsure."""
+    ends = []
+    for m in re.finditer(r"<<(?!<)(-?)[ \t]*([^\s;&|()<>]*)", line):
+        if m.start() > 0 and line[m.start() - 1] == "<":
+            continue  # part of <<<
+        word = re.sub(r"[\\'\"]", "", m.group(2))
+        if not word:
+            raise Unsure()
+        ends.append((word, m.group(1) == "-"))
+    return ends
 
 
 def without_heredocs(command):
-    """The command with the bodies of here-documents removed (their text is data, not commands)."""
-    lines, out, ends = command.split("\n"), [], []
-    for line in lines:
+    """The command with the bodies of here-documents removed (their text is data, not commands). Like bash, a body
+    ends at a line that is exactly the delimiter (after leading tabs with <<-)."""
+    out, ends = [], []
+    for line in command.split("\n"):
         if ends:
-            if line.strip() == ends[0] or (line.lstrip("\t") == ends[0]):
+            word, tabs = ends[0]
+            if line == word or (tabs and line.lstrip("\t") == word):
                 ends.pop(0)
             continue
         out.append(line)
-        ends = [m.group(2) for m in re.finditer(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1", line)]
+        ends = heredoc_ends(line)
+    if ends:
+        raise Unsure()  # a body that never ends
     return "\n".join(out)
 
 
 def segments(command):
+    """The simple commands of the line, each a list of words; redirections and their targets left out."""
     lexer = shlex.shlex(without_heredocs(command), posix=True, punctuation_chars=";&|()<>\n")
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
-    lexer.commenters = ""
-    words = []
+    lexer.commenters = "#"
+    words, redirect = [], False
     try:
-        for token in lexer:
-            if token and all(c in OPERATORS for c in token):
-                if words:
-                    yield words
-                words = []
-            else:
-                words.append(token)
+        tokens = list(lexer)
     except ValueError:  # unbalanced quotes: nothing is trusted
-        return
+        raise Unsure()
+    for token in tokens:
+        if token and all(c in SEPARATORS | REDIRECTS for c in token):
+            if all(c in REDIRECTS for c in token) or token in (">&", "<&", "&>", "&>>", ">|"):
+                redirect = True  # the next word is a file or descriptor, never a command word
+                continue
+            if words:
+                yield words
+            words, redirect = [], False
+        elif redirect:
+            redirect = False
+        else:
+            words.append(token)
     if words:
         yield words
+
+
+def toplevel(folder):
+    """The git repository a folder is in (its real path), or None."""
+    try:
+        out = subprocess.run(["git", "-C", folder, "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                             timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return os.path.realpath(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else None
 
 
 def repo_of(value):
@@ -73,11 +114,19 @@ def main():
     command = (hook.get("tool_input") or {}).get("command") or ""
     response = hook.get("tool_response")
     text = response if isinstance(response, str) else json.dumps(response)
-    cwd = os.path.realpath(hook.get("cwd") or os.getcwd())
-    here = bool(ROOT) and (cwd == ROOT or cwd.startswith(ROOT + os.sep))
+    try:
+        simple = list(segments(command))
+        # Shell functions run later or never: a line that defines one is not followed.
+        if re.search(r"(^|[\s;&|{(])(function\s+\S+|[A-Za-z0-9_.:-]+\s*\(\s*\))", without_heredocs(command)):
+            return
+    except Unsure:
+        return
+    # gh picks the repository from the folder (its git repository must be this one) unless GH_REPO says otherwise.
+    here = toplevel(hook.get("cwd") or os.getcwd()) == ROOT
+    env_repo = any(k in command for k in ("GH_REPO", "GH_HOST")) or any(k in os.environ for k in ("GH_REPO", "GH_HOST"))
     moved = False  # a cd/pushd earlier in the line: the folder gh runs in is unknown
     plan, creates, loop = [], 0, False
-    for words in segments(command):
+    for words in simple:
         loop = loop or (bool(words) and words[0] in ("for", "while", "until", "xargs"))
         while words and (words[0] in PREFIX or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0])):
             words = words[1:]
@@ -109,8 +158,8 @@ def main():
             i += 1
         number = None
         if positional:
-            m = re.fullmatch(r"#?(\d+)", positional[0])
-            url = re.fullmatch(r"https://github\.com/([^/]+/[^/]+)/(?:issues|pull)/(\d+)(?:[#?].*)?", positional[0])
+            m = re.fullmatch(r"#?([0-9]+)", positional[0])
+            url = re.fullmatch(r"https://github\.com/([^/]+/[^/]+)/(?:issues|pull)/([0-9]+)(?:[#?].*)?", positional[0])
             if m:
                 number = m.group(1)
             elif url:
@@ -120,7 +169,7 @@ def main():
         if repo is not None:
             if repo_of(repo) != REPO:
                 continue
-        elif moved or not here:
+        elif moved or not here or env_repo:
             continue
         if verb == ("issue", "create"):
             creates += 1
@@ -133,7 +182,7 @@ def main():
     if creates:
         # The issues gh made are the last URLs it printed (one per create), not URLs other commands printed before.
         found = []
-        for n in re.findall(r"github\.com/nntokyo/cmds/issues/(\d+)", text):
+        for n in re.findall(r"github\.com/nntokyo/cmds/issues/([0-9]+)", text):
             if n in found:
                 found.remove(n)
             found.append(n)

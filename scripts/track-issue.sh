@@ -37,6 +37,13 @@ issue_state() {
     -F n="$1" -q '.data.repository.issueOrPullRequest | "\(.__typename) \(.state)"' 2>/dev/null || true
 }
 
+# "fresh" when the number is an open issue of this repository that the signed-in user opened in the last 15 minutes
+# (what a gh issue create just made), else "no".
+fresh_issue() {
+  gh api graphql -f query='query($n: Int!) { viewer { login } repository(owner: "nntokyo", name: "cmds") { issueOrPullRequest(number: $n) { __typename ... on Issue { state createdAt author { login } } } } }' \
+    -F n="$1" -q '.data as $d | $d.repository.issueOrPullRequest as $i | if $i.__typename == "Issue" and $i.state == "OPEN" and $i.author.login == $d.viewer.login and (now - ($i.createdAt | fromdateiso8601)) < 900 then "fresh" else "no" end' 2>/dev/null || echo no
+}
+
 items_json() { gh project item-list "$PROJECT" --owner "$OWNER" --format json --limit 1000; }
 
 if [ "${1:-}" = "--hook" ]; then
@@ -47,7 +54,10 @@ if [ "${1:-}" = "--hook" ]; then
   out=""
   while read -r kind rest; do
     case "$kind" in
-      new) for n in $rest; do out+="$("$0" "$n" 2>&1)"$'\n'; done ;;
+      new)
+        # Only an issue the user just made (the URL could be any text the command printed).
+        [ "$(fresh_issue "$rest")" = "fresh" ] || continue
+        out+="$("$0" "$rest" 2>&1)"$'\n' ;;
       Done)
         # Only an issue of this repository that GitHub says is closed (never a pull request).
         [ "$(issue_state "$rest")" = "Issue CLOSED" ] || continue
@@ -63,6 +73,7 @@ if [ "${1:-}" = "--hook" ]; then
         # Only GitHub's own link (a body's words could name any issue).
         closes=$(gh pr view "$rest" --repo "$REPO" --json closingIssuesReferences -q '.closingIssuesReferences[].number' 2>/dev/null || true)
         for n in $closes; do
+          [ "$(issue_state "$n")" = "Issue CLOSED" ] || continue
           out+="$("$0" "$n" --status Done 2>&1)"$'\n'
         done ;;
     esac
