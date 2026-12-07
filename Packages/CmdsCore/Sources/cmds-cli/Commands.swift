@@ -834,9 +834,22 @@ extension CLI {
         guard case .object(let payload)? = try? JSONDecoder().decode(JSONValue.self, from: hookInput),
               payload["hook_event_name"]?.stringValue == "UserPromptSubmit",
               let cwd = payload["cwd"]?.stringValue, cwd.hasPrefix("/") else { return nil }
-        guard let enabled = try? ctx.call("skills.list", [:], timeout: 2)["enabled"]?.arrayValue,
+        // First a .git in the folder or above it: no process and no app call for prompts outside repositories (and
+        // never git's "install developer tools" dialog on a Mac without them).
+        var folder = URL(fileURLWithPath: cwd).standardizedFileURL
+        var inRepository = false
+        for _ in 0..<40 {
+            if FileManager.default.fileExists(atPath: folder.appendingPathComponent(".git").path) { inRepository = true; break }
+            let parent = folder.deletingLastPathComponent()
+            if parent.path == folder.path { break }
+            folder = parent
+        }
+        guard inRepository else { return nil }
+        guard let enabled = try? ctx.call("skills.list", [:], timeout: 1)["enabled"]?.arrayValue,
               enabled.contains(.string("issue-tracking")) else { return nil }
-        let tool = IssueTool(directory: cwd, gh: nil, git: "/usr/bin/git", run: IssueTool.runProcess)
+        let tool = IssueTool(directory: cwd, gh: nil, git: "/usr/bin/git") { executable, arguments, directory, input in
+            try IssueTool.runProcess(executable, arguments, directory, input, timeout: 2)
+        }
         guard (try? tool.repository()) != nil else { return nil }
         return IssueTracking.promptReminder
     }

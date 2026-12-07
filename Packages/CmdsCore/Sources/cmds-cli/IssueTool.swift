@@ -25,14 +25,26 @@ struct IssueTool {
     /// `gh` from PATH, else Homebrew's places (an agent's PATH may lack them).
     static func findGH(environment: [String: String]) -> String? {
         let path = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
-        for folder in path + ["/opt/homebrew/bin", "/usr/local/bin"] {
+        // Absolute folders only: a relative PATH entry would find a gh in the (untrusted) repository.
+        for folder in path.filter({ $0.hasPrefix("/") }) + ["/opt/homebrew/bin", "/usr/local/bin"] {
             let candidate = (folder as NSString).appendingPathComponent("gh")
             if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
         }
         return nil
     }
 
+    /// How long gh may take (network); git gets `gitTimeout`.
+    static let ghTimeout: TimeInterval = 30
+    static let gitTimeout: TimeInterval = 5
+
     static func runProcess(_ executable: String, _ arguments: [String], _ directory: String, _ input: String?) throws -> Output {
+        try runProcess(executable, arguments, directory, input,
+                       timeout: executable.hasSuffix("/git") ? gitTimeout : ghTimeout)
+    }
+
+    /// Runs it and waits at most `timeout`; then it is stopped (SIGTERM, then SIGKILL) and this throws.
+    static func runProcess(_ executable: String, _ arguments: [String], _ directory: String, _ input: String?,
+                           timeout: TimeInterval) throws -> Output {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -63,6 +75,13 @@ struct IssueTool {
         DispatchQueue.global().async(group: group) {
             let data = stderr.fileHandleForReading.readDataToEndOfFile()
             lock.lock(); err = data; lock.unlock()
+        }
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
+        if process.isRunning, exited.wait(timeout: .now() + timeout) == .timedOut {
+            process.terminate()
+            if exited.wait(timeout: .now() + 1) == .timedOut { kill(process.processIdentifier, SIGKILL) }
+            throw Failure(message: "\((executable as NSString).lastPathComponent) did not answer within \(Int(timeout)) s; try again later.")
         }
         process.waitUntilExit()
         group.wait()
@@ -146,9 +165,13 @@ struct IssueTool {
     /// Posting to a public repository's issues publishes the text: the agent must have asked the user (`public: true`).
     private func requirePrivateOrConfirmed(_ gh: String, repo: String, _ arguments: [String: JSONValue]) throws {
         guard arguments["public"]?.boolValue != true else { return }
-        let visibility = (try? self.runGH(gh, ["repo", "view", repo, "--json", "visibility", "-q", ".visibility"]))?
+        // Fails closed: only a repository GitHub says is private or internal goes without the user's yes.
+        let visibility = (try? self.runGH(gh, ["repo", "view", "--json", "visibility", "-q", ".visibility", "--", repo]))?
             .trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard visibility == "PUBLIC" else { return }
+        if visibility == "PRIVATE" || visibility == "INTERNAL" { return }
+        guard visibility == "PUBLIC" else {
+            throw Failure(message: "cmds could not tell whether \(repo) is public (gh repo view failed); try again later, or ask the user and call again with public: true.")
+        }
         throw Failure(message: "\(repo) is public: its issues are visible to everyone. Ask the user once whether requests may be posted there (summaries only, nothing private); if yes, call again with public: true.")
     }
 

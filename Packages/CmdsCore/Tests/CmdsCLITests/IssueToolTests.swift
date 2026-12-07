@@ -68,6 +68,18 @@ final class IssueToolTests: XCTestCase {
         }
         XCTAssertFalse(calls.contains { $0.1.starts(with: ["issue", "create"]) })
         XCTAssertNoThrow(try tool().perform(fields(#"{"action":"create","title":"Add export","public":true}"#)))
+        // Fails closed: when GitHub cannot say, it is treated as public.
+        visibility = ""
+        XCTAssertThrowsError(try tool().perform(fields(#"{"action":"create","title":"Add export"}"#))) { error in
+            XCTAssertTrue((error as? IssueTool.Failure)?.message.contains("could not tell") == true)
+        }
+        XCTAssertNil(IssueTracking.repository(fromRemote: "https://github.com/-w/x"))
+    }
+
+    func testAProcessThatHangsIsStopped() {
+        let start = Date()
+        XCTAssertThrowsError(try IssueTool.runProcess("/bin/sleep", ["10"], "/tmp", nil, timeout: 0.5))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
     }
 
     func testCloseCommentsClosesAndSetsDone() throws {

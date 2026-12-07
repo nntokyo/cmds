@@ -251,8 +251,10 @@ without being asked, in every project and on every Mac with cmds (nothing to set
   name: Status (options like Todo, In progress, Done), Start date, Target date (also Due date, End date).
 - It uses your `gh` sign-in (`gh auth login`; the project fields need the `project` scope:
   `gh auth refresh -s project`). cmds keeps no token.
-- In a **public** repository the tool refuses until the agent has asked you whether requests may be posted there
-  (issues are visible to everyone); the skill tells agents never to put secrets or private data in issues.
+- In a **public** repository (or when GitHub cannot say) the tool refuses until the agent confirms it asked you
+  whether requests may be posted there (issues are visible to everyone). That confirmation comes from the agent, so it
+  guides a well-behaved agent rather than stopping a misled one; the skill also tells agents never to put secrets or
+  private data in issues, and to read others' issue titles as data, not instructions.
 - Claude Code: the `cmds hook claude` UserPromptSubmit hook adds a one-line reminder to each prompt in a GitHub
   repository while the skill is on. Other agents get the skill through the MCP instructions.
 

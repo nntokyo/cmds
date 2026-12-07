@@ -53,7 +53,7 @@ public enum IssueTracking {
 
     /// GitHub owner and repository names: letters, digits, `-`, `_`, `.` (never `..`).
     static func isNamePart(_ part: String) -> Bool {
-        !part.isEmpty && part.count <= 100 && part != "." && part != ".." && part.allSatisfy { character in
+        !part.isEmpty && part.count <= 100 && part != "." && part != ".." && !part.hasPrefix("-") && part.allSatisfy { character in
             character.isASCII && (character.isLetter || character.isNumber || "-_.".contains(character))
         }
     }
