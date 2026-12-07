@@ -6,9 +6,16 @@ import XCTest
 final class BrowserUploadTests: XCTestCase {
     func testRequestRoundTripAndChecks() throws {
         let file = BrowserUpload.File(name: "header.png", type: "image/png", data: Data([0x89, 0x50, 0x4E, 0x47]))
-        let action = BrowserPageAction.upload(.selector("input[type=file]"), files: [file])
+        let action = BrowserPageAction.upload(.selector("input[type=file]"), files: [file], via: .auto)
         let parsed = try BrowserPageAction(method: action.method, params: .object(action.params.compactMapValues { $0 }))
         XCTAssertEqual(parsed, action)
+        XCTAssertNil(action.params["via"] ?? nil, "auto is the default and not sent")
+        for via in BrowserUpload.Via.allCases {
+            let given = BrowserPageAction.upload(.ref("e3"), files: [file], via: via)
+            XCTAssertEqual(try BrowserPageAction(method: given.method, params: .object(given.params.compactMapValues { $0 })), given)
+        }
+        XCTAssertThrowsError(try BrowserPageAction(method: "browser.upload",
+                                                   params: ["selector": "x", "via": "paste", "files": [["name": "a", "data": "AA=="]]]))
 
         let bad: [JSONValue] = [
             ["selector": "x"],

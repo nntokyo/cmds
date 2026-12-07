@@ -280,7 +280,7 @@ public enum BrowserPageAction: Equatable, Sendable {
     case click(ElementTarget)
     case fill(ElementTarget, value: String)
     /// Files for an `<input type=file>` (as if chosen) or a drop zone (as if dropped); `BrowserUpload`.
-    case upload(ElementTarget, files: [BrowserUpload.File])
+    case upload(ElementTarget, files: [BrowserUpload.File], via: BrowserUpload.Via)
     /// Exactly one of `selector` and `text`; `timeout` in seconds (0: checks once).
     case waitFor(selector: String?, text: String?, timeout: Double)
 
@@ -303,7 +303,8 @@ public enum BrowserPageAction: Equatable, Sendable {
             guard value.count <= Self.maxValueLength else { throw RPCError.invalidParams("value is too long") }
             self = .fill(try ElementTarget(params: params), value: value)
         case "browser.upload":
-            self = .upload(try ElementTarget(params: params), files: try BrowserUpload.files(params: params))
+            self = .upload(try ElementTarget(params: params), files: try BrowserUpload.files(params: params),
+                           via: try BrowserUpload.Via(params: params))
         case "browser.wait_for":
             let selector = params?["selector"]?.stringValue, text = params?["text"]?.stringValue
             guard (selector == nil) != (text == nil), !(selector ?? text ?? "").isEmpty else {
@@ -339,7 +340,10 @@ public enum BrowserPageAction: Equatable, Sendable {
             return result
         case .click(let target): return target.params
         case .fill(let target, let value): return target.params.merging(["value": .string(value)]) { $1 }
-        case .upload(let target, let files): return target.params.merging(["files": BrowserUpload.json(files)]) { $1 }
+        case .upload(let target, let files, let via):
+            var result = target.params.merging(["files": BrowserUpload.json(files)]) { $1 }
+            if via != .auto { result["via"] = .string(via.rawValue) }
+            return result
         case .waitFor(let selector, let text, let timeout):
             var result: [String: JSONValue?] = ["timeout": .number(timeout)]
             if let selector { result["selector"] = .string(selector) }
@@ -646,6 +650,18 @@ public enum PageScripts {
                      clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 };
         for (const type of ['dragenter', 'dragover', 'drop']) element.dispatchEvent(new DragEvent(type, at));
         return { ref: refOf(element), mode: 'drop', files: files.length };
+        """
+
+    /// What `browser.upload` is aimed at, before anything happens: the file field itself, or the one a `<label>`
+    /// stands for (`kind: "input"`, with `multiple` and `disabled`), else another element (`kind: "other"`: a button
+    /// that opens the file dialog, or a drop zone). Arguments: `ref`, `selector`.
+    public static let uploadTarget = common + """
+        const element = resolve(ref, selector);
+        const field = (element.localName === 'input' && element.type === 'file') ? element
+          : (element.localName === 'label' && element.control && element.control.localName === 'input' && element.control.type === 'file') ? element.control
+          : null;
+        if (!field) return { ref: refOf(element), kind: 'other', tag: element.localName };
+        return { ref: refOf(element), kind: 'input', multiple: !!field.multiple, disabled: !!field.disabled };
         """
 
     /// Waits until a visible element matches `selector`, or visible text contains `text`. Arguments: `selector`,

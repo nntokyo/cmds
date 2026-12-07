@@ -452,13 +452,14 @@ final class AppController {
     /// `browser.upload`: only into a browser pane `openedBy`'s terminal opened; noted in `<support dir>/uploads.log` and
     /// shown in the workspace's sidebar text (file names, sizes, the page's origin).
     func browserUpload(paneID: String, _ action: BrowserPageAction, openedBy: String) async throws -> JSONValue {
-        guard case .upload(_, let files) = action else { throw RPCError.invalidParams("not an upload") }
+        guard case .upload(_, let files, _) = action else { throw RPCError.invalidParams("not an upload") }
         let pane = try resolvePane(paneID)
         guard pane.id != openedBy, pane.openedBy == openedBy, resolvePaneIfTerminal(openedBy) else {
-            throw RPCError(code: 403, message: "pane \(pane.id) was not opened from terminal pane \(openedBy): files go only to a browser pane your terminal opened")
+            throw RPCError(code: 403, message: "pane \(pane.id) was not opened from terminal pane \(openedBy): files go only to a browser pane your terminal opened (open the page with browser_open, in the same login profile, and upload there)")
         }
-        let result = try await browserPageAction(paneID: paneID, action)
+        // The page the files are given to (a click may then navigate elsewhere).
         let origin = browser(of: pane)?.currentURL.flatMap(Self.origin(of:)) ?? "(no page)"
+        let result = try await browserPageAction(paneID: paneID, action)
         let names = files.map { "\($0.name) (\(ByteCountFormatter.string(fromByteCount: Int64($0.data.count), countStyle: .file)))" }
         noteUpload(files, origin: origin, pane: pane.id, opener: openedBy)
         let text = String(localized: "Uploaded \(names.joined(separator: ", ")) to \(origin)",
@@ -664,10 +665,13 @@ final class AppController {
         }
         var info = try split(paneID: group.id, direction: .right, kind: .browser, url: url, focus: focus, asTab: true,
                              profile: .some(profile))
-        // The opener is the pane that asked, not the browser tab the page joined.
-        if agent, let pane = pane(id: info.id) {
+        // The opener is the terminal that asked, not the browser tab the page joined (also for `cmds browser open`
+        // without --reuse: else its uploads and other opener-only actions were refused, #540).
+        if recordOpener, requester.kind == .terminal, let pane = pane(id: info.id) {
             pane.openedBy = requester.id
             info.openedBy = requester.id
+        }
+        if agent, let pane = pane(id: info.id) {
             Self.agentTabCounter += 1
             pane.agentTabOrder = Self.agentTabCounter
             closeOldAgentTabs(openedBy: requester.id, keeping: pane.id)
@@ -741,7 +745,7 @@ final class AppController {
         case .tree(let selector, let maxNodes): return try await browser.pageTree(selector: selector, maxNodes: maxNodes)
         case .click(let target): return try await browser.click(target)
         case .fill(let target, let value): return try await browser.fill(target, value: value)
-        case .upload(let target, let files): return try await browser.upload(target, files: files)
+        case .upload(let target, let files, let via): return try await browser.upload(target, files: files, via: via)
         case .waitFor(let selector, let text, let timeout):
             return try await browser.waitFor(selector: selector, text: text, timeout: timeout)
         }

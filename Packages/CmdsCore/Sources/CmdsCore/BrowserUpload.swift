@@ -16,6 +16,28 @@ public enum BrowserUpload {
         }
     }
 
+    /// How the files reach the page. `chooser`: cmds clicks the element (a file field, its label, or a button that
+    /// opens the file dialog) and answers the page's file dialog with the files, as a person choosing them would; the
+    /// page gets ordinary files and trusted events, which some sites need. `drop`: dropped on the element (a drop zone).
+    /// `auto`: the dialog for a file field or its label (setting the field directly when no dialog opens), a drop
+    /// for anything else.
+    public enum Via: String, Equatable, Sendable, CaseIterable {
+        case auto, chooser, drop
+
+        public init(params: JSONValue?) throws {
+            switch params?["via"] {
+            case nil, .null?: self = .auto
+            case .string(let text)?:
+                guard let via = Via(rawValue: text) else { throw RPCError.invalidParams("via must be auto, chooser or drop") }
+                self = via
+            default: throw RPCError.invalidParams("via must be auto, chooser or drop")
+            }
+        }
+    }
+
+    /// How long a file dialog may take to open after cmds clicked: the page's own click handler opens it.
+    public static let chooserWait: TimeInterval = 3
+
     public static let maxFiles = 10
     /// All files together (base64 makes the request about a third larger).
     public static let maxBytes = 20 * 1024 * 1024

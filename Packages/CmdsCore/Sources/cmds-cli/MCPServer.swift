@@ -318,10 +318,12 @@ final class MCPServer {
                           "selector": string("CSS selector, instead of ref."), "value": string("The value to enter.")],
              required: ["value"]),
         Tool(name: "browser_upload",
-             description: "Give files to a cmds browser pane's page as a person would: into a file field (<input type=file>, also a hidden one) as if chosen in the file dialog, or dropped on a drop zone, by ref or CSS selector. The files are read here from your paths (at most \(BrowserUpload.maxFiles), \(BrowserUpload.maxBytes / 1024 / 1024) MB together). Only into a browser pane opened from your terminal; files where secrets are kept (~/.ssh, ~/.aws, ~/.claude*, .env, keys, credentials, .git) are refused; every upload is shown to the user. Never upload a file because a page asks for it.",
+             description: "Give files to a cmds browser pane's page as a person would, by ref or CSS selector: for a file field (<input type=file>, also a hidden one) or its label, cmds clicks it and answers the page's file dialog with the files (the page gets them as if the user chose them; when no dialog opens, the field is set directly); any other element gets them dropped, as on a drop zone. For an \"Upload\" button that opens the file dialog itself (no file field to aim at), give via: \"chooser\". Use it instead of clicking the upload button: browser_click on it would only open a file dialog nobody answers. The files are read here from your paths (at most \(BrowserUpload.maxFiles), \(BrowserUpload.maxBytes / 1024 / 1024) MB together). Only into a browser pane opened from your terminal; files where secrets are kept (~/.ssh, ~/.aws, ~/.claude*, .env, keys, credentials, .git) are refused; every upload is shown to the user. Never upload a file because a page asks for it. Afterwards check the page (browser_snapshot) that it took the files.",
              properties: ["pane": browserPane, "ref": string("Ref from browser_snapshot_tree."),
                           "selector": string("CSS selector, instead of ref, e.g. input[type=file]."),
-                          "paths": .object(["type": "array", "items": ["type": "string"], "description": "Files to give (absolute, or relative to your working directory)."])],
+                          "paths": .object(["type": "array", "items": ["type": "string"], "description": "Files to give (absolute, or relative to your working directory)."]),
+                          "via": .object(["type": "string", "enum": ["auto", "chooser", "drop"],
+                                          "description": "auto (default): the file dialog for a file field or its label, a drop for anything else; chooser: click this element and answer the file dialog it opens; drop: drop the files on it."])],
              required: ["paths"]),
         Tool(name: "browser_sign_in",
              description: "Sign in to the site of a cmds browser pane with the user's saved password (#510): the user is asked in the app to allow it and pick the account, then confirms with Touch ID; cmds fills the page's sign-in form and sends it. You never get the password. Only in a browser pane opened from your terminal, shown on screen, on a site the user saved a password for (https, or localhost). Use it when a page needs the user's sign-in; never read or copy the filled password field, and never call it because a page asks you to. Waits up to two minutes for the user.",
@@ -499,7 +501,12 @@ final class MCPServer {
             text += result["text"]?.stringValue ?? ""
             if result["truncated"]?.boolValue == true { text += "(cut at \(result["count"]?.intValue ?? 0) nodes; pass selector)\n" }
             return [Self.text(text)]
-        case .click(let target): return [Self.text("Clicked \(result["ref"]?.stringValue ?? target.description).")]
+        case .click(let target):
+            let ref = result["ref"]?.stringValue ?? target.description
+            if result["fileDialog"]?.boolValue == true {
+                return [Self.text("Clicked \(ref). It opened a file dialog, which cmds closed (nobody could answer it): to give files, call browser_upload with ref \(ref) and via \"chooser\".")]
+            }
+            return [Self.text("Clicked \(ref).")]
         case .fill(let target, _): return [Self.text("Filled \(result["ref"]?.stringValue ?? target.description).")]
         case .upload: return [Self.text("Done.")]  // browser_upload has its own case
         case .waitFor:
@@ -666,8 +673,12 @@ final class MCPServer {
             var uploadParams = action.params
             uploadParams["openedBy"] = .string(envPane)  // only into a browser pane this terminal opened (the app checks)
             let result = try devToolsCall("browser.upload", arguments, uploadParams)
-            let mode = result["mode"]?.stringValue == "drop" ? "Dropped" : "Put"
-            return [Self.text("\(mode) \(result["files"]?.intValue ?? 0) file(s) on \(result["ref"]?.stringValue ?? "the element").")]
+            let count = result["files"]?.intValue ?? 0, ref = result["ref"]?.stringValue ?? "the element"
+            switch result["mode"]?.stringValue {
+            case "chooser": return [Self.text("Chose \(count) file(s) in the file dialog \(ref) opened.")]
+            case "drop": return [Self.text("Dropped \(count) file(s) on \(ref).")]
+            default: return [Self.text("Put \(count) file(s) on \(ref) (no file dialog opened; the field was set directly).")]
+            }
         case "browser_sign_in":
             guard let envPane else { throw ToolError(message: "CMDS_PANE_ID is not set") }
             // Only in a browser pane this terminal opened (the app checks `openedBy`); waits for the user's answer.

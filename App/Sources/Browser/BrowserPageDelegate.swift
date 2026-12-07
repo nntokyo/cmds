@@ -24,6 +24,13 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     private var pendingURL: URL?
     private var popups: [BrowserPopupWindow] = []
     private var sheets: [PendingSheet] = []
+    /// Files an agent gives the next file dialog of the page (`browser.upload` via the dialog): answered without a
+    /// panel, once, until `until`, and only for a dialog of the page's own origin.
+    private var armedFiles: ArmedFiles?
+    /// An agent's `browser.click` happened until then: a file dialog it opens is not shown (nobody would answer it on
+    /// the user's screen); `refusedDialogAt` tells the click (#540).
+    private var agentClickUntil: Date?
+    private(set) var refusedDialogAt: Date?
     /// The text field of a `prompt()` dialog.
     static let promptFieldSize = NSSize(width: 300, height: 22)
 
@@ -86,6 +93,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
 
     /// The pane closes: dialogs answered, pop-ups closed.
     func tearDown() {
+        disarmFiles()
         for sheet in sheets { sheet.cancel() }
         sheets.removeAll()
         for popup in popups { popup.close() }
@@ -220,6 +228,22 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
+        if let armed = armedFiles, Date() < armed.until, webView === pane?.webView,
+           ArmedFiles.sameOrigin(frame.securityOrigin, armed.page) {
+            armedFiles = nil
+            if armed.urls.count > 1 && !parameters.allowsMultipleSelection {
+                completionHandler(nil)
+                armed.finish(.takesOne)
+            } else {
+                completionHandler(armed.urls)
+                armed.finish(.chosen)
+            }
+            return
+        }
+        if let until = agentClickUntil, Date() < until {
+            refusedDialogAt = Date()
+            return completionHandler(nil)
+        }
         guard let window = sheetWindow(for: webView) else { return completionHandler(nil) }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
@@ -233,6 +257,35 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
             completionHandler(response == .OK ? panel.urls : nil)
         }
         panel.beginSheetModal(for: window, completionHandler: track(pending))
+    }
+
+    /// Answers the page's next file dialog with `urls` (staged copies of an agent's files) instead of showing the
+    /// panel: from now until `seconds` have passed, for a dialog of `origin` (the page's, when cmds clicked). The result
+    /// comes back once: chosen, refused (one file only), or nil when no dialog opened in time.
+    func armFiles(_ urls: [URL], page: URL?, seconds: TimeInterval) -> ArmedFiles {
+        disarmFiles()
+        let armed = ArmedFiles(urls: urls, page: page, until: Date().addingTimeInterval(seconds))
+        armedFiles = armed
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self, weak armed] in
+            MainActor.assumeIsolated {
+                guard let armed, self?.armedFiles === armed else { return }
+                self?.disarmFiles()
+            }
+        }
+        return armed
+    }
+
+    /// An agent clicks now: a file dialog in the next `seconds` is refused (`refusedDialogAt`); nil: the click is over
+    /// (a dialog the user opens afterwards shows as usual).
+    func agentClicking(for seconds: TimeInterval?) {
+        agentClickUntil = seconds.map { Date().addingTimeInterval($0) }
+    }
+
+    /// Takes back files waiting for a dialog (the pane closes, a new upload).
+    func disarmFiles() {
+        let armed = armedFiles
+        armedFiles = nil
+        armed?.finish(nil)
     }
 
     // MARK: - Downloads
@@ -453,6 +506,50 @@ private final class AnswerOnce {
         guard !done else { return false }
         done = true
         return true
+    }
+}
+
+/// An agent's files waiting for the page's next file dialog (`BrowserPageDelegate.armFiles`).
+@MainActor
+final class ArmedFiles {
+    enum Outcome { case chosen, takesOne }
+
+    let urls: [URL]
+    /// The page cmds clicked in.
+    let page: URL?
+    let until: Date
+    private var finished = false
+    private var outcome: Outcome?
+    private var waiters: [CheckedContinuation<Outcome?, Never>] = []
+
+    init(urls: [URL], page: URL?, until: Date) {
+        self.urls = urls
+        self.page = page
+        self.until = until
+    }
+
+    /// Once: chosen, refused, or nil (no dialog in time, taken back).
+    func finish(_ outcome: Outcome?) {
+        guard !finished else { return }
+        finished = true
+        self.outcome = outcome
+        for waiter in waiters { waiter.resume(returning: outcome) }
+        waiters.removeAll()
+    }
+
+    /// The outcome, when there is one.
+    func wait() async -> Outcome? {
+        if finished { return outcome }
+        return await withCheckedContinuation { waiters.append($0) }
+    }
+
+    /// The dialog's frame has the origin of the page cmds clicked in (an embedded frame of another site gets nothing).
+    static func sameOrigin(_ frame: WKSecurityOrigin, _ page: URL?) -> Bool {
+        guard let page, let scheme = page.scheme?.lowercased(), let host = page.host()?.lowercased() else { return false }
+        let defaultPort = ["http": 80, "https": 443][scheme]
+        let pagePort = page.port.flatMap { $0 == defaultPort ? nil : $0 } ?? 0
+        let framePort = frame.port == defaultPort ? 0 : frame.port
+        return frame.protocol.lowercased() == scheme && frame.host.lowercased() == host && framePort == pagePort
     }
 }
 
