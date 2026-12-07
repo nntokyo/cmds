@@ -163,10 +163,9 @@ final class MCPServerTests: XCTestCase {
                        ["browser_open", "browser_profile", "browser_navigate", "browser_url", "browser_eval", "browser_snapshot", "browser_set_viewport",
                         "browser_console", "browser_source", "browser_seo", "browser_snapshot_tree", "browser_click", "browser_fill", "browser_upload", "browser_sign_in", "browser_wait_for",
                         "browser_network", "browser_point", "browser_responsive", "browser_watch", "open_file", "terminal_split", "terminal_read", "terminal_send", "terminal_wait", "list_panes",
-                        "list_ports", "system_stats", "list_processes", "close_pane", "set_status", "skill"])
+                        "list_ports", "system_stats", "list_processes", "close_pane", "set_status", "track_issue", "skill"])
         XCTAssertEqual(server(inside: false).handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)?["result"]?["tools"], .array([]))
 
-        requests.removeAll()  // tools/list asked which skills are on (track_issue, #545)
         let result = callTool(server(inside: false), "browser_open", #"{"url":"http://localhost:3000"}"#)
         XCTAssertEqual(result?["isError"], .bool(true))
         XCTAssertTrue(requests.isEmpty)
@@ -688,16 +687,9 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(text(callTool(server(), "list_ports")), "http://localhost:3000  w1 app  {Shop} (your workspace)")
     }
 
-    /// #545: track_issue only while the user has the issue-tracking skill on.
+    /// #545: track_issue is always listed (clients keep the list) but runs only while the issue-tracking skill is on.
     func testTrackIssueNeedsTheSkill() {
-        func listed() -> Bool {
-            let tools = server().handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)?["result"]?["tools"]?.arrayValue ?? []
-            return tools.contains { $0["name"]?.stringValue == "track_issue" }
-        }
-        replies["skills.list"] = .object(["enabled": .array(["issue-tracking"])])
-        XCTAssertTrue(listed())
         replies["skills.list"] = .object(["enabled": .array(["web-check"])])
-        XCTAssertFalse(listed())
         let result = callTool(server(), "track_issue", #"{"action":"list"}"#)
         XCTAssertEqual(result?["isError"], .bool(true))
         XCTAssertTrue(text(result)?.contains("Issue tracking is turned off") == true, text(result) ?? "")

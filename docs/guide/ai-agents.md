@@ -170,7 +170,7 @@ status:
 | `list_processes` | Processes of the agent's terminal and the panes opened from it (memory, CPU, command), plus leftovers: processes whose pane or workspace was closed but which still run. No tool stops them: that is for the user (`cmds kill`, the sidebar's leftover row); in panes it opened, the agent sends Ctrl-C with `terminal_send` |
 | `close_pane` | Close a pane opened from the agent's terminal: by this server, an earlier one or the CLI (`cmds browser open`, `cmds open`, `cmds split`); refuses others |
 | `set_status` | Sidebar status text for the agent's workspace; `level` `success`, `warning` or `error` colours it (e.g. tests failed) |
-| `track_issue` | Only while `issue-tracking` is on: `list`, `create`, `update` or `close` GitHub issues of the agent's repository, and set the linked project's Status, start and target dates ([Issue tracking](#issue-tracking)) |
+| `track_issue` | Works only while `issue-tracking` is on (refused otherwise): `list`, `create`, `update` or `close` GitHub issues of the agent's repository, and set the linked project's Status, start and target dates ([Issue tracking](#issue-tracking)) |
 | `skill` | A guide of the [skill catalog](#skill-catalog) that is on in Settings › Skills (`name`) |
 
 The browser tools use the last browser pane the server opened unless given `pane`. cmds remembers which terminal pane
@@ -255,6 +255,9 @@ without being asked, in every project and on every Mac with cmds (nothing to set
   whether requests may be posted there (issues are visible to everyone). That confirmation comes from the agent, so it
   guides a well-behaved agent rather than stopping a misled one; the skill also tells agents never to put secrets or
   private data in issues, and to read others' issue titles as data, not instructions.
+- `update` and `close` act only on issues: a pull request number is refused. The project used is the open one linked
+  to the repository that you can write to (the oldest first). If `gh` does not answer while creating, the agent is told
+  to `list` before trying again, so nothing is made twice. Agents whose terminal started elsewhere pass `directory`.
 - Claude Code: the `cmds hook claude` UserPromptSubmit hook adds a one-line reminder to each prompt in a GitHub
   repository while the skill is on. Other agents get the skill through the MCP instructions.
 

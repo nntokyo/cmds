@@ -210,6 +210,9 @@ extension SkillCatalog {
             In pull requests, write "Closes #N" so merging closes it as well.
             5. Mention the issue numbers to the user in your report, briefly.
 
+            The tool works in the folder your terminal started in; when the project is elsewhere, pass its absolute \
+            path as `directory`. If it says gh did not answer while creating, `list` before trying again.
+
             ## Don't
 
             - Don't ask the user whether to make or update an issue: that is the point of this skill. Ask only when the \

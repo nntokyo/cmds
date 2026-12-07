@@ -8,6 +8,8 @@ final class IssueToolTests: XCTestCase {
     private var visibility = "PRIVATE"
     private var remote = "git@github.com:acme/shop.git"
     private var linked = true
+    private var issuesOn = "true"
+    private var kind = "Issue"
 
     private func fake(_ executable: String, _ arguments: [String], _ directory: String, _ input: String?) throws -> IssueTool.Output {
         calls.append((executable, arguments, input))
@@ -16,7 +18,7 @@ final class IssueToolTests: XCTestCase {
             return arguments == ["remote"] ? ok("origin\n") : ok(remote + "\n")
         }
         switch Array(arguments.prefix(2)) {
-        case ["repo", "view"]: return ok(visibility + "\n")
+        case ["repo", "view"]: return ok(visibility.isEmpty ? "" : "\(visibility) \(issuesOn)\n")
         case ["issue", "create"]: return ok("https://github.com/acme/shop/issues/12\n")
         case ["issue", "list"]: return ok("#3 Login fails\n")
         case ["api", "graphql"]:
@@ -25,6 +27,9 @@ final class IssueToolTests: XCTestCase {
                 return ok(#"{"data":{"addProjectV2ItemById":{"item":{"id":"ITEM"}}}}"#)
             }
             if query.contains("updateProjectV2ItemFieldValue") { return ok(#"{"data":{}}"#) }
+            if query.contains("issueOrPullRequest") {
+                return ok(#"{"data":{"repository":{"issueOrPullRequest":{"__typename":""# + kind + #""}}}}"#)
+            }
             let projects = linked ? #"[{"id":"P","title":"Shop","closed":false,"fields":{"nodes":[{"id":"S","name":"Status","dataType":"SINGLE_SELECT","options":[{"id":"o1","name":"Todo"},{"id":"o2","name":"In Progress"},{"id":"o3","name":"Done"}]},{"id":"D1","name":"Start date","dataType":"DATE"},{"id":"D2","name":"Target date","dataType":"DATE"},{}]}}]"# : "[]"
             return ok(#"{"data":{"repository":{"issue":{"id":"I"},"projectsV2":{"nodes":"# + projects + "}}}}")
         default: return ok("")
@@ -90,6 +95,24 @@ final class IssueToolTests: XCTestCase {
         XCTAssertEqual(values("S"), ["value=o3"])
     }
 
+    func testNeverTouchesAPullRequest() {
+        kind = "PullRequest"
+        XCTAssertThrowsError(try tool().perform(fields(##"{"action":"close","number":"#12"}"##))) { error in
+            XCTAssertTrue((error as? IssueTool.Failure)?.message.contains("pull request") == true)
+        }
+        XCTAssertFalse(calls.contains { $0.1.first == "issue" })
+    }
+
+    func testIssuesTurnedOffAndOtherRemotes() throws {
+        issuesOn = "false"
+        XCTAssertThrowsError(try tool().perform(fields(#"{"action":"create","title":"x","public":true}"#))) { error in
+            XCTAssertTrue((error as? IssueTool.Failure)?.message.contains("turned off") == true)
+        }
+        XCTAssertFalse(calls.contains { $0.1.starts(with: ["issue", "create"]) })
+        XCTAssertThrowsError(try tool().perform(fields(#"{"action":"list","directory":"relative/path"}"#)))
+        XCTAssertEqual(IssueTracking.repository(fromRemote: "ssh://git@ssh.github.com:443/acme/shop.git").map { "\($0.owner)/\($0.name)" }, "acme/shop")
+    }
+
     func testWithoutAProjectOrGitHub() throws {
         linked = false
         XCTAssertTrue(try tool().perform(fields(#"{"action":"create","title":"x"}"#)).contains("No GitHub Project is linked"))
@@ -98,7 +121,7 @@ final class IssueToolTests: XCTestCase {
     }
 
     func testRefusesBadInput() {
-        for json in [#"{"action":"delete"}"#, #"{"action":"create","title":"a\nb"}"#, #"{"action":"update"}"#,
+        for json in [#"{"action":"delete"}"#, #"{"action":"create","title":"a\nb"}"#, #"{"action":"update"}"#, #"{"action":"update","number":3}"#, #"{"action":"close","number":1.5}"#,
                      #"{"action":"update","number":3,"target":"next week"}"#, #"{"action":"create","title":"x","body":"\u0007"}"#] {
             XCTAssertThrowsError(try tool().perform(fields(json)), json)
         }

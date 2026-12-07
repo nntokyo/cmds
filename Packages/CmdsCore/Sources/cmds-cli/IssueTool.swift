@@ -14,9 +14,13 @@ struct IssueTool {
     /// Runs a program with arguments (no shell), in `directory`, with `input` on stdin.
     typealias Run = (_ executable: String, _ arguments: [String], _ directory: String, _ input: String?) throws -> Output
 
-    struct Failure: Error { let message: String }
+    struct Failure: Error {
+        let message: String
+        /// The program did not answer in time: what it was asked to do may still have happened.
+        var timedOut = false
+    }
 
-    let directory: String
+    var directory: String
     let gh: String?
     let git: String
     let run: Run
@@ -81,7 +85,8 @@ struct IssueTool {
         if process.isRunning, exited.wait(timeout: .now() + timeout) == .timedOut {
             process.terminate()
             if exited.wait(timeout: .now() + 1) == .timedOut { kill(process.processIdentifier, SIGKILL) }
-            throw Failure(message: "\((executable as NSString).lastPathComponent) did not answer within \(Int(timeout)) s; try again later.")
+            throw Failure(message: "\((executable as NSString).lastPathComponent) did not answer within \(Int(timeout)) s; try again later.",
+                          timedOut: true)
         }
         process.waitUntilExit()
         group.wait()
@@ -95,11 +100,21 @@ struct IssueTool {
         guard let raw = arguments["action"]?.stringValue, let action = IssueTracking.Action(rawValue: raw) else {
             throw Failure(message: "action must be one of \(IssueTracking.Action.allCases.map(\.rawValue).joined(separator: ", "))")
         }
+        // The agent may name the project folder (its own working folder can differ from the terminal's).
+        if let folder = arguments["directory"]?.stringValue {
+            var isFolder: ObjCBool = false
+            guard folder.hasPrefix("/"), FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder), isFolder.boolValue else {
+                throw Failure(message: "directory must be the absolute path of an existing folder")
+            }
+            var copy = self
+            copy.directory = (folder as NSString).standardizingPath
+            var rest = arguments
+            rest["directory"] = nil
+            return try copy.perform(rest)
+        }
         guard let gh else {
             throw Failure(message: "gh (GitHub CLI) was not found. Tell the user: install it (brew install gh) and sign in with gh auth login.")
         }
-        let (owner, name) = try repository()
-        let repo = "\(owner)/\(name)"
         let target = try arguments["target"]?.stringValue.map { text -> String in
             guard let day = IssueTracking.validDay(text) else { throw Failure(message: "target must be a date YYYY-MM-DD") }
             return day
@@ -110,6 +125,18 @@ struct IssueTool {
         }
         let comment = arguments["comment"]?.stringValue.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         if let comment, let problem = IssueTracking.bodyProblem(comment) { throw Failure(message: "comment: \(problem)") }
+        var number: Int?
+        if action == .update || action == .close {
+            guard let given = IssueTracking.issueNumber(arguments["number"]) else {
+                throw Failure(message: "\(raw) needs the issue number (a whole number such as 12)")
+            }
+            if action == .update, comment == nil, status == nil, target == nil {
+                throw Failure(message: "update needs a comment, a status or a target date")
+            }
+            number = given
+        }
+        let (owner, name) = try repository()
+        let repo = "\(owner)/\(name)"
 
         switch action {
         case .list:
@@ -123,8 +150,13 @@ struct IssueTool {
             let body = arguments["body"]?.stringValue ?? ""
             if let problem = IssueTracking.bodyProblem(body) { throw Failure(message: "body: \(problem)") }
             try requirePrivateOrConfirmed(gh, repo: repo, arguments)
-            let output = try runGH(gh, ["issue", "create", "-R", repo, "--title", title.trimmingCharacters(in: .whitespacesAndNewlines),
+            let output: String
+            do {
+                output = try runGH(gh, ["issue", "create", "-R", repo, "--title", title.trimmingCharacters(in: .whitespacesAndNewlines),
                                      "--body-file", "-"], input: body)
+            } catch let failure as Failure where failure.timedOut {
+                throw Failure(message: "gh did not answer in time: the issue may have been created anyway. Call list before trying again, so it is not made twice.")
+            }
             guard let number = IssueTracking.createdNumber(output, owner: owner, name: name) else {
                 throw Failure(message: "gh made no issue: \(output.prefix(200))")
             }
@@ -133,7 +165,9 @@ struct IssueTool {
                                       start: start, target: target ?? IssueTracking.day(now, plus: IssueTracking.defaultDays))
             return "Created #\(number) in \(repo): https://github.com/\(repo)/issues/\(number)\(project)"
         case .update, .close:
-            guard let number = arguments["number"]?.intValue, number > 0 else { throw Failure(message: "\(raw) needs the issue number") }
+            guard let number else { throw Failure(message: "\(raw) needs the issue number") }
+            // A pull request shares the numbers: never comment on or close one by mistake.
+            try requireIssue(gh, owner: owner, name: name, number: number)
             if let comment {
                 try requirePrivateOrConfirmed(gh, repo: repo, arguments)
                 _ = try runGH(gh, ["issue", "comment", String(number), "-R", repo, "--body-file", "-"], input: comment)
@@ -149,25 +183,44 @@ struct IssueTool {
         }
     }
 
-    /// The repository of the working folder's `origin` (else its first remote) on GitHub.
+    /// The GitHub repository of the working folder: `origin` first, then the other remotes.
     func repository() throws -> (String, String) {
         let remotes = (try? run(git, ["remote"], directory, nil))?.out.split(whereSeparator: \.isNewline).map(String.init) ?? []
         guard !remotes.isEmpty else {
-            throw Failure(message: "\(directory) is not a git repository with a remote: issue tracking needs a GitHub repository.")
+            throw Failure(message: "\(directory) is not a git repository with a remote: issue tracking needs a GitHub repository (pass directory to name the project folder).")
         }
-        for remote in remotes.contains("origin") ? ["origin"] : remotes {
+        for remote in remotes.filter({ $0 == "origin" }) + remotes.filter({ $0 != "origin" }) {
             let url = (try? run(git, ["remote", "get-url", remote], directory, nil))?.out ?? ""
             if let repo = IssueTracking.repository(fromRemote: url) { return repo }
         }
         throw Failure(message: "the repository in \(directory) has no GitHub remote: issue tracking works with GitHub only.")
     }
 
+    /// Fails unless `number` is an issue (not a pull request) of the repository.
+    private func requireIssue(_ gh: String, owner: String, name: String, number: Int) throws {
+        let query = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename } } }"
+        let raw = try runGH(gh, ["api", "graphql", "-f", "query=\(query)", "-f", "owner=\(owner)", "-f", "name=\(name)",
+                                 "-F", "number=\(number)"])
+        let kind = (try? JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8)))?["data"]?["repository"]?["issueOrPullRequest"]?["__typename"]?.stringValue
+        switch kind {
+        case "Issue": return
+        case "PullRequest": throw Failure(message: "#\(number) in \(owner)/\(name) is a pull request, not an issue: nothing was changed.")
+        default: throw Failure(message: "#\(number) is not an issue of \(owner)/\(name): nothing was changed.")
+        }
+    }
+
     /// Posting to a public repository's issues publishes the text: the agent must have asked the user (`public: true`).
+    /// Also fails when the repository's issues are turned off (gh would otherwise post nowhere, or to another repository).
     private func requirePrivateOrConfirmed(_ gh: String, repo: String, _ arguments: [String: JSONValue]) throws {
+        let answer = (try? self.runGH(gh, ["repo", "view", "--json", "visibility,hasIssuesEnabled",
+                                           "--template", "{{.visibility}} {{.hasIssuesEnabled}}", "--", repo]))?
+            .trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ").map { $0.uppercased() } ?? []
+        if answer.count == 2, answer[1] == "FALSE" {
+            throw Failure(message: "issues are turned off in \(repo): tell the user (they can turn them on in the repository's settings). Nothing was posted.")
+        }
         guard arguments["public"]?.boolValue != true else { return }
         // Fails closed: only a repository GitHub says is private or internal goes without the user's yes.
-        let visibility = (try? self.runGH(gh, ["repo", "view", "--json", "visibility", "-q", ".visibility", "--", repo]))?
-            .trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let visibility = answer.first
         if visibility == "PRIVATE" || visibility == "INTERNAL" { return }
         guard visibility == "PUBLIC" else {
             throw Failure(message: "cmds could not tell whether \(repo) is public (gh repo view failed); try again later, or ask the user and call again with public: true.")
@@ -197,7 +250,7 @@ struct IssueTool {
             let query = """
                 query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
                   issue(number: $number) { id }
-                  projectsV2(first: 5) { nodes { id title closed fields(first: 50) { nodes {
+                  projectsV2(first: 5, query: "is:open", minPermissionLevel: WRITE, orderBy: {field: NUMBER, direction: ASC}) { nodes { id title closed fields(first: 50) { nodes {
                     ... on ProjectV2Field { id name dataType }
                     ... on ProjectV2SingleSelectField { id name dataType options { id name } } } } } } } }
                 """

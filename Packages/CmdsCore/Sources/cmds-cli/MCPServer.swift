@@ -148,10 +148,9 @@ final class MCPServer {
         case "ping":
             return Self.result(id: id, .object([:]))
         case "tools/list":
-            // track_issue only while the user has Manage GitHub issues on (#545): other agents never see it.
-            let tracking = insideCmds && enabledSkills().contains { $0.name == "issue-tracking" }
-            let shown = Self.tools.filter { $0.name != "track_issue" || tracking }
-            return Self.result(id: id, .object(["tools": .array(insideCmds ? shown.map(\.definition) : [])]))
+            // Every tool, track_issue too: clients keep the list, so turning the skill on later must not need a restart.
+            // track_issue refuses to run while Manage GitHub issues is off (#545).
+            return Self.result(id: id, .object(["tools": .array(insideCmds ? Self.tools.map(\.definition) : [])]))
         case "tools/call":
             guard let name = params["name"]?.stringValue, let tool = Self.tools.first(where: { $0.name == name }) else {
                 return Self.error(id: id, code: -32602, message: "unknown tool: \(params["name"]?.stringValue ?? "")")
@@ -441,6 +440,7 @@ final class MCPServer {
                                    "description": "create / update: the project status (create default in_progress; close sets done)."]),
                 "target": string("create / update: the target date YYYY-MM-DD (create default: a week from today)."),
                 "public": .object(["type": "boolean", "description": "Only after the user agreed that requests may be posted to this public repository's issues."]),
+                "directory": string("Optional: the absolute path of the project folder, when it is not the folder your terminal started in."),
              ], required: ["action"]),
         Tool(name: "skill",
              description: "Read a cmds skill: a step-by-step guide for a kind of task in cmds (checking a web page, running a dev server or tests, showing results, signing in safely, …). The skills the user turned on are listed in this server's instructions; read one before doing its task.",
