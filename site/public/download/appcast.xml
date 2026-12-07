@@ -7,30 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.54.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.54.0</link>
-      <sparkle:version>74</sparkle:version>
-      <sparkle:shortVersionString>0.54.0</sparkle:shortVersionString>
+      <title>cmds 0.55.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.55.0</link>
+      <sparkle:version>75</sparkle:version>
+      <sparkle:shortVersionString>0.55.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Mon, 07 Dec 2026 16:55:25 GMT</pubDate>
+      <pubDate>Mon, 07 Dec 2026 18:18:41 GMT</pubDate>
       <description><![CDATA[
 <h3>新機能</h3>
 <ul>
-<li>グループを表示（#543）：サイドバーのグループの見出しをクリックすると（三角形以外）、そのグループのワークスペースを並べて表示します。メニューバー、コマンドパレット、<code>cmds group show</code> からも選べます。表示中のグループの見出しはアクセントカラーになります。</li>
-<li>グループへの対応を広げました（#543）：メニューバーのエージェント一覧はグループごとに並びます。コマンドパレットはグループ名でも探せます。スケジュールの「ワークスペースを開始」では、新しいワークスペースをグループに入れられます。音声アシスタントは「Backend グループの状況は」「Backend グループを承認」のような言い方がわかります。MCP の <code>list_panes</code> と <code>list_ports</code> はグループを示します。ログインプロファイルではグループ単位でまとめて設定でき、iPhone のサインイン一覧にもグループが出ます。</li>
-<li>GitHub のイシュー管理（#545）：設定 › スキル の「GitHub のイシューを管理」をオンにすると、エージェントが依頼ごとにイシューを作るか、関係するイシューにコメントします。リポジトリにつながった GitHub Project のステータスと日付も更新し、終わったら閉じます。GitHub に remote があるリポジトリならどれでも、どの Mac でも使えます。使うのはご自身の <code>gh</code> のサインインで、cmds はトークンを保存しません。公開リポジトリに書き込むのは、エージェントがあなたに確認したあとだけです。</li>
+<li>アシスタントの「声を出さない時間」（#243）：どのアプリでもカメラを使っている間（ビデオ通話中）と、設定した時間帯（例 22:00〜7:00）は、アシスタントが声を出さず、答えを画面の文字だけで表示します。話している途中だった言葉もそこで止めます。通話中の報告は、画面共有で見えないよう通話が終わるまで待ちます。メニューバーに理由が出ます。設定 › アシスタント の「カメラの使用中は声を出さない」（最初からオン）と「声を出さない時間帯」（最初はオフ）で変えられます。cmds はカメラを起動しません。macOS にカメラが動いているかを尋ねるだけです。</li>
 </ul>
 <h3>New</h3>
 <ul>
-<li>Show a group (#543): click a group's header in the sidebar (not its triangle) to see its workspaces side by side; also from the menu bar item, the command palette and <code>cmds group show</code>. The header of the group shown is in the accent colour.</li>
-<li>Groups everywhere (#543): the menu bar item lists agents by group, the command palette finds groups, schedules can start a workspace in a group, the voice assistant understands "how is the Backend group doing" and "approve the Backend group", MCP <code>list_panes</code> and <code>list_ports</code> name groups, Login Profiles set a whole group at once and the iPhone's Sign-ins show groups.</li>
-<li>Manage GitHub issues (#545): turn it on in Settings › Skills and agents turn each request into an issue (or a comment on the open one), keep its status and dates on the linked GitHub Project and close it when done, in any repository with a GitHub remote, on any Mac. It uses your own <code>gh</code> sign-in (cmds keeps no token); public repositories only after the agent asked you.</li>
+<li>Assistant quiet times (#243): while a camera is in use (a video call in any app) and during quiet hours you set (for example 22:00–07:00), the assistant speaks nothing and shows its answers as text only; what it was saying stops. Reports during a call still wait until it ends, so a shared screen never shows them. The menu bar says why it is silent. Settings › Assistant › Silent while a camera is on (on by default) and Silent from … to … (off by default). cmds never opens the camera; it only asks macOS whether one is running.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.54.0/cmds-0.54.0.dmg" length="19872939" type="application/octet-stream" sparkle:edSignature="i5q95EPvpxvgz6zcfW5DNHJ0lvsNG/LXUODvln7sW7G1fJvBkHKajjl3HnwGu2kiUBYIzSOZmJtrW9GVeFEfBA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.55.0/cmds-0.55.0.dmg" length="19891337" type="application/octet-stream" sparkle:edSignature="InBfUEBNc6ued+93lyLoMv9FqBtamikqyC6yOQXtUylvhFhxixR87Zc4KmxVwR3QhWOqov7UDUznQaUbE8/hCQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: kr2GOxFoXoZzWnBCyBPu9W8SIfzYqSDBipdblmYsw6uP9zex8ZOVKSAR+dqfmcxGtz/vyRMl8uUbrKFTQixSCg==
-length: 4167
+edSignature: yc1MnO2a1exgsrJ9kLUqrdVF4zqmWievtwko3ZFOzCPgmTdfEL/V67SH+EmPJahF9H2JgGdm1EDOh7C+B8BlBg==
+length: 2645
 -->
