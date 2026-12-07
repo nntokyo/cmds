@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   password in the address is refused) and shows it, so transfers, compare and sync, previews and the folder tree work
   on it. Recent servers are offered. `cmds files smb://server/share` and API `files.connect` connect too, always after
   a confirmation in cmds (connecting can make macOS send a saved password).
+- Files panes: S3-compatible buckets (#499 part 2) — AWS S3, Cloudflare R2, MinIO… — with `s3://[profile@]bucket` in
+  New Remote Files Pane… or `cmds files s3://…`. Keys come from the AWS CLI profile (cmds stores none; `endpoint_url`
+  for other services). Browsing, new folder, rename, open/preview/edit, transfers, compare and sync work; Move to Trash
+  moves into `.cmds-trash/` in the bucket (nothing is deleted); compare and sync go by size on S3 (it keeps no dates).
 
 - iPhone and iPad: Siri and Shortcuts (#243 P3c): "Ask cmds" / 「cmdsに頼む」 and "cmds status" / 「cmdsの状況」, and the
   Shortcuts actions Ask the Mac's Assistant and Agent Status on the Mac. The companion opens and hands the request to

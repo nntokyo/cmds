@@ -68,13 +68,14 @@ enum RemoteFilesSheet {
         let alert = NSAlert()
         alert.messageText = String(localized: "New Remote Files Pane")
         alert.informativeText = String(localized: "Lists a folder on an SSH host over SFTP with your ssh (~/.ssh/config, keys, agent). cmds never asks for or stores passwords, and only connects to hosts whose key is already in known_hosts.")
+            + "\n\n" + String(localized: "For an S3 bucket (AWS, Cloudflare R2, MinIO…), type s3://bucket or s3://profile@bucket: the keys come from that AWS CLI profile (~/.aws).", comment: "New Remote Files Pane")
         alert.addButton(withTitle: String(localized: "Open"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         let host = NSComboBox()
         host.completes = true
         host.usesDataSource = false
         host.addItems(withObjectValues: CmdsEnv.filesSSHConfig() == nil ? SSHConfigHosts.load() : [])
-        host.placeholderString = String(localized: "host, user@host or ~/.ssh/config alias")
+        host.placeholderString = String(localized: "host, user@host, ~/.ssh/config alias or s3://bucket")
         host.stringValue = UserDefaults.standard.string(forKey: lastHostKey)
             ?? controller.focusedPane?.ssh?.launch.host ?? ""
         let directory = NSTextField()

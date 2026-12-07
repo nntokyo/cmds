@@ -53,6 +53,7 @@ extension FilesPane {
 
     /// Resolves `path` on the server (`~`, `~/…`, relative to home, `..`), then lists it. Blocks; never on main.
     nonisolated static func readRemote(host: String, path: String) throws -> RemoteListing {
+        if S3Location.isS3(host) { return try readS3(host: host, path: path) }
         let tree = try RemoteConnections.shared.tree(host: host)
         let client = tree.client
         var folder = try client.realpath(RemotePath.absolute(path, home: tree.home))
@@ -75,6 +76,25 @@ extension FilesPane {
         return RemoteListing(folder: folder, entries: entries, select: select)
     }
 
+    /// An S3 bucket (#499 part 2): paths are absolute in the bucket (`~` is its top); a key names a file, a prefix a
+    /// folder. Blocks; never on main.
+    nonisolated static func readS3(host: String, path: String) throws -> RemoteListing {
+        let tree = try RemoteConnections.shared.s3Tree(host: host)
+        var folder = RemotePath.normalized(RemotePath.absolute(path, home: "/"))
+        var select: String?
+        if folder != "/", let item = try tree.item(at: folder), item.kind == .file {
+            select = RemotePath.name(folder)
+            folder = RemotePath.parent(folder)
+        }
+        let entries = try tree.listWithDates(folder).filter { FileNames.isValid($0.name) }.map { item -> FileEntry in
+            let isFolder = item.kind == .folder
+            return FileEntry(name: item.name, isFolder: isFolder, isHidden: item.name.hasPrefix("."),
+                             size: isFolder ? nil : item.size, modified: item.modified,
+                             kind: kindDescription(name: item.name, isFolder: isFolder))
+        }
+        return RemoteListing(folder: folder, entries: entries, select: select)
+    }
+
     nonisolated static func kindDescription(name: String, isFolder: Bool) -> String {
         if isFolder { return UTType.folder.localizedDescription ?? "Folder" }
         let ext = (name as NSString).pathExtension
@@ -92,7 +112,7 @@ extension FilesPane {
     }
 
     nonisolated static func isConnectionError(_ error: Error) -> Bool {
-        if error is SSHConnectError { return true }
+        if error is SSHConnectError || error is AWSProfiles.Problem || error is S3Endpoint.Invalid { return true }
         if case .disconnected? = error as? SFTPError { return true }
         return false
     }
@@ -100,6 +120,8 @@ extension FilesPane {
     /// What the user reads when a remote operation fails.
     nonisolated static func remoteErrorText(_ error: Error) -> String {
         if let error = error as? SSHConnectError { return error.failure.localizedText }
+        if let error = error as? AWSProfiles.Problem { return error.description }
+        if let error = error as? S3Endpoint.Invalid { return error.description }
         if let error = error as? SFTPError {
             switch error.statusCode {
             case .noSuchFile: return String(localized: "No such file or folder on the server.")
@@ -131,7 +153,7 @@ extension FilesPane {
 
     /// Runs `work` with the host's tree off the main thread, showing `activity` in the status line, then `completion`
     /// on main with the error, if any.
-    func onServer(_ activity: String?, _ work: @escaping @Sendable (SFTPFileTree) throws -> Void,
+    func onServer(_ activity: String?, _ work: @escaping @Sendable (FileTree) throws -> Void,
                   completion: @escaping @MainActor (Error?) -> Void) {
         guard let host else { return }
         remoteActivity = activity
@@ -139,7 +161,7 @@ extension FilesPane {
         DispatchQueue.global(qos: .userInitiated).async {
             var failure: Error?
             do {
-                try work(try RemoteConnections.shared.tree(host: host))
+                try work(try RemoteConnections.shared.fileTree(host: host))
             } catch {
                 failure = error
             }
@@ -156,6 +178,9 @@ extension FilesPane {
     }
 
     func remotePath(_ entry: FileEntry) -> String { RemotePath.join(folder, entry.name) }
+
+    /// The pane shows an S3 bucket (#499 part 2), not an SSH host.
+    var isS3: Bool { host.map(S3Location.isS3) ?? false }
 
     // MARK: - Commands
 
