@@ -462,6 +462,18 @@ in `CmdsCore/Assistant` and `CmdsCore/PaidFeatures.swift`.
   (finalised noise) is dropped. Its `fastResults` option was tried and rejected: it gives early volatile results but a
   worse final transcript (「APIの」 → 「AP来の」), so partial transcripts are not used to route early. Speech beginning
   (`onSpeech`) warms the on-device model up (`AssistantBrain.prewarm`, at most every 30 s).
+- **Recognition only while someone speaks** (#243 P4, instead of a wake-word model): when listening all the time,
+  `AudioPump` holds audio back from the recogniser between utterances, keeping the last 0.6 s
+  (`AssistantSpeechGate.preRoll`); it opens when `AssistantEndpoint` hears speech begin and closes 1.6 s after the last
+  moment the level was at least the endpoint's continue level (`AssistantSpeechGate.hangover`, longer than the 0.8 s
+  that ends an utterance; soft speech after a final keeps it open), and on closing asks the recogniser to finalise
+  what it holds (a short "yes" too brief for an early end is not joined to the next utterance). `AudioPump` decides
+  keep or hand over and yields under one lock, so the pre-roll always goes out first. The name is still what
+  addresses the assistant; the level only decides when recognition runs. In a quiet room the recogniser gets audio
+  only while someone talks (a test file with 5.4 s of speech in 26.4 s: 9.2 s fed, the same transcripts, the first
+  final 0.2 s later); a loud room keeps it open as before. `defaults write tokyo.n-n.cmds AssistantSpeechGate -bool
+  false` turns it off (read when the microphone starts); `debug.assistant` `hear_audio` `gate: false` compares, and `heardAudio` reports `audioSeconds`
+  and `analyzerSeconds`.
 - **Loud places** (#270): `AssistantListening` (Settings › Assistant › Listening). `noiseReduction` and `pushToTalk`
   turn on `AVAudioInputNode.setVoiceProcessingEnabled` (noise suppression, echo cancellation, AGC) before the engine
   starts, with other apps' audio not ducked (`voiceProcessingOtherAudioDuckingConfiguration` `.min`); its input may

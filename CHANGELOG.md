@@ -28,6 +28,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the Mac's assistant once connected (the answer is read out; anything it would do waits on its card, confirmed only by
   a tap). A request not sent within 90 seconds is dropped.
 
+### Changed
+
+- Assistant on the Mac: speech recognition runs only while someone is speaking (#243 P4). Between utterances the
+  microphone's level is still watched, but the recogniser gets no audio, so a quiet room costs far less energy.
+
 ## [0.51.0] - 2026-12-06
 
 ### Added

@@ -64,6 +64,20 @@ final class AssistantListener {
     private var levelShown = Date.distantPast
     /// Finalise at `endpoint` (else only when the recogniser does; `debug.assistant` `hear_audio {endpoint: false}`).
     var finalizesEarly = true
+    /// Recognition only while someone speaks (#243 P4, `AssistantSpeechGate`), when listening all the time. On unless
+    /// `defaults write <app> AssistantSpeechGate -bool false` (`debug.assistant` `hear_audio {gate: false}` compares).
+    /// Read at each start of the microphone.
+    private var gatesBySpeech = true
+    /// `hear_audio {gate}` for one feed (DEBUG), applied after its checks so a running microphone is never affected.
+    private var gateOverride: Bool?
+    private func readGateSetting() {
+        gatesBySpeech = gateOverride ?? (AppSettings.shared.defaults.object(forKey: "AssistantSpeechGate") as? Bool ?? true)
+    }
+    private var gate = AssistantSpeechGate()
+    /// The gate applies now (push to talk opens and closes by the key instead).
+    private var gated: Bool { gatesBySpeech && mode.listensAlways }
+    /// Audio goes to the recogniser now (for a new pump).
+    private var flowing: Bool { isHeld || (mode.listensAlways && (!gated || gate.isOpen)) }
     /// Words recognition should expect (`AnalysisContext.contextualStrings`): the assistant's names, Claude Code,
     /// Codex, cmds, the workspaces' titles and agents.
     private var vocabulary: [String] = []
@@ -101,6 +115,9 @@ final class AssistantListener {
         var finalizes: [TimeInterval] = []
         var floor: Float = 0
         var done = false
+        /// Audio heard, and how much of it reached the recogniser (#243 P4).
+        var audioSeconds: Double = 0
+        var analyzerSeconds: Double = 0
     }
     private(set) var debugRecord: DebugRecord?
     #endif
@@ -179,7 +196,8 @@ final class AssistantListener {
         if let device { AssistantAudioDevices.select(uid: device, on: node) }
         if mode.reducesNoise { Self.reduceNoise(on: node) }
         let format = node.outputFormat(forBus: 0)
-        let pump = startPump(from: format, into: input, fed: pump?.fedSeconds ?? 0, open: isHeld || mode.listensAlways)
+        if self.pump == nil { readGateSetting() }
+        let pump = startPump(from: format, into: input, fed: pump?.fedSeconds ?? 0, open: flowing)
         Self.installTap(on: node, format: format, pump: pump)
         engine.prepare()
         self.engine = engine
@@ -306,20 +324,25 @@ final class AssistantListener {
     /// then `tail` seconds of faint noise (a quiet room), instead of the microphone (never touched: no permission is
     /// asked, speech is recognised on the Mac). Measures the end of an utterance; stops when it is done.
     /// `release` (#270): push to talk, the key held from the start and let go this many seconds into the file.
-    func debugFeed(_ url: URL, locale: Locale, tail: TimeInterval, release: TimeInterval? = nil) async throws {
+    func debugFeed(_ url: URL, locale: Locale, tail: TimeInterval, release: TimeInterval? = nil, gate: Bool? = nil) async throws {
         guard !isRunning, !wanted else { return }
         wanted = true
+        gateOverride = gate
+        readGateSetting()
         let mode = self.mode
         if release != nil { self.mode = .pushToTalk }
         defer {
             stop()
             self.mode = mode
+            gateOverride = nil
+            readGateSetting()
             debugRecord?.done = true
         }
         let file = try AVAudioFile(forReading: url)
         guard try await startAnalyzer(locale: locale), let input else { return }
         let format = file.processingFormat
-        let pump = startPump(from: format, into: input, fed: 0, open: self.mode.listensAlways)
+        self.gate.reset()
+        let pump = startPump(from: format, into: input, fed: 0, open: flowing)
         isRunning = true
         if release != nil { push(true) }
         let length = Double(file.length) / format.sampleRate
@@ -342,6 +365,8 @@ final class AssistantListener {
             }
             pump.push(buffer)
             fed += Double(buffer.frameLength) / format.sampleRate
+            debugRecord?.audioSeconds = fed
+            debugRecord?.analyzerSeconds = pump.fedSeconds
             if let release, isHeld, fed >= release { push(false) }
             let wait = start.addingTimeInterval(fed).timeIntervalSinceNow
             if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
@@ -436,6 +461,7 @@ final class AssistantListener {
     /// this listener.
     private func startPump(from format: AVAudioFormat, into input: AnalyzerFeed, fed: Double, open: Bool) -> AudioPump {
         let pump = Self.pump(from: format, to: input.format, continuation: input.continuation, fed: fed)
+        pump.preRoll = gated ? AssistantSpeechGate.preRoll : AssistantListening.preRoll
         pump.hold(open)
         self.pump = pump
         Self.current = self
@@ -462,6 +488,12 @@ final class AssistantListener {
         debugRecord?.floor = endpoint.floor ?? 0
         #endif
         let finalizes = endpoint.shouldFinalize(now: now)
+        if gated, let change = gate.update(began: began, active: level >= endpoint.continueLevel, now: now) {
+            pump?.hold(change == .open)
+            // Whatever the recogniser still holds (a short "yes" too brief for an early end) comes out now, not
+            // joined to the next utterance.
+            if change == .close, held == nil, let analyzer { Task { await Self.finalize(analyzer) } }
+        }
         guard mode.listensAlways || isHeld else { return }
         if began { onSpeech?() }
         if finalizes, finalizesEarly, held == nil, let analyzer {
@@ -498,6 +530,7 @@ final class AssistantListener {
         wanted = false
         isHeld = false
         held = nil
+        gate.reset()
         guard isRunning || analyzer != nil else { return }
         isRunning = false
         stopEngine()
@@ -530,8 +563,15 @@ private final class AudioPump: @unchecked Sendable {
     private let level: @Sendable (Float) -> Void
     private let lock = NSLock()
     private var fed: Double
-    /// Audio goes to the analyzer (always, except in push to talk while the key is up).
+    /// Audio goes to the analyzer (always, except in push to talk while the key is up, and between utterances when
+    /// recognition follows speech, #243 P4).
     private var open = true
+    private var keptLimit = AssistantListening.preRoll
+    /// Seconds kept while closed, handed over when it opens.
+    var preRoll: TimeInterval {
+        get { lock.withLock { keptLimit } }
+        set { lock.withLock { keptLimit = newValue } }
+    }
     /// Converted audio kept while closed (the pre-roll), oldest first.
     private var kept: [AVAudioPCMBuffer] = []
 
@@ -555,31 +595,32 @@ private final class AudioPump: @unchecked Sendable {
     }
 
     /// Opens (with the pre-roll kept) or closes the way to the analyzer. The level is measured either way.
+    /// Opening and pushing decide and hand over under one lock (the stream's yield does not block), so the
+    /// pre-roll always goes out before newer audio and no buffer is kept after a flush (#243 P4: this happens at the
+    /// start of every utterance, where the name is).
     func hold(_ open: Bool) {
-        let flushed: [AVAudioPCMBuffer] = lock.withLock {
+        lock.withLock {
             self.open = open
-            defer { kept = [] }
-            return open ? kept : []
+            if open { kept.forEach(yieldLocked) }
+            kept = []
         }
-        flushed.forEach(yield)
     }
 
     func push(_ buffer: AVAudioPCMBuffer) {
-        let isOpen = lock.withLock { open }
         report(buffer)
         guard let output = converted(buffer) else { return }
-        guard isOpen else {
-            lock.withLock {
-                kept.append(output)
-                var seconds = kept.reduce(0) { $0 + Double($1.frameLength) / $1.format.sampleRate }
-                while seconds > AssistantListening.preRoll, let first = kept.first {
-                    seconds -= Double(first.frameLength) / first.format.sampleRate
-                    kept.removeFirst()
-                }
+        lock.withLock {
+            guard !open else {
+                yieldLocked(output)
+                return
             }
-            return
+            kept.append(output)
+            var seconds = kept.reduce(0) { $0 + Double($1.frameLength) / $1.format.sampleRate }
+            while seconds > keptLimit, let first = kept.first {
+                seconds -= Double(first.frameLength) / first.format.sampleRate
+                kept.removeFirst()
+            }
         }
-        yield(output)
     }
 
     private func converted(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
@@ -601,9 +642,9 @@ private final class AudioPump: @unchecked Sendable {
         return error == nil && output.frameLength > 0 ? output : nil
     }
 
-    private func yield(_ buffer: AVAudioPCMBuffer) {
-        let seconds = Double(buffer.frameLength) / buffer.format.sampleRate
-        lock.withLock { fed += seconds }
+    /// With `lock` held.
+    private func yieldLocked(_ buffer: AVAudioPCMBuffer) {
+        fed += Double(buffer.frameLength) / buffer.format.sampleRate
         continuation.yield(AnalyzerInput(buffer: buffer))
     }
 

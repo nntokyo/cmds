@@ -215,8 +215,9 @@ requests from iPhone** (on by default) turns this off.
 
 ## Privacy and cost
 
-- Speech is recognised on this Mac (SpeechAnalyzer). What is not addressed to the assistant is dropped at once; no
-  audio and no transcript is stored.
+- Speech is recognised on this Mac (SpeechAnalyzer), and only while someone is speaking: between utterances the
+  microphone's level is watched, but recognition gets no audio, which saves energy in a quiet room. What is not
+  addressed to the assistant is dropped at once; no audio and no transcript is stored.
 - Answers come from the workspaces' state and Apple's on-device model. Nothing is sent to a server, except a detailed
   summary you ask for, web questions and free instructions: they run `claude -p` (your Claude Code login) in an empty
   temporary folder, without MCP servers or any permission-skipping flag, with a time limit, and without your own
