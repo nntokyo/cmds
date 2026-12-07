@@ -42,7 +42,7 @@ extension SyncServer {
         }
         let workspaces = controller.workspaces.map { workspace in
             SyncWorkspaceProfile(id: workspace.id, title: DefaultTitle.localized(workspace.title),
-                                 choice: workspace.chosenBrowserProfile.map { $0 ?? "" })
+                                 choice: workspace.chosenBrowserProfile.map { $0 ?? "" }, group: workspace.group)
         }
         send(.signIns(.init(id: id, passwords: passwords, profiles: profiles, workspaces: workspaces)), to: client)
     }

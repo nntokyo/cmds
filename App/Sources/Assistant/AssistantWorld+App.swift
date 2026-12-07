@@ -23,7 +23,7 @@ extension AgentOverview {
                 id: workspace.id, title: workspace.displayTitle, state: state,
                 agent: workspace.primaryAgent?.usage.agent.displayName, topic: workspace.agentTopic,
                 notification: workspace.notificationText, waitingSince: waitingSince(workspace),
-                directory: workspace.localWorkingDirectory, panes: panes)
+                directory: workspace.localWorkingDirectory, panes: panes, group: workspace.group)
         }, now: now)
     }
 

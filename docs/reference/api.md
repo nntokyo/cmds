@@ -108,6 +108,7 @@ One JSON object per line, in both directions. Lines are capped at 8 MB.
 | `workspace.groups` | – | `[{"name", "collapsed", "workspaces": [id]}]` in sidebar order |
 | `workspace.set_group` | `workspaces?` (ids) or `workspace?` (default: selected), `group` (a name, made when new; `null`: out of its group) | groups as `workspace.groups` |
 | `workspace.group_rename` / `workspace.ungroup` / `workspace.group_collapse` | `group`, and `name` / – / `collapsed` | groups as `workspace.groups` |
+| `workspace.group_show` | `group`, optional `workspace` (the member with the keyboard) | the tiled view as `view.tile`: the group's workspaces side by side (one member: just that one) |
 | `project.show` | `workspace?` | `{path, lines, confirmed}`: the workspace's `.cmds.json` (in its local folder or a parent up to the repository) and whether the user confirmed this version; 404 when there is none, invalid params when it is invalid |
 | `shortcuts.list` | – | `{shortcuts: [{id, menu, shortcut, keys, default, custom}]}`: every main menu item with an action, its key now (`⇧⌘D`; `keys` as `cmds shortcuts set` takes it) and by default, and whether the user changed it |
 | `shortcuts.set` | `id`, `keys?` | The item's entry as in `shortcuts.list`: `keys` a shortcut (`cmd+shift+d`), `""` none, absent the default. Invalid params for an unknown id, an invalid key, or a key another item has (named) |
@@ -258,7 +259,7 @@ The Swift definitions are in `Packages/CmdsCore/Sources/CmdsCore` (`Models.swift
   account resets, else once), `{"type": "codexLimitReset", "delay", "repeats"?}` (Codex's limit: the latest reset of
   a window at 100 % in its session files), `{"type": "interval", "every", "from"}` (seconds, 300–604800; fires at
   `from + k × every`; files with one are version 3). `action`: `{"type": "startWorkspace", "cwd", "title"?, "account"?` (name or
-  `auto`), `"command"?, "prompt"?}`; `{"type": "continueSession", "agent": "claude"|"codex", "sessionID", "cwd"?,
+  `auto`), `"command"?, "prompt"?, "group"?}` (`group`: the sidebar group the new workspace joins); `{"type": "continueSession", "agent": "claude"|"codex", "sessionID", "cwd"?,
   "account"?, "prompt", "pane"?, "paneTag"?}` (`pane`, input only: the pane to use when several hold the session,
   stored as that pane's tag `paneTag`; without it, or when that pane no longer holds the session, such a run is skipped
   with `ambiguousSession`; no `account` for Codex); or `{"type": "sendText",

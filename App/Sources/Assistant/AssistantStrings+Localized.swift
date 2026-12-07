@@ -44,6 +44,10 @@ private extension AssistantLine {
         case .workingList(let count, let names):
             return String(localized: "\(count) working: \(names).", comment: "assistant: spoken status (count and names of workspaces whose agent works)")
         case .allQuiet(let count): return String(localized: "\(count) agents, nothing needs you.", comment: "assistant: spoken status")
+        case .groupHeading(let group, let count):
+            // English has the singular ("1 workspace"): CmdsCore's text.
+            guard AssistantLanguage.current.isJapanese else { return english }
+            return String(localized: "Group \(group), \(count) workspaces.", comment: "assistant: spoken before a workspace group's status (#543)")
         case .counts(let workspaces, let agents, let waiting):
             // English has singulars ("1 workspace"): CmdsCore's text; Japanese has none.
             guard AssistantLanguage.current.isJapanese else { return english }

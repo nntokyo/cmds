@@ -6,12 +6,15 @@ import CmdsCore
 struct CommandPaletteItem {
     enum Kind: String {
         case workspace, pane, command, session, port
+        /// A workspace group (#543): shows its workspaces side by side.
+        case group
         /// A line of a terminal's scrollback (Find in All Terminals).
         case line
 
         var label: String {
             switch self {
             case .workspace: String(localized: "Workspace")
+            case .group: String(localized: "Group", comment: "command palette kind: a workspace group (#543)")
             case .pane: String(localized: "Pane")
             case .command: String(localized: "Command")
             case .session: String(localized: "Agent Session")
@@ -23,6 +26,7 @@ struct CommandPaletteItem {
         var symbol: String {
             switch self {
             case .workspace: "rectangle.stack"
+            case .group: "square.grid.2x2"
             case .pane: "rectangle.split.2x1"
             case .command: "command"
             case .session: "clock.arrow.circlepath"
@@ -65,15 +69,31 @@ struct CommandPaletteItem {
     /// Workspaces and their panes (sidebar order), recent agent sessions, listening ports, then the enabled menu
     /// commands. Call while `window` has the keyboard: menu items are validated against its first responder.
     static func collect(controller: AppController, window: NSWindow) -> [CommandPaletteItem] {
-        var items = workspaces(controller) + panes(controller) + sessions(controller) + ports(controller)
+        var items = groups(controller) + workspaces(controller) + panes(controller) + sessions(controller) + ports(controller)
         if let menu = NSApp.mainMenu { items += commands(in: menu, path: []) }
         return items
+    }
+
+    /// The sidebar's groups (#543): choosing one shows its workspaces side by side; its members' names are searched too.
+    private static func groups(_ controller: AppController) -> [CommandPaletteItem] {
+        controller.workspaceGroups.map { group in
+            let name = group.name
+            let titles = group.members.compactMap { controller.workspace(id: $0)?.displayTitle }
+            let count = group.members.count == 1
+                ? String(localized: "1 workspace", comment: "command palette: a group's size, one workspace (#543)")
+                : String(localized: "\(group.members.count) workspaces", comment: "command palette: a group's size (#543)")
+            return CommandPaletteItem(kind: .group, title: name, detail: ([count] + titles).joined(separator: " · "),
+                                      alternates: ["Group \(name)", "Show Group \(name)"]) { [weak controller] in
+                do { try controller?.showGroup(name) } catch { NSSound.beep() }
+            }
+        }
     }
 
     private static func workspaces(_ controller: AppController) -> [CommandPaletteItem] {
         controller.workspaces.map { workspace in
             let id = workspace.id
-            let place = [workspace.workingDirectory?.abbreviatingHome, workspace.gitBranch].compactMap { $0 }
+            // The group first (#543): typing a group's name finds its workspaces.
+            let place = [workspace.group, workspace.workingDirectory?.abbreviatingHome, workspace.gitBranch].compactMap { $0 }
             return CommandPaletteItem(kind: .workspace, title: workspace.displayTitle,
                                       detail: place.joined(separator: " · ")) { [weak controller] in
                 try? controller?.selectWorkspace(id: id)
@@ -86,7 +106,7 @@ struct CommandPaletteItem {
         guard let pane = controller.pane(id: paneID), let own = controller.workspace(id: pane.workspaceID) else { return [] }
         var items = controller.workspaces.filter { $0 !== own }.map { workspace in
             let id = workspace.id
-            let place = [workspace.workingDirectory?.abbreviatingHome, workspace.gitBranch].compactMap { $0 }
+            let place = [workspace.group, workspace.workingDirectory?.abbreviatingHome, workspace.gitBranch].compactMap { $0 }
             return CommandPaletteItem(kind: .workspace, title: workspace.displayTitle,
                                       detail: place.joined(separator: " · ")) { [weak controller] in
                 do { try controller?.movePane(paneID: paneID, toWorkspace: id) } catch { NSSound.beep() }
@@ -110,7 +130,7 @@ struct CommandPaletteItem {
                 let english = "\(pane.agentTopic ?? pane.title) \(workspace.displayTitle) · "
                     + sourceTitles.englishOrSame(pane.kind.label)
                 return CommandPaletteItem(kind: .pane, title: title,
-                                          detail: "\(workspace.displayTitle) · \(pane.kind.label)",
+                                          detail: "\(workspace.group.map { "\($0) › " } ?? "")\(workspace.displayTitle) · \(pane.kind.label)",
                                           alternates: [english]) { [weak controller] in
                     try? controller?.focusPane(id: paneID)
                 }

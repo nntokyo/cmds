@@ -39,6 +39,42 @@ public struct MenuBarSummary: Equatable, Sendable {
             .map(\.2)
     }
 
+    /// A run of the menu's list (#543): a workspace group's entries under its name, or (nil) those without a group.
+    public struct Section: Equatable, Sendable {
+        public var group: String?
+        public var entries: [Entry]
+    }
+
+    /// The entries by workspace group: a section per group that has one, the most urgent first (the state of its
+    /// first entry, then the sidebar's group order), entries in `entries`' order inside each. Workspaces without a
+    /// group make one section (nil) placed the same way. No group at all: one section, as `entries`.
+    /// `groups`: the sidebar's groups in order with their members (`WorkspaceGrouping.groups`).
+    public func sections(groups: [(name: String, members: [String])]) -> [Section] {
+        var groupOf: [String: String] = [:]
+        var rank: [String: Int] = [:]
+        for (index, group) in groups.enumerated() {
+            rank[group.name] = index
+            for id in group.members { groupOf[id] = group.name }
+        }
+        guard entries.contains(where: { groupOf[$0.id] != nil }) else { return entries.isEmpty ? [] : [Section(group: nil, entries: entries)] }
+        var sections: [Section] = []
+        for entry in entries {
+            let group = groupOf[entry.id]
+            if let index = sections.firstIndex(where: { $0.group == group }) {
+                sections[index].entries.append(entry)
+            } else {
+                sections.append(Section(group: group, entries: [entry]))
+            }
+        }
+        // `entries` is sorted by state, so a section's first entry is its most urgent; ties: sidebar order (no group last).
+        return sections.enumerated().sorted { a, b in
+            let stateA = a.element.entries[0].state ?? .stopped, stateB = b.element.entries[0].state ?? .stopped
+            if stateA != stateB { return stateA < stateB }
+            let rankA = a.element.group.flatMap { rank[$0] } ?? Int.max, rankB = b.element.group.flatMap { rank[$0] } ?? Int.max
+            return rankA != rankB ? rankA < rankB : a.offset < b.offset
+        }.map(\.element)
+    }
+
     public var needingUserCount: Int { entries.count { $0.state == .needsUser } }
     public var workingCount: Int { entries.count { $0.state == .working } }
 }

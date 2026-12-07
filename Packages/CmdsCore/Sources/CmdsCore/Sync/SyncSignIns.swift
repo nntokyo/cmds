@@ -50,11 +50,14 @@ public struct SyncWorkspaceProfile: Codable, Equatable, Sendable {
     public var title: String
     /// The chosen profile: a name, "" for the shared data; nil: automatic.
     public var choice: String?
+    /// Its sidebar group (#543); nil from an older Mac or without one. In the Mac's order, a group's members together.
+    public var group: String?
 
-    public init(id: String, title: String, choice: String?) {
+    public init(id: String, title: String, choice: String?, group: String? = nil) {
         self.id = id
         self.title = title
         self.choice = choice
+        self.group = group
     }
 }
 

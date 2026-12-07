@@ -20,6 +20,8 @@ public enum ScheduleProblem: Equatable, Sendable {
     case noAccounts
     case folderInvalid
     case titleInvalid
+    /// `startWorkspace.group` is not a name the sidebar takes (`WorkspaceGrouping.validatedName`, #543).
+    case groupInvalid
     case commandInvalid
     case promptWithoutCommand
     case promptInvalid
@@ -52,6 +54,7 @@ public enum ScheduleProblem: Equatable, Sendable {
         case .noAccounts: return "no accounts (cmds accounts add NAME DIR)"
         case .folderInvalid: return "the folder must be an absolute path or start with ~/"
         case .titleInvalid: return "the title must be at most \(ScheduleLimits.maxTitleLength) characters without control characters"
+        case .groupInvalid: return "the group must be 1 to \(WorkspaceGrouping.maxNameLength) characters without control characters"
         case .commandInvalid: return "the command must be one line of at most \(ScheduleLimits.maxCommandBytes / 1024) KB without control characters"
         case .promptWithoutCommand: return "a prompt needs a command that starts Claude Code"
         case .promptInvalid: return "the prompt must not be empty or contain control characters other than line breaks and tabs"
@@ -98,6 +101,7 @@ public enum ScheduleValidation {
             if let title = action.title, title.count > ScheduleLimits.maxTitleLength || hasControlCharacters(title) {
                 problems.append(.titleInvalid)
             }
+            if let group = action.group, (try? WorkspaceGrouping.validatedName(group)) != group { problems.append(.groupInvalid) }
             if let account = action.account, account.lowercased() != ClaudeAccounts.automatic,
                ClaudeAccounts.nameProblem(account) != nil {
                 problems.append(.accountInvalid(account))

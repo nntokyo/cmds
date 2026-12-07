@@ -7,6 +7,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Workspace groups everywhere (#543):
+  - **Show a group**: click a group's header in the sidebar (not its triangle), choose it in the menu bar item or
+    the command palette, or `cmds group show G` / API `workspace.group_show`: its workspaces side by side in the
+    tiled view (a group of one: just that workspace). The header is in the accent colour while its group is shown;
+    its context menu has Show Group.
+  - The menu bar item lists the agents under their groups (the group that needs you first), with ⌘1…9 in that
+    order; the reply panel's title names the group.
+  - The command palette finds groups and finds workspaces and panes by their group's name.
+  - Schedules: "Start a workspace" can put the new workspace in a group (`--group G`; the editor offers the existing
+    groups); the pane list of "Type into a pane" names each pane's group.
+  - The voice assistant understands groups: "how is the Backend group doing", "approve the Backend group" (one
+    confirmation for its agents).
+  - MCP: `list_panes` names the group of the agent's workspace and its other workspaces; `list_ports` shows each
+    workspace's group.
+  - Login Profiles: a group's row sets the profile of all its workspaces (Mixed when they differ); the iPhone's
+    Sign-ins show each workspace's group.
+
 ## [0.53.0] - 2026-12-08
 
 ### Changed

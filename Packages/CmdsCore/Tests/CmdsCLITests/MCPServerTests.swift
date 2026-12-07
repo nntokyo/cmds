@@ -673,6 +673,20 @@ final class MCPServerTests: XCTestCase {
         XCTAssertTrue(lines[2].hasPrefix("p9  terminal") && lines[2].contains("[opened from your terminal]"), lines[2])
     }
 
+    /// #543: the workspace's sidebar group and its other workspaces come first; ports show each workspace's group.
+    func testListPanesAndPortsNameTheGroup() throws {
+        replies["workspace.list"] = .array([
+            .object(["id": "w1", "title": "app", "selected": true, "attention": false, "panes": .array([]), "ports": [3000],
+                     "group": "Shop"]),
+            .object(["id": "w2", "title": "api", "selected": false, "attention": false, "panes": .array([]), "ports": .array([]),
+                     "group": "Shop"]),
+            .object(["id": "w3", "title": "blog", "selected": false, "attention": false, "panes": .array([]), "ports": .array([])]),
+        ])
+        let listing = try XCTUnwrap(text(callTool(server(), "list_panes")))
+        XCTAssertEqual(listing.split(separator: "\n").first.map(String.init), "Workspace app is in the group Shop with: w2 api")
+        XCTAssertEqual(text(callTool(server(), "list_ports")), "http://localhost:3000  w1 app  {Shop} (your workspace)")
+    }
+
     func testListPorts() throws {
         replies["workspace.list"] = .array([
             .object(["id": "w1", "title": "app", "selected": true, "attention": false, "panes": .array([]), "ports": [3000, 5173]]),

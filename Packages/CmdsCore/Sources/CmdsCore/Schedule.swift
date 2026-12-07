@@ -237,16 +237,20 @@ public struct StartWorkspace: Codable, Equatable, Sendable {
     public var command: String?
     /// Requires `command`; pasted once Claude Code is idle.
     public var prompt: String?
+    /// The sidebar group the new workspace joins (#543), made when no workspace has it; nil: none.
+    public var group: String?
 
-    public init(cwd: String, title: String? = nil, account: String? = nil, command: String? = nil, prompt: String? = nil) {
+    public init(cwd: String, title: String? = nil, account: String? = nil, command: String? = nil, prompt: String? = nil,
+                group: String? = nil) {
         self.cwd = cwd
         self.title = title
         self.account = account
         self.command = command
         self.prompt = prompt
+        self.group = group
     }
 
-    private enum CodingKeys: String, CodingKey { case cwd, title, account, command, prompt }
+    private enum CodingKeys: String, CodingKey { case cwd, title, account, command, prompt, group }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -258,6 +262,7 @@ public struct StartWorkspace: Codable, Equatable, Sendable {
         account = c.lenientString(.account)
         command = c.lenientString(.command)
         prompt = c.lenientString(.prompt)
+        group = c.lenientString(.group)
     }
 }
 

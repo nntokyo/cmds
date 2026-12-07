@@ -29,4 +29,26 @@ final class MenuBarSummaryTests: XCTestCase {
         XCTAssertEqual(summary.entries.map(\.state), [.needsUser])
         XCTAssertEqual(summary.workingCount, 0)
     }
+
+    // MARK: Groups (#543)
+
+    func testWithoutGroupsOneSectionInStateOrder() {
+        let summary = MenuBarSummary([entry("w1", .working), entry("w2", needsUser: true)])
+        let sections = summary.sections(groups: [])
+        XCTAssertEqual(sections.map(\.group), [nil])
+        XCTAssertEqual(sections[0].entries.map(\.id), ["w2", "w1"])
+        XCTAssertEqual(MenuBarSummary([]).sections(groups: []), [])
+    }
+
+    func testSectionsByGroupMostUrgentFirst() {
+        let summary = MenuBarSummary([
+            entry("a1", .done), entry("a2", .working), entry("b1", .idle), entry("b2", needsUser: true),
+            entry("x", .working), entry("c1"),
+        ])
+        let groups = [(name: "A", members: ["a1", "a2"]), (name: "B", members: ["b1", "b2"]), (name: "C", members: ["c1"])]
+        let sections = summary.sections(groups: groups)
+        // B needs the user; A and the ungrouped one are working (A first: sidebar order, no group last); C has no agent.
+        XCTAssertEqual(sections.map(\.group), ["B", "A", nil])
+        XCTAssertEqual(sections.map { $0.entries.map(\.id) }, [["b2", "b1"], ["a2", "a1"], ["x"]])
+    }
 }

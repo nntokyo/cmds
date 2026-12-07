@@ -242,31 +242,47 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         workingMenuItems = []
         itemStates = [:]
         highlightedItem = nil
-        let entries = AppSettings.shared.menuBar(.workspaces) ? summary.entries : []
+        let sections = AppSettings.shared.menuBar(.workspaces) ? AgentOverview.sections(controller) : []
+        let entries = sections.flatMap(\.entries)
         let reply = AppSettings.shared.menuBar(.replyPanel)
-        for (index, entry) in entries.enumerated() {
-            guard let workspace = controller.workspace(id: entry.id), let state = entry.state else { continue }
-            let item = workspaceItem(workspace, state: state)
-            if index < 9 {  // ⌘1…⌘9 while the menu is open, in menu order
-                item.keyEquivalent = "\(index + 1)"
-                item.keyEquivalentModifierMask = .command
+        var index = 0
+        for section in sections {
+            // Grouped (#543): the group's name; choosing it shows the group's workspaces side by side.
+            if let group = section.group {
+                menu.addItem(groupItem(group))
+            } else if sections.count > 1 {
+                let other = NSMenuItem(title: String(localized: "No Group", comment: "menu bar: header of the workspaces without a group"),
+                                       action: nil, keyEquivalent: "")
+                other.isEnabled = false
+                menu.addItem(other)
             }
-            if state == .working { workingMenuItems.append(item) }
-            itemStates[ObjectIdentifier(item)] = state
-            menu.addItem(item)
-            if reply {
-                // With ⌥ held: bring cmds forward on it, as before the reply panel.
-                let open = workspaceItem(workspace, state: state)
-                open.action = #selector(openWorkspaceInCmds(_:))
-                if #available(macOS 14.4, *) {
-                    open.subtitle = String(localized: "Open in cmds", comment: "menu bar reply panel: shows the pane in the main window")
+            for entry in section.entries {
+                guard let workspace = controller.workspace(id: entry.id), let state = entry.state else { continue }
+                let item = workspaceItem(workspace, state: state)
+                if sections.count > 1 { item.indentationLevel = 1 }
+                if index < 9 {  // ⌘1…⌘9 while the menu is open, in menu order
+                    item.keyEquivalent = "\(index + 1)"
+                    item.keyEquivalentModifierMask = .command
                 }
-                open.keyEquivalent = item.keyEquivalent
-                open.keyEquivalentModifierMask = item.keyEquivalentModifierMask.union(.option)
-                open.isAlternate = true
-                if state == .working { workingMenuItems.append(open) }
-                itemStates[ObjectIdentifier(open)] = state
-                menu.addItem(open)
+                index += 1
+                if state == .working { workingMenuItems.append(item) }
+                itemStates[ObjectIdentifier(item)] = state
+                menu.addItem(item)
+                if reply {
+                    // With ⌥ held: bring cmds forward on it, as before the reply panel.
+                    let open = workspaceItem(workspace, state: state)
+                    open.indentationLevel = item.indentationLevel
+                    open.action = #selector(openWorkspaceInCmds(_:))
+                    if #available(macOS 14.4, *) {
+                        open.subtitle = String(localized: "Open in cmds", comment: "menu bar reply panel: shows the pane in the main window")
+                    }
+                    open.keyEquivalent = item.keyEquivalent
+                    open.keyEquivalentModifierMask = item.keyEquivalentModifierMask.union(.option)
+                    open.isAlternate = true
+                    if state == .working { workingMenuItems.append(open) }
+                    itemStates[ObjectIdentifier(open)] = state
+                    menu.addItem(open)
+                }
             }
         }
         if entries.isEmpty, AppSettings.shared.menuBar(.workspaces) {
@@ -284,6 +300,24 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
                                   action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
+    }
+
+    /// A workspace group's row (#543): its name in bold; choosing it brings cmds
+    /// forward with the group's workspaces side by side.
+    private func groupItem(_ name: String) -> NSMenuItem {
+        let item = NSMenuItem(title: name, action: #selector(showGroup(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = name
+        item.attributedTitle = NSAttributedString(string: name, attributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)])
+        item.image = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: nil)
+        item.toolTip = String(localized: "Show the group’s workspaces side by side", comment: "menu bar group row tooltip (#543)")
+        return item
+    }
+
+    @objc private func showGroup(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        showWorkspace(nil, nil)
+        try? controller.showGroup(name)
     }
 
     /// The workspace name, and under it in small grey type the agent and what it does (or what it asks).
@@ -389,3 +423,14 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         SettingsWindowController.shared.show(tab: .menuBar)
     }
 }
+
+#if DEBUG
+extension MenuBarStatusItem {
+    /// The rows the menu would show now (`debug.menubar_reply` with action `menu`).
+    func debugMenuItems() -> [NSMenuItem] {
+        let menu = NSMenu()
+        menuNeedsUpdate(menu)
+        return menu.items
+    }
+}
+#endif

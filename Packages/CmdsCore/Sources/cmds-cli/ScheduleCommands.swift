@@ -9,7 +9,7 @@ extension CLI {
           TRIGGER  --at "YYYY-MM-DD HH:MM" | --at HH:MM | --in 90m | --every 5m (5m … 7 days)
                    --every weekdays|daily|weekends|mon,wed,fri --time 09:00[,13:30] [--tz Asia/Tokyo]
                    --after-limit ACCOUNT | --after-codex-limit  [--delay 2m] [--repeat]
-          ACTION   --start DIR [--account NAME|auto] [--title T] [--prompt TEXT|-] [-- command…]
+          ACTION   --start DIR [--account NAME|auto] [--title T] [--group G] [--prompt TEXT|-] [-- command…]
                    --continue [--pane P | --session ID] [--account NAME] [--prompt TEXT|-]
                    --send TEXT|- --to shell|agent [--pane P | --workspace TITLE]
         """
@@ -214,7 +214,7 @@ extension CLI {
     ]
 
     static let scheduleValueOptions: Set<String> = [
-        "name", "at", "in", "every", "time", "tz", "after-limit", "delay", "start", "account", "title", "prompt", "pane",
+        "name", "at", "in", "every", "time", "tz", "after-limit", "delay", "start", "account", "title", "group", "prompt", "pane",
         "session", "late", "notify", "send", "to", "workspace",
     ]
     static let scheduleFlags: Set<String> = ["continue", "disabled", "after-codex-limit", "repeat", "no-warn"]
@@ -333,13 +333,14 @@ extension CLI {
             }
             var action: [String: JSONValue] = ["type": "startWorkspace", "cwd": .string(absolute(start, base: cwd))]
             action["title"] = args[option: "title"].json
+            action["group"] = args[option: "group"].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.json
             action["account"] = options.account.json
             action["command"] = shellCommand(args.rest ?? []).json
             action["prompt"] = options.prompt.json
             options.start = .object(action.compactMapValues { $0 == .null ? nil : $0 })
         } else if continuing {
             if args.rest != nil { throw CLIError.usage("--continue takes no command") }
-            if args[option: "title"] != nil { throw CLIError.usage("--title goes with --start") }
+            if args[option: "title"] != nil || args[option: "group"] != nil { throw CLIError.usage("--title and --group go with --start") }
             switch (args[option: "pane"], args[option: "session"]) {
             case (let pane?, nil): options.continueTarget = .pane(pane)
             case (nil, let session?): options.continueTarget = .session(session)
@@ -347,7 +348,7 @@ extension CLI {
             default: throw CLIError.usage("give either --pane or --session")
             }
         } else {
-            for option in ["account", "title", "prompt", "pane", "session"] where args[option: option] != nil {
+            for option in ["account", "title", "group", "prompt", "pane", "session"] where args[option: option] != nil {
                 throw CLIError.usage("--\(option) goes with --start, --continue or --send")
             }
             if args.rest != nil { throw CLIError.usage("a command goes with --start") }
@@ -357,7 +358,7 @@ extension CLI {
 
     /// `--send TEXT` with `--to` and `--pane` / `--workspace` (neither: this pane, `sendAction`).
     private static func parseSend(_ send: String, args: Arguments, readStandardInput: () -> String) throws -> SendOptions {
-        for option in ["account", "title", "prompt", "session"] where args[option: option] != nil {
+        for option in ["account", "title", "group", "prompt", "session"] where args[option: option] != nil {
             throw CLIError.usage("--\(option) does not go with --send")
         }
         if args.rest != nil { throw CLIError.usage("--send takes no command after --") }
@@ -609,6 +610,7 @@ extension Format {
         out += "action   \(scheduleAction(schedule.action))\n"
         switch schedule.action {
         case .startWorkspace(let action):
+            if let group = action.group { out += "group    \(oneLine(group))\n" }
             if let command = action.command { out += "command  \(command)\n" }
             if let prompt = action.prompt { out += "prompt   \(oneLine(prompt))\n" }
         case .continueSession(let action):

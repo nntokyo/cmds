@@ -920,6 +920,10 @@ final class APIServer {
             guard let collapsed = try params.bool("collapsed") else { throw RPCError.invalidParams("collapsed is required") }
             try controller.setGroup(try params.required("group"), collapsed: collapsed)
             return try .from(controller.groupInfos())
+        case "workspace.group_show":
+            // The group's workspaces side by side (tiled view), or its only one (#543).
+            try controller.showGroup(try params.required("group"), active: try params.string("workspace"))
+            return try .from(controller.tileStatus)
         case "workspace.ungroup":
             try controller.removeGroup(try params.required("group"))
             return try .from(controller.groupInfos())

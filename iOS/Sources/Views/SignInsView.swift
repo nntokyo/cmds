@@ -162,7 +162,15 @@ struct SignInsView: View {
                         Text(verbatim: name).tag(SignInsChoice.named(name))
                     }
                 } label: {
-                    Text(verbatim: workspace.title)
+                    // Its sidebar group under the name (#543), as the workspace list groups them.
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: workspace.title)
+                        if let group = workspace.group, !group.isEmpty {
+                            Label { Text(verbatim: group) } icon: { Image(systemName: "folder") }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 .disabled(!canAct)
                 .accessibilityIdentifier("workspaceProfile-\(workspace.id)")

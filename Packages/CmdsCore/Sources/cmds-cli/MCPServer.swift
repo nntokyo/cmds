@@ -395,10 +395,10 @@ final class MCPServer {
                 "lines": .object(["type": "integer", "description": .string("Last lines to return with the result (default 30, at most \(maxReadLines)).")]),
              ], required: ["pane"]),
         Tool(name: "list_panes",
-             description: "The panes of your workspace: id, kind, title, directory or URL, and which is yours and which were opened from your terminal (those you may read, type into and close).",
+             description: "The panes of your workspace: id, kind, title, directory or URL, and which is yours and which were opened from your terminal (those you may read, type into and close). When your workspace is in a sidebar group, the first line names the group and its other workspaces.",
              properties: [:]),
         Tool(name: "list_ports",
-             description: "TCP ports that processes in the cmds workspaces listen on (dev servers), with their workspace. Open one with browser_open (http://localhost:PORT).",
+             description: "TCP ports that processes in the cmds workspaces listen on (dev servers), with their workspace and its {group}. Open one with browser_open (http://localhost:PORT).",
              properties: [:]),
         Tool(name: "system_stats",
              description: "The Mac's memory pressure (normal, warning, critical), memory and swap used, CPU, and advice: ok or wait. Check it before a heavy job (build, test run, type check, dev server): at wait (pressure warning or worse) do not start another one; wait until it is ok or run one at a time. See list_processes for what uses the memory.",
@@ -819,7 +819,17 @@ final class MCPServer {
             let finished = try? result.decode(FinishedCommand.self)
             return [Self.text("The command finished: \(finished?.summary ?? "done"). Last lines:\n\(text)")]
         case "list_panes":
-            let panes = try workspacePanes()
+            // The workspace's sidebar group and the other workspaces in it (#543), for "the other repos of this project".
+            // One workspace list for the heading and the pane list, so both name the same workspace.
+            var heading: [String] = []
+            let workspaces = try? decode(try call("workspace.list", [:], Self.requestTimeout), as: [WorkspaceInfo].self, what: "workspace list")
+            let current = workspaces.flatMap { list in currentWorkspaceID(pane: envPane, started: envWorkspace) { list } }
+            if let workspaces, let current, let own = workspaces.first(where: { $0.id == current }), let group = own.group {
+                let others = workspaces.filter { $0.group == group && $0.id != own.id }.map { "\($0.id) \($0.title)" }
+                heading.append("Workspace \(own.title) is in the group \(group)" + (others.isEmpty ? "." : " with: " + others.joined(separator: ", ")))
+            }
+            let panes = try decode(try call("pane.list", ["workspace": (workspaces == nil ? currentWorkspace() : current).json],
+                                            Self.requestTimeout), as: [PaneInfo].self, what: "pane list")
             let lines = panes.map { pane -> String in
                 var marks: [String] = []
                 if pane.id == envPane { marks.append("yours") }
@@ -829,13 +839,14 @@ final class MCPServer {
                 let parts = [pane.id, pane.kind.rawValue, pane.title, place].filter { !$0.isEmpty }
                 return parts.joined(separator: "  ") + (marks.isEmpty ? "" : "  [\(marks.joined(separator: ", "))]")
             }
-            return [Self.text(lines.isEmpty ? "No panes." : lines.joined(separator: "\n"))]
+            return [Self.text((heading + (lines.isEmpty ? ["No panes."] : lines)).joined(separator: "\n"))]
         case "list_ports":
             let workspaces = try decode(try call("workspace.list", [:], Self.requestTimeout), as: [WorkspaceInfo].self,
                                         what: "workspace list")
             let lines = workspaces.listeningPorts.map { workspace, port in
                 let mine = workspace.id == envWorkspace ? " (your workspace)" : ""
-                return "\(ListeningPort.url(port))  \(workspace.id) \(workspace.title)\(mine)"
+                let group = workspace.group.map { "  {\($0)}" } ?? ""
+                return "\(ListeningPort.url(port))  \(workspace.id) \(workspace.title)\(group)\(mine)"
             }
             return [Self.text(lines.isEmpty ? "No listening ports." : lines.joined(separator: "\n"))]
         case "system_stats":

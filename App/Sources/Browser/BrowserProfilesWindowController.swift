@@ -17,7 +17,12 @@ final class BrowserProfilesWindowController: NSWindowController, NSWindowDelegat
     private let dataButton = NSButton(title: String(localized: "Website Data…", comment: "Login Profiles: a profile's cookies and storage per site"), target: nil, action: nil)
     /// nil first: the shared data.
     private var profiles: [String?] = [nil]
-    private var workspaces: [Workspace] = []
+    /// The workspace table's rows: a sidebar group (#543), whose choice applies to all its workspaces, then its members.
+    private enum Row {
+        case group(String, members: [Workspace])
+        case workspace(Workspace, grouped: Bool)
+    }
+    private var rows: [Row] = []
     private var stateObserver: NSObjectProtocol?
 
     private var controller: AppController { AppController.shared }
@@ -127,7 +132,14 @@ final class BrowserProfilesWindowController: NSWindowController, NSWindowDelegat
     func reload() {
         let selected = selectedProfile
         profiles = [nil] + BrowserProfiles.names.map { Optional($0) }
-        workspaces = controller.workspaces
+        let byID = Dictionary(uniqueKeysWithValues: controller.workspaces.map { ($0.id, $0) })
+        let entries = WorkspaceGrouping.entries(controller.workspaces.map(\.id), groupOf: controller.groupOf, collapsed: [])
+        rows = entries.compactMap { entry in
+            switch entry {
+            case .header(let name): return .group(name, members: controller.workspaces.filter { $0.group == name })
+            case .workspace(let id): return byID[id].map { .workspace($0, grouped: $0.group != nil) }
+            }
+        }
         profileTable.reloadData()
         workspaceTable.reloadData()
         let row = profiles.firstIndex(where: { $0 == selected ?? nil }) ?? 0
@@ -174,7 +186,7 @@ final class BrowserProfilesWindowController: NSWindowController, NSWindowDelegat
     // MARK: - Table
 
     func numberOfRows(in tableView: NSTableView) -> Int {
-        tableView === profileTable ? profiles.count : workspaces.count
+        tableView === profileTable ? profiles.count : rows.count
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -187,12 +199,25 @@ final class BrowserProfilesWindowController: NSWindowController, NSWindowDelegat
             if id == "use" { field.textColor = .secondaryLabelColor }
             return field
         }
-        guard workspaces.indices.contains(row) else { return nil }
-        let workspace = workspaces[row]
-        guard id == "choice" else {
-            let field = NSTextField(labelWithString: DefaultTitle.localized(workspace.title))
-            field.lineBreakMode = .byTruncatingTail
-            return field
+        guard rows.indices.contains(row) else { return nil }
+        let choices: [String??]
+        switch rows[row] {
+        case .group(let name, let members):
+            guard id == "choice" else {
+                let field = NSTextField(labelWithString: name)
+                field.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+                field.lineBreakMode = .byTruncatingTail
+                field.toolTip = String(localized: "A group: its choice applies to all its workspaces", comment: "Login Profiles (#543)")
+                return field
+            }
+            choices = members.map(\.chosenBrowserProfile)
+        case .workspace(let workspace, let grouped):
+            guard id == "choice" else {
+                let field = NSTextField(labelWithString: (grouped ? "    " : "") + DefaultTitle.localized(workspace.title))
+                field.lineBreakMode = .byTruncatingTail
+                return field
+            }
+            choices = [workspace.chosenBrowserProfile]
         }
         let popup = NSPopUpButton(frame: .zero, pullsDown: false)
         popup.controlSize = .small
@@ -205,10 +230,18 @@ final class BrowserProfilesWindowController: NSWindowController, NSWindowDelegat
             popup.addItem(withTitle: name)
             popup.lastItem?.representedObject = name
         }
-        switch workspace.chosenBrowserProfile {
-        case nil: popup.selectItem(at: 0)
-        case .some(nil): popup.selectItem(at: 1)
-        case .some(.some(let name)): popup.selectItem(withTitle: name)
+        // A group whose workspaces differ: "Mixed" until one is chosen for all.
+        let common: String??? = choices.dropFirst().allSatisfy { $0 == choices.first } ? choices.first : nil
+        switch common {
+        case nil:
+            popup.addItem(withTitle: String(localized: "Mixed", comment: "Login Profiles: a group's workspaces use different profiles (#543)"))
+            popup.lastItem?.isEnabled = false
+            popup.lastItem?.representedObject = Self.mixed
+            popup.autoenablesItems = false
+            popup.selectItem(at: popup.numberOfItems - 1)
+        case .some(nil): popup.selectItem(at: 0)
+        case .some(.some(nil)): popup.selectItem(at: 1)
+        case .some(.some(.some(let name))): popup.selectItem(withTitle: name)
         }
         popup.tag = row
         popup.target = self
@@ -221,11 +254,20 @@ final class BrowserProfilesWindowController: NSWindowController, NSWindowDelegat
         if (notification.object as? NSTableView) === profileTable { updateSelection() }
     }
 
+    private static let mixed = "\u{0}mixed"
+
     @objc private func workspaceChoiceChanged(_ sender: NSPopUpButton) {
-        guard workspaces.indices.contains(sender.tag) else { return }
+        guard rows.indices.contains(sender.tag) else { return }
         let value = sender.selectedItem?.representedObject as? String
+        guard value != Self.mixed else { return }
         let choice: String?? = value.map { $0.isEmpty ? .some(nil) : .some($0) } ?? nil
-        controller.chooseBrowserProfile(choice, forWorkspace: workspaces[sender.tag].id)
+        switch rows[sender.tag] {
+        case .group(_, let members):
+            for workspace in members { controller.chooseBrowserProfile(choice, forWorkspace: workspace.id) }
+        case .workspace(let workspace, _):
+            controller.chooseBrowserProfile(choice, forWorkspace: workspace.id)
+        }
+        reload()
     }
 
     // MARK: - Actions

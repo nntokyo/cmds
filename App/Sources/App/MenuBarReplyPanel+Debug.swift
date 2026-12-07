@@ -13,6 +13,26 @@ extension MenuBarReplyPanel {
     /// adds a picture of its content (`png_base64`; without the window's translucency).
     static func debugPerform(_ params: JSONValue?, controller: AppController) throws -> JSONValue {
         let action = params?["action"]?.stringValue ?? "open"
+        if action == "menu" {
+            // The menu bar item's menu as it would open (#543: group rows), without opening it.
+            guard let item = MenuBarStatusItem.shared else { throw RPCError.invalidParams("no menu bar item") }
+            return .array(item.debugMenuItems().map { row in
+                .object(["title": .string(row.title), "indent": .number(Double(row.indentationLevel)),
+                         "key": .string(row.keyEquivalent), "enabled": .bool(row.isEnabled),
+                         "alternate": .bool(row.isAlternate), "separator": .bool(row.isSeparatorItem)])
+            })
+        }
+        if action == "choose" {
+            // Chooses the menu's row titled `title` (a group row shows the group).
+            guard let item = MenuBarStatusItem.shared, let title = params?["title"]?.stringValue else {
+                throw RPCError.invalidParams("title is required")
+            }
+            guard let row = item.debugMenuItems().first(where: { $0.title == title && !$0.isAlternate }), let action = row.action else {
+                throw RPCError.notFound("no menu row \(title)")
+            }
+            NSApp.sendAction(action, to: row.target, from: row)
+            return .object(["chosen": .string(title)])
+        }
         if action != "open", action != "state", action != "close", current == nil {
             throw RPCError.invalidParams("the reply panel is not open")
         }

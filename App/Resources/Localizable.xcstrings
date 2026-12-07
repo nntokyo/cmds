@@ -1708,6 +1708,17 @@
         }
       }
     },
+    "1 workspace": {
+      "comment": "command palette: a group's size, one workspace (#543)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 個のワークスペース"
+          }
+        }
+      }
+    },
     "1–9 pick an option · ⌘↑ ⌘↓ other workspaces · ⌘↩ open in cmds · esc closes": {
       "comment": "menu bar reply panel: keyboard hints",
       "localizations": {
@@ -3860,6 +3871,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "ポートをクリックすると、ブラウザを分割して開きます"
+          }
+        }
+      }
+    },
+    "Click to show the group's workspaces side by side": {
+      "comment": "sidebar group header tooltip (#543)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリックでグループのワークスペースを並べて表示"
           }
         }
       }
@@ -6163,6 +6185,28 @@
         }
       }
     },
+    "Group": {
+      "comment": "command palette kind: a workspace group (#543)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループ"
+          }
+        }
+      }
+    },
+    "Group %@, %lld workspaces.": {
+      "comment": "assistant: spoken before a workspace group's status (#543)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ グループ、ワークスペース %lld 個。"
+          }
+        }
+      }
+    },
     "Group by Project": {
       "localizations": {
         "ja": {
@@ -7714,6 +7758,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "見送り"
+          }
+        }
+      }
+    },
+    "Mixed": {
+      "comment": "Login Profiles: a group's workspaces use different profiles (#543)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "混在"
           }
         }
       }
@@ -11058,6 +11113,17 @@
         }
       }
     },
+    "Show Group": {
+      "comment": "sidebar group header menu: its workspaces side by side",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループを表示"
+          }
+        }
+      }
+    },
     "Sign-ins": {
       "comment": "Settings › Browser: section (login profiles)",
       "localizations": {
@@ -13340,6 +13406,17 @@
         }
       }
     },
+    "The group name must be at most 60 characters on one line.": {
+      "comment": "schedule editor problem (#543)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループ名は 1 行、60 文字以内にしてください。"
+          }
+        }
+      }
+    },
     "The hooks were added. This account has a status line of its own: add cmds hook claude-status to it (see the guide, “Usage and limits”).": {
       "localizations": {
         "ja": {
@@ -15347,6 +15424,17 @@
         }
       }
     },
+    "A group: its choice applies to all its workspaces": {
+      "comment": "Login Profiles (#543)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループ：ここで選ぶとグループ内のすべてのワークスペースに適用されます"
+          }
+        }
+      }
+    },
     "a JSON-LD block is not valid JSON": {
       "comment": "SEO report",
       "localizations": {
@@ -16093,6 +16181,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "<title>がありません"
+          }
+        }
+      }
+    },
+    "No Group": {
+      "comment": "menu bar: header of the workspaces without a group",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループなし"
           }
         }
       }
@@ -17446,6 +17545,17 @@
         }
       }
     },
+    "Show the group’s workspaces side by side": {
+      "comment": "menu bar group row tooltip (#543)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループのワークスペースを並べて表示"
+          }
+        }
+      }
+    },
     "show the password for %@" : {
       "comment" : "Touch ID prompt; macOS shows it after “cmds is trying to”",
       "localizations" : {
@@ -17695,6 +17805,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "そのほかのスキル"
+          }
+        }
+      }
+    },
+    "Group:": {
+      "comment": "schedule editor: the sidebar group of the started workspace (#543)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループ："
           }
         }
       }

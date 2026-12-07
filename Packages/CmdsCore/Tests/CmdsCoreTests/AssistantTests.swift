@@ -181,6 +181,39 @@ final class AssistantPlannerTests: XCTestCase {
         XCTAssertEqual(plan("status", quiet), .answer("1 agent, nothing needs you."))
     }
 
+    func testGroupStatus() {
+        // #543: "how is the Backend group" reports that group's workspaces only.
+        var world = world()
+        world.workspaces[0].group = "Backend"
+        world.workspaces[2].group = "Backend"
+        world.workspaces[1].group = "Front"
+        XCTAssertEqual(world.group(named: "Backend group"), "Backend")
+        XCTAssertEqual(world.group(named: "backendグループ"), "Backend")
+        XCTAssertEqual(world.group(named: "back"), "Backend")  // no workspace is called that
+        XCTAssertNil(world.group(named: "api"))  // a workspace's name means the workspace
+        XCTAssertNil(world.group(named: "nothing"))
+        // A group named with the marker itself, and a workspace titled with it.
+        var marked = world
+        marked.workspaces[1].group = "Group A"
+        marked.workspaces[2].group = "Alpha"
+        XCTAssertEqual(marked.group(named: "Group A"), "Group A")
+        marked.workspaces[0].title = "Backend group"
+        marked.workspaces[1].group = "Backend"
+        XCTAssertNil(marked.group(named: "Backend group"), "the workspace with exactly that title")
+        XCTAssertEqual(plan("how is the Backend group doing", world), .answer("Group Backend, 2 workspaces. 1 waiting: api."))
+        XCTAssertEqual(plan("Frontグループの状況は", world), .answer("Group Front, 1 workspace. 1 working: web."))
+        XCTAssertEqual(plan("what is api doing", world), plan("what is api doing"))
+        // Acting on a group goes through one confirmation card for its agents.
+        if case .propose(let action, _) = AssistantPlanner.plan(.approve(target: "Backend group"), world: world, strings: .english) {
+            XCTAssertEqual(action.all.map(\.workspaceTitle), ["api"])
+        } else {
+            XCTFail("approving a group proposes a card")
+        }
+        let interpreted = AssistantInterpretation(kind: .check, targets: ["group Front"], filter: .named, text: "", detailed: false, agent: nil)
+        XCTAssertEqual(interpreted.intent(in: world), .workspaceStatus(target: "group Front"))
+        XCTAssertTrue(AssistantClaude.interpreterPrompt(utterance: "x", world: world, language: "English").contains("api: Claude, needs the user (waits for input) (group Backend)"))
+    }
+
     func testStatusReportListsNamesCompactly() {
         let many = AssistantWorld(workspaces: ["a", "b", "c", "d", "e"].map {
             .init(id: $0, title: $0, state: .needsUser, agent: "Claude", panes: [.init(id: "p" + $0, title: "zsh", agent: "Claude", waiting: true, prompt: yesNo)])
