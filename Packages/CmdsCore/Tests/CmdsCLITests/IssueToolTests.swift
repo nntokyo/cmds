@@ -134,6 +134,8 @@ final class IssueToolTests: XCTestCase {
         XCTAssertEqual(IssueTracking.repository(fromRemote: "ssh://git@github.com/acme/shop.git/").map { "\($0.owner)/\($0.name)" }, "acme/shop")
         XCTAssertNil(IssueTracking.repository(fromRemote: "https://github.com/acme/../etc"))
         XCTAssertNil(IssueTracking.repository(fromRemote: "https://github.com/acme/shop/extra"))
+        XCTAssertEqual(IssueTracking.createdNumber("https://github.com/Acme/Shop/issues/4\n", owner: "acme", name: "shop"), 4)
+        XCTAssertNil(IssueTracking.createdNumber("https://github.com/other/repo/issues/4\n", owner: "acme", name: "shop"))
         XCTAssertEqual(IssueTracking.validDay("2026-02-29"), nil)
         XCTAssertEqual(IssueTracking.validDay("2028-02-29"), "2028-02-29")
     }

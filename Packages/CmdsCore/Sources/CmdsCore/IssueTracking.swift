@@ -175,8 +175,11 @@ public enum IssueTracking {
     public static func createdNumber(_ output: String, owner: String, name: String) -> Int? {
         for line in output.split(whereSeparator: \.isNewline).reversed() {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard let range = trimmed.range(of: #"^https://github\.com/[^/\s]+/[^/\s]+/issues/(\d+)$"#, options: .regularExpression),
-                  let number = Int(trimmed[range].split(separator: "/").last ?? "") else { continue }
+            guard trimmed.range(of: #"^https://github\.com/[^/\s]+/[^/\s]+/issues/[0-9]+$"#, options: .regularExpression) != nil else { continue }
+            let parts = trimmed.split(separator: "/")  // https:, github.com, owner, name, issues, N
+            // This repository's issue only (GitHub names are not case sensitive).
+            guard parts.count == 6, parts[2].lowercased() == owner.lowercased(), parts[3].lowercased() == name.lowercased(),
+                  let number = Int(parts[5]) else { continue }
             return number
         }
         return nil

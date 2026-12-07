@@ -170,7 +170,11 @@ struct IssueTool {
             try requireIssue(gh, owner: owner, name: name, number: number)
             if let comment {
                 try requirePrivateOrConfirmed(gh, repo: repo, arguments)
-                _ = try runGH(gh, ["issue", "comment", String(number), "-R", repo, "--body-file", "-"], input: comment)
+                do {
+                    _ = try runGH(gh, ["issue", "comment", String(number), "-R", repo, "--body-file", "-"], input: comment)
+                } catch let failure as Failure where failure.timedOut {
+                    throw Failure(message: "gh did not answer in time: the comment may have been posted anyway. Check the issue before trying again, so it is not posted twice.")
+                }
             }
             if action == .close {
                 _ = try runGH(gh, ["issue", "close", String(number), "-R", repo])
