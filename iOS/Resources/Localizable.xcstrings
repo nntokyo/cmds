@@ -4515,13 +4515,13 @@
         }
       }
     },
-    "Opens cmds and asks the paired Mac's assistant, as if you said it in the app. The answer is read out; anything it would do waits for your confirmation on its card." : {
+    "Opens cmds and asks the assistant of the paired computer, as if you said it in the app. The answer is read out; anything it would do waits for your confirmation on its card." : {
       "comment" : "Shortcuts action description",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "cmds を開き、ペアリングした Mac のアシスタントに、アプリで声に出して頼んだときと同じように頼みます。答えは読み上げます。実行を伴うものは、カードで確認するまで実行しません。"
+            "value" : "cmds を開き、ペアリングしたコンピュータのアシスタントに、アプリで声に出して頼んだときと同じように頼みます。答えは読み上げます。実行を伴うものは、カードで確認するまで実行しません。"
           }
         }
       }
@@ -4570,13 +4570,13 @@
         }
       }
     },
-    "Opens cmds and asks the paired Mac's assistant which agents are working and which wait for you; the answer is read out." : {
+    "Opens cmds and asks the assistant of the paired computer which agents are working and which wait for you; the answer is read out." : {
       "comment" : "Shortcuts action description",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "cmds を開き、ペアリングした Mac のアシスタントに、作業中と対応待ちのエージェントを尋ねます。答えは読み上げます。"
+            "value" : "cmds を開き、ペアリングしたコンピュータのアシスタントに、作業中と対応待ちのエージェントを尋ねます。答えは読み上げます。"
           }
         }
       }
