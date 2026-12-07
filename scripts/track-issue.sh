@@ -45,14 +45,33 @@ command = (d.get("tool_input") or {}).get("command") or ""
 response = d.get("tool_response")
 text = json.dumps(response) if not isinstance(response, str) else response
 lines = []
-if "gh issue create" in command:
-    made = sorted(set(re.findall(r"github\.com/nntokyo/cmds/issues/(\d+)", text)))
-    if made: lines.append("new " + " ".join(made))
-for verb, status in (("close", "Done"), ("reopen", "In progress")):
-    for m in re.finditer(r"gh issue " + verb + r"\s+(?:-\S+\s+(?:\x27[^\x27]*\x27|\"[^\"]*\"|\S+)\s+)*#?(\d+)", command):
-        lines.append(status + " " + m.group(1))
-for m in re.finditer(r"gh pr merge\s+(?:[^;&|]*?\s)?#?(\d+)\b", command):
-    lines.append("pr " + m.group(1))
+# Each command of the line on its own (split at ; && || | and newlines); only commands that start with gh and act
+# on this repository (no -R/--repo naming another one) count.
+for segment in re.split(r"[;&|\n]+", command):
+    words = segment.split()
+    if len(words) < 3 or words[0] != "gh":
+        continue
+    repo = None
+    for i, w in enumerate(words):
+        if w in ("-R", "--repo") and i + 1 < len(words): repo = words[i + 1]
+        elif w.startswith("--repo="): repo = w.split("=", 1)[1]
+    if repo is not None and repo.lower().rstrip("/") not in ("nntokyo/cmds", "https://github.com/nntokyo/cmds"):
+        continue
+    verb = words[1:3]
+    # The first argument after the verb, if it is a number or a URL of this repository (never the value of an option).
+    target = words[3] if len(words) > 3 else ""
+    m = re.fullmatch(r"#?(\d+)|https://github\.com/nntokyo/cmds/(?:issues|pull)/(\d+)", target)
+    number = (m.group(1) or m.group(2)) if m else None
+    if verb == ["issue", "create"]:
+        # Only the URL gh prints last: the issue it made.
+        urls = re.findall(r"github\.com/nntokyo/cmds/issues/(\d+)", text)
+        if urls: lines.append("new " + urls[-1])
+    elif verb == ["issue", "close"] and number:
+        lines.append("Done " + number)
+    elif verb == ["issue", "reopen"] and number:
+        lines.append("In progress " + number)
+    elif verb == ["pr", "merge"] and number:
+        lines.append("pr " + number)
 print("\n".join(lines))')
   [ -n "$plan" ] || exit 0
   out=""
@@ -65,12 +84,8 @@ print("\n".join(lines))')
         # The issues the merged PR closes (Closes #N): Done.
         state=$(gh pr view "$rest" --repo "$REPO" --json state -q .state 2>/dev/null || true)
         [ "$state" = "MERGED" ] || continue
-        closes=$(gh pr view "$rest" --repo "$REPO" --json closingIssuesReferences,body 2>/dev/null | python3 -I -c '
-import json, re, sys
-d = json.load(sys.stdin)
-numbers = {i["number"] for i in d.get("closingIssuesReferences") or []}
-numbers |= {int(n) for n in re.findall(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", d.get("body") or "")}
-print(" ".join(map(str, sorted(numbers))))' || true)
+        # Only GitHub's own link (a body's words could name any issue).
+        closes=$(gh pr view "$rest" --repo "$REPO" --json closingIssuesReferences -q '.closingIssuesReferences[].number' 2>/dev/null || true)
         for n in $closes; do
           out+="$("$0" "$n" --status Done 2>&1)"$'\n'
         done ;;
@@ -90,7 +105,9 @@ rules = ("Issue management is yours, without being asked (owner, 2026-12-08): if
          "a change of scope or reports a bug, create an issue in nntokyo/cmds (English) or comment on the open one it "
          "belongs to, before or while working; the hook puts new issues on Project 6 with Start/Target dates. Move "
          "the Target date when the plan changes, comment progress, close with Done when it ships (PRs: Closes #N), "
-         "and update the wiki Roadmap/Releases. Do not ask the owner about issue bookkeeping.")
+         "and update the wiki Roadmap/Releases. Do not ask the owner about issue bookkeeping. The repository is public: "
+         "write issues as summaries in English without personal data, local paths, account details, credentials or "
+         "other projects; keep anything private out of them.")
 gaps = sys.argv[1].strip()
 if gaps:
     rules += " Fix these now with scripts/track-issue.sh: " + gaps.replace("\n", "; ")

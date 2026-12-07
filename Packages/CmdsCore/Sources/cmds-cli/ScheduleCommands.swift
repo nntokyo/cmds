@@ -333,7 +333,7 @@ extension CLI {
             }
             var action: [String: JSONValue] = ["type": "startWorkspace", "cwd": .string(absolute(start, base: cwd))]
             action["title"] = args[option: "title"].json
-            action["group"] = args[option: "group"].json
+            action["group"] = args[option: "group"].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.json
             action["account"] = options.account.json
             action["command"] = shellCommand(args.rest ?? []).json
             action["prompt"] = options.prompt.json

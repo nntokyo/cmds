@@ -176,7 +176,7 @@ extension AppController {
 
     /// The group whose workspaces the tiled view shows, exactly (nil when tiling something else).
     var shownGroup: String? {
-        guard isTiling, case .selected(let ids) = tileMode, let group = workspace(id: ids[0])?.group else { return nil }
+        guard isTiling, case .selected(let ids) = tileMode, let group = ids.first.flatMap({ workspace(id: $0)?.group }) else { return nil }
         let members = workspaces.filter { $0.group == group }.map(\.id)
         return Set(members) == Set(ids) ? group : nil
     }
