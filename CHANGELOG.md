@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-07
+
 ### Added
 
 - Schedules: wake a sleeping Mac for scheduled runs (#498). Settings › Agents › Wake the Mac for scheduled runs (off
@@ -22,7 +24,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   New Remote Files Pane… or `cmds files s3://…`. Keys come from the AWS CLI profile (cmds stores none; `endpoint_url`
   for other services). Browsing, new folder, rename, open/preview/edit, transfers, compare and sync work; Move to Trash
   moves into `.cmds-trash/` in the bucket (nothing is deleted); compare and sync go by size on S3 (it keeps no dates).
-
 - iPhone and iPad: Siri and Shortcuts (#243 P3c): "Ask cmds" / 「cmdsに頼む」 and "cmds status" / 「cmdsの状況」, and the
   Shortcuts actions Ask the Mac's Assistant and Agent Status on the Mac. The companion opens and hands the request to
   the Mac's assistant once connected (the answer is read out; anything it would do waits on its card, confirmed only by
@@ -1557,7 +1558,8 @@ First release (`MARKETING_VERSION` 0.1.0, build 1). Development started 2026-10-
 - Website for cmds.n-n.tokyo in `site/` (Japanese and English, usage guide with screenshots, privacy policy;
   Firebase Hosting configuration).
 
-[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.51.0...master
+[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.52.0...master
+[0.52.0]: https://github.com/nntokyo/cmds/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/nntokyo/cmds/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/nntokyo/cmds/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/nntokyo/cmds/compare/v0.48.0...v0.49.0
