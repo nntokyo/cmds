@@ -116,8 +116,10 @@ extension AssistantController {
         case .stop:
             let text = strings(.goodbye)
             let wasMuted = muted
+            let quietAtStop = quietReason != nil
             turnOff()
-            speakOnly(text, muted: wasMuted)
+            // A quiet time keeps the goodbye silent too (turning off forgets it).
+            speakOnly(text, muted: wasMuted || quietAtStop)
         case .confirm, .cancel:
             say(strings(.nothingToConfirm))
         }

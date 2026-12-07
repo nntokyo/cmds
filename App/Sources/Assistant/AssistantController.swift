@@ -103,6 +103,8 @@ final class AssistantController {
     /// A camera was in use at the last check, and when to check again (`updateQuiet`).
     var cameraInUse = false
     var nextCameraCheck = Date.distantPast
+    /// When the last report was shown without a voice (they are paced so each can be read).
+    var lastSilentReport: Date?
     private var stateChanges: AnyCancellable?
     /// The words last handed to speech recognition as context.
     private(set) var vocabulary: [String] = []
@@ -429,9 +431,13 @@ final class AssistantController {
         taskWatch.expire(now: Date())
         shareMicrophone()
         updateQuiet()
-        // Never into another app's call: reports wait until it has ended, unless it is quiet (shown, not spoken).
-        if !announcements.isEmpty, pausedForApp == nil || quietReason != nil, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive {
+        // Never into another app's call: reports wait until it has ended (not even as text: a shared screen would show
+        // them). In the quiet hours they show as text, one per HUD linger so each can be read.
+        let silent = manner().muted
+        let paced = !silent || lastSilentReport.map { Date() >= $0.addingTimeInterval(AssistantTuning.hudLinger) } ?? true
+        if !announcements.isEmpty, paced, pausedForApp == nil || quietReason == .hours, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive {
             speakOnly(announcements.removeFirst())
+            lastSilentReport = silent ? Date() : nil
         }
         if machine.phase != before || hideAt.map({ Date() > $0 }) == true { refresh() }
     }

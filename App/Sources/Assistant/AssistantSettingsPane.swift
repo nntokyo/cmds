@@ -464,9 +464,9 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         return picker
     }
 
-    /// Today at `minute` after midnight, for a time picker.
+    /// `minute` after midnight on a fixed day without a clock change, for a time picker.
     private static func date(minute: Int) -> Date {
-        Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date()
+        Calendar.current.date(from: DateComponents(year: 2001, month: 1, day: 2, hour: minute / 60, minute: minute % 60)) ?? Date()
     }
 
     @objc private func mutedToggled() {

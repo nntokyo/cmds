@@ -71,8 +71,10 @@ those apps under the setting; **Remove** takes one off the list, or all of them.
 ## Quiet times
 
 While a camera is in use (a video call in any app) and during the quiet hours you set, the assistant speaks nothing:
-its answers and reports show as text in the HUD only, and what it was saying stops. Reports that wait for a microphone
-call to end are shown as text at once while it is quiet. The menu bar says why it is silent ("Silent: a camera is on",
+its answers and reports show as text in the HUD only (one report at a time, each for a few seconds), and what it was
+saying stops. During a call its reports still wait until the call ends, not even shown as text (a shared screen would
+show them). A quiet time ending in the middle of an answer leaves the rest of that answer unspoken. The iPhone reads
+answers to requests made on the phone as before. The menu bar says why it is silent ("Silent: a camera is on",
 "Silent until 07:00"). Settings › Assistant › **Silent while a camera is on** (on by default) and **Silent from … to
 …** (off by default, 22:00 to 07:00 unless you change it; hours that cross midnight work). cmds never opens the camera:
 it only asks macOS whether one is running.

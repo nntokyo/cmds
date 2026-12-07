@@ -28,8 +28,14 @@ extension AssistantController {
         guard reason != quietReason else { return }
         quietLog.info("assistant quiet: \(reason?.rawValue ?? "no", privacy: .public)")
         quietReason = reason
-        if reason != nil, machine.voiceActive { voice.stop() }
+        if reason != nil, machine.voiceActive { voice.silence() }
         refresh()
+    }
+
+    /// A time of day in the user's format ("7:00", "7:00 AM").
+    static func clockText(minute: Int) -> String {
+        let date = Calendar.current.date(from: DateComponents(year: 2001, month: 1, day: 2, hour: minute / 60, minute: minute % 60)) ?? Date()
+        return date.formatted(date: .omitted, time: .shortened)
     }
 
     /// The menu bar's line while it is silent; nil when it may speak.
@@ -38,7 +44,7 @@ extension AssistantController {
         case .camera?:
             return String(localized: "Silent: a camera is on", comment: "menu bar item: assistant, disabled; it speaks nothing during a video call")
         case .hours?:
-            let end = AssistantQuiet.clock(settings.assistantQuietEnd)
+            let end = Self.clockText(minute: settings.assistantQuietEnd)
             return String(localized: "Silent until \(end)", comment: "menu bar item: assistant, disabled; quiet hours, the time they end")
         case nil:
             return nil

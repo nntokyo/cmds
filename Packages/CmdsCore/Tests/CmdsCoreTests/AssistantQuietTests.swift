@@ -32,6 +32,22 @@ final class AssistantQuietTests: XCTestCase {
         XCTAssertFalse(AssistantQuiet.within((start: 600, end: 600), minute: 600))
     }
 
+    func testSilencingAnAnswerBeingWritten() {
+        // A quiet time begins while the first sentence is spoken: the answer stays open for more (said muted) and
+        // ends at close, once.
+        var utterances = AssistantUtterances<String>()
+        let number = utterances.start("done", open: true)
+        XCTAssertNil(utterances.silence())
+        XCTAssertNil(utterances.ended(number), "a late cancel of the stopped part ends nothing")
+        XCTAssertEqual(utterances.add(), number)
+        XCTAssertNil(utterances.ended(number))
+        XCTAssertEqual(utterances.close(), "done")
+        // Silencing a closed utterance ends it at once.
+        let closed = utterances.start("closed")
+        XCTAssertEqual(utterances.silence(), "closed")
+        XCTAssertNil(utterances.ended(closed))
+    }
+
     func testClock() {
         XCTAssertEqual(AssistantQuiet.clock(22 * 60), "22:00")
         XCTAssertEqual(AssistantQuiet.clock(7 * 60 + 5), "07:05")
