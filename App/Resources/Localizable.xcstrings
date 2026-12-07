@@ -11913,6 +11913,94 @@
         }
       }
     },
+    "Silent while a camera is on": {
+      "comment": "Settings › Assistant: no spoken answers or reports during a video call",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カメラの使用中は声を出さない"
+          }
+        }
+      }
+    },
+    "Silent from": {
+      "comment": "Settings › Assistant: quiet hours, followed by a start time, “to” and an end time",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声を出さない時間帯："
+          }
+        }
+      }
+    },
+    "to": {
+      "comment": "Settings › Assistant: quiet hours, between the start and end times",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "〜"
+          }
+        }
+      }
+    },
+    "Quiet hours start": {
+      "comment": "Settings › Assistant: accessibility",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声を出さない時間帯の開始"
+          }
+        }
+      }
+    },
+    "Quiet hours end": {
+      "comment": "Settings › Assistant: accessibility",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声を出さない時間帯の終了"
+          }
+        }
+      }
+    },
+    "During a video call (any app using a camera) and in the quiet hours, answers and reports show as text only.": {
+      "comment": "Settings › Assistant: under the quiet-time settings",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビデオ通話中（どのアプリでもカメラの使用中）と設定した時間帯は、答えと報告を読み上げず、文字だけで表示します。"
+          }
+        }
+      }
+    },
+    "Silent: a camera is on": {
+      "comment": "menu bar item: assistant, disabled; it speaks nothing during a video call",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カメラの使用中のため声を出しません"
+          }
+        }
+      }
+    },
+    "Silent until %@": {
+      "comment": "menu bar item: assistant, disabled; quiet hours, the time they end",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ まで声を出しません"
+          }
+        }
+      }
+    },
     "Show answers without speaking": {
       "comment": "Settings › Assistant",
       "localizations": {

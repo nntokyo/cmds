@@ -259,7 +259,10 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   in an isolated instance (the list is a setting; it persists per support folder in
   `tokyo.n-n.cmds.isolated.<hash>`, so delete that defaults domain afterwards). `live_recorders` returns who records
   now by Core Audio after the same rules (`[{pid, id}]`; a command-line tool's `id` is its path), without starting
-  the microphone or pausing: with `ffmpeg -f avfoundation -i ":0" -t 5 -f null -` running it lists ffmpeg (#310).
+  the microphone or pausing: with `ffmpeg -f avfoundation -i ":0" -t 5 -f null -` running it lists ffmpeg (#310). `quiet`
+  (`camera` true / false, `clock` "HH:MM"; null: the real camera and clock) pretends a video call or a time of day for
+  the quiet times (#243 P2); `state` has `quiet` (`camera`, `hours` or null), `cameraInUse`, `silent` (the next answer
+  would not be spoken) and the `quiet*` settings.
 - `debug.sidebar_width {width?}` (DEBUG builds) moves the sidebar's edge to `width` (omitted: only reads) and gives
   `{width, fitting, minimum, maximum}`: the width then, the narrowest its content allows and the limits. With a
   schedule whose name is 64 characters long, `fitting` must stay below `minimum` and every width from 180 to 420

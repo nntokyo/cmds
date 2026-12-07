@@ -98,6 +98,11 @@ final class AssistantController {
     var pausedForBundleID: String? { microphoneShare.pausedFor == nil ? nil : recorderBundleID }
     /// Follow-through lines waiting for the assistant to be free.
     var announcements: [String] = []
+    /// Why it speaks nothing now (#243 P2: a camera on, the quiet hours); nil: it may speak.
+    var quietReason: AssistantQuiet.Reason?
+    /// A camera was in use at the last check, and when to check again (`updateQuiet`).
+    var cameraInUse = false
+    var nextCameraCheck = Date.distantPast
     private var stateChanges: AnyCancellable?
     /// The words last handed to speech recognition as context.
     private(set) var vocabulary: [String] = []
@@ -242,6 +247,8 @@ final class AssistantController {
         hud.hide()
         hearing.reset()
         overrides = AssistantOverrides()
+        quietReason = nil
+        cameraInUse = false
         if settings.assistantEnabled { settings.assistantEnabled = false }
         assistantLog.info("assistant off")
         refresh()
@@ -382,7 +389,7 @@ final class AssistantController {
     /// The voice, rate and language from the settings; muted as in effect unless given.
     func manner(muted: Bool? = nil) -> AssistantVoice.Manner {
         AssistantVoice.Manner(language: language.voiceLanguage, voice: settings.assistantVoice, rate: settings.assistantRate,
-                              muted: muted ?? (self.muted || remoteIsCurrent))
+                              muted: (muted ?? (self.muted || remoteIsCurrent)) || quietReason != nil)
     }
 
     /// Another sentence of the answer being spoken while it is written; `text` is all of it so far (HUD, echo).
@@ -421,8 +428,9 @@ final class AssistantController {
         if step != .ignore { perform(step) }
         taskWatch.expire(now: Date())
         shareMicrophone()
-        // Never into another app's call: reports wait until it has ended.
-        if !announcements.isEmpty, pausedForApp == nil, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive {
+        updateQuiet()
+        // Never into another app's call: reports wait until it has ended, unless it is quiet (shown, not spoken).
+        if !announcements.isEmpty, pausedForApp == nil || quietReason != nil, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive {
             speakOnly(announcements.removeFirst())
         }
         if machine.phase != before || hideAt.map({ Date() > $0 }) == true { refresh() }

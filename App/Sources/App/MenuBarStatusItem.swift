@@ -377,6 +377,13 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
             pause.target = self
             pause.indentationLevel = 1
             menu.addItem(pause)
+            if let quiet = assistant.quietTitle {
+                // A camera on or the quiet hours (#243 P2): answers and reports show as text only.
+                let line = NSMenuItem(title: quiet, action: nil, keyEquivalent: "")
+                line.isEnabled = false
+                line.indentationLevel = 1
+                menu.addItem(line)
+            }
             if let app = assistant.pausedForApp {
                 // Paused by itself while another app records (#278), or, a Debug build, while the released app's
                 // assistant listens (#295).
