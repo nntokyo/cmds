@@ -166,6 +166,7 @@ final class MCPServerTests: XCTestCase {
                         "list_ports", "system_stats", "list_processes", "close_pane", "set_status", "skill"])
         XCTAssertEqual(server(inside: false).handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)?["result"]?["tools"], .array([]))
 
+        requests.removeAll()  // tools/list asked which skills are on (track_issue, #545)
         let result = callTool(server(inside: false), "browser_open", #"{"url":"http://localhost:3000"}"#)
         XCTAssertEqual(result?["isError"], .bool(true))
         XCTAssertTrue(requests.isEmpty)
@@ -685,6 +686,21 @@ final class MCPServerTests: XCTestCase {
         let listing = try XCTUnwrap(text(callTool(server(), "list_panes")))
         XCTAssertEqual(listing.split(separator: "\n").first.map(String.init), "Workspace app is in the group Shop with: w2 api")
         XCTAssertEqual(text(callTool(server(), "list_ports")), "http://localhost:3000  w1 app  {Shop} (your workspace)")
+    }
+
+    /// #545: track_issue only while the user has the issue-tracking skill on.
+    func testTrackIssueNeedsTheSkill() {
+        func listed() -> Bool {
+            let tools = server().handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)?["result"]?["tools"]?.arrayValue ?? []
+            return tools.contains { $0["name"]?.stringValue == "track_issue" }
+        }
+        replies["skills.list"] = .object(["enabled": .array(["issue-tracking"])])
+        XCTAssertTrue(listed())
+        replies["skills.list"] = .object(["enabled": .array(["web-check"])])
+        XCTAssertFalse(listed())
+        let result = callTool(server(), "track_issue", #"{"action":"list"}"#)
+        XCTAssertEqual(result?["isError"], .bool(true))
+        XCTAssertTrue(text(result)?.contains("Issue tracking is turned off") == true, text(result) ?? "")
     }
 
     func testListPorts() throws {

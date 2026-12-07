@@ -6588,6 +6588,17 @@
         }
       }
     },
+    "In any GitHub repository, the agent turns each request into an issue (or a comment on the open one), keeps its status and dates on the linked GitHub Project and closes it when done, with your gh sign-in. Public repositories: it asks you first.": {
+      "comment": "Settings › Skills (#545)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub のどのリポジトリでも、エージェントが依頼ごとにイシューを作り（または開いているイシューにコメントし）、リンクされた GitHub Project の状態と日付を保ち、終わったら閉じます。gh のサインインを使います。公開リポジトリでは最初に確認します。"
+          }
+        }
+      }
+    },
     "In cmds on your iPhone or iPad, tap Scan Pairing Code and point it at this QR code. Without a camera: pick this Mac, check that the identity matches, and enter the code.": {
       "localizations": {
         "ja": {
@@ -17343,6 +17354,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ログインプロファイル…"
+          }
+        }
+      }
+    },
+    "Manage GitHub issues": {
+      "comment": "Settings › Skills (#545)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub のイシューを管理"
           }
         }
       }

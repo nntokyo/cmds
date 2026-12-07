@@ -798,6 +798,9 @@ extension CLI {
                 return // not running inside cmds
             }
             let forwarded = ClaudeHook.forwardedInput(fromHookInput: input, event: event)
+            // #545: with Manage GitHub issues on, each prompt in a GitHub repository carries the reminder (Claude Code
+            // adds a UserPromptSubmit hook's output to the context).
+            if let reminder = issueReminder(ctx, hookInput: input) { print(reminder) }
             do {
                 try ctx.call("agent.claude_hook", ["pane": ctx.envPane.json, "input": forwarded], timeout: 5)
             } catch {
@@ -824,6 +827,19 @@ extension CLI {
                               timeout: 5)
         },
     ]
+
+    /// The issue-tracking reminder for a UserPromptSubmit hook (#545): only when the skill is on and the prompt's
+    /// folder is a git repository with a GitHub remote; nil otherwise (and whenever anything cannot be told quickly).
+    static func issueReminder(_ ctx: Context, hookInput: Data) -> String? {
+        guard case .object(let payload)? = try? JSONDecoder().decode(JSONValue.self, from: hookInput),
+              payload["hook_event_name"]?.stringValue == "UserPromptSubmit",
+              let cwd = payload["cwd"]?.stringValue, cwd.hasPrefix("/") else { return nil }
+        guard let enabled = try? ctx.call("skills.list", [:], timeout: 2)["enabled"]?.arrayValue,
+              enabled.contains(.string("issue-tracking")) else { return nil }
+        let tool = IssueTool(directory: cwd, gh: nil, git: "/usr/bin/git", run: IssueTool.runProcess)
+        guard (try? tool.repository()) != nil else { return nil }
+        return IssueTracking.promptReminder
+    }
 
     static let browserPaneNote = "Without --pane, uses the focused browser pane of the current workspace (or its first browser pane)."
 
