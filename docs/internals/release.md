@@ -120,7 +120,8 @@ notifications. Check them on the signed build before publishing it.
 4. Commit the version bump.
 5. `scripts/release/build-dmg.sh` (`--dry-run` prints every step without running it). It
    - builds the Release configuration into `build/dd-release`,
-   - copies the app to `build/release/stage`, re-signs `Contents/Resources/bin/cmds` and then the app with the
+   - copies the app to `build/release/stage`, re-signs `Contents/Resources/bin/cmds`, the wake helper
+     `Contents/MacOS/cmds-wake-helper` (keeping its identifier, #498) and then the app with the
      Developer ID, `--options runtime`, `--timestamp` and `App/cmds.entitlements` (inside-out, no `--deep`),
    - verifies the signature, the runtime flag, the absence of `get-task-allow`, that every Mach-O is signed by the
      team, and that Ghostty's resources are in the bundle,

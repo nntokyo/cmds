@@ -135,6 +135,9 @@ fi
 # would apply the app's entitlements to them. Every Mach-O must carry the hardened runtime and a secure timestamp,
 # or notarization fails. Sparkle's order and the Downloader's own entitlements follow Sparkle's documentation.
 run codesign --force --sign "$IDENTITY" --options runtime --timestamp "$APP/Contents/Resources/bin/cmds"
+# The wake helper (#498): its identifier is its launchd label and what the app's XPC requirement checks.
+run codesign --force --sign "$IDENTITY" --options runtime --timestamp --preserve-metadata=identifier \
+  "$APP/Contents/MacOS/cmds-wake-helper"
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
 run codesign --force --sign "$IDENTITY" --options runtime --timestamp "$SPARKLE/Versions/B/XPCServices/Installer.xpc"
 run codesign --force --sign "$IDENTITY" --options runtime --timestamp --preserve-metadata=entitlements \
@@ -152,6 +155,9 @@ if [ "$DRY_RUN" = 0 ]; then
   case "$ENTS" in *get-task-allow*) die "get-task-allow is set: notarization would reject the app" ;; esac
   INFO="$(codesign -dvv "$APP" 2>&1)"
   case "$INFO" in *flags=*runtime*) ;; *) die "hardened runtime flag missing" ;; esac
+  # The wake helper's identifier is its launchd label and what the app's XPC requirement checks (#498).
+  HELPER_INFO="$(codesign -dvv "$APP/Contents/MacOS/cmds-wake-helper" 2>&1)" || die "the wake helper is not signed"
+  case "$HELPER_INFO" in *"Identifier=tokyo.n-n.cmds.wakehelper"*) ;; *) die "the wake helper's identifier is not tokyo.n-n.cmds.wakehelper" ;; esac
   # Any Mach-O left without our signature (e.g. a new helper) would fail notarization.
   while IFS= read -r -d '' f; do
     case "$(file -b "$f")" in

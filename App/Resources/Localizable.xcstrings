@@ -14928,13 +14928,13 @@
         }
       }
     },
-    "When cmds › Prevent Idle Sleep is off, the Mac does not go to sleep when idle from 10 minutes before a scheduled run until the run ends. A Mac that is already asleep, or has its lid closed, is not woken: the run is caught up or noted as missed when it wakes.": {
+    "When cmds › Prevent Idle Sleep is off, the Mac does not go to sleep when idle from 10 minutes before a scheduled run until the run ends. A Mac that is already asleep is not woken unless Wake the Mac for scheduled runs is on: the run is caught up or noted as missed when it wakes.": {
       "comment": "Settings › Agents › Schedules",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "cmds メニューの「アイドル時にスリープしない」がオフでも、スケジュール実行の10分前から実行が終わるまでは、操作がなくても Mac がスリープしません。すでにスリープ中の Mac や蓋を閉じた Mac は起こせません。その場合は、起きたときに遅れて実行するか、実行されなかったと記録します。"
+            "value": "cmds メニューの「アイドル時にスリープしない」がオフでも、スケジュール実行の10分前から実行が終わるまでは、操作がなくても Mac がスリープしません。すでにスリープ中の Mac は、「スケジュール実行のときにスリープ中の Mac を起こす」がオンでなければ起こしません。その場合は、起きたときに遅れて実行するか、実行されなかったと記録します。"
           }
         }
       }
@@ -18344,6 +18344,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ホスト、ユーザ@ホスト、~/.ssh/config の別名、または s3://バケット名"
+          }
+        }
+      }
+    },
+    "Wake the Mac for scheduled runs": {
+      "comment": "Settings › Agents › Schedules (#498)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スケジュール実行のときにスリープ中の Mac を起こす"
+          }
+        }
+      }
+    },
+    "Open Login Items & Extensions…": {
+      "comment": "Settings › Agents › Wake the Mac for scheduled runs: opens System Settings",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「ログイン項目と機能拡張」を開く…"
+          }
+        }
+      }
+    },
+    "Allow “cmds” in System Settings › General › Login Items & Extensions (macOS asks for an administrator password once). Until then, nothing is woken.": {
+      "comment": "Settings › Agents › Wake the Mac for scheduled runs",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム設定 › 一般 › ログイン項目と機能拡張 で「cmds」を許可してください（macOS が管理者のパスワードを一度だけ求めます）。許可するまでは何も起こしません。"
+          }
+        }
+      }
+    },
+    "Wakes a sleeping Mac 2 minutes before each scheduled run, through a helper that can only schedule wakes. Needs your approval once in System Settings. With the lid closed, a Mac on battery may go back to sleep at once.": {
+      "comment": "Settings › Agents › Wake the Mac for scheduled runs",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スケジュール実行の2分前に、スリープ中の Mac を起こします。起こす時刻を予約することしかできない補助プログラムを使い、システム設定で一度だけ許可が必要です。蓋を閉じてバッテリーで動いている Mac は、起きてもすぐにスリープに戻ることがあります。"
+          }
+        }
+      }
+    },
+    "Could not change Wake the Mac for scheduled runs": {
+      "comment": "Settings › Agents",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「スケジュール実行のときにスリープ中の Mac を起こす」を変更できませんでした"
           }
         }
       }
