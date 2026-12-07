@@ -31,55 +31,31 @@ status_option() {
   esac
 }
 
+# "Issue OPEN", "Issue CLOSED", "PullRequest MERGED" … for a number of this repository.
+issue_state() {
+  gh api graphql -f query='query($n: Int!) { repository(owner: "nntokyo", name: "cmds") { issueOrPullRequest(number: $n) { __typename ... on Issue { state } ... on PullRequest { state } } } }' \
+    -F n="$1" -q '.data.repository.issueOrPullRequest | "\(.__typename) \(.state)"' 2>/dev/null || true
+}
+
 items_json() { gh project item-list "$PROJECT" --owner "$OWNER" --format json --limit 1000; }
 
 if [ "${1:-}" = "--hook" ]; then
   # stdin: the hook's JSON. Prints "<status> <numbers>" for the gh commands that change an issue's state.
-  plan=$(python3 -I -c '
-import json, re, sys
-try:
-    d = json.load(sys.stdin)
-except ValueError:
-    sys.exit(0)
-command = (d.get("tool_input") or {}).get("command") or ""
-response = d.get("tool_response")
-text = json.dumps(response) if not isinstance(response, str) else response
-lines = []
-# Each command of the line on its own (split at ; && || | and newlines); only commands that start with gh and act
-# on this repository (no -R/--repo naming another one) count.
-for segment in re.split(r"[;&|\n]+", command):
-    words = segment.split()
-    if len(words) < 3 or words[0] != "gh":
-        continue
-    repo = None
-    for i, w in enumerate(words):
-        if w in ("-R", "--repo") and i + 1 < len(words): repo = words[i + 1]
-        elif w.startswith("--repo="): repo = w.split("=", 1)[1]
-    if repo is not None and repo.lower().rstrip("/") not in ("nntokyo/cmds", "https://github.com/nntokyo/cmds"):
-        continue
-    verb = words[1:3]
-    # The first argument after the verb, if it is a number or a URL of this repository (never the value of an option).
-    target = words[3] if len(words) > 3 else ""
-    m = re.fullmatch(r"#?(\d+)|https://github\.com/nntokyo/cmds/(?:issues|pull)/(\d+)", target)
-    number = (m.group(1) or m.group(2)) if m else None
-    if verb == ["issue", "create"]:
-        # Only the URL gh prints last: the issue it made.
-        urls = re.findall(r"github\.com/nntokyo/cmds/issues/(\d+)", text)
-        if urls: lines.append("new " + urls[-1])
-    elif verb == ["issue", "close"] and number:
-        lines.append("Done " + number)
-    elif verb == ["issue", "reopen"] and number:
-        lines.append("In progress " + number)
-    elif verb == ["pr", "merge"] and number:
-        lines.append("pr " + number)
-print("\n".join(lines))')
+  # scripts/track-issue-parse.py reads the command like a shell: quoted text and here-documents are never commands.
+  plan=$(python3 -I "$(dirname "$0")/track-issue-parse.py" "$(cd "$(dirname "$0")/.." && pwd -P)")
   [ -n "$plan" ] || exit 0
   out=""
   while read -r kind rest; do
     case "$kind" in
       new) for n in $rest; do out+="$("$0" "$n" 2>&1)"$'\n'; done ;;
-      Done) out+="$("$0" "$rest" --status Done 2>&1)"$'\n' ;;
-      In) out+="$("$0" "${rest#progress }" --status "In progress" 2>&1)"$'\n' ;;
+      Done)
+        # Only an issue of this repository that GitHub says is closed (never a pull request).
+        [ "$(issue_state "$rest")" = "Issue CLOSED" ] || continue
+        out+="$("$0" "$rest" --status Done 2>&1)"$'\n' ;;
+      In)
+        n="${rest#progress }"
+        [ "$(issue_state "$n")" = "Issue OPEN" ] || continue
+        out+="$("$0" "$n" --status "In progress" 2>&1)"$'\n' ;;
       pr)
         # The issues the merged PR closes (Closes #N): Done.
         state=$(gh pr view "$rest" --repo "$REPO" --json state -q .state 2>/dev/null || true)

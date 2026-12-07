@@ -235,7 +235,7 @@ public enum AssistantReport {
     public static func groupStatus(_ group: String, _ world: AssistantWorld, strings: AssistantStrings) -> String {
         let members = AssistantWorld(workspaces: world.workspaces.filter { $0.group == group }, now: world.now,
                                      focusedID: world.focusedID, recentID: world.recentID)
-        return strings(.groupHeading(group: group, workspaces: members.workspaces.count)) + " " + status(members, strings: strings)
+        return strings.joined([strings(.groupHeading(group: group, workspaces: members.workspaces.count)), status(members, strings: strings)])
     }
 
     /// How many workspaces there are, how many of them run an agent and how many of those wait for the user.

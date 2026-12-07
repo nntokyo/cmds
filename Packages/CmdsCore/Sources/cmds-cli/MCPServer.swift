@@ -820,13 +820,16 @@ final class MCPServer {
             return [Self.text("The command finished: \(finished?.summary ?? "done"). Last lines:\n\(text)")]
         case "list_panes":
             // The workspace's sidebar group and the other workspaces in it (#543), for "the other repos of this project".
+            // One workspace list for the heading and the pane list, so both name the same workspace.
             var heading: [String] = []
-            if let workspaces = try? decode(try call("workspace.list", [:], Self.requestTimeout), as: [WorkspaceInfo].self, what: "workspace list"),
-               let current = currentWorkspace(), let own = workspaces.first(where: { $0.id == current }), let group = own.group {
+            let workspaces = try? decode(try call("workspace.list", [:], Self.requestTimeout), as: [WorkspaceInfo].self, what: "workspace list")
+            let current = workspaces.flatMap { list in currentWorkspaceID(pane: envPane, started: envWorkspace) { list } }
+            if let workspaces, let current, let own = workspaces.first(where: { $0.id == current }), let group = own.group {
                 let others = workspaces.filter { $0.group == group && $0.id != own.id }.map { "\($0.id) \($0.title)" }
                 heading.append("Workspace \(own.title) is in the group \(group)" + (others.isEmpty ? "." : " with: " + others.joined(separator: ", ")))
             }
-            let panes = try workspacePanes()
+            let panes = try decode(try call("pane.list", ["workspace": (workspaces == nil ? currentWorkspace() : current).json],
+                                            Self.requestTimeout), as: [PaneInfo].self, what: "pane list")
             let lines = panes.map { pane -> String in
                 var marks: [String] = []
                 if pane.id == envPane { marks.append("yours") }

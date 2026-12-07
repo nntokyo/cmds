@@ -302,7 +302,7 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         menu.addItem(settings)
     }
 
-    /// A workspace group's row (#543): its name in bold with how many workspaces it has; choosing it brings cmds
+    /// A workspace group's row (#543): its name in bold; choosing it brings cmds
     /// forward with the group's workspaces side by side.
     private func groupItem(_ name: String) -> NSMenuItem {
         let item = NSMenuItem(title: name, action: #selector(showGroup(_:)), keyEquivalent: "")

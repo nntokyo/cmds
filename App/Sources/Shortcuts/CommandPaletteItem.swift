@@ -79,7 +79,9 @@ struct CommandPaletteItem {
         controller.workspaceGroups.map { group in
             let name = group.name
             let titles = group.members.compactMap { controller.workspace(id: $0)?.displayTitle }
-            let count = String(localized: "\(group.members.count) workspaces", comment: "command palette: a group's size (#543)")
+            let count = group.members.count == 1
+                ? String(localized: "1 workspace", comment: "command palette: a group's size, one workspace (#543)")
+                : String(localized: "\(group.members.count) workspaces", comment: "command palette: a group's size (#543)")
             return CommandPaletteItem(kind: .group, title: name, detail: ([count] + titles).joined(separator: " · "),
                                       alternates: ["Group \(name)", "Show Group \(name)"]) { [weak controller] in
                 do { try controller?.showGroup(name) } catch { NSSound.beep() }

@@ -89,7 +89,14 @@ public struct AssistantWorld: Equatable, Sendable {
     /// first: only a name said with "group", or one no workspace has, means a group.
     public func group(named name: String?) -> String? {
         guard let name else { return nil }
-        var key = AssistantText.key(name)
+        var names: [String] = []
+        for workspace in workspaces { if let group = workspace.group, !names.contains(group) { names.append(group) } }
+        let whole = AssistantText.key(name)
+        // A group named with the marker itself ("Group A"), said in full.
+        if let exact = names.first(where: { AssistantText.key($0) == whole }) { return exact }
+        // A workspace with exactly this title ("Backend group") is meant, not a group.
+        if workspaces.contains(where: { AssistantText.key($0.title) == whole }) { return nil }
+        var key = whole
         let markers = ["グループ", "group", "ぐるーぷ"].map(AssistantText.key)
         var marked = false
         for marker in markers {
@@ -99,8 +106,6 @@ public struct AssistantWorld: Equatable, Sendable {
         if key.hasSuffix("の") { key.removeLast() }
         guard !key.isEmpty else { return nil }
         if !marked, find(name) != .notFound { return nil }
-        var names: [String] = []
-        for workspace in workspaces { if let group = workspace.group, !names.contains(group) { names.append(group) } }
         if let exact = names.first(where: { AssistantText.key($0) == key }) { return exact }
         let started = names.filter { AssistantText.key($0).hasPrefix(key) }
         return started.count == 1 ? started[0] : nil
