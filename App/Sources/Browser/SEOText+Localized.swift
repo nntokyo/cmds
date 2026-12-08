@@ -48,6 +48,13 @@ extension SEOText {
             return count == 1 ? String(localized: "a JSON-LD block is not valid JSON", comment: "SEO report")
                 : String(localized: "\(count) JSON-LD blocks are not valid JSON", comment: "SEO report")
         case .structuredDataMissing: return String(localized: "no JSON-LD structured data", comment: "SEO report")
+        case .jsonLDItem(let types, let block, let problems):
+            return String(localized: "\(types) (block \(block)): \(problems)", comment: "SEO report: a JSON-LD item (its types), its <script> block, its findings")
+        case .jsonLDMore(let count):
+            return String(localized: "\(count) more JSON-LD items with findings not listed", comment: "SEO report")
+        case .jsonLDNoRichResult(let types):
+            return String(localized: "no Google Search rich result for \(types) (fine to keep)", comment: "SEO report: schema.org types")
+        case .jsonLDProblem(let problem): return Self.localizedText(problem)
         case .httpOnly: return String(localized: "served over http, not https", comment: "SEO report")
         case .mixedContent(let count): return String(localized: "\(count) http: resources on an https page", comment: "SEO report")
         case .thinContent(let words): return String(localized: "\(words) words of text (thin pages rank poorly)", comment: "SEO report")
@@ -95,6 +102,58 @@ extension SEOText {
         case .words: return String(localized: "Words", comment: "SEO report")
         case .headings: return String(localized: "Headings", comment: "SEO report")
         case .pages: return String(localized: "Linked pages", comment: "SEO report")
+        case .richResultsTest:
+            return String(localized: "Google's Rich Results Test has the final word on structured data: https://search.google.com/test/rich-results",
+                          comment: "SEO report: last line")
         }
     })
+
+    /// A finding about a JSON-LD item (property names and values stay as they are).
+    private static func localizedText(_ problem: StructuredDataProblem) -> String {
+        switch problem {
+        case .contextMissing: return String(localized: "no @context (use https://schema.org)", comment: "SEO report: JSON-LD")
+        case .contextWrong: return String(localized: "@context is not https://schema.org", comment: "SEO report: JSON-LD")
+        case .typeMissing: return String(localized: "no @type", comment: "SEO report: JSON-LD")
+        case .requiredMissing(let names):
+            return String(localized: "missing required \(StructuredDataProblem.names(names))", comment: "SEO report: JSON-LD property names")
+        case .recommendedMissing(let names):
+            return String(localized: "missing recommended \(StructuredDataProblem.names(names))", comment: "SEO report: JSON-LD property names")
+        case .merchantListingMissing(let names):
+            return String(localized: "merchant listings also need \(StructuredDataProblem.names(names))",
+                          comment: "SEO report: JSON-LD property names (Google's merchant listing rich result)")
+        case .tooFewBreadcrumbs(let count):
+            return count == 1 ? String(localized: "1 breadcrumb (at least 2 needed)", comment: "SEO report: JSON-LD")
+                : String(localized: "\(count) breadcrumbs (at least 2 needed)", comment: "SEO report: JSON-LD")
+        case .relativeURL(let property, let value):
+            return String(localized: "\(property) is a relative URL (\(value)); use a full URL", comment: "SEO report: JSON-LD property, its value")
+        case .notISO8601(let property, let value):
+            return String(localized: "\(property) is not ISO 8601: \(value)", comment: "SEO report: JSON-LD property, its value")
+        case .noTimeZone(let property): return String(localized: "\(property) has no time zone", comment: "SEO report: JSON-LD property")
+        case .pastDate(let property, let value):
+            return String(localized: "\(property) is in the past (\(value)); the snippet may not show", comment: "SEO report: JSON-LD property, its value")
+        case .length(let property, let characters, let range):
+            return String(localized: "\(property) has \(characters) characters (\(range.lowerBound)–\(range.upperBound) expected)",
+                          comment: "SEO report: JSON-LD property")
+        case .unsupportedItemReviewed(let types):
+            return String(localized: "review snippets do not support itemReviewed \(types)", comment: "SEO report: schema.org types")
+        case .retired(.faq):
+            return String(localized: "FAQ rich results are no longer shown in Google Search (since May 2026)", comment: "SEO report: JSON-LD")
+        case .retired(.howTo):
+            return String(localized: "How-to rich results are no longer shown in Google Search (since September 2023)", comment: "SEO report: JSON-LD")
+        case .retired(.sitelinksSearchBox):
+            return String(localized: "the sitelinks search box (SearchAction) is no longer shown in Google Search (since November 2024)",
+                          comment: "SEO report: JSON-LD")
+        case .retired(.specialAnnouncement):
+            return String(localized: "special announcements are no longer shown in Google Search (since September 2025)", comment: "SEO report: JSON-LD")
+        case .datasetSearchOnly: return String(localized: "used by Google Dataset Search, not Google Search", comment: "SEO report: JSON-LD")
+        case .noRichResult: return String(localized: "no Google Search rich result for this type", comment: "SEO report: JSON-LD")
+        case .blockSkipped: return String(localized: "too large or too deeply nested to check", comment: "SEO report: a JSON-LD block")
+        case .onlineOnlyEvent:
+            return String(localized: "online-only events (VirtualLocation) get no event rich result in Google Search",
+                          comment: "SEO report: JSON-LD")
+        case .checkCut:
+            return String(localized: "the JSON-LD check stopped early (over 20 blocks, 100 items or its size limits); the rest is not checked",
+                          comment: "SEO report: JSON-LD")
+        }
+    }
 }

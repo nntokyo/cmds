@@ -609,13 +609,31 @@ The **</>** button in a browser pane's toolbar and **View › Developer** have t
   title and description length (wide characters such as Japanese count twice, as in search results), one h1 and
   heading levels in order, canonical, robots meta tag (noindex) and robots.txt (the whole site disallowed, sitemaps),
   `lang`, viewport, Open Graph (og:title / description / image) and Twitter card, image alt, links without text,
-  JSON-LD structured data (types, invalid blocks), https and mixed content, thin content, favicon, charset and the
-  HTTP status, hreflang alternates that leave this page out, whether the sitemap robots.txt names lists the page, and
-  loading: Largest Contentful Paint, Cumulative Layout Shift, time to first byte, the bytes transferred and the number
+  JSON-LD structured data (below), https and mixed content, thin content, favicon, charset and the HTTP status,
+  hreflang alternates that leave this page out, whether the sitemap robots.txt names lists the page, and loading: Largest Contentful Paint, Cumulative Layout Shift, time to first byte, the bytes transferred and the number
   of elements. `cmds browser seo --crawl N` (MCP `crawl`, at most 50) also fetches up to N linked pages of the same site
   — without cookies, skipping what robots.txt disallows, 8 s and 2 MB each — and reports duplicate titles and
   descriptions, pages without a title, description or h1, noindex pages and errors. The score is 100 less 15 per
-  problem and 5 per warning. The report tab is in the app's language;
+  problem and 5 per warning.
+
+  JSON-LD is checked the way Google Search documents it (one `json-ld` line per item with findings, at most 8):
+  blocks that are not JSON, a `@context` that is not schema.org (http or https), items without `@type`, and for
+  Article, Breadcrumb, Product (product snippets; what merchant listings add is a note), Software app, Event, Local
+  business, Organization (logo), Video, Recipe, Review snippet, Job posting, Dataset and Site name (WebSite) the
+  properties Google requires (a problem) and recommends (a warning), relative URLs in `url`, `image`, `logo`,
+  `thumbnailUrl`, `contentUrl`, `embedUrl`, `sameAs` and breadcrumb `item`, dates and durations that are not ISO 8601,
+  date-times without a time zone where Google recommends one, a `priceValidUntil` in the past, and features Google no
+  longer shows (FAQ, How-to, the sitelinks search box, special announcements: warnings). Types without a Google rich
+  result (WebPage, Person…) and online-only events are a note, fine to keep. Items are found in arrays, `@graph` and
+  under `mainEntity`, `hasPart`, `subjectOf`, `video`, `breadcrumb` or `workExample` of other items (a Recipe as a
+  WebPage's `mainEntity`); nodes with the same `@id`, also in different blocks, are one item, and references
+  (`{"@id": …}`) are looked up. The report ends with a link to Google's
+  [Rich Results Test](https://search.google.com/test/rich-results), which has the final word. Blocks over 200,000
+  characters or nested deeper than 32 levels are not checked, and the check looks at no more than 20 blocks, 100 items
+  and 200 values per property (a note says when it stopped early). Page text in the findings is cut and kept on one
+  line.
+
+  The report tab is in the app's language;
   `cmds browser seo` and MCP answer in English. It checks the page as loaded in the pane; it
   does not crawl the site or measure speed.
 

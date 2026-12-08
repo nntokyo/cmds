@@ -61,7 +61,8 @@ extension AppController {
     func showSEOReport(paneID: String, crawl: Int = 0) async throws {
         let report = try await readyBrowser(paneID: paneID).seoReport(crawl: crawl)
         let name = Self.developerFileName("seo", for: report.url, extension: "md")
-        try showDeveloperFile(SEOReport(facts: report.facts, pages: report.pages, text: .localized).markdown, name: name, format: .markdown,
+        try showDeveloperFile(SEOReport(facts: report.facts, pages: report.pages, structuredData: report.structuredData,
+                                    text: .localized).markdown, name: name, format: .markdown,
                               besideBrowser: paneID)
     }
 

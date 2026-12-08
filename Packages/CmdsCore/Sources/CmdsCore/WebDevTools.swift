@@ -408,6 +408,8 @@ public struct SEOReport: Codable, Equatable, Sendable {
     public var facts: PageFacts
     /// The crawl's pages (`crawl`), the page itself not included; nil without a crawl.
     public var pages: [CrawlPage]?
+    /// The page's JSON-LD as checked (StructuredDataAudit); not part of the API's result (its findings are `checks`).
+    public var structuredData: [StructuredDataItem]?
 
     /// The labels of `markdown` (English unless the app passes its own).
     private var words: SEOText = .english
@@ -420,12 +422,16 @@ public struct SEOReport: Codable, Equatable, Sendable {
     }
 
     /// `text`: the language of the messages and of `markdown` (the API and CLI keep English). `pages`: a crawl of the
-    /// site's linked pages, checked together with this one.
-    public init(facts: PageFacts, pages: [CrawlPage]? = nil, text: SEOText = .english) {
+    /// site's linked pages, checked together with this one. `structuredData`: the page's JSON-LD blocks as checked
+    /// (`StructuredDataAudit.items`).
+    public init(facts: PageFacts, pages: [CrawlPage]? = nil, structuredData: [StructuredDataItem]? = nil,
+                text: SEOText = .english) {
         words = text
         url = facts.url
         self.pages = pages
-        checks = (SEOAudit.checks(facts, text: text) + SEOAudit.crawlChecks(page: facts, pages: pages, text: text))
+        self.structuredData = structuredData
+        checks = (SEOAudit.checks(facts, structuredData: structuredData, text: text)
+                  + SEOAudit.crawlChecks(page: facts, pages: pages, text: text))
             .enumerated().sorted { lhs, rhs in
             lhs.element.status == rhs.element.status ? lhs.offset < rhs.offset : lhs.element.status < rhs.element.status
         }.map(\.element)
@@ -435,9 +441,17 @@ public struct SEOReport: Codable, Equatable, Sendable {
         self.facts = facts
     }
 
+    /// Whether the page has JSON-LD (the report then ends with a pointer to Google's Rich Results Test).
+    var hasStructuredData: Bool {
+        !facts.structuredDataTypes.isEmpty || facts.structuredDataErrors > 0 || !(structuredData ?? []).isEmpty
+    }
+
     /// Plain text for the CLI and MCP: the score line, then one line per check.
     public var text: String {
-        (["SEO \(score)/100  \(url)"] + checks.map { "\($0.status.mark) \($0.id): \($0.message)" }).joined(separator: "\n")
+        // One line per check: page text in a message cannot start a line of its own.
+        (["SEO \(score)/100  \(url)"]
+            + checks.map { "\($0.status.mark) \($0.id): \(StructuredDataAudit.clean($0.message, limit: .max))" }
+            + (hasStructuredData ? [words.label(.richResultsTest)] : [])).joined(separator: "\n")
     }
 
     /// The report shown in a preview pane.
@@ -451,6 +465,7 @@ public struct SEOReport: Codable, Equatable, Sendable {
             guard !found.isEmpty else { continue }
             lines += ["## \(heading)", ""] + found.map { "- **\($0.id)** — \(markdownEscaped($0.message))" } + [""]
         }
+        if hasStructuredData { lines += [label(.richResultsTest), ""] }
         lines += ["## \(label(.page))", "", "| | |", "|---|---|"]
         // Text values escaped, addresses as code (shown exactly, never a link).
         var rows: [(String, String?)] = [
@@ -464,7 +479,7 @@ public struct SEOReport: Codable, Equatable, Sendable {
         }
         rows += [
             ("Twitter card", facts.twitterCard.map(code)),
-            (label(.structuredData), facts.structuredDataTypes.isEmpty ? nil : markdownEscaped(facts.structuredDataTypes.joined(separator: ", "))),
+            (label(.structuredData), facts.structuredDataTypes.isEmpty ? nil : markdownEscaped(SEOAudit.structuredDataTypes(facts))),
             (label(.links), words.message(.linkCounts(total: facts.links, internal: facts.internalLinks,
                                                      external: facts.externalLinks, nofollow: facts.nofollowLinks))),
             (label(.images), words.message(.imageCounts(total: facts.images, withoutAlt: facts.imagesWithoutAlt))),
@@ -526,6 +541,10 @@ public enum SEOMessage: Sendable {
     case altMissing(missing: Int, images: Int, examples: String), altOK(Int)
     case linksEmpty(Int)
     case structuredDataInvalid(Int), structuredDataMissing
+    /// A JSON-LD item and its findings (`problems`: `jsonLDProblem` texts joined), the items not listed, the types
+    /// without a rich result (StructuredDataAudit.swift).
+    case jsonLDItem(types: String, block: Int, problems: String), jsonLDMore(Int), jsonLDNoRichResult(String)
+    case jsonLDProblem(StructuredDataProblem)
     case httpOnly, mixedContent(Int)
     case thinContent(Int)
     case faviconMissing, charsetMissing
@@ -543,6 +562,8 @@ public enum SEOMessage: Sendable {
 public enum SEOLabel: Sendable {
     case report, problems, warnings, notes, passed, page, title, description, language, structuredData, links, images, words,
          headings, pages
+    /// The last line of a report with structured data: the Rich Results Test has the final word.
+    case richResultsTest
 }
 
 /// The words of the SEO check: `english` here (API, CLI, MCP); the app passes a localized one for its report tab.
@@ -591,6 +612,38 @@ public struct SEOText: Sendable {
         case .linksEmpty(let count): return "\(count) links without text or label"
         case .structuredDataInvalid(let count): return "\(count) JSON-LD block\(count == 1 ? " is" : "s are") not valid JSON"
         case .structuredDataMissing: return "no JSON-LD structured data"
+        case .jsonLDItem(let types, let block, let problems): return "\(types) (block \(block)): \(problems)"
+        case .jsonLDMore(let count): return "\(count) more JSON-LD item\(count == 1 ? "" : "s") with findings not listed"
+        case .jsonLDNoRichResult(let types): return "no Google Search rich result for \(types) (fine to keep)"
+        case .jsonLDProblem(let problem):
+            switch problem {
+            case .contextMissing: return "no @context (use https://schema.org)"
+            case .contextWrong: return "@context is not https://schema.org"
+            case .typeMissing: return "no @type"
+            case .requiredMissing(let names): return "missing required \(StructuredDataProblem.names(names))"
+            case .recommendedMissing(let names): return "missing recommended \(StructuredDataProblem.names(names))"
+            case .merchantListingMissing(let names): return "merchant listings also need \(StructuredDataProblem.names(names))"
+            case .tooFewBreadcrumbs(let count): return "\(count) breadcrumb\(count == 1 ? "" : "s") (at least 2 needed)"
+            case .relativeURL(let property, let value): return "\(property) is a relative URL (\(value)); use a full URL"
+            case .notISO8601(let property, let value): return "\(property) is not ISO 8601: \(value)"
+            case .noTimeZone(let property): return "\(property) has no time zone"
+            case .pastDate(let property, let value): return "\(property) is in the past (\(value)); the snippet may not show"
+            case .length(let property, let characters, let range):
+                return "\(property) has \(characters) characters (\(range.lowerBound)–\(range.upperBound) expected)"
+            case .unsupportedItemReviewed(let types): return "review snippets do not support itemReviewed \(types)"
+            case .retired(.faq): return "FAQ rich results are no longer shown in Google Search (since May 2026)"
+            case .retired(.howTo): return "How-to rich results are no longer shown in Google Search (since September 2023)"
+            case .retired(.sitelinksSearchBox):
+                return "the sitelinks search box (SearchAction) is no longer shown in Google Search (since November 2024)"
+            case .retired(.specialAnnouncement):
+                return "special announcements are no longer shown in Google Search (since September 2025)"
+            case .datasetSearchOnly: return "used by Google Dataset Search, not Google Search"
+            case .noRichResult: return "no Google Search rich result for this type"
+            case .blockSkipped: return "too large or too deeply nested to check"
+            case .onlineOnlyEvent: return "online-only events (VirtualLocation) get no event rich result in Google Search"
+            case .checkCut:
+                return "the JSON-LD check stopped early (over 20 blocks, 100 items or its size limits); the rest is not checked"
+            }
         case .httpOnly: return "served over http, not https"
         case .mixedContent(let count): return "\(count) http: resources on an https page"
         case .thinContent(let words): return "\(words) words of text (thin pages rank poorly)"
@@ -634,6 +687,7 @@ public struct SEOText: Sendable {
         case .words: return "Words"
         case .headings: return "Headings"
         case .pages: return "Linked pages"
+        case .richResultsTest: return "Google's Rich Results Test has the final word on structured data: https://search.google.com/test/rich-results"
         }
     })
 }
@@ -659,7 +713,18 @@ public enum SEOAudit {
     public static let maxHeadings = 60
 
     /// The checks for `facts`, in a fixed order (`SEOReport` sorts them).
-    public static func checks(_ facts: PageFacts, text: SEOText = .english) -> [SEOCheck] {
+    /// The page's JSON-LD types (page text: cleaned, at most 30).
+    static func structuredDataTypes(_ facts: PageFacts) -> String {
+        facts.structuredDataTypes.prefix(30).map { StructuredDataAudit.clean($0, limit: 60) }.joined(separator: ", ")
+    }
+
+    /// JSON-LD items with findings listed one per line (the rest counted).
+    public static let maxStructuredDataLines = 8
+
+    /// The checks for `facts` and its checked JSON-LD (`structuredData`, StructuredDataAudit), in a fixed order
+    /// (`SEOReport` sorts them).
+    public static func checks(_ facts: PageFacts, structuredData: [StructuredDataItem]? = nil,
+                              text: SEOText = .english) -> [SEOCheck] {
         var checks: [SEOCheck] = []
         func add(_ id: String, _ status: SEOCheck.Status, _ message: SEOMessage) {
             checks.append(SEOCheck(id, status, text.message(message)))
@@ -773,7 +838,29 @@ public enum SEOAudit {
         } else if facts.structuredDataTypes.isEmpty {
             add("structured-data", .info, .structuredDataMissing)
         } else {
-            add("structured-data", .pass, .value(facts.structuredDataTypes.joined(separator: ", ")))
+            add("structured-data", .pass, .value(structuredDataTypes(facts)))
+        }
+        if let items = structuredData {
+            var plain: [String] = []
+            var listed: [(StructuredDataItem, [StructuredDataProblem])] = []
+            var cut = false
+            for item in items {
+                if item.problems == [.checkCut] { cut = true; continue }
+                if item.problems.contains(.noRichResult) {
+                    for type in item.types where !plain.contains(type) { plain.append(type) }
+                }
+                let problems = item.problems.filter { $0 != .noRichResult }
+                if !problems.isEmpty { listed.append((item, problems)) }
+            }
+            for (item, problems) in listed.prefix(maxStructuredDataLines) {
+                let types = item.types.isEmpty ? "JSON-LD" : item.types.joined(separator: ", ")
+                add("json-ld", problems.map(\.status).min() ?? .info,
+                    .jsonLDItem(types: types, block: item.block,
+                                problems: problems.map { text.message(.jsonLDProblem($0)) }.joined(separator: "; ")))
+            }
+            if listed.count > maxStructuredDataLines { add("json-ld", .info, .jsonLDMore(listed.count - maxStructuredDataLines)) }
+            if !plain.isEmpty { add("json-ld", .info, .jsonLDNoRichResult(plain.prefix(10).joined(separator: ", "))) }
+            if cut { add("json-ld", .info, .jsonLDProblem(.checkCut)) }
         }
 
         if url?.scheme == "http", !local {
@@ -947,8 +1034,12 @@ public enum SEOAudit {
           if (t) (Array.isArray(t) ? t : [t]).forEach(x => { if (typeof x === 'string' && !types.includes(x)) types.push(x); });
           if (node['@graph']) addTypes(node['@graph']);
         };
+        // The blocks' text for StructuredDataAudit (a block too large to check: null).
+        const ldBlocks = [];
         for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
-          try { addTypes(JSON.parse(s.textContent)); } catch (e) { ldErrors++; }
+          const source = s.textContent || '';
+          if (ldBlocks.length < \(StructuredDataAudit.maxBlocks)) ldBlocks.push(source.length > \(StructuredDataAudit.maxBlockCharacters) ? null : source);
+          try { addTypes(JSON.parse(source)); } catch (e) { ldErrors++; }
         }
         const robots = [meta('meta[name="robots" i]'), meta('meta[name="googlebot" i]')].filter(Boolean).join(', ').toLowerCase();
         const canonical = document.querySelector('link[rel="canonical" i]');
@@ -1055,7 +1146,8 @@ public enum SEOAudit {
           twitterCard: meta('meta[name="twitter:card" i]'), images: images.length, imagesWithoutAlt: noAlt.length,
           imagesWithoutAltExamples: noAlt.slice(0, 5).map(i => (i.currentSrc || i.src || '').slice(0, 200)),
           links: links.length, internalLinks: internal, externalLinks: external, nofollowLinks: nofollow, emptyLinks: empty,
-          structuredDataTypes: types.slice(0, 30), structuredDataErrors: ldErrors,
+          structuredDataTypes: types.slice(0, 30), structuredDataErrors: ldErrors, jsonLD: ldBlocks,
+          jsonLDTotal: document.querySelectorAll('script[type="application/ld+json"]').length,
           hreflang: document.querySelectorAll('link[rel="alternate" i][hreflang]').length,
           favicon: !!document.querySelector('link[rel~="icon" i]'), wordCount: words, status, mixedContent: mixed, robotsTxt,
           vitals, hreflangSelf, sitemap

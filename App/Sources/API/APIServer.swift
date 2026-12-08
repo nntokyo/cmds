@@ -211,7 +211,8 @@ final class APIServer {
                         if method == "browser.seo" {
                             let report = try await browser.seoReport(crawl: crawl)
                             if open {
-                                try self.controller.showDeveloperFile(SEOReport(facts: report.facts, pages: report.pages, text: .localized).markdown,
+                                try self.controller.showDeveloperFile(SEOReport(facts: report.facts, pages: report.pages,
+                                                                            structuredData: report.structuredData, text: .localized).markdown,
                                     name: AppController.developerFileName("seo", for: report.url, extension: "md"),
                                     format: .markdown, besideBrowser: pane, focus: false)
                             }

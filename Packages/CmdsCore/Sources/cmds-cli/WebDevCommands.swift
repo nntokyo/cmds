@@ -44,8 +44,9 @@ extension CLI {
         summary: "Check what a browser pane's page declares for search engines and link previews.",
         details: """
             Title and description length, h1 and heading order, canonical, robots meta tag and robots.txt, lang and
-            viewport, Open Graph and Twitter card, image alt, links without text, JSON-LD structured data, https and
-            mixed content, word count, favicon, hreflang, the sitemap, and loading (LCP, CLS, time to first byte, page size,
+            viewport, Open Graph and Twitter card, image alt, links without text, JSON-LD structured data (checked
+            against Google Search's documented required and recommended properties, one json-ld line per item with
+            findings; Google's Rich Results Test has the final word), https and mixed content, word count, favicon, hreflang, the sitemap, and loading (LCP, CLS, time to first byte, page size,
             elements). --crawl N (at most \(SEOAudit.maxCrawl)) also fetches up to N linked pages of the same site
             (without cookies, skipping what robots.txt disallows) and checks duplicate titles and descriptions, missing
             titles, h1 and descriptions, noindex pages and errors. Prints a score (100 less 15 per problem and 5 per warning) and one line
