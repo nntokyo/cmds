@@ -13,6 +13,19 @@ enum AgentOverview {
         })
     }
 
+    /// `agent.overview` (#551): the workspaces where an agent ran, in menu order, for agents (`list_agents`). No screen
+    /// text: the state, the agent, its topic, the sidebar's text and its agent panes.
+    static func info(_ controller: AppController) -> AgentOverviewInfo {
+        AgentOverviewInfo(workspaces: summary(controller).entries.compactMap { entry in
+            guard let state = entry.state, let workspace = controller.workspace(id: entry.id) else { return nil }
+            return AgentOverviewInfo.Workspace(
+                id: workspace.id, title: workspace.displayTitle, state: AgentOverviewInfo.stateName(state),
+                agent: workspace.primaryAgent?.usage.agent.displayName, topic: workspace.agentTopic,
+                notification: workspace.notificationText, waitingSince: waitingSince(workspace)?.timeIntervalSince1970,
+                group: workspace.group, panes: workspace.agentPanes.map(\.id))
+        })
+    }
+
     /// The menu bar's list by workspace group (#543): what the menu and the reply panel's previous/next follow.
     static func sections(_ controller: AppController) -> [MenuBarSummary.Section] {
         summary(controller).sections(groups: controller.workspaceGroups)

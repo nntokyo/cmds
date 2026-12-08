@@ -135,8 +135,9 @@ The same file works as a [Codex skill](#codex-cli).
 
 `cmds mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server (stdio) for agents that run in a cmds
 terminal. Its tools open and check web pages in cmds browser panes instead of Chrome, show files in preview panes, run
-commands in terminal panes beside the agent's, tell whether memory allows another heavy job, and set the sidebar
-status:
+commands in terminal panes beside the agent's, tell whether memory allows another heavy job, set the sidebar
+status, tell the user something (also through the [assistant](assistant.md)), see the other agents and workspaces, and
+propose schedules:
 
 | Tool | Does |
 |---|---|
@@ -170,6 +171,14 @@ status:
 | `list_processes` | Processes of the agent's terminal and the panes opened from it (memory, CPU, command), plus leftovers: processes whose pane or workspace was closed but which still run. No tool stops them: that is for the user (`cmds kill`, the sidebar's leftover row); in panes it opened, the agent sends Ctrl-C with `terminal_send` |
 | `close_pane` | Close a pane opened from the agent's terminal: by this server, an earlier one or the CLI (`cmds browser open`, `cmds open`, `cmds split`); refuses others |
 | `set_status` | Sidebar status text for the agent's workspace; `level` `success`, `warning` or `error` colours it (e.g. tests failed) |
+| `list_agents` | The agents of every workspace: state (needs you and for how long, working, done, idle, stopped), agent, what it works on, the sidebar's text, its {group} and agent panes. Read only; no screen text |
+| `notify_user` | Tell you something (`text`, at most 1,000 characters; `title`, `level`): your pane's ring, the sidebar's text and a notification while cmds is in the background, as `cmds notify`; with the assistant on and Settings › Assistant › **Read out agents' messages** on (the default), it also reads it out as "An agent in <workspace> says: …" (at most 300 characters, control and format characters removed; one message per workspace every 30 seconds; never during a call or in your [quiet times](assistant.md#quiet-times), where it shows as text). `speak: false` only notifies |
+| `list_schedules` | Your [schedules](schedules.md) with their next run and last result |
+| `propose_schedule` | Propose a schedule (`options`: the words of `cmds schedule add`). Nothing is added by the agent: cmds checks it, notifies you ("An agent proposes a schedule", **Review…**) and opens it in the schedule editor, filled in and marked as an agent's proposal, with what it types or starts shown in full above the fields; only your **Save** adds it (Return does not), **Cancel** drops it. One proposal a minute and two waiting per agent; four spaces in a row in a command are refused. Proposals not reviewed open when you next open the Schedules window (at most 5, for 24 hours; a relaunch forgets them) |
+| `request_schedule_run` | Ask you to run a schedule now (`id`): a notification with **Run Now** (the Mac must be unlocked); it runs only when you click it, within an hour, and only if the schedule still does what the notification said. One request a minute per agent |
+| `list_workspaces` | The workspaces (id, title, {group}, folder, branch, agent state, which is shown and which is the agent's) and the groups |
+| `create_workspace` | Open a workspace with a terminal in a `folder`, in the background (never selected), with an optional `title` and `group`; no command runs |
+| `set_workspace_group` | Put a workspace (default: the agent's) in a `group`, made when new; `""` takes it out |
 | `track_issue` | Works only while `issue-tracking` is on (refused otherwise): `list`, `create`, `update` or `close` GitHub issues of the agent's repository, and set the linked project's Status, start and target dates ([Issue tracking](#issue-tracking)) |
 | `skill` | A guide of the [skill catalog](#skill-catalog) that is on in Settings › Skills (`name`) |
 

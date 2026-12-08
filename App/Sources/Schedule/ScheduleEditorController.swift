@@ -10,6 +10,12 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
     var onClose: (() -> Void)?
 
     private let original: Schedule?
+    /// An agent's proposal being reviewed (#551): Save adds it (origin: the agent's pane), Cancel drops it.
+    private var proposal: ScheduleProposals.Proposal?
+    private let proposalNote = NSTextField(wrappingLabelWithString: "")
+    /// A proposal's texts in full (the fields are one line high), read only.
+    private let proposalDetails = NSTextView()
+    private let proposalDetailsScroll = NSScrollView()
     private var runner: ScheduleRunner { AppController.shared.scheduleRunner }
     private var accounts: [ClaudeAccount] { AppController.shared.claudeAccounts.accounts }
 
@@ -72,12 +78,33 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         update()
     }
 
+    /// The editor filled in with an agent's proposal (#551), with a note saying so.
+    convenience init(proposal: ScheduleProposals.Proposal) {
+        self.init(schedule: nil)
+        self.proposal = proposal
+        window?.title = String(localized: "Schedule Proposed by an Agent", comment: "schedule editor title (#551)")
+        proposalNote.stringValue = String(localized: "An agent in \(proposal.workspace) proposes this schedule. Nothing is added until you check it and click Save; Cancel drops it.",
+                                          comment: "schedule editor: note above a proposal (#551)")
+        proposalNote.isHidden = false
+        proposalDetails.string = ScheduleProposals.details(proposal.draft)
+        proposalDetailsScroll.isHidden = false
+        // Save is no default button here: a Return meant for something else must not add an agent's schedule.
+        saveButton.keyEquivalent = ""
+        load(draft: proposal.draft)
+        update()
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
     #if DEBUG
     /// Tests only (`debug.offscreen_snapshot`): the editor for `schedule` drawn off screen as a PNG; the window is never
     /// shown, so nothing on the screen changes.
+    static func debugSnapshot(proposal: ScheduleProposals.Proposal, dark: Bool) -> Data? {
+        let editor = ScheduleEditorController(proposal: proposal)
+        return editor.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+    }
+
     static func debugSnapshot(of schedule: Schedule?) -> Data? {
         let editor = ScheduleEditorController(schedule: schedule)
         return editor.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0) }
@@ -275,7 +302,21 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         let buttons = NSStackView(views: [NSView(), cancel, saveButton])
         buttons.spacing = 8
 
-        let stack = NSStackView(views: [grid, commandNote, sendNote, problemsLabel, buttons])
+        proposalNote.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+        proposalNote.textColor = .systemOrange
+        proposalNote.isHidden = true
+        proposalDetails.isEditable = false
+        proposalDetails.isRichText = false
+        proposalDetails.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        proposalDetails.textColor = .labelColor
+        proposalDetails.autoresizingMask = [.width]
+        proposalDetails.isVerticallyResizable = true
+        proposalDetailsScroll.documentView = proposalDetails
+        proposalDetailsScroll.hasVerticalScroller = true
+        proposalDetailsScroll.borderType = .bezelBorder
+        proposalDetailsScroll.heightAnchor.constraint(equalToConstant: 110).isActive = true
+        proposalDetailsScroll.isHidden = true
+        let stack = NSStackView(views: [proposalNote, proposalDetailsScroll, grid, commandNote, sendNote, problemsLabel, buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
@@ -289,6 +330,8 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
             buttons.widthAnchor.constraint(equalTo: stack.widthAnchor),
             problemsLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            proposalNote.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            proposalDetailsScroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
             commandNote.widthAnchor.constraint(equalTo: stack.widthAnchor),
             sendNote.widthAnchor.constraint(equalTo: stack.widthAnchor),
         ])
@@ -312,7 +355,10 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
 
     private func load(_ schedule: Schedule?) {
         window?.title = schedule == nil ? String(localized: "New Schedule") : String(localized: "Edit Schedule")
-        let draft = schedule?.draft
+        load(draft: schedule?.draft)
+    }
+
+    private func load(draft: ScheduleDraft?) {
         nameField.stringValue = draft?.name ?? ""
         limitAccountPopup.removeAllItems()
         for account in accounts { limitAccountPopup.addItem(withTitle: account.name) }
@@ -443,6 +489,7 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         for workspace in controller.workspaces {
             for pane in workspace.orderedPanes where AppController.isScheduleTarget(pane) {
                 if case .tag(let tag) = current, pane.scheduleTag == tag { selected = targets.count }
+                if case .pane(let id) = current, pane.id == id { selected = targets.count }
                 targets.append(pane.scheduleTag.map(PaneTarget.tag) ?? .pane(pane.id))
                 let paneTitle = pane.title.isEmpty ? ((pane.workingDirectory ?? "") as NSString).lastPathComponent : pane.title
                 // The group first (#543): the popup lists them in sidebar order, so a group's panes read together.
@@ -488,6 +535,18 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         let draft = ScheduleDraft(name: nameField.stringValue.trimmingCharacters(in: .whitespaces),
                                   enabled: original?.enabled ?? true, trigger: trigger, action: action, late: late, notify: notify,
                                   warn: warnBox.state == .on)
+        // An agent's proposal (#551): what the editor does not show is kept as proposed (on or off, the session's
+        // account).
+        if let proposal {
+            var kept = draft
+            kept.enabled = proposal.draft.enabled
+            if case .continueSession(var session) = kept.action, case .continueSession(let proposed) = proposal.draft.action,
+               session.sessionID == proposed.sessionID, session.account == nil {
+                session.account = proposed.account
+                kept.action = .continueSession(session)
+            }
+            return (kept, problems)
+        }
         return (draft, problems)
     }
 
@@ -635,6 +694,8 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         do {
             if let original {
                 try runner.update(id: original.id) { $0 = draft }
+            } else if let proposal {
+                try ScheduleProposals.shared.accept(proposal, draft: draft, runner: runner)
             } else {
                 try runner.add(draft, origin: .app)
             }
@@ -645,7 +706,10 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         }
     }
 
-    @objc private func cancel() { close() }
+    @objc private func cancel() {
+        if let proposal { ScheduleProposals.shared.finish(proposal.id) }
+        close()
+    }
 
     override func close() {
         guard let window else { return }

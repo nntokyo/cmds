@@ -25,6 +25,7 @@ struct AssistantOverrides: Equatable {
     var web: Bool?
     var interpreter: Bool?
     var reportTasks: Bool?
+    var agentMessages: Bool?
     var projectFolders: String?
     var showWhileWaiting: Bool?
     var orbSize: AssistantPresence.Size?
@@ -95,6 +96,7 @@ extension AppSettings {
     static let assistantWebKey = "AssistantWeb"
     static let assistantInterpreterKey = "AssistantInterpreter"
     static let assistantReportTasksKey = "AssistantReportTasks"
+    static let assistantAgentMessagesKey = "AssistantAgentMessages"
     static let assistantProjectFoldersKey = "AssistantProjectFolders"
     static let assistantShowWhileWaitingKey = "AssistantShowWhileWaiting"
     static let assistantOrbSizeKey = "AssistantOrbSize"
@@ -112,7 +114,7 @@ extension AppSettings {
     static let assistantOrbCenterKey = "AssistantOrbCenter"
     static let assistantKeys = [assistantEnabledKey, assistantNamesKey, assistantStyleKey, assistantVoiceKey, assistantRateKey,
                                 assistantMutedKey, assistantHotkeyKey, assistantWebKey, assistantInterpreterKey,
-                                assistantReportTasksKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
+                                assistantReportTasksKey, assistantAgentMessagesKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
                                 assistantOrbSizeKey, assistantListeningKey, assistantMicrophoneKey,
                                 assistantShareMicrophoneKey, assistantIgnoredRecordersKey, assistantFromPhoneKey,
                                 assistantQuietCameraKey, assistantQuietHoursKey, assistantQuietStartKey, assistantQuietEndKey]
@@ -182,6 +184,12 @@ extension AppSettings {
     var assistantReportTasks: Bool {
         get { defaults.object(forKey: Self.assistantReportTasksKey) == nil ? true : defaults.bool(forKey: Self.assistantReportTasksKey) }
         set { set(newValue ? nil : false, forKey: Self.assistantReportTasksKey) }
+    }
+
+    /// Read out what agents send the user with `notify_user` (#551). On by default.
+    var assistantAgentMessages: Bool {
+        get { defaults.object(forKey: Self.assistantAgentMessagesKey) == nil ? true : defaults.bool(forKey: Self.assistantAgentMessagesKey) }
+        set { set(newValue ? nil : false, forKey: Self.assistantAgentMessagesKey) }
     }
 
     /// Where a folder said by name is looked for when an agent is started there (`AssistantPlaces`), comma separated;
