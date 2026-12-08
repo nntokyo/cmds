@@ -35,6 +35,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
                                        target: nil, action: nil)
     private let interpreterCheckbox = NSButton(checkboxWithTitle: String(localized: "Use Claude to understand free commands", comment: "Settings › Assistant: commands in free words are interpreted by claude -p without tools"),
                                                target: nil, action: nil)
+    private let agentMessagesCheckbox = NSButton(checkboxWithTitle: String(localized: "Read out agents’ messages", comment: "Settings › Assistant: read out what agents send the user with notify_user (#551)"),
+                                                 target: nil, action: nil)
     private let reportTasksCheckbox = NSButton(checkboxWithTitle: String(localized: "Report on tasks I gave", comment: "Settings › Assistant: say when a session the assistant started or instructed is done or needs you"),
                                                target: nil, action: nil)
     private let phoneCheckbox = NSButton(checkboxWithTitle: String(localized: "Allow requests from iPhone", comment: "Settings › Assistant: a paired iPhone may ask the assistant"),
@@ -131,6 +133,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         phoneCheckbox.action = #selector(phoneToggled)
         reportTasksCheckbox.target = self
         reportTasksCheckbox.action = #selector(reportTasksToggled)
+        agentMessagesCheckbox.target = self
+        agentMessagesCheckbox.action = #selector(agentMessagesToggled)
         shareCheckbox.target = self
         shareCheckbox.action = #selector(shareToggled)
         quietCameraCheckbox.target = self
@@ -216,6 +220,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             [NSGridCell.emptyContentView, note(String(localized: "“Start Claude in cmds and have it write the login tests”: a workspace of that name, else a folder of that name up to three levels inside these folders (comma separated; repositories first). The card shows the folder and the first prompt before anything starts.", comment: "Settings › Assistant: under Project folders"))],
             [NSGridCell.emptyContentView, reportTasksCheckbox],
             [NSGridCell.emptyContentView, note(String(localized: "Says in one sentence when a session it started with a task, or gave an instruction to, is done or asks you something. Other sessions are not announced.", comment: "Settings › Assistant: under Report on tasks I gave"))],
+            [NSGridCell.emptyContentView, agentMessagesCheckbox],
+            [NSGridCell.emptyContentView, note(String(localized: "Reads out what an agent sends you with the notify_user tool, with its workspace’s name, at most one message per workspace every 30 seconds. Quiet times and calls apply.", comment: "Settings › Assistant: under Read out agents’ messages (#551)"))],
             [NSGridCell.emptyContentView, phoneCheckbox],
             [NSGridCell.emptyContentView, note(String(localized: "A paired iPhone can ask by voice or in writing while the assistant is on (also while listening is paused). The iPhone recognises the speech and sends only the text; the Mac answers without speaking, and the iPhone reads the answer out. Anything it would do waits for your OK on the Mac.", comment: "Settings › Assistant: under Allow requests from iPhone"))],
             section(String(localized: "Privacy and Safety", comment: "Settings › Assistant: section header (what is heard, where answers come from, confirmations)")),
@@ -245,6 +251,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         webCheckbox.state = settings.assistantWeb ? .on : .off
         interpreterCheckbox.state = settings.assistantInterpreter ? .on : .off
         reportTasksCheckbox.state = settings.assistantReportTasks ? .on : .off
+        agentMessagesCheckbox.state = settings.assistantAgentMessages ? .on : .off
         phoneCheckbox.state = settings.assistantFromPhone ? .on : .off
         shareCheckbox.state = settings.assistantShareMicrophone ? .on : .off
         refreshIgnored()
@@ -483,6 +490,10 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
 
     @objc private func phoneToggled() {
         settings.assistantFromPhone = phoneCheckbox.state == .on
+    }
+
+    @objc private func agentMessagesToggled() {
+        settings.assistantAgentMessages = agentMessagesCheckbox.state == .on
     }
 
     @objc private func reportTasksToggled() {

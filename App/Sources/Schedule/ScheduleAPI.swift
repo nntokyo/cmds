@@ -13,6 +13,16 @@ enum ScheduleAPI {
             let draft = try decode(ScheduleDraft.self, from: try params.json("schedule"), what: "schedule")
             let schedule = try runner.add(draft, origin: .api(pane: try params.string("pane")))
             return try .from(runner.entry(schedule))
+        case "schedule.propose":
+            // #551 (MCP propose_schedule): kept as a proposal the user reviews and saves; nothing is added here.
+            let draft = try decode(ScheduleDraft.self, from: try params.json("schedule"), what: "schedule")
+            let proposal = try ScheduleProposals.shared.propose(draft, pane: try params.string("pane"), controller: AppController.shared)
+            return ["proposal": .string(proposal.id)]
+        case "schedule.request_run":
+            // #551 (MCP request_schedule_run): a notification with Run Now; nothing runs here.
+            try ScheduleProposals.shared.requestRun(id: try params.required("id"), pane: try params.string("pane"),
+                                                    controller: AppController.shared)
+            return nil
         case "schedule.update":
             let id = try params.required("id")
             let name = try params.string("name")

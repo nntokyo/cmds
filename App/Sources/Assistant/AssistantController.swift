@@ -49,6 +49,7 @@ final class AssistantController {
     var usesWeb: Bool { overrides.web ?? settings.assistantWeb }
     var usesInterpreter: Bool { overrides.interpreter ?? settings.assistantInterpreter }
     var reportsTasks: Bool { overrides.reportTasks ?? settings.assistantReportTasks }
+    var readsAgentMessages: Bool { overrides.agentMessages ?? settings.assistantAgentMessages }
     var projectFolders: String { overrides.projectFolders ?? settings.assistantProjectFolders }
     var showsWhileWaiting: Bool { overrides.showWhileWaiting ?? settings.assistantShowWhileWaiting }
     var orbSize: AssistantPresence.Size { overrides.orbSize ?? settings.assistantOrbSize }
@@ -105,6 +106,8 @@ final class AssistantController {
     var nextCameraCheck = Date.distantPast
     /// When the last report was shown without a voice (they are paced so each can be read).
     var lastSilentReport: Date?
+    /// When each workspace's agent last had a message read out (`agentMessage`, #551): one per `agentMessageInterval`.
+    var lastAgentMessage: [String: Date] = [:]
     private var stateChanges: AnyCancellable?
     /// The words last handed to speech recognition as context.
     private(set) var vocabulary: [String] = []

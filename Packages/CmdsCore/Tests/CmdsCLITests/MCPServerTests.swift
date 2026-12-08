@@ -163,7 +163,9 @@ final class MCPServerTests: XCTestCase {
                        ["browser_open", "browser_profile", "browser_navigate", "browser_url", "browser_eval", "browser_snapshot", "browser_set_viewport",
                         "browser_console", "browser_source", "browser_seo", "browser_snapshot_tree", "browser_click", "browser_fill", "browser_upload", "browser_sign_in", "browser_wait_for",
                         "browser_network", "browser_point", "browser_responsive", "browser_watch", "open_file", "terminal_split", "terminal_read", "terminal_send", "terminal_wait", "list_panes",
-                        "list_ports", "system_stats", "list_processes", "close_pane", "set_status", "track_issue", "skill"])
+                        "list_ports", "system_stats", "list_processes", "close_pane", "set_status", "list_agents", "notify_user",
+                        "list_schedules", "propose_schedule", "request_schedule_run", "list_workspaces", "create_workspace",
+                        "set_workspace_group", "track_issue", "skill"])
         XCTAssertEqual(server(inside: false).handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)?["result"]?["tools"], .array([]))
 
         let result = callTool(server(inside: false), "browser_open", #"{"url":"http://localhost:3000"}"#)
@@ -788,6 +790,124 @@ final class MCPServerTests: XCTestCase {
         let refused = callTool(server, "browser_sign_in", #"{"pane":"p7"}"#)
         XCTAssertEqual(refused?["isError"], .bool(true))
         XCTAssertEqual(text(refused), "the user did not allow the sign-in")
+    }
+
+    // MARK: #551
+
+    func testListAgentsReadsTheOverviewAndMarksYours() throws {
+        replies["workspace.list"] = .array([.object(["id": "w1", "title": "API", "selected": true, "ports": [],
+                                                     "attention": false, "panes": .array([.object(["id": "p1", "kind": "terminal", "title": "zsh", "focused": true, "attention": false])])])])
+        let since = Date().timeIntervalSince1970 - 300
+        replies["agent.overview"] = .object(["workspaces": .array([
+            .object(["id": "w2", "title": "Web\nApp", "state": "needsUser", "agent": "Claude Code", "topic": "Fix login",
+                     "notification": "Allow edit?", "waitingSince": .number(since), "group": "Shop", "panes": ["p5"]]),
+            .object(["id": "w1", "title": "API", "state": "working", "panes": ["p1"]]),
+        ])])
+        let output = try XCTUnwrap(text(callTool(server(), "list_agents")))
+        XCTAssertEqual(output, """
+            w2 Web App {Shop}  needs the user (5 min)  Claude Code — Fix login  · "Allow edit?"  [panes p5]
+            w1 API (yours)  working  [panes p1]
+            """)
+        replies["agent.overview"] = .object(["workspaces": .array([])])
+        XCTAssertEqual(text(callTool(server(), "list_agents")), "No agents in cmds.")
+    }
+
+    func testNotifyUserSendsToTheAppAndSaysWhetherItIsReadOut() throws {
+        replies["agent.notify_user"] = .object(["spoken": "queued"])
+        let said = try XCTUnwrap(text(callTool(server(), "notify_user", #"{"text":" Tests passed. ","title":"Tests","level":"success"}"#)))
+        XCTAssertTrue(said.contains("reads it out"), said)
+        let request = try XCTUnwrap(requests.last)
+        XCTAssertEqual(request.method, "agent.notify_user")
+        XCTAssertEqual(request.params["pane"] ?? nil, .string("p1"))
+        XCTAssertEqual(request.params["body"] ?? nil, .string("Tests passed."))
+        XCTAssertEqual(request.params["level"] ?? nil, .string("success"))
+        XCTAssertEqual(request.params["speak"] ?? nil, .bool(true))
+        replies["agent.notify_user"] = .object(["spoken": "tooSoon"])
+        XCTAssertTrue(text(callTool(server(), "notify_user", #"{"text":"again","speak":false}"#))?.contains("30 s") == true)
+        XCTAssertEqual(requests.last?.params["speak"] ?? nil, .bool(false))
+        let long = String(repeating: "a", count: MCPServer.notifyUserLimit + 1)
+        XCTAssertEqual(callTool(server(), "notify_user", #"{"text":"\#(long)"}"#)?["isError"], .bool(true))
+        XCTAssertEqual(callTool(server(), "notify_user", #"{"text":"   "}"#)?["isError"], .bool(true))
+        XCTAssertEqual(callTool(server(), "notify_user", #"{"text":"x","level":"loud"}"#)?["isError"], .bool(true))
+    }
+
+    func testProposeScheduleSendsADraftAndNeverAdds() throws {
+        let result = callTool(server(), "propose_schedule",
+                              #"{"options":["--name","Nightly","--every","weekdays","--time","02:00","--send","make test","--to","shell","--pane","p1"]}"#)
+        XCTAssertEqual(result?["isError"], .bool(false), "\(String(describing: result))")
+        XCTAssertTrue(text(result)?.contains("only when") == true)
+        XCTAssertFalse(requests.contains { $0.method == "schedule.add" })
+        let request = try XCTUnwrap(requests.last)
+        XCTAssertEqual(request.method, "schedule.propose")
+        XCTAssertEqual(request.params["pane"] ?? nil, .string("p1"))
+        let draft = try XCTUnwrap(request.params["schedule"] ?? nil)
+        XCTAssertEqual(draft["name"]?.stringValue, "Nightly")
+        XCTAssertEqual(draft["trigger"]?["type"]?.stringValue, "weekly")
+        XCTAssertEqual(draft["action"]?["type"]?.stringValue, "sendText")
+
+        // Bad options are the tool's error; nothing is sent.
+        requests = []
+        for bad in [#"{"options":[]}"#, #"{"options":["--name","x"]}"#, #"{"options":["--name","x","--in","1h"]}"#,
+                    #"{"options":["--name","x","--in","1h","--send","-"]}"#, #"{"options":["stray","--name","x"]}"#,
+                    #"{"options":[1]}"#] {
+            XCTAssertEqual(callTool(server(), "propose_schedule", bad)?["isError"], .bool(true), bad)
+        }
+        XCTAssertFalse(requests.contains { $0.method.hasPrefix("schedule.") })
+    }
+
+    func testRequestScheduleRunOnlyAsks() {
+        XCTAssertTrue(text(callTool(server(), "request_schedule_run", #"{"id":"s1"}"#))?.contains("Run Now") == true)
+        XCTAssertEqual(requests.last?.method, "schedule.request_run")
+        XCTAssertEqual(requests.last?.params["id"] ?? nil, .string("s1"))
+        XCTAssertFalse(requests.contains { $0.method == "schedule.run" })
+        XCTAssertEqual(callTool(server(), "request_schedule_run")?["isError"], .bool(true))
+    }
+
+    func testListWorkspacesWithGroupsAndAgents() throws {
+        replies["workspace.list"] = .array([
+            .object(["id": "w1", "title": "API", "selected": false, "ports": [], "attention": false, "group": "Shop",
+                     "workingDirectory": "/src/api", "gitBranch": "main",
+                     "panes": .array([.object(["id": "p1", "kind": "terminal", "title": "zsh", "focused": true, "attention": false])])]),
+            .object(["id": "w2", "title": "Web", "selected": true, "ports": [], "attention": false, "panes": []]),
+        ])
+        replies["workspace.groups"] = .array([.object(["name": "Shop", "collapsed": false, "workspaces": ["w1"]])])
+        replies["agent.overview"] = .object(["workspaces": .array([.object(["id": "w1", "title": "API", "state": "done", "panes": ["p1"]])])])
+        XCTAssertEqual(text(callTool(server(), "list_workspaces")), """
+            w1 API {Shop}  /src/api  main  agent done  (yours)
+            w2 Web  (shown)
+
+            Groups:
+              Shop: w1
+            """)
+    }
+
+    func testCreateWorkspaceInTheBackgroundAndGroupIt() throws {
+        replies["workspace.create"] = .object(["id": "w7", "title": "tmp", "selected": false, "ports": [], "attention": false, "panes": []])
+        let folder = NSTemporaryDirectory()
+        let said = try XCTUnwrap(text(callTool(server(), "create_workspace", #"{"folder":"\#(folder)","group":"Shop"}"#)))
+        XCTAssertTrue(said.contains("w7") && said.contains("Shop"), said)
+        let create = try XCTUnwrap(requests.first { $0.method == "workspace.create" })
+        XCTAssertEqual(create.params["select"] ?? nil, .bool(false))
+        XCTAssertNil(create.params["command"] ?? nil)
+        let group = try XCTUnwrap(requests.last)
+        XCTAssertEqual(group.method, "workspace.set_group")
+        XCTAssertEqual(group.params["workspaces"] ?? nil, .array(["w7"]))
+        XCTAssertEqual(callTool(server(), "create_workspace", #"{"folder":"/no/such/folder/551"}"#)?["isError"], .bool(true))
+        // A bad group or title is refused before anything is made.
+        requests = []
+        let longGroup = String(repeating: "g", count: 61)
+        XCTAssertEqual(callTool(server(), "create_workspace", #"{"folder":"\#(folder)","group":"\#(longGroup)"}"#)?["isError"], .bool(true))
+        XCTAssertEqual(callTool(server(), "create_workspace", #"{"folder":"\#(folder)","title":"a\u202Eb"}"#)?["isError"], .bool(true))
+        XCTAssertFalse(requests.contains { $0.method == "workspace.create" })
+    }
+
+    func testSetWorkspaceGroupDefaultsToYoursAndEmptyTakesItOut() throws {
+        replies["workspace.list"] = .array([.object(["id": "w1", "title": "API", "selected": true, "ports": [], "attention": false,
+                                                     "panes": .array([.object(["id": "p1", "kind": "terminal", "title": "zsh", "focused": true, "attention": false])])])])
+        XCTAssertEqual(text(callTool(server(), "set_workspace_group", #"{"group":"Shop"}"#)), "Put w1 in the group Shop.")
+        XCTAssertEqual(requests.last?.params["workspaces"] ?? nil, .array(["w1"]))
+        XCTAssertEqual(text(callTool(server(), "set_workspace_group", #"{"group":"","workspace":"w2"}"#)), "Took w2 out of its group.")
+        XCTAssertEqual(requests.last?.params["group"] ?? nil, .null)
     }
 
     func testSetStatusAcceptsEmptyTextToClear() {

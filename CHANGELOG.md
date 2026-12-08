@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- MCP tools for more of cmds (#551): `list_agents` (what the agents of every workspace are doing), `notify_user` (tell
+  you something: ring, sidebar, notification, and read out by the assistant as "An agent in <workspace> says: …" when it is on,
+  following quiet times and calls; Settings › Assistant › Read out agents' messages), `list_schedules`,
+  `propose_schedule` (opens a filled-in schedule editor for you to review; only your Save adds it),
+  `request_schedule_run` (a notification with Run Now), `list_workspaces`, `create_workspace` (in the background, no
+  command) and `set_workspace_group`.
+
 ## [0.55.0] - 2026-12-08
 
 ### Added

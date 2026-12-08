@@ -65,19 +65,8 @@ extension CLI {
                 options: scheduleValueOptions, flags: scheduleFlags) { ctx in
             try ctx.args.expectPositionals(0...0, usage: "cmds schedule add --name NAME TRIGGER ACTION (see --help)")
             let options = try parseScheduleOptions(ctx)
-            guard let name = options.name else { throw CLIError.usage("--name is required") }
-            guard let trigger = options.trigger else {
-                throw CLIError.usage("give a trigger: --at, --in, --every or --after-limit")
-            }
-            guard let action = try scheduleAction(options, ctx: ctx) else {
-                throw CLIError.usage("give an action: --start DIR, --continue or --send TEXT")
-            }
-            var draft: [String: JSONValue] = ["name": .string(name), "trigger": trigger, "action": action]
-            if let late = options.late { draft["late"] = late }
-            if let notify = options.notify { draft["notify"] = .string(notify) }
-            if let enabled = options.enabled { draft["enabled"] = .bool(enabled) }
-            if let warn = options.warn { draft["warn"] = .bool(warn) }
-            let result = try ctx.call("schedule.add", ["schedule": .object(draft), "pane": ctx.envPane.json])
+            let draft = try scheduleDraft(options, envPane: ctx.envPane) { method, params in try ctx.call(method, params) }
+            let result = try ctx.call("schedule.add", ["schedule": draft, "pane": ctx.envPane.json])
             try printEntry(result, ctx)
         },
         Command(name: "schedule edit", usage: "schedule edit <id> [add options]",
@@ -239,12 +228,35 @@ extension CLI {
         print(Format.scheduleAdded(try perform { try result.decode(ScheduleListEntry.self) }), terminator: "")
     }
 
+    /// `schedule add`'s schedule (`schedule.add`, and MCP propose_schedule, #551) from the parsed options.
+    static func scheduleDraft(_ options: ScheduleOptions, envPane: String?,
+                              call: (String, [String: JSONValue?]) throws -> JSONValue) throws -> JSONValue {
+        guard let name = options.name else { throw CLIError.usage("--name is required") }
+        guard let trigger = options.trigger else {
+            throw CLIError.usage("give a trigger: --at, --in, --every or --after-limit")
+        }
+        guard let action = try scheduleAction(options, envPane: envPane, call: call) else {
+            throw CLIError.usage("give an action: --start DIR, --continue or --send TEXT")
+        }
+        var draft: [String: JSONValue] = ["name": .string(name), "trigger": trigger, "action": action]
+        if let late = options.late { draft["late"] = late }
+        if let notify = options.notify { draft["notify"] = .string(notify) }
+        if let enabled = options.enabled { draft["enabled"] = .bool(enabled) }
+        if let warn = options.warn { draft["warn"] = .bool(warn) }
+        return .object(draft)
+    }
+
+    private static func scheduleAction(_ options: ScheduleOptions, ctx: Context) throws -> JSONValue? {
+        try scheduleAction(options, envPane: ctx.envPane) { method, params in try ctx.call(method, params) }
+    }
+
     /// The action from the options: `--start` as parsed, `--continue` with the session looked up in `agent.sessions`,
     /// `--send` with this pane when no target is given.
-    private static func scheduleAction(_ options: ScheduleOptions, ctx: Context) throws -> JSONValue? {
+    private static func scheduleAction(_ options: ScheduleOptions, envPane: String?,
+                                       call: (String, [String: JSONValue?]) throws -> JSONValue) throws -> JSONValue? {
         if let start = options.start { return start }
         if let send = options.send {
-            return try sendAction(send, envPane: ctx.envPane)
+            return try sendAction(send, envPane: envPane)
         }
         guard let target = options.continueTarget else { return nil }
         let pane: String?
@@ -252,12 +264,12 @@ extension CLI {
         case .pane(let id): pane = id
         case .session: pane = nil
         case .current:
-            guard let current = ctx.envPane else {
+            guard let current = envPane else {
                 throw CLIError.usage("--continue needs --pane P or --session ID outside a cmds terminal")
             }
             pane = current
         }
-        let sessions = try perform { try ctx.call("agent.sessions", ["pane": pane.json]).decode(AgentSessionList.self) }
+        let sessions = try perform { try call("agent.sessions", ["pane": pane.json]).decode(AgentSessionList.self) }
         return try continueAction(target: target, pane: pane, sessions: sessions, account: options.account,
                                   prompt: options.prompt)
     }

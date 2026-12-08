@@ -180,12 +180,15 @@ extension AssistantController {
             "web": .bool(usesWeb),
             "interpreter": .bool(usesInterpreter),
             "reportTasks": .bool(reportsTasks),
+            "agentMessages": .bool(readsAgentMessages),
+            "announcements": .array(announcements.map { .string($0) }),
             "style": .string(style.rawValue),
             "projectFolders": .string(projectFolders),
             // What the settings say (the parameters of `on` never change them).
             "settings": .object([
                 "muted": .bool(settings.assistantMuted), "web": .bool(settings.assistantWeb),
                 "interpreter": .bool(settings.assistantInterpreter), "reportTasks": .bool(settings.assistantReportTasks),
+                "agentMessages": .bool(settings.assistantAgentMessages),
                 "style": .string(settings.assistantStyle.rawValue), "projectFolders": .string(settings.assistantProjectFolders),
                 "showWhileWaiting": .bool(settings.assistantShowWhileWaiting), "orbSize": .string(settings.assistantOrbSize.rawValue),
                 "listening": .string(settings.assistantListening.rawValue), "microphone": .string(settings.assistantMicrophone),
@@ -271,6 +274,7 @@ extension AssistantOverrides {
         if let web = params?["web"]?.boolValue { self.web = web }
         if let interpreter = params?["interpreter"]?.boolValue { self.interpreter = interpreter }
         if let report = params?["reportTasks"]?.boolValue { reportTasks = report }
+        if let messages = params?["agentMessages"]?.boolValue { agentMessages = messages }
         if let folders = params?["projectFolders"]?.stringValue { projectFolders = folders }
         if let style = params?["style"]?.stringValue.flatMap(AssistantStyle.init(rawValue:)) { self.style = style }
         if let shows = params?["showWhileWaiting"]?.boolValue { showWhileWaiting = shows }

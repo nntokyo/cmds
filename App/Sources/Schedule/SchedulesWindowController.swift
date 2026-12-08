@@ -24,6 +24,8 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
     private var subscription: AnyCancellable?
     private var refreshTimer: Timer?
     private var editor: ScheduleEditorController?
+    /// The proposal to review first when the window next shows (the notification clicked, #551).
+    var preferredProposal: String?
     /// While the window is open: relative times and limits change.
     private static let refreshInterval: TimeInterval = 30
     /// Runs listed when no schedule is selected (all schedules, newest first).
@@ -108,6 +110,7 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         }
         RunLoop.main.add(timer, forMode: .common)
         refreshTimer = timer
+        reviewNextProposal()
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -387,11 +390,35 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         openEditor(entry.schedule)
     }
 
+    /// Opens the schedule editor with an agent's proposal (#551), or the oldest pending one; nothing while an editor is open.
+    func reviewNextProposal(_ id: String? = nil) {
+        guard let window, editor == nil, !runner.readOnly else { return }
+        let proposals = ScheduleProposals.shared
+        let wanted = id ?? preferredProposal
+        preferredProposal = nil
+        // A clicked notification whose proposal is gone (saved, cancelled, expired) opens no other one in its place.
+        if let wanted, proposals.proposal(id: wanted) == nil {
+            showMessage(String(localized: "That proposal is no longer waiting: it was saved, cancelled or has expired.", comment: "Schedules window (#551)"))
+            return
+        }
+        guard let proposal = wanted.flatMap(proposals.proposal(id:)) ?? proposals.pending.first else { return }
+        let editor = ScheduleEditorController(proposal: proposal)
+        self.editor = editor
+        // The next proposal opens only when the window is shown again, never right after this one closes (a Return
+        // meant for this sheet must not save the next).
+        editor.onClose = { [weak self] in self?.editor = nil }
+        editor.begin(on: window)
+    }
+
     private func openEditor(_ schedule: Schedule?) {
         guard let window, editor == nil else { return }
         let editor = ScheduleEditorController(schedule: schedule)
         self.editor = editor
-        editor.onClose = { [weak self] in self?.editor = nil }
+        editor.onClose = { [weak self] in
+            self?.editor = nil
+            // A proposal's notification clicked while this editor was open (#551).
+            if self?.preferredProposal != nil { DispatchQueue.main.async { self?.reviewNextProposal() } }
+        }
         editor.begin(on: window)
     }
 

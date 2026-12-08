@@ -56,8 +56,15 @@ final class MCPServer {
         command (tests, a build), wait for it with terminal_wait rather than reading the pane again and again; list_ports shows \
         the ports the workspaces listen on. Before a build, test run or other heavy job, check system_stats: at advice \
         wait the Mac is short of memory, so do not start another one. Close the panes you opened when you are done (close_pane; it also closes \
-        panes opened from your terminal with the cmds CLI, such as `cmds browser open`, `cmds open` or `cmds split`).
+        panes opened from your terminal with the cmds CLI, such as `cmds browser open`, `cmds open` or `cmds split`). \
+        When the user should know something now (a long job finished, a decision is needed), tell them once with notify_user \
+        (progress goes in set_status). list_agents and list_workspaces show the other agents and workspaces (a project's \
+        repositories are usually the workspaces of your sidebar group); create_workspace and set_workspace_group open and \
+        group workspaces. To run something later or regularly, propose_schedule: the user reviews and saves it.
         """
+
+    /// notify_user: characters of a message at most.
+    static let notifyUserLimit = 1000
 
     /// browser_sign_in waits for the user's answer (two minutes in the app) and Touch ID.
     static let signInTimeout: TimeInterval = 200
@@ -427,6 +434,42 @@ final class MCPServer {
                           "level": .object(["type": "string", "enum": .array(NotificationLevel.allCases.map { .string($0.rawValue) }),
                                             "description": "success, warning or error colour the text and add ✓ ⚠︎ ✗ (e.g. tests failed: error). Default: info."])],
              required: ["text"]),
+        Tool(name: "list_agents",
+             description: "The AI agents in every cmds workspace (#551): per workspace its state (needs the user and for how long, working, done, idle, stopped), the agent, what it works on, the sidebar's text, its sidebar {group} and its agent panes. Read only; to coordinate with the other agents of a project, not to type into them (only the user may, or `cmds send` when the user asks).",
+             properties: [:]),
+        Tool(name: "notify_user",
+             description: "Tell the user something that needs their attention or is worth knowing now (a long job finished, you need a decision, something failed). Lights your pane's ring, puts the text in the sidebar, posts a notification while cmds is in the background, and, when the user turned on the cmds assistant, reads it out as \"An agent in <your workspace> says: …\" (not during a call or the user's quiet times; at most one spoken message per workspace every 30 s). Use it sparingly: once per result, not for progress (use set_status).",
+             properties: ["text": string("The message, one or two short sentences (at most \(notifyUserLimit) characters)."),
+                          "title": string("Optional short title, e.g. \"Tests\"."),
+                          "level": .object(["type": "string", "enum": .array(NotificationLevel.allCases.map { .string($0.rawValue) }),
+                                            "description": "success, warning or error colour the sidebar text (error lights the ring red). Default: info."]),
+                          "speak": .object(["type": "boolean", "description": "Let the assistant read it out when it is on. Default: true."])],
+             required: ["text"]),
+        Tool(name: "list_schedules",
+             description: "The user's cmds schedules (#551): id, name, when they run next, what they do and how the last run ended. Schedules start a workspace, continue an agent session, or type into a pane at a time, on weekdays, at an interval or when a limit resets.",
+             properties: [:]),
+        Tool(name: "propose_schedule",
+             description: "Propose a cmds schedule to the user (#551). Nothing is added by you: cmds checks it, notifies the user, and opens it in the schedule editor filled in; it is added only when the user clicks Save. Takes the options of `cmds schedule add` as a list of words, e.g. [\"--name\", \"Nightly tests\", \"--every\", \"weekdays\", \"--time\", \"02:00\", \"--start\", \"~/src/app\", \"--\", \"make\", \"test\"] or [\"--name\", \"Go on\", \"--after-limit\", \"work\", \"--continue\"]. Run `cmds schedule add --help` for all options. Tell the user what you proposed.",
+             properties: ["options": .object(["type": "array", "items": .object(["type": "string"]),
+                                              "description": "The options of `cmds schedule add`, one word per item (no shell quoting)."])],
+             required: ["options"]),
+        Tool(name: "request_schedule_run",
+             description: "Ask the user to run one of their schedules now (#551): cmds shows a notification with Run Now; it runs only when the user clicks it. The id is from list_schedules.",
+             properties: ["id": string("The schedule's id (list_schedules).")], required: ["id"]),
+        Tool(name: "list_workspaces",
+             description: "The cmds workspaces (#551): id, title, sidebar {group}, folder, git branch, agent state and which is yours, and the groups with their workspaces. The user's other repositories of a project are usually the other workspaces of your group.",
+             properties: [:]),
+        Tool(name: "create_workspace",
+             description: "Open a new cmds workspace with a terminal in a folder, in the background (it is not selected; the user's view stays), optionally in a sidebar group (#551). It runs no command; to start something there the user decides (or propose_schedule). Returns its id.",
+             properties: ["folder": string("Absolute path of an existing folder (relative paths are resolved against the server's working directory)."),
+                          "title": string("Optional title in the sidebar. Default: the folder's name."),
+                          "group": string("Optional sidebar group to put it in (made when new).")],
+             required: ["folder"]),
+        Tool(name: "set_workspace_group",
+             description: "Put a cmds workspace in a sidebar group (made when new), or take it out with an empty group (#551). Default workspace: yours. Use it to keep a project's repositories together, when the user asks or agrees.",
+             properties: ["group": string("The group's name; empty: take the workspace out of its group."),
+                          "workspace": string("Workspace id (list_workspaces). Default: yours.")],
+             required: ["group"]),
         Tool(name: "track_issue",
              description: "GitHub issues of the repository you work in (#545), while the user has turned on Settings › Skills › Manage GitHub issues (read skill issue-tracking first). list: open issues; create: a new issue, put on the GitHub Project linked to the repository with status in progress, start today and a target date; update: a comment and/or a new status or target; close: with an optional comment, status done. Uses the user's gh sign-in.",
              properties: [
@@ -919,6 +962,100 @@ final class MCPServer {
             openedPanes.removeAll { $0 == pane }
             if lastBrowserPane == pane { lastBrowserPane = nil }
             return [Self.text("Closed \(pane).")]
+        case "list_agents":
+            let result = try newMethod("agent.overview") { try call("agent.overview", [:], Self.requestTimeout) }
+            let overview = try decode(result, as: AgentOverviewInfo.self, what: "agent overview")
+            return [Self.text(overview.text(own: currentWorkspace()))]
+        case "notify_user":
+            let text = try argument(arguments, "text").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { throw ToolError(message: "missing argument: text") }
+            guard text.count <= Self.notifyUserLimit else {
+                throw ToolError(message: "text is \(text.count) characters; keep it to \(Self.notifyUserLimit) (one or two sentences)")
+            }
+            var params: [String: JSONValue?] = ["pane": envPane.json, "body": .string(text),
+                                                "title": nonEmpty(arguments["title"]?.stringValue).map { .string(String($0.prefix(80))) },
+                                                "speak": .bool(arguments["speak"]?.boolValue ?? true)]
+            if let raw = arguments["level"]?.stringValue {
+                do { params["level"] = .string(try NotificationLevel.parse(raw).rawValue) } catch let error as NotificationLevel.Invalid {
+                    throw ToolError(message: error.description)
+                }
+            }
+            let result = try newMethod("agent.notify_user") { try call("agent.notify_user", params, Self.requestTimeout) }
+            switch result["spoken"]?.stringValue {
+            case "queued": return [Self.text("Told the user (sidebar, notification) and the assistant reads it out.")]
+            case "tooSoon": return [Self.text("Told the user (sidebar, notification); not read out: your workspace had a message read out less than 30 s ago.")]
+            case "queueFull": return [Self.text("Told the user (sidebar, notification); not read out: several messages are already waiting to be read out.")]
+            default: return [Self.text("Told the user (sidebar, notification).")]
+            }
+        case "list_schedules":
+            let list = try decode(try call("schedule.list", [:], Self.requestTimeout), as: ScheduleList.self, what: "schedule list")
+            guard !list.schedules.isEmpty else { return [Self.text("No schedules. To suggest one, use propose_schedule.")] }
+            return [Self.text(Format.schedules(list))]
+        case "propose_schedule":
+            guard case .array(let raw)? = arguments["options"], !raw.isEmpty else {
+                throw ToolError(message: "options must list the words of `cmds schedule add`, e.g. [\"--name\", \"Nightly\", \"--every\", \"daily\", \"--time\", \"02:00\", \"--start\", \"~/src/app\"]")
+            }
+            let words = try raw.map { value -> String in
+                guard let word = value.stringValue else { throw ToolError(message: "options must be strings") }
+                return word
+            }
+            let draft = try scheduleProposal(words)
+            _ = try newMethod("schedule.propose") {
+                try call("schedule.propose", ["schedule": draft, "pane": envPane.json], Self.requestTimeout)
+            }
+            return [Self.text("""
+                Proposed it to the user: cmds notified them and opens it in the schedule editor; it is added only when \
+                they click Save (check later with list_schedules). Nothing runs until then.
+                """)]
+        case "request_schedule_run":
+            let id = try argument(arguments, "id")
+            _ = try newMethod("schedule.request_run") {
+                try call("schedule.request_run", ["id": .string(id), "pane": envPane.json], Self.requestTimeout)
+            }
+            return [Self.text("Asked the user: a notification with Run Now; the schedule runs only when they click it.")]
+        case "list_workspaces":
+            let workspaces = try decode(try call("workspace.list", [:], Self.requestTimeout), as: [WorkspaceInfo].self,
+                                        what: "workspace list")
+            let groups = (try? call("workspace.groups", [:], Self.requestTimeout).decode([WorkspaceGroupInfo].self)) ?? []
+            let overview = try? call("agent.overview", [:], Self.requestTimeout).decode(AgentOverviewInfo.self)
+            return [Self.text(Self.workspacesText(workspaces, groups: groups, overview: overview,
+                                                  own: currentWorkspaceID(pane: envPane, started: envWorkspace) { workspaces }))]
+        case "create_workspace":
+            let folder = absolutePath(try argument(arguments, "folder"))
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDirectory), isDirectory.boolValue else {
+                throw ToolError(message: "no such folder: \(folder)")
+            }
+            // Checked before anything is made: a bad group must not leave a workspace behind (and a retry make another).
+            let title = try nonEmpty(arguments["title"]?.stringValue).map(Self.workspaceTitle)
+            let group = try nonEmpty(arguments["group"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)).map(Self.groupName)
+            let created = try call("workspace.create", ["cwd": .string(folder), "title": title.map { .string($0) },
+                                                        "select": .bool(false)], Self.requestTimeout)
+            guard let id = created["id"]?.stringValue else { throw ToolError(message: "the app returned no workspace id") }
+            let older = created["selected"]?.boolValue == true  // an app older than `select`: it selected the new workspace
+            if let group {
+                do {
+                    try call("workspace.set_group", ["workspaces": .array([.string(id)]), "group": .string(group)], Self.requestTimeout)
+                } catch let error as CLIError {
+                    throw ToolError(message: "Opened workspace \(id) in \(folder), but could not put it in the group: \(error.message)")
+                }
+            }
+            if older {
+                return [Self.text("Opened workspace \(id) in \(folder)\(group.map { " in the group \($0)" } ?? "") (this cmds selected it; update cmds to open workspaces in the background).")]
+            }
+            if let group {
+                return [Self.text("Opened workspace \(id) in \(folder) in the background, in the group \(group).")]
+            }
+            return [Self.text("Opened workspace \(id) in \(folder) in the background.")]
+        case "set_workspace_group":
+            guard let raw = arguments["group"]?.stringValue else { throw ToolError(message: "missing argument: group") }
+            let group = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let workspace = nonEmpty(arguments["workspace"]?.stringValue) ?? currentWorkspace() else {
+                throw ToolError(message: "no workspace given and yours is not known")
+            }
+            try call("workspace.set_group", ["workspaces": .array([.string(workspace)]),
+                                             "group": group.isEmpty ? .null : .string(try Self.groupName(group))], Self.requestTimeout)
+            return [Self.text(group.isEmpty ? "Took \(workspace) out of its group." : "Put \(workspace) in the group \(group).")]
         case "track_issue":
             // Only with the skill on: the user chose to let agents write to their repositories' issues.
             guard try loadSkills().contains(where: { $0.name == "issue-tracking" }) else {
@@ -956,6 +1093,72 @@ final class MCPServer {
         default:
             throw ToolError(message: "unknown tool: \(name)")
         }
+    }
+
+    /// propose_schedule's words as `cmds schedule add` reads them, in the Mac's zone and the server's folder. Standard
+    /// input is not read (`--prompt -` is refused) and `--socket` is ignored.
+    private func scheduleProposal(_ words: [String]) throws -> JSONValue {
+        do {
+            let args = try Arguments(words, options: CLI.scheduleValueOptions, flags: CLI.scheduleFlags)
+            guard args.positionals.isEmpty else {
+                throw ToolError(message: "unexpected words: \(args.positionals.joined(separator: " ").prefix(100)) (options start with --)")
+            }
+            if args[option: "prompt"] == "-" || args[option: "send"] == "-" {
+                throw ToolError(message: "give the text itself, not - (standard input)")
+            }
+            let options = try CLI.parseScheduleOptions(args, now: Date(), timeZone: .current, cwd: issueDirectory(),
+                                                       readStandardInput: { "" })
+            return try CLI.scheduleDraft(options, envPane: envPane) { method, params in
+                try call(method, params, Self.requestTimeout)
+            }
+        } catch let error as CLIError {
+            throw ToolError(message: error.message)
+        }
+    }
+
+    /// A sidebar group name from an agent, as the app takes it (`WorkspaceGrouping.validatedName`).
+    private static func groupName(_ raw: String) throws -> String {
+        do { return try WorkspaceGrouping.validatedName(raw) } catch let error as WorkspaceGrouping.InvalidName {
+            throw ToolError(message: error.description)
+        }
+    }
+
+    /// A workspace title from an agent: one line, at most 100 characters, no control or format characters (bidi
+    /// overrides, zero-width).
+    private static func workspaceTitle(_ raw: String) throws -> String {
+        let forbidden = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "\u{2028}\u{2029}"))
+        let title = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.unicodeScalars.contains(where: { forbidden.contains($0) || $0.properties.generalCategory == .format }) else {
+            throw ToolError(message: "the title cannot contain control characters")
+        }
+        guard title.count <= 100 else { throw ToolError(message: "the title has at most 100 characters") }
+        return title
+    }
+
+    /// list_workspaces: one line per workspace (`w3 API {Backend}  ~/src/api  main  working  (yours)`), then the groups.
+    static func workspacesText(_ workspaces: [WorkspaceInfo], groups: [WorkspaceGroupInfo], overview: AgentOverviewInfo?,
+                               own: String?) -> String {
+        guard !workspaces.isEmpty else { return "No workspaces." }
+        let states = Dictionary((overview?.workspaces ?? []).map { ($0.id, $0.state) }, uniquingKeysWith: { first, _ in first })
+        var lines = workspaces.map { workspace -> String in
+            var line = "\(workspace.id) \(AgentOverviewInfo.oneLine(workspace.title, 80))"
+            if let group = workspace.group { line += " {\(AgentOverviewInfo.oneLine(group, 60))}" }
+            if let host = workspace.remoteHost { line += "  ssh \(host)" }
+            if let folder = workspace.workingDirectory { line += "  \(folder)" }
+            if let branch = workspace.gitBranch { line += "  \(branch)" }
+            if let state = states[workspace.id] { line += "  agent \(AgentOverviewInfo.stateWords(state))" }
+            if workspace.selected { line += "  (shown)" }
+            if workspace.id == own { line += "  (yours)" }
+            return line
+        }
+        if !groups.isEmpty {
+            lines.append("")
+            lines.append("Groups:")
+            for group in groups {
+                lines.append("  \(AgentOverviewInfo.oneLine(group.name, 60)): \(group.workspaces.joined(separator: ", "))")
+            }
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// What terminal_read and terminal_send do to a pane (`ownTerminalPane`'s refusals name it).
