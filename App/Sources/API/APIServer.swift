@@ -442,6 +442,29 @@ final class APIServer {
                     throw RPCError.invalidParams("not a files pane")
                 }
                 connection.reply(id: id, result: ["png_base64": .string(try files.debugSnapshot().base64EncodedString())])
+            case "debug.schedule_proposal":
+                // Tests only (#551): agents' schedule proposals without the editor or notifications. `action`: list
+                // (default), save / cancel (`id`: as the editor's Save / Cancel, the proposal unchanged), run_now (`id`:
+                // a schedule, as a run request's Run Now).
+                let proposals = ScheduleProposals.shared
+                switch try params.string("action") ?? "list" {
+                case "save":
+                    let proposalID = try params.required("id")
+                    guard let proposal = proposals.proposal(id: proposalID) else { throw RPCError.notFound("no proposal \(proposalID)") }
+                    let schedule = try proposals.accept(proposal, draft: proposal.draft, runner: controller.scheduleRunner)
+                    connection.reply(id: id, result: ["schedule": .string(schedule.id)])
+                case "cancel":
+                    proposals.finish(try params.required("id"))
+                    connection.reply(id: id, result: [:])
+                case "run_now":
+                    proposals.runRequested(id: try params.required("id"), controller: controller)
+                    connection.reply(id: id, result: [:])
+                default:
+                    connection.reply(id: id, result: ["pending": .array(proposals.pending.map { proposal in
+                        ["id": .string(proposal.id), "name": .string(proposal.draft.name), "pane": proposal.pane.map(JSONValue.string) ?? .null,
+                         "workspace": .string(proposal.workspace)]
+                    })])
+                }
             case "debug.schedule_clock":
                 // Tests only: move the schedule runner's clock by `offset` seconds (a simulated sleep), then check what
                 // fell due as after a wake (catch-up or missed).
@@ -666,6 +689,12 @@ final class APIServer {
                     }
                     png = SettingsWindowController.shared.debugOffscreenSnapshot(tab: tab, dark: try params.bool("dark") ?? false)
                 case "schedule_editor":
+                    if let id = try params.string("proposal") {
+                        // An agent's pending proposal (#551), as Review opens it.
+                        guard let proposal = ScheduleProposals.shared.proposal(id: id) else { throw RPCError.notFound("no proposal \(id)") }
+                        png = ScheduleEditorController.debugSnapshot(proposal: proposal, dark: try params.bool("dark") ?? false)
+                        break
+                    }
                     let schedule = try params.value?["schedule"].map { try $0.decode(Schedule.self) }
                     png = ScheduleEditorController.debugSnapshot(of: schedule)
                 case "passwords", "profiles":
@@ -776,6 +805,15 @@ final class APIServer {
 
         case "agent.list":
             return try .from(controller.agentList())
+        case "agent.overview":
+            // #551 (`list_agents`). Local socket only (not in RemoteAPIPolicy.allowedMethods).
+            return try .from(AgentOverview.info(controller))
+        case "agent.notify_user":
+            // #551 (`notify_user`): `notify`, then read out by the assistant. Local socket only: an SSH pane's server
+            // may light its ring (`notify`) but never speak on this Mac.
+            return try controller.notifyUser(paneID: try params.string("pane"), title: try params.string("title"),
+                                             body: try params.required("body"), level: try notificationLevel(params),
+                                             speak: try params.bool("speak") ?? true)
         case "agent.idle":
             // Local socket only (not in RemoteAPIPolicy.allowedMethods).
             return try .from(controller.idlePanes(minutes: try params.int("minutes")))
@@ -868,7 +906,8 @@ final class APIServer {
             }
             return try .from(controller.createWorkspace(title: try params.string("title"), cwd: try params.string("cwd"),
                                                         command: try params.string("command"),
-                                                        account: try controller.resolveAccountParam(try params.string("account"))))
+                                                        account: try controller.resolveAccountParam(try params.string("account")),
+                                                        select: try params.bool("select") ?? true))
         case "workspace.select":
             try controller.selectWorkspace(id: try params.required("id"))
         case "workspace.close":

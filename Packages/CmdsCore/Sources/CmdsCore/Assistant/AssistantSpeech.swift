@@ -92,6 +92,8 @@ public enum AssistantLine: Equatable, Sendable {
     case taskDone(agent: String, workspace: String)
     case taskAsks(agent: String, workspace: String, question: String)
     case taskNeedsYou(agent: String, workspace: String)
+    /// An agent's message for the user (`notify_user`, #551), labelled with its workspace.
+    case agentMessage(workspace: String, text: String)
 
     public var english: String {
         switch self {
@@ -167,6 +169,7 @@ public enum AssistantLine: Equatable, Sendable {
         case .taskDone(let agent, let workspace): return "\(agent) in \(workspace) is done."
         case .taskAsks(let agent, let workspace, let question): return "\(agent) in \(workspace) needs you: \(question)"
         case .taskNeedsYou(let agent, let workspace): return "\(agent) in \(workspace) needs you."
+        case .agentMessage(let workspace, let text): return "From \(workspace): \(text)"
         }
     }
 }

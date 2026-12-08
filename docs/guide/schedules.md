@@ -111,6 +111,12 @@ A schedule types only where it may, and only once:
 - **Local only.** `schedule.*` is refused on the sockets of SSH panes, so a server cannot create schedules.
 - **Visible origin.** Schedules made with the CLI or the socket API (for example by an agent) are marked in the
   window, with the pane that made them. They run without asking, like `cmds send` would.
+- **Agents propose, you decide.** Through cmds' MCP server an agent cannot add or run a schedule: `propose_schedule`
+  notifies you ("An agent proposes a schedule", **Review…**) and opens the schedule editor filled in and marked as an
+  agent's proposal; only your **Save** adds it (with the agent's pane as its origin) and **Cancel** drops it.
+  Proposals you have not reviewed open when you next open the Schedules window (at most 5, kept 24 hours, forgotten
+  on a relaunch). `request_schedule_run` asks with a notification whose **Run Now** runs it
+  ([MCP server](ai-agents.md#mcp-server), #551).
 
 ## Before a run: the notice and Skip
 

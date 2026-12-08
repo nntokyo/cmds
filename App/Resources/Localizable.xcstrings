@@ -18633,6 +18633,116 @@
           }
         }
       }
+    },
+    "From %@: %@" : {
+      "comment" : "an agent's message read out by the assistant, or who asks to run a schedule (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ から：%2$@"
+          }
+        }
+      }
+    },
+    "Read out agents’ messages" : {
+      "comment" : "Settings › Assistant: read out what agents send the user with notify_user (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントからのメッセージを読み上げる"
+          }
+        }
+      }
+    },
+    "Reads out what an agent sends you with the notify_user tool, with its workspace’s name, at most one message per workspace every 30 seconds. Quiet times and calls apply." : {
+      "comment" : "Settings › Assistant: under Read out agents’ messages (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントが notify_user ツールで送ったメッセージを、ワークスペース名を添えて読み上げます。読み上げるのは、1 つのワークスペースにつき 30 秒に 1 件までです。声を出さない時間と通話中のルールに従います。"
+          }
+        }
+      }
+    },
+    "another app" : {
+      "comment" : "who proposed a schedule when no workspace is known",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別のアプリ"
+          }
+        }
+      }
+    },
+    "An agent proposes a schedule" : {
+      "comment" : "notification title (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントがスケジュールを提案しています"
+          }
+        }
+      }
+    },
+    "“%@” from %@: %@. Review it before it is added." : {
+      "comment" : "notification body: a schedule an agent proposed (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ からの「%1$@」：%3$@。追加する前に内容を確かめてください。"
+          }
+        }
+      }
+    },
+    "An agent asks to run “%@” now" : {
+      "comment" : "notification title (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントが「%@」をいますぐ実行するよう求めています"
+          }
+        }
+      }
+    },
+    "Review…" : {
+      "comment" : "notification action: open an agent's schedule proposal in the editor (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認…"
+          }
+        }
+      }
+    },
+    "Schedule Proposed by an Agent" : {
+      "comment" : "schedule editor title (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントが提案したスケジュール"
+          }
+        }
+      }
+    },
+    "An agent in %@ proposes this schedule. Nothing is added until you check it and click Save; Cancel drops it." : {
+      "comment" : "schedule editor: note above a proposal (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のエージェントがこのスケジュールを提案しています。内容を確かめて「保存」をクリックするまで追加されません。「キャンセル」で取り消します。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

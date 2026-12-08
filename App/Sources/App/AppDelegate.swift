@@ -41,7 +41,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let skipRun = UNNotificationAction(identifier: ScheduleRunner.skipAction, title: String(localized: "Skip"), options: [])
         // A schedule's time passed while the Mac slept or cmds was not running: run it now, cmds staying in the background.
         let runNow = UNNotificationAction(identifier: ScheduleRunner.runNowAction, title: String(localized: "Run Now"), options: [])
+        // An agent proposed a schedule (#551): Review opens it in the editor; only the user's Save adds it.
+        let reviewProposal = UNNotificationAction(identifier: ScheduleProposals.reviewAction, title: String(localized: "Review…"),
+                                                  options: [.foreground])
+        // An agent asks to run a schedule now (#551): Run Now runs it, cmds staying in the background.
+        let runRequested = UNNotificationAction(identifier: ScheduleProposals.runRequestAction, title: String(localized: "Run Now"), options: [])
         center.setNotificationCategories([
+            UNNotificationCategory(identifier: ScheduleProposals.proposalCategory, actions: [reviewProposal], intentIdentifiers: []),
+            UNNotificationCategory(identifier: ScheduleProposals.runRequestCategory, actions: [runRequested, openSchedules], intentIdentifiers: []),
             UNNotificationCategory(identifier: AppController.accountNotificationCategory, actions: [switchAccount], intentIdentifiers: []),
             UNNotificationCategory(identifier: AppController.accountLimitLaterCategory, actions: [continueLater], intentIdentifiers: []),
             UNNotificationCategory(identifier: ScheduleRunner.notificationCategory, actions: [openSchedules], intentIdentifiers: []),
@@ -207,10 +214,25 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         let noticeSchedule = userInfo[ScheduleRunner.noticeScheduleKey] as? String
         let noticeDue = userInfo[ScheduleRunner.noticeDueKey] as? Double
         let missedSchedule = userInfo[ScheduleRunner.missedScheduleKey] as? String
+        let proposal = userInfo[ScheduleProposals.proposalKey] as? String
+        let runRequest = userInfo[ScheduleProposals.runRequestKey] as? String
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 if action == ScheduleRunner.runNowAction, let missedSchedule {
                     self.controller.scheduleRunner.runFromMissedNotice(id: missedSchedule)
+                    completionHandler()
+                    return
+                }
+                if action == ScheduleProposals.runRequestAction, let runRequest {
+                    ScheduleProposals.shared.runRequested(id: runRequest, controller: self.controller)
+                    completionHandler()
+                    return
+                }
+                if let proposal, action != UNNotificationDismissActionIdentifier {
+                    // Review, or a click on the notification: the proposal in the editor.
+                    NSApp.activate()
+                    SchedulesWindowController.shared.preferredProposal = proposal
+                    SchedulesWindowController.shared.showWindow(nil)
                     completionHandler()
                     return
                 }
