@@ -1930,13 +1930,13 @@
         }
       }
     },
-    "@context is %@, not https://schema.org": {
+    "@context is not https://schema.org": {
       "comment": "SEO report: JSON-LD",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "@contextが%@です（https://schema.orgではありません）"
+            "value": "@contextがhttps://schema.orgではありません"
           }
         }
       }
@@ -16684,6 +16684,17 @@
         }
       }
     },
+    "online-only events (VirtualLocation) get no event rich result in Google Search": {
+      "comment": "SEO report: JSON-LD",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オンラインのみのイベント（VirtualLocation）はGoogle検索のイベントのリッチリザルトになりません"
+          }
+        }
+      }
+    },
     "open": {
       "comment": "pull request state in the sidebar tooltip",
       "localizations": {
@@ -16903,6 +16914,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "切り替え中…"
+          }
+        }
+      }
+    },
+    "the JSON-LD check stopped early (over 20 blocks, 100 items or its size limits); the rest is not checked": {
+      "comment": "SEO report: JSON-LD",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON-LDの確認を途中で終えました（20ブロック、100項目またはサイズの上限を超えています）。残りは確認していません"
           }
         }
       }

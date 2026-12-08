@@ -624,10 +624,14 @@ The **</>** button in a browser pane's toolbar and **View › Developer** have t
   `thumbnailUrl`, `contentUrl`, `embedUrl`, `sameAs` and breadcrumb `item`, dates and durations that are not ISO 8601,
   date-times without a time zone where Google recommends one, a `priceValidUntil` in the past, and features Google no
   longer shows (FAQ, How-to, the sitelinks search box, special announcements: warnings). Types without a Google rich
-  result (WebPage, Person…) are a note, fine to keep. Items are found in arrays, `@graph` and nested in other items
-  (a Recipe as a WebPage's `mainEntity`). The report ends with a link to Google's
+  result (WebPage, Person…) and online-only events are a note, fine to keep. Items are found in arrays, `@graph` and
+  under `mainEntity`, `hasPart`, `subjectOf`, `video`, `breadcrumb` or `workExample` of other items (a Recipe as a
+  WebPage's `mainEntity`); nodes with the same `@id`, also in different blocks, are one item, and references
+  (`{"@id": …}`) are looked up. The report ends with a link to Google's
   [Rich Results Test](https://search.google.com/test/rich-results), which has the final word. Blocks over 200,000
-  characters or nested deeper than 32 levels are not checked; at most 20 blocks and 100 items.
+  characters or nested deeper than 32 levels are not checked, and the check looks at no more than 20 blocks, 100 items
+  and 200 values per property (a note says when it stopped early). Page text in the findings is cut and kept on one
+  line.
 
   The report tab is in the app's language;
   `cmds browser seo` and MCP answer in English. It checks the page as loaded in the pane; it

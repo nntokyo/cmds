@@ -112,8 +112,7 @@ extension SEOText {
     private static func localizedText(_ problem: StructuredDataProblem) -> String {
         switch problem {
         case .contextMissing: return String(localized: "no @context (use https://schema.org)", comment: "SEO report: JSON-LD")
-        case .contextWrong(let context):
-            return String(localized: "@context is \(context), not https://schema.org", comment: "SEO report: JSON-LD")
+        case .contextWrong: return String(localized: "@context is not https://schema.org", comment: "SEO report: JSON-LD")
         case .typeMissing: return String(localized: "no @type", comment: "SEO report: JSON-LD")
         case .requiredMissing(let names):
             return String(localized: "missing required \(StructuredDataProblem.names(names))", comment: "SEO report: JSON-LD property names")
@@ -149,6 +148,12 @@ extension SEOText {
         case .datasetSearchOnly: return String(localized: "used by Google Dataset Search, not Google Search", comment: "SEO report: JSON-LD")
         case .noRichResult: return String(localized: "no Google Search rich result for this type", comment: "SEO report: JSON-LD")
         case .blockSkipped: return String(localized: "too large or too deeply nested to check", comment: "SEO report: a JSON-LD block")
+        case .onlineOnlyEvent:
+            return String(localized: "online-only events (VirtualLocation) get no event rich result in Google Search",
+                          comment: "SEO report: JSON-LD")
+        case .checkCut:
+            return String(localized: "the JSON-LD check stopped early (over 20 blocks, 100 items or its size limits); the rest is not checked",
+                          comment: "SEO report: JSON-LD")
         }
     }
 }

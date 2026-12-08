@@ -11,14 +11,17 @@ import Foundation
 // https://developers.google.com/search/updates (sitelinks search box 2024-11-29, How-to 2023-09, special announcements
 // 2025-09-09, FAQ 2026-05-07; Dataset only used by Dataset Search since 2025-11-05).
 //
-// Page data is untrusted: blocks over `maxBlockCharacters` or nested deeper than `maxDepth` are not parsed, and the
-// walk stops after `maxNodes` objects and `maxItems` items. Nothing is evaluated.
+// Page data is untrusted: blocks over `maxBlockCharacters` or nested deeper than `maxDepth` are not parsed; the walk
+// looks at no more than `maxNodes` objects, `maxValues` values (`maxValuesPerKey` per property) and `maxItems` items, and
+// says so when it stopped early. Every page string in a finding goes through `clean` (no line breaks, controls or bidi
+// marks; cut). Nothing is evaluated.
 
-/// One JSON-LD item (a top-level object, a `@graph` member, or a rich-result type nested in one) and what is wrong with it.
+/// One JSON-LD item (a top-level object or `@graph` member, nodes with the same `@id` merged, or a rich-result type
+/// nested in one) and what is wrong with it.
 public struct StructuredDataItem: Equatable, Sendable {
-    /// Its `@type`s (empty: none).
+    /// Its `@type`s (empty: none), cleaned.
     public var types: [String]
-    /// 1-based number of the `<script type="application/ld+json">` block.
+    /// 1-based number of the `<script type="application/ld+json">` block (0: the whole check, `checkCut`).
     public var block: Int
     public var problems: [StructuredDataProblem]
 
@@ -33,7 +36,7 @@ public struct StructuredDataItem: Equatable, Sendable {
 }
 
 /// A feature Google Search no longer shows (https://developers.google.com/search/updates).
-public enum RetiredRichResult: String, Equatable, Sendable {
+public enum RetiredRichResult: String, Hashable, Sendable {
     /// FAQPage: limited to well-known government and health sites in 2023, not shown since 2026-05-07.
     case faq
     /// HowTo: not shown since 2023-09.
@@ -44,11 +47,12 @@ public enum RetiredRichResult: String, Equatable, Sendable {
     case specialAnnouncement
 }
 
-public enum StructuredDataProblem: Equatable, Sendable {
+/// A finding; page strings in it (property paths, values, types) are already `StructuredDataAudit.clean`.
+public enum StructuredDataProblem: Hashable, Sendable {
     /// No `@context` (the item is not schema.org).
     case contextMissing
-    /// A `@context` other than schema.org (http or https).
-    case contextWrong(String)
+    /// A `@context` other than schema.org (http or https); not repeated, it is page text.
+    case contextWrong
     case typeMissing
     /// Google-required properties missing; alternatives as `a / b`.
     case requiredMissing([String])
@@ -72,17 +76,21 @@ public enum StructuredDataProblem: Equatable, Sendable {
     case retired(RetiredRichResult)
     /// Dataset: used by Dataset Search, not Google Search.
     case datasetSearchOnly
+    /// An Event whose locations are all VirtualLocation ("Events must take place in a physical location").
+    case onlineOnlyEvent
     /// A type Google Search shows no rich result for (fine to keep).
     case noRichResult
     /// The block was too large or too deeply nested to check.
     case blockSkipped
+    /// The check stopped early (more blocks, items or values than it looks at); on an item of its own (block 0).
+    case checkCut
 
     public var status: SEOCheck.Status {
         switch self {
         case .contextMissing, .contextWrong, .typeMissing, .requiredMissing, .tooFewBreadcrumbs: .fail
         case .recommendedMissing, .relativeURL, .notISO8601, .noTimeZone, .pastDate, .length, .unsupportedItemReviewed,
              .retired: .warn
-        case .merchantListingMissing, .datasetSearchOnly, .noRichResult, .blockSkipped: .info
+        case .merchantListingMissing, .datasetSearchOnly, .onlineOnlyEvent, .noRichResult, .blockSkipped, .checkCut: .info
         }
     }
 
@@ -97,8 +105,13 @@ public enum StructuredDataAudit {
     public static let maxBlocks = 20
     public static let maxBlockCharacters = 200_000
     static let maxDepth = 32
+    /// Objects walked, values looked at (all of them, and per property of an object), items reported, top-level nodes.
     static let maxNodes = 5000
+    static let maxValues = 20_000
+    static let maxValuesPerKey = 200
+    static let maxKeysPerObject = 500
     static let maxItems = 100
+    static let maxTopNodes = 1000
     /// Problems kept per item.
     static let maxProblems = 8
 
@@ -143,8 +156,7 @@ public enum StructuredDataAudit {
         "BroadcastEvent", "SeekToAction",
     ]
     /// Review snippet: the types `itemReviewed` may be
-    /// (https://developers.google.com/search/docs/appearance/structured-data/review-snippet).
-    /// With their schema.org subtypes.
+    /// (https://developers.google.com/search/docs/appearance/structured-data/review-snippet), with their schema.org subtypes.
     static let reviewableTypes = Set(["Book", "Course", "CreativeWorkSeason", "CreativeWorkSeries", "Episode", "Event", "Game",
                                       "HowTo", "LocalBusiness", "MediaObject", "Movie", "MusicPlaylist", "MusicRecording",
                                       "Organization", "Product", "Recipe", "SoftwareApplication"])
@@ -152,61 +164,119 @@ public enum StructuredDataAudit {
         .union(["VideoObject", "AudioObject", "ImageObject", "VideoGame", "TVSeries", "TVSeason", "TVEpisode", "Car",
                 "Vehicle", "ProductModel", "IndividualProduct"])
 
-    /// Types checked as items of their own wherever they are nested (other types only at the top or in `@graph`).
+    /// Types checked as items of their own when nested under `nestingProperties` (others only at the top or in `@graph`).
     static let richTypes: Set = articleTypes.union(softwareTypes).union(eventTypes).union(localBusinessTypes)
         .union(["BreadcrumbList", "Product", "VideoObject", "Recipe", "JobPosting", "Dataset", "FAQPage", "HowTo",
                 "SpecialAnnouncement"])
-    /// Properties whose nested items the parent's rules check (a nested Organization or Review is not an item).
-    static let ownedProperties: Set = ["offers", "review", "reviews", "aggregateRating", "author", "creator", "publisher",
-                                       "itemReviewed", "hiringOrganization", "location", "organizer", "performer", "brand",
-                                       "itemListElement", "department", "subOrganization", "parentOrganization",
-                                       "provider", "seller", "sourceOrganization", "isPartOf", "about"]
+    /// Properties whose nested rich-result items Google reads as items of their own (a page's main entity, a video of a
+    /// recipe or article, a WebPage's breadcrumb). Elsewhere (`worksFor`, `itemOffered`…) a nested item is not checked
+    /// as one: the parent's rules cover what Google asks there.
+    static let nestingProperties: Set = ["mainEntity", "mainEntityOfPage", "hasPart", "subjectOf", "video", "breadcrumb",
+                                         "workExample"]
 
     static let urlProperties: Set = ["url", "image", "logo", "thumbnailUrl", "contentUrl", "embedUrl", "sameAs", "item"]
     static let dateProperties: Set = ["datePublished", "dateModified", "uploadDate", "startDate", "endDate", "datePosted",
                                       "validThrough", "validFrom", "priceValidUntil", "expires", "previousStartDate"]
     static let durationProperties: Set = ["duration", "cookTime", "prepTime", "totalTime"]
+    static let checkedProperties = urlProperties.union(dateProperties).union(durationProperties)
 
     // MARK: Entry
 
-    /// Checks the page's JSON-LD blocks (`nil`: a block too large to be sent). Blocks that are not JSON are skipped (the
-    /// page script counts them). `now`: for dates in the past.
-    public static func items(blocks: [String?], now: Date = Date()) -> [StructuredDataItem] {
+    /// Checks the page's JSON-LD blocks (`nil`: a block too large to be sent; `total`: how many the page has, when it
+    /// sent fewer). Blocks that are not JSON are skipped (the page script counts them). Nodes with the same `@id` are
+    /// one item. `now`: for dates in the past. Pure; the app runs it off the main thread.
+    public static func items(blocks: [String?], total: Int? = nil, now: Date = Date()) -> [StructuredDataItem] {
         var walker = Walker(now: now)
+        var skipped: [StructuredDataItem] = []
+        var nodes: [Node] = []
         for (index, block) in blocks.prefix(maxBlocks).enumerated() {
             guard let block, block.utf16.count <= maxBlockCharacters, nestingDepth(block) <= maxDepth else {
-                walker.items.append(StructuredDataItem(types: [], block: index + 1, problems: [.blockSkipped]))
+                skipped.append(StructuredDataItem(types: [], block: index + 1, problems: [.blockSkipped]))
                 continue
             }
             guard let value = try? JSONSerialization.jsonObject(with: Data(block.utf8), options: [.fragmentsAllowed]) else { continue }
-            walker.block = index + 1
-            walker.top(value, context: nil)
+            walker.collect(value, context: nil, contextSet: false, block: index + 1, into: &nodes)
         }
-        return walker.items
+        let merged = merge(nodes)
+        for node in merged where node.object["@id"] is String {
+            walker.index[node.object["@id"] as! String] = node.object
+        }
+        for node in merged { walker.top(node) }
+        var items = (skipped + walker.items).enumerated().sorted { lhs, rhs in
+            lhs.element.block == rhs.element.block ? lhs.offset < rhs.offset : lhs.element.block < rhs.element.block
+        }.map(\.element)
+        if walker.cut || max(total ?? 0, blocks.count) > maxBlocks {
+            items.append(StructuredDataItem(types: [], block: 0, problems: [.checkCut]))
+        }
+        return items
+    }
+
+    /// A top-level object or `@graph` member.
+    struct Node {
+        var object: [String: Any]
+        var context: Any?
+        /// Whether a `@context` applies (also an explicit null).
+        var hasContext: Bool
+        var block: Int
+    }
+
+    /// Nodes with the same `@id` as one (in the place of the first): values of both, `@type`s of both (Yoast and a shop
+    /// plugin often describe one Product in two places).
+    static func merge(_ nodes: [Node]) -> [Node] {
+        var merged: [Node] = []
+        var at: [String: Int] = [:]
+        for node in nodes {
+            guard let id = node.object["@id"] as? String, let index = at[id] else {
+                if let id = node.object["@id"] as? String { at[id] = merged.count }
+                merged.append(node)
+                continue
+            }
+            var object = merged[index].object
+            for (key, value) in node.object where key != "@id" && key != "@context" {
+                guard let existing = object[key] else { object[key] = value; continue }
+                if key == "@type" {
+                    var both = StructuredDataAudit.types(object)
+                    for type in StructuredDataAudit.types(node.object) where !both.contains(type) { both.append(type) }
+                    object[key] = Array(both.prefix(10))
+                } else {
+                    let both = ((existing as? [Any]) ?? [existing]) + ((value as? [Any]) ?? [value])
+                    object[key] = Array(both.prefix(maxValuesPerKey))
+                }
+            }
+            merged[index].object = object
+            if !merged[index].hasContext, node.hasContext {
+                merged[index].context = node.context
+                merged[index].hasContext = true
+            }
+        }
+        return merged
     }
 
     /// The deepest nesting of `[` and `{` outside strings (checked before parsing).
     static func nestingDepth(_ text: String) -> Int {
-        var depth = 0, deepest = 0, inString = false, escaped = false
-        for byte in text.utf8 {
-            if inString {
-                if escaped {
-                    escaped = false
-                } else if byte == UInt8(ascii: "\\") {
-                    escaped = true
-                } else if byte == UInt8(ascii: "\"") {
-                    inString = false
+        var text = text
+        return text.withUTF8 { bytes in
+            var depth = 0, deepest = 0, inString = false, escaped = false
+            for byte in bytes {
+                if inString {
+                    if escaped {
+                        escaped = false
+                    } else if byte == 0x5C { // \
+                        escaped = true
+                    } else if byte == 0x22 { // "
+                        inString = false
+                    }
+                    continue
                 }
-                continue
+                switch byte {
+                case 0x22: inString = true
+                case 0x5B, 0x7B: depth += 1; deepest = max(deepest, depth) // [ {
+                case 0x5D, 0x7D: depth -= 1 // ] }
+                default: break
+                }
             }
-            switch byte {
-            case UInt8(ascii: "\""): inString = true
-            case UInt8(ascii: "["), UInt8(ascii: "{"): depth += 1; deepest = max(deepest, depth)
-            case UInt8(ascii: "]"), UInt8(ascii: "}"): depth -= 1
-            default: break
-            }
+            return deepest
         }
-        return deepest
     }
 
     /// `https://schema.org` or `http://schema.org` (with or without `/`), also in an array or as `@vocab`.
@@ -217,65 +287,91 @@ public enum StructuredDataAudit {
             return ["https://schema.org", "http://schema.org", "https://schema.org/docs/jsonldcontext.json",
                     "https://schema.org/docs/jsonldcontext.jsonld"].contains(value)
         }
-        if let list = context as? [Any] { return list.contains(where: isSchemaOrg) }
+        if let list = context as? [Any] { return list.prefix(20).contains(where: isSchemaOrg) }
         if let object = context as? [String: Any], let vocab = object["@vocab"] { return isSchemaOrg(vocab) }
         return false
     }
 
+    /// The `@type`s as written (at most 10).
     static func types(_ object: [String: Any]) -> [String] {
         if let type = object["@type"] as? String { return [type] }
-        return (object["@type"] as? [Any])?.compactMap { $0 as? String } ?? []
+        return (object["@type"] as? [Any])?.prefix(10).compactMap { $0 as? String } ?? []
+    }
+
+    /// `{"@id": …}`, maybe with a `@type`: a node described elsewhere.
+    static func isReference(_ object: [String: Any]) -> Bool {
+        object["@id"] != nil && object.keys.allSatisfy { $0 == "@id" || $0 == "@type" || $0 == "@context" }
     }
 
     // MARK: Values
 
-    /// The values of `key` (an array flattened).
-    static func values(_ object: [String: Any], _ key: String) -> [Any] {
+    /// The values of `key` (an array flattened; at most `maxValuesPerKey`).
+    static func values(_ object: [String: Any], _ key: String) -> ArraySlice<Any> {
         guard let value = object[key] else { return [] }
-        return (value as? [Any]) ?? [value]
+        return ((value as? [Any]) ?? [value]).prefix(maxValuesPerKey)
     }
 
+    /// The objects of `key`, references to nodes described elsewhere left out.
     static func objects(_ object: [String: Any], _ key: String) -> [[String: Any]] {
-        values(object, key).compactMap { $0 as? [String: Any] }
+        values(object, key).compactMap { $0 as? [String: Any] }.filter { !isReference($0) }
     }
 
     static func filled(_ value: Any) -> Bool {
         switch value {
         case let text as String: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case let list as [Any]: list.contains(where: filled)
+        case let list as [Any]: list.prefix(maxValuesPerKey).contains(where: filled)
         case let object as [String: Any]: !object.isEmpty
         case is NSNull: false
         default: true
         }
     }
 
-    /// Whether `path` (`a.b.c`) has a value; through arrays, any element counts.
+    /// Whether `path` (`a.b.c`) has a value; through arrays, any element counts. A reference to a node described
+    /// elsewhere counts as having it (it cannot be checked here).
     static func has(_ object: [String: Any], _ path: String) -> Bool {
         let parts = path.split(separator: ".", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return values(object, parts[0]).contains(where: filled) }
-        return objects(object, parts[0]).contains { has($0, parts[1]) }
+        let children = values(object, parts[0]).compactMap { $0 as? [String: Any] }
+        return children.contains { isReference($0) || has($0, parts[1]) }
     }
 
-    static func text(_ value: Any) -> String? {
-        if let text = value as? String { return text }
-        if let number = value as? NSNumber { return number.stringValue }
-        return nil
-    }
-
-    static func short(_ text: String) -> String {
-        let flat = text.replacingOccurrences(of: "\n", with: " ")
-        return flat.count > 80 ? String(flat.prefix(79)) + "…" : flat
+    /// Page text for a finding: line breaks, other controls, format characters (bidi, zero-width) and runs of spaces
+    /// become one space; at most `limit` Unicode scalars (then `…`).
+    public static func clean(_ text: String, limit: Int = 80) -> String {
+        var out = String.UnicodeScalarView()
+        var count = 0, pendingSpace = false
+        for scalar in text.unicodeScalars {
+            let category = scalar.properties.generalCategory
+            if scalar.properties.isWhitespace || category == .control || category == .format
+                || category == .lineSeparator || category == .paragraphSeparator {
+                pendingSpace = true
+                continue
+            }
+            if pendingSpace, count > 0 {
+                if count >= limit { return String(out) + "…" }
+                out.append(" ")
+                count += 1
+            }
+            pendingSpace = false
+            if count >= limit { return String(out) + "…" }
+            out.append(scalar)
+            count += 1
+        }
+        return String(out)
     }
 
     // MARK: Formats
 
+    /// Date, or date-time with an optional `Z` or offset (`+09`, `+0900`, `+09:00`); hours 00–23.
     static let dateRegex = try! NSRegularExpression(
-        pattern: #"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(T([01]\d|2[0-4]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]([01]\d|2[0-3]):?[0-5]\d)?)?$"#)
+        pattern: #"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]([01]\d|2[0-3])(:?[0-5]\d)?)?)?$"#)
     static let durationRegex = try! NSRegularExpression(
         pattern: #"^P(?=\d|T\d)(\d+(\.\d+)?Y)?(\d+(\.\d+)?M)?(\d+(\.\d+)?W)?(\d+(\.\d+)?D)?(T(?=\d)(\d+(\.\d+)?H)?(\d+(\.\d+)?M)?(\d+(\.\d+)?S)?)?$"#)
 
     static func matches(_ regex: NSRegularExpression, _ text: String) -> Bool {
-        regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+        // Longer than any date or duration: not one (and not worth a regex).
+        guard text.utf16.count <= 64 else { return false }
+        return regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
     static func isISO8601Date(_ text: String) -> Bool { matches(dateRegex, text.trimmingCharacters(in: .whitespaces)) }
@@ -290,104 +386,150 @@ public enum StructuredDataAudit {
 
     /// Has a scheme (`https:`, `data:`…); everything else is relative (also `//host/…`).
     static func isAbsoluteURL(_ text: String) -> Bool {
-        text.range(of: #"^[A-Za-z][A-Za-z0-9+.-]*:"#, options: .regularExpression) != nil
+        text.prefix(40).range(of: #"^[A-Za-z][A-Za-z0-9+.-]*:"#, options: .regularExpression) != nil
     }
 
     // MARK: - Walker
 
+    /// The findings of one item: deduplicated, at most `maxProblems`.
+    struct Findings {
+        var list: [StructuredDataProblem] = []
+        var seen: Set<StructuredDataProblem> = []
+        var full: Bool { list.count >= StructuredDataAudit.maxProblems }
+
+        mutating func add(_ problem: StructuredDataProblem) {
+            guard !full, seen.insert(problem).inserted else { return }
+            list.append(problem)
+        }
+    }
+
     struct Walker {
         let now: Date
-        var block = 0
         var items: [StructuredDataItem] = []
+        /// Merged top-level nodes by `@id`, to look into references.
+        var index: [String: [String: Any]] = [:]
         var nodes = 0
+        var values = 0
+        /// A limit was reached: the report says the check stopped early.
+        var cut = false
 
         init(now: Date) { self.now = now }
 
-        /// A block's value or a `@graph` member: an item of its own.
-        mutating func top(_ value: Any, context: Any?, depth: Int = 0) {
-            guard depth < 4, items.count < StructuredDataAudit.maxItems else { return }
+        /// The top-level nodes of a block (its value, array elements, `@graph` members).
+        mutating func collect(_ value: Any, context: Any?, contextSet: Bool, block: Int, into nodes: inout [Node], depth: Int = 0) {
+            guard depth < 4 else { return }
             if let list = value as? [Any] {
-                for element in list { top(element, context: context, depth: depth + 1) }
+                for element in list {
+                    guard nodes.count < StructuredDataAudit.maxTopNodes else { cut = true; return }
+                    collect(element, context: context, contextSet: contextSet, block: block, into: &nodes, depth: depth + 1)
+                }
                 return
             }
-            guard let object = value as? [String: Any] else { return }
+            guard var object = value as? [String: Any] else { return }
+            let hasContext = contextSet || object.keys.contains("@context")
             let context = object["@context"] ?? context
-            if let graph = object["@graph"] {
-                top(graph, context: context, depth: depth + 1)
+            if let graph = object.removeValue(forKey: "@graph") {
+                collect(graph, context: context, contextSet: hasContext, block: block, into: &nodes, depth: depth + 1)
                 // A `@graph` wrapper is no item unless it is typed too.
                 if StructuredDataAudit.types(object).isEmpty { return }
             }
-            // A reference to a node described elsewhere (`{"@id": …}`).
-            if object.keys.allSatisfy({ $0 == "@id" || $0 == "@context" }) { return }
+            guard nodes.count < StructuredDataAudit.maxTopNodes else { cut = true; return }
+            nodes.append(Node(object: object, context: context, hasContext: hasContext, block: block))
+        }
+
+        /// A top-level node: an item, unless it only refers to a node described elsewhere.
+        mutating func top(_ node: Node) {
+            let object = node.object
+            if object.keys.allSatisfy({ $0 == "@id" || $0 == "@context" }) || StructuredDataAudit.isReference(object) { return }
             var problems: [StructuredDataProblem] = []
-            if let context {
-                if !StructuredDataAudit.isSchemaOrg(context) {
-                    problems.append(.contextWrong(StructuredDataAudit.short(StructuredDataAudit.text(context) ?? "{…}")))
-                }
+            if let context = node.context, !(context is NSNull) {
+                if !StructuredDataAudit.isSchemaOrg(context) { problems.append(.contextWrong) }
             } else {
                 problems.append(.contextMissing)
             }
-            item(object, problems: problems, topLevel: true)
+            item(object, problems: problems, topLevel: true, block: node.block)
+        }
+
+        /// `object` with its references to other nodes (one level) replaced by those nodes, for the rules.
+        func resolved(_ object: [String: Any]) -> [String: Any] {
+            guard !index.isEmpty else { return object }
+            var out = object
+            for (key, value) in object where !key.hasPrefix("@") {
+                let list = (value as? [Any]) ?? [value]
+                guard list.contains(where: { ($0 as? [String: Any]).map(StructuredDataAudit.isReference) ?? false }) else { continue }
+                out[key] = list.prefix(StructuredDataAudit.maxValuesPerKey).map { element -> Any in
+                    guard let child = element as? [String: Any], StructuredDataAudit.isReference(child),
+                          let id = child["@id"] as? String, let node = index[id] else { return element }
+                    return node
+                }
+            }
+            return out
         }
 
         /// Checks `object` as an item, then the rich-result items nested in it.
-        mutating func item(_ object: [String: Any], problems: [StructuredDataProblem], topLevel: Bool) {
-            guard items.count < StructuredDataAudit.maxItems else { return }
+        mutating func item(_ object: [String: Any], problems: [StructuredDataProblem], topLevel: Bool, block: Int) {
+            guard items.count < StructuredDataAudit.maxItems else { cut = true; return }
             let types = StructuredDataAudit.types(object)
-            var problems = problems
+            var findings = Findings()
+            problems.forEach { findings.add($0) }
             if types.isEmpty {
-                problems.append(.typeMissing)
+                findings.add(.typeMissing)
             } else {
-                var rules = Rules(object: object, types: Set(types), topLevel: topLevel, now: now)
-                problems += rules.problems()
+                var rules = Rules(object: resolved(object), types: Set(types), topLevel: topLevel, now: now)
+                rules.problems().forEach { findings.add($0) }
             }
             var nested: [[String: Any]] = []
-            problems += generic(object, path: "", depth: 0, nested: &nested)
-            var unique: [StructuredDataProblem] = []
-            for problem in problems where !unique.contains(problem) { unique.append(problem) }
-            items.append(StructuredDataItem(types: types, block: block,
-                                            problems: Array(unique.prefix(StructuredDataAudit.maxProblems))))
-            for child in nested { item(child, problems: [], topLevel: false) }
+            generic(object, path: "", depth: 0, findings: &findings, nested: &nested)
+            items.append(StructuredDataItem(types: types.map { StructuredDataAudit.clean($0, limit: 60) }, block: block,
+                                            problems: findings.list))
+            for child in nested { item(child, problems: [], topLevel: false, block: block) }
         }
 
-        /// Relative URLs and dates that are not ISO 8601 anywhere in the item; collects nested rich-result items
-        /// (not looked into here: they are items of their own).
-        mutating func generic(_ object: [String: Any], path: String, depth: Int,
-                              nested: inout [[String: Any]]) -> [StructuredDataProblem] {
-            var problems: [StructuredDataProblem] = []
+        /// Relative URLs and dates that are not ISO 8601 anywhere in the item; collects the rich-result items nested
+        /// under `nestingProperties` (not looked into here: they are items of their own).
+        mutating func generic(_ object: [String: Any], path: String, depth: Int, findings: inout Findings,
+                              nested: inout [[String: Any]]) {
             nodes += 1
-            guard depth < StructuredDataAudit.maxDepth, nodes < StructuredDataAudit.maxNodes else { return problems }
-            for key in object.keys.sorted() where !key.hasPrefix("@") {
-                let name = path.isEmpty ? key : path + "." + key
+            guard nodes <= StructuredDataAudit.maxNodes else { cut = true; return }
+            guard depth < StructuredDataAudit.maxDepth else { return }
+            if object.count > StructuredDataAudit.maxKeysPerObject { cut = true }
+            for key in object.keys.sorted().prefix(StructuredDataAudit.maxKeysPerObject) where !key.hasPrefix("@") {
+                if let list = object[key] as? [Any], list.count > StructuredDataAudit.maxValuesPerKey { cut = true }
+                // A plain value of a property not checked here.
+                if !(object[key] is [Any] || object[key] is [String: Any]),
+                   !StructuredDataAudit.checkedProperties.contains(key) { continue }
+                let name = StructuredDataAudit.clean(path.isEmpty ? key : path + "." + key, limit: 100)
                 for value in StructuredDataAudit.values(object, key) {
+                    values += 1
+                    guard values <= StructuredDataAudit.maxValues else { cut = true; return }
                     if let child = value as? [String: Any] {
                         let childTypes = Set(StructuredDataAudit.types(child))
-                        if !StructuredDataAudit.ownedProperties.contains(key),
+                        if StructuredDataAudit.nestingProperties.contains(key), !StructuredDataAudit.isReference(child),
                            !childTypes.isDisjoint(with: StructuredDataAudit.richTypes) {
                             nested.append(child)
                             continue
                         }
-                        problems += generic(child, path: name, depth: depth + 1, nested: &nested)
+                        generic(child, path: name, depth: depth + 1, findings: &findings, nested: &nested)
                         // A breadcrumb's `item` given as a Thing: its `@id` is the URL.
                         if key == "item", let id = child["@id"] as? String, !StructuredDataAudit.isAbsoluteURL(id) {
-                            problems.append(.relativeURL(property: name, value: StructuredDataAudit.short(id)))
+                            findings.add(.relativeURL(property: name, value: StructuredDataAudit.clean(id)))
                         }
                         continue
                     }
-                    guard let text = value as? String else { continue }
+                    // Full: only nested items are still looked for.
+                    guard !findings.full, let text = value as? String else { continue }
                     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     if StructuredDataAudit.urlProperties.contains(key), !trimmed.isEmpty, !StructuredDataAudit.isAbsoluteURL(trimmed) {
-                        problems.append(.relativeURL(property: name, value: StructuredDataAudit.short(trimmed)))
+                        findings.add(.relativeURL(property: name, value: StructuredDataAudit.clean(trimmed)))
                     }
                     if StructuredDataAudit.dateProperties.contains(key), !StructuredDataAudit.isISO8601Date(trimmed) {
-                        problems.append(.notISO8601(property: name, value: StructuredDataAudit.short(trimmed)))
+                        findings.add(.notISO8601(property: name, value: StructuredDataAudit.clean(trimmed)))
                     }
                     if StructuredDataAudit.durationProperties.contains(key), !StructuredDataAudit.isISO8601Duration(trimmed) {
-                        problems.append(.notISO8601(property: name, value: StructuredDataAudit.short(trimmed)))
+                        findings.add(.notISO8601(property: name, value: StructuredDataAudit.clean(trimmed)))
                     }
                 }
             }
-            return problems
         }
     }
 
@@ -397,7 +539,8 @@ public enum StructuredDataAudit {
         let object: [String: Any]
         let types: Set<String>
         let topLevel: Bool
-        let now: Date
+        /// Today as `yyyy-MM-dd` (UTC), for dates in the past.
+        let today: String
         var required: [String] = []
         var recommended: [String] = []
         var merchant: [String] = []
@@ -407,17 +550,23 @@ public enum StructuredDataAudit {
             self.object = object
             self.types = types
             self.topLevel = topLevel
-            self.now = now
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(identifier: "UTC")
+            formatter.dateFormat = "yyyy-MM-dd"
+            today = formatter.string(from: now)
         }
 
         func has(_ path: String) -> Bool { StructuredDataAudit.has(object, path) }
 
         mutating func require(_ paths: String...) {
-            if !paths.contains(where: has) { required.append(paths.joined(separator: " / ")) }
+            if !paths.contains(where: has), !required.contains(paths.joined(separator: " / ")) {
+                required.append(paths.joined(separator: " / "))
+            }
         }
 
         mutating func recommend(_ paths: String...) {
-            for path in paths where !has(path) { recommended.append(path) }
+            for path in paths where !has(path) && !recommended.contains(path) { recommended.append(path) }
         }
 
         func isAny(_ set: Set<String>) -> Bool { !types.isDisjoint(with: set) }
@@ -475,17 +624,18 @@ public enum StructuredDataAudit {
         /// two ListItems), each with position, name and item (item not on the last one; name may come from an item Thing).
         mutating func breadcrumbs() {
             require("itemListElement")
-            let list = StructuredDataAudit.objects(object, "itemListElement")
             guard has("itemListElement") else { return }
+            let list = StructuredDataAudit.objects(object, "itemListElement")
             if list.count < 2 { other.append(.tooFewBreadcrumbs(list.count)) }
             var missing: [String] = []
+            func miss(_ name: String) { if !missing.contains(name) { missing.append(name) } }
             for (index, element) in list.enumerated() {
                 let item = StructuredDataAudit.objects(element, "item").first
-                if !StructuredDataAudit.has(element, "position") { missing.append("itemListElement.position") }
+                if !StructuredDataAudit.has(element, "position") { miss("itemListElement.position") }
                 if !StructuredDataAudit.has(element, "name"), !(item.map { StructuredDataAudit.has($0, "name") } ?? false) {
-                    missing.append("itemListElement.name")
+                    miss("itemListElement.name")
                 }
-                if index < list.count - 1, !StructuredDataAudit.has(element, "item") { missing.append("itemListElement.item") }
+                if index < list.count - 1, !StructuredDataAudit.has(element, "item") { miss("itemListElement.item") }
             }
             for name in missing where !required.contains(name) { required.append(name) }
         }
@@ -493,38 +643,43 @@ public enum StructuredDataAudit {
         /// https://developers.google.com/search/docs/appearance/structured-data/product-snippet: name, and one of
         /// review, aggregateRating or offers; an Offer needs price (or priceSpecification.price), recommended
         /// availability and priceCurrency (required for merchant listings); priceValidUntil an ISO 8601 date (a past
-        /// one may hide the snippet).
+        /// one may hide the snippet). An AggregateOffer needs lowPrice and priceCurrency; recommended highPrice and
+        /// offerCount.
         /// https://developers.google.com/search/docs/appearance/structured-data/merchant-listing: also image and offers
         /// (an Offer).
         mutating func product() {
             require("name")
             require("review", "aggregateRating", "offers")
             let offers = StructuredDataAudit.objects(object, "offers")
+            let aggregate = offers.filter { StructuredDataAudit.types($0).contains("AggregateOffer") }
             let plain = offers.filter { !StructuredDataAudit.types($0).contains("AggregateOffer") }
             if !plain.isEmpty {
-                offerRules(plain)
-                recommend("offers.availability")
+                if !plain.allSatisfy({ StructuredDataAudit.has($0, "price") || StructuredDataAudit.has($0, "priceSpecification.price") }) {
+                    required.append("offers.price / offers.priceSpecification.price")
+                }
+                if !plain.allSatisfy({ StructuredDataAudit.has($0, "availability") }) { recommended.append("offers.availability") }
+                // Recommended for product snippets, required for merchant listings.
                 if !plain.allSatisfy({ StructuredDataAudit.has($0, "priceCurrency")
                                         || StructuredDataAudit.has($0, "priceSpecification.priceCurrency") }) {
-                    // Recommended for product snippets, required for merchant listings.
                     recommended.append("offers.priceCurrency")
                 }
                 for offer in plain {
                     for value in StructuredDataAudit.values(offer, "priceValidUntil").compactMap({ $0 as? String })
-                    where StructuredDataAudit.isISO8601Date(value) && isPast(value) {
-                        other.append(.pastDate(property: "offers.priceValidUntil", value: StructuredDataAudit.short(value)))
+                    where StructuredDataAudit.isISO8601Date(value) && String(value.prefix(10)) < today {
+                        other.append(.pastDate(property: "offers.priceValidUntil", value: StructuredDataAudit.clean(value)))
+                        break
                     }
                 }
             }
-            if !has("offers") { merchant.append("offers") }
-            if !has("image") { merchant.insert("image", at: 0) }
-            nestedRatings()
-        }
-
-        mutating func offerRules(_ offers: [[String: Any]]) {
-            if !offers.allSatisfy({ StructuredDataAudit.has($0, "price") || StructuredDataAudit.has($0, "priceSpecification.price") }) {
-                required.append("offers.price / offers.priceSpecification.price")
+            if !aggregate.isEmpty {
+                if !aggregate.allSatisfy({ StructuredDataAudit.has($0, "lowPrice") }) { required.append("offers.lowPrice") }
+                if !aggregate.allSatisfy({ StructuredDataAudit.has($0, "priceCurrency") }) { required.append("offers.priceCurrency") }
+                if !aggregate.allSatisfy({ StructuredDataAudit.has($0, "highPrice") }) { recommended.append("offers.highPrice") }
+                if !aggregate.allSatisfy({ StructuredDataAudit.has($0, "offerCount") }) { recommended.append("offers.offerCount") }
             }
+            if !has("image") { merchant.append("image") }
+            if !has("offers") { merchant.append("offers") }
+            nestedRatings()
         }
 
         /// Review and AggregateRating nested in the item they are about
@@ -543,11 +698,11 @@ public enum StructuredDataAudit {
             }
         }
 
-        /// https://developers.google.com/search/docs/appearance/structured-data/software-app: name, offers.price, and
-        /// aggregateRating or review; recommended applicationCategory, operatingSystem.
+        /// https://developers.google.com/search/docs/appearance/structured-data/software-app: name, offers.price (an
+        /// AggregateOffer's lowPrice too), and aggregateRating or review; recommended applicationCategory, operatingSystem.
         mutating func software() {
             require("name")
-            require("offers.price")
+            require("offers.price", "offers.lowPrice")
             require("aggregateRating", "review")
             recommend("applicationCategory", "operatingSystem")
             nestedRatings()
@@ -555,10 +710,19 @@ public enum StructuredDataAudit {
 
         /// https://developers.google.com/search/docs/appearance/structured-data/event: location (a Place),
         /// location.address, name, startDate (ISO 8601); recommended description, endDate, eventStatus, image, offers,
-        /// organizer, performer.
+        /// organizer, performer. "Events must take place in a physical location": only VirtualLocations is a note.
         mutating func event() {
             require("location")
-            if has("location") { require("location.address") }
+            let locations = StructuredDataAudit.objects(object, "location")
+            let online = !locations.isEmpty && locations.allSatisfy { StructuredDataAudit.types($0).contains("VirtualLocation") }
+            if online {
+                other.append(.onlineOnlyEvent)
+            } else if has("location") {
+                let places = locations.filter { !StructuredDataAudit.types($0).contains("VirtualLocation") }
+                if !places.isEmpty ? !places.contains(where: { StructuredDataAudit.has($0, "address") }) : !has("location.address") {
+                    required.append("location.address")
+                }
+            }
             require("name")
             require("startDate")
             recommend("description", "endDate", "eventStatus", "image", "offers", "organizer", "performer")
@@ -652,7 +816,8 @@ public enum StructuredDataAudit {
             for item in StructuredDataAudit.objects(object, "itemReviewed") {
                 let types = StructuredDataAudit.types(item)
                 if !types.isEmpty, Set(types).isDisjoint(with: StructuredDataAudit.reviewableTypes) {
-                    other.append(.unsupportedItemReviewed(types.joined(separator: ", ")))
+                    other.append(.unsupportedItemReviewed(StructuredDataAudit.clean(types.joined(separator: ", "))))
+                    return
                 }
             }
         }
@@ -670,21 +835,11 @@ public enum StructuredDataAudit {
 
         mutating func timeZone(_ properties: String...) {
             for property in properties {
-                for value in StructuredDataAudit.values(object, property).compactMap({ $0 as? String })
-                where StructuredDataAudit.isISO8601Date(value) && StructuredDataAudit.lacksTimeZone(value) {
+                if StructuredDataAudit.values(object, property).compactMap({ $0 as? String })
+                    .contains(where: { StructuredDataAudit.isISO8601Date($0) && StructuredDataAudit.lacksTimeZone($0) }) {
                     other.append(.noTimeZone(property: property))
                 }
             }
-        }
-
-        /// Whether the date part of `value` is before today (UTC).
-        func isPast(_ value: String) -> Bool {
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.timeZone = TimeZone(identifier: "UTC")
-            formatter.dateFormat = "yyyy-MM-dd"
-            let today = formatter.string(from: now)
-            return String(value.prefix(10)) < today
         }
     }
 }
