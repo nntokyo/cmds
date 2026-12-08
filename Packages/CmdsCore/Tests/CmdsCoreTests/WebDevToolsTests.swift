@@ -296,3 +296,203 @@ final class SEOMoreTests: XCTestCase {
         XCTAssertNil(SEOReport(facts: page).checks.first { $0.id == "site" })
     }
 }
+
+/// JSON-LD checked against Google Search's documentation (StructuredDataAudit, #552).
+final class StructuredDataTests: XCTestCase {
+    private func page() -> PageFacts {
+        PageFacts(url: "https://example.com/page", title: "A good page title about things",
+                  description: String(repeating: "Describes the page well. ", count: 4), canonical: "https://example.com/page",
+                  lang: "en", viewport: "width=device-width, initial-scale=1", charset: "utf-8",
+                  headings: [.init(level: 1, text: "Main")], openGraph: ["title": "T", "description": "D", "image": "https://example.com/i.png"],
+                  twitterCard: "summary", images: 3, links: 10, internalLinks: 8, externalLinks: 2, structuredDataTypes: ["Article"],
+                  favicon: true, wordCount: 800, status: 200, robotsTxt: .init(status: 200, sitemaps: 1))
+    }
+
+    /// 2026-12-09.
+    private let today = Date(timeIntervalSince1970: 1_796_774_400)
+
+    private func audit(_ blocks: String?...) -> [StructuredDataItem] {
+        StructuredDataAudit.items(blocks: blocks, now: today)
+    }
+
+    private func problems(_ block: String, type: String) -> [StructuredDataProblem] {
+        StructuredDataAudit.items(blocks: [block], now: today).first { $0.types.contains(type) }?.problems ?? [.blockSkipped]
+    }
+
+    func testCompleteArticleHasNoFindings() {
+        let items = audit("""
+            {"@context":"https://schema.org","@type":"NewsArticle","headline":"H","image":["https://e.test/a.jpg"],
+             "datePublished":"2024-01-05T08:00:00+08:00","dateModified":"2024-02-05T09:20:00Z",
+             "author":[{"@type":"Person","name":"Jane","url":"https://e.test/jane"}]}
+            """)
+        XCTAssertEqual(items, [StructuredDataItem(types: ["NewsArticle"], block: 1, problems: [])])
+        XCTAssertEqual(items[0].status, .pass)
+    }
+
+    func testArticleWarnings() {
+        let found = problems("""
+            {"@context":"http://schema.org/","@type":"BlogPosting","headline":"H","image":"/img/a.jpg",
+             "datePublished":"2024-01-05T08:00:00","dateModified":"05/01/2024","author":{"@type":"Person","name":"J"}}
+            """, type: "BlogPosting")
+        XCTAssertTrue(found.contains(.relativeURL(property: "image", value: "/img/a.jpg")), "\(found)")
+        XCTAssertTrue(found.contains(.notISO8601(property: "dateModified", value: "05/01/2024")))
+        XCTAssertTrue(found.contains(.noTimeZone(property: "datePublished")))
+        XCTAssertTrue(found.contains(.recommendedMissing(["author.url"])))
+        XCTAssertFalse(found.contains { $0.status == .fail }, "http://schema.org/ is a schema.org context")
+    }
+
+    func testContextAndTypeErrors() {
+        let items = audit(#"{"@type":"Article","headline":"H"}"#, #"{"@context":"https://example.com/vocab","@type":"Article"}"#,
+                          #"{"@context":"https://schema.org","name":"no type"}"#)
+        XCTAssertTrue(items[0].problems.contains(.contextMissing))
+        XCTAssertTrue(items[1].problems.contains(.contextWrong("https://example.com/vocab")))
+        XCTAssertEqual(items[2].problems, [.typeMissing])
+        XCTAssertTrue(items.allSatisfy { $0.status == .fail })
+        XCTAssertEqual(items.map(\.block), [1, 2, 3])
+        XCTAssertTrue(StructuredDataAudit.isSchemaOrg(["https://schema.org", ["ex": "https://e.test/"]]))
+        XCTAssertTrue(StructuredDataAudit.isSchemaOrg(["@vocab": "https://schema.org/"]))
+        XCTAssertFalse(StructuredDataAudit.isSchemaOrg("https://schema.org.evil.test"))
+    }
+
+    func testProductNeedsAnOfferReviewOrRating() {
+        XCTAssertEqual(problems(#"{"@context":"https://schema.org","@type":"Product","name":"P","image":"https://e.test/p.jpg"}"#,
+                                type: "Product").first,
+                       .requiredMissing(["review / aggregateRating / offers"]))
+        let found = problems("""
+            {"@context":"https://schema.org","@type":"Product","name":"P",
+             "offers":{"@type":"Offer","priceCurrency":"USD","priceValidUntil":"2020-11-20","availability":"https://schema.org/InStock"},
+             "aggregateRating":{"@type":"AggregateRating","ratingValue":4.4}}
+            """, type: "Product")
+        XCTAssertTrue(found.contains(.requiredMissing(["offers.price / offers.priceSpecification.price",
+                                                       "aggregateRating.ratingCount / aggregateRating.reviewCount"])), "\(found)")
+        XCTAssertTrue(found.contains(.pastDate(property: "offers.priceValidUntil", value: "2020-11-20")))
+        XCTAssertTrue(found.contains(.merchantListingMissing(["image"])))
+        let good = problems("""
+            {"@context":"https://schema.org","@type":"Product","name":"P","image":"https://e.test/p.jpg",
+             "offers":{"@type":"Offer","price":"9.99","priceCurrency":"EUR","availability":"https://schema.org/InStock"}}
+            """, type: "Product")
+        XCTAssertEqual(good, [])
+    }
+
+    func testGraphBreadcrumbsAndTypesWithoutRichResults() {
+        let items = audit("""
+            {"@context":"https://schema.org","@graph":[
+              {"@type":"WebPage","@id":"https://e.test/a#page","url":"https://e.test/a","breadcrumb":{"@id":"https://e.test/a#bc"}},
+              {"@type":"BreadcrumbList","@id":"https://e.test/a#bc","itemListElement":[
+                {"@type":"ListItem","position":1,"name":"Home","item":"/"},
+                {"@type":"ListItem","position":2,"name":"A"}]},
+              {"@type":["Person"],"name":"J"},
+              {"@id":"https://e.test/#org"}]}
+            """)
+        XCTAssertEqual(items.map(\.types), [["WebPage"], ["BreadcrumbList"], ["Person"]], "a bare reference is no item")
+        XCTAssertEqual(items[0].problems, [.noRichResult])
+        XCTAssertEqual(items[1].problems, [.relativeURL(property: "itemListElement.item", value: "/")])
+        let single = problems("""
+            {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","item":"https://e.test/"}]}
+            """, type: "BreadcrumbList")
+        XCTAssertTrue(single.contains(.requiredMissing(["itemListElement.position", "itemListElement.name"])), "\(single)")
+        XCTAssertTrue(single.contains(.tooFewBreadcrumbs(1)))
+    }
+
+    func testArraysOfItemsAndNestedRichItems() {
+        let items = audit("""
+            [{"@context":"https://schema.org","@type":"Organization","name":"O","url":"https://e.test","logo":"https://e.test/l.png"},
+             {"@context":"https://schema.org","@type":"WebPage","mainEntity":{"@type":"Recipe","name":"Pie"}}]
+            """)
+        XCTAssertEqual(items.map(\.types), [["Organization"], ["WebPage"], ["Recipe"]])
+        XCTAssertEqual(items[0].problems, [])
+        XCTAssertTrue(items[2].problems.contains(.requiredMissing(["image"])))
+        XCTAssertFalse(items[2].problems.contains(.contextMissing), "a nested item has its parent's context")
+    }
+
+    func testEventVideoJobAndSoftware() {
+        let event = problems("""
+            {"@context":"https://schema.org","@type":"MusicEvent","name":"E","startDate":"next friday","location":{"@type":"Place","name":"Hall"}}
+            """, type: "MusicEvent")
+        XCTAssertTrue(event.contains(.requiredMissing(["location.address"])), "\(event)")
+        XCTAssertTrue(event.contains(.notISO8601(property: "startDate", value: "next friday")))
+        let video = problems("""
+            {"@context":"https://schema.org","@type":"VideoObject","name":"V","thumbnailUrl":"thumb.jpg","uploadDate":"2024-03-31",
+             "duration":"1:54","description":"D","contentUrl":"https://e.test/v.mp4","embedUrl":"https://e.test/embed"}
+            """, type: "VideoObject")
+        XCTAssertEqual(video, [.notISO8601(property: "duration", value: "1:54"),
+                               .relativeURL(property: "thumbnailUrl", value: "thumb.jpg")])
+        let job = problems("""
+            {"@context":"https://schema.org","@type":"JobPosting","title":"T","description":"D","datePosted":"2024-01-24",
+             "hiringOrganization":{"@type":"Organization","name":"O"},"jobLocation":{"@type":"Place","address":{"addressLocality":"X"}}}
+            """, type: "JobPosting")
+        XCTAssertEqual(job.first, .requiredMissing(["jobLocation.address.addressCountry"]))
+        let app = problems("""
+            {"@context":"https://schema.org","@type":"SoftwareApplication","name":"A","offers":{"@type":"Offer","price":0},
+             "aggregateRating":{"@type":"AggregateRating","ratingValue":"4.6","ratingCount":"8864"},
+             "applicationCategory":"GameApplication","operatingSystem":"ANDROID"}
+            """, type: "SoftwareApplication")
+        XCTAssertEqual(app, [], "price 0 is a price")
+    }
+
+    func testRetiredAndLimitedFeatures() {
+        XCTAssertEqual(problems(#"{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[]}"#, type: "FAQPage"),
+                       [.retired(.faq)])
+        XCTAssertEqual(problems(#"{"@context":"https://schema.org","@type":"HowTo","name":"H"}"#, type: "HowTo"), [.retired(.howTo)])
+        XCTAssertEqual(problems("""
+            {"@context":"https://schema.org","@type":"WebSite","name":"S","url":"https://e.test/",
+             "potentialAction":{"@type":"SearchAction","target":"https://e.test/?q={q}","query-input":"required name=q"}}
+            """, type: "WebSite"), [.retired(.sitelinksSearchBox)])
+        let dataset = problems(#"{"@context":"https://schema.org","@type":"Dataset","name":"D","description":"short"}"#, type: "Dataset")
+        XCTAssertEqual(dataset, [.length(property: "description", characters: 5, range: 50...5000), .datasetSearchOnly])
+    }
+
+    func testReviewSnippets() {
+        let review = problems("""
+            {"@context":"https://schema.org","@type":"Review","author":{"@type":"Person","name":"B"},
+             "itemReviewed":{"@type":"WebPage","name":"Page"},"reviewRating":{"@type":"Rating","ratingValue":4}}
+            """, type: "Review")
+        XCTAssertEqual(review, [.unsupportedItemReviewed("WebPage"), .recommendedMissing(["datePublished"])])
+        let rating = problems(#"{"@context":"https://schema.org","@type":"AggregateRating","ratingValue":4}"#, type: "AggregateRating")
+        XCTAssertEqual(rating.first, .requiredMissing(["itemReviewed", "ratingCount / reviewCount"]))
+    }
+
+    func testDatesAndDurations() {
+        for good in ["2024-03-10", "2024-03-10T19:00", "2024-03-10T19:00:00-05:00", "2024-03-10T19:00:00.5Z", "2024-03-10T19:00:00+0900"] {
+            XCTAssertTrue(StructuredDataAudit.isISO8601Date(good), good)
+        }
+        for bad in ["2024-13-01", "10 March 2024", "2024/03/10", "2024-03-10 19:00", ""] {
+            XCTAssertFalse(StructuredDataAudit.isISO8601Date(bad), bad)
+        }
+        for good in ["PT1M54S", "PT2M", "P1DT2H", "PT0.5S", "P3W"] { XCTAssertTrue(StructuredDataAudit.isISO8601Duration(good), good) }
+        for bad in ["P", "PT", "1:54", "PT1H2", "P1H"] { XCTAssertFalse(StructuredDataAudit.isISO8601Duration(bad), bad) }
+    }
+
+    func testUntrustedBlocksAreBounded() {
+        let deep = String(repeating: "[", count: 5000) + String(repeating: "]", count: 5000)
+        let huge = "{\"a\":\"" + String(repeating: "x", count: StructuredDataAudit.maxBlockCharacters) + "\"}"
+        let items = audit(deep, huge, nil, "{not json", #"{"@context":"https://schema.org","@type":"Thing","name":"[[[[\""}"#)
+        XCTAssertEqual(items.map(\.problems), [[.blockSkipped], [.blockSkipped], [.blockSkipped], [.noRichResult]])
+        XCTAssertEqual(items.map(\.block), [1, 2, 3, 5])
+        let many = "[" + Array(repeating: #"{"@context":"https://schema.org","@type":"Thing"}"#, count: 500).joined(separator: ",") + "]"
+        XCTAssertEqual(audit(many).count, 100)
+    }
+
+    func testReportListsItemsAndEndsWithTheRichResultsTest() {
+        var facts = page()
+        facts.structuredDataTypes = ["Product", "WebPage", "FAQPage"]
+        let items = audit("""
+            [{"@context":"https://schema.org","@type":"Product","name":"P"},
+             {"@context":"https://schema.org","@type":"WebPage"},
+             {"@context":"https://schema.org","@type":"FAQPage"}]
+            """)
+        let report = SEOReport(facts: facts, structuredData: items)
+        let lines = report.checks.filter { $0.id == "json-ld" }
+        XCTAssertEqual(lines.map(\.status), [.fail, .warn, .info], report.text)
+        XCTAssertTrue(lines[0].message.hasPrefix("Product (block 1): missing required review / aggregateRating / offers"), lines[0].message)
+        XCTAssertEqual(lines[2].message, "no Google Search rich result for WebPage (fine to keep)")
+        XCTAssertEqual(report.score, 100 - 15 - 5)
+        XCTAssertTrue(report.text.hasSuffix("https://search.google.com/test/rich-results"), report.text)
+        XCTAssertTrue(report.markdown.contains("https://search.google.com/test/rich-results"))
+        XCTAssertFalse(SEOReport(facts: PageFacts(url: "https://e.test/")).text.contains("rich-results"), "no JSON-LD, no pointer")
+        let crowd = audit("[" + Array(repeating: #"{"@context":"https://schema.org","@type":"Product"}"#, count: 12).joined(separator: ",") + "]")
+        let capped = SEOReport(facts: facts, structuredData: crowd).checks.filter { $0.id == "json-ld" }
+        XCTAssertEqual(capped.count, SEOAudit.maxStructuredDataLines + 1)
+        XCTAssertEqual(capped.last?.message, "4 more JSON-LD items with findings not listed")
+    }
+}

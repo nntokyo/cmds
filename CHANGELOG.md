@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The SEO check validates JSON-LD structured data the way Google Search documents it (#552): schema.org
+  `@context`, `@type`, the properties Google requires and recommends for Article, Breadcrumb, Product, Software app,
+  Event, Local business, Organization, Video, Recipe, Review snippet, Job posting, Dataset and site names, relative
+  URLs, dates that are not ISO 8601, and retired features (FAQ, How-to, sitelinks search box). One line per item with
+  findings, in `@graph` and arrays too; the report ends with a link to Google's Rich Results Test.
+
 ## [0.55.0] - 2026-12-08
 
 ### Added

@@ -34,12 +34,15 @@ extension BrowserPane {
     func seoReport(crawl: Int = 0) async throws -> SEOReport {
         let result = try await runPageScript(SEOAudit.script, [:])
         guard let facts = try? result.decode(PageFacts.self) else { throw RPCError(code: 500, message: "the page gave no facts") }
-        guard crawl > 0 else { return SEOReport(facts: facts) }
+        // The JSON-LD blocks' text (null: too large), checked here rather than in the page.
+        let blocks = (try? result["jsonLD"]?.decode([String?].self)) ?? []
+        let structuredData = StructuredDataAudit.items(blocks: blocks)
+        guard crawl > 0 else { return SEOReport(facts: facts, structuredData: structuredData) }
         let found = try await runPageScript(SEOAudit.crawlScript,
                                             ["max": min(crawl, SEOAudit.maxCrawl), "disallowed": facts.robotsTxt?.disallowed ?? [],
                                              "allowed": facts.robotsTxt?.allowed ?? []],
                                             until: Date(timeIntervalSinceNow: 150))
-        return SEOReport(facts: facts, pages: (try? found.decode([CrawlPage].self)) ?? [])
+        return SEOReport(facts: facts, pages: (try? found.decode([CrawlPage].self)) ?? [], structuredData: structuredData)
     }
 
     // MARK: - Console drawer
