@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-09
+
 ### Added
 
 - MCP tools for more of cmds (#551): `list_agents` (what the agents of every workspace are doing), `notify_user` (tell
@@ -1627,7 +1629,8 @@ First release (`MARKETING_VERSION` 0.1.0, build 1). Development started 2026-10-
 - Website for cmds.n-n.tokyo in `site/` (Japanese and English, usage guide with screenshots, privacy policy;
   Firebase Hosting configuration).
 
-[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.55.0...master
+[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.56.0...master
+[0.56.0]: https://github.com/nntokyo/cmds/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/nntokyo/cmds/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/nntokyo/cmds/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/nntokyo/cmds/compare/v0.52.0...v0.53.0
