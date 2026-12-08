@@ -893,6 +893,12 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(group.method, "workspace.set_group")
         XCTAssertEqual(group.params["workspaces"] ?? nil, .array(["w7"]))
         XCTAssertEqual(callTool(server(), "create_workspace", #"{"folder":"/no/such/folder/551"}"#)?["isError"], .bool(true))
+        // A bad group or title is refused before anything is made.
+        requests = []
+        let longGroup = String(repeating: "g", count: 61)
+        XCTAssertEqual(callTool(server(), "create_workspace", #"{"folder":"\#(folder)","group":"\#(longGroup)"}"#)?["isError"], .bool(true))
+        XCTAssertEqual(callTool(server(), "create_workspace", #"{"folder":"\#(folder)","title":"a\u202Eb"}"#)?["isError"], .bool(true))
+        XCTAssertFalse(requests.contains { $0.method == "workspace.create" })
     }
 
     func testSetWorkspaceGroupDefaultsToYoursAndEmptyTakesItOut() throws {

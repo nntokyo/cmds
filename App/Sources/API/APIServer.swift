@@ -444,8 +444,8 @@ final class APIServer {
                 connection.reply(id: id, result: ["png_base64": .string(try files.debugSnapshot().base64EncodedString())])
             case "debug.schedule_proposal":
                 // Tests only (#551): agents' schedule proposals without the editor or notifications. `action`: list
-                // (default), save / cancel (`id`: as the editor's Save / Cancel, the proposal unchanged), run_now (`id`:
-                // a schedule, as a run request's Run Now).
+                // (default; with the pending run requests), save / cancel (`id`: as the editor's Save / Cancel, the
+                // proposal unchanged), run_now (`id`: a run request, as its Run Now), reset_limits (the per-pane limits).
                 let proposals = ScheduleProposals.shared
                 switch try params.string("action") ?? "list" {
                 case "save":
@@ -459,11 +459,14 @@ final class APIServer {
                 case "run_now":
                     proposals.runRequested(id: try params.required("id"), controller: controller)
                     connection.reply(id: id, result: [:])
+                case "reset_limits":
+                    proposals.debugResetLimits()
+                    connection.reply(id: id, result: [:])
                 default:
                     connection.reply(id: id, result: ["pending": .array(proposals.pending.map { proposal in
                         ["id": .string(proposal.id), "name": .string(proposal.draft.name), "pane": proposal.pane.map(JSONValue.string) ?? .null,
                          "workspace": .string(proposal.workspace)]
-                    })])
+                    }), "runRequests": .array(proposals.debugRunRequests)])
                 }
             case "debug.schedule_clock":
                 // Tests only: move the schedule runner's clock by `offset` seconds (a simulated sleep), then check what

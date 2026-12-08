@@ -396,13 +396,17 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         let proposals = ScheduleProposals.shared
         let wanted = id ?? preferredProposal
         preferredProposal = nil
+        // A clicked notification whose proposal is gone (saved, cancelled, expired) opens no other one in its place.
+        if let wanted, proposals.proposal(id: wanted) == nil {
+            showMessage(String(localized: "That proposal is no longer waiting: it was saved, cancelled or has expired.", comment: "Schedules window (#551)"))
+            return
+        }
         guard let proposal = wanted.flatMap(proposals.proposal(id:)) ?? proposals.pending.first else { return }
         let editor = ScheduleEditorController(proposal: proposal)
         self.editor = editor
-        editor.onClose = { [weak self] in
-            self?.editor = nil
-            DispatchQueue.main.async { self?.reviewNextProposal() }
-        }
+        // The next proposal opens only when the window is shown again, never right after this one closes (a Return
+        // meant for this sheet must not save the next).
+        editor.onClose = { [weak self] in self?.editor = nil }
         editor.begin(on: window)
     }
 
@@ -410,7 +414,11 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         guard let window, editor == nil else { return }
         let editor = ScheduleEditorController(schedule: schedule)
         self.editor = editor
-        editor.onClose = { [weak self] in self?.editor = nil }
+        editor.onClose = { [weak self] in
+            self?.editor = nil
+            // A proposal's notification clicked while this editor was open (#551).
+            if self?.preferredProposal != nil { DispatchQueue.main.async { self?.reviewNextProposal() } }
+        }
         editor.begin(on: window)
     }
 

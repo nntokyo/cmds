@@ -20,19 +20,22 @@ extension AssistantController {
         case queued
         /// The assistant is off, or Settings › Assistant › Read out agents' messages is off.
         case off
-        /// The workspace's agent had one read out less than `agentMessageInterval` ago, or the queue is full.
+        /// The workspace's agent had one read out less than `agentMessageInterval` ago.
         case tooSoon
+        /// `agentMessageQueueLimit` lines wait already (a call, the assistant busy).
+        case queueFull
     }
 
     /// Queues an agent's message, labelled with its workspace.
     func agentMessage(workspace: String, text: String, now: Date = Date()) -> AgentMessageOutcome {
         guard isOn, readsAgentMessages else { return .off }
-        if let last = lastAgentMessage[workspace], now.timeIntervalSince(last) < Self.agentMessageInterval { return .tooSoon }
-        guard announcements.count < Self.agentMessageQueueLimit else { return .tooSoon }
-        let title = controller.workspace(id: workspace)?.displayTitle ?? workspace
-        let flat = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }.joined(separator: " ")
-        let cut = flat.count > Self.agentMessageLimit ? String(flat.prefix(Self.agentMessageLimit - 1)) + "…" : flat
+        lastAgentMessage = lastAgentMessage.filter { now.timeIntervalSince($0.value) < Self.agentMessageInterval }
+        if lastAgentMessage[workspace] != nil { return .tooSoon }
+        guard announcements.count < Self.agentMessageQueueLimit else { return .queueFull }
+        // The workspace's name and the text on one line, without control or format characters (bidi overrides,
+        // zero-width), so neither can pass for something else.
+        let title = ScheduleProposals.label(controller.workspace(id: workspace)?.displayTitle ?? workspace)
+        let cut = ScheduleProposals.label(text, limit: Self.agentMessageLimit)
         guard !cut.isEmpty else { return .off }
         lastAgentMessage[workspace] = now
         assistantLog.info("assistant queued an agent's message")

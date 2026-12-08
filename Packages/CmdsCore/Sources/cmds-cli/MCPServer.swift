@@ -438,7 +438,7 @@ final class MCPServer {
              description: "The AI agents in every cmds workspace (#551): per workspace its state (needs the user and for how long, working, done, idle, stopped), the agent, what it works on, the sidebar's text, its sidebar {group} and its agent panes. Read only; to coordinate with the other agents of a project, not to type into them (only the user may, or `cmds send` when the user asks).",
              properties: [:]),
         Tool(name: "notify_user",
-             description: "Tell the user something that needs their attention or is worth knowing now (a long job finished, you need a decision, something failed). Lights your pane's ring, puts the text in the sidebar, posts a notification while cmds is in the background, and, when the user turned on the cmds assistant, reads it out as \"From <your workspace>: …\" (not during a call or the user's quiet times; at most one spoken message per workspace every 30 s). Use it sparingly: once per result, not for progress (use set_status).",
+             description: "Tell the user something that needs their attention or is worth knowing now (a long job finished, you need a decision, something failed). Lights your pane's ring, puts the text in the sidebar, posts a notification while cmds is in the background, and, when the user turned on the cmds assistant, reads it out as \"An agent in <your workspace> says: …\" (not during a call or the user's quiet times; at most one spoken message per workspace every 30 s). Use it sparingly: once per result, not for progress (use set_status).",
              properties: ["text": string("The message, one or two short sentences (at most \(notifyUserLimit) characters)."),
                           "title": string("Optional short title, e.g. \"Tests\"."),
                           "level": .object(["type": "string", "enum": .array(NotificationLevel.allCases.map { .string($0.rawValue) }),
@@ -984,6 +984,7 @@ final class MCPServer {
             switch result["spoken"]?.stringValue {
             case "queued": return [Self.text("Told the user (sidebar, notification) and the assistant reads it out.")]
             case "tooSoon": return [Self.text("Told the user (sidebar, notification); not read out: your workspace had a message read out less than 30 s ago.")]
+            case "queueFull": return [Self.text("Told the user (sidebar, notification); not read out: several messages are already waiting to be read out.")]
             default: return [Self.text("Told the user (sidebar, notification).")]
             }
         case "list_schedules":
@@ -1025,17 +1026,24 @@ final class MCPServer {
             guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDirectory), isDirectory.boolValue else {
                 throw ToolError(message: "no such folder: \(folder)")
             }
-            let title = nonEmpty(arguments["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines))
-            let group = nonEmpty(arguments["group"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines))
-            let created = try call("workspace.create", ["cwd": .string(folder), "title": title.map { .string(String($0.prefix(100))) },
+            // Checked before anything is made: a bad group must not leave a workspace behind (and a retry make another).
+            let title = try nonEmpty(arguments["title"]?.stringValue).map(Self.workspaceTitle)
+            let group = try nonEmpty(arguments["group"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)).map(Self.groupName)
+            let created = try call("workspace.create", ["cwd": .string(folder), "title": title.map { .string($0) },
                                                         "select": .bool(false)], Self.requestTimeout)
             guard let id = created["id"]?.stringValue else { throw ToolError(message: "the app returned no workspace id") }
-            if created["selected"]?.boolValue == true {
-                // An app older than `select`: it selected the new workspace.
-                return [Self.text("Opened workspace \(id) in \(folder) (this cmds selected it; update cmds to open workspaces in the background).")]
+            let older = created["selected"]?.boolValue == true  // an app older than `select`: it selected the new workspace
+            if let group {
+                do {
+                    try call("workspace.set_group", ["workspaces": .array([.string(id)]), "group": .string(group)], Self.requestTimeout)
+                } catch let error as CLIError {
+                    throw ToolError(message: "Opened workspace \(id) in \(folder), but could not put it in the group: \(error.message)")
+                }
+            }
+            if older {
+                return [Self.text("Opened workspace \(id) in \(folder)\(group.map { " in the group \($0)" } ?? "") (this cmds selected it; update cmds to open workspaces in the background).")]
             }
             if let group {
-                try call("workspace.set_group", ["workspaces": .array([.string(id)]), "group": .string(group)], Self.requestTimeout)
                 return [Self.text("Opened workspace \(id) in \(folder) in the background, in the group \(group).")]
             }
             return [Self.text("Opened workspace \(id) in \(folder) in the background.")]
@@ -1046,7 +1054,7 @@ final class MCPServer {
                 throw ToolError(message: "no workspace given and yours is not known")
             }
             try call("workspace.set_group", ["workspaces": .array([.string(workspace)]),
-                                             "group": group.isEmpty ? .null : .string(String(group.prefix(100)))], Self.requestTimeout)
+                                             "group": group.isEmpty ? .null : .string(try Self.groupName(group))], Self.requestTimeout)
             return [Self.text(group.isEmpty ? "Took \(workspace) out of its group." : "Put \(workspace) in the group \(group).")]
         case "track_issue":
             // Only with the skill on: the user chose to let agents write to their repositories' issues.
@@ -1106,6 +1114,25 @@ final class MCPServer {
         } catch let error as CLIError {
             throw ToolError(message: error.message)
         }
+    }
+
+    /// A sidebar group name from an agent, as the app takes it (`WorkspaceGrouping.validatedName`).
+    private static func groupName(_ raw: String) throws -> String {
+        do { return try WorkspaceGrouping.validatedName(raw) } catch let error as WorkspaceGrouping.InvalidName {
+            throw ToolError(message: error.description)
+        }
+    }
+
+    /// A workspace title from an agent: one line, at most 100 characters, no control or format characters (bidi
+    /// overrides, zero-width).
+    private static func workspaceTitle(_ raw: String) throws -> String {
+        let forbidden = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "\u{2028}\u{2029}"))
+        let title = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.unicodeScalars.contains(where: { forbidden.contains($0) || $0.properties.generalCategory == .format }) else {
+            throw ToolError(message: "the title cannot contain control characters")
+        }
+        guard title.count <= 100 else { throw ToolError(message: "the title has at most 100 characters") }
+        return title
     }
 
     /// list_workspaces: one line per workspace (`w3 API {Backend}  ~/src/api  main  working  (yours)`), then the groups.

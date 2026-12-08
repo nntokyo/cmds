@@ -18634,17 +18634,6 @@
         }
       }
     },
-    "From %@: %@" : {
-      "comment" : "an agent's message read out by the assistant, or who asks to run a schedule (#551)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ から：%2$@"
-          }
-        }
-      }
-    },
     "Read out agents’ messages" : {
       "comment" : "Settings › Assistant: read out what agents send the user with notify_user (#551)",
       "localizations" : {
@@ -18740,6 +18729,149 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ のエージェントがこのスケジュールを提案しています。内容を確かめて「保存」をクリックするまで追加されません。「キャンセル」で取り消します。"
+          }
+        }
+      }
+    },
+    "An agent in %@ says: %@" : {
+      "comment" : "assistant: a message an agent sent the user (notify_user), read out with its workspace's name (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ のエージェントより：%2$@"
+          }
+        }
+      }
+    },
+    "Requested by an agent in %@: %@" : {
+      "comment" : "notification body: an agent asks to run a schedule now (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ のエージェントからの依頼：%2$@"
+          }
+        }
+      }
+    },
+    "(The schedule is turned off; Run Now runs it once.)" : {
+      "comment" : "notification body addition (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "（このスケジュールはオフです。「今すぐ実行」で 1 回だけ実行します）"
+          }
+        }
+      }
+    },
+    "The request has expired. Run the schedule from the Schedules window if you still want to." : {
+      "comment" : "notification (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依頼の期限が切れました。まだ実行したい場合は、スケジュールのウインドウから実行してください。"
+          }
+        }
+      }
+    },
+    "The schedule changed or was removed after the agent asked; nothing was run." : {
+      "comment" : "notification (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントが依頼したあとでスケジュールが変更または削除されたため、実行しませんでした。"
+          }
+        }
+      }
+    },
+    "The requested run did not start" : {
+      "comment" : "notification title (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依頼された実行は始まりませんでした"
+          }
+        }
+      }
+    },
+    "That proposal is no longer waiting: it was saved, cancelled or has expired." : {
+      "comment" : "Schedules window (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この提案はもうありません。保存または取り消しが済んだか、期限が切れています。"
+          }
+        }
+      }
+    },
+    "%@ (%lld lines, %lld characters):" : {
+      "comment" : "schedule editor: proposal details heading (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@（%2$lld 行、%3$lld 文字）："
+          }
+        }
+      }
+    },
+    "First prompt" : {
+      "comment" : "proposal details (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初のプロンプト"
+          }
+        }
+      }
+    },
+    "Prompt" : {
+      "comment" : "proposal details (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロンプト"
+          }
+        }
+      }
+    },
+    "Text" : {
+      "comment" : "proposal details (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テキスト"
+          }
+        }
+      }
+    },
+    "Session: %@" : {
+      "comment" : "proposal details (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッション：%@"
+          }
+        }
+      }
+    },
+    "Saved turned off." : {
+      "comment" : "proposal details (#551)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフの状態で保存されます。"
           }
         }
       }

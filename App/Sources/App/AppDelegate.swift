@@ -45,7 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let reviewProposal = UNNotificationAction(identifier: ScheduleProposals.reviewAction, title: String(localized: "Review…"),
                                                   options: [.foreground])
         // An agent asks to run a schedule now (#551): Run Now runs it, cmds staying in the background.
-        let runRequested = UNNotificationAction(identifier: ScheduleProposals.runRequestAction, title: String(localized: "Run Now"), options: [])
+        let runRequested = UNNotificationAction(identifier: ScheduleProposals.runRequestAction, title: String(localized: "Run Now"),
+                                                options: [.authenticationRequired])
         center.setNotificationCategories([
             UNNotificationCategory(identifier: ScheduleProposals.proposalCategory, actions: [reviewProposal], intentIdentifiers: []),
             UNNotificationCategory(identifier: ScheduleProposals.runRequestCategory, actions: [runRequested, openSchedules], intentIdentifiers: []),
@@ -233,6 +234,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                     NSApp.activate()
                     SchedulesWindowController.shared.preferredProposal = proposal
                     SchedulesWindowController.shared.showWindow(nil)
+                    SchedulesWindowController.shared.reviewNextProposal()
                     completionHandler()
                     return
                 }
@@ -258,6 +260,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                 }
                 if aboutSchedules || action == ScheduleRunner.openSchedulesAction {
                     SchedulesWindowController.shared.showWindow(nil)
+                    completionHandler()
                     return
                 }
                 self.windowController.showWindow(nil)

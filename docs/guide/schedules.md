@@ -113,10 +113,13 @@ A schedule types only where it may, and only once:
   window, with the pane that made them. They run without asking, like `cmds send` would.
 - **Agents propose, you decide.** Through cmds' MCP server an agent cannot add or run a schedule: `propose_schedule`
   notifies you ("An agent proposes a schedule", **Review…**) and opens the schedule editor filled in and marked as an
-  agent's proposal; only your **Save** adds it (with the agent's pane as its origin) and **Cancel** drops it.
-  Proposals you have not reviewed open when you next open the Schedules window (at most 5, kept 24 hours, forgotten
-  on a relaunch). `request_schedule_run` asks with a notification whose **Run Now** runs it
-  ([MCP server](ai-agents.md#mcp-server), #551).
+  agent's proposal, with what it types or starts shown in full; only your **Save** adds it (with the agent's pane as
+  its origin; Return does not save a proposal) and **Cancel** drops it. Proposals you have not reviewed open when you
+  next open the Schedules window (at most 5, two per agent, one a minute, kept 24 hours, forgotten on a relaunch).
+  `request_schedule_run` asks with a notification whose **Run Now** runs it (unlocked Mac, within an hour, only if the
+  schedule is unchanged) ([MCP server](ai-agents.md#mcp-server), #551). This holds for the MCP tools only: an agent
+  allowed to run shell commands can still run `cmds schedule add` or `cmds schedule run` itself, which needs no click,
+  so keep commands like those behind your agent's own permission prompt.
 
 ## Before a run: the notice and Skip
 

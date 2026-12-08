@@ -141,7 +141,7 @@ private extension AssistantLine {
         case .taskNeedsYou(let agent, let workspace):
             return String(localized: "\(agent) in \(workspace) needs you.", comment: "assistant: a session it gave a task to waits for the user")
         case .agentMessage(let workspace, let text):
-            return String(localized: "From \(workspace): \(text)", comment: "assistant: a message an agent sent the user (notify_user), read out with its workspace's name")
+            return String(localized: "An agent in \(workspace) says: \(text)", comment: "assistant: a message an agent sent the user (notify_user), read out with its workspace's name (#551)")
         case .webFailed:
             return String(localized: "I couldn't get an answer from Claude: it failed or took too long.", comment: "assistant: claude -p for a web question failed or timed out")
         case .checking:

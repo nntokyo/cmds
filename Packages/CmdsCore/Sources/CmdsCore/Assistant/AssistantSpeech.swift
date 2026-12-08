@@ -169,7 +169,7 @@ public enum AssistantLine: Equatable, Sendable {
         case .taskDone(let agent, let workspace): return "\(agent) in \(workspace) is done."
         case .taskAsks(let agent, let workspace, let question): return "\(agent) in \(workspace) needs you: \(question)"
         case .taskNeedsYou(let agent, let workspace): return "\(agent) in \(workspace) needs you."
-        case .agentMessage(let workspace, let text): return "From \(workspace): \(text)"
+        case .agentMessage(let workspace, let text): return "An agent in \(workspace) says: \(text)"
         }
     }
 }

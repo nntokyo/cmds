@@ -82,8 +82,8 @@ it only asks macOS whether one is running.
 ## Agents' messages
 
 An agent that uses cmds' MCP server can tell you something with `notify_user` (a long job finished, it needs a
-decision). Besides your pane's ring, the sidebar and a notification, the assistant reads it out as "From <workspace>:
-…", at most 300 characters and one message per workspace every 30 seconds, through the same queue as its own reports:
+decision). Besides your pane's ring, the sidebar and a notification, the assistant reads it out as "An agent in
+<workspace> says: …", at most 300 characters (control and format characters removed) and one message per workspace every 30 seconds, through the same queue as its own reports:
 nothing during a call, text only in the quiet times. Turn it off with Settings › Assistant › **Read out agents'
 messages** (on by default); agents then still notify you without a voice. An SSH pane's server cannot make it speak.
 
