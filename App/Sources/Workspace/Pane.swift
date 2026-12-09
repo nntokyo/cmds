@@ -213,6 +213,7 @@ final class Pane {
         preview = nil
         files = nil
         self.browser = browser
+        browser.paneID = id
         title = "Browser"
         container = PaneContainerView(paneID: id, content: browser)
         // `[unowned browser]` here and below: the pane keeps its view, and a strong capture made the view keep

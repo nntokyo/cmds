@@ -653,10 +653,14 @@ final class AppController {
         // An agent (`reuse`: MCP browser_open, `cmds browser open --reuse`) opening a page it already has open (also in
         // a split): that tab again; and it keeps at most `maxAgentTabs` tabs.
         let agent = reuse && recordOpener && requester.kind == .terminal
-        if agent, let reused = try reuseAgentTab(of: requester, url: url, focus: focus, profile: profile) { return reused }
+        if agent, let reused = try reuseAgentTab(of: requester, url: url, focus: focus, profile: profile) {
+            pane(id: reused.id)?.browser?.noteAgentAction()
+            return reused
+        }
         guard tabs ?? AppSettings.shared.browserOpensTabs, let group = browserTabGroup(for: requester) else {
             let info = try split(paneID: requester.id, direction: .right, kind: .browser, url: url, focus: focus,
                                  recordOpener: recordOpener, profile: .some(profile))
+            if recordOpener { pane(id: info.id)?.browser?.noteAgentAction() }
             if agent {
                 Self.agentTabCounter += 1
                 pane(id: info.id)?.agentTabOrder = Self.agentTabCounter
@@ -665,6 +669,7 @@ final class AppController {
         }
         var info = try split(paneID: group.id, direction: .right, kind: .browser, url: url, focus: focus, asTab: true,
                              profile: .some(profile))
+        if recordOpener { pane(id: info.id)?.browser?.noteAgentAction() }
         // The opener is the terminal that asked, not the browser tab the page joined (also for `cmds browser open`
         // without --reuse: else its uploads and other opener-only actions were refused, #540).
         if recordOpener, requester.kind == .terminal, let pane = pane(id: info.id) {
@@ -690,6 +695,8 @@ final class AppController {
     func browser(paneID: String) throws -> BrowserPane {
         let pane = try resolvePane(paneID)
         guard let browser = pane.browser else { throw RPCError.invalidParams("pane \(pane.id) is not a browser") }
+        // Only API calls (agents, `cmds browser`) come here: no passkey requests for a while (#162).
+        browser.noteAgentAction()
         // A background tab restored with the session (or suspended): its page is needed now.
         browser.lastUsed = Date()
         browser.loadIfPending()

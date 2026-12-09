@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- Passkey requests in browser panes are refused while an agent is working on the pane, when the pane is not in front of
+  you, or without your own click or key press in the page; each request is noted in `passkeys.log` (#162). This is in place before Apple grants the browser passkey
+  entitlement, so passkeys never work without it.
+
 ## [0.56.0] - 2026-12-09
 
 ### Added

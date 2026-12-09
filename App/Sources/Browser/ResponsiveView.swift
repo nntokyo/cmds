@@ -79,6 +79,7 @@ final class ResponsiveView: NSView {
                 webView.setUserAgent(target.preset?.userAgent ?? primaryUserAgent)
             } else {
                 let configuration = BrowserPane.webViewConfiguration(websiteDataStore: primary.configuration.websiteDataStore)
+                BrowserPane.refusePasskeys(in: configuration.userContentController)  // #162
                 webView = WKWebView(frame: .zero, configuration: configuration)
                 webView.customUserAgent = target.preset?.userAgent ?? primaryUserAgent
                 webView.appearance = primary.appearance

@@ -66,6 +66,7 @@ extension BrowserPane {
     /// An agent works on this pane now (see `AgentRendering`). Waits a moment when the page was just put into an
     /// off-screen window, so it has painted before the agent looks.
     func keepRenderingForAgent() async {
+        noteAgentAction()
         if agentRendering.begin(webView) { try? await Task.sleep(for: OffscreenRenderHost.paintDelay) }
     }
 }
