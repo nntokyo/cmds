@@ -692,12 +692,19 @@ public enum PageScripts {
         """
 }
 
-/// A page asking for a passkey or security key (#336): browser panes cannot answer WebAuthn until Apple grants the
-/// browser entitlement (#162), so the pane says so. The page-world `hook` wraps `navigator.credentials.get/create` and
-/// signals requests with `publicKey` (not `mediation: 'conditional'`, which sign-in pages start on load for autofill);
-/// the page's call goes on unchanged. The `listener` (cmds' content world) forwards them to `handlerName`.
+/// A page asking for a passkey or security key (#336, #162). The page-world `hook` wraps
+/// `navigator.credentials.get/create`. A request with `publicKey` (not `mediation: 'conditional'`, which sign-in pages
+/// start on load for autofill; only the user can pick from that list) waits for cmds' decision before it goes on:
+/// `<eventName>` carries `"<id> <get|create>"` to the `listener` (cmds' content world), which asks `handlerName` (a
+/// handler with a reply) and answers with `<eventName>-reply` carrying `"<id> allow"` or `"<id> refuse"`. A refusal, or
+/// no answer within `answerTimeout` seconds, rejects the call with `NotAllowedError`, as when the user cancels.
+///
+/// The wrapper is aimed at agents driving a pane, not at hostile pages: a page can only ask for its own site's
+/// passkeys, and it could get around the wrapper anyway. cmds decides from what it knows (an agent working on the pane,
+/// the pane not on screen); see `BrowserPane+Passkeys.swift`.
 public enum PasskeyRequestCapture {
     public static let handlerName = "cmdsPasskey"
+    public static let answerTimeout = 5
 
     /// `eventName`: random per web view (`cmds-passkey-<uuid>`).
     public static func hook(eventName: String) -> String {
@@ -707,18 +714,73 @@ public enum PasskeyRequestCapture {
           const container = typeof CredentialsContainer === 'function' ? CredentialsContainer.prototype : null;
           if (!container) return;
           const name = \(ConsoleCapture.jsonString(eventName));
-          const dispatch = EventTarget.prototype.dispatchEvent, Custom = CustomEvent;
-          for (const method of ['get', 'create']) {
-            const original = container[method];
-            if (typeof original !== 'function') continue;
-            container[method] = function (options) {
-              try {
-                if (options && options.publicKey && options.mediation !== 'conditional') {
-                  dispatch.call(document, new Custom(name, { detail: method }));
-                }
-              } catch (e) {}
-              return original.apply(this, arguments);
+          const reply = name + '-reply';
+          const dispatch = EventTarget.prototype.dispatchEvent, listen = EventTarget.prototype.addEventListener,
+                unlisten = EventTarget.prototype.removeEventListener, Custom = CustomEvent, Exception = DOMException,
+                Prom = Promise, timer = setTimeout, untimer = clearTimeout, random = Math.random, str = String;
+          const ask = (method) => new Prom((resolve) => {
+            const id = str(Math.floor(random() * 1e15)) + str(Date.now());
+            let done = false, timeout = 0;
+            const onReply = (event) => {
+              const detail = str(event.detail);
+              if (detail === id + ' allow' || detail === id + ' refuse') finish(detail === id + ' allow');
             };
+            const finish = (allowed) => {
+              if (done) return;
+              done = true;
+              untimer(timeout);
+              unlisten.call(document, reply, onReply);
+              resolve(allowed);
+            };
+            listen.call(document, reply, onReply);
+            timeout = timer(() => finish(false), \(answerTimeout * 1000));
+            dispatch.call(document, new Custom(name, { detail: id + ' ' + method }));
+          });
+          const wrapped = new WeakSet();
+          const wrap = (target) => {
+            if (!target || wrapped.has(target)) return;
+            wrapped.add(target);
+            for (const method of ['get', 'create']) {
+              const original = target[method];
+              if (typeof original !== 'function') continue;
+              target[method] = function (options) {
+                let checked = false;
+                try { checked = !!(options && options.publicKey && options.mediation !== 'conditional'); } catch (e) {}
+                if (!checked) return original.apply(this, arguments);
+                const self = this, args = arguments;
+                return ask(method).then((allowed) => {
+                  if (!allowed) throw new Exception('cmds refused the passkey request', 'NotAllowedError');
+                  return original.apply(self, args);
+                });
+              };
+            }
+          };
+          wrap(container);
+          // Same-origin frames WebKit gives no user script (a new about:blank iframe): wrapped when the page reaches
+          // into them; their requests are asked about through this document.
+          const wrapFrame = (frame) => {
+            try { if (frame && frame.CredentialsContainer) wrap(frame.CredentialsContainer.prototype); } catch (e) {}
+            return frame;
+          };
+          for (const [type, property] of [[typeof HTMLIFrameElement === 'function' ? HTMLIFrameElement : null, 'contentWindow'],
+                                          [typeof HTMLFrameElement === 'function' ? HTMLFrameElement : null, 'contentWindow']]) {
+            if (!type) continue;
+            const descriptor = Object.getOwnPropertyDescriptor(type.prototype, property);
+            if (!descriptor || typeof descriptor.get !== 'function') continue;
+            const get = descriptor.get;
+            Object.defineProperty(type.prototype, property, { ...descriptor, get() { return wrapFrame(get.call(this)); } });
+          }
+          for (const [type, property] of [[typeof HTMLIFrameElement === 'function' ? HTMLIFrameElement : null, 'contentDocument'],
+                                          [typeof HTMLFrameElement === 'function' ? HTMLFrameElement : null, 'contentDocument']]) {
+            if (!type) continue;
+            const descriptor = Object.getOwnPropertyDescriptor(type.prototype, property);
+            if (!descriptor || typeof descriptor.get !== 'function') continue;
+            const get = descriptor.get;
+            Object.defineProperty(type.prototype, property, { ...descriptor, get() {
+              const doc = get.call(this);
+              try { if (doc) wrapFrame(doc.defaultView); } catch (e) {}
+              return doc;
+            } });
           }
         })();
         """
@@ -727,10 +789,77 @@ public enum PasskeyRequestCapture {
     public static func listener(eventName: String) -> String {
         """
         (() => {
-          document.addEventListener(\(ConsoleCapture.jsonString(eventName)), (event) => {
-            window.webkit.messageHandlers.\(handlerName).postMessage(String(event.detail));
+          const name = \(ConsoleCapture.jsonString(eventName));
+          document.addEventListener(name, async (event) => {
+            const [id, method] = String(event.detail).split(' ');
+            if (!/^[0-9]{1,40}$/.test(id) || (method !== 'get' && method !== 'create')) return;
+            let allowed = false;
+            try { allowed = (await window.webkit.messageHandlers.\(handlerName).postMessage(method)) === true; } catch (e) {}
+            document.dispatchEvent(new CustomEvent(name + '-reply', { detail: id + (allowed ? ' allow' : ' refuse') }));
           });
         })();
         """
+    }
+
+    /// Why cmds refused a request (the passkey log and the pane's notice).
+    public enum Refusal: String, Sendable {
+        /// An agent worked on the pane within `AgentRendering.linger` (eval, click, fill, navigate, snapshots…).
+        case agentWorking
+        /// The pane is not in a window the user sees, the window is not the key window or cmds is not the active app.
+        case notShown
+        /// No click or key press of the user in this page within `userActionWindow` seconds (after the last agent
+        /// action): a page asking on its own, on load, or after an agent's click.
+        case noUserAction
+    }
+
+    /// How long after the user's own click or key press in the page a request may come (the site may ask its server first).
+    public static let userActionWindow: TimeInterval = 10
+
+    /// The decision: nil allows. Agent work comes first (it is what the guard is for).
+    public static func refusal(agentWorking: Bool, shown: Bool, userActed: Bool) -> Refusal? {
+        if agentWorking { return .agentWorking }
+        if !shown { return .notShown }
+        if !userActed { return .noUserAction }
+        return nil
+    }
+
+    /// The user's last click or key press in the page (`input`) counts when it is recent and came after the last agent
+    /// action on the pane.
+    public static func userActed(input: Date?, lastAgentAction: Date?, now: Date) -> Bool {
+        guard let input, now.timeIntervalSince(input) <= userActionWindow, now >= input else { return false }
+        if let lastAgentAction, lastAgentAction >= input { return false }
+        return true
+    }
+
+    /// Responsive mode's extra frames (copies of the page at other sizes, never where the user signs in): every
+    /// `publicKey` request is refused there, with no question to cmds.
+    public static let refuseAllHook = """
+        (() => {
+          const container = typeof CredentialsContainer === 'function' ? CredentialsContainer.prototype : null;
+          if (!container) return;
+          const Exception = DOMException, reject = Promise.reject.bind(Promise);
+          for (const method of ['get', 'create']) {
+            const original = container[method];
+            if (typeof original !== 'function') continue;
+            container[method] = function (options) {
+              let checked = false;
+              try { checked = !!(options && options.publicKey && options.mediation !== 'conditional'); } catch (e) {}
+              if (!checked) return original.apply(this, arguments);
+              return reject(new Exception('cmds refused the passkey request', 'NotAllowedError'));
+            };
+          }
+        })();
+        """
+
+    /// One line of `passkeys.log`: time, origin, get/create, allowed or refused:<reason>, frame (main/sub), pane.
+    public static func logLine(time: Date, origin: String, method: String, refusal: Refusal?, mainFrame: Bool,
+                               pane: String) -> String {
+        let clean = { (text: String) in
+            String(text.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && $0 != "\t" }.prefix(200))
+        }
+        let outcome = refusal.map { "refused:\($0.rawValue)" } ?? "allowed"
+        let stamp = ISO8601DateFormatter().string(from: time)
+        return [stamp, clean(origin), method == "create" ? "create" : "get", outcome, mainFrame ? "main" : "subframe",
+                clean(pane)].joined(separator: "\t") + "\n"
     }
 }

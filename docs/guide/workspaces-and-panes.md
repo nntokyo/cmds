@@ -714,6 +714,21 @@ page asks for one (signing in or registering with a passkey or security key), a 
 so, with **Open in Safari** to finish there. Sign-in pages that only offer passkeys in the autofill list on load do
 not show it.
 
+Because agents drive browser panes too, cmds refuses a passkey or security-key request (the page gets
+`NotAllowedError`, as if you had cancelled) when:
+
+- an agent worked on the pane in the last 20 seconds (any agent page action: script, click, fill, navigate,
+  snapshot), or
+- the pane is not in front of you: its workspace or tab is hidden, its window is not the key window, or cmds is not
+  the active app, or
+- you did not click or press a key in that page in the last 10 seconds (after the agent's last action): a page
+  asking on load, or after an agent's click, is refused. Agents never send real clicks or keys to a page.
+
+Responsive mode's extra frames never get passkeys. The notice says why; use the site's passkey button yourself. Each request is noted, with the site, get or create, the outcome and
+the pane, in `passkeys.log` in cmds' support folder (readable only by you; at most 20 lines a minute per pane).
+Passkeys are not kept in cmds' login profiles: they live in iCloud Keychain or on the security key, so every profile
+can use them.
+
 ### Device sizes and color scheme
 
 To check a responsive layout, click the device button at the right end of the browser toolbar:

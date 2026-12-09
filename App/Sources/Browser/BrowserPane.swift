@@ -79,6 +79,10 @@ final class BrowserPane: NSView {
     /// The DOM event the page-world console hook hands messages over with (random, so pages cannot fake it).
     let consoleEventName = "cmds-console-" + UUID().uuidString
     let passkeyEventName = "cmds-passkey-" + UUID().uuidString
+    /// The pane's id (`Pane.init`), for the passkey log.
+    var paneID: String?
+    /// The last browser API call on this pane (`noteAgentAction`, BrowserPane+Passkeys.swift).
+    var lastAgentAction: Date?
     /// The page's fetch, XHR and other requests (BrowserNetwork.swift in CmdsCore; `browser.network`).
     var networkBuffer = NetworkBuffer()
     /// Copies of files an agent chose in this page's file dialogs (`BrowserUploadStaging`), removed with the pane.
@@ -457,6 +461,7 @@ final class BrowserPane: NSView {
 
     func tearDown() {
         agentRendering.end()  // out of the off-screen window
+        forgetPasskeyRequests()
         responsiveView?.close()  // frees the extra frames' WebContent processes
         responsiveView = nil
         pageDelegate.tearDown()  // answers open dialogs, closes pop-ups

@@ -1,4 +1,5 @@
 import AppKit
+import CmdsCore
 
 /// The notice at the bottom of a browser pane: a download (BrowserDownloads.swift) or a passkey request (#336). Same
 /// look as the agent banners; never takes the keyboard.
@@ -7,8 +8,8 @@ final class BrowserNoticeView: NSVisualEffectView {
         case downloading(name: String)
         case finished(name: String, file: URL)
         case failed(name: String, reason: String)
-        /// The page asked for a passkey (#336): `page` opens in Safari.
-        case passkey(host: String, page: URL)
+        /// The page asked for a passkey (#336): `page` opens in Safari. `refused`: cmds turned it down (#162).
+        case passkey(host: String, page: URL, refused: PasskeyRequestCapture.Refusal?)
         /// Point at Element: the report was typed into the agent's terminal named `target`.
         case pointSent(target: String)
         /// Point at Element: no terminal could take it; the prompt is on the clipboard.
@@ -102,11 +103,23 @@ final class BrowserNoticeView: NSVisualEffectView {
             tint = .systemOrange
             text = problem
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
-        case .passkey(let host, _):
+        case .passkey(let host, _, let refused):
             symbol = "person.badge.key"
             tint = .systemOrange
-            text = String(localized: "\(host) asks for a passkey. Browser panes cannot use passkeys yet.",
-                          comment: "browser pane notice; host is the site, e.g. github.com")
+            switch refused {
+            case .agentWorking:
+                text = String(localized: "\(host) asked for a passkey while an agent was working here, so cmds refused. Sign in yourself.",
+                              comment: "browser pane notice; host is the site, e.g. github.com")
+            case .notShown:
+                text = String(localized: "\(host) asked for a passkey while this pane was not in front, so cmds refused.",
+                              comment: "browser pane notice; host is the site, e.g. github.com")
+            case .noUserAction:
+                text = String(localized: "\(host) asked for a passkey without your click, so cmds refused. Use the site's passkey button yourself.",
+                              comment: "browser pane notice; host is the site, e.g. github.com")
+            case nil:
+                text = String(localized: "\(host) asks for a passkey. Browser panes cannot use passkeys yet.",
+                              comment: "browser pane notice; host is the site, e.g. github.com")
+            }
             buttons.append(button(String(localized: "Open in Safari"), #selector(openInSafariClicked), primary: true))
             buttons.append(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .pointSent(let target):
@@ -216,7 +229,7 @@ final class BrowserNoticeView: NSVisualEffectView {
     }
 
     @objc private func openInSafariClicked() {
-        if case .passkey(_, let page) = notice { Self.openInSafari(page) }
+        if case .passkey(_, let page, _) = notice { Self.openInSafari(page) }
         onDismiss?()
     }
 

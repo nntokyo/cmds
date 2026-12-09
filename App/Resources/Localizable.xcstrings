@@ -19202,6 +19202,39 @@
           }
         }
       }
+    },
+    "%@ asked for a passkey while an agent was working here, so cmds refused. Sign in yourself." : {
+      "comment" : "browser pane notice; host is the site, e.g. github.com",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ がパスキーを求めましたが、エージェントの操作中だったため断りました。ご自身でサインインしてください。"
+          }
+        }
+      }
+    },
+    "%@ asked for a passkey while this pane was not in front, so cmds refused." : {
+      "comment" : "browser pane notice; host is the site, e.g. github.com",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ がパスキーを求めましたが、このペインが前面になかったため断りました。"
+          }
+        }
+      }
+    },
+    "%@ asked for a passkey without your click, so cmds refused. Use the site's passkey button yourself." : {
+      "comment" : "browser pane notice; host is the site, e.g. github.com",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ があなたのクリックなしでパスキーを求めたため、断りました。サイトのパスキーのボタンをご自身で押してください。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
