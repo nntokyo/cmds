@@ -36,11 +36,10 @@ done
 chmod 600 "$dir"/*.json
 
 unset CMDS_PANE_ID CMDS_WORKSPACE_ID CMDS_SOCKET_PATH
-CMDS_AGENT_RESUME=ask CMDS_SUPPORT_DIR="$dir" CMDS_SYNC_DISABLED=1 "$app/Contents/MacOS/cmds" >/dev/null 2>&1 &
-pid=$!
-disown "$pid"
+# In the background (open -g): a test instance must never come to the front.
+open -g -n --env CMDS_AGENT_RESUME=ask --env CMDS_SUPPORT_DIR="$dir" --env CMDS_SYNC_DISABLED=1 --env CMDS_SYNC_NO_BONJOUR=1 --env CMDS_SYNC_NO_BLUETOOTH=1 "$app"
 cleanup() {
-  kill "$pid" 2>/dev/null || true
+  "$cli" --socket "$dir/cmds.sock" quit >/dev/null 2>&1 || true; sleep 2
   if ! $keep && [ -n "$dir" ] && [ "${dir#"$base"/cmds-rehearsal.}" != "$dir" ]; then rm -rf "$dir"; fi
 }
 trap cleanup EXIT
