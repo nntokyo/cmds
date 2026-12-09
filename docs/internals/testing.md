@@ -40,7 +40,7 @@ The app targets have no unit test target; logic that needs tests lives in CmdsCo
 Start a second instance from your build:
 
 ```sh
-CMDS_SUPPORT_DIR=/tmp/cmds-test CMDS_SYNC_DISABLED=1 build/dd/Build/Products/Debug/cmds.app/Contents/MacOS/cmds &
+open -g -n --env CMDS_SUPPORT_DIR=/tmp/cmds-test --env CMDS_SYNC_DISABLED=1 build/dd/Build/Products/Debug/cmds.app
 cmds --socket /tmp/cmds-test/cmds.sock ls
 ```
 
@@ -48,6 +48,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   wins over an inherited `CMDS_SOCKET_PATH`, so neither the instance nor a CLI given the variable can reach the
   live app. Such an instance also leaves the saved window/sidebar frames alone and does not activate itself on
   launch (it never takes keyboard focus from the app in use). Its terminals get the resolved absolute path.
+- Start it with `open -g -n` as above, not by running the binary from a terminal: a binary started that way still
+  came to the front once, in front of the app in use. `scripts/upgrade-rehearsal.sh` starts its instance the same way.
 - Debug builds are a separate app to macOS (#236): bundle identifier `tokyo.n-n.cmds.dev` (widget
   `tokyo.n-n.cmds.dev.widget`), named "cmds Dev", URL scheme `cmds-dev://`, defaults domain `tokyo.n-n.cmds.dev`.
   So they need their own privacy grants (Screen Recording, Accessibility, Full Disk Access, …: grant them to the

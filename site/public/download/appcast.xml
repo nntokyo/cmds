@@ -7,34 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.56.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.56.0</link>
-      <sparkle:version>76</sparkle:version>
-      <sparkle:shortVersionString>0.56.0</sparkle:shortVersionString>
+      <title>cmds 0.57.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.57.0</link>
+      <sparkle:version>77</sparkle:version>
+      <sparkle:shortVersionString>0.57.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 08 Dec 2026 16:51:04 GMT</pubDate>
+      <pubDate>Wed, 09 Dec 2026 15:56:28 GMT</pubDate>
       <description><![CDATA[
-<h3>新機能</h3>
+<h3>セキュリティ</h3>
 <ul>
-<li>cmds のターミナルで動くエージェント向けの MCP ツールを増やしました（#551）。<code>list_agents</code>：全ワークスペースのエージェントの状態（入力待ち・作業中・完了）が分かります。<code>notify_user</code>：エージェントがあなたに知らせます（ベル、サイドバー、通知。アシスタントがオンなら「〜 のエージェントより：…」と読み上げ。声を出さない時間や通話中は待ちます）。設定 › アシスタント の「エージェントからのメッセージを読み上げる」で切り替えられます。<code>propose_schedule</code>：エージェントはスケジュールを提案するだけで、追加はしません。通知の「確認…」で中身を全部見せた編集画面が開き、あなたが「保存」を押したときだけ追加されます。<code>request_schedule_run</code>：「今すぐ実行」ボタン付きの通知を出します（Mac のロック解除が必要、1 時間有効、スケジュールが変わっていれば実行しません）。ほかに <code>list_schedules</code>、<code>list_workspaces</code>、<code>create_workspace</code>（裏で開き、コマンドは実行しません）、<code>set_workspace_group</code>。</li>
+<li>ブラウザペインのパスキーの安全対策（#162）：エージェントがペインを操作している間、ペインが前面にないとき、あなた自身のクリックやキー入力がないときは、ページからのパスキーの要求を断ります。要求はすべて記録します（passkeys.log）。Apple からパスキーの権限が届く前に入れておくもので、パスキーがこの対策なしで動くことはありません。</li>
 </ul>
-<h3>改善</h3>
+<h3>Security</h3>
 <ul>
-<li>SEO チェック（SEO レポート、<code>cmds browser seo</code>、<code>browser_seo</code>）が JSON-LD の構造化データを Google 検索の公式ドキュメントどおりに確かめるようになりました（#552）。記事、パンくず、商品、ソフトウェアアプリ、イベント、ローカルビジネス、組織、動画、レシピ、レビュー、求人、データセット、サイト名について、Google が必須・推奨とするプロパティ、絶対 URL、ISO 8601 の日付を確認し、FAQ や How-to など終了したリッチリザルトも知らせます。最後に Google のリッチリザルト テストへの案内を付けます。</li>
-</ul>
-<h3>New</h3>
-<ul>
-<li>More MCP tools for agents in cmds terminals (#551). <code>list_agents</code>: what the agents of every workspace are doing (needs you, working, done). <code>notify_user</code>: an agent tells you something (ring, sidebar, notification; with the assistant on, read out as "An agent in &lt;workspace&gt; says: …", following quiet times and calls). Settings › Assistant › Read out agents’ messages. <code>propose_schedule</code>: an agent only proposes a schedule; Review… in the notification opens the editor with every text shown in full, and only your Save adds it. <code>request_schedule_run</code>: a notification with Run Now (needs an unlocked Mac, works for an hour, and does nothing if the schedule changed). Also <code>list_schedules</code>, <code>list_workspaces</code>, <code>create_workspace</code> (opened in the background, no command run) and <code>set_workspace_group</code>.</li>
-</ul>
-<h3>Improved</h3>
-<ul>
-<li>The SEO check (SEO Report, <code>cmds browser seo</code>, <code>browser_seo</code>) now validates JSON-LD structured data the way Google Search documents it (#552): the properties Google requires and recommends for Article, Breadcrumb, Product, Software app, Event, Local business, Organization, Video, Recipe, Review snippet, Job posting, Dataset and site names, absolute URLs, ISO 8601 dates, and retired rich results such as FAQ and How-to. The report ends with a pointer to Google's Rich Results Test.</li>
+<li>Passkey guard for browser panes (#162): a page's passkey request is refused while an agent works on the pane, when the pane is not in front of you, or without your own click or key press; every request is noted in passkeys.log. It is in place before Apple grants the passkey entitlement, so passkeys never work without it.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.56.0/cmds-0.56.0.dmg" length="20063875" type="application/octet-stream" sparkle:edSignature="ursZIJ/3vNnqH50IzVfGJxe/SuGNgMwIAMHobQWBMCtELrXHtzoXbLmWhpdDlNREosD8uc6eZxT0LOFiXZMBDQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.57.0/cmds-0.57.0.dmg" length="20080397" type="application/octet-stream" sparkle:edSignature="DPh19OBmFFHzs9NWmcDa/bN5r/awCHvlanUmZHJ1YijIqa/oykdKOz8oqfaNa5sW1R5JnVI61d9G+tD39uTmAg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: sHW3iafhrHCJphJ0tez8HXV+scIHt7AjxQbUb8KzMLJyZeIYavhM2aR1Fg8dTeGdG0G0v21oHqp4aBEsaA8fCw==
-length: 4819
+edSignature: 0lN1W3By1x/5SXzz+dLsmaLfPeGnTa/+Qu1Gfw8rWUEA+XYDoo2kozlU/Tc4nbi2WLQ25EEx9+S3Mc1s6sriCA==
+length: 2141
 -->
