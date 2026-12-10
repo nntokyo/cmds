@@ -115,14 +115,16 @@ final class PreviewPane: NSView {
     #endif
 
     #if DEBUG
-    /// Tests only: the editing bar open (and filled in), drawn off screen in Light or Dark.
+    /// Tests only (#568): play the pane's video; its playback rate (0 = paused).
     func debugPlayVideo() { playerView?.player?.play() }
     var debugVideoRate: Float { playerView?.player?.rate ?? -1 }
 
-        func debugVideoEditorSnapshot(dark: Bool, exportTo: String? = nil) -> Data? {
+    /// Tests only: the editing bar open (and filled in), drawn off screen in Light or Dark; with `exportTo`, an
+    /// export (joining `join` trimmed when given, #570) instead of the filled-in bar.
+    func debugVideoEditorSnapshot(dark: Bool, exportTo: String? = nil, join: String? = nil) -> Data? {
         if editorBar == nil { toggleVideoEditor() }
         if let exportTo {
-            editorBar?.debugExport(to: exportTo)
+            editorBar?.debugExport(to: exportTo, joining: join)
         } else {
             editorBar?.debugFill()
         }
@@ -187,6 +189,7 @@ final class PreviewPane: NSView {
         let player = playerView!
         player.player?.pause()
         player.player = AVPlayer(url: url)
+        editorBar?.playerShowsSource()
         if let bar = editorBar, bar.draft.clips.first?.source != path {
             bar.tearDown()
             container.removeArrangedSubview(bar)
@@ -216,6 +219,8 @@ final class PreviewPane: NSView {
         guard let container = videoContainer, let player = playerView else { return }
         if let bar = editorBar {
             bar.isHidden.toggle()
+            // Hidden: the player shows the pane's own video again (#570).
+            if bar.isHidden { bar.show(clip: 0) }
             editButton.state = bar.isHidden ? .off : .on
             return
         }
