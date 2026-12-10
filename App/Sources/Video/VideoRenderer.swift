@@ -19,6 +19,7 @@ struct VideoRenderer {
     struct Result: Sendable {
         let duration: Double
         let bytes: Int64
+        var notes: [String] = []
     }
 
     private static let timescale: CMTimeScale = 600
@@ -355,8 +356,13 @@ struct VideoRenderer {
         // without one, whether the text made it into the video depended on timing (#572).
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let overlays: [CALayer]
-        do { overlays = try overlayLayers(size: frame, total: length.seconds) } catch { CATransaction.commit(); throw error }
+        let overlays: [CALayer], notes: [String]
+        do {
+            (overlays, notes) = try overlayLayers(size: frame, total: length.seconds)
+        } catch {
+            CATransaction.commit()
+            throw error
+        }
         if !overlays.isEmpty {
             let parent = CALayer(), videoLayer = CALayer()
             parent.frame = CGRect(origin: .zero, size: frame)
@@ -411,7 +417,7 @@ struct VideoRenderer {
         }
         progress(1)
         let bytes = (try? FileManager.default.attributesOfItem(atPath: finalURL.path)[.size] as? NSNumber)?.int64Value ?? 0
-        return Result(duration: length.seconds, bytes: bytes)
+        return Result(duration: length.seconds, bytes: bytes, notes: notes)
     }
 
     /// Turn the source upright (its natural transform, moved back to the origin), scale it to fit or fill the frame,
@@ -598,9 +604,15 @@ struct VideoRenderer {
 
     // MARK: Text
 
-    /// Text overlays and subtitle cues as layers shown only during their time (Core Animation: origin bottom left).
-    private func overlayLayers(size: CGSize, total: Double) throws -> [CALayer] {
+    /// Text overlays and subtitle cues as layers shown only during their time (Core Animation: origin bottom left),
+    /// and notes on those that start after the end (#581).
+    private func overlayLayers(size: CGSize, total: Double) throws -> (layers: [CALayer], notes: [String]) {
         var layers: [CALayer] = []
+        var notes: [String] = []
+        if let texts = edit.texts, let note = VideoTimeline.notShownNote(texts.map(\.start), kind: "text", plural: "texts",
+                                                                          total: total) {
+            notes.append(note)
+        }
         for text in edit.texts ?? [] {
             guard let showing = VideoTimeline.showing(start: text.start, end: text.end, total: total) else { continue }
             layers.append(Self.textLayer(text.text, in: size, position: text.position ?? .bottom, size: text.size ?? 0.06,
@@ -618,13 +630,17 @@ struct VideoRenderer {
             guard cues.count <= VideoEditLimits.maxSubtitleCues else {
                 throw VideoEditError("subtitles: more than \(VideoEditLimits.maxSubtitleCues) cues")
             }
+            if let note = VideoTimeline.notShownNote(cues.map(\.start), kind: "subtitle cue", plural: "subtitle cues",
+                                                     total: total) {
+                notes.append(note)
+            }
             for cue in cues {
                 guard let showing = VideoTimeline.showing(start: cue.start, end: cue.end, total: total) else { continue }
                 layers.append(Self.textLayer(String(cue.text.prefix(VideoEditLimits.maxTextLength)), in: size, position: .bottom, size: 0.05, color: nil, background: true,
                                              showing: showing, total: total))
             }
         }
-        return layers
+        return (layers, notes)
     }
 
     private static func textLayer(_ string: String, in frame: CGSize, position: VideoEdit.Position, size: Double,

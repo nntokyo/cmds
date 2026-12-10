@@ -423,11 +423,16 @@ final class VideoEditorBar: NSView {
 
     private func show(_ status: VideoJobStatus) {
         progress.doubleValue = status.progress
-        statusLabel.textColor = status.state == .failed ? .systemRed : .secondaryLabelColor
+        let leftOut = status.state == .done && !(status.notes ?? []).isEmpty
+        statusLabel.textColor = status.state == .failed ? .systemRed : leftOut ? .systemOrange : .secondaryLabelColor
+        statusLabel.toolTip = leftOut ? status.notes?.joined(separator: "\n") : nil
         let name = (status.output as NSString).lastPathComponent
         switch status.state {
         case .queued: statusLabel.stringValue = String(localized: "Waiting for other renders…", comment: "Video export status (#562)")
         case .rendering: statusLabel.stringValue = String(localized: "Rendering \(name)…", comment: "Video export status (#562)")
+        case .done where leftOut:
+            statusLabel.stringValue = String(localized: "Saved \(name). Some texts or subtitles start after the end and are not shown.",
+                                             comment: "Video export status when texts or subtitle cues fell after the video's end (#581)")
         case .done: statusLabel.stringValue = String(localized: "Saved \(name)", comment: "Video export status (#562)")
         case .failed: statusLabel.stringValue = status.error ?? String(localized: "Export failed", comment: "Video export status (#562)")
         case .cancelled: statusLabel.stringValue = String(localized: "Cancelled", comment: "Video export status (#562)")
@@ -462,8 +467,10 @@ final class VideoEditorBar: NSView {
         fitPopup.selectItem(at: 1)
         silenceCheckbox.state = .on
         controlChanged()
-        let name = "talk-edit.mp4"
-        statusLabel.stringValue = String(localized: "Saved \(name)", comment: "Video export status (#562)")
+        // A finished render that left subtitle cues out (#581): the longest status line.
+        var status = VideoJobStatus(id: "v000000", state: .done, progress: 1, output: "/tmp/talk-edit.mp4")
+        status.notes = ["2 of 14 subtitle cues start after the end (12.4 s) and are not shown"]
+        show(status)
         showButton.isHidden = false
     }
     #endif

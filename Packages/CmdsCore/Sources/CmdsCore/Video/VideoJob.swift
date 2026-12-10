@@ -47,6 +47,8 @@ public struct VideoJobStatus: Codable, Sendable, Equatable {
     public var error: String?
     /// Jobs started before this one that still wait or render.
     public var waitingFor: Int?
+    /// What the finished render left out (texts or subtitle cues after the end, #581).
+    public var notes: [String]?
 
     public init(id: String, state: State, progress: Double, output: String, duration: Double? = nil,
                 bytes: Int64? = nil, error: String? = nil, waitingFor: Int? = nil) {
@@ -72,6 +74,7 @@ public struct VideoJobStatus: Codable, Sendable, Equatable {
             if let duration { details.append(String(format: "%.1f s", duration)) }
             if let bytes { details.append(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) }
             return "\(id) done: \(output)" + (details.isEmpty ? "" : " (\(details.joined(separator: ", ")))")
+                + (notes ?? []).map { ". Note: \($0)" }.joined()
         case .failed:
             return "\(id) failed: \(error ?? "unknown error")"
         case .cancelled:

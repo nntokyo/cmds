@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- A finished video render says when texts or subtitle cues start after the end and are left out, e.g. after cutting
+  silences with subtitles written for the source (#581).
 - Video editing bar: every clip can be trimmed (#570). The Clips row picks the clip the player shows; Trim… sets its
   range and ⊖ removes it. Before, only the pane's own video could be trimmed and ⊖ removed the last clip.
 
