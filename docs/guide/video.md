@@ -14,7 +14,7 @@ player. The scissors in the pane's header show the editing bar under the player:
 | Range | **Trim…** uses the player's own trimming handles on the clip the player shows; its range shows next to it |
 | Clips | The clip menu picks which clip the player shows (each trimmed one with its range); **Add Clip…** joins more videos after the others, in order, and shows the first new one; ⊖ removes the clip shown (not the pane's own video) |
 | Text | A line drawn over the video, at the top, centre or bottom (bottom: on a dark band) |
-| Subtitles | An `.srt` (SubRip) file, burned into the picture |
+| Subtitles | An `.srt` (SubRip) or `.vtt` (WebVTT) file, burned into the picture |
 | Frame | The shape: original, 16:9, 9:16 (vertical, for short videos), 1:1, 4:5; with a new shape, add bars or crop to fill |
 | Sound | Volume (0–200 %) and **Remove silences** (cuts quiet parts: talking heads, screen recordings) |
 | Music | A sound file mixed under the video at its own volume, repeated to the end and faded out |
@@ -57,7 +57,7 @@ to their working folder); times are seconds.
 - **clips** play one after another; `start`/`end` within each file (default: all of it), `volume` per clip.
 - **texts**: `position` top / center / bottom, `size` (share of the height, default 0.06), `color` `#RRGGBB`,
   `background`. Times are on the output's timeline (after cuts).
-- **subtitles**: SubRip; formatting tags are dropped. Times on the output's timeline.
+- **subtitles**: SubRip or WebVTT (header, NOTE/STYLE blocks and cue settings are skipped); formatting tags are dropped and `&amp;`-style references decoded. Times on the output's timeline.
 - **removeSilence**: sound below `threshold` dBFS for at least `minDuration` seconds is cut, keeping `padding` on
   each side.
 - **output**: `.mp4`, `.mov` or `.gif`. Without a size, the first clip's size (with `aspect`: the largest frame of

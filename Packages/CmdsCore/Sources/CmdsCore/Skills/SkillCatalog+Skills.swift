@@ -362,7 +362,8 @@ extension SkillCatalog {
             with `fit` fill for vertical social video, 1:1 for square, 16:9 for landscape; codec hevc for smaller \
             files; gif only for clips of a few seconds; `removeSilence` for talking-head and screen recordings; \
             music at 0.2 to 0.3 so speech stays clear.
-            4. Subtitles: write the .srt yourself from a transcript the user gave or one you made, times on the \
+            4. Subtitles: use the user's .srt or .vtt, or write an .srt yourself from a transcript they gave or one \
+            you made, times on the \
             output's timeline (after cuts and silence removal: render first without them, then check the times \
             with `video_info` on the result).
             5. `video_edit`: it checks the edit before rendering; fix what it reports. Long renders answer with an \

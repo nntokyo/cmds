@@ -399,7 +399,7 @@ final class MCPServer {
              ],
              required: ["path"]),
         Tool(name: "video_edit",
-             description: "Edit video on this Mac (#562): cut and join clips, burn in text and SubRip subtitles, change size, shape and format (mp4, mov, gif), set volume, add background music, cut silences. cmds renders it with macOS's own video tools, one render at a time, writing only the output file (never over an input; over an existing file only with output.overwrite). Waits for the end (up to `wait` seconds) and shows the result in a preview pane beside your terminal; a longer render answers with its id for video_status. Ask the user before replacing a file they did not ask you to replace.",
+             description: "Edit video on this Mac (#562): cut and join clips, burn in text and subtitles (SubRip .srt or WebVTT .vtt), change size, shape and format (mp4, mov, gif), set volume, add background music, cut silences. cmds renders it with macOS's own video tools, one render at a time, writing only the output file (never over an input; over an existing file only with output.overwrite). Waits for the end (up to `wait` seconds) and shows the result in a preview pane beside your terminal; a longer render answers with its id for video_status. Ask the user before replacing a file they did not ask you to replace.",
              properties: [
                 "edit": .object(["type": "object", "description": .string(CLI.videoEditFormat)]),
                 "wait": .object(["type": "number", "description": "Seconds to wait for the render to end (default 120, at most 300)."]),

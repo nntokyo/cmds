@@ -193,7 +193,7 @@ public enum VideoSilence {
     }
 }
 
-/// SubRip (.srt) subtitles (#562).
+/// SubRip (.srt, #562) and WebVTT (.vtt, #576) subtitles.
 public enum SubtitleFile {
     public struct Cue: Equatable, Sendable {
         public var start: Double
@@ -208,23 +208,28 @@ public enum SubtitleFile {
     }
 
     /// Cues in file order. Accepts CRLF, a BOM, `,` or `.` before the milliseconds and missing index lines; formatting
-    /// tags (`<i>`, `{\an8}`) are removed. Throws when nothing in the text is a cue.
+    /// tags (`<i>`, `{\an8}`, WebVTT's `<v Name>`, `<c.class>` and `<00:00:01.500>`) are removed and character
+    /// references (`&amp;`, `&#233;`) decoded. WebVTT's header, NOTE, STYLE and REGION blocks have no `-->` and are
+    /// skipped; cue settings after the end time are ignored. Throws when nothing in the text is a cue.
     public static func parse(_ text: String) throws -> [Cue] {
         let normalized = text.replacingOccurrences(of: "\u{FEFF}", with: "")
             .replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            // A line of only spaces still ends a cue.
+            .replacingOccurrences(of: "\n[ \t]+(?=\n)", with: "\n", options: .regularExpression)
         var cues: [Cue] = []
         for block in normalized.components(separatedBy: "\n\n") {
             var lines = block.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
             guard let timeIndex = lines.firstIndex(where: { $0.contains("-->") }) else { continue }
             let parts = lines[timeIndex].components(separatedBy: "-->")
-            guard parts.count == 2, let start = time(parts[0]), let end = time(parts[1].split(separator: " ").first.map(String.init) ?? ""),
+            guard parts.count == 2, let start = time(parts[0]), let end = time(parts[1].split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init) ?? ""),
                   end > start else { continue }
             lines.removeFirst(timeIndex + 1)
-            let body = lines.map(stripTags).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            let body = lines.map { decodeReferences(stripTags($0)) }.joined(separator: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !body.isEmpty else { continue }
             cues.append(Cue(start: start, end: end, text: body))
         }
-        guard !cues.isEmpty else { throw VideoEditError("subtitles: no cues found (expected SubRip: 00:00:01,000 --> 00:00:02,500)") }
+        guard !cues.isEmpty else { throw VideoEditError("subtitles: no cues found (expected SubRip or WebVTT: 00:00:01,000 --> 00:00:02,500)") }
         return cues
     }
 
@@ -239,6 +244,39 @@ public enum SubtitleFile {
             seconds = seconds * 60 + value
         }
         return seconds
+    }
+
+    /// `&amp;` `&lt;` `&gt;` `&quot;` `&apos;` `&nbsp;` `&lrm;` `&rlm;` and numeric references; anything else stays.
+    static func decodeReferences(_ line: String) -> String {
+        guard line.contains("&") else { return line }
+        let named: [String: String] = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}",
+                                       "lrm": "\u{200E}", "rlm": "\u{200F}"]
+        var result = ""
+        var rest = Substring(line)
+        while let amp = rest.firstIndex(of: "&") {
+            result += rest[..<amp]
+            let after = rest[rest.index(after: amp)...]
+            if let semicolon = after.prefix(10).firstIndex(of: ";") {
+                let name = String(after[..<semicolon])
+                var decoded: String?
+                if let value = named[name] {
+                    decoded = value
+                } else if name.hasPrefix("#") {
+                    let digits = name.dropFirst()
+                    let code = digits.first == "x" || digits.first == "X" ? UInt32(digits.dropFirst(), radix: 16) : UInt32(digits)
+                    // Not control characters: `&#0;` stays as it is.
+                    decoded = code.flatMap { $0 >= 0x20 && $0 != 0x7F ? Unicode.Scalar($0) : nil }.map { String(Character($0)) }
+                }
+                if let decoded {
+                    result += decoded
+                    rest = after[after.index(after: semicolon)...]
+                    continue
+                }
+            }
+            result += "&"
+            rest = after
+        }
+        return result + rest
     }
 
     static func stripTags(_ line: String) -> String {
