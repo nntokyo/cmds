@@ -257,6 +257,15 @@ final class VideoEditTests: XCTestCase {
         XCTAssertEqual(VideoFrames.frameIndex(at: 1, delays: []), 0)
     }
 
+    func testGIFFramesDuringRange() {
+        let delays = [0.5, 0.5, 1.0, 1.0]   // starts 0, 0.5, 1, 2; ends at 3
+        XCTAssertTrue(VideoFrames.frames(during: 0, 3, delays: delays)! == (0, 3, 0))
+        XCTAssertTrue(VideoFrames.frames(during: 0.6, 1.5, delays: delays)! == (1, 2, 0.5))
+        XCTAssertTrue(VideoFrames.frames(during: 1, 2, delays: delays)! == (2, 2, 1))
+        XCTAssertNil(VideoFrames.frames(during: 3, 4, delays: delays))
+        XCTAssertNil(VideoFrames.frames(during: 1, 1, delays: delays))
+    }
+
     func testNotShownNote() {
         XCTAssertNil(VideoTimeline.notShownNote([0, 5, nil], kind: "subtitle cue", plural: "subtitle cues", total: 6))
         XCTAssertEqual(VideoTimeline.notShownNote([1, 7, 8, 9], kind: "subtitle cue", plural: "subtitle cues", total: 6),

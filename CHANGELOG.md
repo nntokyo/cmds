@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   contact sheet, frames taken evenly through it in one picture with each frame's time, and the video-edit skill
   checks its results with it. Frames at given times too (`times`, `--at 1.5,4.2`) to check a subtitle's timing
   (#579).
+- Video editing: GIFs as clips, to crop a GIF, put text on it, make it smaller or join it with videos (#586).
 - Video subtitles: WebVTT (.vtt) files as well as SubRip (.srt), as speech-to-text tools and video sites give them;
   character references such as `&amp;` are decoded in both (#576).
 
