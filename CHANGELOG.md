@@ -9,13 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Video subtitles: WebVTT (.vtt) files as well as SubRip (.srt), as speech-to-text tools and video sites give them;
-  character references such as `&amp;` are decoded in both (#576).
-
 - Agents can see a video (#572): `video_frames` (MCP), `cmds video frames` and the socket API's `video.frames` make a
   contact sheet, frames taken evenly through it in one picture with each frame's time, and the video-edit skill
   checks its results with it. Frames at given times too (`times`, `--at 1.5,4.2`) to check a subtitle's timing
   (#579).
+- Video subtitles: WebVTT (.vtt) files as well as SubRip (.srt), as speech-to-text tools and video sites give them;
+  character references such as `&amp;` are decoded in both (#576).
 
 ### Changed
 
