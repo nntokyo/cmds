@@ -73,6 +73,97 @@ struct VideoRenderer {
         try checkOutput(edit.output)
     }
 
+    // MARK: - Contact sheet
+
+    /// Where contact sheets go: a folder of their own in the user's temporary folder.
+    static var framesFolder: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("cmds-video-frames", isDirectory: true)
+    }
+
+    /// `count` frames taken evenly through the video at `path`, in a grid with each frame's time, as a JPEG (#572).
+    static func contactSheet(path: String, count: Int) async throws -> VideoFrameSheet {
+        try checkReadable(path, what: "video")
+        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        let name = (path as NSString).lastPathComponent
+        let track: AVAssetTrack, shown: CGSize, duration: Double
+        do {
+            guard let first = try await asset.loadTracks(withMediaType: .video).first else {
+                throw VideoEditError("video: \(name) has no picture")
+            }
+            track = first
+            shown = try await orientedSize(of: track)
+            duration = try await asset.load(.duration).seconds
+        } catch let error as VideoEditError {
+            throw error
+        } catch {
+            throw VideoEditError("video: \(name) is not a video macOS can read")
+        }
+        let times = VideoFrames.times(duration: duration, count: count)
+        let tile = VideoFrames.tileSize(width: shown.width, height: shown.height)
+        let grid = VideoFrames.grid(count: times.count)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: tile.width * 2, height: tile.height * 2)
+        let tolerance = CMTime(seconds: 0.1, preferredTimescale: 600)
+        generator.requestedTimeToleranceBefore = tolerance
+        generator.requestedTimeToleranceAfter = tolerance
+
+        let gap = 4.0, label = 18.0
+        let width = Int(Double(grid.columns) * (tile.width + gap) + gap)
+        let height = Int(Double(grid.rows) * (tile.height + label + gap) + gap)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            throw VideoEditError("could not make the contact sheet")
+        }
+        context.setFillColor(CGColor(gray: 0.12, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let requested = times.map { CMTime(seconds: $0, preferredTimescale: 600) }
+        for await result in generator.images(for: requested) {
+            try Task.checkCancellation()
+            // Placed by the time it was asked for, not by the order the images come in.
+            guard let index = requested.firstIndex(of: result.requestedTime) else { continue }
+            let column = index % grid.columns, row = index / grid.columns
+            // Core Graphics counts from the bottom: the first row is at the top.
+            let x = gap + Double(column) * (tile.width + gap)
+            let y = Double(height) - Double(row + 1) * (tile.height + label + gap)
+            if let image = try? result.image {
+                context.draw(image, in: CGRect(x: x, y: y + label, width: tile.width, height: tile.height))
+            }
+            let previous = NSGraphicsContext.current
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+            NSAttributedString(string: VideoEditorBar.clock(times[index]), attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.white,
+            ]).draw(at: CGPoint(x: x + 2, y: y + 2))
+            NSGraphicsContext.current = previous
+        }
+        guard let sheet = context.makeImage() else { throw VideoEditError("could not make the contact sheet") }
+
+        let folder = framesFolder
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        removeOldSheets(in: folder)
+        // A short name: a long one plus the suffix could pass the file system's 255 bytes.
+        let stem = String((name as NSString).deletingPathExtension.prefix(60))
+        let url = folder.appendingPathComponent("\(stem)-frames-\(UUID().uuidString.prefix(8)).jpg")
+        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
+        else { throw VideoEditError("could not write the contact sheet") }
+        // JPEG: a 24-frame sheet of grainy footage stays well under the 5 MB an agent's image may have (PNG did not).
+        CGImageDestinationAddImage(destination, sheet, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { throw VideoEditError("could not write the contact sheet") }
+        return VideoFrameSheet(path: url.path, times: times, columns: grid.columns, rows: grid.rows)
+    }
+
+    /// Sheets older than a day: nobody looks at them any more.
+    private static func removeOldSheets(in folder: URL) {
+        let old = Date().addingTimeInterval(-86_400)
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for file in files where file.pathExtension == "jpg" || file.pathExtension == "png" {
+            let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let modified, modified < old { try? FileManager.default.removeItem(at: file) }
+        }
+    }
+
     // MARK: - Info
 
     static func info(path: String) async throws -> VideoInfo {
@@ -238,7 +329,12 @@ struct VideoRenderer {
         let fps = first.fps > 0 ? min(max(Double(first.fps), 24), 60) : 30
         videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps.rounded()))
         videoComposition.instructions = [instruction]
-        let overlays = try overlayLayers(size: frame, total: length.seconds)
+        // Layers made off the main thread need their own transaction, committed before the export reads them:
+        // without one, whether the text made it into the video depended on timing (#572).
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let overlays: [CALayer]
+        do { overlays = try overlayLayers(size: frame, total: length.seconds) } catch { CATransaction.commit(); throw error }
         if !overlays.isEmpty {
             let parent = CALayer(), videoLayer = CALayer()
             parent.frame = CGRect(origin: .zero, size: frame)
@@ -247,6 +343,8 @@ struct VideoRenderer {
             overlays.forEach(parent.addSublayer)
             videoComposition.animationTool = AVVideoCompositionCoreAnimationTool(postProcessingAsVideoLayer: videoLayer, in: parent)
         }
+        CATransaction.commit()
+        CATransaction.flush()
         // HDR sources (iPhone videos are HLG): Core Animation overlays, H.264 and GIF are SDR, and an HDR frame under
         // an overlay came out blank. Render those in Rec. 709 so AVFoundation tone-maps; HEVC without overlays keeps
         // the source's colour.
@@ -477,7 +575,7 @@ struct VideoRenderer {
             guard let showing = VideoTimeline.showing(start: text.start, end: text.end, total: total) else { continue }
             layers.append(Self.textLayer(text.text, in: size, position: text.position ?? .bottom, size: text.size ?? 0.06,
                                          color: text.color.flatMap(VideoColor.init(hex:)), background: text.background ?? false,
-                                         showing: showing))
+                                         showing: showing, total: total))
         }
         if let path = edit.subtitles {
             try Self.checkReadable(path, what: "subtitles")
@@ -493,14 +591,15 @@ struct VideoRenderer {
             for cue in cues {
                 guard let showing = VideoTimeline.showing(start: cue.start, end: cue.end, total: total) else { continue }
                 layers.append(Self.textLayer(String(cue.text.prefix(VideoEditLimits.maxTextLength)), in: size, position: .bottom, size: 0.05, color: nil, background: true,
-                                             showing: showing))
+                                             showing: showing, total: total))
             }
         }
         return layers
     }
 
     private static func textLayer(_ string: String, in frame: CGSize, position: VideoEdit.Position, size: Double,
-                                  color: VideoColor?, background: Bool, showing: ClosedRange<Double>) -> CALayer {
+                                  color: VideoColor?, background: Bool, showing: ClosedRange<Double>,
+                                  total: Double) -> CALayer {
         let fontSize = max(10, frame.height * size)
         let font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
         let paragraph = NSMutableParagraphStyle()
@@ -534,13 +633,22 @@ struct VideoRenderer {
         layer.contents = textImage(attributed, size: layer.frame.size, shadow: !background, fontSize: fontSize)
         layer.contentsGravity = .resize
         box.addSublayer(layer)
+        // Shown for the whole video: no animation at all. Otherwise one keyframe animation over the whole video
+        // (hidden, shown, hidden), kept after it ends: a short animation that starts later and removes itself lost
+        // the text in about one render in ten (#572).
+        if showing.lowerBound <= 0.001, showing.upperBound >= total - 0.001 {
+            box.opacity = 1
+            return box
+        }
         box.opacity = 0
-        let show = CABasicAnimation(keyPath: "opacity")
-        show.fromValue = 1
-        show.toValue = 1
-        show.beginTime = AVCoreAnimationBeginTimeAtZero + showing.lowerBound
-        show.duration = showing.upperBound - showing.lowerBound
-        show.isRemovedOnCompletion = true
+        let show = CAKeyframeAnimation(keyPath: "opacity")
+        show.calculationMode = .discrete
+        show.values = [0, 1, 0]
+        show.keyTimes = [0, showing.lowerBound / total, showing.upperBound / total, 1].map { NSNumber(value: min(max($0, 0), 1)) }
+        show.beginTime = AVCoreAnimationBeginTimeAtZero
+        show.duration = total
+        show.isRemovedOnCompletion = false
+        show.fillMode = .both
         box.add(show, forKey: "show")
         return box
     }

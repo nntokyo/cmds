@@ -161,7 +161,7 @@ propose schedules:
 | `browser_wait_for` | Wait for a `selector` or `text` to be visible (`timeout` seconds, default 5, 0 checks once); an error when it is not |
 | `browser_point` | Ask the user to click an element (`prompt`: what to click; `timeout` seconds, default 120, at most 600) and get it back: selector, text, box, styles, opening tag, components and source line ([Point at an element](workspaces-and-panes.md#point-at-an-element)); an error when the user cancels or time runs out |
 | `open_file` | Show a file (image, PDF, Markdown, diff, …) in a preview pane; given a folder, a files pane with its [folder tree](files.md#folder-tree) instead (files clicked in it show in the preview pane; the next folder reuses the pane) |
-| `video_info` / `video_edit` / `video_status` | [Video editing](video.md): a file's length, size and codecs; render an edit (cut, join, text, subtitles, size, format, sound, silence cuts, music) and show the result; a render's progress or `cancel` |
+| `video_info` / `video_frames` / `video_edit` / `video_status` | [Video editing](video.md): a file's length, size and codecs; a contact sheet of its frames for the agent to look at; render an edit (cut, join, text, subtitles, size, format, sound, silence cuts, music) and show the result; a render's progress or `cancel` |
 | `terminal_split` | Open a terminal pane split off the agent's terminal (`direction` `right` / `down`, `cwd`), without taking the focus, and type `command` into its shell (a dev server, a watcher); the pane stays when the command exits. Returns the pane id |
 | `terminal_read` | The visible screen of a terminal pane opened from the agent's terminal, or its last `lines` lines including scrollback (at most 2000) |
 | `terminal_send` | Type `text` into such a pane (`enter: true` presses Return; `"\u0003"` is Ctrl-C) |
@@ -250,7 +250,7 @@ the start.
 | `issue-tracking` | | Manage GitHub issues (#545): in any repository with a GitHub remote, each request becomes an issue (or a comment on the open one it belongs to), with status and dates on the linked GitHub Project, closed when done; see [Issue tracking](#issue-tracking) |
 | `basic-design` | | Basic design (#558): writes the basic design document (基本設計書, external design) as Markdown in the project (default `./docs/design/basic-design.md`): system structure, functions, screens, interfaces, data, non-functional policy by the IPA categories, open questions, with IDs (REQ, F, SC, API) traced both ways. Forward from your requirements or reverse from the code, where it cites files and marks inferences 要確認 |
 | `detailed-design` | | Detailed design (#558): the detailed design document (詳細設計書, internal design) following the basic design: modules, function and class specs, flows (Mermaid), physical data, API details, errors, logging, test points, traceability to modules and tests |
-| `video-edit` | | Edit videos (#562): `video_info` first, a new output file next to the sources (replaces a file only when asked), `video_edit`, then checks and shows the result; see [Video editing](video.md) |
+| `video-edit` | | Edit videos (#562): `video_info` first, a new output file next to the sources (replaces a file only when asked), `video_edit`, then checks the result (`video_frames`) and shows it; see [Video editing](video.md) |
 
 ### Issue tracking
 

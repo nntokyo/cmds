@@ -190,4 +190,16 @@ final class VideoEditTests: XCTestCase {
         XCTAssertEqual(draft.suggestedName(), "talk-edit.gif")
     }
 
+    func testContactSheetTimesGridAndTiles() {
+        XCTAssertEqual(VideoFrames.times(duration: 10, count: 4), [1.25, 3.75, 6.25, 8.75])
+        XCTAssertEqual(VideoFrames.times(duration: 10, count: 100).count, VideoFrames.maxCount)
+        XCTAssertEqual(VideoFrames.times(duration: 10, count: 0), [5])
+        XCTAssertEqual(VideoFrames.times(duration: .nan, count: 9), [0])
+        XCTAssertTrue(VideoFrames.grid(count: 9) == (3, 3))
+        XCTAssertTrue(VideoFrames.grid(count: 10) == (4, 3))
+        XCTAssertTrue(VideoFrames.grid(count: 1) == (1, 1))
+        XCTAssertTrue(VideoFrames.tileSize(width: 1920, height: 1080) == (360, 203))
+        XCTAssertTrue(VideoFrames.tileSize(width: 1080, height: 1920) == (203, 360))
+        XCTAssertTrue(VideoFrames.tileSize(width: 1, height: 100_000) == (16, 360))
+    }
 }

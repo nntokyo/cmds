@@ -33,6 +33,7 @@ the tools are there either way:
 | Tool | What it does |
 |---|---|
 | `video_info` | Length, size as shown, frame rate, codecs, sound, file size |
+| `video_frames` | A contact sheet: frames taken evenly through a video (`count`, default 9, at most 24) in one picture with each frame's time, returned to the agent so it can see text, subtitles, crop and cuts; `show: true` also shows it in a preview pane |
 | `video_edit` | Render an edit (below), wait for it (up to `wait` seconds, default 120) and show the result in a preview pane |
 | `video_status` | A render's progress (waiting up to `wait`), every render of the last hour, or `cancel: true` |
 
@@ -67,6 +68,7 @@ to their working folder); times are seconds.
 
 ```sh
 cmds video info talk.mov
+cmds video frames talk-edit.mp4 --count 12 --open   # contact sheet JPEG (path printed), shown in a preview pane
 cmds video render edit.json --open          # waits, showing the progress; --no-wait prints the id
 cmds video status [id] [--wait 60]
 cmds video cancel <id>
@@ -90,5 +92,7 @@ cmds video cancel <id>
   about twice as long.
 - Quitting cmds while renders are unfinished asks first; quitting stops them and deletes their temporary files.
 - `video.*` are refused on SSH panes' forwarded sockets: the files are on this Mac.
+- Contact sheets are JPEGs in a private temporary folder (only your account can read it); sheets older than a day are
+  removed when the next one is made. They read the video only, at most 24 frames.
 - cmds' preview shows the result; a text layer's look (font, outline) is the system font, semibold, white with a
   shadow unless you give a colour or a band.

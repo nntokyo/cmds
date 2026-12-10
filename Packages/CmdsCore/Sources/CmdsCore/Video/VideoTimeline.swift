@@ -246,3 +246,34 @@ public enum SubtitleFile {
             .replacingOccurrences(of: "\\{\\\\[^}]{1,40}\\}", with: "", options: .regularExpression)
     }
 }
+
+/// A contact sheet of a video (#572): frames taken evenly through it, in a grid, so an agent can see a result.
+public enum VideoFrames {
+    public static let defaultCount = 9
+    public static let maxCount = 24
+    /// Width of one frame in the sheet, in pixels.
+    public static let tileWidth = 360.0
+
+    /// `count` times inside `0..<duration`, each in the middle of an equal part (never the very first or last frame,
+    /// which are often black).
+    public static func times(duration: Double, count: Int) -> [Double] {
+        guard duration.isFinite, duration > 0 else { return [0] }
+        let n = min(max(count, 1), maxCount)
+        return (0..<n).map { (Double($0) + 0.5) * duration / Double(n) }
+    }
+
+    /// Columns and rows for `count` frames: as square as possible, wider than tall.
+    public static func grid(count: Int) -> (columns: Int, rows: Int) {
+        let n = max(count, 1)
+        let columns = Int(Double(n).squareRoot().rounded(.up))
+        return (columns, (n + columns - 1) / columns)
+    }
+
+    /// One frame's size in the sheet for a picture of `width`×`height`: kept in shape, its longer side `tileWidth`.
+    public static func tileSize(width: Double, height: Double) -> (width: Double, height: Double) {
+        guard width > 0, height > 0 else { return (tileWidth, (tileWidth * 9 / 16).rounded()) }
+        let scale = tileWidth / max(width, height)
+        // A sliver of a video (1×10000) still gets a tile one can see.
+        return (max((width * scale).rounded(), 16), max((height * scale).rounded(), 16))
+    }
+}
