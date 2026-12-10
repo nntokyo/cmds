@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.57.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.57.0</link>
-      <sparkle:version>77</sparkle:version>
-      <sparkle:shortVersionString>0.57.0</sparkle:shortVersionString>
+      <title>cmds 0.58.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.58.0</link>
+      <sparkle:version>78</sparkle:version>
+      <sparkle:shortVersionString>0.58.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 09 Dec 2026 15:56:28 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 07:17:48 GMT</pubDate>
       <description><![CDATA[
-<h3>セキュリティ</h3>
+<h3>新機能</h3>
 <ul>
-<li>ブラウザペインのパスキーの安全対策（#162）：エージェントがペインを操作している間、ペインが前面にないとき、あなた自身のクリックやキー入力がないときは、ページからのパスキーの要求を断ります。要求はすべて記録します（passkeys.log）。Apple からパスキーの権限が届く前に入れておくもので、パスキーがこの対策なしで動くことはありません。</li>
+<li>設計書のスキル（#558）：スキル図鑑に「基本設計」と「詳細設計」を追加しました（設定 › スキルでオン）。エージェントが基本設計書（システム構成、機能一覧、画面、インターフェース、データ、非機能の方針）と詳細設計書（モジュール、関数の仕様、処理の流れ、テーブル、エラー、ログ、テストの観点）をプロジェクトに Markdown で書きます。要件と ID で対応づけ、今あるコードから書くときは推測した部分に「要確認」と印を付けます。</li>
 </ul>
-<h3>Security</h3>
+<h3>Added</h3>
 <ul>
-<li>Passkey guard for browser panes (#162): a page's passkey request is refused while an agent works on the pane, when the pane is not in front of you, or without your own click or key press; every request is noted in passkeys.log. It is in place before Apple grants the passkey entitlement, so passkeys never work without it.</li>
+<li>Design skills (#558): Basic design and Detailed design in the skill catalog (Settings › Skills). Agents write a basic design document (structure, function list, screens, interfaces, data, non-functional policy) and a detailed design (modules, function specs, flows, tables, errors, logging, test points) as Markdown in the project, with IDs traced from the requirements; from existing code, inferences are marked to confirm.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.57.0/cmds-0.57.0.dmg" length="20080397" type="application/octet-stream" sparkle:edSignature="DPh19OBmFFHzs9NWmcDa/bN5r/awCHvlanUmZHJ1YijIqa/oykdKOz8oqfaNa5sW1R5JnVI61d9G+tD39uTmAg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.58.0/cmds-0.58.0.dmg" length="20089697" type="application/octet-stream" sparkle:edSignature="OO8KFbRbY4/h0Tcie2Pxoem8n3P0Eeao5fuizBENrVD89Ac7COZqgVvtOFyKmL78zZ5w5RqjdXVa5eFx5Wy2Bg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 0lN1W3By1x/5SXzz+dLsmaLfPeGnTa/+Qu1Gfw8rWUEA+XYDoo2kozlU/Tc4nbi2WLQ25EEx9+S3Mc1s6sriCA==
-length: 2141
+edSignature: OhC6UsDEjup8xXY+fS87ZlrObDdehIQ+IqUAzm/ccQyVqgCn94MKazh6bacpYK3mmTFeX7CJpmOz6Drex81xAQ==
+length: 2363
 -->
