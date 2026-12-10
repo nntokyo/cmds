@@ -27,7 +27,8 @@ public enum SkillCatalog {
 
     /// Every skill, in the order Settings and the instructions show them (recommended first).
     public static let all: [AgentSkill] = [webCheck, devServer, testRun, showResults, signInSafely,
-                                           seoCheck, accessibilityCheck, pointAndFix, portCleanup, issueTracking]
+                                           seoCheck, accessibilityCheck, pointAndFix, portCleanup, issueTracking,
+                                           basicDesign, detailedDesign]
 
     public static func skill(named name: String) -> AgentSkill? { all.first { $0.name == name } }
 

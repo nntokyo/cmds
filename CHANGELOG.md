@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Design skills in the skill catalog (#558), off until turned on in Settings › Skills: `basic-design` writes a basic
+  design document (基本設計書: structure, functions, screens, interfaces, data, non-functional policy) and
+  `detailed-design` a detailed design (詳細設計書: modules, function specs, flows, tables, errors, logging, test points),
+  as Markdown in the project with IDs traced from the requirements, before building or from the existing code
+  (inferences marked to confirm).
+
 ## [0.57.0] - 2026-12-10
 
 ### Security
