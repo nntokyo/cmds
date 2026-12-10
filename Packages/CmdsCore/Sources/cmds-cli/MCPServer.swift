@@ -386,6 +386,25 @@ final class MCPServer {
              properties: ["path": string("Absolute path of a file or folder (relative paths are resolved against the server's working directory)."),
                           "diff": .object(["type": "boolean", "description": "Show the file as a unified diff."])],
              required: ["path"]),
+        Tool(name: "video_info",
+             description: "A video or audio file on this Mac: length, size as shown, frame rate, codecs, whether it has sound, file size (#562).",
+             properties: ["path": string("Absolute path (relative paths are resolved against the server's working directory).")],
+             required: ["path"]),
+        Tool(name: "video_edit",
+             description: "Edit video on this Mac (#562): cut and join clips, burn in text and SubRip subtitles, change size, shape and format (mp4, mov, gif), set volume, add background music, cut silences. cmds renders it with macOS's own video tools, one render at a time, writing only the output file (never over an input; over an existing file only with output.overwrite). Waits for the end (up to `wait` seconds) and shows the result in a preview pane beside your terminal; a longer render answers with its id for video_status. Ask the user before replacing a file they did not ask you to replace.",
+             properties: [
+                "edit": .object(["type": "object", "description": .string(CLI.videoEditFormat)]),
+                "wait": .object(["type": "number", "description": "Seconds to wait for the render to end (default 120, at most 300)."]),
+                "show": .object(["type": "boolean", "description": "Show the result in a preview pane (default true)."]),
+             ],
+             required: ["edit"]),
+        Tool(name: "video_status",
+             description: "A render's progress or result (#562), waiting up to `wait` seconds for its end; without job, every render of the last hour. cancel: true stops it (nothing is written).",
+             properties: [
+                "job": string("The render's id from video_edit."),
+                "wait": .object(["type": "number", "description": "Seconds to wait for the end (default 0, at most 300)."]),
+                "cancel": .object(["type": "boolean", "description": "Stop the render."]),
+             ]),
         Tool(name: "terminal_split",
              description: "Open a terminal pane split off your terminal (to the right or below), without taking the keyboard focus, and type a command into its shell (e.g. a dev server or a watcher). The pane stays open when the command exits, so its output can still be read. Returns the pane id for terminal_read, terminal_send and close_pane.",
              properties: [
@@ -491,6 +510,22 @@ final class MCPServer {
     ]
 
     private struct ToolError: Error { let message: String }
+
+    /// A render's answer: the result shown in a preview pane when done, else how to follow it.
+    private func videoResult(_ status: VideoJobStatus, show: Bool) throws -> [JSONValue] {
+        switch status.state {
+        case .done:
+            guard show else { return [Self.text(status.summary)] }
+            let opened = try? call("pane.open_file", ["pane": envPane.json, "path": .string(status.output), "focus": .bool(false)],
+                                   Self.requestTimeout)
+            let pane = try? opened.map(recordOpenedPane)
+            return [Self.text(status.summary + "." + (pane.map { " Showing it in preview pane \($0)." } ?? ""))]
+        case .queued, .rendering:
+            return [Self.text(status.summary + ". Follow it with video_status (job \(status.id), wait up to 300 s).")]
+        case .failed, .cancelled:
+            throw ToolError(message: status.summary)
+        }
+    }
 
     /// open_file with a folder (#490): a files pane with its folder tree, split to the right (or the one it opened
     /// before, while it is open); files clicked in it show in the preview pane.
@@ -817,6 +852,38 @@ final class MCPServer {
             ], Self.requestTimeout)
             let id = try recordOpenedPane(result)
             return [Self.text("Showing \(path) in preview pane \(id).")]
+        case "video_info":
+            let path = absolutePath(try argument(arguments, "path"))
+            let info = try call("video.info", ["path": .string(path)], Self.requestTimeout).decode(VideoInfo.self)
+            return [Self.text(Format.videoInfo(info) + "\n" + (path))]
+        case "video_edit":
+            guard let raw = arguments["edit"], raw != .null else { throw ToolError(message: "missing argument: edit") }
+            var editJSON = raw
+            if case .string(let text) = raw { editJSON = (try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))) ?? raw }
+            let edit: VideoEdit
+            do {
+                edit = try editJSON.decode(VideoEdit.self).resolvingPaths(against: issueDirectory())
+            } catch {
+                throw ToolError(message: "edit is not a video edit (\(error)). Format:\n\(CLI.videoEditFormat)")
+            }
+            do { try edit.validate() } catch let error as VideoEditError { throw ToolError(message: error.message) }
+            let wait = min(max(arguments["wait"]?.doubleValue ?? 120, 0), VideoJobLimits.maxWait)
+            let status = try call("video.render", ["edit": try JSONValue.from(edit), "wait": .number(wait)],
+                                  wait + Self.requestTimeout).decode(VideoJobStatus.self)
+            return try videoResult(status, show: arguments["show"]?.boolValue ?? true)
+        case "video_status":
+            guard let job = nonEmpty(arguments["job"]?.stringValue) else {
+                let list = try call("video.list", [:], Self.requestTimeout).decode([VideoJobStatus].self)
+                return [Self.text(list.isEmpty ? "No renders in the last hour." : list.map(\.summary).joined(separator: "\n"))]
+            }
+            if arguments["cancel"]?.boolValue == true {
+                let status = try call("video.cancel", ["job": .string(job)], Self.requestTimeout).decode(VideoJobStatus.self)
+                return [Self.text(status.summary)]
+            }
+            let wait = min(max(arguments["wait"]?.doubleValue ?? 0, 0), VideoJobLimits.maxWait)
+            let status = try call("video.status", ["job": .string(job), "wait": .number(wait)], wait + Self.requestTimeout)
+                .decode(VideoJobStatus.self)
+            return try videoResult(status, show: false)
         case "terminal_split":
             let direction = nonEmpty(arguments["direction"]?.stringValue) ?? "right"
             guard ["right", "down"].contains(direction) else { throw ToolError(message: "direction must be right or down") }

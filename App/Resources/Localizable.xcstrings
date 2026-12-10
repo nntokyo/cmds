@@ -19279,6 +19279,457 @@
           }
         }
       }
+    },
+    "Edit videos" : {
+      "comment" : "Settings › Skills (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画の編集"
+          }
+        }
+      }
+    },
+    "Cuts, joins, adds text and subtitles, changes size and format, adjusts sound and removes silences with cmds’ video tools, writing a new file and showing it in a preview pane." : {
+      "comment" : "Settings › Skills (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmds の動画ツールで、カット、結合、文字と字幕、サイズと形式の変換、音量の調整、無音部分のカットを行います。新しいファイルに書き出し、プレビューで表示します。"
+          }
+        }
+      }
+    },
+    "Remove silences" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無音部分をカット"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示"
+          }
+        }
+      }
+    },
+    "Trim…" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トリム…"
+          }
+        }
+      }
+    },
+    "Add Clip…" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリップを追加…"
+          }
+        }
+      }
+    },
+    "Remove the last clip" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後のクリップを外す"
+          }
+        }
+      }
+    },
+    "Text on the video" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画に重ねる文字"
+          }
+        }
+      }
+    },
+    "Top" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上"
+          }
+        }
+      }
+    },
+    "Center" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中央"
+          }
+        }
+      }
+    },
+    "Bottom" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下"
+          }
+        }
+      }
+    },
+    "Subtitles…" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕…"
+          }
+        }
+      }
+    },
+    "No subtitles" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕なし"
+          }
+        }
+      }
+    },
+    "Original shape" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元の形"
+          }
+        }
+      }
+    },
+    "16:9 landscape" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "16:9 横長"
+          }
+        }
+      }
+    },
+    "9:16 vertical" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "9:16 縦長"
+          }
+        }
+      }
+    },
+    "1:1 square" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1:1 正方形"
+          }
+        }
+      }
+    },
+    "4:5 portrait" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4:5 縦"
+          }
+        }
+      }
+    },
+    "Fit (bars)" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "余白を付ける"
+          }
+        }
+      }
+    },
+    "Fill (crop)" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切り取る"
+          }
+        }
+      }
+    },
+    "Music…" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音楽…"
+          }
+        }
+      }
+    },
+    "No music" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音楽なし"
+          }
+        }
+      }
+    },
+    "Music volume" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音楽の音量"
+          }
+        }
+      }
+    },
+    "MP4 (H.264)" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MP4（H.264）"
+          }
+        }
+      }
+    },
+    "MP4 (HEVC, smaller)" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MP4（HEVC、小さめ）"
+          }
+        }
+      }
+    },
+    "MOV" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MOV"
+          }
+        }
+      }
+    },
+    "GIF (up to 60 s)" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF（60 秒まで）"
+          }
+        }
+      }
+    },
+    "Range" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "範囲"
+          }
+        }
+      }
+    },
+    "Clips" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリップ"
+          }
+        }
+      }
+    },
+    "Subtitles" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕"
+          }
+        }
+      }
+    },
+    "Frame" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面"
+          }
+        }
+      }
+    },
+    "Sound" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声"
+          }
+        }
+      }
+    },
+    "Music" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音楽"
+          }
+        }
+      }
+    },
+    "Export" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き出し"
+          }
+        }
+      }
+    },
+    "end" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後"
+          }
+        }
+      }
+    },
+    "Whole video" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画全体"
+          }
+        }
+      }
+    },
+    "Waiting for other renders…" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの書き出しを待っています…"
+          }
+        }
+      }
+    },
+    "Rendering %@…" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を書き出しています…"
+          }
+        }
+      }
+    },
+    "Saved %@" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を保存しました"
+          }
+        }
+      }
+    },
+    "Export failed" : {
+      "comment" : "Video editing bar (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き出しに失敗しました"
+          }
+        }
+      }
+    },
+    "Edit Video" : {
+      "comment" : "Preview pane header button (#562)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画を編集"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

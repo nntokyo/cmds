@@ -190,7 +190,7 @@ extension CLI {
                 Thread.sleep(forTimeInterval: interval)
             }
         },
-    ] + processCommands + queueCommands + [  // ProcessCommands.swift, QueueCommands.swift
+    ] + processCommands + queueCommands + videoCommands + [  // ProcessCommands.swift, QueueCommands.swift, VideoCommands.swift
         Command(name: "sync", usage: "sync",
                 summary: "Show the iOS sync status: listener, Bonjour, Bluetooth, SSH remote access and connected devices.",
                 details: """

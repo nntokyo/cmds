@@ -88,6 +88,11 @@ final class APIServer {
                         return ["value": value]
                     }
                 }
+            case let method where VideoAPI.methods.contains(method):
+                // Video editing (#562): renders run one at a time off the main thread (VideoJobs).
+                Task { @MainActor in
+                    await respond(id, to: connection) { try await VideoAPI.perform(method, params) }
+                }
             case "files.compare", "files.sync":
                 // Compares (connecting to servers) off the main thread; FolderCompare.swift.
                 let method = request.method
@@ -286,6 +291,15 @@ final class APIServer {
                 // Tests only: picture of a preview pane even when the window is not on screen.
                 guard let preview = controller.pane(id: try params.required("pane"))?.preview else {
                     throw RPCError.invalidParams("not a preview pane")
+                }
+                if try params.bool("videoEditor") == true {
+                    // The video editing bar (#562), filled in, in Light or Dark.
+                    guard let png = preview.debugVideoEditorSnapshot(dark: try params.bool("dark") ?? false,
+                                                                     exportTo: try params.string("exportTo")) else {
+                        throw RPCError.invalidParams("nothing to draw")
+                    }
+                    connection.reply(id: id, result: ["png_base64": .string(png.base64EncodedString())])
+                    return
                 }
                 Task { @MainActor in
                     await respond(id, to: connection) {

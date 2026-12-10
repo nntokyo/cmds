@@ -1,0 +1,248 @@
+import Foundation
+
+/// Output size and how each picture is placed in it (#562). Sizes are the picture as shown (after rotation).
+public enum VideoGeometry {
+    public struct Size: Equatable, Sendable {
+        public var width: Double
+        public var height: Double
+        public init(width: Double, height: Double) {
+            self.width = width
+            self.height = height
+        }
+    }
+
+    /// Scale, then move: the picture's top-left corner lands at (x, y) of the output.
+    public struct Placement: Equatable, Sendable {
+        public var scale: Double
+        public var x: Double
+        public var y: Double
+    }
+
+    /// `16:9` → 1.777…; also `1.85` or `2.39:1`. nil when it is not a ratio.
+    public static func aspectRatio(_ text: String) -> Double? {
+        let parts = text.split(separator: ":", omittingEmptySubsequences: false).map {
+            Double($0.trimmingCharacters(in: .whitespaces))
+        }
+        let ratio: Double?
+        switch parts.count {
+        case 1: ratio = parts[0]
+        case 2: ratio = parts[0].flatMap { w in parts[1].flatMap { h in h > 0 ? w / h : nil } }
+        default: ratio = nil
+        }
+        guard let ratio, ratio.isFinite, ratio >= 0.1, ratio <= 10 else { return nil }
+        return ratio
+    }
+
+    /// GIFs default to at most this width: larger ones are huge files.
+    public static let defaultGIFWidth = 640.0
+
+    /// The output's size: from width and height, an aspect ratio with one side, or the first source's size (the
+    /// largest frame of the asked shape inside it). Even numbers (video encoders need them), within the limits.
+    public static func renderSize(source: Size, output: VideoEdit.Output) -> Size {
+        let sourceRatio = source.height > 0 ? source.width / source.height : 16.0 / 9
+        let ratio = output.aspect.flatMap(aspectRatio) ?? sourceRatio
+        var width: Double, height: Double
+        switch (output.width, output.height) {
+        case let (w?, h?):
+            width = Double(w); height = Double(h)
+        case let (w?, nil):
+            width = Double(w); height = width / ratio
+        case let (nil, h?):
+            height = Double(h); width = height * ratio
+        case (nil, nil):
+            if ratio >= sourceRatio {
+                width = source.width; height = width / ratio
+            } else {
+                height = source.height; width = height * ratio
+            }
+            if output.resolvedFormat == .gif, width > defaultGIFWidth {
+                height *= defaultGIFWidth / width
+                width = defaultGIFWidth
+            }
+        }
+        let longest = max(width, height)
+        let limit = Double(VideoEditLimits.maxSide)
+        if longest > limit {
+            width *= limit / longest
+            height *= limit / longest
+        }
+        return Size(width: even(width), height: even(height))
+    }
+
+    /// Where a picture goes: whole and centred with bars (fit) or filling the frame, cropped evenly (fill).
+    public static func placement(of picture: Size, in frame: Size, fit: VideoEdit.Fit) -> Placement {
+        guard picture.width > 0, picture.height > 0 else { return Placement(scale: 1, x: 0, y: 0) }
+        let scaleX = frame.width / picture.width, scaleY = frame.height / picture.height
+        let scale = fit == .fill ? max(scaleX, scaleY) : min(scaleX, scaleY)
+        return Placement(scale: scale, x: (frame.width - picture.width * scale) / 2,
+                         y: (frame.height - picture.height * scale) / 2)
+    }
+
+    static func even(_ value: Double) -> Double {
+        max(Double(VideoEditLimits.minSide), (value / 2).rounded() * 2)
+    }
+}
+
+/// Which parts of the sources play when, on the output's timeline (#562).
+public enum VideoTimeline {
+    /// A stretch of one source placed on the output.
+    public struct Segment: Equatable, Sendable {
+        public var clip: Int
+        public var sourceStart: Double
+        public var duration: Double
+        public var outputStart: Double
+
+        public init(clip: Int, sourceStart: Double, duration: Double, outputStart: Double) {
+            self.clip = clip
+            self.sourceStart = sourceStart
+            self.duration = duration
+            self.outputStart = outputStart
+        }
+
+        public var outputEnd: Double { outputStart + duration }
+    }
+
+    /// The part of each clip that is used, given the sources' lengths: `start`/`end` within the file (an end past the
+    /// file's end is cut there). Throws when a clip starts after its file ends.
+    public static func clipRanges(_ clips: [VideoEdit.Clip], durations: [Double]) throws -> [ClosedRange<Double>] {
+        precondition(clips.count == durations.count)
+        return try zip(clips, durations).enumerated().map { index, pair in
+            let (clip, duration) = pair
+            let start = clip.start ?? 0
+            let end = min(clip.end ?? duration, duration)
+            guard start < end, end - start >= 0.05 else {
+                throw VideoEditError(String(format: "clip %d: starts at %.2f s but %@ is %.2f s long",
+                                            index + 1, start, (clip.source as NSString).lastPathComponent, duration))
+            }
+            return start...end
+        }
+    }
+
+    /// The clips' parts one after another. `kept[i]`, when given, replaces clip i's range with the parts of it to
+    /// keep (silence removal); empty parts are skipped.
+    public static func segments(ranges: [ClosedRange<Double>], kept: [[ClosedRange<Double>]]? = nil) -> [Segment] {
+        var result: [Segment] = []
+        var position = 0.0
+        for (index, range) in ranges.enumerated() {
+            for part in kept?[index] ?? [range] where part.upperBound - part.lowerBound > 0.01 {
+                let duration = part.upperBound - part.lowerBound
+                result.append(Segment(clip: index, sourceStart: part.lowerBound, duration: duration, outputStart: position))
+                position += duration
+            }
+        }
+        return result
+    }
+
+    /// A text or subtitle's time on the output, cut to the video's length; nil when it would not show.
+    public static func showing(start: Double?, end: Double?, total: Double) -> ClosedRange<Double>? {
+        let from = max(0, start ?? 0)
+        let to = min(end ?? total, total)
+        guard to - from >= 0.05 else { return nil }
+        return from...to
+    }
+}
+
+/// Finds the quiet parts of a clip from its sound level (#562).
+public enum VideoSilence {
+    public static let defaultThreshold = -40.0
+    public static let defaultMinDuration = 0.8
+    public static let defaultPadding = 0.15
+
+    /// The parts of `range` to keep. `levels[i]` is the level in dBFS of the window starting at
+    /// `range.lowerBound + i * window`. A run of windows below the threshold at least `minDuration` long is cut,
+    /// leaving `padding` of it on each side. With no levels (no sound track) the whole range is kept.
+    public static func keptRanges(levels: [Double], window: Double, range: ClosedRange<Double>,
+                                  options: VideoEdit.SilenceRemoval) -> [ClosedRange<Double>] {
+        let threshold = options.threshold ?? defaultThreshold
+        let minimum = options.minDuration ?? defaultMinDuration
+        let padding = options.padding ?? defaultPadding
+        guard !levels.isEmpty, window > 0 else { return [range] }
+        var silences: [ClosedRange<Double>] = []
+        var runStart: Int?
+        for index in 0...levels.count {
+            let quiet = index < levels.count && levels[index] < threshold
+            if quiet, runStart == nil { runStart = index }
+            if !quiet, let start = runStart {
+                let from = range.lowerBound + Double(start) * window
+                let to = min(range.lowerBound + Double(index) * window, range.upperBound)
+                if to - from >= minimum { silences.append(from...to) }
+                runStart = nil
+            }
+        }
+        var kept: [ClosedRange<Double>] = []
+        var cursor = range.lowerBound
+        for silence in silences {
+            // Silence at the very start or end of the clip loses its padding on that side.
+            let cutFrom = silence.lowerBound <= range.lowerBound ? range.lowerBound : silence.lowerBound + padding
+            let cutTo = silence.upperBound >= range.upperBound ? range.upperBound : silence.upperBound - padding
+            guard cutTo > cutFrom else { continue }
+            if cutFrom > cursor { kept.append(cursor...cutFrom) }
+            cursor = cutTo
+        }
+        if cursor < range.upperBound { kept.append(cursor...range.upperBound) }
+        return kept.filter { $0.upperBound - $0.lowerBound > 0.01 }
+    }
+
+    /// Root mean square of samples (-1...1) as dBFS; -120 for silence.
+    public static func decibels<C: Collection>(rms samples: C) -> Double where C.Element == Float {
+        guard !samples.isEmpty else { return -120 }
+        var sum = 0.0
+        for sample in samples { sum += Double(sample) * Double(sample) }
+        let rms = (sum / Double(samples.count)).squareRoot()
+        return rms > 0 ? max(-120, 20 * log10(rms)) : -120
+    }
+}
+
+/// SubRip (.srt) subtitles (#562).
+public enum SubtitleFile {
+    public struct Cue: Equatable, Sendable {
+        public var start: Double
+        public var end: Double
+        public var text: String
+
+        public init(start: Double, end: Double, text: String) {
+            self.start = start
+            self.end = end
+            self.text = text
+        }
+    }
+
+    /// Cues in file order. Accepts CRLF, a BOM, `,` or `.` before the milliseconds and missing index lines; formatting
+    /// tags (`<i>`, `{\an8}`) are removed. Throws when nothing in the text is a cue.
+    public static func parse(_ text: String) throws -> [Cue] {
+        let normalized = text.replacingOccurrences(of: "\u{FEFF}", with: "")
+            .replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        var cues: [Cue] = []
+        for block in normalized.components(separatedBy: "\n\n") {
+            var lines = block.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+            guard let timeIndex = lines.firstIndex(where: { $0.contains("-->") }) else { continue }
+            let parts = lines[timeIndex].components(separatedBy: "-->")
+            guard parts.count == 2, let start = time(parts[0]), let end = time(parts[1].split(separator: " ").first.map(String.init) ?? ""),
+                  end > start else { continue }
+            lines.removeFirst(timeIndex + 1)
+            let body = lines.map(stripTags).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !body.isEmpty else { continue }
+            cues.append(Cue(start: start, end: end, text: body))
+        }
+        guard !cues.isEmpty else { throw VideoEditError("subtitles: no cues found (expected SubRip: 00:00:01,000 --> 00:00:02,500)") }
+        return cues
+    }
+
+    /// `01:02:03,456` or `02:03.456` → seconds.
+    static func time(_ raw: String) -> Double? {
+        let text = raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        let parts = text.split(separator: ":").map(String.init)
+        guard (2...3).contains(parts.count) else { return nil }
+        var seconds = 0.0
+        for part in parts {
+            guard let value = Double(part), value >= 0 else { return nil }
+            seconds = seconds * 60 + value
+        }
+        return seconds
+    }
+
+    static func stripTags(_ line: String) -> String {
+        line.replacingOccurrences(of: "<[^>]{1,40}>", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "\\{\\\\[^}]{1,40}\\}", with: "", options: .regularExpression)
+    }
+}
