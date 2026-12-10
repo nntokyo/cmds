@@ -40,6 +40,34 @@ extension CLI {
             }
             if ctx.json { ctx.printJSON(results.count == 1 ? results[0] : .array(results)) }
         },
+        Command(name: "video frames", usage: "video frames <file> [--count N] [--open]",
+                summary: "Make a contact sheet: frames taken evenly through a video, in a grid with their times (JPEG).",
+                details: """
+                    Prints the JPEG's path (in a temporary folder; sheets older than a day are removed) and the frames'
+                    times. --count 1 to \(VideoFrames.maxCount) (default \(VideoFrames.defaultCount)); --open shows it in a preview pane.
+                    """,
+                options: ["count"], flags: ["open"]) { ctx in
+            try ctx.args.expectPositionals(1...1, usage: "cmds video frames <file> [--count N] [--open]")
+            var params: [String: JSONValue] = ["path": .string(absolutePath(ctx.args.positionals[0]))]
+            if let count = try ctx.args.int("count") {
+                guard (1...VideoFrames.maxCount).contains(count) else {
+                    throw CLIError.usage("--count 1 to \(VideoFrames.maxCount)")
+                }
+                params["count"] = .number(Double(count))
+            }
+            let result = try callNewMethod(ctx, "video.frames", params, timeout: 120)
+            let sheet = try perform { try result.decode(VideoFrameSheet.self) }
+            if ctx.json {
+                ctx.printJSON(result)
+            } else {
+                print(sheet.path)
+                print("frames at " + sheet.times.map { String(format: "%.1f s", $0) }.joined(separator: ", "))
+            }
+            if ctx.args.has("open") {
+                _ = try ctx.call("pane.open_file", ["pane": ctx.envPane.map { .string($0) }, "path": .string(sheet.path),
+                                                     "focus": .bool(false)])
+            }
+        },
         Command(name: "video render", usage: videoRenderUsage,
                 summary: "Render a video edit (cut, join, text, subtitles, size, format, sound) to a file.",
                 details: """

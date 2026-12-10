@@ -5,12 +5,13 @@ import Foundation
 /// pane's forwarded socket gets 403, since the files are on this Mac).
 ///
 /// - `video.info {path}`: length, size, frame rate, codecs, sound.
+/// - `video.frames {path, count?}`: a contact sheet JPEG of `count` frames (default 9, at most 24, #572).
 /// - `video.render {edit, wait?}`: checks the edit and its files, queues it and waits up to `wait` seconds (default 0,
 ///   at most 300) for the end; answers with the job's status.
 /// - `video.status {job, wait?}`, `video.list`, `video.cancel {job}`.
 @MainActor
 enum VideoAPI {
-    static let methods: Set<String> = ["video.info", "video.render", "video.status", "video.list", "video.cancel"]
+    static let methods: Set<String> = ["video.info", "video.frames", "video.render", "video.status", "video.list", "video.cancel"]
 
     static func perform(_ method: String, _ params: Params) async throws -> JSONValue {
         do {
@@ -19,6 +20,14 @@ enum VideoAPI {
                 let path = try params.required("path")
                 guard path.hasPrefix("/") else { throw RPCError.invalidParams("path must be absolute") }
                 return try .from(try await VideoRenderer.info(path: path))
+            case "video.frames":
+                let path = try params.required("path")
+                guard path.hasPrefix("/") else { throw RPCError.invalidParams("path must be absolute") }
+                let count = try params.int("count") ?? VideoFrames.defaultCount
+                guard (1...VideoFrames.maxCount).contains(count) else {
+                    throw RPCError.invalidParams("count 1 to \(VideoFrames.maxCount)")
+                }
+                return try .from(try await VideoRenderer.contactSheet(path: path, count: count))
             case "video.render":
                 let edit: VideoEdit
                 do {

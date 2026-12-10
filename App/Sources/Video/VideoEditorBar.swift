@@ -250,7 +250,7 @@ final class VideoEditorBar: NSView {
         return "\(clock(clip.start ?? 0)) – \(end)"
     }
 
-    static func clock(_ seconds: Double) -> String {
+    nonisolated static func clock(_ seconds: Double) -> String {
         let total = max(0, seconds)
         return String(format: "%d:%04.1f", Int(total) / 60, total.truncatingRemainder(dividingBy: 60))
     }

@@ -86,3 +86,20 @@ public enum VideoJobLimits {
     /// Longest a `video.render` / `video.status` call waits for the end before answering with the progress.
     public static let maxWait = 300.0
 }
+
+/// A contact sheet written by `video.frames` (#572).
+public struct VideoFrameSheet: Codable, Equatable, Sendable {
+    /// The JPEG, in a temporary folder (sheets older than a day are removed when the next one is made).
+    public var path: String
+    /// Seconds into the video of each frame, left to right, top to bottom.
+    public var times: [Double]
+    public var columns: Int
+    public var rows: Int
+
+    public init(path: String, times: [Double], columns: Int, rows: Int) {
+        self.path = path
+        self.times = times
+        self.columns = columns
+        self.rows = rows
+    }
+}

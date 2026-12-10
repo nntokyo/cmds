@@ -130,6 +130,7 @@ bundled in a Debug build, #247); `--socket PATH` overrides all of them.
 | `cmds queue list` | The waiting instructions (id, pane, workspace, place, why the next one waits, start of the text) and the last ones that left the queue (`delivered`, `unconfirmed`, `failed`, `cancelled`); `--json` for the full texts |
 | `cmds queue cancel <id>` | Take a waiting instruction out (not one that is being typed) |
 | `cmds video info <file…>` | A video's length, size as shown, frame rate, codecs, sound and file size ([Video editing](../guide/video.md)) |
+| `cmds video frames <file> [--count N] [--open]` | A contact sheet JPEG: frames taken evenly through a video with their times (default 9, at most 24); prints its path |
 | `cmds video render <edit.json\|-> [--no-wait] [--open]` | Render a [video edit](../guide/video.md#the-edit) (paths may be relative to the current directory): checks it, then waits showing the progress (`--no-wait`: prints the render's id), `--open` shows the result in a preview pane. Exit 1 when it fails or is cancelled |
 | `cmds video status [id] [--wait seconds]` / `cmds video cancel <id>` | A render's progress (waiting up to 300 s) or every render of the last hour / stop a render (nothing is written) |
 | `cmds power` | The Mac's power source (adapter or battery, charge), whether agents are told when it goes on battery, the line they get and the last one sent ([queue.md](../guide/queue.md#on-battery)) |

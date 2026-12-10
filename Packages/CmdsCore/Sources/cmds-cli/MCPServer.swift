@@ -390,6 +390,14 @@ final class MCPServer {
              description: "A video or audio file on this Mac: length, size as shown, frame rate, codecs, whether it has sound, file size (#562).",
              properties: ["path": string("Absolute path (relative paths are resolved against the server's working directory).")],
              required: ["path"]),
+        Tool(name: "video_frames",
+             description: "See a video on this Mac (#572): frames taken evenly through it, in one picture with each frame's time (a contact sheet). Use it after video_edit to check text, subtitles, crop and cuts. Returns the picture; show: true also shows it in a preview pane.",
+             properties: [
+                "path": string("Absolute path of the video (relative paths are resolved against the server's working directory)."),
+                "count": .object(["type": "number", "description": "Frames, 1 to 24 (default 9)."]),
+                "show": .object(["type": "boolean", "description": "Also show the picture in a preview pane (default false)."]),
+             ],
+             required: ["path"]),
         Tool(name: "video_edit",
              description: "Edit video on this Mac (#562): cut and join clips, burn in text and SubRip subtitles, change size, shape and format (mp4, mov, gif), set volume, add background music, cut silences. cmds renders it with macOS's own video tools, one render at a time, writing only the output file (never over an input; over an existing file only with output.overwrite). Waits for the end (up to `wait` seconds) and shows the result in a preview pane beside your terminal; a longer render answers with its id for video_status. Ask the user before replacing a file they did not ask you to replace.",
              properties: [
@@ -856,6 +864,27 @@ final class MCPServer {
             let path = absolutePath(try argument(arguments, "path"))
             let info = try call("video.info", ["path": .string(path)], Self.requestTimeout).decode(VideoInfo.self)
             return [Self.text(Format.videoInfo(info) + "\n" + (path))]
+        case "video_frames":
+            let path = absolutePath(try argument(arguments, "path"))
+            var params: [String: JSONValue] = ["path": .string(path)]
+            if let raw = arguments["count"], raw != .null {
+                guard let count = raw.doubleValue else { throw ToolError(message: "count must be a number, 1 to \(VideoFrames.maxCount)") }
+                guard (1...Double(VideoFrames.maxCount)).contains(count) else {
+                    throw ToolError(message: "count 1 to \(VideoFrames.maxCount)")
+                }
+                params["count"] = .number(count.rounded())
+            }
+            let sheet = try call("video.frames", params, 120).decode(VideoFrameSheet.self)
+            var note = "\(sheet.times.count) frames of \((path as NSString).lastPathComponent) at "
+                + sheet.times.map { String(format: "%.1f s", $0) }.joined(separator: ", ") + " (\(sheet.path))."
+            if arguments["show"]?.boolValue == true,
+               let opened = try? call("pane.open_file", ["pane": envPane.json, "path": .string(sheet.path), "focus": .bool(false)],
+                                      Self.requestTimeout),
+               let pane = try? recordOpenedPane(opened) {
+                note += " Showing it in preview pane \(pane)."
+            }
+            guard let png = FileManager.default.contents(atPath: sheet.path) else { return [Self.text(note)] }
+            return [Self.text(note), .object(["type": "image", "data": .string(png.base64EncodedString()), "mimeType": "image/jpeg"])]
         case "video_edit":
             guard let raw = arguments["edit"], raw != .null else { throw ToolError(message: "missing argument: edit") }
             var editJSON = raw

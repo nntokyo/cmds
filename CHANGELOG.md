@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Agents can see a video (#572): `video_frames` (MCP), `cmds video frames` and the socket API's `video.frames` make a
+  contact sheet, frames taken evenly through it in one picture with each frame's time, and the video-edit skill
+  checks its results with it.
+
 ### Changed
 
 - Video editing bar: every clip can be trimmed (#570). The Clips row picks the clip the player shows; Trim… sets its
@@ -14,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Text burned into a video by video_edit was sometimes missing from the whole result (about one render in ten); it is
+  now always there, and timed text shows exactly in its range (#572).
 - A video playing in a preview pane pauses when the pane is hidden (another workspace or tab) or leaves the window,
   instead of playing on unseen with its sound (#568).
 
