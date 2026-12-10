@@ -26,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `video info` and `video frames` read GIFs, including the ones video_edit writes, so an agent can check a GIF it made
+  (#583).
 - Video tools name the file that macOS cannot read as video or audio ("clip 2: notes.json is not a video macOS can
   read") instead of a bare system error (#574).
 - Text burned into a video by video_edit was sometimes missing from the whole result (about one render in ten); it is

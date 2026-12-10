@@ -347,6 +347,22 @@ public enum VideoFrames {
         return times
     }
 
+    /// A GIF frame's delay as browsers play it (#583): under 0.02 s (or missing) counts as 0.1 s.
+    public static func gifDelay(_ seconds: Double?) -> Double {
+        guard let seconds, seconds.isFinite, seconds >= 0.02 else { return 0.1 }
+        return seconds
+    }
+
+    /// The frame showing at `time` for frames of these delays: the last one starting at or before it.
+    public static func frameIndex(at time: Double, delays: [Double]) -> Int {
+        var start = 0.0
+        for (index, delay) in delays.enumerated() {
+            if time < start + delay { return index }
+            start += delay
+        }
+        return max(delays.count - 1, 0)
+    }
+
     /// Columns and rows for `count` frames: as square as possible, wider than tall.
     public static func grid(count: Int) -> (columns: Int, rows: Int) {
         let n = max(count, 1)

@@ -95,6 +95,9 @@ cmds video cancel <id>
   about twice as long.
 - Quitting cmds while renders are unfinished asks first; quitting stops them and deletes their temporary files.
 - `video.*` are refused on SSH panes' forwarded sockets: the files are on this Mac.
+- `video info` and `video frames` read GIFs too (macOS's image tools: length from the frame delays, as browsers play
+  them); GIFs cannot be clips of an edit. Contact sheets take GIFs up to 4096 px a side and 16 million pixels
+  (macOS decodes a GIF frame at full size).
 - Contact sheets are JPEGs in a private temporary folder (only your account can read it); sheets older than a day are
   removed when the next one is made. They read the video only, at most 24 frames.
 - cmds' preview shows the result; a text layer's look (font, outline) is the system font, semibold, white with a
