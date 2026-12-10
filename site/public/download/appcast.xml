@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.58.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.58.0</link>
-      <sparkle:version>78</sparkle:version>
-      <sparkle:shortVersionString>0.58.0</sparkle:shortVersionString>
+      <title>cmds 0.59.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.59.0</link>
+      <sparkle:version>79</sparkle:version>
+      <sparkle:shortVersionString>0.59.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 10 Dec 2026 07:17:48 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 15:08:17 GMT</pubDate>
       <description><![CDATA[
 <h3>新機能</h3>
 <ul>
-<li>設計書のスキル（#558）：スキル図鑑に「基本設計」と「詳細設計」を追加しました（設定 › スキルでオン）。エージェントが基本設計書（システム構成、機能一覧、画面、インターフェース、データ、非機能の方針）と詳細設計書（モジュール、関数の仕様、処理の流れ、テーブル、エラー、ログ、テストの観点）をプロジェクトに Markdown で書きます。要件と ID で対応づけ、今あるコードから書くときは推測した部分に「要確認」と印を付けます。</li>
+<li>動画の編集（#562）：プレビューで動画を再生し、はさみのボタンで編集バーを開けます。トリム、クリップの結合、文字や SRT 字幕の焼き込み、16:9・9:16・1:1・4:5 への変換（余白または切り取り）、MP4（H.264 / HEVC）・MOV・GIF での書き出し、音量、無音部分のカット、BGM。macOS の AVFoundation で書き出すため追加のインストールは不要で、動画はどこにも送りません。エージェントは MCP の <code>video_info</code>・<code>video_edit</code>・<code>video_status</code> と「動画の編集」スキル（設定 › スキル）で、スクリプトは <code>cmds video</code> で同じ編集ができます。元のファイルは読むだけで、既存のファイルは頼まれたときだけ置き換えます。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Design skills (#558): Basic design and Detailed design in the skill catalog (Settings › Skills). Agents write a basic design document (structure, function list, screens, interfaces, data, non-functional policy) and a detailed design (modules, function specs, flows, tables, errors, logging, test points) as Markdown in the project, with IDs traced from the requirements; from existing code, inferences are marked to confirm.</li>
+<li>Video editing (#562): videos play in the preview pane and the scissors open an editing bar: trim, join clips, burn in text and SRT subtitles, reshape to 16:9, 9:16, 1:1 or 4:5 (bars or crop), export MP4 (H.264 / HEVC), MOV or GIF, volume, silence removal and background music. Rendered with macOS's AVFoundation: nothing to install, nothing uploaded. Agents use the MCP tools <code>video_info</code>, <code>video_edit</code> and <code>video_status</code> with the Edit videos skill (Settings › Skills); scripts use <code>cmds video</code>. Sources are only read; an existing file is replaced only when asked.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.58.0/cmds-0.58.0.dmg" length="20089697" type="application/octet-stream" sparkle:edSignature="OO8KFbRbY4/h0Tcie2Pxoem8n3P0Eeao5fuizBENrVD89Ac7COZqgVvtOFyKmL78zZ5w5RqjdXVa5eFx5Wy2Bg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.59.0/cmds-0.59.0.dmg" length="20339633" type="application/octet-stream" sparkle:edSignature="zka1LDhCiR+AfHgmV6UaxfVVEuEj7VsU5pTg3jZqrUmzzjfw/f1skrmUbZtltCIYD1E6yXFcrzfkrkgFZQETDA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: OhC6UsDEjup8xXY+fS87ZlrObDdehIQ+IqUAzm/ccQyVqgCn94MKazh6bacpYK3mmTFeX7CJpmOz6Drex81xAQ==
-length: 2363
+edSignature: MZKvFZN+UIy6o2Wp05FQ6OH2tApykw0WJPQsaENnI+aMJhjhApKDXwkG7FhJkbdjg+IGSdLnNGA1pU/i0uvrDQ==
+length: 2785
 -->
