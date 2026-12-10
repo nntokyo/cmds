@@ -18,7 +18,7 @@ extension CLI {
            "output": {"path": "out.mp4", "codec": "h264|hevc", "aspect": "9:16", "width": 1080,
                       "fit": "fit|fill", "fps": 10, "overwrite": false}}
         Clips play one after another (start/end within each file; default the whole file). Texts and subtitles
-        (SubRip .srt) use the output's timeline and are burned into the picture. Music repeats to the video's length
+        (SubRip .srt or WebVTT .vtt) use the output's timeline and are burned into the picture. Music repeats to the video's length
         and fades out. removeSilence cuts quiet parts of the clips. output: .mp4, .mov or .gif (GIFs: up to \
         \(Int(VideoEditLimits.maxGIFSeconds)) s, fps for GIFs only); without a size, the first clip's size (with
         aspect: the largest frame of that shape inside it; GIFs at most 640 wide); fit adds bars, fill crops. An

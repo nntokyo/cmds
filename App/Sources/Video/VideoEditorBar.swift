@@ -340,8 +340,9 @@ final class VideoEditorBar: NSView {
     }
 
     @objc private func chooseSubtitles() {
-        let srt = UTType(filenameExtension: "srt") ?? .plainText
-        choose([srt], multiple: false) { [weak self] urls in
+        // SubRip or WebVTT (#576).
+        let types = ["srt", "vtt"].map { UTType(filenameExtension: $0) ?? .plainText }
+        choose(types, multiple: false) { [weak self] urls in
             self?.draft.subtitles = urls.first?.path
             self?.refresh()
         }

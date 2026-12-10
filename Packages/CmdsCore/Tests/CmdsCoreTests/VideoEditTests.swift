@@ -202,4 +202,45 @@ final class VideoEditTests: XCTestCase {
         XCTAssertTrue(VideoFrames.tileSize(width: 1080, height: 1920) == (203, 360))
         XCTAssertTrue(VideoFrames.tileSize(width: 1, height: 100_000) == (16, 360))
     }
+
+    func testWebVTTSubtitles() throws {
+        let vtt = """
+        WEBVTT - talk
+        Kind: captions
+        Language: en
+
+        STYLE
+        ::cue { color: yellow }
+
+        NOTE written by hand
+        two lines
+
+        intro
+        00:01.000 --> 00:02.500 align:start position:10%
+        <v Roger Bingham>Hello &amp; welcome</v>
+
+        00:00:03.000 --> 00:00:04.000 line:0
+        <c.yellow>Tom &lt;3 Jerry</c>&nbsp;<00:00:03.500><i>too</i>
+
+        00:00:05.000 --> 00:00:06.000
+        caf&#233; &#x2713;
+        """
+        let cues = try SubtitleFile.parse(vtt)
+        XCTAssertEqual(cues, [
+            .init(start: 1, end: 2.5, text: "Hello & welcome"),
+            .init(start: 3, end: 4, text: "Tom <3 Jerry\u{00A0}too"),
+            .init(start: 5, end: 6, text: "café ✓"),
+        ])
+        // Character references in SubRip too; a stray ampersand stays.
+        XCTAssertEqual(try SubtitleFile.parse("1\n00:00:01,000 --> 00:00:02,000\nA &amp; B & C\n").first?.text, "A & B & C")
+        XCTAssertEqual(try SubtitleFile.parse("00:01.000 --> 00:02.000\na&#0;b &#x1F; &unknown; &#xZZ;").first?.text,
+                       "a&#0;b &#x1F; &unknown; &#xZZ;")
+        // A tab before the cue settings; a line of spaces between cues.
+        XCTAssertEqual(try SubtitleFile.parse("00:01.000 --> 00:02.000\talign:start\nA\n  \n00:03.000 --> 00:04.000\nB").map(\.text),
+                       ["A", "B"])
+        // The error names both formats.
+        XCTAssertThrowsError(try SubtitleFile.parse("WEBVTT\n\nNOTE nothing here\n")) { error in
+            XCTAssertTrue((error as? VideoEditError)?.message.contains("WebVTT") == true)
+        }
+    }
 }
