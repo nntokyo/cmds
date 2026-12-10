@@ -300,6 +300,40 @@ public enum VideoFrames {
         return (0..<n).map { (Double($0) + 0.5) * duration / Double(n) }
     }
 
+    /// Frames at given times (#579): each finite and inside the video, at most `maxCount`. A time at the very end is
+    /// moved a little before it (the last frame); times keep their order.
+    public static func checked(_ requested: [Double], duration: Double) throws -> [Double] {
+        guard !requested.isEmpty, requested.count <= maxCount else {
+            throw VideoEditError("times: 1 to \(maxCount) of them")
+        }
+        let length = duration.isFinite ? max(duration, 0) : 0
+        return try requested.map { time in
+            guard time.isFinite, time >= 0, time <= length else {
+                throw VideoEditError(String(format: "times: %@ is outside the video (0 to %.2f s)",
+                                            time.isFinite ? String(format: "%g s", time) : "\(time)", length))
+            }
+            return min(time, max(length - 0.02, 0))
+        }
+    }
+
+    /// `1.5,4.2` or `0:01.5, 1:02` → seconds; nil when a part is not a time.
+    public static func parseTimes(_ text: String) -> [Double]? {
+        let parts = text.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard !parts.isEmpty else { return nil }
+        var times: [Double] = []
+        for part in parts {
+            // Digits, dots and colons only (no sign, no "1.5,"); m:ss with seconds under 60.
+            guard !part.isEmpty, part.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "." || $0 == ":") }) else { return nil }
+            if part.contains(":") {
+                let fields = part.split(separator: ":", omittingEmptySubsequences: false)
+                guard fields.dropFirst().allSatisfy({ (Double($0) ?? 60) < 60 }) else { return nil }
+            }
+            guard let time = part.contains(":") ? SubtitleFile.time(part) : Double(part), time.isFinite else { return nil }
+            times.append(time)
+        }
+        return times
+    }
+
     /// Columns and rows for `count` frames: as square as possible, wider than tall.
     public static func grid(count: Int) -> (columns: Int, rows: Int) {
         let n = max(count, 1)

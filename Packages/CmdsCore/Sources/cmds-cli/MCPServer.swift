@@ -391,10 +391,12 @@ final class MCPServer {
              properties: ["path": string("Absolute path (relative paths are resolved against the server's working directory).")],
              required: ["path"]),
         Tool(name: "video_frames",
-             description: "See a video on this Mac (#572): frames taken evenly through it, in one picture with each frame's time (a contact sheet). Use it after video_edit to check text, subtitles, crop and cuts. Returns the picture; show: true also shows it in a preview pane.",
+             description: "See a video on this Mac (#572): frames taken evenly through it, in one picture with each frame's time (a contact sheet). Use it after video_edit to check text, subtitles, crop and cuts; `times` shows given moments (e.g. a subtitle cue's start). Returns the picture; show: true also shows it in a preview pane.",
              properties: [
                 "path": string("Absolute path of the video (relative paths are resolved against the server's working directory)."),
-                "count": .object(["type": "number", "description": "Frames, 1 to 24 (default 9)."]),
+                "count": .object(["type": "number", "description": "Frames taken evenly, 1 to 24 (default 9)."]),
+                "times": .object(["type": "array", "items": .object(["type": "number"]),
+                                  "description": "Instead of count: seconds into the video to show, at most 24 (e.g. [1.5, 4.2])."]),
                 "show": .object(["type": "boolean", "description": "Also show the picture in a preview pane (default false)."]),
              ],
              required: ["path"]),
@@ -873,6 +875,14 @@ final class MCPServer {
                     throw ToolError(message: "count 1 to \(VideoFrames.maxCount)")
                 }
                 params["count"] = .number(count.rounded())
+            }
+            if let raw = arguments["times"], raw != .null {
+                guard params["count"] == nil else { throw ToolError(message: "count or times, not both") }
+                guard case .array(let items) = raw, (1...VideoFrames.maxCount).contains(items.count),
+                      let times = Optional(items.compactMap(\.doubleValue)), times.count == items.count else {
+                    throw ToolError(message: "times: 1 to \(VideoFrames.maxCount) numbers (seconds)")
+                }
+                params["times"] = .array(times.map { .number($0) })
             }
             let sheet = try call("video.frames", params, 120).decode(VideoFrameSheet.self)
             var note = "\(sheet.times.count) frames of \((path as NSString).lastPathComponent) at "

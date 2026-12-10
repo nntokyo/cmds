@@ -98,7 +98,8 @@ struct VideoRenderer {
     }
 
     /// `count` frames taken evenly through the video at `path`, in a grid with each frame's time, as a JPEG (#572).
-    static func contactSheet(path: String, count: Int) async throws -> VideoFrameSheet {
+    /// With `at`, frames at those times instead (#579).
+    static func contactSheet(path: String, count: Int, at wanted: [Double]? = nil) async throws -> VideoFrameSheet {
         try checkReadable(path, what: "video")
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
         let name = (path as NSString).lastPathComponent
@@ -108,7 +109,8 @@ struct VideoRenderer {
             }
             return (try await orientedSize(of: track), try await asset.load(.duration).seconds)
         }
-        let times = VideoFrames.times(duration: duration, count: count)
+        let times = try wanted.map { try VideoFrames.checked($0, duration: duration) }
+            ?? VideoFrames.times(duration: duration, count: count)
         let tile = VideoFrames.tileSize(width: shown.width, height: shown.height)
         let grid = VideoFrames.grid(count: times.count)
         let generator = AVAssetImageGenerator(asset: asset)
@@ -129,10 +131,14 @@ struct VideoRenderer {
         context.setFillColor(CGColor(gray: 0.12, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         let requested = times.map { CMTime(seconds: $0, preferredTimescale: 600) }
+        var placed = Set<Int>()
         for await result in generator.images(for: requested) {
             try Task.checkCancellation()
-            // Placed by the time it was asked for, not by the order the images come in.
-            guard let index = requested.firstIndex(of: result.requestedTime) else { continue }
+            // Placed by the time it was asked for, not by the order the images come in; the same time asked twice
+            // fills both of its places.
+            guard let index = requested.indices.first(where: { requested[$0] == result.requestedTime && !placed.contains($0) })
+            else { continue }
+            placed.insert(index)
             let column = index % grid.columns, row = index / grid.columns
             // Core Graphics counts from the bottom: the first row is at the top.
             let x = gap + Double(column) * (tile.width + gap)

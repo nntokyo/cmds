@@ -1421,6 +1421,19 @@ struct Params {
         }
     }
 
+    /// An array of numbers, or nil when absent (#579).
+    func numbers(_ key: String) throws -> [Double]? {
+        switch value?[key] {
+        case nil, .null?: return nil
+        case .array(let items)? where items.count <= 1000:
+            return try items.map { item in
+                guard case .number(let number) = item else { throw RPCError.invalidParams("\(key) must be an array of numbers") }
+                return number
+            }
+        default: throw RPCError.invalidParams("\(key) must be an array of numbers")
+        }
+    }
+
     func bool(_ key: String) throws -> Bool? {
         switch value?[key] {
         case nil, .null?: return nil
