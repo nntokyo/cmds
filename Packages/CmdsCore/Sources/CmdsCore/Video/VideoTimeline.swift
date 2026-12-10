@@ -353,6 +353,28 @@ public enum VideoFrames {
         return seconds
     }
 
+    /// The frames of a GIF that show during `from..<to` (#586): the first and last index and when the first starts.
+    /// nil when no frame does.
+    public static func frames(during from: Double, _ to: Double, delays: [Double]) -> (first: Int, last: Int, offset: Double)? {
+        var start = 0.0, first: Int?, offset = 0.0, last: Int?
+        for (index, delay) in delays.enumerated() {
+            let end = start + delay
+            if end > from, start < to {
+                if first == nil { first = index; offset = start }
+                last = index
+            }
+            if start >= to { break }
+            start = end
+        }
+        guard let first, let last else { return nil }
+        return (first, last, offset)
+    }
+
+    /// Work allowed for converting the GIF clips of one edit (#586): frames, and frames × pixels (about 70 s of a
+    /// 720p GIF at 50 fps).
+    public static let maxGIFClipFrames = 6_000
+    public static let maxGIFClipPixelFrames = 4_000_000_000.0
+
     /// The frame showing at `time` for frames of these delays: the last one starting at or before it.
     public static func frameIndex(at time: Double, delays: [Double]) -> Int {
         var start = 0.0

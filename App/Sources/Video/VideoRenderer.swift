@@ -217,6 +217,8 @@ struct VideoRenderer {
     struct GIFFile {
         static let maxSide = 4096
         static let maxPixels = 16_000_000
+        /// H.264 (level 5.2) takes up to about 8.9 million pixels a frame: 4096×2160.
+        static let maxClipPixels = 4096 * 2160
         let source: CGImageSource
         let delays: [Double]
         let width: Int
@@ -244,6 +246,72 @@ struct VideoRenderer {
                 return VideoFrames.gifDelay(delay)
             }
             return GIFFile(source: source, delays: delays, width: width, height: height)
+        }
+
+        /// Frames `frames` of the GIF as an H.264 video starting at 0 (#586): each for its delay, transparent parts
+        /// black, an even size.
+        func writeVideo(to url: URL, frames: ClosedRange<Int>, progress: (Double) -> Void = { _ in }) async throws {
+            let width = max(2, self.width + self.width % 2), height = max(2, self.height + self.height % 2)
+            let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+            let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+            ])
+            input.expectsMediaDataInRealTime = false
+            let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+            ])
+            // add(_:) raises an Objective-C exception (the app would crash) when the writer cannot take the input.
+            guard writer.canAdd(input) else { throw VideoEditError("could not convert the GIF (\(width)×\(height))") }
+            writer.add(input)
+            guard writer.startWriting() else { throw VideoEditError("could not convert the GIF: \(writer.error?.localizedDescription ?? "")") }
+            writer.startSession(atSourceTime: .zero)
+            do {
+                var time = 0.0
+                for index in frames {
+                    while !input.isReadyForMoreMediaData {
+                        try Task.checkCancellation()
+                        try await Task.sleep(nanoseconds: 5_000_000)
+                    }
+                    try Task.checkCancellation()
+                    // A pool per frame: decoding and drawing autorelease, and the loop may never suspend.
+                    let appended = autoreleasepool { () -> Bool in
+                        guard let pool = adaptor.pixelBufferPool else { return false }
+                        var buffer: CVPixelBuffer?
+                        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+                        guard let buffer else { return false }
+                        CVPixelBufferLockBaseAddress(buffer, [])
+                        if let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height,
+                                                   bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                   bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) {
+                            context.setFillColor(CGColor(gray: 0, alpha: 1))
+                            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+                            if let image = CGImageSourceCreateImageAtIndex(source, index, [kCGImageSourceShouldCache: false] as CFDictionary) {
+                                context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+                            }
+                        }
+                        CVPixelBufferUnlockBaseAddress(buffer, [])
+                        return adaptor.append(buffer, withPresentationTime: CMTime(seconds: time, preferredTimescale: 600))
+                    }
+                    guard appended else {
+                        throw VideoEditError("could not convert the GIF: \(writer.error?.localizedDescription ?? "")")
+                    }
+                    time += delays[index]
+                    if (index - frames.lowerBound) % 10 == 0 {
+                        progress(Double(index - frames.lowerBound + 1) / Double(frames.count))
+                    }
+                }
+                input.markAsFinished()
+                writer.endSession(atSourceTime: CMTime(seconds: time, preferredTimescale: 600))
+                await writer.finishWriting()
+            } catch {
+                writer.cancelWriting()
+                throw error
+            }
+            guard writer.status == .completed else {
+                throw VideoEditError("could not convert the GIF: \(writer.error?.localizedDescription ?? "")")
+            }
         }
 
         func image(at index: Int, maxPixels: Int) -> CGImage? {
@@ -314,6 +382,7 @@ struct VideoRenderer {
     func render() async throws -> Result {
         try Self.preflight(edit)
         progress(0)
+        if let result = try await renderWithGIFClipsAsVideo() { return result }
         let hasOverlays = !(edit.texts ?? []).isEmpty || edit.subtitles != nil
         if hasOverlays, limitsOfGIF == nil, try await Self.anyHDR(edit.clips.map(\.source)) {
             return try await renderHDRWithOverlays()
@@ -575,6 +644,97 @@ struct VideoRenderer {
         var last = VideoRenderer(edit: second)
         last.progress = { report(0.5 + $0 * 0.5) }
         return try await last.render()
+    }
+
+    /// GIF clips (#586): AVFoundation cannot read them, so the part of each GIF the edit uses becomes a temporary
+    /// video first (removed after the render) and the edit runs on those. nil when no clip is a GIF. The same file
+    /// (also by another path) is converted once; the work of all of them together is capped.
+    private func renderWithGIFClipsAsVideo() async throws -> Result? {
+        struct Plan { let gif: GIFFile; var from: Double; var to: Double; var index: Int }
+        var plans: [String: Plan] = [:]      // by the file's real path
+        var real: [String: String] = [:]     // clip source → real path
+        for (index, clip) in edit.clips.enumerated() {
+            let key = URL(fileURLWithPath: clip.source).resolvingSymlinksInPath().standardizedFileURL.path
+            if var plan = plans[key] {
+                plan.from = min(plan.from, max(clip.start ?? 0, 0))
+                plan.to = max(plan.to, min(clip.end ?? plan.gif.duration, plan.gif.duration))
+                plans[key] = plan
+                real[clip.source] = key
+                continue
+            }
+            guard let gif = try GIFFile.open(clip.source, what: "clip \(index + 1)") else { continue }
+            let name = (clip.source as NSString).lastPathComponent
+            guard gif.width <= GIFFile.maxSide, gif.height <= GIFFile.maxSide, gif.width * gif.height <= GIFFile.maxClipPixels else {
+                throw VideoEditError("clip \(index + 1): \(name) is \(gif.width)×\(gif.height): GIF clips can be up to "
+                                     + "\(GIFFile.maxSide) px a side and 8.8 million pixels (4096×2160)")
+            }
+            plans[key] = Plan(gif: gif, from: max(clip.start ?? 0, 0), to: min(clip.end ?? gif.duration, gif.duration),
+                              index: index)
+            real[clip.source] = key
+        }
+        guard !plans.isEmpty else { return nil }
+
+        // What each conversion takes: the frames its clips use. Checked for all of them before any work.
+        var ranges: [String: (first: Int, last: Int, offset: Double)] = [:]
+        var frames = 0, pixelFrames = 0.0
+        for (key, plan) in plans {
+            guard let range = VideoFrames.frames(during: plan.from, plan.to, delays: plan.gif.delays) else {
+                throw VideoEditError("clip \(plan.index + 1): nothing of the GIF is left between start and end")
+            }
+            ranges[key] = range
+            frames += range.last - range.first + 1
+            pixelFrames += Double(range.last - range.first + 1) * Double(plan.gif.width * plan.gif.height)
+        }
+        guard frames <= VideoFrames.maxGIFClipFrames, pixelFrames <= VideoFrames.maxGIFClipPixelFrames else {
+            throw VideoEditError("the GIF clips are too long to convert (\(frames) frames; at most "
+                                 + "\(VideoFrames.maxGIFClipFrames), fewer for big GIFs): trim them with start and end")
+        }
+
+        var converted: [String: URL] = [:]
+        defer {
+            for url in converted.values {
+                try? FileManager.default.removeItem(at: url)
+                Self.temporaryFiles.remove(url)
+            }
+        }
+        // Converting is the first 40% of the progress (a 40 s 720p GIF takes about 8 s).
+        let report = progress
+        var done = 0
+        for (key, plan) in plans {
+            try Task.checkCancellation()
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("cmds-video-\(UUID().uuidString.prefix(8))-gif.mp4")
+            Self.temporaryFiles.add(url)
+            converted[key] = url
+            let range = ranges[key]!, share = 0.4 / Double(plans.count), before = Double(done)
+            try await plan.gif.writeVideo(to: url, frames: range.first...range.last) { report((before + $0) * share) }
+            done += 1
+        }
+        var video = edit
+        video.clips = edit.clips.map { clip in
+            guard let key = real[clip.source], let url = converted[key], let range = ranges[key] else { return clip }
+            var clip = clip
+            clip.source = url.path
+            // The video starts at the first converted frame.
+            clip.start = clip.start.map { max($0 - range.offset, 0) }
+            clip.end = clip.end.map { max($0 - range.offset, 0) }
+            return clip
+        }
+        var next = VideoRenderer(edit: video)
+        next.limitsOfGIF = limitsOfGIF
+        next.progress = { report(0.4 + $0 * 0.6) }
+        return try await next.render()
+    }
+
+    /// Leftovers of renders that never finished (cmds stopped under them): temporary videos older than a day.
+    static func removeStaleTemporaryFiles() {
+        let folder = FileManager.default.temporaryDirectory
+        let old = Date().addingTimeInterval(-86_400)
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for file in files where file.lastPathComponent.hasPrefix("cmds-video-") && file.pathExtension == "mp4" {
+            let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let modified, modified < old { try? FileManager.default.removeItem(at: file) }
+        }
     }
 
     /// The temporary files of renders in progress, so quitting cmds can remove them (a render's own cleanup never
