@@ -87,6 +87,8 @@ cmds video cancel <id>
   music at least 1 s. GIFs keep every frame in memory until written: up to 60 s, sides up to 1280 px and 1 billion
   pixels in all frames (640×360 at 10 fps for 60 s is about 140 million).
 - Sources, subtitles and music must be regular files (also behind a symbolic link): devices and pipes are refused.
+- Texts and subtitle cues that start after the output's end are left out, and the finished render says so
+  (`Note: 2 of 14 subtitle cues start after the end (12.4 s) and are not shown`; `notes` in `video status --json`).
 - An output file that appears while rendering is kept: the render fails unless `overwrite` was set.
 - HDR sources (iPhone videos): HEVC without text keeps the HDR picture; H.264, GIF and any edit with text or subtitles
   come out in SDR (Rec. 709). With text, an HDR edit is rendered twice (the picture first, then the text), so it takes

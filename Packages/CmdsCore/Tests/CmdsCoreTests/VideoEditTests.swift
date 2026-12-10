@@ -244,6 +244,18 @@ final class VideoEditTests: XCTestCase {
         }
     }
 
+    func testNotShownNote() {
+        XCTAssertNil(VideoTimeline.notShownNote([0, 5, nil], kind: "subtitle cue", plural: "subtitle cues", total: 6))
+        XCTAssertEqual(VideoTimeline.notShownNote([1, 7, 8, 9], kind: "subtitle cue", plural: "subtitle cues", total: 6),
+                       "3 of 4 subtitle cues start after the end (6.0 s) and are not shown")
+        XCTAssertEqual(VideoTimeline.notShownNote([1, 7], kind: "text", plural: "texts", total: 6),
+                       "1 of 2 texts starts after the end (6.0 s) and is not shown")
+        XCTAssertEqual(VideoTimeline.notShownNote([9], kind: "text", plural: "texts", total: 6.25),
+                       "The text starts after the end (6.2 s) and is not shown")
+        XCTAssertEqual(VideoTimeline.notShownNote([7, 8], kind: "text", plural: "texts", total: 6),
+                       "All 2 texts start after the end (6.0 s) and are not shown")
+    }
+
     func testFramesAtGivenTimes() throws {
         XCTAssertEqual(try VideoFrames.checked([4.2, 1.5, 0], duration: 6), [4.2, 1.5, 0])
         XCTAssertEqual(try VideoFrames.checked([6], duration: 6), [5.98])

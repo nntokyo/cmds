@@ -19698,6 +19698,17 @@
         }
       }
     },
+    "Saved %@. Some texts or subtitles start after the end and are not shown." : {
+      "comment" : "Video export status when texts or subtitle cues fell after the video's end (#581)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を保存しました。動画の終わりより後ろにある文字や字幕は映っていません。"
+          }
+        }
+      }
+    },
     "Saved %@" : {
       "comment" : "Video editing bar (#562)",
       "localizations" : {

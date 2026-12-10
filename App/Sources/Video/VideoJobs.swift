@@ -100,6 +100,7 @@ final class VideoJobs {
                     $0.progress = 1
                     $0.duration = result.duration
                     $0.bytes = result.bytes
+                    $0.notes = result.notes.isEmpty ? nil : result.notes
                 }
             } catch is CancellationError {
                 self?.finish(id) { $0.state = .cancelled }

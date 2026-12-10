@@ -133,6 +133,19 @@ public enum VideoTimeline {
         return result
     }
 
+    /// "3 of 14 subtitle cues start after the end (12.4 s) and are not shown", or nil when every one starts before
+    /// it (#581). `starts` are the items' start times on the output's timeline (nil: from the beginning).
+    public static func notShownNote(_ starts: [Double?], kind: String, plural: String, total: Double) -> String? {
+        // Only those `showing` leaves out: a start right at the edge is counted exactly when it is not shown.
+        let late = starts.filter { ($0 ?? 0) >= total - 0.1 && showing(start: $0, end: nil, total: total) == nil }.count
+        guard late > 0 else { return nil }
+        let name = starts.count == 1 ? kind : plural
+        let verb = late == 1 ? "starts" : "start"
+        let what = late == starts.count ? (late == 1 ? "The \(kind)" : "All \(late) \(plural)") : "\(late) of \(starts.count) \(name)"
+        return what + " \(verb) after the end (" + String(format: "%.1f s", total) + ") and " + (late == 1 ? "is" : "are")
+            + " not shown"
+    }
+
     /// A text or subtitle's time on the output, cut to the video's length; nil when it would not show.
     public static func showing(start: Double?, end: Double?, total: Double) -> ClosedRange<Double>? {
         let from = max(0, start ?? 0)

@@ -367,7 +367,8 @@ extension SkillCatalog {
             output's timeline (after cuts and silence removal: render first without them, then check the times \
             with `video_info` on the result).
             5. `video_edit`: it checks the edit before rendering; fix what it reports. Long renders answer with an \
-            id: follow with `video_status` (`wait`).
+            id: follow with `video_status` (`wait`). A result that notes texts or subtitle cues after the end means \
+            their times are on the wrong timeline: fix them and render again.
             6. Check the result: `video_info` (length, size), then `video_frames` on it (`times` at subtitle cues to \
             check their timing) and look at the frames: text \
             and subtitles readable and not cut off, the crop keeps what matters, the cuts are where you meant. Fix and \
