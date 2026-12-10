@@ -45,6 +45,8 @@ enum SkillSettings {
         case "point-and-fix": return String(localized: "Fix what the user points at", comment: "Settings › Skills")
         case "port-cleanup": return String(localized: "Free ports and memory", comment: "Settings › Skills")
         case "issue-tracking": return String(localized: "Manage GitHub issues", comment: "Settings › Skills (#545)")
+        case "basic-design": return String(localized: "Basic design", comment: "Settings › Skills (#558)")
+        case "detailed-design": return String(localized: "Detailed design", comment: "Settings › Skills (#558)")
         default: return skill.name
         }
     }
@@ -72,6 +74,10 @@ enum SkillSettings {
             return String(localized: "Finds what holds a port or leftover servers using memory; stops only its own and tells you about the rest.", comment: "Settings › Skills")
         case "issue-tracking":
             return String(localized: "In any GitHub repository, the agent turns each request into an issue (or a comment on the open one), keeps its status and dates on the linked GitHub Project and closes it when done, with your gh sign-in. Public repositories: it asks you first.", comment: "Settings › Skills (#545)")
+        case "basic-design":
+            return String(localized: "Writes the basic design (external design) as Markdown in the project: structure, functions, screens, interfaces, data and non-functional policy, traced to the requirements. From your requirements or from the existing code, marking what it inferred; it runs the app only when you agree.", comment: "Settings › Skills (#558)")
+        case "detailed-design":
+            return String(localized: "Writes the detailed design (internal design): modules, function specs, processing flows, tables, errors, logging and test points, following the basic design.", comment: "Settings › Skills (#558)")
         default:
             return skill.description
         }

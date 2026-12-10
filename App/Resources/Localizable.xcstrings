@@ -19235,6 +19235,50 @@
           }
         }
       }
+    },
+    "Basic design" : {
+      "comment" : "Settings › Skills (#558)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "基本設計"
+          }
+        }
+      }
+    },
+    "Detailed design" : {
+      "comment" : "Settings › Skills (#558)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細設計"
+          }
+        }
+      }
+    },
+    "Writes the basic design (external design) as Markdown in the project: structure, functions, screens, interfaces, data and non-functional policy, traced to the requirements. From your requirements or from the existing code, marking what it inferred; it runs the app only when you agree." : {
+      "comment" : "Settings › Skills (#558)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "基本設計書（外部設計）をプロジェクトに Markdown で書きます。システム構成、機能、画面、インターフェース、データ、非機能の方針を、要件と対応づけて書きます。あなたの要件からも、今あるコードからも書け、推測した部分には印を付けます。アプリを動かすのは、あなたが同意したときだけです。"
+          }
+        }
+      }
+    },
+    "Writes the detailed design (internal design): modules, function specs, processing flows, tables, errors, logging and test points, following the basic design." : {
+      "comment" : "Settings › Skills (#558)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細設計書（内部設計）を書きます。モジュール構成、関数の仕様、処理の流れ、テーブル、エラー、ログ、テストの観点を、基本設計に沿って書きます。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

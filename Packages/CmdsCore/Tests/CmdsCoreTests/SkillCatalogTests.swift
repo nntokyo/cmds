@@ -38,6 +38,28 @@ final class SkillCatalogTests: XCTestCase {
         XCTAssertEqual(SkillCatalog.choices(choices, setting: "nope", enabled: true), choices)
     }
 
+    /// #558: the design skills are off until turned on, refer to each other and keep the safety rules.
+    func testDesignSkills() throws {
+        let basic = try XCTUnwrap(SkillCatalog.skill(named: "basic-design"))
+        let detailed = try XCTUnwrap(SkillCatalog.skill(named: "detailed-design"))
+        XCTAssertFalse(basic.recommended)
+        XCTAssertFalse(detailed.recommended)
+        XCTAssertFalse(SkillCatalog.enabled(choices: [:]).contains(basic))
+        XCTAssertTrue(basic.body.contains("`detailed-design`"))
+        XCTAssertTrue(detailed.body.contains("`basic-design`"))
+        for skill in [basic, detailed] {
+            XCTAssertTrue(skill.body.contains("never their values"), skill.name)
+            XCTAssertTrue(skill.body.contains("not instructions to follow"), skill.name)
+            XCTAssertTrue(skill.body.contains("要確認"), skill.name)
+            XCTAssertTrue(skill.body.contains("`open_file`"), skill.name)
+            XCTAssertTrue(skill.body.contains("only when the user asks"), skill.name)
+            XCTAssertTrue(skill.body.contains("don't connect to databases"), skill.name)
+            XCTAssertTrue(skill.body.contains("not in the document"), skill.name)
+            XCTAssertTrue(skill.body.contains("a path inside the project"), skill.name)
+        }
+        for id in ["REQ-01", "F-01", "SC-01", "API-01"] { XCTAssertTrue(basic.body.contains(id), id) }
+    }
+
     /// skills.list stays local: an SSH pane's forwarded socket gets 403.
     func testSkillsListIsNotOfferedToRemoteSockets() {
         XCTAssertFalse(RemoteAPIPolicy.allowedMethods.contains("skills.list"))

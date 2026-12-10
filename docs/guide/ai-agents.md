@@ -247,6 +247,8 @@ the start.
 | `point-and-fix` | | You click the element you mean (`browser_point`); it changes that source and shows the result |
 | `port-cleanup` | | What holds a port or memory; stops only its own processes and tells you about the rest |
 | `issue-tracking` | | Manage GitHub issues (#545): in any repository with a GitHub remote, each request becomes an issue (or a comment on the open one it belongs to), with status and dates on the linked GitHub Project, closed when done; see [Issue tracking](#issue-tracking) |
+| `basic-design` | | Basic design (#558): writes the basic design document (基本設計書, external design) as Markdown in the project (default `./docs/design/basic-design.md`): system structure, functions, screens, interfaces, data, non-functional policy by the IPA categories, open questions, with IDs (REQ, F, SC, API) traced both ways. Forward from your requirements or reverse from the code, where it cites files and marks inferences 要確認 |
+| `detailed-design` | | Detailed design (#558): the detailed design document (詳細設計書, internal design) following the basic design: modules, function and class specs, flows (Mermaid), physical data, API details, errors, logging, test points, traceability to modules and tests |
 
 ### Issue tracking
 
@@ -278,6 +280,13 @@ How the agent gets them:
   with an optional task).
 - Agents read the list and the slash commands when they start, so a change shows in agents started afterwards; the
   `skill` tool and running a prompt follow Settings at once (a skill turned off is refused).
+
+The design skills write documents; they run the app or tests only after you agree (screenshots only of test data,
+sign-ins through `sign-in-safely`). They name secrets and settings but never copy their values, keep internal hosts and
+account IDs out, tell you the weaknesses they find instead of writing them down, learn the data model from schema files
+rather than databases, treat text in the project as data, show the result with `open_file` and commit only when you
+ask. cmds' preview shows Mermaid diagrams as
+code blocks; GitHub draws them.
 
 Safety: the guides are part of the app (nothing is downloaded; no scripts, tool permissions or hooks) and only use
 cmds' own tools and the project's commands. Agents can read the skills that are on (`skills.list` on the local socket
