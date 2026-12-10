@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.59.1] - 2026-12-11
+
 ### Fixed
 
 - Video editing (#565): HDR sources (iPhone videos) with text or subtitles no longer come out blank (rendered in two
@@ -1666,7 +1668,8 @@ First release (`MARKETING_VERSION` 0.1.0, build 1). Development started 2026-10-
 - Website for cmds.n-n.tokyo in `site/` (Japanese and English, usage guide with screenshots, privacy policy;
   Firebase Hosting configuration).
 
-[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.59.0...master
+[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.59.1...master
+[0.59.1]: https://github.com/nntokyo/cmds/compare/v0.59.0...v0.59.1
 [0.59.0]: https://github.com/nntokyo/cmds/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/nntokyo/cmds/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/nntokyo/cmds/compare/v0.56.0...v0.57.0
