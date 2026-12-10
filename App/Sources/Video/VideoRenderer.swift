@@ -102,24 +102,64 @@ struct VideoRenderer {
     /// With `at`, frames at those times instead (#579).
     static func contactSheet(path: String, count: Int, at wanted: [Double]? = nil) async throws -> VideoFrameSheet {
         try checkReadable(path, what: "video")
-        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
         let name = (path as NSString).lastPathComponent
-        let (shown, duration) = try await reading(path, what: "video", kind: "a video") {
-            guard let track = try await asset.loadTracks(withMediaType: .video).first else {
-                throw VideoEditError("video: \(name) has no picture")
+        // GIFs through ImageIO: AVFoundation cannot read them, not even the ones video_edit writes (#583).
+        let gif = try GIFFile.open(path, what: "video")
+        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        let shown: CGSize, duration: Double
+        if let gif {
+            // ImageIO decodes a GIF frame at full size before shrinking it: a 30000×30000 canvas (a file under 1 MB)
+            // takes gigabytes. Sheets only for GIFs a person would make; video info still reads any.
+            guard gif.width <= GIFFile.maxSide, gif.height <= GIFFile.maxSide, gif.width * gif.height <= GIFFile.maxPixels else {
+                throw VideoEditError("video: \(name) is \(gif.width)×\(gif.height): contact sheets take GIFs up to "
+                                     + "\(GIFFile.maxSide) px a side and 16 million pixels")
             }
-            return (try await orientedSize(of: track), try await asset.load(.duration).seconds)
+            (shown, duration) = (CGSize(width: gif.width, height: gif.height), gif.duration)
+        } else {
+            (shown, duration) = try await reading(path, what: "video", kind: "a video") {
+                guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+                    throw VideoEditError("video: \(name) has no picture")
+                }
+                return (try await orientedSize(of: track), try await asset.load(.duration).seconds)
+            }
         }
         let times = try wanted.map { try VideoFrames.checked($0, duration: duration) }
             ?? VideoFrames.times(duration: duration, count: count)
         let tile = VideoFrames.tileSize(width: shown.width, height: shown.height)
         let grid = VideoFrames.grid(count: times.count)
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: tile.width * 2, height: tile.height * 2)
-        let tolerance = CMTime(seconds: 0.1, preferredTimescale: 600)
-        generator.requestedTimeToleranceBefore = tolerance
-        generator.requestedTimeToleranceAfter = tolerance
+
+        // One picture per time (nil: none could be made), in the order asked for.
+        var images = [CGImage?](repeating: nil, count: times.count)
+        if let gif {
+            // Each frame decoded once, however many times show it (a one-frame GIF: once, not 24 times).
+            var decoded: [Int: CGImage?] = [:]
+            for (index, time) in times.enumerated() {
+                try Task.checkCancellation()
+                let frame = VideoFrames.frameIndex(at: time, delays: gif.delays)
+                if decoded[frame] == nil {
+                    decoded[frame] = gif.image(at: frame, maxPixels: Int(max(tile.width, tile.height) * 2))
+                }
+                images[index] = decoded[frame] ?? nil
+            }
+        } else {
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: tile.width * 2, height: tile.height * 2)
+            let tolerance = CMTime(seconds: 0.1, preferredTimescale: 600)
+            generator.requestedTimeToleranceBefore = tolerance
+            generator.requestedTimeToleranceAfter = tolerance
+            let requested = times.map { CMTime(seconds: $0, preferredTimescale: 600) }
+            var placed = Set<Int>()
+            for await result in generator.images(for: requested) {
+                try Task.checkCancellation()
+                // Placed by the time it was asked for, not by the order the images come in; the same time asked
+                // twice fills both of its places.
+                guard let index = requested.indices.first(where: { requested[$0] == result.requestedTime && !placed.contains($0) })
+                else { continue }
+                placed.insert(index)
+                images[index] = try? result.image
+            }
+        }
 
         let gap = 4.0, label = 18.0
         let width = Int(Double(grid.columns) * (tile.width + gap) + gap)
@@ -131,20 +171,12 @@ struct VideoRenderer {
         }
         context.setFillColor(CGColor(gray: 0.12, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        let requested = times.map { CMTime(seconds: $0, preferredTimescale: 600) }
-        var placed = Set<Int>()
-        for await result in generator.images(for: requested) {
-            try Task.checkCancellation()
-            // Placed by the time it was asked for, not by the order the images come in; the same time asked twice
-            // fills both of its places.
-            guard let index = requested.indices.first(where: { requested[$0] == result.requestedTime && !placed.contains($0) })
-            else { continue }
-            placed.insert(index)
+        for (index, image) in images.enumerated() {
             let column = index % grid.columns, row = index / grid.columns
             // Core Graphics counts from the bottom: the first row is at the top.
             let x = gap + Double(column) * (tile.width + gap)
             let y = Double(height) - Double(row + 1) * (tile.height + label + gap)
-            if let image = try? result.image {
+            if let image {
                 context.draw(image, in: CGRect(x: x, y: y + label, width: tile.width, height: tile.height))
             }
             let previous = NSGraphicsContext.current
@@ -181,10 +213,57 @@ struct VideoRenderer {
         }
     }
 
+    /// A GIF read with ImageIO (#583): its frames' delays, size and pictures.
+    struct GIFFile {
+        static let maxSide = 4096
+        static let maxPixels = 16_000_000
+        let source: CGImageSource
+        let delays: [Double]
+        let width: Int
+        let height: Int
+        var duration: Double { delays.reduce(0, +) }
+
+        /// nil when the file is not a GIF (its first bytes); throws when it is one ImageIO cannot read.
+        static func open(_ path: String, what: String) throws -> GIFFile? {
+            guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+            let magic = (try? handle.read(upToCount: 6)) ?? Data()
+            try? handle.close()
+            guard magic == Data("GIF87a".utf8) || magic == Data("GIF89a".utf8) else { return nil }
+            let name = (path as NSString).lastPathComponent
+            guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL,
+                                                          [kCGImageSourceShouldCache: false] as CFDictionary),
+                  CGImageSourceGetCount(source) > 0,
+                  let first = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = first[kCGImagePropertyPixelWidth] as? Int, let height = first[kCGImagePropertyPixelHeight] as? Int
+            else { throw VideoEditError("\(what): \(name) is not a GIF macOS can read") }
+            let delays = (0..<CGImageSourceGetCount(source)).map { index -> Double in
+                let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
+                let gif = properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+                let delay = (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double).flatMap { $0 > 0 ? $0 : nil }
+                    ?? gif?[kCGImagePropertyGIFDelayTime] as? Double
+                return VideoFrames.gifDelay(delay)
+            }
+            return GIFFile(source: source, delays: delays, width: width, height: height)
+        }
+
+        func image(at index: Int, maxPixels: Int) -> CGImage? {
+            CGImageSourceCreateThumbnailAtIndex(source, index, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: max(maxPixels, 16),
+                kCGImageSourceShouldCacheImmediately: true,
+            ] as CFDictionary)
+        }
+    }
+
     // MARK: - Info
 
     static func info(path: String) async throws -> VideoInfo {
         try checkReadable(path, what: "video")
+        if let gif = try GIFFile.open(path, what: "video") {
+            let bytes = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value ?? 0
+            return VideoInfo(path: path, duration: gif.duration, width: gif.width, height: gif.height,
+                             fps: gif.duration > 0 ? (Double(gif.delays.count) / gif.duration * 100).rounded() / 100 : nil,
+                             videoCodec: "gif", audioCodec: nil, hasAudio: false, bytes: bytes)
+        }
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
         let duration = try await reading(path, what: "video", kind: "a video or audio file") {
             try await asset.load(.duration).seconds
