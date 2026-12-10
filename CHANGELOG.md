@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Video tools name the file that macOS cannot read as video or audio ("clip 2: notes.json is not a video macOS can
+  read") instead of a bare system error (#574).
 - Text burned into a video by video_edit was sometimes missing from the whole result (about one render in ten); it is
   now always there, and timed text shows exactly in its range (#572).
 - A video playing in a preview pane pauses when the pane is hidden (another workspace or tab) or leaves the window,

@@ -27,6 +27,23 @@ struct VideoRenderer {
 
     // MARK: - Checks
 
+    /// Runs `body` (loading a file's tracks or length): AVFoundation's own errors ("The operation could not be
+    /// completed", "開けません") become "clip 2: notes.txt is not a video macOS can read" (#574).
+    static func reading<T>(_ path: String, what: String, kind: String = "video",
+                           _ body: () async throws -> T) async throws -> T {
+        do {
+            return try await body()
+        } catch let error as VideoEditError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // A stopped render: AVFoundation may answer with an error of its own rather than CancellationError.
+            if Task.isCancelled { throw CancellationError() }
+            throw VideoEditError("\(what): \((path as NSString).lastPathComponent) is not \(kind) macOS can read")
+        }
+    }
+
     /// A readable regular file (not a folder, device or socket).
     static func checkReadable(_ path: String, what: String) throws {
         var isDirectory: ObjCBool = false
@@ -85,18 +102,11 @@ struct VideoRenderer {
         try checkReadable(path, what: "video")
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
         let name = (path as NSString).lastPathComponent
-        let track: AVAssetTrack, shown: CGSize, duration: Double
-        do {
-            guard let first = try await asset.loadTracks(withMediaType: .video).first else {
+        let (shown, duration) = try await reading(path, what: "video", kind: "a video") {
+            guard let track = try await asset.loadTracks(withMediaType: .video).first else {
                 throw VideoEditError("video: \(name) has no picture")
             }
-            track = first
-            shown = try await orientedSize(of: track)
-            duration = try await asset.load(.duration).seconds
-        } catch let error as VideoEditError {
-            throw error
-        } catch {
-            throw VideoEditError("video: \(name) is not a video macOS can read")
+            return (try await orientedSize(of: track), try await asset.load(.duration).seconds)
         }
         let times = VideoFrames.times(duration: duration, count: count)
         let tile = VideoFrames.tileSize(width: shown.width, height: shown.height)
@@ -169,7 +179,9 @@ struct VideoRenderer {
     static func info(path: String) async throws -> VideoInfo {
         try checkReadable(path, what: "video")
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-        let duration = try await asset.load(.duration).seconds
+        let duration = try await reading(path, what: "video", kind: "a video or audio file") {
+            try await asset.load(.duration).seconds
+        }
         var width = 0, height = 0
         var fps: Double?
         var videoCodec: String?
@@ -184,7 +196,9 @@ struct VideoRenderer {
         let audio = try await asset.loadTracks(withMediaType: .audio).first
         let audioCodec: String? = if let audio { try await codec(of: audio) } else { nil }
         let bytes = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value ?? 0
-        guard duration.isFinite, duration > 0 || width > 0 else { throw VideoEditError("\(path) is not a video or audio file") }
+        guard duration.isFinite, duration > 0 || width > 0 else {
+            throw VideoEditError("video: \((path as NSString).lastPathComponent) is not a video or audio file")
+        }
         return VideoInfo(path: path, duration: duration.isFinite ? duration : 0, width: width, height: height, fps: fps,
                          videoCodec: videoCodec, audioCodec: audioCodec, hasAudio: audio != nil, bytes: bytes)
     }
@@ -239,15 +253,17 @@ struct VideoRenderer {
         var durations: [Double] = []
         for (index, clip) in edit.clips.enumerated() {
             let asset = assets[clip.source]!
-            guard let video = try await asset.loadTracks(withMediaType: .video).first else {
-                throw VideoEditError("clip \(index + 1): \((clip.source as NSString).lastPathComponent) has no picture")
+            try await Self.reading(clip.source, what: "clip \(index + 1)", kind: "a video") {
+                guard let video = try await asset.loadTracks(withMediaType: .video).first else {
+                    throw VideoEditError("clip \(index + 1): \((clip.source as NSString).lastPathComponent) has no picture")
+                }
+                sources.append(Source(video: video, audio: try await asset.loadTracks(withMediaType: .audio).first,
+                                      size: try await Self.orientedSize(of: video),
+                                      natural: try await video.load(.naturalSize),
+                                      transform: try await video.load(.preferredTransform),
+                                      fps: try await video.load(.nominalFrameRate)))
+                durations.append(try await asset.load(.duration).seconds)
             }
-            sources.append(Source(video: video, audio: try await asset.loadTracks(withMediaType: .audio).first,
-                                  size: try await Self.orientedSize(of: video),
-                                  natural: try await video.load(.naturalSize),
-                                  transform: try await video.load(.preferredTransform),
-                                  fps: try await video.load(.nominalFrameRate)))
-            durations.append(try await asset.load(.duration).seconds)
         }
         try Task.checkCancellation()
 
@@ -407,10 +423,13 @@ struct VideoRenderer {
 
     /// Whether any source has HDR video (iPhone videos are HLG).
     private static func anyHDR(_ paths: [String]) async throws -> Bool {
-        for path in Set(paths) {
+        var seen: Set<String> = []
+        for (index, path) in paths.enumerated() where seen.insert(path).inserted {
             let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-            for track in try await asset.loadTracks(withMediaType: .video)
-            where try await track.load(.mediaCharacteristics).contains(.containsHDRVideo) {
+            let tracks = try await reading(path, what: "clip \(index + 1)", kind: "a video") {
+                try await asset.loadTracks(withMediaType: .video)
+            }
+            for track in tracks where try await track.load(.mediaCharacteristics).contains(.containsHDRVideo) {
                 return true
             }
         }
@@ -428,7 +447,10 @@ struct VideoRenderer {
         // intermediate is never bigger than the result and the second pass does not resize (a GIF's default width
         // would otherwise shrink a width that was asked for).
         let asset = AVURLAsset(url: URL(fileURLWithPath: edit.clips[0].source))
-        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+        let firstTracks = try await Self.reading(edit.clips[0].source, what: "clip 1", kind: "a video") {
+            try await asset.loadTracks(withMediaType: .video)
+        }
+        guard let track = firstTracks.first else {
             throw VideoEditError("clip 1: \((edit.clips[0].source as NSString).lastPathComponent) has no picture")
         }
         let oriented = try await Self.orientedSize(of: track)
@@ -541,10 +563,12 @@ struct VideoRenderer {
     private func addMusic(_ music: VideoEdit.Music, to composition: AVMutableComposition,
                           length: CMTime) async throws -> AVAudioMixInputParameters {
         let asset = AVURLAsset(url: URL(fileURLWithPath: music.path))
-        guard let source = try await asset.loadTracks(withMediaType: .audio).first else {
-            throw VideoEditError("music: \((music.path as NSString).lastPathComponent) has no sound")
+        let (source, musicLength) = try await Self.reading(music.path, what: "music", kind: "an audio file") {
+            guard let source = try await asset.loadTracks(withMediaType: .audio).first else {
+                throw VideoEditError("music: \((music.path as NSString).lastPathComponent) has no sound")
+            }
+            return (source, try await asset.load(.duration))
         }
-        let musicLength = try await asset.load(.duration)
         guard musicLength.seconds >= 1,
               let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
         else { throw VideoEditError("music: the file is shorter than 1 second") }
