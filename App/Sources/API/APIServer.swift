@@ -302,7 +302,8 @@ final class APIServer {
                 if try params.bool("videoEditor") == true {
                     // The video editing bar (#562), filled in, in Light or Dark.
                     guard let png = preview.debugVideoEditorSnapshot(dark: try params.bool("dark") ?? false,
-                                                                     exportTo: try params.string("exportTo")) else {
+                                                                     exportTo: try params.string("exportTo"),
+                                                                     join: try params.string("join")) else {
                         throw RPCError.invalidParams("nothing to draw")
                     }
                     connection.reply(id: id, result: ["png_base64": .string(png.base64EncodedString())])

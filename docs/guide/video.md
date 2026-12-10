@@ -11,8 +11,8 @@ player. The scissors in the pane's header show the editing bar under the player:
 
 | Row | What it does |
 |---|---|
-| Range | **Trim…** uses the player's own trimming handles; the range shows next to it |
-| Clips | **Add Clip…** joins more videos after this one, in order; ⊖ removes the last |
+| Range | **Trim…** uses the player's own trimming handles on the clip the player shows; its range shows next to it |
+| Clips | The clip menu picks which clip the player shows (each trimmed one with its range); **Add Clip…** joins more videos after the others, in order, and shows the first new one; ⊖ removes the clip shown (not the pane's own video) |
 | Text | A line drawn over the video, at the top, centre or bottom (bottom: on a dark band) |
 | Subtitles | An `.srt` (SubRip) file, burned into the picture |
 | Frame | The shape: original, 16:9, 9:16 (vertical, for short videos), 1:1, 4:5; with a new shape, add bars or crop to fill |
@@ -20,7 +20,8 @@ player. The scissors in the pane's header show the editing bar under the player:
 | Music | A sound file mixed under the video at its own volume, repeated to the end and faded out |
 | Export | MP4 (H.264, plays everywhere), MP4 (HEVC, about half the size), MOV or GIF (up to 60 s, 640 px wide, 10 fps) |
 
-**Export…** asks where to save (next to the source, `name-edit.mp4`); replacing a file is only possible after the
+Hiding the bar (the scissors) shows the pane's own video again; the clips and their ranges stay until the pane
+shows another file. **Export…** asks where to save (next to the source, `name-edit.mp4`); replacing a file is only possible after the
 save panel asks you. The bar shows the progress and **Show** opens the result in the pane. The source files are never
 changed.
 

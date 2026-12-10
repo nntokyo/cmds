@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Video editing bar: every clip can be trimmed (#570). The Clips row picks the clip the player shows; Trim… sets its
+  range and ⊖ removes it. Before, only the pane's own video could be trimmed and ⊖ removed the last clip.
+
 ### Fixed
 
 - A video playing in a preview pane pauses when the pane is hidden (another workspace or tab) or leaves the window,

@@ -17,7 +17,9 @@ final class VideoEditorBar: NSView {
     private var pollTimer: Timer?
 
     private let rangeLabel = NSTextField(labelWithString: "")
-    private let clipsLabel = NSTextField(labelWithString: "")
+    /// The clip the player shows: Trim… and ⊖ act on it (#570).
+    private let clipPopup = NSPopUpButton()
+    private var selected = 0
     private let removeClipButton = NSButton()
     private let textField = NSTextField()
     private let positionPopup = NSPopUpButton()
@@ -61,7 +63,7 @@ final class VideoEditorBar: NSView {
         let trimButton = Self.button(String(localized: "Trim…", comment: "Video editing bar (#562)"), self, #selector(trim))
         let addClipButton = Self.button(String(localized: "Add Clip…", comment: "Video editing bar: join another video (#562)"),
                                         self, #selector(addClip))
-        Self.configureIcon(removeClipButton, "minus.circle", String(localized: "Remove the last clip", comment: "Video editing bar (#562)"),
+        Self.configureIcon(removeClipButton, "minus.circle", String(localized: "Remove this clip", comment: "Video editing bar (#570)"),
                            self, #selector(removeClip))
         textField.placeholderString = String(localized: "Text on the video", comment: "Video editing bar (#562)")
         textField.target = self
@@ -131,7 +133,13 @@ final class VideoEditorBar: NSView {
         showButton.bezelStyle = .push
         showButton.controlSize = .small
         showButton.isHidden = true
-        for label in [rangeLabel, clipsLabel, subtitlesLabel, musicLabel, statusLabel] {
+        clipPopup.target = self
+        clipPopup.action = #selector(clipPicked)
+        clipPopup.controlSize = .small
+        clipPopup.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        clipPopup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        clipPopup.toolTip = String(localized: "The clip shown in the player: Trim… and ⊖ act on it", comment: "Video editing bar (#570)")
+        for label in [rangeLabel, subtitlesLabel, musicLabel, statusLabel] {
             label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
             label.textColor = .secondaryLabelColor
             label.lineBreakMode = .byTruncatingMiddle
@@ -147,7 +155,7 @@ final class VideoEditorBar: NSView {
         }
         let grid = NSGridView(views: [
             [Self.label(String(localized: "Range", comment: "Video editing bar row (#562)")), row([trimButton, rangeLabel])],
-            [Self.label(String(localized: "Clips", comment: "Video editing bar row (#562)")), row([addClipButton, removeClipButton, clipsLabel])],
+            [Self.label(String(localized: "Clips", comment: "Video editing bar row (#562)")), row([clipPopup, addClipButton, removeClipButton])],
             [Self.label(String(localized: "Text", comment: "Video editing bar row (#562)")), row([textField, positionPopup])],
             [Self.label(String(localized: "Subtitles", comment: "Video editing bar row (#562)")), row([subtitlesButton, clearSubtitlesButton, subtitlesLabel])],
             [Self.label(String(localized: "Frame", comment: "Video editing bar row (#562)")), row([shapePopup, fitPopup])],
@@ -211,15 +219,17 @@ final class VideoEditorBar: NSView {
     // MARK: - State
 
     private func refresh() {
-        let first = draft.clips[0]
-        if first.start != nil || first.end != nil {
-            rangeLabel.stringValue = "\(Self.clock(first.start ?? 0)) – \(first.end.map(Self.clock) ?? String(localized: "end", comment: "Video range: to the end of the file (#562)"))"
-        } else {
-            rangeLabel.stringValue = String(localized: "Whole video", comment: "Video editing bar: no trim (#562)")
+        selected = min(selected, draft.clips.count - 1)
+        rangeLabel.stringValue = Self.range(of: draft.clips[selected])
+        clipPopup.removeAllItems()
+        for (index, clip) in draft.clips.enumerated() {
+            let name = (clip.source as NSString).lastPathComponent
+            let trimmed = clip.start != nil || clip.end != nil ? "  (\(Self.range(of: clip)))" : ""
+            clipPopup.addItem(withTitle: "\(index + 1). \(name)\(trimmed)")
         }
-        let names = draft.clips.map { ($0.source as NSString).lastPathComponent }
-        clipsLabel.stringValue = names.joined(separator: " + ")
-        removeClipButton.isEnabled = draft.clips.count > 1
+        clipPopup.selectItem(at: selected)
+        // The pane's own video stays: only joined clips can be removed.
+        removeClipButton.isEnabled = selected > 0
         subtitlesLabel.stringValue = draft.subtitles.map { ($0 as NSString).lastPathComponent }
             ?? String(localized: "None", comment: "Video editing bar: no subtitles / music (#562)")
         clearSubtitlesButton.isHidden = draft.subtitles == nil
@@ -230,6 +240,14 @@ final class VideoEditorBar: NSView {
         fitPopup.isEnabled = draft.shape != nil
         volumeLabel.stringValue = "\(Int((draft.volume * 100).rounded()))%"
         exportButton.isEnabled = jobID == nil
+    }
+
+    private static func range(of clip: VideoEdit.Clip) -> String {
+        guard clip.start != nil || clip.end != nil else {
+            return String(localized: "Whole video", comment: "Video editing bar: no trim (#562)")
+        }
+        let end = clip.end.map(clock) ?? String(localized: "end", comment: "Video range: to the end of the file (#562)")
+        return "\(clock(clip.start ?? 0)) – \(end)"
     }
 
     static func clock(_ seconds: Double) -> String {
@@ -257,9 +275,10 @@ final class VideoEditorBar: NSView {
             MainActor.assumeIsolated {
                 guard let self, result == .okButton, let item = playerView.player?.currentItem else { return }
                 let start = item.reversePlaybackEndTime, end = item.forwardPlaybackEndTime
-                self.draft.clips[0].start = start.isValid && start.seconds > 0.01 ? start.seconds : nil
+                let index = self.selected
+                self.draft.clips[index].start = start.isValid && start.seconds > 0.01 ? start.seconds : nil
                 let duration = item.duration.seconds
-                self.draft.clips[0].end = end.isValid && end.seconds.isFinite && (!duration.isFinite || end.seconds < duration - 0.01)
+                self.draft.clips[index].end = end.isValid && end.seconds.isFinite && (!duration.isFinite || end.seconds < duration - 0.01)
                     ? end.seconds : nil
                 self.refresh()
             }
@@ -281,14 +300,42 @@ final class VideoEditorBar: NSView {
         choose([.movie], multiple: true) { [weak self] urls in
             guard let self else { return }
             let room = VideoEditLimits.maxClips - self.draft.clips.count
-            self.draft.clips += urls.prefix(max(0, room)).map { VideoEdit.Clip(source: $0.path) }
-            self.refresh()
+            let added = urls.prefix(max(0, room)).map { VideoEdit.Clip(source: $0.path) }
+            self.draft.clips += added
+            // Show the first new clip, ready to be trimmed.
+            if added.isEmpty { self.refresh() } else { self.show(clip: self.draft.clips.count - added.count) }
         }
     }
 
     @objc private func removeClip() {
-        guard draft.clips.count > 1 else { return }
-        draft.clips.removeLast()
+        guard selected > 0, selected < draft.clips.count else { return }
+        draft.clips.remove(at: selected)
+        show(clip: selected - 1)
+    }
+
+    @objc private func clipPicked() {
+        show(clip: max(0, clipPopup.indexOfSelectedItem))
+    }
+
+    /// The pane loaded its own video into the player again (the file changed): the first clip is the one shown.
+    func playerShowsSource() {
+        selected = 0
+        refresh()
+    }
+
+    /// Shows clip `index` in the player, with its trimmed range as the player's play range, so Trim… starts from it.
+    func show(clip index: Int) {
+        guard draft.clips.indices.contains(index) else { return }
+        let changed = index != selected || playerView?.player == nil
+        selected = index
+        if changed, let playerView {
+            playerView.player?.pause()
+            let clip = draft.clips[index]
+            let item = AVPlayerItem(url: URL(fileURLWithPath: clip.source))
+            if let start = clip.start { item.reversePlaybackEndTime = CMTime(seconds: start, preferredTimescale: 600) }
+            if let end = clip.end { item.forwardPlaybackEndTime = CMTime(seconds: end, preferredTimescale: 600) }
+            playerView.player = AVPlayer(playerItem: item)
+        }
         refresh()
     }
 
@@ -393,7 +440,11 @@ final class VideoEditorBar: NSView {
 
     #if DEBUG
     /// Tests only: Export… without the save panel (the panel is the only part left out).
-    func debugExport(to path: String) {
+    func debugExport(to path: String, joining other: String? = nil) {
+        if let other, draft.clips.count == 1 {
+            draft.clips.append(VideoEdit.Clip(source: other, start: 0.5, end: 2))
+            show(clip: 1)
+        }
         controlChanged()
         start(draft.edit(output: path, overwrite: FileManager.default.fileExists(atPath: path)))
     }
@@ -402,7 +453,8 @@ final class VideoEditorBar: NSView {
     func debugFill() {
         draft.clips[0].start = 1.5
         draft.clips[0].end = 4
-        if draft.clips.count == 1 { draft.clips.append(VideoEdit.Clip(source: "/tmp/second-clip.mov")) }
+        if draft.clips.count == 1 { draft.clips.append(VideoEdit.Clip(source: "/tmp/second-clip.mov", start: 0.5, end: 2)) }
+        selected = 1
         draft.subtitles = "/tmp/captions.srt"
         textField.stringValue = "Hello"
         shapePopup.selectItem(at: 2)

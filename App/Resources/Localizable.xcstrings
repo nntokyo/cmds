@@ -19346,13 +19346,13 @@
         }
       }
     },
-    "Remove the last clip" : {
+    "Remove this clip" : {
       "comment" : "Video editing bar (#562)",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最後のクリップを外す"
+            "value" : "このクリップを外す"
           }
         }
       }
@@ -19747,6 +19747,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 件の動画の書き出しが終わっていません。終了すると止まり、途中のファイルは残りません。"
+          }
+        }
+      }
+    },
+    "The clip shown in the player: Trim… and ⊖ act on it" : {
+      "comment" : "Video editing bar (#570)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレーヤーに表示しているクリップ。トリムと ⊖ はこのクリップに効きます"
           }
         }
       }
