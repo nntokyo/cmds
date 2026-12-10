@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.59.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.59.0</link>
-      <sparkle:version>79</sparkle:version>
-      <sparkle:shortVersionString>0.59.0</sparkle:shortVersionString>
+      <title>cmds 0.59.1</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.59.1</link>
+      <sparkle:version>80</sparkle:version>
+      <sparkle:shortVersionString>0.59.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 10 Dec 2026 15:08:17 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 15:36:23 GMT</pubDate>
       <description><![CDATA[
-<h3>新機能</h3>
+<h3>修正</h3>
 <ul>
-<li>動画の編集（#562）：プレビューで動画を再生し、はさみのボタンで編集バーを開けます。トリム、クリップの結合、文字や SRT 字幕の焼き込み、16:9・9:16・1:1・4:5 への変換（余白または切り取り）、MP4（H.264 / HEVC）・MOV・GIF での書き出し、音量、無音部分のカット、BGM。macOS の AVFoundation で書き出すため追加のインストールは不要で、動画はどこにも送りません。エージェントは MCP の <code>video_info</code>・<code>video_edit</code>・<code>video_status</code> と「動画の編集」スキル（設定 › スキル）で、スクリプトは <code>cmds video</code> で同じ編集ができます。元のファイルは読むだけで、既存のファイルは頼まれたときだけ置き換えます。</li>
+<li>動画の編集（#565）：iPhone で撮った HDR の動画に文字や字幕を入れると画面が真っ白（灰色）になる問題を直しました。動画の書き出し中に cmds を終了しようとすると確認するようになり、終了すると書き出しを止めて途中のファイルを消します。</li>
 </ul>
-<h3>Added</h3>
+<h3>Fixed</h3>
 <ul>
-<li>Video editing (#562): videos play in the preview pane and the scissors open an editing bar: trim, join clips, burn in text and SRT subtitles, reshape to 16:9, 9:16, 1:1 or 4:5 (bars or crop), export MP4 (H.264 / HEVC), MOV or GIF, volume, silence removal and background music. Rendered with macOS's AVFoundation: nothing to install, nothing uploaded. Agents use the MCP tools <code>video_info</code>, <code>video_edit</code> and <code>video_status</code> with the Edit videos skill (Settings › Skills); scripts use <code>cmds video</code>. Sources are only read; an existing file is replaced only when asked.</li>
+<li>Video editing (#565): HDR videos (iPhone) with text or subtitles no longer export a blank picture. Quitting cmds while videos are exporting asks first, then stops them and removes their temporary files.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.59.0/cmds-0.59.0.dmg" length="20339633" type="application/octet-stream" sparkle:edSignature="zka1LDhCiR+AfHgmV6UaxfVVEuEj7VsU5pTg3jZqrUmzzjfw/f1skrmUbZtltCIYD1E6yXFcrzfkrkgFZQETDA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.59.1/cmds-0.59.1.dmg" length="20355563" type="application/octet-stream" sparkle:edSignature="UpJIp7ikuZa2OUis6lJG/YQDql+wc7Ult62dOCHqJ+TIuP3ufTlJRj5n0OuP1qRtZUKpv0fa1FNDr+mryhx/Cw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: MZKvFZN+UIy6o2Wp05FQ6OH2tApykw0WJPQsaENnI+aMJhjhApKDXwkG7FhJkbdjg+IGSdLnNGA1pU/i0uvrDQ==
-length: 2785
+edSignature: x3+qurQDGyseltAmoNG73FdU5jxFQvBEe19fXaCZzr5AdQ3Kw0YRWij8JliXL/vuJIJI31zIwF/CcPrHu+bQAw==
+length: 1859
 -->
