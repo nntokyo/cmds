@@ -24,9 +24,9 @@ final class MCPServerTests: XCTestCase {
     /// The stub app's panes of w1 for pane.list: id → kind.
     private var paneKinds: [String: PaneKind] = ["p1": .terminal]
 
-    private func server(inside: Bool = true) -> MCPServer {
+    private func server(inside: Bool = true, directory: String? = nil) -> MCPServer {
         let environment = inside ? ["CMDS_PANE_ID": "p1", "CMDS_WORKSPACE_ID": "w1"] : [:]
-        return MCPServer(environment: environment) { [unowned self] method, params, _ in
+        return MCPServer(environment: environment, call: { [unowned self] method, params, _ in
             self.requests.append(Request(method: method, params: params))
             if let failure = self.failure { throw failure }
             if let pane = params["pane"]??.stringValue, self.closedPanes.contains(pane) {
@@ -56,7 +56,7 @@ final class MCPServerTests: XCTestCase {
                 })
             }
             return self.replies[method] ?? .object([:])
-        }
+        }, directory: directory)
     }
 
     private func callTool(_ server: MCPServer, _ name: String, _ arguments: String = "{}") -> JSONValue? {
@@ -162,7 +162,7 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(inside.compactMap { $0["name"]?.stringValue },
                        ["browser_open", "browser_profile", "browser_navigate", "browser_url", "browser_eval", "browser_snapshot", "browser_set_viewport",
                         "browser_console", "browser_source", "browser_seo", "browser_snapshot_tree", "browser_click", "browser_fill", "browser_upload", "browser_sign_in", "browser_wait_for",
-                        "browser_network", "browser_point", "browser_responsive", "browser_watch", "open_file", "terminal_split", "terminal_read", "terminal_send", "terminal_wait", "list_panes",
+                        "browser_network", "browser_point", "browser_responsive", "browser_watch", "open_file", "video_info", "video_edit", "video_status", "terminal_split", "terminal_read", "terminal_send", "terminal_wait", "list_panes",
                         "list_ports", "system_stats", "list_processes", "close_pane", "set_status", "list_agents", "notify_user",
                         "list_schedules", "propose_schedule", "request_schedule_run", "list_workspaces", "create_workspace",
                         "set_workspace_group", "track_issue", "skill"])
@@ -1011,4 +1011,35 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(text(result), "no browser pane in workspace w1")
         XCTAssertEqual(callTool(server(), "browser_eval")?["isError"], .bool(true))  // missing script
     }
+
+    /// #562: video_edit resolves relative paths against the agent's folder, checks the edit before sending it, waits
+    /// and shows the result; a render still running answers with how to follow it.
+    func testVideoEditRendersAndShowsTheResult() throws {
+        replies["video.render"] = .object(["id": "v1", "state": "done", "progress": 1, "output": "/work/out.mp4",
+                                           "duration": 3.5])
+        replies["pane.open_file"] = .object(["id": "p5"])
+        let edit = #"{"edit":{"clips":[{"source":"in.mov","end":3.5}],"output":{"path":"out.mp4"}},"wait":10}"#
+        let done = text(callTool(server(directory: "/work"), "video_edit", edit))
+        XCTAssertEqual(done, "v1 done: /work/out.mp4 (3.5 s). Showing it in preview pane p5.")
+        let render = try XCTUnwrap(requests.first { $0.method == "video.render" })
+        XCTAssertEqual(render.params["edit"]??["clips"]?.arrayValue?.first?["source"]?.stringValue, "/work/in.mov")
+        XCTAssertEqual(render.params["wait"]??.doubleValue, 10)
+        XCTAssertEqual(requests.last?.method, "pane.open_file")
+
+        // Refused before anything is sent: a URL source, the output over an input.
+        requests = []
+        let url = callTool(server(directory: "/work"), "video_edit", #"{"edit":{"clips":[{"source":"https://x.test/a.mp4"}],"output":{"path":"o.mp4"}}}"#)
+        XCTAssertEqual(url?["isError"], true)
+        XCTAssertTrue(text(url)?.contains("not a URL") == true)
+        let same = callTool(server(directory: "/work"), "video_edit", #"{"edit":{"clips":[{"source":"a.mov"}],"output":{"path":"/work/a.mov"}}}"#)
+        XCTAssertTrue(text(same)?.contains("must not be one of the files") == true)
+        XCTAssertTrue(requests.isEmpty)
+
+        replies["video.render"] = .object(["id": "v2", "state": "rendering", "progress": 0.5, "output": "/work/out.mp4"])
+        let running = text(callTool(server(directory: "/work"), "video_edit", edit))
+        XCTAssertTrue(running?.contains("video_status (job v2") == true)
+        replies["video.cancel"] = .object(["id": "v2", "state": "cancelled", "progress": 0.5, "output": "/work/out.mp4"])
+        XCTAssertEqual(text(callTool(server(), "video_status", #"{"job":"v2","cancel":true}"#)), "v2 cancelled: /work/out.mp4")
+    }
+
 }

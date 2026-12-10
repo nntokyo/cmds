@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Video editing (#562): cut, join, text, burned-in SubRip subtitles, size and shape (16:9, 9:16, 1:1, 4:5; bars or
+  crop), MP4 (H.264 / HEVC), MOV and GIF, volume, silence removal and background music, rendered with AVFoundation
+  (nothing to install). In a preview pane: videos play in the player, and the scissors show an editing bar (Trim…,
+  Add Clip…, text, subtitles, frame, sound, music, Export… through a save panel). For agents: MCP tools `video_info`,
+  `video_edit`, `video_status` and the `video-edit` skill (Settings › Skills › Edit videos); `cmds video info / render
+  / status / cancel`; socket API `video.*` (local socket only). Sources are only read; the output is written to a
+  temporary file and moved into place, never over an input, and over an existing file only when asked. See
+  docs/guide/video.md.
+
 ## [0.58.0] - 2026-12-10
 
 ### Added

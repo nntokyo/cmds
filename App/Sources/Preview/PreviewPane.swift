@@ -1,4 +1,5 @@
 import AppKit
+import AVKit
 import CmdsCore
 import Quartz
 import UniformTypeIdentifiers
@@ -23,6 +24,11 @@ final class PreviewPane: NSView {
     private let pathButton = NSButton(title: "", target: nil, action: nil)
     private let openButton = PreviewPane.headerButton("arrow.up.forward.app", label: String(localized: "Open in Default App"))
     private let reloadButton = PreviewPane.headerButton("arrow.clockwise", label: String(localized: "Reload"))
+    /// Videos (#562): shows or hides the editing bar under the player.
+    private let editButton = PreviewPane.headerButton("scissors", label: String(localized: "Edit Video", comment: "Preview pane header button (#562)"))
+    private var videoContainer: NSStackView?
+    private var playerView: AVPlayerView?
+    private(set) var editorBar: VideoEditorBar?
     private let contentHost = NSView()
     private var content: NSView?
     private var quickLook: QLPreviewView?
@@ -108,10 +114,26 @@ final class PreviewPane: NSView {
     }
     #endif
 
+    #if DEBUG
+    /// Tests only: the editing bar open (and filled in), drawn off screen in Light or Dark.
+    func debugVideoEditorSnapshot(dark: Bool, exportTo: String? = nil) -> Data? {
+        if editorBar == nil { toggleVideoEditor() }
+        if let exportTo {
+            editorBar?.debugExport(to: exportTo)
+        } else {
+            editorBar?.debugFill()
+        }
+        return OffscreenSnapshot.png(of: self, dark: dark)
+    }
+    #endif
+
     func tearDown() {
         watcher?.cancel()
         watcher = nil
         quickLook?.close()
+        playerView?.player?.pause()
+        playerView?.player = nil
+        editorBar?.tearDown()
         webView?.navigationDelegate = nil
         webView?.stopLoading()
     }
@@ -148,9 +170,58 @@ final class PreviewPane: NSView {
                 image.size = NSSize(width: rep.pixelsWide, height: rep.pixelsHigh)
             }
             view.image = image
+        case .video:
+            showVideo(url)
         case .quickLook:
             showQuickLook(url)
         }
+    }
+
+    /// Movies play in AVKit's player (#562), with the editing bar under it when the header's scissors are on.
+    private func showVideo(_ url: URL) {
+        let container = videoContainer ?? makeVideoContainer()
+        if content !== container { setContent(container) }
+        let player = playerView!
+        player.player?.pause()
+        player.player = AVPlayer(url: url)
+        if let bar = editorBar, bar.draft.clips.first?.source != path {
+            bar.tearDown()
+            container.removeArrangedSubview(bar)
+            bar.removeFromSuperview()
+            editorBar = nil
+            editButton.state = .off
+        }
+    }
+
+    private func makeVideoContainer() -> NSStackView {
+        let player = AVPlayerView()
+        player.controlsStyle = .inline
+        player.showsFullScreenToggleButton = true
+        player.setContentHuggingPriority(.defaultLow, for: .vertical)
+        player.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        let stack = NSStackView(views: [player])
+        stack.orientation = .vertical
+        stack.spacing = 0
+        stack.alignment = .width
+        stack.distribution = .fill
+        playerView = player
+        videoContainer = stack
+        return stack
+    }
+
+    @objc private func toggleVideoEditor() {
+        guard let container = videoContainer, let player = playerView else { return }
+        if let bar = editorBar {
+            bar.isHidden.toggle()
+            editButton.state = bar.isHidden ? .off : .on
+            return
+        }
+        let bar = VideoEditorBar(source: path, playerView: player)
+        bar.onShow = { [weak self] output in self?.open(path: output) }
+        bar.setContentHuggingPriority(.required, for: .vertical)
+        container.addArrangedSubview(bar)
+        editorBar = bar
+        editButton.state = .on
     }
 
     private func showQuickLook(_ url: URL) {
@@ -161,7 +232,7 @@ final class PreviewPane: NSView {
         view.previewItem = url as NSURL
     }
 
-    private enum RenderMode { case markdown, diff, text, source, image, quickLook }
+    private enum RenderMode { case markdown, diff, text, source, image, video, quickLook }
 
     private var renderMode: RenderMode {
         switch format {
@@ -172,6 +243,7 @@ final class PreviewPane: NSView {
             // Quick Look shows only an icon for text without a known type (no extension, `.env`, `Makefile`…).
             let ext = (path as NSString).pathExtension
             if let type = UTType(filenameExtension: ext), !ext.isEmpty, type.isDeclared {
+                if type.conforms(to: .movie) { return .video }
                 return type.conforms(to: .image) && !type.conforms(to: .pdf) ? .image : .quickLook
             }
             return Self.looksLikeText(path) ? .text : .quickLook
@@ -371,8 +443,11 @@ final class PreviewPane: NSView {
         openButton.action = #selector(openInDefaultApp)
         reloadButton.target = self
         reloadButton.action = #selector(reloadClicked)
+        editButton.target = self
+        editButton.action = #selector(toggleVideoEditor)
+        editButton.setButtonType(.pushOnPushOff)
 
-        let header = NSStackView(views: [iconView, nameLabel, pathButton, openButton, reloadButton])
+        let header = NSStackView(views: [iconView, nameLabel, pathButton, editButton, openButton, reloadButton])
         header.orientation = .horizontal
         header.spacing = 6
         header.edgeInsets = NSEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
@@ -409,6 +484,7 @@ final class PreviewPane: NSView {
         pathButton.toolTip = String(localized: "Reveal in Finder — \(path)")
         iconView.image = NSWorkspace.shared.icon(forFile: path)
         openButton.isEnabled = fileExists
+        editButton.isHidden = !(fileExists && renderMode == .video)
         pathButton.isEnabled = true
     }
 

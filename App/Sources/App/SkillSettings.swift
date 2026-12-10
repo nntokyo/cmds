@@ -47,6 +47,7 @@ enum SkillSettings {
         case "issue-tracking": return String(localized: "Manage GitHub issues", comment: "Settings › Skills (#545)")
         case "basic-design": return String(localized: "Basic design", comment: "Settings › Skills (#558)")
         case "detailed-design": return String(localized: "Detailed design", comment: "Settings › Skills (#558)")
+        case "video-edit": return String(localized: "Edit videos", comment: "Settings › Skills (#562)")
         default: return skill.name
         }
     }
@@ -78,6 +79,8 @@ enum SkillSettings {
             return String(localized: "Writes the basic design (external design) as Markdown in the project: structure, functions, screens, interfaces, data and non-functional policy, traced to the requirements. From your requirements or from the existing code, marking what it inferred; it runs the app only when you agree.", comment: "Settings › Skills (#558)")
         case "detailed-design":
             return String(localized: "Writes the detailed design (internal design): modules, function specs, processing flows, tables, errors, logging and test points, following the basic design.", comment: "Settings › Skills (#558)")
+        case "video-edit":
+            return String(localized: "Cuts, joins, adds text and subtitles, changes size and format, adjusts sound and removes silences with cmds’ video tools, writing a new file and showing it in a preview pane.", comment: "Settings › Skills (#562)")
         default:
             return skill.description
         }
