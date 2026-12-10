@@ -120,6 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WakeHelper.shared.clearNow()
         // Before the queue stops: copies whose uploads would be cut off are kept.
         RemoteEdits.shared.shutdown()
+        VideoJobs.shared.stopAllForQuit()
         TransferCenter.shared.shutdown()
         SyncRemoteAccess.shared.shutdown()
         SyncServer.shared.stop()
@@ -145,6 +146,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let alert = NSAlert()
             alert.messageText = String(localized: "Some edited files are not uploaded to their servers yet.")
             alert.informativeText = String(localized: "\(edited.joined(separator: ", ")): quitting stops their uploads. Their edited copies stay in \(RemoteEdits.base.path).")
+            alert.addButton(withTitle: String(localized: "Quit"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        }
+        let renders = VideoJobs.shared.unfinishedCount
+        if renders > 0, !Self.quitWithoutConfirmation {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Videos are still being exported.")
+            alert.informativeText = String(localized: "\(renders) video exports are not finished. Quitting stops them; nothing half-written is kept.")
             alert.addButton(withTitle: String(localized: "Quit"))
             alert.addButton(withTitle: String(localized: "Cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }

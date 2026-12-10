@@ -12,6 +12,9 @@ struct VideoRenderer {
     let edit: VideoEdit
     /// 0...1, from any thread.
     var progress: @Sendable (Double) -> Void = { _ in }
+    /// The first pass of a two-pass render (HDR with text): the final output is a GIF, so its limits apply here
+    /// already, before a long intermediate is made.
+    var limitsOfGIF: (fps: Double, size: VideoGeometry.Size)?
 
     struct Result: Sendable {
         let duration: Double
@@ -120,6 +123,10 @@ struct VideoRenderer {
     func render() async throws -> Result {
         try Self.preflight(edit)
         progress(0)
+        let hasOverlays = !(edit.texts ?? []).isEmpty || edit.subtitles != nil
+        if hasOverlays, limitsOfGIF == nil, try await Self.anyHDR(edit.clips.map(\.source)) {
+            return try await renderHDRWithOverlays()
+        }
         let output = edit.output
         let format = output.resolvedFormat ?? .mp4
 
@@ -173,7 +180,7 @@ struct VideoRenderer {
         guard let total = segments.last?.outputEnd, total > 0.05 else {
             throw VideoEditError("nothing is left to render (every part was cut as silence?)")
         }
-        if format == .gif, total > VideoEditLimits.maxGIFSeconds {
+        if format == .gif || limitsOfGIF != nil, total > VideoEditLimits.maxGIFSeconds {
             throw VideoEditError(String(format: "a GIF can be at most %.0f s (this edit is %.1f s); render mp4 instead",
                                         VideoEditLimits.maxGIFSeconds, total))
         }
@@ -186,12 +193,13 @@ struct VideoRenderer {
         let first = sources[0]
         let renderSize = VideoGeometry.renderSize(source: .init(width: first.size.width, height: first.size.height), output: output)
         let frame = CGSize(width: renderSize.width, height: renderSize.height)
-        if format == .gif {
-            let frames = (total * (output.fps ?? 10)).rounded(.up)
-            let pixels = Double(renderSize.width) * Double(renderSize.height) * frames
-            guard max(renderSize.width, renderSize.height) <= Double(VideoEditLimits.maxGIFSide),
+        if format == .gif || limitsOfGIF != nil {
+            let gifSize = limitsOfGIF?.size ?? renderSize
+            let frames = (total * (limitsOfGIF?.fps ?? output.fps ?? 10)).rounded(.up)
+            let pixels = gifSize.width * gifSize.height * frames
+            guard max(gifSize.width, gifSize.height) <= Double(VideoEditLimits.maxGIFSide),
                   pixels <= Double(VideoEditLimits.maxGIFPixels) else {
-                throw VideoEditError("this GIF would be too large (\(Int(renderSize.width))×\(Int(renderSize.height)), \(Int(frames)) frames): "
+                throw VideoEditError("this GIF would be too large (\(Int(gifSize.width))×\(Int(gifSize.height)), \(Int(frames)) frames): "
                                      + "make it smaller, shorter or fewer fps, or render mp4 instead")
             }
         }
@@ -239,6 +247,14 @@ struct VideoRenderer {
             overlays.forEach(parent.addSublayer)
             videoComposition.animationTool = AVVideoCompositionCoreAnimationTool(postProcessingAsVideoLayer: videoLayer, in: parent)
         }
+        // HDR sources (iPhone videos are HLG): Core Animation overlays, H.264 and GIF are SDR, and an HDR frame under
+        // an overlay came out blank. Render those in Rec. 709 so AVFoundation tone-maps; HEVC without overlays keeps
+        // the source's colour.
+        if !overlays.isEmpty || format == .gif || (output.codec ?? .h264) == .h264 {
+            videoComposition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+            videoComposition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+            videoComposition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+        }
         let audioMix: AVMutableAudioMix? = mixParameters.isEmpty ? nil : {
             let mix = AVMutableAudioMix()
             mix.inputParameters = mixParameters
@@ -252,7 +268,8 @@ struct VideoRenderer {
         let movieURL = format == .gif
             ? FileManager.default.temporaryDirectory.appendingPathComponent("cmds-video-\(token).mp4")
             : folder.appendingPathComponent(".\(finalURL.deletingPathExtension().lastPathComponent).cmds-\(token).\(finalURL.pathExtension)")
-        defer { try? FileManager.default.removeItem(at: movieURL) }
+        Self.temporaryFiles.add(movieURL)
+        defer { Self.temporaryFiles.remove(movieURL) }
         let exportShare = format == .gif ? 0.6 : 0.9
         let base = edit.removeSilence == nil ? 0.0 : 0.1
         try await export(composition, video: videoComposition, audio: audioMix, to: movieURL,
@@ -261,7 +278,8 @@ struct VideoRenderer {
         }
         if format == .gif {
             let gifURL = folder.appendingPathComponent(".\(finalURL.deletingPathExtension().lastPathComponent).cmds-\(token).gif")
-            defer { try? FileManager.default.removeItem(at: gifURL) }
+            Self.temporaryFiles.add(gifURL)
+            defer { Self.temporaryFiles.remove(gifURL) }
             try await writeGIF(from: movieURL, to: gifURL, fps: output.fps ?? 10, duration: length.seconds) {
                 self.progress(exportShare + (1 - exportShare) * $0)
             }
@@ -287,6 +305,87 @@ struct VideoRenderer {
         return upright
             .concatenating(CGAffineTransform(scaleX: placement.scale, y: placement.scale))
             .concatenating(CGAffineTransform(translationX: placement.x, y: placement.y))
+    }
+
+    /// Whether any source has HDR video (iPhone videos are HLG).
+    private static func anyHDR(_ paths: [String]) async throws -> Bool {
+        for path in Set(paths) {
+            let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+            for track in try await asset.loadTracks(withMediaType: .video)
+            where try await track.load(.mediaCharacteristics).contains(.containsHDRVideo) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Core Animation overlays draw nothing over HDR frames (the picture came out blank): render the edit without
+    /// text first, in SDR (H.264, Rec. 709), to a temporary file, then put the text and subtitles on that.
+    private func renderHDRWithOverlays() async throws -> Result {
+        let intermediate = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cmds-video-\(UUID().uuidString.prefix(8))-sdr.mp4")
+        Self.temporaryFiles.add(intermediate)
+        defer { Self.temporaryFiles.remove(intermediate) }
+        // The final size, worked out once from the first clip as a single pass would: both passes use it, so the
+        // intermediate is never bigger than the result and the second pass does not resize (a GIF's default width
+        // would otherwise shrink a width that was asked for).
+        let asset = AVURLAsset(url: URL(fileURLWithPath: edit.clips[0].source))
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            throw VideoEditError("clip 1: \((edit.clips[0].source as NSString).lastPathComponent) has no picture")
+        }
+        let oriented = try await Self.orientedSize(of: track)
+        let size = VideoGeometry.renderSize(source: .init(width: oriented.width, height: oriented.height), output: edit.output)
+        var first = edit
+        first.output.aspect = nil
+        first.output.width = Int(size.width)
+        first.output.height = Int(size.height)
+        first.texts = nil
+        first.subtitles = nil
+        first.output.path = intermediate.path
+        first.output.format = .mp4
+        first.output.codec = .h264
+        first.output.fps = nil
+        first.output.overwrite = true
+        var pass = VideoRenderer(edit: first)
+        if edit.output.resolvedFormat == .gif { pass.limitsOfGIF = (edit.output.fps ?? 10, size) }
+        let report = progress
+        pass.progress = { report($0 * 0.5) }
+        _ = try await pass.render()
+        try Task.checkCancellation()
+        var second = edit
+        second.clips = [VideoEdit.Clip(source: intermediate.path)]
+        second.music = nil
+        second.removeSilence = nil
+        second.volume = nil
+        second.output.aspect = nil
+        second.output.width = Int(size.width)
+        second.output.height = Int(size.height)
+        second.output.fit = nil
+        var last = VideoRenderer(edit: second)
+        last.progress = { report(0.5 + $0 * 0.5) }
+        return try await last.render()
+    }
+
+    /// The temporary files of renders in progress, so quitting cmds can remove them (a render's own cleanup never
+    /// runs when the app exits under it).
+    static let temporaryFiles = TemporaryFiles()
+
+    final class TemporaryFiles: @unchecked Sendable {
+        private let lock = NSLock()
+        private var urls: Set<URL> = []
+
+        func add(_ url: URL) { lock.withLock { _ = urls.insert(url) } }
+
+        /// Forgets the file and deletes it if it is still there (moved into place: nothing to delete).
+        func remove(_ url: URL) {
+            lock.withLock { _ = urls.remove(url) }
+            try? FileManager.default.removeItem(at: url)
+        }
+
+        func removeAll() {
+            let all = lock.withLock { () -> Set<URL> in defer { urls = [] }; return urls }
+            for url in all { try? FileManager.default.removeItem(at: url) }
+        }
     }
 
     /// Without `overwrite`, a file that appeared at the destination during the render is kept: the rename is

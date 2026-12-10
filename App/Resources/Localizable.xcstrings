@@ -19730,6 +19730,26 @@
           }
         }
       }
+    },
+    "Videos are still being exported." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画の書き出しが終わっていません。"
+          }
+        }
+      }
+    },
+    "%lld video exports are not finished. Quitting stops them; nothing half-written is kept." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 件の動画の書き出しが終わっていません。終了すると止まり、途中のファイルは残りません。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

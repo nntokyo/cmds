@@ -150,6 +150,7 @@ open build/dd/Build/Products/Debug/cmds.app
 | [iPhoneとiPad](docs/guide/iphone.md) | [キーボードショートカット](docs/reference/shortcuts.md) | [SSHペイン](docs/internals/ssh.md) |
 | [AIコーディングエージェント](docs/guide/ai-agents.md) | [環境変数](docs/reference/environment.md) | [ローカライズ](docs/internals/localization.md) |
 | [音声アシスタント](docs/guide/assistant.md) | | [テスト](docs/internals/testing.md) |
+| [動画の編集](docs/guide/video.md) | | |
 | | | [リリース](docs/internals/release.md) |
 
 目次：[docs/README.md](docs/README.md)。変更履歴：[CHANGELOG.md](CHANGELOG.md)。

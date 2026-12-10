@@ -84,6 +84,10 @@ cmds video cancel <id>
   pixels in all frames (640×360 at 10 fps for 60 s is about 140 million).
 - Sources, subtitles and music must be regular files (also behind a symbolic link): devices and pipes are refused.
 - An output file that appears while rendering is kept: the render fails unless `overwrite` was set.
+- HDR sources (iPhone videos): HEVC without text keeps the HDR picture; H.264, GIF and any edit with text or subtitles
+  come out in SDR (Rec. 709). With text, an HDR edit is rendered twice (the picture first, then the text), so it takes
+  about twice as long.
+- Quitting cmds while renders are unfinished asks first; quitting stops them and deletes their temporary files.
 - `video.*` are refused on SSH panes' forwarded sockets: the files are on this Mac.
 - cmds' preview shows the result; a text layer's look (font, outline) is the system font, semibold, white with a
   shadow unless you give a colour or a band.

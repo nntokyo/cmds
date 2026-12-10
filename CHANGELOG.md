@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Video editing (#565): HDR sources (iPhone videos) with text or subtitles no longer come out blank (rendered in two
+  passes, SDR); H.264 and GIF from HDR are rendered in Rec. 709. Quitting cmds while videos are exporting asks first,
+  stops them and removes their temporary files.
+
 ## [0.59.0] - 2026-12-11
 
 ### Added
