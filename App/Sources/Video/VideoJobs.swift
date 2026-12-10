@@ -61,6 +61,15 @@ final class VideoJobs {
         return status(id)
     }
 
+    /// Renders not finished yet (rendering or waiting): quitting cmds asks first.
+    var unfinishedCount: Int { jobs.values.filter { !$0.status.state.finished }.count }
+
+    /// Quitting: stop every render and delete their temporary files (nothing half-written is left in the folders).
+    func stopAllForQuit() {
+        for job in jobs.values where !job.status.state.finished { job.task?.cancel() }
+        VideoRenderer.temporaryFiles.removeAll()
+    }
+
     func cancel(_ id: String) -> VideoJobStatus? {
         guard var job = jobs[id] else { return nil }
         if job.status.state == .queued {
