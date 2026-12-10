@@ -116,7 +116,10 @@ final class PreviewPane: NSView {
 
     #if DEBUG
     /// Tests only: the editing bar open (and filled in), drawn off screen in Light or Dark.
-    func debugVideoEditorSnapshot(dark: Bool, exportTo: String? = nil) -> Data? {
+    func debugPlayVideo() { playerView?.player?.play() }
+    var debugVideoRate: Float { playerView?.player?.rate ?? -1 }
+
+        func debugVideoEditorSnapshot(dark: Bool, exportTo: String? = nil) -> Data? {
         if editorBar == nil { toggleVideoEditor() }
         if let exportTo {
             editorBar?.debugExport(to: exportTo)
@@ -194,7 +197,7 @@ final class PreviewPane: NSView {
     }
 
     private func makeVideoContainer() -> NSStackView {
-        let player = AVPlayerView()
+        let player = PausingPlayerView()
         player.controlsStyle = .inline
         player.showsFullScreenToggleButton = true
         player.setContentHuggingPriority(.defaultLow, for: .vertical)
@@ -705,4 +708,18 @@ extension PreviewPane: TextSizeActions {
     @objc func cmdsTextBigger(_ sender: Any?) { setPageZoom(PageZoomSteps.bigger(pageZoom)) }
     @objc func cmdsTextSmaller(_ sender: Any?) { setPageZoom(PageZoomSteps.smaller(pageZoom)) }
     @objc func cmdsTextActualSize(_ sender: Any?) { setPageZoom(AppSettings.shared.previewZoom) }
+}
+
+/// The preview pane's player (#568): pauses when it stops being visible (another workspace or tab, the pane closed),
+/// so a video never plays on unseen with its sound. Pressing play again continues.
+final class PausingPlayerView: AVPlayerView {
+    override func viewDidHide() {
+        super.viewDidHide()
+        player?.pause()
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { player?.pause() }
+        super.viewWillMove(toWindow: newWindow)
+    }
 }

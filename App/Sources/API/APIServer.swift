@@ -287,6 +287,13 @@ final class APIServer {
                     await respond(id, to: connection) { try await self.controller.sessionJobs(paneID: pane) }
                 }
             #if DEBUG
+            case "debug.preview_player":
+                // Tests only (#568): start a preview pane's video (`play: true`) and report whether it plays.
+                guard let preview = controller.pane(id: try params.required("pane"))?.preview else {
+                    throw RPCError.invalidParams("not a preview pane")
+                }
+                if try params.bool("play") == true { preview.debugPlayVideo() }
+                connection.reply(id: id, result: ["rate": .number(Double(preview.debugVideoRate))])
             case "debug.preview_snapshot":
                 // Tests only: picture of a preview pane even when the window is not on screen.
                 guard let preview = controller.pane(id: try params.required("pane"))?.preview else {

@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A video playing in a preview pane pauses when the pane is hidden (another workspace or tab) or leaves the window,
+  instead of playing on unseen with its sound (#568).
+
 ## [0.59.1] - 2026-12-11
 
 ### Fixed
