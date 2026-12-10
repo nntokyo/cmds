@@ -40,20 +40,29 @@ extension CLI {
             }
             if ctx.json { ctx.printJSON(results.count == 1 ? results[0] : .array(results)) }
         },
-        Command(name: "video frames", usage: "video frames <file> [--count N] [--open]",
+        Command(name: "video frames", usage: "video frames <file> [--count N | --at times] [--open]",
                 summary: "Make a contact sheet: frames taken evenly through a video, in a grid with their times (JPEG).",
                 details: """
                     Prints the JPEG's path (in a temporary folder; sheets older than a day are removed) and the frames'
-                    times. --count 1 to \(VideoFrames.maxCount) (default \(VideoFrames.defaultCount)); --open shows it in a preview pane.
+                    times. --count 1 to \(VideoFrames.maxCount) (default \(VideoFrames.defaultCount)), or --at with the times to show
+                    (seconds or m:ss, comma-separated, e.g. --at 1.5,4.2 to check subtitles); --open shows it in a
+                    preview pane.
                     """,
-                options: ["count"], flags: ["open"]) { ctx in
-            try ctx.args.expectPositionals(1...1, usage: "cmds video frames <file> [--count N] [--open]")
+                options: ["count", "at"], flags: ["open"]) { ctx in
+            try ctx.args.expectPositionals(1...1, usage: "cmds video frames <file> [--count N | --at times] [--open]")
             var params: [String: JSONValue] = ["path": .string(absolutePath(ctx.args.positionals[0]))]
             if let count = try ctx.args.int("count") {
                 guard (1...VideoFrames.maxCount).contains(count) else {
                     throw CLIError.usage("--count 1 to \(VideoFrames.maxCount)")
                 }
                 params["count"] = .number(Double(count))
+            }
+            if let raw = ctx.args[option: "at"] {
+                guard params["count"] == nil else { throw CLIError.usage("--count or --at, not both") }
+                guard let times = VideoFrames.parseTimes(raw), times.count <= VideoFrames.maxCount else {
+                    throw CLIError.usage("--at: 1 to \(VideoFrames.maxCount) times in seconds or m:ss, comma-separated (e.g. 1.5,4.2)")
+                }
+                params["times"] = .array(times.map { .number($0) })
             }
             let result = try callNewMethod(ctx, "video.frames", params, timeout: 120)
             let sheet = try perform { try result.decode(VideoFrameSheet.self) }

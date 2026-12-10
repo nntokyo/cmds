@@ -243,4 +243,23 @@ final class VideoEditTests: XCTestCase {
             XCTAssertTrue((error as? VideoEditError)?.message.contains("WebVTT") == true)
         }
     }
+
+    func testFramesAtGivenTimes() throws {
+        XCTAssertEqual(try VideoFrames.checked([4.2, 1.5, 0], duration: 6), [4.2, 1.5, 0])
+        XCTAssertEqual(try VideoFrames.checked([6], duration: 6), [5.98])
+        XCTAssertThrowsError(try VideoFrames.checked([6.5], duration: 6)) { error in
+            XCTAssertEqual((error as? VideoEditError)?.message, "times: 6.5 s is outside the video (0 to 6.00 s)")
+        }
+        XCTAssertThrowsError(try VideoFrames.checked([-1], duration: 6))
+        XCTAssertThrowsError(try VideoFrames.checked([.nan], duration: 6))
+        XCTAssertThrowsError(try VideoFrames.checked([], duration: 6))
+        XCTAssertThrowsError(try VideoFrames.checked(Array(repeating: 1, count: 25), duration: 6))
+        XCTAssertEqual(VideoFrames.parseTimes("1.5, 4.2"), [1.5, 4.2])
+        XCTAssertEqual(VideoFrames.parseTimes("0:01.5,1:02"), [1.5, 62])
+        XCTAssertNil(VideoFrames.parseTimes("1.5,x"))
+        XCTAssertNil(VideoFrames.parseTimes("nan"))
+        XCTAssertNil(VideoFrames.parseTimes(""))
+        for bad in ["-0:01", "1:90", "1.5,", "1:", ":5", "1:2:3:4", "-1", "1e2"] { XCTAssertNil(VideoFrames.parseTimes(bad), bad) }
+        XCTAssertEqual(VideoFrames.parseTimes("1:02:03.5"), [3723.5])
+    }
 }

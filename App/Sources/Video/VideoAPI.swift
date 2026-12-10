@@ -5,7 +5,8 @@ import Foundation
 /// pane's forwarded socket gets 403, since the files are on this Mac).
 ///
 /// - `video.info {path}`: length, size, frame rate, codecs, sound.
-/// - `video.frames {path, count?}`: a contact sheet JPEG of `count` frames (default 9, at most 24, #572).
+/// - `video.frames {path, count?, times?}`: a contact sheet JPEG of `count` frames (default 9, at most 24, #572), or of
+///   frames at `times` (seconds, at most 24, #579).
 /// - `video.render {edit, wait?}`: checks the edit and its files, queues it and waits up to `wait` seconds (default 0,
 ///   at most 300) for the end; answers with the job's status.
 /// - `video.status {job, wait?}`, `video.list`, `video.cancel {job}`.
@@ -23,11 +24,14 @@ enum VideoAPI {
             case "video.frames":
                 let path = try params.required("path")
                 guard path.hasPrefix("/") else { throw RPCError.invalidParams("path must be absolute") }
-                let count = try params.int("count") ?? VideoFrames.defaultCount
+                let times = try params.numbers("times")
+                let asked = try params.int("count")
+                if times != nil, asked != nil { throw RPCError.invalidParams("count or times, not both") }
+                let count = asked ?? VideoFrames.defaultCount
                 guard (1...VideoFrames.maxCount).contains(count) else {
                     throw RPCError.invalidParams("count 1 to \(VideoFrames.maxCount)")
                 }
-                return try .from(try await VideoRenderer.contactSheet(path: path, count: count))
+                return try .from(try await VideoRenderer.contactSheet(path: path, count: count, at: times))
             case "video.render":
                 let edit: VideoEdit
                 do {
