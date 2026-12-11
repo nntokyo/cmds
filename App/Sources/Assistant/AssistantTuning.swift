@@ -41,6 +41,10 @@ enum AssistantTuning {
     static let confirmArmDelay: TimeInterval = 0.8
     /// The clock that expires cards, closes the follow-up window and says follow-through lines.
     static let tickInterval: TimeInterval = 0.5
+    /// Usage limits seen this soon after Tell me when an agent hits its usage limit is on are not announced (#612).
+    static let limitsSettle: TimeInterval = 15
+    /// A pane's limit with no known reset is not announced again for this long.
+    static let limitRepeat: TimeInterval = 30 * 60
     /// How long the waiting orb takes to grow into the HUD or come back, and the HUD to fade in or out.
     static let orbTransition: TimeInterval = 0.22
 

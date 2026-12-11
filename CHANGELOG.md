@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The assistant can tell you when any agent is done (Settings › Assistant › Tell me when any agent is done, off by
   default; #610): after work of at least half a minute, only if it is still done when it can speak; several in one
   sentence.
+- The assistant can tell you when an agent hits its usage limit, with when it resets (Settings › Assistant › Tell me
+  when an agent hits its usage limit, off by default; #612).
 
 ## [0.63.0] - 2026-12-12
 

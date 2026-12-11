@@ -443,6 +443,10 @@ final class AssistantVocabularyTests: XCTestCase {
         XCTAssertEqual(watch.changes([("a", .none)], now: t(560)), .init())
         XCTAssertEqual(watch.changes([("a", .none)], now: t(570)), .init())
         XCTAssertEqual(AssistantLine.agentsDone(workspaces: "api, web").english, "Agents in api, web are done.")
+        XCTAssertEqual(AssistantLine.limitHit(agent: "Claude", workspace: "api", resets: "3:00 PM").english,
+                       "Claude in api hit its usage limit. It resets at 3:00 PM.")
+        XCTAssertEqual(AssistantLine.limitHit(agent: "Claude", workspace: "api", resets: nil).english, "Claude in api hit its usage limit.")
+        XCTAssertEqual(AssistantLine.agentsLimited(workspaces: "api, web").english, "Agents in api, web hit their usage limits.")
     }
 
     func testDictationClean() {

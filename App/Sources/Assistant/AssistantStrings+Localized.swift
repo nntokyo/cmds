@@ -140,6 +140,12 @@ private extension AssistantLine {
             return String(localized: "\(agent) in \(workspace) needs you: \(question)", comment: "assistant: a session it gave a task to asks something")
         case .taskNeedsYou(let agent, let workspace):
             return String(localized: "\(agent) in \(workspace) needs you.", comment: "assistant: a session it gave a task to waits for the user")
+        case .limitHit(let agent, let workspace, let resets?):
+            return String(localized: "\(agent) in \(workspace) hit its usage limit. It resets at \(resets).", comment: "assistant: an agent hit its usage limit (#612); the last is when it resets (“15:00”, “Sat 15:00”)")
+        case .limitHit(let agent, let workspace, nil):
+            return String(localized: "\(agent) in \(workspace) hit its usage limit.", comment: "assistant: an agent hit its usage limit (#612), reset time unknown")
+        case .agentsLimited(let workspaces):
+            return String(localized: "Agents in \(workspaces) hit their usage limits.", comment: "assistant: several agents hit their usage limits at once (#612); a list of workspace names")
         case .agentsDone(let workspaces):
             return String(localized: "Agents in \(workspaces) are done.", comment: "assistant: several agents finished their turn (#610); a list of workspace names")
         case .agentsNeedYou(let workspaces):

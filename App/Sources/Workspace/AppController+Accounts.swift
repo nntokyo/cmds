@@ -15,6 +15,9 @@ import CmdsCore
 ///   account (`ClaudeSessionSharing`), never mid-turn, never in SSH panes.
 extension AppController {
     static let accountsDidChange = Notification.Name("cmdsClaudeAccountsDidChange")
+    /// A pane's Claude Code hit a usage or rate limit (once per limit line or status-line reset): `userInfo` `pane`
+    /// (its ID), `resetsAt` (a Date, when known). For the assistant's announcement (#612).
+    static let claudeLimitHit = Notification.Name("cmdsClaudeLimitHit")
     /// The same limit line of an account in a pane is handled once until its limit ends, and at least this long.
     static let limitLineMemory = ClaudeLimitDetector.sessionWindow
     /// JSON-RPC "internal error": sharing failed on the Mac, not because of the request.
@@ -324,6 +327,9 @@ extension AppController {
         let limit = hit.limit(now: now)
         // At least the usage window: a line Claude Code keeps showing after the reset is not a new limit.
         pane.seenLimitLines[key] = max(limit.resetsAt, now.addingTimeInterval(Self.limitLineMemory))
+        var info: [String: Any] = ["pane": pane.id]
+        if let resetsAt = hit.resetsAt { info["resetsAt"] = resetsAt }
+        NotificationCenter.default.post(name: Self.claudeLimitHit, object: nil, userInfo: info)
         guard !claudeAccounts.accounts.isEmpty, pane.accountSwitch?.isInProgress != true else { return }
         let from = currentAccount(of: pane)
         if let from, let index = claudeAccounts.accounts.firstIndex(where: { $0.name == from }) {

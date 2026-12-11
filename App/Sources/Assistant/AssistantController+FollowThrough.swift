@@ -75,8 +75,15 @@ extension AssistantController {
         }
         let waiting = panes(waitingPanes, in: .needsInput)
         let finished = panes(finishedPanes, in: .idle)
+        let now = Date()
+        let limited = limitedPanes.compactMap { entry -> (pane: Pane, workspace: Workspace, resetsAt: Date?)? in
+            guard let pane = controller.pane(id: entry.paneID), entry.resetsAt.map({ $0 > now }) ?? true,
+                  let workspace = controller.workspace(id: pane.workspaceID) else { return nil }
+            return (pane, workspace, entry.resetsAt)
+        }
         waitingPanes = []
         finishedPanes = []
+        limitedPanes = []
         let strings = AssistantStrings.localized
         func titles(_ panes: [(pane: Pane, workspace: Workspace)]) -> String {
             var titles: [String] = []
@@ -101,7 +108,50 @@ extension AssistantController {
         } else if finished.count > 1 {
             sentences.append(strings(.agentsDone(workspaces: titles(finished))))
         }
+        if limited.count == 1, let (pane, workspace, resetsAt) = limited.first {
+            sentences.append(strings(.limitHit(agent: agent(pane, workspace), workspace: workspace.displayTitle,
+                                               resets: resetsAt.map { Self.resetText($0, now: now) })))
+        } else if limited.count > 1 {
+            sentences.append(strings(.agentsLimited(workspaces: titles(limited.map { ($0.pane, $0.workspace) }))))
+        }
         return sentences.isEmpty ? nil : strings.joined(sentences)
+    }
+
+    /// Tell me when an agent hits its usage limit (#612) turned on or off (or the assistant): on, limits are announced
+    /// from now on; off, everything noted is forgotten.
+    func watchLimits() {
+        let on = announcesLimits && isOn
+        if on, limitsWatchedSince == nil {
+            limitsWatchedSince = Date()
+        } else if !on, limitsWatchedSince != nil {
+            limitsWatchedSince = nil
+            limitedPanes = []
+            announcedLimits = [:]
+        }
+    }
+
+    /// cmds saw a pane's agent hit its usage limit (`AppController.claudeLimitHit`: the limit line on its screen or a
+    /// status-line window at 100 %). Said when the assistant is free; once per pane and limit; not in the first
+    /// moments after turning it on (the screens' scan then finds lines of resumed transcripts).
+    func limitHit(paneID: String, resetsAt: Date?, now: Date = Date()) {
+        watchLimits()
+        guard let since = limitsWatchedSince, now.timeIntervalSince(since) >= AssistantTuning.limitsSettle else { return }
+        announcedLimits = announcedLimits.filter { $0.value > now }
+        guard announcedLimits[paneID] == nil, !limitedPanes.contains(where: { $0.paneID == paneID }) else { return }
+        if let resetsAt, resetsAt <= now { return }
+        // Until it resets (an unknown reset: the time a limit usually lasts at least).
+        announcedLimits[paneID] = max(resetsAt ?? now, now.addingTimeInterval(AssistantTuning.limitRepeat))
+        assistantLog.info("assistant: an agent hit its usage limit")
+        limitedPanes.append((paneID, resetsAt))
+        tick()
+    }
+
+    /// When a limit resets, as said: the time today, else the weekday and time.
+    static func resetText(_ date: Date, now: Date = Date()) -> String {
+        let locale = AssistantLanguage.current.locale
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale))
+        guard !Calendar.current.isDate(date, inSameDayAs: now) else { return time }
+        return date.formatted(Date.FormatStyle(locale: locale).weekday(.abbreviated)) + " " + time
     }
 
     /// One sentence about a session given a task, when the setting is on: now if the assistant is free, else after.

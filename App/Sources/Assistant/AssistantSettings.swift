@@ -27,6 +27,7 @@ struct AssistantOverrides: Equatable {
     var reportTasks: Bool?
     var announceWaiting: Bool?
     var announceDone: Bool?
+    var announceLimits: Bool?
     var agentMessages: Bool?
     var projectFolders: String?
     var showWhileWaiting: Bool?
@@ -116,6 +117,7 @@ extension AppSettings {
     static let assistantReportTasksKey = "AssistantReportTasks"
     static let assistantAnnounceWaitingKey = "AssistantAnnounceWaiting"
     static let assistantAnnounceDoneKey = "AssistantAnnounceDone"
+    static let assistantAnnounceLimitsKey = "AssistantAnnounceLimits"
     static let assistantAgentMessagesKey = "AssistantAgentMessages"
     static let assistantProjectFoldersKey = "AssistantProjectFolders"
     static let assistantShowWhileWaitingKey = "AssistantShowWhileWaiting"
@@ -134,7 +136,7 @@ extension AppSettings {
     static let assistantOrbCenterKey = "AssistantOrbCenter"
     static let assistantKeys = [assistantEnabledKey, assistantNamesKey, assistantStyleKey, assistantVoiceKey, assistantRateKey,
                                 assistantMutedKey, assistantHotkeyKey, assistantDictationHotkeyKey, assistantWebKey, assistantInterpreterKey,
-                                assistantReportTasksKey, assistantAnnounceWaitingKey, assistantAnnounceDoneKey, assistantAgentMessagesKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
+                                assistantReportTasksKey, assistantAnnounceWaitingKey, assistantAnnounceDoneKey, assistantAnnounceLimitsKey, assistantAgentMessagesKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
                                 assistantOrbSizeKey, assistantListeningKey, assistantMicrophoneKey,
                                 assistantShareMicrophoneKey, assistantIgnoredRecordersKey, assistantFromPhoneKey,
                                 assistantQuietCameraKey, assistantQuietHoursKey, assistantQuietStartKey, assistantQuietEndKey]
@@ -216,6 +218,12 @@ extension AppSettings {
     var assistantAnnounceDone: Bool {
         get { defaults.bool(forKey: Self.assistantAnnounceDoneKey) }
         set { set(newValue ? true : nil, forKey: Self.assistantAnnounceDoneKey) }
+    }
+
+    /// Say when an agent hits its usage limit (#612). Off unless the user turns it on.
+    var assistantAnnounceLimits: Bool {
+        get { defaults.bool(forKey: Self.assistantAnnounceLimitsKey) }
+        set { set(newValue ? true : nil, forKey: Self.assistantAnnounceLimitsKey) }
     }
 
     /// Read out what agents send the user with `notify_user` (#551). On by default.
