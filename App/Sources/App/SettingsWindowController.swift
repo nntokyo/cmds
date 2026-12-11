@@ -68,6 +68,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private var observer: NSObjectProtocol?
     private var assistantObserver: NSObjectProtocol?
     private var tabController: NSTabViewController?
+    /// Each tab's content size, set on the window when the tab is selected (`applySelectedSize`). Not the pages'
+    /// `preferredContentSize`: NSTabViewController turns that into constraints on the selected page that hold the
+    /// window's size, and AppKit then offers no resizable edges at all (0.62.0, #600).
+    private var wantedSizes: [ObjectIdentifier: NSSize] = [:]
+    /// True while `applySelectedSize` resizes the window: AppKit reports an animated resize as a live resize, which
+    /// must not count as the person's chosen size (a tab switch would otherwise fix every tab at that tab's size).
+    private var sizingFromCode = false
     private var skillCheckboxes: [NSButton] = []
     /// Settings › Assistant (#243), shown on macOS 26 and later.
     private let assistantPane = AssistantSettingsPane()
@@ -119,7 +126,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         if #available(macOS 26.0, *) {
             assistantObserver = NotificationCenter.default.addObserver(forName: AssistantController.didChange, object: nil,
                                                                        queue: .main) { _ in
-                MainActor.assumeIsolated { SettingsWindowController.shared.assistantPane.refreshProblem() }
+                MainActor.assumeIsolated {
+                    SettingsWindowController.shared.assistantPane.refreshProblem()
+                    SettingsWindowController.shared.rowsChanged()
+                }
             }
         }
     }
@@ -375,8 +385,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                              assistant.rows, assistant.headers)]
         }
 
-        let tabs = NSTabViewController()
+        let tabs = SettingsTabViewController()
         tabs.tabStyle = .toolbar
+        tabs.didSelect = { [weak self] in self?.applySelectedSize(animate: true) }
         for (tab, title, symbol, rows, headers) in [
             (SettingsTab.general, String(localized: "General", comment: "Settings tab"), "gearshape", general, []),
             (.browser, String(localized: "Browser", comment: "Settings tab"), "globe", browser, []),
@@ -451,11 +462,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                                            verticalScrollerClass: NSScroller.self, borderType: .noBorder,
                                            controlSize: .regular, scrollerStyle: NSScroller.preferredScrollerStyle).width
         // The window is resizable (#597), at least as wide as the rows. Until the person resizes it, the tab is as tall
-        // as its rows up to the limit (above the window's wish to keep its size, 500, below the labels' compression
-        // resistance, 750, so the rows scroll instead of being squeezed); afterwards their size wins.
+        // as its rows up to the limit. Both below the window's wish to keep its size (500): any height constraint above
+        // it fixes the window's height, and AppKit then offers no top or bottom edge (#600). The window is sized to the
+        // rows from here instead (`applySelectedSize`, also when a row comes or goes: `rowsChanged`). The limit beats
+        // following the rows, so a tab taller than the limit scrolls.
         let limit = scroll.heightAnchor.constraint(lessThanOrEqualToConstant: Self.scrollHeight)
+        limit.priority = NSLayoutConstraint.Priority(499)
         let follow = scroll.heightAnchor.constraint(equalTo: content.heightAnchor)
-        follow.priority = NSLayoutConstraint.Priority(700)
+        follow.priority = NSLayoutConstraint.Priority(498)
         let minimum = scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.minimumScrollHeight)
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: clip.topAnchor),
@@ -468,7 +482,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         NSLayoutConstraint.activate(Self.chosenSize == nil ? page.fit : page.chosen)
         scrollPages.append(page)
         controller.view = scroll
-        controller.preferredContentSize = NSSize(width: width, height: min(fitting.height, Self.scrollHeight))
+        wantedSizes[ObjectIdentifier(controller)] = NSSize(width: width, height: min(fitting.height, Self.scrollHeight))
     }
 
     /// Keeps a scrolled tab, and so the window, on the screen Settings opens on: its title bar, toolbar and a margin
@@ -486,20 +500,43 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             if let chosen {
                 NSLayoutConstraint.deactivate(page.fit)
                 NSLayoutConstraint.activate(page.chosen)
-                // The size the person chose, kept on every tab (switching tabs resizes the window to the tab's
-                // preferred size), within the screen and never narrower than the tab's rows.
-                page.page.preferredContentSize = NSSize(width: min(max(chosen.width, page.width), max(screenWidth, page.width)),
-                                                        height: min(max(chosen.height, Self.minimumScrollHeight), screenHeight))
+                // The size the person chose, kept on every tab, within the screen and never narrower than the rows.
+                wantedSizes[ObjectIdentifier(page.page)] = NSSize(
+                    width: min(max(chosen.width, page.width), max(screenWidth, page.width)),
+                    height: min(max(chosen.height, Self.minimumScrollHeight), screenHeight))
             } else {
                 page.limit.constant = height
                 // Measured now, not when the tab was built: rows hidden since (the bookmarks' problem note) take no room.
-                page.page.preferredContentSize = NSSize(width: page.width, height: min(page.rows.fittingSize.height, height))
+                wantedSizes[ObjectIdentifier(page.page)] = NSSize(width: page.width,
+                                                                  height: min(page.rows.fittingSize.height, height))
             }
         }
-        // The tab already showing gets its size too (a tab switch is what applies a preferred size).
-        if chosen != nil, let selected = tabController?.tabView.selectedTabViewItem?.viewController {
-            window.setContentSize(selected.preferredContentSize)
+        applySelectedSize(animate: false)
+    }
+
+    /// A row came or went on a tab (a problem note, a button): until the person resizes, the window follows the
+    /// shown tab's rows. Other tabs are measured again when selected.
+    func rowsChanged() {
+        guard Self.chosenSize == nil else { return }
+        applySelectedSize(animate: true)
+    }
+
+    /// The selected tab's size on the window, its top left corner kept in place.
+    private func applySelectedSize(animate: Bool) {
+        guard let window, let page = tabController?.tabView.selectedTabViewItem?.viewController,
+              var size = wantedSizes[ObjectIdentifier(page)] else { return }
+        // Until the person resizes, measured again: a row may have come or gone while the tab was not shown.
+        if Self.chosenSize == nil, let scrollPage = scrollPages.first(where: { $0.page === page }) {
+            size.height = min(scrollPage.rows.fittingSize.height, scrollPage.limit.constant)
+            wantedSizes[ObjectIdentifier(page)] = size
         }
+        let current = window.frame
+        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        guard frame.size != current.size else { return }
+        frame.origin = NSPoint(x: current.minX, y: current.maxY - frame.height)
+        sizingFromCode = true
+        defer { sizingFromCode = false }
+        window.setFrame(frame, display: true, animate: animate && window.isVisible)
     }
 
     /// The content size the person chose by resizing Settings, nil until they do (#597).
@@ -511,10 +548,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     /// The person starts resizing: the rows no longer set the height (their `fit` constraints would hold the window).
     func windowWillStartLiveResize(_ notification: Notification) {
+        guard !sizingFromCode else { return }
         useChosenConstraints()
     }
 
     func windowDidEndLiveResize(_ notification: Notification) {
+        guard !sizingFromCode else { return }
         rememberChosenSize()
     }
 
@@ -537,7 +576,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         fitScrollHeight()
     }
 
-    /// The window's content size now (read as is: laying out first would put back the tab's preferred size).
+    /// The window's content size now (read as is: laying out first would put back the tab's wanted size).
     private func rememberChosenSize() {
         guard let size = window?.contentView?.frame.size, size.width > 0, size.height > 0 else { return }
         AppSettings.shared.defaults.set(NSStringFromSize(size), forKey: Self.sizeKey)
@@ -932,6 +971,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             view.isHidden = hidden
             (view.superview as? NSGridView)?.cell(for: view)?.row?.isHidden = hidden
         }
+        rowsChanged()
     }
 
     @objc private func openFullDiskAccess() {
@@ -986,6 +1026,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         if let grid = wakeSettingsButton.superview as? NSGridView {
             grid.cell(for: wakeSettingsButton)?.row?.isHidden = status != .needsApproval
         }
+        rowsChanged()
         var text: String
         switch status {
         case .needsApproval:
@@ -1127,4 +1168,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 /// A scrolled Settings tab's rows, top first.
 private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
+}
+
+/// Settings' tabs: tells the window controller about a tab switch, so it sizes the window itself (#600).
+private final class SettingsTabViewController: NSTabViewController {
+    var didSelect: (() -> Void)?
+
+    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: tabViewItem)
+        didSelect?()
+    }
 }
