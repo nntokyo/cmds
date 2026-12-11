@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The Settings window can really be resized now (#600). In 0.62.0 its edges did not respond: the tab view controller
+  turned each tab's preferred size into constraints that held the window's size. Settings now sizes the window itself
+  when a tab is selected.
+
 ## [0.62.0] - 2026-12-11
 
 ### Added

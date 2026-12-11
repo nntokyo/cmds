@@ -88,7 +88,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   remembers it like the end of a drag (`SettingsWindowContentSize` in the instance's defaults; delete the suite
   afterwards), selects every tab and returns `{"tabs": [{tab, width, height, scrolls, ambiguous}]}` with the sizes as
   clamped (rows' width, 200 pt, the screen), nothing shown (#597). Once a size is remembered the Assistant tab is that
-  tall, not at most 540 pt.
+  tall, not at most 540 pt. Whether the edges resize the window cannot be read from code (AppKit decides from the
+  constraints when the pointer reaches an edge; 0.62.0 passed every check above and still did not resize, #600):
+  drag an edge of the shown window, with the test instance in front.
 - Launch the binary directly; `open` does not pass the environment reliably.
 - `debug.tab_bar {pane, action?, index?, choose?, width?}` (DEBUG builds) drives the tab bar of `pane`'s group with
   synthesized mouse events through its own handlers: `state` (default), `click`, `middleClick`, `close` (the ×),
