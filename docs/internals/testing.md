@@ -220,7 +220,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
 - `debug.assistant {action?, …}` (DEBUG builds, macOS 26, #243) drives the voice assistant without a microphone or
   speech: `on {mute: true}` turns it on text-only (the microphone is never started from here and the choice is not
   remembered, so a relaunch starts nothing; keep it muted). Its parameters (`mute`, `style`, `web`, `interpreter`,
-  `reportTasks`, `announceWaiting`, `announceDone`, `projectFolders`, `showWhileWaiting`, `orbSize`, `listening`) are runtime overrides until `off` or a relaunch and
+  `reportTasks`, `announceWaiting`, `announceDone`, `announceLimits`, `projectFolders`, `showWhileWaiting`, `orbSize`, `listening`) are runtime overrides until `off` or a relaunch and
   never written to the settings: `state` has the values in effect (`muted`, `web`, …, `orb.size`) and the settings
   (`mutedSetting`, `settings`); `defaults read <suite>` is the same before and after, `hear {text}` injects a recognised utterance (an
   unaddressed one is dropped as from speech; after an answer wait 1 s, the echo guard), `speak {text}` makes it

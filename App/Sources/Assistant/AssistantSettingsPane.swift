@@ -39,6 +39,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
                                                  target: nil, action: nil)
     private let reportTasksCheckbox = NSButton(checkboxWithTitle: String(localized: "Report on tasks I gave", comment: "Settings › Assistant: say when a session the assistant started or instructed is done or needs you"),
                                                target: nil, action: nil)
+    private let announceLimitsCheckbox = NSButton(checkboxWithTitle: String(localized: "Tell me when an agent hits its usage limit", comment: "Settings › Assistant: say when an agent hits its usage limit (#612), off by default"),
+                                                  target: nil, action: nil)
     private let announceDoneCheckbox = NSButton(checkboxWithTitle: String(localized: "Tell me when any agent is done", comment: "Settings › Assistant: say when any agent finishes its turn (#610), off by default"),
                                                 target: nil, action: nil)
     private let announceWaitingCheckbox = NSButton(checkboxWithTitle: String(localized: "Tell me when any agent needs me", comment: "Settings › Assistant: say when any agent starts waiting for the user (#243 P2), off by default"),
@@ -141,6 +143,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         announceWaitingCheckbox.target = self
         announceWaitingCheckbox.action = #selector(announceWaitingToggled)
         announceDoneCheckbox.target = self
+        announceLimitsCheckbox.target = self
+        announceLimitsCheckbox.action = #selector(announceLimitsToggled)
         announceDoneCheckbox.action = #selector(announceDoneToggled)
         agentMessagesCheckbox.target = self
         agentMessagesCheckbox.action = #selector(agentMessagesToggled)
@@ -241,6 +245,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             [NSGridCell.emptyContentView, note(String(localized: "Says in one sentence when any agent starts waiting for you (a question, a permission), with its workspace’s name, at most once a minute per pane. Agents already waiting when it is turned on are not announced. Quiet times and calls apply.", comment: "Settings › Assistant: under Tell me when any agent needs me (#243 P2)"))],
             [NSGridCell.emptyContentView, announceDoneCheckbox],
             [NSGridCell.emptyContentView, note(String(localized: "Says in one sentence when any agent finishes a turn with at least half a minute of work (time waiting for you does not count), only if it is still done when it can speak, at most once a minute per pane. Quiet times and calls apply.", comment: "Settings › Assistant: under Tell me when any agent is done (#610)"))],
+            [NSGridCell.emptyContentView, announceLimitsCheckbox],
+            [NSGridCell.emptyContentView, note(String(localized: "Says in one sentence when Claude Code in a pane hits its usage limit, with when it resets, once per limit. Quiet times and calls apply.", comment: "Settings › Assistant: under Tell me when an agent hits its usage limit (#612)"))],
             [NSGridCell.emptyContentView, agentMessagesCheckbox],
             [NSGridCell.emptyContentView, note(String(localized: "Reads out what an agent sends you with the notify_user tool, with its workspace’s name, at most one message per workspace every 30 seconds. Quiet times and calls apply.", comment: "Settings › Assistant: under Read out agents’ messages (#551)"))],
             [NSGridCell.emptyContentView, phoneCheckbox],
@@ -274,6 +280,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         reportTasksCheckbox.state = settings.assistantReportTasks ? .on : .off
         announceWaitingCheckbox.state = settings.assistantAnnounceWaiting ? .on : .off
         announceDoneCheckbox.state = settings.assistantAnnounceDone ? .on : .off
+        announceLimitsCheckbox.state = settings.assistantAnnounceLimits ? .on : .off
         agentMessagesCheckbox.state = settings.assistantAgentMessages ? .on : .off
         phoneCheckbox.state = settings.assistantFromPhone ? .on : .off
         shareCheckbox.state = settings.assistantShareMicrophone ? .on : .off
@@ -523,6 +530,10 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
 
     @objc private func reportTasksToggled() {
         settings.assistantReportTasks = reportTasksCheckbox.state == .on
+    }
+
+    @objc private func announceLimitsToggled() {
+        settings.assistantAnnounceLimits = announceLimitsCheckbox.state == .on
     }
 
     @objc private func announceDoneToggled() {

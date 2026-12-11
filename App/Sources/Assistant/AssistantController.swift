@@ -51,6 +51,7 @@ final class AssistantController {
     var reportsTasks: Bool { overrides.reportTasks ?? settings.assistantReportTasks }
     var announcesWaiting: Bool { overrides.announceWaiting ?? settings.assistantAnnounceWaiting }
     var announcesDone: Bool { overrides.announceDone ?? settings.assistantAnnounceDone }
+    var announcesLimits: Bool { overrides.announceLimits ?? settings.assistantAnnounceLimits }
     var readsAgentMessages: Bool { overrides.agentMessages ?? settings.assistantAgentMessages }
     var projectFolders: String { overrides.projectFolders ?? settings.assistantProjectFolders }
     var showsWhileWaiting: Bool { overrides.showWhileWaiting ?? settings.assistantShowWhileWaiting }
@@ -115,6 +116,12 @@ final class AssistantController {
     var finishedPanes: [String] = []
     /// Which of the two announcements `waitWatch` follows (waiting, done): another choice starts it afresh.
     var watchedKinds = (waiting: false, done: false)
+    /// Panes whose agent hit its usage limit (#612) and when it resets, said with the others.
+    var limitedPanes: [(paneID: String, resetsAt: Date?)] = []
+    /// Each pane's last announced limit, until it resets (the screen line and the status line are one limit).
+    var announcedLimits: [String: Date] = [:]
+    /// Since when limits are announced (turned on): hits on the screens then (a resumed transcript) are not new.
+    var limitsWatchedSince: Date?
     /// Why it speaks nothing now (#243 P2: a camera on, the quiet hours); nil: it may speak.
     var quietReason: AssistantQuiet.Reason?
     /// A camera was in use at the last check, and when to check again (`updateQuiet`).
@@ -125,6 +132,7 @@ final class AssistantController {
     /// When each workspace's agent last had a message read out (`agentMessage`, #551): one per `agentMessageInterval`.
     var lastAgentMessage: [String: Date] = [:]
     private var stateChanges: AnyCancellable?
+    private var limitHits: NSObjectProtocol?
     /// The words last handed to speech recognition as context.
     private(set) var vocabulary: [String] = []
     /// The machine's last step other than `.ignore` (`debug.assistant`).
@@ -187,6 +195,11 @@ final class AssistantController {
         }
         listener.onStop = { [weak self] error in self?.microphoneStopped(error) }
         listener.onSpeech = { [weak self] in self?.speechBegan() }
+        limitHits = NotificationCenter.default.addObserver(forName: AppController.claudeLimitHit, object: nil, queue: .main) { note in
+            let paneID = note.userInfo?["pane"] as? String
+            let resetsAt = note.userInfo?["resetsAt"] as? Date
+            MainActor.assumeIsolated { if let paneID { AssistantController.shared?.limitHit(paneID: paneID, resetsAt: resetsAt) } }
+        }
         stateChanges = controller.changes.sink { [weak self] change in
             MainActor.assumeIsolated { self?.stateChanged(change) }
         }
@@ -460,7 +473,7 @@ final class AssistantController {
         // them). In the quiet hours they show as text, one per HUD linger so each can be read.
         let silent = manner().muted
         let paced = !silent || lastSilentReport.map { Date() >= $0.addingTimeInterval(AssistantTuning.hudLinger) } ?? true
-        if !announcements.isEmpty || !waitingPanes.isEmpty || !finishedPanes.isEmpty, paced, pausedForApp == nil || quietReason == .hours, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive,
+        if !announcements.isEmpty || !waitingPanes.isEmpty || !finishedPanes.isEmpty || !limitedPanes.isEmpty, paced, pausedForApp == nil || quietReason == .hours, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive,
            let text = announcements.isEmpty ? waitingReport() : announcements.removeFirst() {
             speakOnly(text)
             lastSilentReport = silent ? Date() : nil
@@ -471,6 +484,7 @@ final class AssistantController {
     /// The HUD shows while the assistant is addressed, thinks, speaks or waits, and a few seconds after (or after a
     /// click on the waiting orb); else the orb, when wanted.
     func refresh() {
+        watchLimits()
         let phase = machine.phase
         let active = [.listening, .thinking, .speaking, .confirming].contains(phase)
         if active {

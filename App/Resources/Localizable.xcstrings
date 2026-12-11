@@ -551,6 +551,40 @@
         }
       }
     },
+    "%@ in %@ hit its usage limit. It resets at %@.": {
+      "comment": "assistant: an agent hit its usage limit (#612); the last is when it resets (“15:00”, “Sat 15:00”)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ in %2$@ hit its usage limit. It resets at %3$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@の%1$@が利用上限に達しました。%3$@に解除されます。"
+          }
+        }
+      }
+    },
+    "%@ in %@ hit its usage limit.": {
+      "comment": "assistant: an agent hit its usage limit (#612), reset time unknown",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ in %2$@ hit its usage limit."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@の%1$@が利用上限に達しました。"
+          }
+        }
+      }
+    },
     "%@ in %@ is done.": {
       "comment": "assistant: a session it gave a task to finished its turn",
       "localizations": {
@@ -2415,6 +2449,17 @@
         }
       }
     },
+    "Agents in %@ hit their usage limits.": {
+      "comment": "assistant: several agents hit their usage limits at once (#612); a list of workspace names",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@のエージェントが利用上限に達しました。"
+          }
+        }
+      }
+    },
     "Agents in %@ need you.": {
       "comment": "assistant: several agents started waiting for the user (#605); a list of workspace names",
       "localizations": {
@@ -3221,6 +3266,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "入力先がありません。先にターミナルペインを選んでください。"
+          }
+        }
+      }
+    },
+    "Tell me when an agent hits its usage limit": {
+      "comment": "Settings › Assistant: say when an agent hits its usage limit (#612), off by default",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントが利用上限に達したら知らせる"
+          }
+        }
+      }
+    },
+    "Says in one sentence when Claude Code in a pane hits its usage limit, with when it resets, once per limit. Quiet times and calls apply.": {
+      "comment": "Settings › Assistant: under Tell me when an agent hits its usage limit (#612)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペインの Claude Code が利用上限に達したときに、解除される時刻と一緒にひとことで知らせます。同じ上限は 1 回だけです。静かな時間と通話中の扱いはほかの読み上げと同じです。"
           }
         }
       }

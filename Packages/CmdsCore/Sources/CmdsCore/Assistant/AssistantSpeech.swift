@@ -96,6 +96,10 @@ public enum AssistantLine: Equatable, Sendable {
     case agentsNeedYou(workspaces: String)
     /// Several agents finished at once (Tell me when any agent is done, #610).
     case agentsDone(workspaces: String)
+    /// An agent hit its usage limit (Tell me when an agent hits its usage limit, #612); `resets`: when, as said.
+    case limitHit(agent: String, workspace: String, resets: String?)
+    /// Several agents hit a limit at once.
+    case agentsLimited(workspaces: String)
     /// An agent's message for the user (`notify_user`, #551), labelled with its workspace.
     case agentMessage(workspace: String, text: String)
 
@@ -175,6 +179,10 @@ public enum AssistantLine: Equatable, Sendable {
         case .taskNeedsYou(let agent, let workspace): return "\(agent) in \(workspace) needs you."
         case .agentsNeedYou(let workspaces): return "Agents in \(workspaces) need you."
         case .agentsDone(let workspaces): return "Agents in \(workspaces) are done."
+        case .limitHit(let agent, let workspace, let resets?):
+            return "\(agent) in \(workspace) hit its usage limit. It resets at \(resets)."
+        case .limitHit(let agent, let workspace, nil): return "\(agent) in \(workspace) hit its usage limit."
+        case .agentsLimited(let workspaces): return "Agents in \(workspaces) hit their usage limits."
         case .agentMessage(let workspace, let text): return "An agent in \(workspace) says: \(text)"
         }
     }
