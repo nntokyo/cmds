@@ -11,7 +11,7 @@ import CmdsCore
 final class PullRequestMonitor {
     static let interval: TimeInterval = 120
     static let backoff: TimeInterval = 600
-    static let timeout: TimeInterval = 15
+    nonisolated static let timeout: TimeInterval = 15
     static let parallel = 2
 
     /// `gh` where Homebrew and the installer put it (an app does not get the shell's PATH).

@@ -318,7 +318,7 @@ final class BrowserProfilesWindowController: NSWindowController, NSWindowDelegat
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
-            MainActor.assumeIsolated {
+            _ = MainActor.assumeIsolated {
                 Task { @MainActor in
                     guard let self else { return }
                     do {
@@ -501,7 +501,7 @@ final class BrowserSiteDataSheet: NSObject, NSTableViewDataSource, NSTableViewDe
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.beginSheetModal(for: panel) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
-            MainActor.assumeIsolated {
+            _ = MainActor.assumeIsolated {
                 Task { @MainActor in
                     guard let self else { return }
                     guard let store = BrowserProfiles.existingStore(self.profile, storeID: self.storeID) else {

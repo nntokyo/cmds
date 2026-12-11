@@ -20,7 +20,7 @@ final class ResponsiveView: NSView {
     static let margin: CGFloat = 8
     static let labelHeight: CGFloat = 18
     /// How long a frame we navigated ignores its own URL changes after its load finished.
-    static let settleTime: TimeInterval = 1
+    nonisolated static let settleTime: TimeInterval = 1
     static let scrollHandlerName = "cmdsResponsiveScroll"
     /// How long a file:// page waits after a change before every frame reloads (saves come in bursts).
     static let fileReloadDelay: TimeInterval = 0.2

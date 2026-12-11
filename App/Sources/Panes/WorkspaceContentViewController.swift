@@ -455,7 +455,7 @@ final class WorkspaceContentViewController: NSViewController {
             bar.onClose = { [weak self] paneID in try? self?.controller.closePane(id: paneID) }
             bar.onNewTab = { [weak self, weak node] in
                 guard let self, let shownID = node?.paneID else { return }
-                try? self.controller.newTab(paneID: shownID)
+                _ = try? self.controller.newTab(paneID: shownID)
             }
             bar.onDraggedOutOfWindow = { [weak self] paneID in self?.controller.movePaneToNewWorkspaceFromUI(paneID: paneID) }
             bar.onTabCommand = { [weak self] command, paneID in self?.controller.runTabCommand(command, paneID: paneID) }

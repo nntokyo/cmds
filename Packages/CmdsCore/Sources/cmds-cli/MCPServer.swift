@@ -675,7 +675,7 @@ final class MCPServer {
             return [Self.text(lines.joined(separator: "\n"))]
         case "browser_navigate":
             let url = try argument(arguments, "url")
-            try browserCall("browser.navigate", arguments, ["url": .string(url)], timeout: Self.requestTimeout)
+            _ = try browserCall("browser.navigate", arguments, ["url": .string(url)], timeout: Self.requestTimeout)
             return [Self.text("Loading \(url).")]
         case "browser_url":
             let result = try browserCall("browser.get_url", arguments, timeout: Self.requestTimeout)
@@ -1057,7 +1057,7 @@ final class MCPServer {
                 throw ToolError(message: "\(pane) was not opened by this server")
             }
             do {
-                try call("pane.close", ["pane": .string(pane), "openedBy": openedBy], Self.requestTimeout)
+                _ = try call("pane.close", ["pane": .string(pane), "openedBy": openedBy], Self.requestTimeout)
             } catch let error as CLIError where openedBy != nil && error.message.contains("was not opened from") {
                 throw ToolError(message: """
                     \(pane) was not opened from your terminal (\(envPane ?? "")), so close_pane leaves it open: it closes \
@@ -1141,7 +1141,7 @@ final class MCPServer {
             let older = created["selected"]?.boolValue == true  // an app older than `select`: it selected the new workspace
             if let group {
                 do {
-                    try call("workspace.set_group", ["workspaces": .array([.string(id)]), "group": .string(group)], Self.requestTimeout)
+                    _ = try call("workspace.set_group", ["workspaces": .array([.string(id)]), "group": .string(group)], Self.requestTimeout)
                 } catch let error as CLIError {
                     throw ToolError(message: "Opened workspace \(id) in \(folder), but could not put it in the group: \(error.message)")
                 }
@@ -1159,7 +1159,7 @@ final class MCPServer {
             guard let workspace = nonEmpty(arguments["workspace"]?.stringValue) ?? currentWorkspace() else {
                 throw ToolError(message: "no workspace given and yours is not known")
             }
-            try call("workspace.set_group", ["workspaces": .array([.string(workspace)]),
+            _ = try call("workspace.set_group", ["workspaces": .array([.string(workspace)]),
                                              "group": group.isEmpty ? .null : .string(try Self.groupName(group))], Self.requestTimeout)
             return [Self.text(group.isEmpty ? "Took \(workspace) out of its group." : "Put \(workspace) in the group \(group).")]
         case "track_issue":
@@ -1194,7 +1194,7 @@ final class MCPServer {
                     throw ToolError(message: error.description)
                 }
             }
-            try call("sidebar.set_status", params, Self.requestTimeout)
+            _ = try call("sidebar.set_status", params, Self.requestTimeout)
             return [Self.text(text.isEmpty ? "Cleared the status." : "Status set.")]
         default:
             throw ToolError(message: "unknown tool: \(name)")
