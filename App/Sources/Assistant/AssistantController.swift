@@ -50,6 +50,7 @@ final class AssistantController {
     var usesInterpreter: Bool { overrides.interpreter ?? settings.assistantInterpreter }
     var reportsTasks: Bool { overrides.reportTasks ?? settings.assistantReportTasks }
     var announcesWaiting: Bool { overrides.announceWaiting ?? settings.assistantAnnounceWaiting }
+    var announcesDone: Bool { overrides.announceDone ?? settings.assistantAnnounceDone }
     var readsAgentMessages: Bool { overrides.agentMessages ?? settings.assistantAgentMessages }
     var projectFolders: String { overrides.projectFolders ?? settings.assistantProjectFolders }
     var showsWhileWaiting: Bool { overrides.showWhileWaiting ?? settings.assistantShowWhileWaiting }
@@ -110,6 +111,8 @@ final class AssistantController {
     /// Panes that started waiting (Tell me when any agent needs me, #605), said when the assistant is free: only those
     /// still waiting then, several in one sentence. Kept apart from `announcements`, whose cap is for agents' messages.
     var waitingPanes: [String] = []
+    /// Panes whose agent finished a turn (Tell me when any agent is done, #610), said the same way.
+    var finishedPanes: [String] = []
     /// Why it speaks nothing now (#243 P2: a camera on, the quiet hours); nil: it may speak.
     var quietReason: AssistantQuiet.Reason?
     /// A camera was in use at the last check, and when to check again (`updateQuiet`).
@@ -453,7 +456,7 @@ final class AssistantController {
         // them). In the quiet hours they show as text, one per HUD linger so each can be read.
         let silent = manner().muted
         let paced = !silent || lastSilentReport.map { Date() >= $0.addingTimeInterval(AssistantTuning.hudLinger) } ?? true
-        if !announcements.isEmpty || !waitingPanes.isEmpty, paced, pausedForApp == nil || quietReason == .hours, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive,
+        if !announcements.isEmpty || !waitingPanes.isEmpty || !finishedPanes.isEmpty, paced, pausedForApp == nil || quietReason == .hours, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive,
            let text = announcements.isEmpty ? waitingReport() : announcements.removeFirst() {
             speakOnly(text)
             lastSilentReport = silent ? Date() : nil

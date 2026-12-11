@@ -140,6 +140,8 @@ private extension AssistantLine {
             return String(localized: "\(agent) in \(workspace) needs you: \(question)", comment: "assistant: a session it gave a task to asks something")
         case .taskNeedsYou(let agent, let workspace):
             return String(localized: "\(agent) in \(workspace) needs you.", comment: "assistant: a session it gave a task to waits for the user")
+        case .agentsDone(let workspaces):
+            return String(localized: "Agents in \(workspaces) are done.", comment: "assistant: several agents finished their turn (#610); a list of workspace names")
         case .agentsNeedYou(let workspaces):
             return String(localized: "Agents in \(workspaces) need you.", comment: "assistant: several agents started waiting for the user (#605); a list of workspace names")
         case .agentMessage(let workspace, let text):

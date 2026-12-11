@@ -8,7 +8,7 @@ import CmdsCore
 /// answer the confirmation card as Return / Esc or its buttons would.
 @available(macOS 26.0, *)
 extension AssistantController {
-    /// `action`: `state` (default), `on` (`mute?`, `style?`, `web?`, `interpreter?`, `reportTasks?`, `announceWaiting?`,
+    /// `action`: `state` (default), `on` (`mute?`, `style?`, `web?`, `interpreter?`, `reportTasks?`, `announceWaiting?`, `announceDone?`,
     /// `projectFolders?`,
     /// `showWhileWaiting?`, `orbSize?`, `listening?`, `offscreen?`: the HUD and orb never on screen), `off`, `pause`, `resume`, `recorders` (`apps`: bundle IDs to take
     /// as recording, #278; none: Core Audio again), `ignore_recorder` (the menu bar's "Don't Pause for …", #295),
@@ -192,6 +192,8 @@ extension AssistantController {
             "interpreter": .bool(usesInterpreter),
             "reportTasks": .bool(reportsTasks),
             "announceWaiting": .bool(announcesWaiting),
+            "announceDone": .bool(announcesDone),
+            "finishedPanes": .array(finishedPanes.map(JSONValue.string)),
             "agentMessages": .bool(readsAgentMessages),
             "announcements": .array(announcements.map { .string($0) }),
             "style": .string(style.rawValue),
@@ -201,6 +203,7 @@ extension AssistantController {
                 "muted": .bool(settings.assistantMuted), "web": .bool(settings.assistantWeb),
                 "interpreter": .bool(settings.assistantInterpreter), "reportTasks": .bool(settings.assistantReportTasks),
                 "announceWaiting": .bool(settings.assistantAnnounceWaiting),
+                "announceDone": .bool(settings.assistantAnnounceDone),
                 "agentMessages": .bool(settings.assistantAgentMessages),
                 "style": .string(settings.assistantStyle.rawValue), "projectFolders": .string(settings.assistantProjectFolders),
                 "showWhileWaiting": .bool(settings.assistantShowWhileWaiting), "orbSize": .string(settings.assistantOrbSize.rawValue),
@@ -289,6 +292,7 @@ extension AssistantOverrides {
         if let interpreter = params?["interpreter"]?.boolValue { self.interpreter = interpreter }
         if let report = params?["reportTasks"]?.boolValue { reportTasks = report }
         if let waiting = params?["announceWaiting"]?.boolValue { announceWaiting = waiting }
+        if let done = params?["announceDone"]?.boolValue { announceDone = done }
         if let messages = params?["agentMessages"]?.boolValue { agentMessages = messages }
         if let folders = params?["projectFolders"]?.stringValue { projectFolders = folders }
         if let style = params?["style"]?.stringValue.flatMap(AssistantStyle.init(rawValue:)) { self.style = style }

@@ -26,6 +26,7 @@ struct AssistantOverrides: Equatable {
     var interpreter: Bool?
     var reportTasks: Bool?
     var announceWaiting: Bool?
+    var announceDone: Bool?
     var agentMessages: Bool?
     var projectFolders: String?
     var showWhileWaiting: Bool?
@@ -114,6 +115,7 @@ extension AppSettings {
     static let assistantInterpreterKey = "AssistantInterpreter"
     static let assistantReportTasksKey = "AssistantReportTasks"
     static let assistantAnnounceWaitingKey = "AssistantAnnounceWaiting"
+    static let assistantAnnounceDoneKey = "AssistantAnnounceDone"
     static let assistantAgentMessagesKey = "AssistantAgentMessages"
     static let assistantProjectFoldersKey = "AssistantProjectFolders"
     static let assistantShowWhileWaitingKey = "AssistantShowWhileWaiting"
@@ -132,7 +134,7 @@ extension AppSettings {
     static let assistantOrbCenterKey = "AssistantOrbCenter"
     static let assistantKeys = [assistantEnabledKey, assistantNamesKey, assistantStyleKey, assistantVoiceKey, assistantRateKey,
                                 assistantMutedKey, assistantHotkeyKey, assistantDictationHotkeyKey, assistantWebKey, assistantInterpreterKey,
-                                assistantReportTasksKey, assistantAnnounceWaitingKey, assistantAgentMessagesKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
+                                assistantReportTasksKey, assistantAnnounceWaitingKey, assistantAnnounceDoneKey, assistantAgentMessagesKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
                                 assistantOrbSizeKey, assistantListeningKey, assistantMicrophoneKey,
                                 assistantShareMicrophoneKey, assistantIgnoredRecordersKey, assistantFromPhoneKey,
                                 assistantQuietCameraKey, assistantQuietHoursKey, assistantQuietStartKey, assistantQuietEndKey]
@@ -208,6 +210,12 @@ extension AppSettings {
     var assistantAnnounceWaiting: Bool {
         get { defaults.bool(forKey: Self.assistantAnnounceWaitingKey) }
         set { set(newValue ? true : nil, forKey: Self.assistantAnnounceWaitingKey) }
+    }
+
+    /// Say when any agent finishes a turn of some length (`AssistantWaitWatch`, #610). Off unless the user turns it on.
+    var assistantAnnounceDone: Bool {
+        get { defaults.bool(forKey: Self.assistantAnnounceDoneKey) }
+        set { set(newValue ? true : nil, forKey: Self.assistantAnnounceDoneKey) }
     }
 
     /// Read out what agents send the user with `notify_user` (#551). On by default.

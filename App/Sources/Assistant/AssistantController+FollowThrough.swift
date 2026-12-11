@@ -32,13 +32,14 @@ extension AssistantController {
         }
     }
 
-    /// Any agent that starts waiting for the user, when Tell me when any agent needs me is on (#605, #243 P2). Sessions
-    /// the follow-through already reports are left to it. Off (or the assistant off): forgotten, so turning it on
-    /// announces only waits that start afterwards.
+    /// Any agent that starts waiting for the user (Tell me when any agent needs me, #605) or finishes its turn (Tell me
+    /// when any agent is done, #610), #243 P2. Sessions the follow-through already reports are left to it. Both off (or
+    /// the assistant off): forgotten, so turning one on announces only what happens afterwards.
     private func announceWaitingAgents() {
-        guard announcesWaiting, isOn else {
+        guard announcesWaiting || announcesDone, isOn else {
             waitWatch.reset()
             waitingPanes = []
+            finishedPanes = []
             return
         }
         var states: [(paneID: String, activity: AgentActivity)] = []
@@ -48,35 +49,56 @@ extension AssistantController {
             }
         }
         let followed = reportsTasks ? Set(taskWatch.entries.map(\.paneID)) : []
-        let started = waitWatch.update(states, skip: followed, now: Date())
-        guard !started.isEmpty else { return }
-        assistantLog.info("assistant: \(started.count, privacy: .public) agent(s) started waiting")
-        waitingPanes += started.filter { !waitingPanes.contains($0) }
+        let changes = waitWatch.changes(states, skip: followed, now: Date())
+        let waiting = announcesWaiting ? changes.waiting : []
+        let finished = announcesDone ? changes.finished : []
+        guard !waiting.isEmpty || !finished.isEmpty else { return }
+        assistantLog.info("assistant: \(waiting.count, privacy: .public) agent(s) started waiting, \(finished.count, privacy: .public) finished")
+        waitingPanes += waiting.filter { !waitingPanes.contains($0) }
+        finishedPanes += finished.filter { !finishedPanes.contains($0) }
         tick()
     }
 
-    /// The sentence for the panes that started waiting, said when the assistant is free (`tick`): only those still
-    /// waiting now (answered meanwhile, during a call: dropped), one with its question, several as one sentence.
+    /// The sentences for the panes that started waiting or finished, said when the assistant is free (`tick`): only
+    /// those still in that state now (answered or working again meanwhile, during a call: dropped). A wait comes
+    /// first; one pane with its question or agent, several as one sentence.
     func waitingReport() -> String? {
-        let panes = waitingPanes.compactMap { id -> (pane: Pane, workspace: Workspace)? in
-            guard let pane = controller.pane(id: id), pane.agentActivity == .needsInput,
-                  let workspace = controller.workspace(id: pane.workspaceID) else { return nil }
-            return (pane, workspace)
+        func panes(_ ids: [String], in activity: AgentActivity) -> [(pane: Pane, workspace: Workspace)] {
+            ids.compactMap { id in
+                guard let pane = controller.pane(id: id), pane.agentActivity == activity,
+                      let workspace = controller.workspace(id: pane.workspaceID) else { return nil }
+                return (pane, workspace)
+            }
         }
+        let waiting = panes(waitingPanes, in: .needsInput)
+        let finished = panes(finishedPanes, in: .idle)
         waitingPanes = []
+        finishedPanes = []
         let strings = AssistantStrings.localized
-        guard let (pane, workspace) = panes.first else { return nil }
-        guard panes.count == 1 else {
+        func titles(_ panes: [(pane: Pane, workspace: Workspace)]) -> String {
             var titles: [String] = []
             for (_, workspace) in panes where !titles.contains(workspace.displayTitle) { titles.append(workspace.displayTitle) }
-            return strings(.agentsNeedYou(workspaces: strings.list(titles)))
+            return strings.list(titles)
         }
-        let agent = pane.agentUsage?.agent.displayName ?? workspace.primaryAgent?.usage.agent.displayName
-            ?? String(localized: "The agent", comment: "Assistant: an agent of unknown kind, as in “The agent in api needs you.”")
-        let question = (workspace.notificationPaneID == pane.id ? workspace.notificationText : nil)
-            .map(AssistantReport.clip).flatMap { $0.isEmpty ? nil : $0 }
-        return strings(question.map { .taskAsks(agent: agent, workspace: workspace.displayTitle, question: $0) }
-                       ?? .taskNeedsYou(agent: agent, workspace: workspace.displayTitle))
+        func agent(_ pane: Pane, _ workspace: Workspace) -> String {
+            pane.agentUsage?.agent.displayName ?? workspace.primaryAgent?.usage.agent.displayName
+                ?? String(localized: "The agent", comment: "Assistant: an agent of unknown kind, as in “The agent in api needs you.”")
+        }
+        var sentences: [String] = []
+        if waiting.count == 1, let (pane, workspace) = waiting.first {
+            let question = (workspace.notificationPaneID == pane.id ? workspace.notificationText : nil)
+                .map(AssistantReport.clip).flatMap { $0.isEmpty ? nil : $0 }
+            sentences.append(strings(question.map { .taskAsks(agent: agent(pane, workspace), workspace: workspace.displayTitle, question: $0) }
+                                     ?? .taskNeedsYou(agent: agent(pane, workspace), workspace: workspace.displayTitle)))
+        } else if waiting.count > 1 {
+            sentences.append(strings(.agentsNeedYou(workspaces: titles(waiting))))
+        }
+        if finished.count == 1, let (pane, workspace) = finished.first {
+            sentences.append(strings(.taskDone(agent: agent(pane, workspace), workspace: workspace.displayTitle)))
+        } else if finished.count > 1 {
+            sentences.append(strings(.agentsDone(workspaces: titles(finished))))
+        }
+        return sentences.isEmpty ? nil : strings.joined(sentences)
     }
 
     /// One sentence about a session given a task, when the setting is on: now if the assistant is free, else after.
