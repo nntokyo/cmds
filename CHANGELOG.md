@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- The usage-limit announcement covers Codex too (and other agents that report their account's limits; #620).
+- The usage-limit announcement covers Codex too (#620).
 
 ### Changed
 

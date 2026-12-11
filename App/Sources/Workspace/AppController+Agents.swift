@@ -217,15 +217,17 @@ extension AppController {
         if AgentLimitsStore.agents.contains(limits.agent), AgentLimitsStore.changed(agentLimitsByKind[limits.agent], limits) {
             saveAgentLimits(limits)
         }
-        let before = agentLimitsByKind[limits.agent]?.exhaustedReset
         agentLimitsByKind[limits.agent] = limits
-        // Claude Code's limits are per pane (its screen, its status line: `handleLimitHit`); the others' per account.
-        guard limits.agent != .claude, let reset = limits.exhaustedReset, reset > now,
-              before.map({ $0 <= now || abs($0.timeIntervalSince(reset)) > Self.sameLimitReset }) ?? true else { return }
-        for pane in workspaces.flatMap(\.orderedPanes) where pane.agentUsage?.agent == limits.agent
-            && pane.agentSignals.workedSince(now.addingTimeInterval(-Self.limitHitRecentWork)) {
-            NotificationCenter.default.post(name: Self.agentLimitHit, object: nil, userInfo: ["pane": pane.id, "resetsAt": reset])
+        // Claude Code's limits are per pane (its screen, its status line: `handleLimitHit`). Codex's per account: one
+        // limit for all its windows. Not agy: its quota is per model group, so a used-up group says nothing of a pane.
+        guard limits.agent == .codex, let reset = limits.exhaustedReset, reset > now,
+              codexLimitPosted.map({ $0 <= now || abs($0.timeIntervalSince(reset)) > Self.sameLimitReset }) ?? true else { return }
+        codexLimitPosted = reset
+        let panes = workspaces.flatMap(\.orderedPanes).filter {
+            $0.agentUsage?.agent == .codex && $0.agentSignals.workedSince(now.addingTimeInterval(-Self.limitHitRecentWork))
         }
+        guard !panes.isEmpty else { return }
+        NotificationCenter.default.post(name: Self.agentLimitHit, object: nil, userInfo: ["panes": panes.map(\.id), "resetsAt": reset])
     }
 
     /// Two resets of an account's limit this close are the same limit (reported again, rounded differently).

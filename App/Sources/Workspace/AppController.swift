@@ -81,6 +81,9 @@ final class AppController {
     /// Latest account limits per agent kind (from whichever pane reported them last). Written only by
     /// AppController+Agents.
     var agentLimitsByKind: [AgentKind: AgentLimits] = [:]
+    /// The reset of the Codex limit last announced (`noteAgentLimits`, #620): a snapshot below 100 % in between does
+    /// not make the same limit new again.
+    var codexLimitPosted: Date?
     /// The last metadata scan's panes running Codex, with its working directory (nil when unknown): where Codex hook
     /// events may go (`codexHook`).
     var codexPaneDirectories: [String: String?] = [:]

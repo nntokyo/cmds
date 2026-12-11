@@ -16,8 +16,8 @@ import CmdsCore
 extension AppController {
     static let accountsDidChange = Notification.Name("cmdsClaudeAccountsDidChange")
     /// A pane's agent hit its usage limit (not a rate limit) while working in the last minutes (not a line of a
-    /// transcript resumed at launch): Claude Code once per limit line or status-line reset (#612), Codex and other
-    /// agents when their account's limit reaches 100 % (#620). `userInfo` `pane` (its ID), `resetsAt` (a Date, when
+    /// transcript resumed at launch): Claude Code once per limit line or status-line reset (#612), Codex when its
+    /// account's limit reaches 100 % (#620). `userInfo` `panes` (their IDs, hit together), `resetsAt` (a Date, when
     /// known). For the assistant's announcement.
     static let agentLimitHit = Notification.Name("cmdsAgentLimitHit")
     /// A limit counts as just hit when the agent worked this recently.
@@ -332,7 +332,7 @@ extension AppController {
         // At least the usage window: a line Claude Code keeps showing after the reset is not a new limit.
         pane.seenLimitLines[key] = max(limit.resetsAt, now.addingTimeInterval(Self.limitLineMemory))
         if hit.kind == .usageLimit, pane.agentSignals.workedSince(now.addingTimeInterval(-Self.limitHitRecentWork)) {
-            var info: [String: Any] = ["pane": pane.id]
+            var info: [String: Any] = ["panes": [pane.id]]
             if let resetsAt = hit.resetsAt { info["resetsAt"] = resetsAt }
             NotificationCenter.default.post(name: Self.agentLimitHit, object: nil, userInfo: info)
         }

@@ -47,6 +47,8 @@ enum AssistantTuning {
     static let limitRepeat: TimeInterval = 30 * 60
     /// An agent that worked again this long after its limit was hit is not announced (moved to another account).
     static let limitWorkAgain: TimeInterval = 10
+    /// Two resets of a pane's limit this close are the same limit.
+    static let limitSameReset: TimeInterval = 45 * 60
     /// How long the waiting orb takes to grow into the HUD or come back, and the HUD to fade in or out.
     static let orbTransition: TimeInterval = 0.22
 

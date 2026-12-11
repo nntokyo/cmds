@@ -80,7 +80,7 @@ extension AssistantController {
             // Working again since (moved to another account, or the limit is over): no longer worth saying. The report
             // that carried the limit itself may still show the agent busy for a moment.
             guard let pane = controller.pane(id: entry.paneID), entry.resetsAt.map({ $0 > now }) ?? true,
-                  !pane.agentSignals.workedSince(entry.at.addingTimeInterval(AssistantTuning.limitWorkAgain)),
+                  !(pane.agentActivity == .busy && pane.agentSignals.workedSince(entry.at.addingTimeInterval(AssistantTuning.limitWorkAgain))),
                   pane.accountSwitch?.isInProgress != true,
                   let workspace = controller.workspace(id: pane.workspaceID) else { return nil }
             return (pane, workspace, entry.resetsAt)
@@ -134,21 +134,33 @@ extension AssistantController {
         }
     }
 
-    /// cmds saw a pane's agent hit its usage limit (`AppController.agentLimitHit`: the limit line on its screen or a
-    /// status-line window at 100 %, while it was working). Said when the assistant is free; once per pane and limit
-    /// (the screen's hour and the status line's exact reset are one limit; another account's limit is another); not
-    /// in the first moments after turning it on.
-    func limitHit(paneID: String, resetsAt: Date?, now: Date = Date()) {
+    /// cmds saw panes' agents hit their usage limit (`AppController.agentLimitHit`: Claude Code's limit line or status
+    /// line, an account limit of Codex reaching 100 %, while it was working). Said when the assistant is free, panes
+    /// hit together in one sentence; once per pane and limit (resets less than `limitSameReset` apart are one limit:
+    /// the screen's hour and the status line's exact time; another account's limit is another); not in the first
+    /// moments after turning it on.
+    func limitHit(paneIDs: [String], resetsAt: Date?, now: Date = Date()) {
         watchLimits()
         guard let since = limitsWatchedSince, now.timeIntervalSince(since) >= AssistantTuning.limitsSettle else { return }
         if let resetsAt, resetsAt <= now { return }
-        announcedLimits = announcedLimits.filter { $0.value > now }
-        let key = paneID + "|" + (resetsAt.map { String(Int(($0.timeIntervalSince1970 / 3600).rounded())) } ?? "")
-        guard announcedLimits[key] == nil, !limitedPanes.contains(where: { $0.paneID == paneID }) else { return }
-        // Until it resets (an unknown reset: the time a limit usually lasts at least).
-        announcedLimits[key] = max(resetsAt ?? now, now.addingTimeInterval(AssistantTuning.limitRepeat))
+        announcedLimits = announcedLimits.filter { $0.value.until > now }
+        var added = false
+        for paneID in paneIDs where !limitedPanes.contains(where: { $0.paneID == paneID }) {
+            if let last = announcedLimits[paneID] {
+                let same = switch (last.reset, resetsAt) {
+                case let (a?, b?): abs(a.timeIntervalSince(b)) < AssistantTuning.limitSameReset
+                case (nil, nil): true
+                default: false
+                }
+                if same { continue }
+            }
+            // Until it resets (an unknown reset: the time a limit usually lasts at least).
+            announcedLimits[paneID] = (resetsAt, max(resetsAt ?? now, now.addingTimeInterval(AssistantTuning.limitRepeat)))
+            limitedPanes.append((paneID, resetsAt, now))
+            added = true
+        }
+        guard added else { return }
         assistantLog.info("assistant: an agent hit its usage limit")
-        limitedPanes.append((paneID, resetsAt, now))
         tick()
     }
 
