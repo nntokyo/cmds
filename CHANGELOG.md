@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- With Tell me when an agent hits its usage limit on, the assistant also says when cmds moved a Claude Code session
+  to another account by itself (#623).
+
 ## [0.65.0] - 2026-12-12
 
 ### Added

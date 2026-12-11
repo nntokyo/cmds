@@ -24,6 +24,7 @@ extension AppController {
         let fromName = AccountSwitch.displayName(from)
         if problem == nil, notify, claudeAccounts.autoSwitch, let target {
             change.phase = .waitingForIdle
+            change.automatic = true
             pane.accountSwitch = change
             updateResumeBanner(pane)
             startAccountSwitchTimer()
@@ -255,6 +256,10 @@ extension AppController {
         prepareResumeNote(pane, session: session, reason: .accountSwitch(from: from, to: target.name), cutOff: true)
         raiseAttention(pane: pane, title: String(localized: "Claude account switched"),
                        body: String(localized: "Continuing the session with “\(target.name)” (was “\(from)”)."))
+        if change.automatic {
+            NotificationCenter.default.post(name: Self.agentAccountSwitched, object: nil,
+                                            userInfo: ["pane": pane.id, "account": target.name])
+        }
     }
 
     // MARK: Banner

@@ -118,6 +118,9 @@ final class AssistantController {
     var watchedKinds = (waiting: false, done: false)
     /// Panes whose agent hit its usage limit (#612) and when it resets, said with the others.
     var limitedPanes: [(paneID: String, resetsAt: Date?, at: Date)] = []
+    /// Panes cmds moved to another account by itself, and the account (#623): said with the limits.
+    var switchedPanes: [(paneID: String, account: String)] = []
+    private var accountSwitches: NSObjectProtocol?
     /// Each pane's last announced limit, until it resets (the screen line and the status line are one limit).
     var announcedLimits: [String: (reset: Date?, until: Date)] = [:]
     /// Since when limits are announced (turned on): hits on the screens then (a resumed transcript) are not new.
@@ -201,6 +204,13 @@ final class AssistantController {
             let paneIDs = note.userInfo?["panes"] as? [String] ?? []
             let resetsAt = note.userInfo?["resetsAt"] as? Date
             MainActor.assumeIsolated { AssistantController.shared?.limitHit(paneIDs: paneIDs, resetsAt: resetsAt) }
+        }
+        accountSwitches = NotificationCenter.default.addObserver(forName: AppController.agentAccountSwitched, object: nil, queue: .main) { note in
+            let paneID = note.userInfo?["pane"] as? String
+            let account = note.userInfo?["account"] as? String
+            MainActor.assumeIsolated {
+                if let paneID, let account { AssistantController.shared?.accountSwitched(paneID: paneID, account: account) }
+            }
         }
         stateChanges = controller.changes.sink { [weak self] change in
             MainActor.assumeIsolated { self?.stateChanged(change) }
@@ -476,7 +486,7 @@ final class AssistantController {
         // them). In the quiet hours they show as text, one per HUD linger so each can be read.
         let silent = manner().muted
         let paced = !silent || lastSilentReport.map { Date() >= $0.addingTimeInterval(AssistantTuning.hudLinger) } ?? true
-        if !announcements.isEmpty || !waitingPanes.isEmpty || !finishedPanes.isEmpty || !limitedPanes.isEmpty || summaryDue != nil, paced, pausedForApp == nil || quietReason == .hours, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive,
+        if !announcements.isEmpty || !waitingPanes.isEmpty || !finishedPanes.isEmpty || !limitedPanes.isEmpty || !switchedPanes.isEmpty || summaryDue != nil, paced, pausedForApp == nil || quietReason == .hours, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive,
            let text = announcements.isEmpty ? summaryReport() ?? waitingReport() : announcements.removeFirst() {
             speakOnly(text)
             lastSilentReport = silent ? Date() : nil

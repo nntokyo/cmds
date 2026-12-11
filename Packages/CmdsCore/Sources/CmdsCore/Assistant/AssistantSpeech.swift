@@ -100,6 +100,8 @@ public enum AssistantLine: Equatable, Sendable {
     case limitHit(agent: String, workspace: String, resets: String?)
     /// Several agents hit a limit at once.
     case agentsLimited(workspaces: String)
+    /// cmds moved an agent's session to another account after its limit (#623).
+    case accountSwitched(agent: String, workspace: String, account: String)
     /// The start of the morning / evening summary (#614), before the status.
     case morningGreeting
     case eveningGreeting
@@ -186,6 +188,8 @@ public enum AssistantLine: Equatable, Sendable {
             return "\(agent) in \(workspace) hit its usage limit. It resets at \(resets)."
         case .limitHit(let agent, let workspace, nil): return "\(agent) in \(workspace) hit its usage limit."
         case .agentsLimited(let workspaces): return "Agents in \(workspaces) hit their usage limits."
+        case .accountSwitched(let agent, let workspace, let account):
+            return "\(agent) in \(workspace) goes on with the account \(account)."
         case .morningGreeting: return "Good morning."
         case .eveningGreeting: return "Good evening."
         case .agentMessage(let workspace, let text): return "An agent in \(workspace) says: \(text)"

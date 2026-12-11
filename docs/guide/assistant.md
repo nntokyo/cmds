@@ -186,7 +186,9 @@ default), it says when an agent in a pane (Claude Code, Codex) hits its usage li
 account switching (Claude Code: the limit line on the screen, a status-line window at 100 %, local panes only; Codex:
 its account's limit reaching 100 %, said for its panes in one sentence), only while the agent was working
 in the last minutes (not a line of a session resumed at launch). API rate-limit errors
-(429) are not announced; an agent working again by the time it can speak (moved to another account) is left out.
+(429) are not announced; an agent working again by the time it can speak (moved to another account) is left out. When
+cmds moves a Claude Code session to another account by itself (Switch automatically), it says that too
+(「apiのClaudeはアカウント「work」で続けています。」); switches you ask for are not announced.
 
 **Morning and evening summaries.** Settings › Assistant › **Morning summary** (7:00–10:00) and **Evening summary**
 (17:00–20:00), both off by default: at that time it greets you and says which agents wait for you and which work
