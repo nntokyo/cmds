@@ -33,15 +33,18 @@ extension AssistantController {
     }
 
     /// Any agent that starts waiting for the user (Tell me when any agent needs me, #605) or finishes its turn (Tell me
-    /// when any agent is done, #610), #243 P2. Sessions the follow-through already reports are left to it. Both off (or
-    /// the assistant off): forgotten, so turning one on announces only what happens afterwards.
-    private func announceWaitingAgents() {
-        guard announcesWaiting || announcesDone, isOn else {
+    /// when any agent is done, #610), #243 P2. Sessions the follow-through already reports are left to it. A setting
+    /// turned on or off (or the assistant): everything followed is forgotten, so only what happens afterwards is said.
+    func announceWaitingAgents(fromTick: Bool = false) {
+        let kinds = (waiting: announcesWaiting && isOn, done: announcesDone && isOn)
+        if kinds != watchedKinds {
+            // Turned on or off: what was followed for the other choice (a wait, a turn going on) starts afresh.
+            watchedKinds = kinds
             waitWatch.reset()
             waitingPanes = []
             finishedPanes = []
-            return
         }
+        guard kinds.waiting || kinds.done else { return }
         var states: [(paneID: String, activity: AgentActivity)] = []
         for workspace in controller.workspaces {
             for pane in workspace.orderedPanes where pane.terminal != nil {
@@ -56,7 +59,7 @@ extension AssistantController {
         assistantLog.info("assistant: \(waiting.count, privacy: .public) agent(s) started waiting, \(finished.count, privacy: .public) finished")
         waitingPanes += waiting.filter { !waitingPanes.contains($0) }
         finishedPanes += finished.filter { !finishedPanes.contains($0) }
-        tick()
+        if !fromTick { tick() }
     }
 
     /// The sentences for the panes that started waiting or finished, said when the assistant is free (`tick`): only

@@ -22,13 +22,25 @@ public struct AssistantWaitWatch: Equatable, Sendable {
         }
     }
 
+    /// A turn is over when its agent has been idle this long (a moment of idle between steps is no end).
+    public static let settle: TimeInterval = 5
+
     private var last: [String: AgentActivity] = [:]
-    /// When each pane's agent started working (the current turn).
+    /// Since when each pane's agent works (this stretch), and how long it worked in the current turn before (the time
+    /// it waits for the user is not counted).
     private var busySince: [String: Date] = [:]
+    private var worked: [String: TimeInterval] = [:]
+    /// Panes first seen working: their turn's start is unknown, so it is not announced.
+    private var untracked: Set<String> = []
+    /// Panes idle since then, announced as finished once that lasted `settle` (working again: the same turn goes on).
+    private var idleSince: [String: Date] = [:]
     private var announcedWaiting: [String: Date] = [:]
     private var announcedFinished: [String: Date] = [:]
 
     public init() {}
+
+    /// A turn may be over soon: `changes` should be called again in a moment, without a change of state.
+    public var isSettling: Bool { !idleSince.isEmpty }
 
     /// The panes' states now (every pane with a terminal; others are forgotten). Returns the panes that started
     /// waiting since the last call, in the order given. `skip`: panes reported elsewhere (the follow-through on a task
@@ -38,7 +50,8 @@ public struct AssistantWaitWatch: Equatable, Sendable {
         changes(states, skip: skip, now: now).waiting
     }
 
-    /// As `update`, with the panes that finished a turn too.
+    /// As `update`, with the panes whose agent finished a turn of at least `minimumWork` working and has stayed idle
+    /// for `settle` since.
     public mutating func changes(_ states: [(paneID: String, activity: AgentActivity)], skip: Set<String> = [],
                                  now: Date) -> Changes {
         var next: [String: AgentActivity] = [:]
@@ -46,17 +59,27 @@ public struct AssistantWaitWatch: Equatable, Sendable {
         for (paneID, activity) in states {
             next[paneID] = activity
             let previous = last[paneID]
-            if activity == .busy {
-                // From the start of the turn (working again after a wait for the user is the same turn).
-                if previous != nil, busySince[paneID] == nil { busySince[paneID] = now }
-            } else if activity != .needsInput {
-                // A wait for the user is part of the turn; idle or gone ends it.
-                defer { busySince[paneID] = nil }
-                if activity == .idle, previous == .busy || previous == .needsInput, let since = busySince[paneID],
-                   now.timeIntervalSince(since) >= Self.minimumWork, !skip.contains(paneID),
-                   !Self.recently(announcedFinished[paneID], now) {
-                    announcedFinished[paneID] = now
-                    changes.finished.append(paneID)
+            switch activity {
+            case .busy:
+                if previous == nil { untracked.insert(paneID) }
+                idleSince[paneID] = nil
+                if busySince[paneID] == nil, !untracked.contains(paneID) { busySince[paneID] = now }
+            case .needsInput, .idle, .none:
+                if let since = busySince.removeValue(forKey: paneID) { worked[paneID, default: 0] += now.timeIntervalSince(since) }
+                if activity == .needsInput {
+                    idleSince[paneID] = nil
+                } else if activity == .none {
+                    endTurn(paneID)
+                } else if previous != nil, previous != .idle || idleSince[paneID] != nil {
+                    if idleSince[paneID] == nil { idleSince[paneID] = now }
+                    if let since = idleSince[paneID], now.timeIntervalSince(since) >= Self.settle {
+                        if !untracked.contains(paneID), worked[paneID, default: 0] >= Self.minimumWork, !skip.contains(paneID),
+                           !Self.recently(announcedFinished[paneID], now) {
+                            announcedFinished[paneID] = now
+                            changes.finished.append(paneID)
+                        }
+                        endTurn(paneID)
+                    }
                 }
             }
             guard activity == .needsInput, let previous, previous != .needsInput, !skip.contains(paneID),
@@ -66,9 +89,20 @@ public struct AssistantWaitWatch: Equatable, Sendable {
         }
         last = next
         busySince = busySince.filter { next[$0.key] != nil }
+        worked = worked.filter { next[$0.key] != nil }
+        idleSince = idleSince.filter { next[$0.key] != nil }
+        untracked = untracked.filter { next[$0] != nil }
         announcedWaiting = announcedWaiting.filter { next[$0.key] != nil && !Self.expired($0.value, now) }
         announcedFinished = announcedFinished.filter { next[$0.key] != nil && !Self.expired($0.value, now) }
         return changes
+    }
+
+    /// The turn is over (announced or not): the next one is counted from its start.
+    private mutating func endTurn(_ paneID: String) {
+        busySince[paneID] = nil
+        worked[paneID] = nil
+        idleSince[paneID] = nil
+        untracked.remove(paneID)
     }
 
     private static func recently(_ date: Date?, _ now: Date) -> Bool {
@@ -82,6 +116,9 @@ public struct AssistantWaitWatch: Equatable, Sendable {
     public mutating func reset() {
         last = [:]
         busySince = [:]
+        worked = [:]
+        untracked = []
+        idleSince = [:]
         announcedWaiting = [:]
         announcedFinished = [:]
     }

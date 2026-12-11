@@ -113,6 +113,8 @@ final class AssistantController {
     var waitingPanes: [String] = []
     /// Panes whose agent finished a turn (Tell me when any agent is done, #610), said the same way.
     var finishedPanes: [String] = []
+    /// Which of the two announcements `waitWatch` follows (waiting, done): another choice starts it afresh.
+    var watchedKinds = (waiting: false, done: false)
     /// Why it speaks nothing now (#243 P2: a camera on, the quiet hours); nil: it may speak.
     var quietReason: AssistantQuiet.Reason?
     /// A camera was in use at the last check, and when to check again (`updateQuiet`).
@@ -450,6 +452,8 @@ final class AssistantController {
         let step = machine.tick(now: Date())
         if step != .ignore { perform(step) }
         taskWatch.expire(now: Date())
+        // A finished turn is announced once its agent stayed idle a moment: looked at again without a state change.
+        if waitWatch.isSettling { announceWaitingAgents(fromTick: true) }
         shareMicrophone()
         updateQuiet()
         // Never into another app's call: reports wait until it has ended (not even as text: a shared screen would show

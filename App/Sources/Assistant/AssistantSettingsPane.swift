@@ -240,7 +240,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             [NSGridCell.emptyContentView, announceWaitingCheckbox],
             [NSGridCell.emptyContentView, note(String(localized: "Says in one sentence when any agent starts waiting for you (a question, a permission), with its workspace’s name, at most once a minute per pane. Agents already waiting when it is turned on are not announced. Quiet times and calls apply.", comment: "Settings › Assistant: under Tell me when any agent needs me (#243 P2)"))],
             [NSGridCell.emptyContentView, announceDoneCheckbox],
-            [NSGridCell.emptyContentView, note(String(localized: "Says in one sentence when any agent finishes work that took at least half a minute, only if it is still done when it can speak, at most once a minute per pane. Quiet times and calls apply.", comment: "Settings › Assistant: under Tell me when any agent is done (#610)"))],
+            [NSGridCell.emptyContentView, note(String(localized: "Says in one sentence when any agent finishes a turn with at least half a minute of work (time waiting for you does not count), only if it is still done when it can speak, at most once a minute per pane. Quiet times and calls apply.", comment: "Settings › Assistant: under Tell me when any agent is done (#610)"))],
             [NSGridCell.emptyContentView, agentMessagesCheckbox],
             [NSGridCell.emptyContentView, note(String(localized: "Reads out what an agent sends you with the notify_user tool, with its workspace’s name, at most one message per workspace every 30 seconds. Quiet times and calls apply.", comment: "Settings › Assistant: under Read out agents’ messages (#551)"))],
             [NSGridCell.emptyContentView, phoneCheckbox],

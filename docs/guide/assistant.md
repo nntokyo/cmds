@@ -175,8 +175,10 @@ also says in one sentence when any other agent starts waiting for you, a questio
 times and calls apply as to every report; after a call it says only the agents still waiting.
 
 **Any agent that is done.** With Settings › Assistant › **Tell me when any agent is done** (off by default), it says
-when any agent finishes work that took at least half a minute (「api の Claude が完了しました」; several at once:
-「api、webの作業が完了しました。」), only if the agent is still done when it can speak, at most once a minute per pane.
+when any agent finishes a turn with at least half a minute of work (time waiting for you does not count), once it has
+stayed idle for a few seconds (「apiのClaudeが完了しました。」; several at once: 「api、webの作業が完了しました。」), only if the
+agent is still done when it can speak, at most once a minute per pane. A turn already running when you turn it on is
+not announced. Quiet times and calls apply as to every report.
 
 **Misheard names.** Speech recognition is told to expect the assistant's names, Claude Code, Codex, cmds and your
 workspaces' names. 「クロトコート」 or "cloud code" still means Claude Code, and a workspace name heard in katakana or as
