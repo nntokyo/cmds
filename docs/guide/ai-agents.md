@@ -516,10 +516,11 @@ Data older than 3 minutes is dimmed (idle agent); it disappears when the agent e
 When cmds restarts (update, crash, reboot) the workspaces and panes come back, but the agents running in them are
 gone. cmds remembers per terminal pane the agent session that ran there and offers to resume it.
 
-- **What is remembered** (in `session.json`, `agentSessions` per workspace): agent (Claude Code / Codex), session id,
+- **What is remembered** (in `session.json`, `agentSessions` per workspace): agent (Claude Code / Codex / Antigravity), session id,
   the pane's directory when the session first appeared, the SSH host for SSH panes, pane title, model and last seen.
   Claude Code's id comes from its status line (`cmds hook claude-status`, so that must be set up); Codex's from its
-  session file. A session is forgotten when its agent is seen to exit (or on Dismiss), not when cmds quits.
+  session file; Antigravity's (`agy`) conversation id from its status line (`cmds hook agy-status`, Settings › Agents ›
+  Antigravity limits › Set Up, #590). A session is forgotten when its agent is seen to exit (or on Dismiss), not when cmds quits.
 - **On launch** (View › Resume Agent Sessions on Launch):
   - *Ask* (default): a bar at the top of the pane — "Resume Claude Code session “topic” (model, 2 h ago)" with
     **Resume**, **Resume All (n)** (every offered pane of the workspace; shown when there is more than one) and **Dismiss** (forget it). Also
@@ -527,8 +528,8 @@ gone. cmds remembers per terminal pane the agent session that ran there and offe
   - *Always*: resumes every remembered session by itself once the pane's shell prompt is ready. A local Claude Code
     session is then told, once, what it needs to go on (see [What a resumed session is told](#what-a-resumed-session-is-told)).
   - *Never*: forgets them.
-- **What is typed**, into the pane's own shell and only once: `cd '<dir>' && claude --resume <id>` or
-  `cd '<dir>' && codex resume <id>` (Return included). Only ids made of letters, digits, `-`, `_`, `.` are accepted;
+- **What is typed**, into the pane's own shell and only once: `cd '<dir>' && claude --resume <id>`,
+  `cd '<dir>' && codex resume <id>` or `cd '<dir>' && agy --resume <id>` (Return included). Only ids made of letters, digits, `-`, `_`, `.` are accepted;
   a directory that cannot be quoted the same way in sh/zsh/fish/tcsh is left out of the command. A local Claude Code
   session that was started but never given a prompt has no transcript yet (Claude Code writes it at the first
   prompt), so `--resume` would only say "No conversation found": cmds types `cd '<dir>' && claude` (with the
@@ -536,7 +537,7 @@ gone. cmds remembers per terminal pane the agent session that ran there and offe
 - **When**: the shell must be the pane's foreground process, its screen settled, and the cursor right after a prompt
   ending in `$ # % > ❯ ➜ λ »` with nothing typed (a half-typed command line waits; a prompt ending in another
   character never resumes by itself: Cancel and type the command shown by `cmds sessions`). A pane that runs Claude
-  Code or Codex (any such process on its terminal, or one reporting usage) is never typed into; its offer is dropped.
+  Code, Codex or Antigravity (any such process on its terminal, or one reporting usage) is never typed into; its offer is dropped.
 - **SSH panes**: the session belongs to the server. Resume connects the pane if needed (never on launch, also not
   in *Always* mode) and types on the remote shell once it reported its prompt (`cmds-remote.sh prompt`) or the screen
   settled on a line ending in a prompt character (never at a password / passphrase / host-key question). When an
@@ -582,7 +583,7 @@ that session, once it is idle, never into a question or a permission prompt. The
 ### Recent sessions
 
 File › Recent Agent Sessions (also the clock button next to **+** at the bottom of the sidebar) lists the 5 newest
-Claude Code and Codex sessions cmds saw in any pane: agent, title, model, when it was last seen and its folder (and
+Claude Code, Codex and Antigravity sessions cmds saw in any pane: agent, title, model, when it was last seen and its folder (and
 SSH host). Unlike the per-pane memory above, these stay after the agent exits or its pane is closed.
 
 - **Choosing one**: if a pane still has the session (running it, offering it, or remembering it; checked in the
@@ -758,7 +759,8 @@ a plain relaunch, a second build, another Mac):
 3. Start the new one.
 4. `cmds import ~/cmds-workspaces.json` (or File › Import Workspaces…). The workspaces come back with their
    layout and directories; each terminal pane that had a Claude Code / Codex session gets it as resume offer, as
-   after a relaunch: *Ask* shows the banner (`cmds resume --all` resumes all), `--resume always` resumes once each
+   after a relaunch (Antigravity sessions are left out of exports for now: cmds 0.60.0 and older could not import
+   the bundle): *Ask* shows the banner (`cmds resume --all` resumes all), `--resume always` resumes once each
    prompt is ready, `--resume never` skips them. `--replace` closes the workspaces that were open.
 
 The session ids and directories must exist where the agent runs: on another Mac copy the agent's own session

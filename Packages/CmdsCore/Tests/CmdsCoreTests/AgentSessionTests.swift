@@ -18,6 +18,26 @@ final class AgentSessionTests: XCTestCase {
         XCTAssertNil(AgentResume.command(for: AgentSession(agent: .other, sessionID: uuid)))
     }
 
+    /// #590: Antigravity (`agy`) sessions are remembered and resumed with `agy --resume <id>`.
+    func testAntigravityResume() throws {
+        XCTAssertTrue(AgentResume.supports(.antigravity))
+        XCTAssertFalse(AgentResume.supports(.other))
+        let agy = AgentSession(agent: .antigravity, sessionID: uuid, cwd: "/Users/me/src/site")
+        XCTAssertEqual(AgentResume.command(for: agy), "cd '/Users/me/src/site' && agy --resume \(uuid)")
+        XCTAssertEqual(AgentResume.typedCommand(for: agy), "cd '/Users/me/src/site' && agy --resume \(uuid)")
+        XCTAssertNil(AgentResume.startCommand(for: agy))
+        XCTAssertNil(AgentResume.command(for: AgentSession(agent: .antigravity, sessionID: "$(id)")))
+        // Saved and loaded again (session.json, agent history), not dropped as before.
+        let decoded = try JSONDecoder().decode(AgentSession.self, from: JSONEncoder().encode(agy))
+        XCTAssertEqual(decoded.agent, .antigravity)
+        XCTAssertEqual(decoded.sessionID, uuid)
+        XCTAssertEqual(agy.summary(now: agy.lastSeen), "Antigravity session (just now)")
+        // The shell's echo of the typed command and agy's own name are not titles.
+        XCTAssertNil(AgentResume.cleanTitle("cd '/Users/me/src/site' && agy --resume \(uuid)"))
+        XCTAssertNil(AgentResume.cleanTitle("agy --resume \(uuid)"))
+        XCTAssertNil(AgentResume.cleanTitle("agy"))
+    }
+
     func testRejectsUnsafeSessionIDs() {
         XCTAssertTrue(AgentResume.isValidSessionID(uuid))
         for bad in ["", "-rf", ".hidden", "a b", "x;rm -rf ~", "$(id)", "id\n", "`x`", "é", String(repeating: "a", count: 129)] {

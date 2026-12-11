@@ -121,8 +121,8 @@ extension CLI {
         Command(name: "resume", usage: "resume [--pane P | --all]",
                 summary: "Resume the agent session offered in a pane after a restart (default: the current pane).",
                 details: """
-                    Types `claude --resume <id>` or `codex resume <id>` (after `cd` to its directory) into the pane's own
-                    shell as soon as its prompt is ready — so running it in the pane itself works. --all resumes every
+                    Types `claude --resume <id>`, `codex resume <id>` or `agy --resume <id>` (after `cd` to its
+                    directory) into the pane's own shell as soon as its prompt is ready — so running it in the pane itself works. --all resumes every
                     offered session. Panes without an offered session, or already running an agent, are skipped.
                     """,
                 options: ["pane"], flags: ["all"]) { ctx in

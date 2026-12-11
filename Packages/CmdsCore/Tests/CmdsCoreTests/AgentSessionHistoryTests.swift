@@ -91,7 +91,7 @@ final class AgentSessionHistoryTests: XCTestCase {
             {"version": 1, "sessions": [
               {"agent": "claude", "sessionID": "\(id(1))", "lastSeen": 1800000010},
               {"agent": "claude", "sessionID": "$(rm -rf ~)", "lastSeen": 1800000099},
-              {"agent": "antigravity", "sessionID": "\(id(3))", "lastSeen": 1800000050},
+              {"agent": "other", "sessionID": "\(id(3))", "lastSeen": 1800000050},
               {"agent": "codex", "sessionID": "\(id(2))", "lastSeen": 1800000030},
               {"agent": "claude", "sessionID": "\(id(1))", "lastSeen": 1800000005, "title": "Older"}
             ]}
