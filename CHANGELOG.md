@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-12
+
 ### Added
 
 - With Tell me when an agent hits its usage limit on, the assistant also says when cmds moved a Claude Code session
@@ -1776,7 +1778,8 @@ First release (`MARKETING_VERSION` 0.1.0, build 1). Development started 2026-10-
 - Website for cmds.n-n.tokyo in `site/` (Japanese and English, usage guide with screenshots, privacy policy;
   Firebase Hosting configuration).
 
-[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.65.0...master
+[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.66.0...master
+[0.66.0]: https://github.com/nntokyo/cmds/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/nntokyo/cmds/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/nntokyo/cmds/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/nntokyo/cmds/compare/v0.62.1...v0.63.0
