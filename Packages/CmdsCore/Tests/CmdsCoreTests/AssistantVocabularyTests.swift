@@ -388,6 +388,30 @@ final class AssistantVocabularyTests: XCTestCase {
         XCTAssertEqual(watch.entries.count, AssistantTaskWatch.maxEntries)
     }
 
+    func testWaitWatchAnnouncesNewWaits() {
+        var watch = AssistantWaitWatch()
+        // First seen waiting (setting turned on, launch): not announced.
+        XCTAssertEqual(watch.update([("a", .needsInput), ("b", .busy)], now: now), [])
+        XCTAssertEqual(watch.update([("a", .needsInput), ("b", .needsInput)], now: now), ["b"])
+        XCTAssertEqual(watch.update([("a", .needsInput), ("b", .needsInput)], now: now), [])  // said once
+        // b answered and asks again within the repeat interval: quiet; after it, announced.
+        XCTAssertEqual(watch.update([("a", .busy), ("b", .busy)], now: now.addingTimeInterval(10)), [])
+        XCTAssertEqual(watch.update([("a", .needsInput), ("b", .needsInput)], now: now.addingTimeInterval(20)), ["a"])
+        XCTAssertEqual(watch.update([("a", .idle), ("b", .busy)], now: now.addingTimeInterval(70)), [])
+        XCTAssertEqual(watch.update([("a", .needsInput), ("b", .needsInput)], now: now.addingTimeInterval(90)), ["a", "b"])
+        // A new pane, a closed pane, a reset.
+        XCTAssertEqual(watch.update([("c", .needsInput)], now: now.addingTimeInterval(200)), [])
+        XCTAssertEqual(watch.update([("c", .idle), ("a", .needsInput)], now: now.addingTimeInterval(210)), [])  // a: new again
+        watch.reset()
+        XCTAssertEqual(watch.update([("c", .needsInput)], now: now.addingTimeInterval(300)), [])
+        // A pane the follow-through reports: skipped, and its window not started.
+        XCTAssertEqual(watch.update([("c", .busy)], now: now.addingTimeInterval(310)), [])
+        XCTAssertEqual(watch.update([("c", .needsInput)], skip: ["c"], now: now.addingTimeInterval(320)), [])
+        XCTAssertEqual(watch.update([("c", .busy)], now: now.addingTimeInterval(330)), [])
+        XCTAssertEqual(watch.update([("c", .needsInput)], now: now.addingTimeInterval(340)), ["c"])
+        XCTAssertEqual(AssistantLine.agentsNeedYou(workspaces: "api, web").english, "Agents in api, web need you.")
+    }
+
     func testFollowThroughLines() {
         XCTAssertEqual(AssistantLine.taskDone(agent: "Claude", workspace: "api").english, "Claude in api is done.")
         XCTAssertEqual(AssistantLine.taskAsks(agent: "Claude", workspace: "api", question: "Run the tests?").english,

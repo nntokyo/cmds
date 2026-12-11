@@ -2404,6 +2404,17 @@
         }
       }
     },
+    "Agents in %@ need you.": {
+      "comment": "assistant: several agents started waiting for the user (#605); a list of workspace names",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ のエージェントが確認を求めています"
+          }
+        }
+      }
+    },
     "Agents keep running when you close the lid. cmds changes a system-wide power setting (pmset -a disablesleep 1) and changes it back when you turn this off or quit cmds. macOS asks for your administrator password each time; cmds never sees it.": {
       "localizations": {
         "ja": {
@@ -3166,6 +3177,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "CLI"
+          }
+        }
+      }
+    },
+    "Tell me when any agent needs me": {
+      "comment": "Settings › Assistant: say when any agent starts waiting for the user (#243 P2), off by default",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントが待っていたら知らせる"
+          }
+        }
+      }
+    },
+    "Says in one sentence when any agent starts waiting for you (a question, a permission), with its workspace’s name, at most once a minute per pane. Agents already waiting when it is turned on are not announced. Quiet times and calls apply.": {
+      "comment": "Settings › Assistant: under Tell me when any agent needs me (#243 P2)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "どのエージェントでも、あなたの返事を待ち始めたとき（質問や許可の確認）に、ワークスペースの名前と合わせてひとことで知らせます。同じペインは 1 分に 1 回までです。オンにしたときにすでに待っているものは知らせません。静かな時間と通話中の扱いはほかの読み上げと同じです。"
+          }
+        }
+      }
+    },
+    "The agent": {
+      "comment": "Assistant: an agent of unknown kind, as in “The agent in api needs you.”",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェント"
           }
         }
       }
@@ -11412,13 +11456,13 @@
         }
       }
     },
-    "Says in one sentence when a session it started with a task, or gave an instruction to, is done or asks you something. Other sessions are not announced.": {
+    "Says in one sentence when a session it started with a task, or gave an instruction to, is done or asks you something. Other sessions only with the next setting.": {
       "comment": "Settings › Assistant: under Report on tasks I gave",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "作業を頼んで起動したセッションや指示を送ったセッションが完了したとき、または確認を求めたときに、ひとことで知らせます。ほかのセッションは知らせません。"
+            "value": "作業を頼んで起動したセッションや指示を送ったセッションが完了したとき、または確認を求めたときに、ひとことで知らせます。ほかのセッションは次の設定がオンのときだけ知らせます。"
           }
         }
       }

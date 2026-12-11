@@ -49,6 +49,7 @@ final class AssistantController {
     var usesWeb: Bool { overrides.web ?? settings.assistantWeb }
     var usesInterpreter: Bool { overrides.interpreter ?? settings.assistantInterpreter }
     var reportsTasks: Bool { overrides.reportTasks ?? settings.assistantReportTasks }
+    var announcesWaiting: Bool { overrides.announceWaiting ?? settings.assistantAnnounceWaiting }
     var readsAgentMessages: Bool { overrides.agentMessages ?? settings.assistantAgentMessages }
     var projectFolders: String { overrides.projectFolders ?? settings.assistantProjectFolders }
     var showsWhileWaiting: Bool { overrides.showWhileWaiting ?? settings.assistantShowWhileWaiting }
@@ -87,6 +88,7 @@ final class AssistantController {
     /// Sessions the assistant started with a task or sent an instruction to, followed until their agent is done
     /// (Settings › Assistant › Report on tasks I gave).
     var taskWatch = AssistantTaskWatch()
+    var waitWatch = AssistantWaitWatch()
     /// Whether another app records, and what the user did about it (#278, `+Sharing`).
     var microphoneShare = AssistantMicrophoneShare()
     /// The name of the app that recorded when the assistant paused for it (`pausedForApp`).
@@ -99,6 +101,9 @@ final class AssistantController {
     var pausedForBundleID: String? { microphoneShare.pausedFor == nil ? nil : recorderBundleID }
     /// Follow-through lines waiting for the assistant to be free.
     var announcements: [String] = []
+    /// Panes that started waiting (Tell me when any agent needs me, #605), said when the assistant is free: only those
+    /// still waiting then, several in one sentence. Kept apart from `announcements`, whose cap is for agents' messages.
+    var waitingPanes: [String] = []
     /// Why it speaks nothing now (#243 P2: a camera on, the quiet hours); nil: it may speak.
     var quietReason: AssistantQuiet.Reason?
     /// A camera was in use at the last check, and when to check again (`updateQuiet`).
@@ -438,8 +443,9 @@ final class AssistantController {
         // them). In the quiet hours they show as text, one per HUD linger so each can be read.
         let silent = manner().muted
         let paced = !silent || lastSilentReport.map { Date() >= $0.addingTimeInterval(AssistantTuning.hudLinger) } ?? true
-        if !announcements.isEmpty, paced, pausedForApp == nil || quietReason == .hours, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive {
-            speakOnly(announcements.removeFirst())
+        if !announcements.isEmpty || !waitingPanes.isEmpty, paced, pausedForApp == nil || quietReason == .hours, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive,
+           let text = announcements.isEmpty ? waitingReport() : announcements.removeFirst() {
+            speakOnly(text)
             lastSilentReport = silent ? Date() : nil
         }
         if machine.phase != before || hideAt.map({ Date() > $0 }) == true { refresh() }
