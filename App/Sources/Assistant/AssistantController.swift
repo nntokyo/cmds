@@ -117,7 +117,7 @@ final class AssistantController {
     /// Which of the two announcements `waitWatch` follows (waiting, done): another choice starts it afresh.
     var watchedKinds = (waiting: false, done: false)
     /// Panes whose agent hit its usage limit (#612) and when it resets, said with the others.
-    var limitedPanes: [(paneID: String, resetsAt: Date?)] = []
+    var limitedPanes: [(paneID: String, resetsAt: Date?, at: Date)] = []
     /// Each pane's last announced limit, until it resets (the screen line and the status line are one limit).
     var announcedLimits: [String: Date] = [:]
     /// Since when limits are announced (turned on): hits on the screens then (a resumed transcript) are not new.
@@ -197,7 +197,7 @@ final class AssistantController {
         }
         listener.onStop = { [weak self] error in self?.microphoneStopped(error) }
         listener.onSpeech = { [weak self] in self?.speechBegan() }
-        limitHits = NotificationCenter.default.addObserver(forName: AppController.claudeLimitHit, object: nil, queue: .main) { note in
+        limitHits = NotificationCenter.default.addObserver(forName: AppController.agentLimitHit, object: nil, queue: .main) { note in
             let paneID = note.userInfo?["pane"] as? String
             let resetsAt = note.userInfo?["resetsAt"] as? Date
             MainActor.assumeIsolated { if let paneID { AssistantController.shared?.limitHit(paneID: paneID, resetsAt: resetsAt) } }

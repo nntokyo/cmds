@@ -3347,13 +3347,13 @@
         }
       }
     },
-    "Says in one sentence when Claude Code in a pane hits its usage limit, with when it resets, once per limit. Quiet times and calls apply.": {
+    "Says in one sentence when an agent in a pane (Claude Code, Codex) hits its usage limit, with when it resets, once per limit. Quiet times and calls apply.": {
       "comment": "Settings › Assistant: under Tell me when an agent hits its usage limit (#612)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ペインの Claude Code が利用上限に達したときに、解除される時刻と一緒にひとことで知らせます。同じ上限は 1 回だけです。静かな時間と通話中の扱いはほかの読み上げと同じです。"
+            "value": "ペインのエージェント（Claude Code、Codex）が利用上限に達したときに、解除される時刻と一緒にひとことで知らせます。同じ上限は 1 回だけです。静かな時間と通話中の扱いはほかの読み上げと同じです。"
           }
         }
       }

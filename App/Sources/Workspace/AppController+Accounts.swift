@@ -15,10 +15,11 @@ import CmdsCore
 ///   account (`ClaudeSessionSharing`), never mid-turn, never in SSH panes.
 extension AppController {
     static let accountsDidChange = Notification.Name("cmdsClaudeAccountsDidChange")
-    /// A pane's Claude Code hit its usage limit (not a rate limit) while working in the last minutes (not a line of a
-    /// transcript resumed at launch), once per limit line or status-line reset: `userInfo` `pane` (its ID),
-    /// `resetsAt` (a Date, when known). For the assistant's announcement (#612).
-    static let claudeLimitHit = Notification.Name("cmdsClaudeLimitHit")
+    /// A pane's agent hit its usage limit (not a rate limit) while working in the last minutes (not a line of a
+    /// transcript resumed at launch): Claude Code once per limit line or status-line reset (#612), Codex and other
+    /// agents when their account's limit reaches 100 % (#620). `userInfo` `pane` (its ID), `resetsAt` (a Date, when
+    /// known). For the assistant's announcement.
+    static let agentLimitHit = Notification.Name("cmdsAgentLimitHit")
     /// A limit counts as just hit when the agent worked this recently.
     static let limitHitRecentWork: TimeInterval = 5 * 60
     /// The same limit line of an account in a pane is handled once until its limit ends, and at least this long.
@@ -333,7 +334,7 @@ extension AppController {
         if hit.kind == .usageLimit, pane.agentSignals.workedSince(now.addingTimeInterval(-Self.limitHitRecentWork)) {
             var info: [String: Any] = ["pane": pane.id]
             if let resetsAt = hit.resetsAt { info["resetsAt"] = resetsAt }
-            NotificationCenter.default.post(name: Self.claudeLimitHit, object: nil, userInfo: info)
+            NotificationCenter.default.post(name: Self.agentLimitHit, object: nil, userInfo: info)
         }
         guard !claudeAccounts.accounts.isEmpty, pane.accountSwitch?.isInProgress != true else { return }
         let from = currentAccount(of: pane)

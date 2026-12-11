@@ -77,9 +77,11 @@ extension AssistantController {
         let finished = panes(finishedPanes, in: .idle)
         let now = Date()
         let limited = limitedPanes.compactMap { entry -> (pane: Pane, workspace: Workspace, resetsAt: Date?)? in
-            // Working again (moved to another account, or the limit is over): no longer worth saying.
+            // Working again since (moved to another account, or the limit is over): no longer worth saying. The report
+            // that carried the limit itself may still show the agent busy for a moment.
             guard let pane = controller.pane(id: entry.paneID), entry.resetsAt.map({ $0 > now }) ?? true,
-                  pane.agentActivity != .busy, pane.accountSwitch?.isInProgress != true,
+                  !pane.agentSignals.workedSince(entry.at.addingTimeInterval(AssistantTuning.limitWorkAgain)),
+                  pane.accountSwitch?.isInProgress != true,
                   let workspace = controller.workspace(id: pane.workspaceID) else { return nil }
             return (pane, workspace, entry.resetsAt)
         }
@@ -132,7 +134,7 @@ extension AssistantController {
         }
     }
 
-    /// cmds saw a pane's agent hit its usage limit (`AppController.claudeLimitHit`: the limit line on its screen or a
+    /// cmds saw a pane's agent hit its usage limit (`AppController.agentLimitHit`: the limit line on its screen or a
     /// status-line window at 100 %, while it was working). Said when the assistant is free; once per pane and limit
     /// (the screen's hour and the status line's exact reset are one limit; another account's limit is another); not
     /// in the first moments after turning it on.
@@ -146,7 +148,7 @@ extension AssistantController {
         // Until it resets (an unknown reset: the time a limit usually lasts at least).
         announcedLimits[key] = max(resetsAt ?? now, now.addingTimeInterval(AssistantTuning.limitRepeat))
         assistantLog.info("assistant: an agent hit its usage limit")
-        limitedPanes.append((paneID, resetsAt))
+        limitedPanes.append((paneID, resetsAt, now))
         tick()
     }
 

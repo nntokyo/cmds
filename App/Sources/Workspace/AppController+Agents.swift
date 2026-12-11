@@ -213,12 +213,23 @@ extension AppController {
 
     /// An agent's account limits as reported (status line); kept across launches for the agents in
     /// `AgentLimitsStore.agents` when they changed.
-    func noteAgentLimits(_ limits: AgentLimits) {
+    func noteAgentLimits(_ limits: AgentLimits, now: Date = Date()) {
         if AgentLimitsStore.agents.contains(limits.agent), AgentLimitsStore.changed(agentLimitsByKind[limits.agent], limits) {
             saveAgentLimits(limits)
         }
+        let before = agentLimitsByKind[limits.agent]?.exhaustedReset
         agentLimitsByKind[limits.agent] = limits
+        // Claude Code's limits are per pane (its screen, its status line: `handleLimitHit`); the others' per account.
+        guard limits.agent != .claude, let reset = limits.exhaustedReset, reset > now,
+              before.map({ $0 <= now || abs($0.timeIntervalSince(reset)) > Self.sameLimitReset }) ?? true else { return }
+        for pane in workspaces.flatMap(\.orderedPanes) where pane.agentUsage?.agent == limits.agent
+            && pane.agentSignals.workedSince(now.addingTimeInterval(-Self.limitHitRecentWork)) {
+            NotificationCenter.default.post(name: Self.agentLimitHit, object: nil, userInfo: ["pane": pane.id, "resetsAt": reset])
+        }
     }
+
+    /// Two resets of an account's limit this close are the same limit (reported again, rounded differently).
+    static let sameLimitReset: TimeInterval = 15 * 60
 
     /// `agent.limits` (#290): an agent outside cmds' panes (agy in another terminal) reports only its account's limits.
     func reportAgentLimits(_ usage: AgentUsage, now: Date = Date()) throws {
