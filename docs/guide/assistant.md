@@ -183,7 +183,9 @@ not announced. Quiet times and calls apply as to every report.
 **An agent at its usage limit.** With Settings › Assistant › **Tell me when an agent hits its usage limit** (off by
 default), it says when Claude Code in a pane hits its usage limit, with when it resets (「apiのClaudeが利用上限に達しました。
 15:00に解除されます。」), once per limit; several at once in one sentence. It uses the limit cmds already detects for
-account switching (the limit line on the screen, a status-line window at 100 %), so only local Claude Code panes.
+account switching (the limit line on the screen, a status-line window at 100 %), so only local Claude Code panes, and
+only while the agent was working in the last minutes (not a line of a session resumed at launch). API rate-limit errors
+(429) are not announced; an agent working again by the time it can speak (moved to another account) is left out.
 
 **Misheard names.** Speech recognition is told to expect the assistant's names, Claude Code, Codex, cmds and your
 workspaces' names. 「クロトコート」 or "cloud code" still means Claude Code, and a workspace name heard in katakana or as
