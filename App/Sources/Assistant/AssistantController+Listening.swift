@@ -14,6 +14,11 @@ extension AssistantController {
     /// `speechEnd`: the last loud audio before this transcript (from the microphone; #248).
     /// `heard`: a loud room, the recogniser's confidence, push to talk (#270).
     func hear(_ text: String, speechEnd: Date? = nil, heard how: AssistantHeard = AssistantHeard()) {
+        // Held for dictation (#607): typed into the pane, never a request.
+        if how.pushed, dictation != nil, !listener.isHeld {
+            dictated(text)
+            return
+        }
         let heard = Date()
         let request = machine.request
         let step = machine.hear(text, names: names, now: heard, heard: how)
@@ -27,7 +32,8 @@ extension AssistantController {
     func hotkey() {
         guard isOn else { return }
         if listening == .pushToTalk {
-            guard !listener.isHeld else { return }
+            // Not while a dictation is held or finishing (#607): the two would be joined into one.
+            guard !listener.isHeld, dictation == nil else { return }
             listener.push(true)
         }
         let request = machine.request
@@ -67,11 +73,13 @@ extension AssistantController {
 
     func globalKeyReleased(_ key: AssistantHotkeys.Key) {
         if key == .listen { hotkeyReleased() }
+        if key == .dictate { dictationKey(down: false) }
     }
 
     func globalKey(_ key: AssistantHotkeys.Key) {
         switch key {
         case .listen: hotkey()
+        case .dictate: dictationKey(down: true)
         case .confirm, .enter, .cancel:
             if let shown = pendingShownAt, Date().timeIntervalSince(shown) < AssistantTuning.confirmArmDelay { return }
             self.key(key == .cancel ? .cancel : .confirm)

@@ -64,13 +64,25 @@ enum AssistantHotkey: String, CaseIterable {
     case optionCommandJ
     case controlOptionSpace
     case optionCommandSpace
+    /// Dictation (#607).
+    case controlOptionCommandD
+    case controlOptionD
+    case controlOptionV
     case off
+
+    /// Settings › Assistant › Shortcut.
+    static let listenChoices: [AssistantHotkey] = [.optionCommandJ, .controlOptionSpace, .optionCommandSpace, .off]
+    /// Settings › Assistant › Dictation (#607).
+    static let dictationChoices: [AssistantHotkey] = [.controlOptionCommandD, .controlOptionD, .controlOptionV, .off]
 
     var title: String {
         switch self {
         case .optionCommandJ: return "⌥⌘J"
         case .controlOptionSpace: return "⌃⌥Space"
         case .optionCommandSpace: return "⌥⌘Space"
+        case .controlOptionCommandD: return "⌃⌥⌘D"
+        case .controlOptionD: return "⌃⌥D"
+        case .controlOptionV: return "⌃⌥V"
         case .off: return String(localized: "None", comment: "Settings › Assistant › Shortcut: no shortcut")
         }
     }
@@ -81,6 +93,9 @@ enum AssistantHotkey: String, CaseIterable {
         case .optionCommandJ: return (UInt32(kVK_ANSI_J), UInt32(optionKey | cmdKey))
         case .controlOptionSpace: return (UInt32(kVK_Space), UInt32(controlKey | optionKey))
         case .optionCommandSpace: return (UInt32(kVK_Space), UInt32(optionKey | cmdKey))
+        case .controlOptionCommandD: return (UInt32(kVK_ANSI_D), UInt32(controlKey | optionKey | cmdKey))
+        case .controlOptionD: return (UInt32(kVK_ANSI_D), UInt32(controlKey | optionKey))
+        case .controlOptionV: return (UInt32(kVK_ANSI_V), UInt32(controlKey | optionKey))
         case .off: return nil
         }
     }
@@ -94,6 +109,7 @@ extension AppSettings {
     static let assistantRateKey = "AssistantRate"
     static let assistantMutedKey = "AssistantMuted"
     static let assistantHotkeyKey = "AssistantHotkey"
+    static let assistantDictationHotkeyKey = "AssistantDictationHotkey"
     static let assistantWebKey = "AssistantWeb"
     static let assistantInterpreterKey = "AssistantInterpreter"
     static let assistantReportTasksKey = "AssistantReportTasks"
@@ -115,7 +131,7 @@ extension AppSettings {
     /// settings change.
     static let assistantOrbCenterKey = "AssistantOrbCenter"
     static let assistantKeys = [assistantEnabledKey, assistantNamesKey, assistantStyleKey, assistantVoiceKey, assistantRateKey,
-                                assistantMutedKey, assistantHotkeyKey, assistantWebKey, assistantInterpreterKey,
+                                assistantMutedKey, assistantHotkeyKey, assistantDictationHotkeyKey, assistantWebKey, assistantInterpreterKey,
                                 assistantReportTasksKey, assistantAnnounceWaitingKey, assistantAgentMessagesKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
                                 assistantOrbSizeKey, assistantListeningKey, assistantMicrophoneKey,
                                 assistantShareMicrophoneKey, assistantIgnoredRecordersKey, assistantFromPhoneKey,
@@ -285,5 +301,14 @@ extension AppSettings {
     var assistantHotkey: AssistantHotkey {
         get { defaults.string(forKey: Self.assistantHotkeyKey).flatMap(AssistantHotkey.init(rawValue:)) ?? .optionCommandJ }
         set { set(newValue == .optionCommandJ ? nil : newValue.rawValue, forKey: Self.assistantHotkeyKey) }
+    }
+
+    /// Hold to dictate into the focused pane (#607). ⌃⌥⌘D unless changed (⌃⌥D is a common window manager's key).
+    var assistantDictationHotkey: AssistantHotkey {
+        get {
+            defaults.string(forKey: Self.assistantDictationHotkeyKey).flatMap(AssistantHotkey.init(rawValue:))
+                .flatMap { AssistantHotkey.dictationChoices.contains($0) ? $0 : nil } ?? .controlOptionCommandD
+        }
+        set { set(newValue == .controlOptionCommandD ? nil : newValue.rawValue, forKey: Self.assistantDictationHotkeyKey) }
     }
 }

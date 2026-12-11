@@ -73,6 +73,12 @@ final class AssistantController {
     var usesMicrophone = true
     /// The microphone runs for one command after the hotkey while paused.
     var temporaryMicrophone = false
+    /// Dictation in progress (#607): the pane it goes to, and whether the microphone was started for it.
+    var dictation: (paneID: String, startedMicrophone: Bool, number: Int)?
+    /// Numbers dictations, so a deadline is for its own only.
+    var dictationNumber = 0
+    /// The last dictation typed: its pane, text and time (the next one into it moments later is joined with a space).
+    var lastDictation: (paneID: String, text: String, at: Date)?
     /// The answer being worked out (`think`); cancelled when the user moves on.
     var work: Task<Void, Never>?
     /// The last thing said, and a problem to show (microphone denied…).
@@ -191,6 +197,7 @@ final class AssistantController {
     private func settingsChanged() {
         updateVocabulary()
         hotkeys?.setListen(isOn ? settings.assistantHotkey : .off)
+        hotkeys?.setDictate(isOn ? settings.assistantDictationHotkey : .off)
         if settings.assistantEnabled, isUnlocked, !isOn {
             turnOn()
         } else if !settings.assistantEnabled, isOn, usesMicrophone {
@@ -235,6 +242,7 @@ final class AssistantController {
         machine.turnOn()
         problem = nil
         hotkeys?.setListen(settings.assistantHotkey)
+        hotkeys?.setDictate(settings.assistantDictationHotkey)
         startMicrophone()
         startTimer()
         assistantLog.info("assistant on (microphone: \(microphone))")
@@ -250,6 +258,8 @@ final class AssistantController {
         streaming = nil
         voice.stop()
         hotkeys?.setListen(.off)
+        hotkeys?.setDictate(.off)
+        dictation = nil
         hotkeys?.setConfirmationKeys(false)
         microphoneShare.userPaused()
         timer?.invalidate()

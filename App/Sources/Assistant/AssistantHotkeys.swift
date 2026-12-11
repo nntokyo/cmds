@@ -12,6 +12,8 @@ final class AssistantHotkeys {
         case confirm = 2
         case enter = 3
         case cancel = 4
+        /// Hold to dictate into the focused pane (#607).
+        case dictate = 5
     }
 
     var onKey: ((Key) -> Void)?
@@ -50,6 +52,12 @@ final class AssistantHotkeys {
     func setListen(_ hotkey: AssistantHotkey) {
         unregister(.listen)
         if let carbon = hotkey.carbon { register(.listen, keyCode: carbon.keyCode, modifiers: carbon.modifiers) }
+    }
+
+    /// The dictation shortcut from Settings (nil: none), #607. Not when it is the listen shortcut's key.
+    func setDictate(_ hotkey: AssistantHotkey) {
+        unregister(.dictate)
+        if let carbon = hotkey.carbon { register(.dictate, keyCode: carbon.keyCode, modifiers: carbon.modifiers) }
     }
 
     /// Return, Enter and Esc while a confirmation card shows.

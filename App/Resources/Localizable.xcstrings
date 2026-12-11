@@ -3181,6 +3181,39 @@
         }
       }
     },
+    "Dictation:": {
+      "comment": "Settings › Assistant: hold this shortcut to dictate into the focused pane (#607)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声入力："
+          }
+        }
+      }
+    },
+    "Hold the shortcut and speak: when you let go, what you said is typed into the focused terminal pane, without Return, for you to check and send. Fillers such as “um” are left out. It works while the assistant is on.": {
+      "comment": "Settings › Assistant: under Dictation (#607)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ショートカットを押したまま話すと、離したときに、話した内容をフォーカス中のターミナルペインに入力します。Return は押さないので、確かめてから送信してください。「えーと」などは省きます。アシスタントがオンのときに使えます。"
+          }
+        }
+      }
+    },
+    "Nothing to type into: select a terminal pane first.": {
+      "comment": "assistant: the dictation shortcut was pressed without a focused terminal pane (#607)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力先がありません。先にターミナルペインを選んでください。"
+          }
+        }
+      }
+    },
     "Tell me when any agent needs me": {
       "comment": "Settings › Assistant: say when any agent starts waiting for the user (#243 P2), off by default",
       "localizations": {
@@ -3210,6 +3243,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "エージェント"
+          }
+        }
+      }
+    },
+    "The pane for the dictation is gone.": {
+      "comment": "assistant: the pane focused when dictation started was closed (#607)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声入力の入力先のペインがなくなりました。"
+          }
+        }
+      }
+    },
+    "Typed into %@ (press Return to send): %@": {
+      "comment": "assistant: dictation pasted into a pane without Return (#607); workspace name, the text",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ に入力しました（Return で送信）: %2$@"
           }
         }
       }

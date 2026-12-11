@@ -264,7 +264,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   The pretended apps go through the same rules (#295): on a Debug build `apps: ["tokyo.n-n.cmds"]` pauses it with
   `pausedFor` "cmds" and `ignoreOffer` null; for another app `pausedForBundleID` and `ignoreOffer` (the menu's "Don't
   Pause for …" name) are set, `ignore_recorder` adds it to `ignoredRecorders` and the phase is `idle` at once (it
-  stays so while the app "records"), `clear_ignored` empties the list, `unignore {app}` takes one off (#305). Run it
+  stays so while the app "records"), `clear_ignored` empties the list, `unignore {app}` takes one off (#305). `dictate {text}` (#607) is the dictation shortcut held while `text` was said: it is pasted into the focused terminal pane without Return (check with `pane.read_text`: the text at the prompt, nothing run). Run it
   in an isolated instance (the list is a setting; it persists per support folder in
   `tokyo.n-n.cmds.isolated.<hash>`, so delete that defaults domain afterwards). `live_recorders` returns who records
   now by Core Audio after the same rules (`[{pid, id}]`; a command-line tool's `id` is its path), without starting

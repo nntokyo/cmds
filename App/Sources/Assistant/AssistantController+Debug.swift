@@ -12,7 +12,7 @@ extension AssistantController {
     /// `projectFolders?`,
     /// `showWhileWaiting?`, `orbSize?`, `listening?`, `offscreen?`: the HUD and orb never on screen), `off`, `pause`, `resume`, `recorders` (`apps`: bundle IDs to take
     /// as recording, #278; none: Core Audio again), `ignore_recorder` (the menu bar's "Don't Pause for …", #295),
-    /// `clear_ignored` (Settings' Remove › Remove All), `unignore` (`app`: Remove › one app, #305), `live_recorders`
+    /// `clear_ignored` (Settings' Remove › Remove All), `dictate {text}` (#607: as if held for dictation), `unignore` (`app`: Remove › one app, #305), `live_recorders`
     /// (who records now by Core Audio, through the same rules; changes nothing, #310), `quiet` (`camera`, `clock`: as if a
     /// camera were on / off and the time were "HH:MM", #243 P2; null: the real ones), `hotkey`, `hotkey_up` (push to talk),
     /// `hear` (`text`; `noisy?`, `pushed?`: as heard in a loud room / with the shortcut held),
@@ -59,6 +59,16 @@ extension AssistantController {
         case "clear_ignored":
             // Settings › Assistant's Remove › Remove All (#295).
             settings.assistantIgnoredRecorders = []
+        case "dictate":
+            // The dictation shortcut held while `text` was said, then let go (#607; isolated instances register no
+            // global keys and the microphone is never started from here).
+            guard let pane = controller.focusedPane, pane.terminal != nil else {
+                throw RPCError.invalidParams("no focused terminal pane")
+            }
+            guard dictation == nil else { throw RPCError.invalidParams("a dictation is in progress") }
+            dictationNumber += 1
+            dictation = (pane.id, false, dictationNumber)
+            dictated(params?["text"]?.stringValue ?? "")
         case "live_recorders":
             // #310: who records now by Core Audio, through the same rules (no microphone of its own, no pause).
             let live = sharingRecorders(AssistantAudioDevices.processes())
