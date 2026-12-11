@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-11
+
 ### Added
 
 - The Settings window can be resized, also with zoom (#597). The size is kept when switching tabs and the next time
@@ -1716,7 +1718,8 @@ First release (`MARKETING_VERSION` 0.1.0, build 1). Development started 2026-10-
 - Website for cmds.n-n.tokyo in `site/` (Japanese and English, usage guide with screenshots, privacy policy;
   Firebase Hosting configuration).
 
-[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.61.0...master
+[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.62.0...master
+[0.62.0]: https://github.com/nntokyo/cmds/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/nntokyo/cmds/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/nntokyo/cmds/compare/v0.59.1...v0.60.0
 [0.59.1]: https://github.com/nntokyo/cmds/compare/v0.59.0...v0.59.1
