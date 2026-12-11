@@ -25,6 +25,7 @@ struct AssistantOverrides: Equatable {
     var web: Bool?
     var interpreter: Bool?
     var reportTasks: Bool?
+    var announceWaiting: Bool?
     var agentMessages: Bool?
     var projectFolders: String?
     var showWhileWaiting: Bool?
@@ -96,6 +97,7 @@ extension AppSettings {
     static let assistantWebKey = "AssistantWeb"
     static let assistantInterpreterKey = "AssistantInterpreter"
     static let assistantReportTasksKey = "AssistantReportTasks"
+    static let assistantAnnounceWaitingKey = "AssistantAnnounceWaiting"
     static let assistantAgentMessagesKey = "AssistantAgentMessages"
     static let assistantProjectFoldersKey = "AssistantProjectFolders"
     static let assistantShowWhileWaitingKey = "AssistantShowWhileWaiting"
@@ -114,7 +116,7 @@ extension AppSettings {
     static let assistantOrbCenterKey = "AssistantOrbCenter"
     static let assistantKeys = [assistantEnabledKey, assistantNamesKey, assistantStyleKey, assistantVoiceKey, assistantRateKey,
                                 assistantMutedKey, assistantHotkeyKey, assistantWebKey, assistantInterpreterKey,
-                                assistantReportTasksKey, assistantAgentMessagesKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
+                                assistantReportTasksKey, assistantAnnounceWaitingKey, assistantAgentMessagesKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
                                 assistantOrbSizeKey, assistantListeningKey, assistantMicrophoneKey,
                                 assistantShareMicrophoneKey, assistantIgnoredRecordersKey, assistantFromPhoneKey,
                                 assistantQuietCameraKey, assistantQuietHoursKey, assistantQuietStartKey, assistantQuietEndKey]
@@ -173,17 +175,23 @@ extension AppSettings {
         set { set(newValue ? nil : false, forKey: Self.assistantInterpreterKey) }
     }
 
-    /// Say when a session the assistant started with a task, or gave an instruction to, is done or needs the user
-    /// (`AssistantTaskWatch`). On unless the user turns it off; other sessions are never announced.
     /// A paired iPhone may ask the assistant (#243 P3; `SyncFeature.assistant`). On by default.
     var assistantFromPhone: Bool {
         get { defaults.object(forKey: Self.assistantFromPhoneKey) as? Bool ?? true }
         set { set(newValue ? nil : false, forKey: Self.assistantFromPhoneKey) }
     }
 
+    /// Say when a session the assistant started with a task, or gave an instruction to, is done or needs the user
+    /// (`AssistantTaskWatch`). On unless the user turns it off.
     var assistantReportTasks: Bool {
         get { defaults.object(forKey: Self.assistantReportTasksKey) == nil ? true : defaults.bool(forKey: Self.assistantReportTasksKey) }
         set { set(newValue ? nil : false, forKey: Self.assistantReportTasksKey) }
+    }
+
+    /// Say when any agent starts waiting for the user (`AssistantWaitWatch`, #243 P2). Off unless the user turns it on.
+    var assistantAnnounceWaiting: Bool {
+        get { defaults.bool(forKey: Self.assistantAnnounceWaitingKey) }
+        set { set(newValue ? true : nil, forKey: Self.assistantAnnounceWaitingKey) }
     }
 
     /// Read out what agents send the user with `notify_user` (#551). On by default.

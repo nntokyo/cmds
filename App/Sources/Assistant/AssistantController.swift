@@ -49,6 +49,7 @@ final class AssistantController {
     var usesWeb: Bool { overrides.web ?? settings.assistantWeb }
     var usesInterpreter: Bool { overrides.interpreter ?? settings.assistantInterpreter }
     var reportsTasks: Bool { overrides.reportTasks ?? settings.assistantReportTasks }
+    var announcesWaiting: Bool { overrides.announceWaiting ?? settings.assistantAnnounceWaiting }
     var readsAgentMessages: Bool { overrides.agentMessages ?? settings.assistantAgentMessages }
     var projectFolders: String { overrides.projectFolders ?? settings.assistantProjectFolders }
     var showsWhileWaiting: Bool { overrides.showWhileWaiting ?? settings.assistantShowWhileWaiting }
@@ -87,6 +88,7 @@ final class AssistantController {
     /// Sessions the assistant started with a task or sent an instruction to, followed until their agent is done
     /// (Settings › Assistant › Report on tasks I gave).
     var taskWatch = AssistantTaskWatch()
+    var waitWatch = AssistantWaitWatch()
     /// Whether another app records, and what the user did about it (#278, `+Sharing`).
     var microphoneShare = AssistantMicrophoneShare()
     /// The name of the app that recorded when the assistant paused for it (`pausedForApp`).

@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The assistant can tell you when any agent starts waiting for you (Settings › Assistant › Tell me when any agent
+  needs me, off by default; #605): one sentence with the workspace's name, at most once a minute per pane, not for
+  agents already waiting when it is turned on.
+
 ### Fixed
 
 - Settings stays on the screen when it grows for a taller tab: low on the screen, it moves up instead of putting its

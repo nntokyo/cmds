@@ -39,6 +39,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
                                                  target: nil, action: nil)
     private let reportTasksCheckbox = NSButton(checkboxWithTitle: String(localized: "Report on tasks I gave", comment: "Settings › Assistant: say when a session the assistant started or instructed is done or needs you"),
                                                target: nil, action: nil)
+    private let announceWaitingCheckbox = NSButton(checkboxWithTitle: String(localized: "Tell me when any agent needs me", comment: "Settings › Assistant: say when any agent starts waiting for the user (#243 P2), off by default"),
+                                                   target: nil, action: nil)
     private let phoneCheckbox = NSButton(checkboxWithTitle: String(localized: "Allow requests from iPhone", comment: "Settings › Assistant: a paired iPhone may ask the assistant"),
                                          target: nil, action: nil)
     private let shareCheckbox = NSButton(checkboxWithTitle: String(localized: "Pause while another app uses the microphone", comment: "Settings › Assistant: stop listening during a call in another app"),
@@ -133,6 +135,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         phoneCheckbox.action = #selector(phoneToggled)
         reportTasksCheckbox.target = self
         reportTasksCheckbox.action = #selector(reportTasksToggled)
+        announceWaitingCheckbox.target = self
+        announceWaitingCheckbox.action = #selector(announceWaitingToggled)
         agentMessagesCheckbox.target = self
         agentMessagesCheckbox.action = #selector(agentMessagesToggled)
         shareCheckbox.target = self
@@ -219,7 +223,9 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             [label(String(localized: "Project folders:", comment: "Settings › Assistant: where folders said by name are looked for")), foldersField],
             [NSGridCell.emptyContentView, note(String(localized: "“Start Claude in cmds and have it write the login tests”: a workspace of that name, else a folder of that name up to three levels inside these folders (comma separated; repositories first). The card shows the folder and the first prompt before anything starts.", comment: "Settings › Assistant: under Project folders"))],
             [NSGridCell.emptyContentView, reportTasksCheckbox],
-            [NSGridCell.emptyContentView, note(String(localized: "Says in one sentence when a session it started with a task, or gave an instruction to, is done or asks you something. Other sessions are not announced.", comment: "Settings › Assistant: under Report on tasks I gave"))],
+            [NSGridCell.emptyContentView, note(String(localized: "Says in one sentence when a session it started with a task, or gave an instruction to, is done or asks you something. Other sessions only with the next setting.", comment: "Settings › Assistant: under Report on tasks I gave"))],
+            [NSGridCell.emptyContentView, announceWaitingCheckbox],
+            [NSGridCell.emptyContentView, note(String(localized: "Says in one sentence when any agent starts waiting for you (a question, a permission), with its workspace’s name, at most once a minute per pane. Agents already waiting when it is turned on are not announced. Quiet times and calls apply.", comment: "Settings › Assistant: under Tell me when any agent needs me (#243 P2)"))],
             [NSGridCell.emptyContentView, agentMessagesCheckbox],
             [NSGridCell.emptyContentView, note(String(localized: "Reads out what an agent sends you with the notify_user tool, with its workspace’s name, at most one message per workspace every 30 seconds. Quiet times and calls apply.", comment: "Settings › Assistant: under Read out agents’ messages (#551)"))],
             [NSGridCell.emptyContentView, phoneCheckbox],
@@ -251,6 +257,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         webCheckbox.state = settings.assistantWeb ? .on : .off
         interpreterCheckbox.state = settings.assistantInterpreter ? .on : .off
         reportTasksCheckbox.state = settings.assistantReportTasks ? .on : .off
+        announceWaitingCheckbox.state = settings.assistantAnnounceWaiting ? .on : .off
         agentMessagesCheckbox.state = settings.assistantAgentMessages ? .on : .off
         phoneCheckbox.state = settings.assistantFromPhone ? .on : .off
         shareCheckbox.state = settings.assistantShareMicrophone ? .on : .off
@@ -499,6 +506,10 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
 
     @objc private func reportTasksToggled() {
         settings.assistantReportTasks = reportTasksCheckbox.state == .on
+    }
+
+    @objc private func announceWaitingToggled() {
+        settings.assistantAnnounceWaiting = announceWaitingCheckbox.state == .on
     }
 
     @objc private func shareToggled() {

@@ -8,7 +8,8 @@ import CmdsCore
 /// answer the confirmation card as Return / Esc or its buttons would.
 @available(macOS 26.0, *)
 extension AssistantController {
-    /// `action`: `state` (default), `on` (`mute?`, `style?`, `web?`, `interpreter?`, `reportTasks?`, `projectFolders?`,
+    /// `action`: `state` (default), `on` (`mute?`, `style?`, `web?`, `interpreter?`, `reportTasks?`, `announceWaiting?`,
+    /// `projectFolders?`,
     /// `showWhileWaiting?`, `orbSize?`, `listening?`, `offscreen?`: the HUD and orb never on screen), `off`, `pause`, `resume`, `recorders` (`apps`: bundle IDs to take
     /// as recording, #278; none: Core Audio again), `ignore_recorder` (the menu bar's "Don't Pause for …", #295),
     /// `clear_ignored` (Settings' Remove › Remove All), `unignore` (`app`: Remove › one app, #305), `live_recorders`
@@ -180,6 +181,7 @@ extension AssistantController {
             "web": .bool(usesWeb),
             "interpreter": .bool(usesInterpreter),
             "reportTasks": .bool(reportsTasks),
+            "announceWaiting": .bool(announcesWaiting),
             "agentMessages": .bool(readsAgentMessages),
             "announcements": .array(announcements.map { .string($0) }),
             "style": .string(style.rawValue),
@@ -188,6 +190,7 @@ extension AssistantController {
             "settings": .object([
                 "muted": .bool(settings.assistantMuted), "web": .bool(settings.assistantWeb),
                 "interpreter": .bool(settings.assistantInterpreter), "reportTasks": .bool(settings.assistantReportTasks),
+                "announceWaiting": .bool(settings.assistantAnnounceWaiting),
                 "agentMessages": .bool(settings.assistantAgentMessages),
                 "style": .string(settings.assistantStyle.rawValue), "projectFolders": .string(settings.assistantProjectFolders),
                 "showWhileWaiting": .bool(settings.assistantShowWhileWaiting), "orbSize": .string(settings.assistantOrbSize.rawValue),
@@ -268,12 +271,13 @@ extension AssistantController {
 
 extension AssistantOverrides {
     /// The parameters of `debug.assistant` `on` that are given (`mute`, `style`, `web`, `interpreter`, `reportTasks`,
-    /// `projectFolders`, `showWhileWaiting`, `orbSize`); the others stay as they were.
+    /// `announceWaiting`, `projectFolders`, `showWhileWaiting`, `orbSize`); the others stay as they were.
     mutating func set(from params: JSONValue?) {
         if let mute = params?["mute"]?.boolValue { muted = mute }
         if let web = params?["web"]?.boolValue { self.web = web }
         if let interpreter = params?["interpreter"]?.boolValue { self.interpreter = interpreter }
         if let report = params?["reportTasks"]?.boolValue { reportTasks = report }
+        if let waiting = params?["announceWaiting"]?.boolValue { announceWaiting = waiting }
         if let messages = params?["agentMessages"]?.boolValue { agentMessages = messages }
         if let folders = params?["projectFolders"]?.stringValue { projectFolders = folders }
         if let style = params?["style"]?.stringValue.flatMap(AssistantStyle.init(rawValue:)) { self.style = style }

@@ -155,8 +155,12 @@ spoken yes starts it, unless the task mentions deleting, pushing or deploying (t
 
 **Follow-through.** For a session it started with a task, or gave an instruction to, it says in one sentence when the
 agent is done (「api の Claude が完了しました」) or asks you something (「api の Claude が確認を求めています: …」), from the
-agent state cmds already shows (no screen is read). Settings › Assistant › **Report on tasks I gave** (on by default);
-other sessions are never announced.
+agent state cmds already shows (no screen is read). Settings › Assistant › **Report on tasks I gave** (on by default).
+
+**Any agent that needs you.** With Settings › Assistant › **Tell me when any agent needs me** (off by default), it
+also says in one sentence when any other agent starts waiting for you, a question or a permission
+(「api の Claude が確認を求めています: …」), at most once a minute per pane. Agents already waiting when you turn it on
+are not announced. Quiet times and calls apply as to every report.
 
 **Misheard names.** Speech recognition is told to expect the assistant's names, Claude Code, Codex, cmds and your
 workspaces' names. 「クロトコート」 or "cloud code" still means Claude Code, and a workspace name heard in katakana or as
@@ -251,5 +255,5 @@ requests from iPhone** (on by default) turns this off.
 
 ## Not yet
 
-Announcing on its own when an agent needs you is planned (opt-in, phase 2). Siri and Shortcuts on the iPhone are
-planned (phase 3c).
+Announcing when an agent is done or has reached its usage limit (other than tasks it gave) is planned (phase 2). Siri
+and Shortcuts on the iPhone are in the companion app (see [iPhone](iphone.md)).
