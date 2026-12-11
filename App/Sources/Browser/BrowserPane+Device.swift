@@ -276,7 +276,9 @@ extension BrowserPane {
         prompt(title: String(localized: "Custom User Agent"),
                message: String(localized: "Sent with every request of this pane. Leave empty for WebKit's own."),
                accessory: field, focus: field) { [weak self] in
-            guard let agent = try? BrowserEmulation.checkedUserAgent(field.stringValue) else { NSSound.beep(); return }
+            // nil (empty): WebKit's own; only text the check refuses beeps (#627).
+            let agent: String?
+            do { agent = try BrowserEmulation.checkedUserAgent(field.stringValue) } catch { NSSound.beep(); return }
             self?.change(BrowserViewportChange(userAgent: agent ?? ""))
         }
     }
@@ -298,6 +300,19 @@ extension BrowserPane {
 
 #if DEBUG
 extension BrowserPane {
+    /// `debug.browser` `customUserAgent`: the Custom User Agent sheet, `text` typed in it, then OK.
+    func debugCustomUserAgent(_ text: String) {
+        customUserAgentChosen()
+        guard let window, let sheet = window.attachedSheet else { return }
+        func field(in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable { return field }
+            return view.subviews.lazy.compactMap(field(in:)).first
+        }
+        guard let content = sheet.contentView, let input = field(in: content) else { return }
+        input.stringValue = text
+        window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
+    }
+
     /// `debug.browser`: the indicator, the web view's frame in the pane, the scale, and the pane drawn without its page;
     /// the download notice, pop-ups and dialogs, `answer` / `text` answering the dialog (`BrowserPageDelegate`).
     func debugState(answer: String?, text: String?) -> JSONValue {
