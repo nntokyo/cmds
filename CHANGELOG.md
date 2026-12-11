@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-12
+
 ### Added
 
 - The assistant can tell you when any agent is done (Settings › Assistant › Tell me when any agent is done, off by
@@ -1751,7 +1753,8 @@ First release (`MARKETING_VERSION` 0.1.0, build 1). Development started 2026-10-
 - Website for cmds.n-n.tokyo in `site/` (Japanese and English, usage guide with screenshots, privacy policy;
   Firebase Hosting configuration).
 
-[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.63.0...master
+[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.64.0...master
+[0.64.0]: https://github.com/nntokyo/cmds/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/nntokyo/cmds/compare/v0.62.1...v0.63.0
 [0.62.1]: https://github.com/nntokyo/cmds/compare/v0.62.0...v0.62.1
 [0.62.0]: https://github.com/nntokyo/cmds/compare/v0.61.0...v0.62.0
