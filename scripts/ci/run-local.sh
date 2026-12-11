@@ -2,7 +2,7 @@
 # Runs the CI jobs of .github/workflows/ci.yml on this Mac (docs/internals/ci.md), for when GitHub Actions is
 # unavailable or out of minutes, or to check a change before pushing it.
 #
-#   scripts/ci/run-local.sh                  # every job: site, links, strings, core, ssh, ios
+#   scripts/ci/run-local.sh                  # every job: site, links, strings, secrets, core, ssh, ios
 #   scripts/ci/run-local.sh site strings     # only these jobs
 #   scripts/ci/run-local.sh --release site   # site job with the release DMG check (network; no download when
 #                                            # build/release has the release's DMG)
@@ -27,12 +27,12 @@ while [ $# -gt 0 ]; do
     --release) release="--release --dmg-cache build/ci-dmg --built-dmg-dir build/release" ;;
     --post) post=${2:?--post needs a PR number}; shift ;;
     -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
-    site|links|strings|core|ssh|ios) jobs="$jobs $1" ;;
+    site|links|strings|secrets|core|ssh|ios) jobs="$jobs $1" ;;
     *) echo "unknown job or option: $1" >&2; exit 2 ;;
   esac
   shift
 done
-[ -n "$jobs" ] || jobs="site links strings core ssh ios"
+[ -n "$jobs" ] || jobs="site links strings secrets core ssh ios"
 
 wait_for_room() { # heavy jobs: memory pressure normal and at most one other Swift/Xcode build
   waited=0
@@ -62,6 +62,15 @@ run_job() {
       done
       rm -rf "$tmp"
       [ "$status" = 0 ]
+      ;;
+    # Keys and tokens committed by mistake, in every commit (the repository is public): gitleaks' rules, made-up test
+    # secrets left out in .gitleaks.toml, checked false positives in .gitleaksignore. Local only (brew install gitleaks).
+    secrets)
+      if command -v gitleaks >/dev/null; then
+        gitleaks git --no-banner --no-color --redact --config .gitleaks.toml .
+      else
+        echo "gitleaks is not installed (brew install gitleaks): skipped"
+      fi
       ;;
     core) wait_for_room && (cd Packages/CmdsCore && swift test) ;;
     ssh) wait_for_room && (cd Packages/CmdsSSH && swift test) ;;
