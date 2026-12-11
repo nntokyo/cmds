@@ -1,0 +1,14 @@
+# gitleaks (scripts/ci/run-local.sh secrets): the default rules, without the test files whose fixtures are made-up
+# secrets on purpose (redaction tests). Other false positives are listed by fingerprint in .gitleaksignore.
+title = "cmds"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Made-up secrets in redaction and listing tests"
+paths = [
+  '''Packages/CmdsCore/Tests/CmdsCoreTests/ClaudeHarnessTests\.swift''',
+  '''Packages/CmdsCore/Tests/CmdsCoreTests/S3ListingTests\.swift''',
+  '''Packages/CmdsCore/Tests/CmdsCoreTests/SyncSchedulesTests\.swift''',
+]

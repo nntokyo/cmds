@@ -1,0 +1,5 @@
+# Checked false positives (scripts/ci/run-local.sh secrets): SUPublicEDKey is the public update key; hostKey and
+# key in the SSH code are variable names.
+282c74227eb9026a321a1e3bf589544d87515b52:project.yml:generic-api-key:107
+bfd3a583583002ee50c813ff311b647e121d24c2:iOS/Sources/Connection/SSHTransport.swift:generic-api-key:19
+8d87919a72e48e349e1a342e38dc658682d716ad:Packages/CmdsSSH/Sources/CmdsSSH/SSHTunnel.swift:generic-api-key:257

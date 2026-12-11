@@ -71,7 +71,10 @@ The DMG itself is downloaded from the GitHub release (Firebase Hosting refuses D
 When Actions is out of minutes, disabled or down, or a run hangs in the queue:
 
 - **Checks**: `scripts/ci/run-local.sh` runs the same jobs on this Mac (`site`, `links`, `strings`, `core`, `ssh`, `ios`;
-  name some to run only those, `--release` adds the release DMG check). The Swift jobs run one after another, only
+  name some to run only those, `--release` adds the release DMG check), and `secrets`, which only runs here: gitleaks
+  over every commit for keys and tokens committed by mistake (the repository is public). Made-up secrets of the
+  redaction tests are left out in `.gitleaks.toml`; a checked false positive goes into `.gitleaksignore` (its
+  fingerprint from `gitleaks git --report-path …`), never a real secret: rotate that and rewrite nothing in a hurry. The Swift jobs run one after another, only
   while memory pressure is normal and fewer than two other Swift/Xcode builds run; they wait up to 10 minutes
   otherwise ([testing.md](testing.md#machine-load)). Logs and `summary.md` go to `build/ci/`. `--post N` puts the
   summary on pull request N, which then stands in for the Actions result:
