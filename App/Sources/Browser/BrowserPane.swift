@@ -503,6 +503,8 @@ final class BrowserPane: NSView {
     /// `onShowTerminal`: the Point at Element notices' "Show Terminal".
     /// Tests: the text of the notice shown, if any.
     var debugNoticeText: String? { noticeBanner?.toolTip }
+    /// Tests: the notice's Cancel, as a click.
+    func debugCancelNotice() { noticeBanner?.debugCancel() }
 
     func showNotice(_ state: BrowserNoticeView.State?, onCancel: (() -> Void)? = nil, onShowTerminal: (() -> Void)? = nil,
                     onMove: (() -> Void)? = nil, onSave: (() -> Void)? = nil, onNever: (() -> Void)? = nil,

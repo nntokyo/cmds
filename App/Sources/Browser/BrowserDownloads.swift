@@ -43,11 +43,13 @@ final class BrowserDownloads: NSObject, WKDownloadDelegate {
         }
         item.destination = destination
         item.name = destination.lastPathComponent
-        item.pane?.showNotice(.downloading(name: item.name)) { [weak self, weak download] in
+        // The notice's Cancel (labelled: an unlabeled trailing closure would go to its last closure, onDismiss, #625).
+        item.pane?.showNotice(.downloading(name: item.name), onCancel: { [weak self, weak download] in
             guard let download else { return }
-            download.cancel { _ in }
+            // The part already written is no use: removed once WebKit has stopped writing it.
+            download.cancel { _ in try? FileManager.default.removeItem(at: destination) }
             self?.items[ObjectIdentifier(download)] = nil
-        }
+        })
         completionHandler(destination)
     }
 
