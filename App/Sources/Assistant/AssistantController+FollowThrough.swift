@@ -81,7 +81,8 @@ extension AssistantController {
             // that carried the limit itself may still show the agent busy for a moment.
             guard let pane = controller.pane(id: entry.paneID), entry.resetsAt.map({ $0 > now }) ?? true,
                   !(pane.agentActivity == .busy && pane.agentSignals.workedSince(entry.at.addingTimeInterval(AssistantTuning.limitWorkAgain))),
-                  pane.accountSwitch?.isInProgress != true,
+                  // A switch the user asked for: the limit is old news; one cmds makes by itself is said with it.
+                  pane.accountSwitch?.isInProgress != true || pane.accountSwitch?.automatic == true,
                   let workspace = controller.workspace(id: pane.workspaceID) else { return nil }
             return (pane, workspace, entry.resetsAt)
         }
@@ -95,7 +96,9 @@ extension AssistantController {
             return strings.list(titles)
         }
         func agent(_ pane: Pane, _ workspace: Workspace) -> String {
-            pane.agentUsage?.agent.displayName ?? workspace.primaryAgent?.usage.agent.displayName
+            // A pane with a Claude account whose agent is gone for a moment (moved to another account): Claude.
+            pane.agentUsage?.agent.displayName ?? (pane.claudeAccount != nil ? AgentKind.claude.displayName : nil)
+                ?? workspace.primaryAgent?.usage.agent.displayName
                 ?? String(localized: "The agent", comment: "Assistant: an agent of unknown kind, as in “The agent in api needs you.”")
         }
         var sentences: [String] = []
@@ -113,7 +116,9 @@ extension AssistantController {
             sentences.append(strings(.agentsDone(workspaces: titles(finished))))
         }
         let switched = switchedPanes.compactMap { entry -> (pane: Pane, workspace: Workspace, account: String)? in
-            guard let pane = controller.pane(id: entry.paneID), let workspace = controller.workspace(id: pane.workspaceID) else { return nil }
+            // Still on that account (not moved again, or back, meanwhile).
+            guard let pane = controller.pane(id: entry.paneID), pane.claudeAccount == entry.account,
+                  let workspace = controller.workspace(id: pane.workspaceID) else { return nil }
             return (pane, workspace, entry.account)
         }
         switchedPanes = []
@@ -175,7 +180,7 @@ extension AssistantController {
     }
 
     /// cmds moved a pane's session to another account by itself after its limit (#623): said with the limits, when
-    /// Tell me when an agent hits its usage limit is on; the limit of that pane, if not said yet, goes with it.
+    /// Tell me when an agent hits its usage limit is on; the limit sentence of that pane, if not said yet, comes first.
     func accountSwitched(paneID: String, account: String) {
         guard announcesLimits, isOn else { return }
         switchedPanes.removeAll { $0.paneID == paneID }
