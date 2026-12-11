@@ -7,36 +7,30 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.63.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.63.0</link>
-      <sparkle:version>85</sparkle:version>
-      <sparkle:shortVersionString>0.63.0</sparkle:shortVersionString>
+      <title>cmds 0.64.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.64.0</link>
+      <sparkle:version>86</sparkle:version>
+      <sparkle:shortVersionString>0.64.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 11 Dec 2026 18:07:33 GMT</pubDate>
+      <pubDate>Fri, 11 Dec 2026 20:48:20 GMT</pubDate>
       <description><![CDATA[
 <h3>新機能</h3>
 <ul>
-<li>アシスタントの音声入力：⌃⌥⌘D を押したまま話すと、離したときに、フォーカス中のターミナルペインに入力します。Return は押さないので、確かめてから送信できます。「えーと」などは省きます（#607）。</li>
-<li>アシスタントが、どのエージェントでもあなたの返事を待ち始めたときに知らせられるようになりました（設定 › アシスタント › 「エージェントが待っていたら知らせる」、初期設定はオフ）。同時に待ち始めたものはひとことにまとめ、通話の後はまだ待っているものだけを知らせます（#605）。</li>
-</ul>
-<h3>不具合の修正</h3>
-<ul>
-<li>画面の下のほうにある設定ウインドウで背の高いタブを選ぶと、ウインドウが画面からはみ出していました。はみ出す分だけ上に動くようになりました（#603）。</li>
+<li>アシスタントが、どのエージェントでも作業を終えたときに知らせられるようになりました（設定 › アシスタント › 「エージェントの作業が終わったら知らせる」、初期設定はオフ）。30 秒以上作業したターンだけで、返事を待っていた時間は数えません。少しのあいだ止まってすぐ再開したときは知らせません。同時に終わったものはひとことにまとめます（#610）。</li>
+<li>アシスタントが、エージェントが利用上限に達したときに、解除される時刻と一緒に知らせられるようになりました（設定 › アシスタント › 「エージェントが利用上限に達したら知らせる」、初期設定はオフ）。同じ上限は 1 回だけで、API のレート制限（429）は知らせません（#612）。</li>
+<li>アシスタントの朝のまとめ・夕方のまとめ：選んだ時刻に、あいさつと、どのエージェントがあなたを待っていて、どれが作業中かを知らせます（設定 › アシスタント › 「朝のまとめ」「夕方のまとめ」、初期設定はオフ。#614）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Assistant dictation: hold ⌃⌥⌘D and speak; when you let go, the text is typed into the focused terminal pane without Return, fillers left out (#607).</li>
-<li>The assistant can tell you when any agent starts waiting for you (Settings › Assistant › Tell me when any agent needs me, off by default); several at once in one sentence, after a call only those still waiting (#605).</li>
-</ul>
-<h3>Fixed</h3>
-<ul>
-<li>Settings stays on the screen when it grows for a taller tab: low on the screen, it moves up instead of putting its lower rows and bottom edge out of reach (#603).</li>
+<li>The assistant can tell you when any agent is done (Settings › Assistant › Tell me when any agent is done, off by default): after a turn with at least half a minute of work, time waiting for you not counted, once the agent stayed idle a moment; several at once in one sentence (#610).</li>
+<li>The assistant can tell you when an agent hits its usage limit, with when it resets (Settings › Assistant › Tell me when an agent hits its usage limit, off by default); once per limit, API rate-limit errors left out (#612).</li>
+<li>Morning and evening summaries: at a time you choose, the assistant greets you and says which agents wait for you and which work (Settings › Assistant › Morning summary / Evening summary, off by default; #614).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.63.0/cmds-0.63.0.dmg" length="20446108" type="application/octet-stream" sparkle:edSignature="iSV2weTyWNF0YW9rsGTruq+vebN0c3FyU9XL1s6DaB4FSyrN07fQa84I6/+VzQDS+Ye0Wy/HL27IjI706A9KDw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.64.0/cmds-0.64.0.dmg" length="20475237" type="application/octet-stream" sparkle:edSignature="aX0C67BQ5vYDg3VpgnR3ZTcyagsqfiFjXCTZt7HxB+4XysDCb9WD2igCVKrnQF1gsOHZ6nnK8BW2bY4HenSDBA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 0k5OM0hhWGUlS6JjjZI4yJzMFiRh7sXxeFxDeza/Y2uFuBnGLfYZAwRUW7AlB+/99XCy2XtT8l4o2/FpDavgDQ==
-length: 2875
+edSignature: t2dNBEEwCfSoTaO8RlzplzSfgdQlNLXGGb4RXGB0qj165wHd9DnGG2KiDpmkzyi0RwEcfCuGA6mm1WlPmAPACQ==
+length: 3296
 -->
