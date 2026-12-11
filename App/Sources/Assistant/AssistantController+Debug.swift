@@ -8,7 +8,7 @@ import CmdsCore
 /// answer the confirmation card as Return / Esc or its buttons would.
 @available(macOS 26.0, *)
 extension AssistantController {
-    /// `action`: `state` (default), `on` (`mute?`, `style?`, `web?`, `interpreter?`, `reportTasks?`, `announceWaiting?`, `announceDone?`, `announceLimits?`,
+    /// `action`: `state` (default), `on` (`mute?`, `style?`, `web?`, `interpreter?`, `reportTasks?`, `announceWaiting?`, `announceDone?`, `announceLimits?`, `morningSummary?`/`eveningSummary?` ("HH:MM", "" off),
     /// `projectFolders?`,
     /// `showWhileWaiting?`, `orbSize?`, `listening?`, `offscreen?`: the HUD and orb never on screen), `off`, `pause`, `resume`, `recorders` (`apps`: bundle IDs to take
     /// as recording, #278; none: Core Audio again), `ignore_recorder` (the menu bar's "Don't Pause for …", #295),
@@ -194,6 +194,7 @@ extension AssistantController {
             "announceWaiting": .bool(announcesWaiting),
             "announceDone": .bool(announcesDone),
             "announceLimits": .bool(announcesLimits),
+            "summaryDue": summaryDue.map { .string($0.rawValue) } ?? .null,
             "limitedPanes": .array(limitedPanes.map { JSONValue.string($0.paneID) }),
             "finishedPanes": .array(finishedPanes.map(JSONValue.string)),
             "agentMessages": .bool(readsAgentMessages),
@@ -297,6 +298,12 @@ extension AssistantOverrides {
         if let waiting = params?["announceWaiting"]?.boolValue { announceWaiting = waiting }
         if let done = params?["announceDone"]?.boolValue { announceDone = done }
         if let limits = params?["announceLimits"]?.boolValue { announceLimits = limits }
+        // "HH:MM", or "" for off.
+        for kind in AssistantDailySummary.allCases {
+            if let clock = params?["\(kind.rawValue)Summary"]?.stringValue {
+                summaryTimes[kind] = AssistantQuiet.minute(fromClock: clock) ?? -1
+            }
+        }
         if let messages = params?["agentMessages"]?.boolValue { agentMessages = messages }
         if let folders = params?["projectFolders"]?.stringValue { projectFolders = folders }
         if let style = params?["style"]?.stringValue.flatMap(AssistantStyle.init(rawValue:)) { self.style = style }

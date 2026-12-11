@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   sentence.
 - The assistant can tell you when an agent hits its usage limit, with when it resets (Settings › Assistant › Tell me
   when an agent hits its usage limit, off by default; #612).
+- Morning and evening summaries: at a time you choose, the assistant greets you and says which agents wait for you
+  and which work (Settings › Assistant › Morning summary / Evening summary, off by default; #614).
 
 ## [0.63.0] - 2026-12-12
 

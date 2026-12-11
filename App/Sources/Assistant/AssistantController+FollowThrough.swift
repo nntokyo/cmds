@@ -162,6 +162,43 @@ extension AssistantController {
         return day + " " + time
     }
 
+    /// The time set for the morning / evening summary (#614), minutes after midnight; nil: off.
+    func summaryTime(_ kind: AssistantDailySummary) -> Int? {
+        if let minute = overrides.summaryTimes[kind] { return minute < 0 ? nil : minute }
+        return settings.assistantSummaryTime(kind)
+    }
+
+    /// From the timer: a summary whose time has come (up to an hour late: the Mac asleep, the assistant turned on
+    /// then) is noted once a day, and said when the assistant is free (`tick`). Off: nothing is noted.
+    func checkSummaries(now: Date = Date()) {
+        guard isOn else {
+            summaryDue = nil
+            return
+        }
+        let day = Calendar.current.startOfDay(for: now)
+        let minute = overrides.minute ?? AssistantQuiet.minute(of: now)
+        for kind in AssistantDailySummary.allCases
+        where AssistantDailySummary.isDue(time: summaryTime(kind), minute: minute, day: day, lastSaid: settings.assistantSummarySaid(kind)) {
+            settings.setAssistantSummarySaid(kind, day)
+            summaryDue = kind
+            assistantLog.info("assistant: \(kind.rawValue, privacy: .public) summary due")
+        }
+    }
+
+    /// The summary due, built now: a greeting and every agent's state (who waits for you, who works), which also
+    /// covers the agents that started waiting meanwhile. Dropped when it is no longer its hour (held by a long call)
+    /// or was turned off.
+    func summaryReport(now: Date = Date()) -> String? {
+        guard let kind = summaryDue else { return nil }
+        summaryDue = nil
+        let minute = overrides.minute ?? AssistantQuiet.minute(of: now)
+        guard let time = summaryTime(kind), minute >= time, minute < time + AssistantDailySummary.lateness else { return nil }
+        waitingPanes = []
+        let strings = AssistantStrings.localized
+        let status = AssistantReport.status(AgentOverview.assistantWorld(controller), strings: strings)
+        return strings.joined([strings(kind == .morning ? .morningGreeting : .eveningGreeting), status])
+    }
+
     /// One sentence about a session given a task, when the setting is on: now if the assistant is free, else after.
     private func announce(_ event: AssistantTaskWatch.Event) {
         guard reportsTasks, isOn else { return }

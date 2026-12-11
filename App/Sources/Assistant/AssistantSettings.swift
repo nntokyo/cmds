@@ -28,6 +28,8 @@ struct AssistantOverrides: Equatable {
     var announceWaiting: Bool?
     var announceDone: Bool?
     var announceLimits: Bool?
+    /// Morning / evening summary times (`debug.assistant on`), minutes after midnight; -1: off.
+    var summaryTimes: [AssistantDailySummary: Int] = [:]
     var agentMessages: Bool?
     var projectFolders: String?
     var showWhileWaiting: Bool?
@@ -118,6 +120,8 @@ extension AppSettings {
     static let assistantAnnounceWaitingKey = "AssistantAnnounceWaiting"
     static let assistantAnnounceDoneKey = "AssistantAnnounceDone"
     static let assistantAnnounceLimitsKey = "AssistantAnnounceLimits"
+    static let assistantMorningSummaryKey = "AssistantMorningSummary"
+    static let assistantEveningSummaryKey = "AssistantEveningSummary"
     static let assistantAgentMessagesKey = "AssistantAgentMessages"
     static let assistantProjectFoldersKey = "AssistantProjectFolders"
     static let assistantShowWhileWaitingKey = "AssistantShowWhileWaiting"
@@ -136,7 +140,7 @@ extension AppSettings {
     static let assistantOrbCenterKey = "AssistantOrbCenter"
     static let assistantKeys = [assistantEnabledKey, assistantNamesKey, assistantStyleKey, assistantVoiceKey, assistantRateKey,
                                 assistantMutedKey, assistantHotkeyKey, assistantDictationHotkeyKey, assistantWebKey, assistantInterpreterKey,
-                                assistantReportTasksKey, assistantAnnounceWaitingKey, assistantAnnounceDoneKey, assistantAnnounceLimitsKey, assistantAgentMessagesKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
+                                assistantReportTasksKey, assistantAnnounceWaitingKey, assistantAnnounceDoneKey, assistantAnnounceLimitsKey, assistantMorningSummaryKey, assistantEveningSummaryKey, assistantAgentMessagesKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
                                 assistantOrbSizeKey, assistantListeningKey, assistantMicrophoneKey,
                                 assistantShareMicrophoneKey, assistantIgnoredRecordersKey, assistantFromPhoneKey,
                                 assistantQuietCameraKey, assistantQuietHoursKey, assistantQuietStartKey, assistantQuietEndKey]
@@ -218,6 +222,27 @@ extension AppSettings {
     var assistantAnnounceDone: Bool {
         get { defaults.bool(forKey: Self.assistantAnnounceDoneKey) }
         set { set(newValue ? true : nil, forKey: Self.assistantAnnounceDoneKey) }
+    }
+
+    /// When the assistant says the morning / evening summary (#614), minutes after midnight; nil: off (the default).
+    func assistantSummaryTime(_ kind: AssistantDailySummary) -> Int? {
+        let key = kind == .morning ? Self.assistantMorningSummaryKey : Self.assistantEveningSummaryKey
+        guard let minute = (defaults.object(forKey: key) as? NSNumber)?.intValue, (0..<24 * 60).contains(minute) else { return nil }
+        return minute
+    }
+
+    /// The day the morning / evening summary was last noted (#614): kept across launches, so a relaunch within its
+    /// hour does not say it again. Not a setting (no `didChange`).
+    func assistantSummarySaid(_ kind: AssistantDailySummary) -> Date? {
+        defaults.object(forKey: "AssistantSummarySaid." + kind.rawValue) as? Date
+    }
+
+    func setAssistantSummarySaid(_ kind: AssistantDailySummary, _ day: Date) {
+        defaults.set(day, forKey: "AssistantSummarySaid." + kind.rawValue)
+    }
+
+    func setAssistantSummaryTime(_ kind: AssistantDailySummary, _ minute: Int?) {
+        set(minute.map { NSNumber(value: $0) }, forKey: kind == .morning ? Self.assistantMorningSummaryKey : Self.assistantEveningSummaryKey)
     }
 
     /// Say when an agent hits its usage limit (#612). Off unless the user turns it on.
