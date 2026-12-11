@@ -39,7 +39,7 @@ extension AppController {
         let weekAgo = now.addingTimeInterval(-7 * 86400)
         let bluetooth = SyncBluetoothPeripheral.shared
         let report = bluetooth.report
-        let snapshot = DoctorSnapshot(
+        var snapshot = DoctorSnapshot(
             runningVersion: info["CFBundleShortVersionString"] as? String ?? "0",
             runningBuild: info["CFBundleVersion"] as? String ?? "0",
             diskVersion: disk?["CFBundleShortVersionString"] as? String,
@@ -58,7 +58,28 @@ extension AppController {
             bluetoothStatus: report.managerState == "off" ? nil : report.status,
             bluetoothFailures: bluetooth.consecutiveFailures,
             sessionJobs: sessionJobs)
+        snapshot.agyNotReporting = agyPanesNotReporting(now: now)
         return Doctor.report(snapshot)
+    }
+
+    /// Local terminal panes whose foreground process is the interactive Antigravity CLI (`agy`), running for
+    /// `agyReportGrace` or longer, while agy's status line has not reported
+    /// here and cmds remembers no agy session for them, so the session would not be resumed (#595). An agy that
+    /// reports without a conversation id yet (nothing asked so far) has nothing to resume and is not listed.
+    /// How long an agy runs before not having reported counts (#595).
+    static let agyReportGrace: TimeInterval = 15
+
+    private func agyPanesNotReporting(now: Date) -> [String] {
+        workspaces.flatMap(\.orderedPanes).compactMap { pane in
+            guard pane.kind == .terminal, pane.ssh == nil, !pane.isClosing, pane.agentSession?.agent != .antigravity,
+                  pane.agentUsage?.agent != .antigravity,
+                  let group = pane.terminal?.foregroundProcessGroupID,
+                  PaneProcessProbe.isInteractiveAntigravity(group),
+                  // Its status line runs shortly after it starts: a just-started agy has not reported yet.
+                  let started = PaneProcessProbe.startDate(of: group),
+                  now.timeIntervalSince(started) >= Self.agyReportGrace else { return nil }
+            return pane.id
+        }
     }
 
     /// Hang samples (`hangs/*.txt`) written in the last 24 h, newest first.

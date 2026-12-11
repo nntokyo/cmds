@@ -10,7 +10,7 @@ public struct DoctorFinding: Codable, Equatable, Sendable {
         public static func < (lhs: Level, rhs: Level) -> Bool { lhs.rank < rhs.rank }
     }
 
-    /// Stable: `version`, `update`, `resume`, `login`, `schedules`, `hangs`, `memory`, `bluetooth`.
+    /// Stable: `version`, `update`, `resume`, `login`, `schedules`, `session-jobs`, `agy-resume`, `hangs`, `memory`, `bluetooth`.
     public var id: String
     public var level: Level
     public var text: String
@@ -71,6 +71,9 @@ public struct DoctorSnapshot: Equatable, Sendable {
     public var bluetoothFailures: Int
     /// Panes whose Claude Code session holds recurring CronCreate jobs not yet moved to schedules: pane → count.
     public var sessionJobs: [String: Int] = [:]
+    /// Local panes running Antigravity (`agy`) that cmds has no session id for (its status line does not report to
+    /// cmds), so they are not resumed after a restart (#595).
+    public var agyNotReporting: [String] = []
 
     public init(runningVersion: String, runningBuild: String, diskVersion: String? = nil, diskBuild: String? = nil,
                 updateOnQuit: String? = nil, resumeMode: String = "ask", loginItem: LoginItemState = LoginItemState(status: .off),
@@ -101,7 +104,8 @@ public enum Doctor {
     public static let bluetoothWarnAfter = 3
 
     public static func report(_ s: DoctorSnapshot) -> DoctorReport {
-        DoctorReport(findings: [version(s), resume(s), login(s), schedules(s), sessionJobs(s), hangs(s), memory(s), bluetooth(s)].compactMap { $0 })
+        DoctorReport(findings: [version(s), resume(s), login(s), schedules(s), sessionJobs(s), agy(s), hangs(s), memory(s),
+                                bluetooth(s)].compactMap { $0 })
     }
 
     static func version(_ s: DoctorSnapshot) -> DoctorFinding {
@@ -179,6 +183,16 @@ public enum Doctor {
                                  + ", not moved to schedules: \(list)",
                              fix: panes.count == 1 ? "cmds schedule from-session --pane \(panes[0].key) --apply"
                                                    : "cmds schedule from-session --pane P --apply for each")
+    }
+
+    /// agy sessions are resumed only when agy's status line reports to cmds (#590, #595); nothing to say otherwise.
+    static func agy(_ s: DoctorSnapshot) -> DoctorFinding? {
+        let panes = s.agyNotReporting.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        guard !panes.isEmpty else { return nil }
+        return DoctorFinding(id: "agy-resume", level: .note,
+                             text: "Antigravity runs in local pane\(panes.count == 1 ? "" : "s") \(panes.joined(separator: ", ")) without reporting to cmds: "
+                                 + "its session is not resumed after a restart",
+                             fix: "Settings › Agents › Antigravity limits › Set Up… (or Update), then restart agy in the pane")
     }
 
     static func hangs(_ s: DoctorSnapshot) -> DoctorFinding {

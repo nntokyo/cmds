@@ -77,6 +77,32 @@ final class DoctorTests: XCTestCase {
         XCTAssertEqual(lenient.level, .note)
     }
 
+    /// #595: agy running without reporting to cmds is not resumed after a restart.
+    func testAgyNotReporting() {
+        var s = snapshot()
+        XCTAssertNil(finding("agy-resume", s))
+        s.agyNotReporting = ["p12", "p3"]
+        let found = finding("agy-resume", s)
+        XCTAssertEqual(found?.level, .note)
+        XCTAssertEqual(found?.text, "Antigravity runs in local panes p3, p12 without reporting to cmds: its session is not resumed after a restart")
+        XCTAssertEqual(found?.fix, "Settings › Agents › Antigravity limits › Set Up… (or Update), then restart agy in the pane")
+        XCTAssertEqual(Doctor.report(s).level, .note)
+        s.agyNotReporting = ["p7"]
+        XCTAssertEqual(finding("agy-resume", s)?.text,
+                       "Antigravity runs in local pane p7 without reporting to cmds: its session is not resumed after a restart")
+    }
+
+    /// #595: only agy's interactive UI runs the status line.
+    func testAntigravityInteractive() {
+        XCTAssertTrue(AgentProcessClassifier.antigravityInteractive(arguments: ["agy"]))
+        XCTAssertTrue(AgentProcessClassifier.antigravityInteractive(arguments: ["/Users/me/.local/bin/agy", "--model", "x"]))
+        XCTAssertTrue(AgentProcessClassifier.antigravityInteractive(arguments: ["agy", "--resume", "abc"]))
+        for args in [["agy", "-p", "hi"], ["agy", "--print", "hi"], ["agy", "--prompt=hi"], ["agy", "login"], ["agy", "acp"],
+                     ["agy", "conversations", "list"], ["agy", "--help"], ["agy", "--model", "x", "-p", "hi"]] {
+            XCTAssertFalse(AgentProcessClassifier.antigravityInteractive(arguments: args), args.joined(separator: " "))
+        }
+    }
+
     func testSessionJobs() {
         var s = snapshot()
         s.sessionJobs = ["p3": 0]

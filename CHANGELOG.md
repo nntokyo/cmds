@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `cmds doctor` notes panes where Antigravity (`agy`) runs without reporting to cmds (its status line is not set
+  up), since their sessions are not resumed after a restart (#595).
+
 ## [0.61.0] - 2026-12-11
 
 ### Added
