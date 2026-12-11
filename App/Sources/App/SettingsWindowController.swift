@@ -534,6 +534,22 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
         guard frame.size != current.size else { return }
         frame.origin = NSPoint(x: current.minX, y: current.maxY - frame.height)
+        // A window that grows is moved, as far as needed, to stay on its screen: low on the screen, a taller tab would
+        // put its lower rows and its bottom edge out of reach (#603). Only the growth is undone: a window the person
+        // left partly off the screen moves by no more than it grew. Not while a mouse button is down: the person is
+        // dragging the window (onto another screen, `windowDidChangeScreen`) and a move would fight the drag.
+        if NSEvent.pressedMouseButtons == 0, let visible = (window.screen ?? NSScreen.main)?.visibleFrame {
+            if frame.height > current.height, frame.minY < visible.minY {
+                // Up until the bottom is where it was or on the screen; never the top above the screen's top.
+                frame.origin.y = min(max(frame.minY, min(current.minY, visible.minY)),
+                                     max(visible.maxY - frame.height, frame.minY))
+            }
+            if frame.width > current.width, frame.maxX > visible.maxX {
+                // Left until the right edge is where it was or on the screen; never the left past the screen's left.
+                frame.origin.x = max(min(frame.minX, max(visible.maxX, current.maxX) - frame.width),
+                                     min(visible.minX, frame.minX))
+            }
+        }
         sizingFromCode = true
         defer { sizingFromCode = false }
         window.setFrame(frame, display: true, animate: animate && window.isVisible)
