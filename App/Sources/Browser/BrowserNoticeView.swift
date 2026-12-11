@@ -206,6 +206,8 @@ final class BrowserNoticeView: NSVisualEffectView {
     }
 
     @objc private func cancelClicked() { onCancel?() }
+    /// Tests (`debug.browser_notice` `cancel`): the Cancel button, as a click.
+    func debugCancel() { cancelClicked() }
 
     @objc private func showTerminalClicked() {
         onShowTerminal?()

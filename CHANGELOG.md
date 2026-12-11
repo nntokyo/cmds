@@ -12,6 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - With Tell me when an agent hits its usage limit on, the assistant also says when cmds moved a Claude Code session
   to another account by itself (#623).
 
+### Fixed
+
+- Browser panes: Cancel on the download notice stops the download again and removes the part already saved; since
+  0.26.0 it only hid the notice (#625).
+
 ## [0.65.0] - 2026-12-12
 
 ### Added
