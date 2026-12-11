@@ -84,6 +84,11 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   picks a tab; the Assistant tab scrolls (at most 540 pt, less on a small screen, #264): `scroll: "top"|"bottom"`
   shows its first or last rows, and `snapshot: true` adds `png_base64`, the tab drawn off screen without the toolbar
   (also with the screen locked; transparent background, so composite it on a dark or light colour to view it).
+  `debug.settings_resize {size?: [width, height]}` resizes the hidden Settings window to that content size and
+  remembers it like the end of a drag (`SettingsWindowContentSize` in the instance's defaults; delete the suite
+  afterwards), selects every tab and returns `{"tabs": [{tab, width, height, scrolls, ambiguous}]}` with the sizes as
+  clamped (rows' width, 200 pt, the screen), nothing shown (#597). Once a size is remembered the Assistant tab is that
+  tall, not at most 540 pt.
 - Launch the binary directly; `open` does not pass the environment reliably.
 - `debug.tab_bar {pane, action?, index?, choose?, width?}` (DEBUG builds) drives the tab bar of `pane`'s group with
   synthesized mouse events through its own handlers: `state` (default), `click`, `middleClick`, `close` (the ×),

@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The Settings window can be resized, also with zoom (#597). The size is kept when switching tabs and the next time
+  Settings opens, never narrower than the rows and at most the screen; the settings stay centred in a wider window.
+  Until it is resized, each tab is as tall as its rows, as before.
 - `cmds doctor` notes panes where Antigravity (`agy`) runs without reporting to cmds (its status line is not set
   up), since their sessions are not resumed after a restart (#595).
 

@@ -71,8 +71,21 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private var skillCheckboxes: [NSButton] = []
     /// Settings › Assistant (#243), shown on macOS 26 and later.
     private let assistantPane = AssistantSettingsPane()
-    /// The scrolled tabs' height limits, fitted to the screen when the window opens (#264).
-    private var scrollHeightLimits: [(limit: NSLayoutConstraint, page: NSViewController, rows: NSView)] = []
+    /// The scrolled tabs (their rows and the width they need), sized to the screen when the window opens (#264).
+    private var scrollPages: [ScrollPage] = []
+    /// A scrolled tab and its two sets of height constraints: `fit` (as tall as its rows up to `scrollHeight`, so a row
+    /// that comes or goes resizes the window, #264) while the person has not resized Settings, `chosen` (at least
+    /// `minimumScrollHeight`, the window's size wins) once they have (#597).
+    private struct ScrollPage {
+        let page: NSViewController
+        let rows: NSView
+        let width: CGFloat
+        let limit: NSLayoutConstraint
+        let fit: [NSLayoutConstraint]
+        let chosen: [NSLayoutConstraint]
+    }
+    /// The window can be resized (#597): the content size the person chose, kept for every tab and across launches.
+    private static let sizeKey = "SettingsWindowContentSize"
     /// A scrolled tab is at most this tall (the content, without the title bar and toolbar), so Settings fits a 13"
     /// display with room to spare (#264).
     private static let scrollHeight: CGFloat = 540
@@ -86,10 +99,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     private init() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 300),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: true)
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: true)
         window.title = String(localized: "Settings")
         window.isReleasedWhenClosed = false
         window.identifier = NSUserInterfaceItemIdentifier("cmds.settings")
+        // Resizable (#597), but like System Settings no full screen: a tab switch resizes the window.
+        window.collectionBehavior.insert(.fullScreenNone)
         super.init(window: window)
         window.delegate = self
         buildContent()
@@ -388,7 +403,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// One Settings tab: a grid of label / control rows; rows that start with a `header` (and the rows in `headers`)
     /// have a bold title across both columns. The tab is at most `scrollHeight` tall (less on a small screen) and
     /// scrolls the rest; it is as tall as its rows when they fit, so a row that comes or goes (the assistant's
-    /// problem, the bookmarks' note) still resizes the window.
+    /// problem, the bookmarks' note) still resizes the window, until the person resizes Settings (#597).
     private func page(_ rows: [[NSView]], headers given: [Int]) -> NSViewController {
         let headers = Set(given).union(rows.indices.filter { rows[$0].first?.identifier == Self.headerIdentifier }).sorted()
         let grid = NSGridView(views: rows)
@@ -405,8 +420,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let content = FlippedView()
         content.addSubview(grid)
         NSLayoutConstraint.activate([
-            grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
-            grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
+            // Centred: a window made wider (#597) leaves equal room on both sides instead of stretching the labels'
+            // column.
+            grid.leadingAnchor.constraint(greaterThanOrEqualTo: content.leadingAnchor, constant: 24),
+            grid.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            { let hug = grid.widthAnchor.constraint(equalToConstant: 0); hug.priority = .fittingSizeCompression; return hug }(),
             grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
             grid.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -20),
             content.widthAnchor.constraint(greaterThanOrEqualToConstant: 520),
@@ -432,19 +450,23 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let width = NSScrollView.frameSize(forContentSize: fitting, horizontalScrollerClass: nil,
                                            verticalScrollerClass: NSScroller.self, borderType: .noBorder,
                                            controlSize: .regular, scrollerStyle: NSScroller.preferredScrollerStyle).width
+        // The window is resizable (#597), at least as wide as the rows. Until the person resizes it, the tab is as tall
+        // as its rows up to the limit (above the window's wish to keep its size, 500, below the labels' compression
+        // resistance, 750, so the rows scroll instead of being squeezed); afterwards their size wins.
         let limit = scroll.heightAnchor.constraint(lessThanOrEqualToConstant: Self.scrollHeight)
-        // As tall as the rows up to the limit: above the window's wish to keep its size (500), below the labels'
-        // compression resistance (750), so the rows scroll instead of being squeezed.
         let follow = scroll.heightAnchor.constraint(equalTo: content.heightAnchor)
         follow.priority = NSLayoutConstraint.Priority(700)
+        let minimum = scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.minimumScrollHeight)
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: clip.topAnchor),
             content.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
             content.widthAnchor.constraint(equalTo: clip.widthAnchor),
-            scroll.widthAnchor.constraint(equalToConstant: width),
-            limit, follow,
+            scroll.widthAnchor.constraint(greaterThanOrEqualToConstant: width),
         ])
-        scrollHeightLimits.append((limit, controller, content))
+        let page = ScrollPage(page: controller, rows: content, width: width, limit: limit, fit: [limit, follow],
+                              chosen: [minimum])
+        NSLayoutConstraint.activate(Self.chosenSize == nil ? page.fit : page.chosen)
+        scrollPages.append(page)
         controller.view = scroll
         controller.preferredContentSize = NSSize(width: width, height: min(fitting.height, Self.scrollHeight))
     }
@@ -456,12 +478,101 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let chrome = window.frame.height - window.contentLayoutRect.height
         let height = max(min(Self.scrollHeight, screen.visibleFrame.height - max(chrome, Self.minimumChrome) - Self.screenMargin),
                          Self.minimumScrollHeight)
-        for (limit, page, rows) in scrollHeightLimits {
-            limit.constant = height
-            // Measured now, not when the tab was built: rows hidden since (the bookmarks' problem note) take no room.
-            page.preferredContentSize.height = min(rows.fittingSize.height, height)
+        // A chosen size may be as large as the screen (no margin: a window dragged to the screen's edges stays so).
+        let screenWidth = screen.visibleFrame.width
+        let screenHeight = max(screen.visibleFrame.height - max(chrome, Self.minimumChrome), Self.minimumScrollHeight)
+        let chosen = Self.chosenSize
+        for page in scrollPages {
+            if let chosen {
+                NSLayoutConstraint.deactivate(page.fit)
+                NSLayoutConstraint.activate(page.chosen)
+                // The size the person chose, kept on every tab (switching tabs resizes the window to the tab's
+                // preferred size), within the screen and never narrower than the tab's rows.
+                page.page.preferredContentSize = NSSize(width: min(max(chosen.width, page.width), max(screenWidth, page.width)),
+                                                        height: min(max(chosen.height, Self.minimumScrollHeight), screenHeight))
+            } else {
+                page.limit.constant = height
+                // Measured now, not when the tab was built: rows hidden since (the bookmarks' problem note) take no room.
+                page.page.preferredContentSize = NSSize(width: page.width, height: min(page.rows.fittingSize.height, height))
+            }
+        }
+        // The tab already showing gets its size too (a tab switch is what applies a preferred size).
+        if chosen != nil, let selected = tabController?.tabView.selectedTabViewItem?.viewController {
+            window.setContentSize(selected.preferredContentSize)
         }
     }
+
+    /// The content size the person chose by resizing Settings, nil until they do (#597).
+    private static var chosenSize: NSSize? {
+        guard let text = AppSettings.shared.defaults.string(forKey: sizeKey) else { return nil }
+        let size = NSSizeFromString(text)
+        return size.width > 0 && size.height > 0 ? size : nil
+    }
+
+    /// The person starts resizing: the rows no longer set the height (their `fit` constraints would hold the window).
+    func windowWillStartLiveResize(_ notification: Notification) {
+        useChosenConstraints()
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        rememberChosenSize()
+    }
+
+    private func useChosenConstraints() {
+        for page in scrollPages {
+            NSLayoutConstraint.deactivate(page.fit)
+            NSLayoutConstraint.activate(page.chosen)
+        }
+    }
+
+    /// Zoom (the green button with ⌥, a double-click on the title bar) is a resize the person chose too.
+    func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool {
+        useChosenConstraints()
+        DispatchQueue.main.async { [weak self] in self?.rememberChosenSize() }
+        return true
+    }
+
+    /// Moved to another screen: the chosen size is fitted to that screen at the next tab switch.
+    func windowDidChangeScreen(_ notification: Notification) {
+        fitScrollHeight()
+    }
+
+    /// The window's content size now (read as is: laying out first would put back the tab's preferred size).
+    private func rememberChosenSize() {
+        guard let size = window?.contentView?.frame.size, size.width > 0, size.height > 0 else { return }
+        AppSettings.shared.defaults.set(NSStringFromSize(size), forKey: Self.sizeKey)
+        fitScrollHeight()
+    }
+
+    #if DEBUG
+    /// Tests only (`debug.settings_resize`, #597): resizes the window without showing it, as a person's drag would
+    /// end (`size`: the content size; nil keeps the current one), then selects every tab and returns each tab's content
+    /// size and whether its rows scroll. Nothing appears on the screen.
+    func debugResize(to size: NSSize?) -> [(tab: String, size: NSSize, scrolls: Bool, ambiguous: Bool)] {
+        refresh()
+        fitScrollHeight()
+        if let size, let window {
+            useChosenConstraints()
+            window.setContentSize(size)
+            rememberChosenSize()
+        }
+        guard let tabs = tabController else { return [] }
+        let selected = tabs.selectedTabViewItemIndex
+        defer { tabs.selectedTabViewItemIndex = selected }
+        return tabs.tabViewItems.indices.map { index in
+            tabs.selectedTabViewItemIndex = index
+            window?.contentView?.layoutSubtreeIfNeeded()
+            let content = window?.contentView?.frame.size ?? .zero
+            var scrolls = false
+            var ambiguous = false
+            if let scroll = tabs.tabViewItems[index].view as? NSScrollView, let document = scroll.documentView {
+                scrolls = document.frame.height > scroll.contentView.bounds.height + 0.5
+                ambiguous = document.hasAmbiguousLayout || document.subviews.contains { $0.hasAmbiguousLayout }
+            }
+            return ((tabs.tabViewItems[index].identifier as? String) ?? "", content, scrolls, ambiguous)
+        }
+    }
+    #endif
 
     #if DEBUG
     /// Tests only (`debug.show_settings {scroll}`): scrolls the shown tab, when it scrolls, to its top or bottom.

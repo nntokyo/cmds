@@ -294,7 +294,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
     }
 
     /// The assistant's problem (microphone denied…) above the settings; also when it comes or goes while Settings is
-    /// open (`AssistantController.didChange`). The scrolled page grows or shrinks with the row (#264).
+    /// open (`AssistantController.didChange`). The scrolled page grows or shrinks with the row (#264) until
+    /// Settings is resized by the person (#597); then the page scrolls.
     func refreshProblem() {
         var problem: String?
         if #available(macOS 26.0, *) { problem = AssistantController.shared?.problem }

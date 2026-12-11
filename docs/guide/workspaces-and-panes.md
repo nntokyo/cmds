@@ -1028,7 +1028,10 @@ runs `pmset -a disablesleep 0` when you turn it off or quit cmds. While it is on
 ## Settings
 
 **cmds › Settings…** (⌘,) has a tab per area — General, Browser, Sidebar, Agents, Menu Bar, Assistant (macOS 26 and later), Updates — and
-applies every change at once to all open panes and remembers it. A tab taller than the screen allows scrolls:
+applies every change at once to all open panes and remembers it. The window can be resized, also with zoom (#597):
+until you do, each tab is as tall as its rows (up to 540 pt, less on a small screen); afterwards the size you gave it
+is kept for every tab and the next time Settings opens, never narrower than the rows, at least 200 pt tall and at
+most the screen, with the settings centred in a wider window. No full screen. A tab taller than the window scrolls:
 
 - **Terminal font and size**: a font family (installed monospaced fonts) and a custom size in points. Both are
   layered over your Ghostty config (`~/.config/ghostty/config`): left at **Ghostty Default** / unchecked, the config
