@@ -2404,13 +2404,24 @@
         }
       }
     },
+    "Agents in %@ are done.": {
+      "comment": "assistant: several agents finished their turn (#610); a list of workspace names",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@の作業が完了しました。"
+          }
+        }
+      }
+    },
     "Agents in %@ need you.": {
       "comment": "assistant: several agents started waiting for the user (#605); a list of workspace names",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ のエージェントが確認を求めています"
+            "value": "%@のエージェントが確認を求めています。"
           }
         }
       }
@@ -3210,6 +3221,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "入力先がありません。先にターミナルペインを選んでください。"
+          }
+        }
+      }
+    },
+    "Tell me when any agent is done": {
+      "comment": "Settings › Assistant: say when any agent finishes its turn (#610), off by default",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの作業が終わったら知らせる"
+          }
+        }
+      }
+    },
+    "Says in one sentence when any agent finishes a turn with at least half a minute of work (time waiting for you does not count), only if it is still done when it can speak, at most once a minute per pane. Quiet times and calls apply.": {
+      "comment": "Settings › Assistant: under Tell me when any agent is done (#610)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "どのエージェントでも、30 秒以上作業した後に終わったとき（あなたの返事を待っていた時間は数えません）にひとことで知らせます。話せるようになった時点でまだ終わったままのときだけで、同じペインは 1 分に 1 回までです。静かな時間と通話中の扱いはほかの読み上げと同じです。"
           }
         }
       }

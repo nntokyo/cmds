@@ -412,6 +412,39 @@ final class AssistantVocabularyTests: XCTestCase {
         XCTAssertEqual(AssistantLine.agentsNeedYou(workspaces: "api, web").english, "Agents in api, web need you.")
     }
 
+    func testWaitWatchFinishedTurns() {
+        var watch = AssistantWaitWatch()
+        let t = { (s: TimeInterval) in self.now.addingTimeInterval(s) }
+        let settle = AssistantWaitWatch.settle
+        XCTAssertEqual(watch.changes([("a", .busy), ("b", .idle)], now: t(0)), .init())  // a busy when first seen
+        XCTAssertEqual(watch.changes([("a", .busy), ("b", .busy)], now: t(10)), .init())
+        XCTAssertEqual(watch.changes([("a", .idle), ("b", .idle)], now: t(50)), .init())
+        XCTAssertTrue(watch.isSettling)
+        // a: its start unknown, never announced; b: 40 s of work, announced once idle lasted `settle`.
+        XCTAssertEqual(watch.changes([("a", .idle), ("b", .idle)], now: t(50 + settle)), .init(finished: ["b"]))
+        XCTAssertFalse(watch.isSettling)
+        // Time waiting for the user is not work: 5 s, a wait of 40 s, 5 s.
+        XCTAssertEqual(watch.changes([("a", .busy)], now: t(100)), .init())
+        XCTAssertEqual(watch.changes([("a", .needsInput)], now: t(105)), .init(waiting: ["a"]))
+        XCTAssertEqual(watch.changes([("a", .busy)], now: t(145)), .init())
+        XCTAssertEqual(watch.changes([("a", .idle)], now: t(150)), .init())
+        XCTAssertEqual(watch.changes([("a", .idle)], now: t(160)), .init())  // 10 s of work: too short
+        // A moment of idle between steps is the same turn: 20 s + 20 s of work, one announcement.
+        XCTAssertEqual(watch.changes([("a", .busy)], now: t(200)), .init())
+        XCTAssertEqual(watch.changes([("a", .idle)], now: t(220)), .init())
+        XCTAssertEqual(watch.changes([("a", .busy)], now: t(222)), .init())
+        XCTAssertEqual(watch.changes([("a", .idle)], now: t(242)), .init())
+        XCTAssertEqual(watch.changes([("a", .idle)], now: t(242 + settle)), .init(finished: ["a"]))
+        // Skipped panes and the agent exiting: nothing.
+        XCTAssertEqual(watch.changes([("a", .busy), ("c", .idle)], now: t(400)), .init())
+        XCTAssertEqual(watch.changes([("a", .idle), ("c", .idle)], now: t(440)), .init())
+        XCTAssertEqual(watch.changes([("a", .idle), ("c", .idle)], skip: ["a"], now: t(440 + settle)), .init())
+        XCTAssertEqual(watch.changes([("a", .busy)], now: t(500)), .init())
+        XCTAssertEqual(watch.changes([("a", .none)], now: t(560)), .init())
+        XCTAssertEqual(watch.changes([("a", .none)], now: t(570)), .init())
+        XCTAssertEqual(AssistantLine.agentsDone(workspaces: "api, web").english, "Agents in api, web are done.")
+    }
+
     func testDictationClean() {
         XCTAssertEqual(AssistantDictation.clean("えーと、ログイン画面のテストを書いて"), "ログイン画面のテストを書いて")
         XCTAssertEqual(AssistantDictation.clean("あのー テストを、えー、直して"), "テストを、直して")

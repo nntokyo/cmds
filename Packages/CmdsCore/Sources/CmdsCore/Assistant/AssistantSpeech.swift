@@ -94,6 +94,8 @@ public enum AssistantLine: Equatable, Sendable {
     case taskNeedsYou(agent: String, workspace: String)
     /// Several agents started waiting at once (Tell me when any agent needs me, #605): their workspaces, as a list.
     case agentsNeedYou(workspaces: String)
+    /// Several agents finished at once (Tell me when any agent is done, #610).
+    case agentsDone(workspaces: String)
     /// An agent's message for the user (`notify_user`, #551), labelled with its workspace.
     case agentMessage(workspace: String, text: String)
 
@@ -172,6 +174,7 @@ public enum AssistantLine: Equatable, Sendable {
         case .taskAsks(let agent, let workspace, let question): return "\(agent) in \(workspace) needs you: \(question)"
         case .taskNeedsYou(let agent, let workspace): return "\(agent) in \(workspace) needs you."
         case .agentsNeedYou(let workspaces): return "Agents in \(workspaces) need you."
+        case .agentsDone(let workspaces): return "Agents in \(workspaces) are done."
         case .agentMessage(let workspace, let text): return "An agent in \(workspace) says: \(text)"
         }
     }
