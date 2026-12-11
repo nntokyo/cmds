@@ -439,6 +439,8 @@ final class APIServer {
                 // bar (`findAction`, `findText`: BrowserPane+Find.swift) and the WebContent process's pid.
                 let loadError = browser.debugLoadFailure(action: try params.string("loadErrorAction"))
                 browser.debugFindAction(try params.string("findAction"), text: try params.string("findText"))
+                // `customUserAgent`: Develop › User Agent › Custom…, the text typed and OK pressed (#627).
+                if let agent = try params.string("customUserAgent") { browser.debugCustomUserAgent(agent) }
                 var state = browser.debugState(answer: answer, text: text)
                 if case .object(var object) = state {
                     object["loadError"] = loadError

@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Browser panes: Cancel on the download notice stops the download again and removes the part already saved; since
   0.26.0 it only hid the notice (#625).
+- Browser panes: OK with an empty Custom User Agent goes back to WebKit's own, as the sheet says; it only beeped
+  (#627).
 
 ## [0.65.0] - 2026-12-12
 
