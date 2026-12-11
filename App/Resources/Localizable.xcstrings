@@ -2927,13 +2927,13 @@
         }
       }
     },
-    "At that time it greets you and says which agents wait for you and which work, once a day (up to an hour late if the Mac was asleep). Quiet times and calls apply.": {
+    "At that time it greets you and says which agents wait for you and which work, once a day; up to an hour later if the Mac was asleep or the assistant off then. Quiet times and calls apply.": {
       "comment": "Settings › Assistant: under Morning / Evening summary (#614)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "その時刻に、あいさつと、どのエージェントがあなたを待っていて、どれが作業中かを知らせます。1 日 1 回です（Mac がスリープしていたときは 1 時間後まで）。静かな時間と通話中の扱いはほかの読み上げと同じです。"
+            "value": "その時刻に、あいさつと、どのエージェントがあなたを待っていて、どれが作業中かを知らせます。1 日 1 回です。Mac がスリープしていたときやアシスタントがオフだったときは、1 時間後まで知らせます。静かな時間と通話中の扱いはほかの読み上げと同じです。"
           }
         }
       }
@@ -9431,7 +9431,7 @@
       }
     },
     "Off": {
-      "comment": "assistant state\nshow subagents",
+      "comment": "assistant state\nSettings › Assistant: no morning / evening summary (#614)\nshow subagents",
       "localizations": {
         "ja": {
           "stringUnit": {

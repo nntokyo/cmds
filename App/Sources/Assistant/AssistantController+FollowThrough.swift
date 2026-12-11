@@ -168,8 +168,8 @@ extension AssistantController {
         return settings.assistantSummaryTime(kind)
     }
 
-    /// From the timer: a summary whose time has come (up to an hour late) is noted once a day, and said when the
-    /// assistant is free (`tick`). Off: nothing is noted.
+    /// From the timer: a summary whose time has come (up to an hour late: the Mac asleep, the assistant turned on
+    /// then) is noted once a day, and said when the assistant is free (`tick`). Off: nothing is noted.
     func checkSummaries(now: Date = Date()) {
         guard isOn else {
             summaryDue = nil
@@ -178,17 +178,22 @@ extension AssistantController {
         let day = Calendar.current.startOfDay(for: now)
         let minute = overrides.minute ?? AssistantQuiet.minute(of: now)
         for kind in AssistantDailySummary.allCases
-        where AssistantDailySummary.isDue(time: summaryTime(kind), minute: minute, day: day, lastSaid: summariesSaid[kind]) {
-            summariesSaid[kind] = day
+        where AssistantDailySummary.isDue(time: summaryTime(kind), minute: minute, day: day, lastSaid: settings.assistantSummarySaid(kind)) {
+            settings.setAssistantSummarySaid(kind, day)
             summaryDue = kind
             assistantLog.info("assistant: \(kind.rawValue, privacy: .public) summary due")
         }
     }
 
-    /// The summary due, built now: a greeting and every agent's state (who waits for you, who works).
-    func summaryReport() -> String? {
+    /// The summary due, built now: a greeting and every agent's state (who waits for you, who works), which also
+    /// covers the agents that started waiting meanwhile. Dropped when it is no longer its hour (held by a long call)
+    /// or was turned off.
+    func summaryReport(now: Date = Date()) -> String? {
         guard let kind = summaryDue else { return nil }
         summaryDue = nil
+        let minute = overrides.minute ?? AssistantQuiet.minute(of: now)
+        guard let time = summaryTime(kind), minute >= time, minute < time + AssistantDailySummary.lateness else { return nil }
+        waitingPanes = []
         let strings = AssistantStrings.localized
         let status = AssistantReport.status(AgentOverview.assistantWorld(controller), strings: strings)
         return strings.joined([strings(kind == .morning ? .morningGreeting : .eveningGreeting), status])

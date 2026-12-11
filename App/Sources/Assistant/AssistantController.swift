@@ -124,7 +124,6 @@ final class AssistantController {
     var limitsWatchedSince: Date?
     /// The morning or evening summary due to be said (#614), and the day each was last said.
     var summaryDue: AssistantDailySummary?
-    var summariesSaid: [AssistantDailySummary: Date] = [:]
     /// Why it speaks nothing now (#243 P2: a camera on, the quiet hours); nil: it may speak.
     var quietReason: AssistantQuiet.Reason?
     /// A camera was in use at the last check, and when to check again (`updateQuiet`).
@@ -478,7 +477,7 @@ final class AssistantController {
         let silent = manner().muted
         let paced = !silent || lastSilentReport.map { Date() >= $0.addingTimeInterval(AssistantTuning.hudLinger) } ?? true
         if !announcements.isEmpty || !waitingPanes.isEmpty || !finishedPanes.isEmpty || !limitedPanes.isEmpty || summaryDue != nil, paced, pausedForApp == nil || quietReason == .hours, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive,
-           let text = announcements.isEmpty ? waitingReport() ?? summaryReport() : announcements.removeFirst() {
+           let text = announcements.isEmpty ? summaryReport() ?? waitingReport() : announcements.removeFirst() {
             speakOnly(text)
             lastSilentReport = silent ? Date() : nil
         }

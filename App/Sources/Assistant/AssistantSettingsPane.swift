@@ -187,8 +187,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             popup.addItem(withTitle: String(localized: "Off", comment: "Settings › Assistant: no morning / evening summary (#614)"))
             popup.lastItem?.representedObject = -1
             for minute in kind.choices {
-                let date = Calendar.current.date(from: DateComponents(year: 2001, month: 1, day: 2, hour: minute / 60, minute: minute % 60)) ?? Date()
-                popup.addItem(withTitle: date.formatted(date: .omitted, time: .shortened))
+                popup.addItem(withTitle: Self.clock(minute))
                 popup.lastItem?.representedObject = minute
             }
             popup.target = self
@@ -262,7 +261,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             [NSGridCell.emptyContentView, note(String(localized: "Says in one sentence when Claude Code in a pane hits its usage limit, with when it resets, once per limit. Quiet times and calls apply.", comment: "Settings › Assistant: under Tell me when an agent hits its usage limit (#612)"))],
             [label(String(localized: "Morning summary:", comment: "Settings › Assistant: when it says the morning summary by itself (#614)")), morningPopup],
             [label(String(localized: "Evening summary:", comment: "Settings › Assistant: when it says the evening summary by itself (#614)")), eveningPopup],
-            [NSGridCell.emptyContentView, note(String(localized: "At that time it greets you and says which agents wait for you and which work, once a day (up to an hour late if the Mac was asleep). Quiet times and calls apply.", comment: "Settings › Assistant: under Morning / Evening summary (#614)"))],
+            [NSGridCell.emptyContentView, note(String(localized: "At that time it greets you and says which agents wait for you and which work, once a day; up to an hour later if the Mac was asleep or the assistant off then. Quiet times and calls apply.", comment: "Settings › Assistant: under Morning / Evening summary (#614)"))],
             [NSGridCell.emptyContentView, agentMessagesCheckbox],
             [NSGridCell.emptyContentView, note(String(localized: "Reads out what an agent sends you with the notify_user tool, with its workspace’s name, at most one message per workspace every 30 seconds. Quiet times and calls apply.", comment: "Settings › Assistant: under Read out agents’ messages (#551)"))],
             [NSGridCell.emptyContentView, phoneCheckbox],
@@ -297,8 +296,15 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         announceWaitingCheckbox.state = settings.assistantAnnounceWaiting ? .on : .off
         announceDoneCheckbox.state = settings.assistantAnnounceDone ? .on : .off
         announceLimitsCheckbox.state = settings.assistantAnnounceLimits ? .on : .off
-        morningPopup.selectItem(at: morningPopup.indexOfItem(withRepresentedObject: settings.assistantSummaryTime(.morning) ?? -1))
-        eveningPopup.selectItem(at: eveningPopup.indexOfItem(withRepresentedObject: settings.assistantSummaryTime(.evening) ?? -1))
+        for (popup, kind) in [(morningPopup, AssistantDailySummary.morning), (eveningPopup, .evening)] {
+            let minute = settings.assistantSummaryTime(kind) ?? -1
+            if popup.indexOfItem(withRepresentedObject: minute) < 0 {
+                // A time set another way (defaults): shown as it is.
+                popup.addItem(withTitle: Self.clock(minute))
+                popup.lastItem?.representedObject = minute
+            }
+            popup.selectItem(at: popup.indexOfItem(withRepresentedObject: minute))
+        }
         agentMessagesCheckbox.state = settings.assistantAgentMessages ? .on : .off
         phoneCheckbox.state = settings.assistantFromPhone ? .on : .off
         shareCheckbox.state = settings.assistantShareMicrophone ? .on : .off
@@ -548,6 +554,12 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
 
     @objc private func reportTasksToggled() {
         settings.assistantReportTasks = reportTasksCheckbox.state == .on
+    }
+
+    /// A time of day in the user's format, minutes after midnight.
+    private static func clock(_ minute: Int) -> String {
+        let date = Calendar.current.date(from: DateComponents(year: 2001, month: 1, day: 2, hour: minute / 60, minute: minute % 60)) ?? Date()
+        return date.formatted(date: .omitted, time: .shortened)
     }
 
     @objc private func summaryChanged(_ sender: NSPopUpButton) {

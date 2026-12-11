@@ -231,6 +231,16 @@ extension AppSettings {
         return minute
     }
 
+    /// The day the morning / evening summary was last noted (#614): kept across launches, so a relaunch within its
+    /// hour does not say it again. Not a setting (no `didChange`).
+    func assistantSummarySaid(_ kind: AssistantDailySummary) -> Date? {
+        defaults.object(forKey: "AssistantSummarySaid." + kind.rawValue) as? Date
+    }
+
+    func setAssistantSummarySaid(_ kind: AssistantDailySummary, _ day: Date) {
+        defaults.set(day, forKey: "AssistantSummarySaid." + kind.rawValue)
+    }
+
     func setAssistantSummaryTime(_ kind: AssistantDailySummary, _ minute: Int?) {
         set(minute.map { NSNumber(value: $0) }, forKey: kind == .morning ? Self.assistantMorningSummaryKey : Self.assistantEveningSummaryKey)
     }
