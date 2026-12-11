@@ -40,7 +40,10 @@ extension AppController {
             }
         }
         let workspaces = state.workspaces.map { saved -> WorkspaceBundle.Workspace in
-            let sessions = Dictionary((saved.agentSessions ?? []).map { ($0.paneIndex, $0.session) }) { first, _ in first }
+            // Antigravity sessions (#590) stay out of bundle version 1: cmds 0.60.0 and older fail to decode the whole
+            // bundle on an agent they cannot resume. The pane is exported without its session.
+            let exported = (saved.agentSessions ?? []).filter { $0.session.agent != .antigravity }
+            let sessions = Dictionary(exported.map { ($0.paneIndex, $0.session) }) { first, _ in first }
             let profiles = Dictionary((saved.paneProfiles ?? []).map { ($0.paneIndex, $0.profile) }) { first, _ in first }
             var next = 0
             let layout = convert(saved.layout, sessions: sessions, profiles: profiles, next: &next)

@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Antigravity (`agy`) sessions are resumed after cmds restarts, like Claude Code and Codex (#590): the conversation
+  id from agy's status line (Settings › Agents › Antigravity limits › Set Up) is remembered per pane, and resuming
+  types `cd '<dir>' && agy --resume <id>`. Also in File › Recent Agent Sessions and `cmds sessions` /
+  `cmds resume`. A resumed agy session is not told to continue (that stays Claude Code only). Workspace export leaves
+  agy sessions out for now: cmds 0.60.0 and older could not import the bundle.
+
 ## [0.60.0] - 2026-12-11
 
 ### Added

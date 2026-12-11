@@ -45,7 +45,7 @@ final class Pane {
     private(set) var agentTopic: String?
 
     // Resuming agent sessions (AppController+AgentSessions.swift, docs/guide/ai-agents.md "Resuming sessions").
-    /// The resumable agent session that ran here last (Claude Code / Codex with a session id). Saved in the session.
+    /// The resumable agent session that ran here last (Claude Code / Codex / Antigravity with a session id). Saved in the session.
     var agentSession: AgentSession?
     /// A session from the previous run (or from before an SSH disconnect) offered for resuming.
     var resumeOffer: AgentSession?

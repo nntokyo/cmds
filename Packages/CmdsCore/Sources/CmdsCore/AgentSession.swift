@@ -4,10 +4,12 @@ import Foundation
 // The app remembers per terminal pane the agent session that ran there (`AgentSession`, saved in session.json),
 // offers it again after a relaunch and, when asked, types the resume command into the pane's own shell.
 
-/// The coding agent session last seen in a terminal pane. Only resumable agents (Claude Code, Codex) are kept.
+/// The coding agent session last seen in a terminal pane. Only resumable agents (Claude Code, Codex, Antigravity) are
+/// kept.
 public struct AgentSession: Codable, Equatable, Sendable {
     public var agent: AgentKind
-    /// Claude Code: `session_id` of the status-line JSON; Codex: the rollout session id. Always passes
+    /// Claude Code: `session_id` of the status-line JSON; Codex: the rollout session id; Antigravity: the status line's
+    /// `conversation_id` (#590). Always passes
     /// `AgentResume.isValidSessionID`.
     public var sessionID: String
     /// Directory the agent was started in (on `host` for SSH panes); the resume command `cd`s there first.
@@ -165,7 +167,7 @@ public struct AgentResumeResult: Codable, Equatable, Sendable {
 
 /// Building and checking resume commands. Everything typed into a shell comes from here.
 public enum AgentResume {
-    public static func supports(_ agent: AgentKind) -> Bool { agent == .claude || agent == .codex }
+    public static func supports(_ agent: AgentKind) -> Bool { agent == .claude || agent == .codex || agent == .antigravity }
 
     public static func displayName(_ agent: AgentKind) -> String {
         switch agent {
@@ -186,7 +188,8 @@ public enum AgentResume {
     }
 
     /// The command line typed into the pane's shell (without the trailing Return):
-    /// `cd '<cwd>' && claude --resume <id>` / `cd '<cwd>' && codex resume <id>`; a Claude Code session of an account
+    /// `cd '<cwd>' && claude --resume <id>` / `cd '<cwd>' && codex resume <id>` / `cd '<cwd>' && agy --resume <id>`
+    /// (#590); a Claude Code session of an account
     /// (`configDir`) runs `env CLAUDE_CONFIG_DIR='<dir>' claude --resume <id>` (`env` works in every shell).
     /// The default directory (`~/.claude`) is plain `claude`, `env -u CLAUDE_CONFIG_DIR claude …` (#360): Claude Code
     /// keeps a plain `claude`'s sign-in in `~/.claude.json` and the keychain's own entry, but with
@@ -202,7 +205,8 @@ public enum AgentResume {
             guard let claude = claudeCommand(configDir: session.configDir, home: home) else { return nil }
             resume = "\(claude) --resume \(session.sessionID)"
         case .codex: resume = "codex resume \(session.sessionID)"
-        case .antigravity, .other: return nil
+        case .antigravity: resume = "agy --resume \(session.sessionID)"
+        case .other: return nil
         }
         guard let cwd = session.cwd, let quoted = quotedPath(cwd) else { return resume }
         return "cd \(quoted) && \(resume)"
@@ -294,17 +298,17 @@ public enum AgentResume {
         let trimmed = title.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines
             .union(CharacterSet(charactersIn: "✳✻✽✶✢·*⠁⠂⠄⡀⢀⠠⠐⠈⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")))
         let lower = trimmed.lowercased()
-        guard !trimmed.isEmpty, trimmed != "Terminal", !["claude", "claude code", "codex"].contains(lower),
+        guard !trimmed.isEmpty, trimmed != "Terminal", !["claude", "claude code", "codex", "agy", "antigravity"].contains(lower),
               !AgentProcessClassifier.shells.contains(lower), !trimmed.hasPrefix("/"), !trimmed.hasPrefix("~"),
               trimmed.range(of: #"^[^\s]+@[^\s]+:"#, options: .regularExpression) == nil,
               !isCommandLine(trimmed) else { return nil }
         return String(trimmed.prefix(80))
     }
 
-    /// A shell command line rather than a title: one starting with `cd`, `env`, `claude` or `codex` and an argument,
+    /// A shell command line rather than a title: one starting with `cd`, `env`, `claude`, `codex` or `agy` and an argument,
     /// or a `NAME=value` assignment, or containing `&&`, `||` or `--resume` (#49).
     private static func isCommandLine(_ title: String) -> Bool {
-        title.range(of: #"^(cd|env|claude|codex)\s+\S"#, options: .regularExpression) != nil
+        title.range(of: #"^(cd|env|claude|codex|agy)\s+\S"#, options: .regularExpression) != nil
             || title.range(of: #"^[A-Za-z_][A-Za-z0-9_]*=\S"#, options: .regularExpression) != nil
             || title.contains("&&") || title.contains("||") || title.contains("--resume")
     }
