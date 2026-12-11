@@ -7,26 +7,36 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.62.1</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.62.1</link>
-      <sparkle:version>84</sparkle:version>
-      <sparkle:shortVersionString>0.62.1</sparkle:shortVersionString>
+      <title>cmds 0.63.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.63.0</link>
+      <sparkle:version>85</sparkle:version>
+      <sparkle:shortVersionString>0.63.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 11 Dec 2026 11:07:03 GMT</pubDate>
+      <pubDate>Fri, 11 Dec 2026 18:07:33 GMT</pubDate>
       <description><![CDATA[
+<h3>新機能</h3>
+<ul>
+<li>アシスタントの音声入力：⌃⌥⌘D を押したまま話すと、離したときに、フォーカス中のターミナルペインに入力します。Return は押さないので、確かめてから送信できます。「えーと」などは省きます（#607）。</li>
+<li>アシスタントが、どのエージェントでもあなたの返事を待ち始めたときに知らせられるようになりました（設定 › アシスタント › 「エージェントが待っていたら知らせる」、初期設定はオフ）。同時に待ち始めたものはひとことにまとめ、通話の後はまだ待っているものだけを知らせます（#605）。</li>
+</ul>
 <h3>不具合の修正</h3>
 <ul>
-<li>設定ウインドウの大きさを変えられるようになりました。0.62.0 では端をドラッグしても大きさが変わりませんでした（#600）。</li>
+<li>画面の下のほうにある設定ウインドウで背の高いタブを選ぶと、ウインドウが画面からはみ出していました。はみ出す分だけ上に動くようになりました（#603）。</li>
+</ul>
+<h3>Added</h3>
+<ul>
+<li>Assistant dictation: hold ⌃⌥⌘D and speak; when you let go, the text is typed into the focused terminal pane without Return, fillers left out (#607).</li>
+<li>The assistant can tell you when any agent starts waiting for you (Settings › Assistant › Tell me when any agent needs me, off by default); several at once in one sentence, after a call only those still waiting (#605).</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>The Settings window can really be resized now: in 0.62.0 its edges did not respond (#600).</li>
+<li>Settings stays on the screen when it grows for a taller tab: low on the screen, it moves up instead of putting its lower rows and bottom edge out of reach (#603).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.62.1/cmds-0.62.1.dmg" length="20414062" type="application/octet-stream" sparkle:edSignature="XhBrM8f3FNthp9c4q6o6O4BH+atWmvVJ4nT/w3swnf/s6lQYD/JC5dod55ikbD/9is9WnAup8sLvvWGovw+ODg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.63.0/cmds-0.63.0.dmg" length="20446108" type="application/octet-stream" sparkle:edSignature="iSV2weTyWNF0YW9rsGTruq+vebN0c3FyU9XL1s6DaB4FSyrN07fQa84I6/+VzQDS+Ye0Wy/HL27IjI706A9KDw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: DYwl1t2MWlYpKsQrFO57iPBsHiYGQKZI2B8hy1DalAmQWq+96N8dA/DAaRiyibj5U1IFNqzTQ2nOic9F/o7dBw==
-length: 1598
+edSignature: 0k5OM0hhWGUlS6JjjZI4yJzMFiRh7sXxeFxDeza/Y2uFuBnGLfYZAwRUW7AlB+/99XCy2XtT8l4o2/FpDavgDQ==
+length: 2875
 -->
