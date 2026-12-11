@@ -3325,6 +3325,17 @@
         }
       }
     },
+    "Reports": {
+      "comment": "Settings › Assistant: section header (what it tells you by itself: tasks, waiting, done, limits, summaries, agents’ messages; #617)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "お知らせ"
+          }
+        }
+      }
+    },
     "Tell me when an agent hits its usage limit": {
       "comment": "Settings › Assistant: say when an agent hits its usage limit (#612), off by default",
       "localizations": {
@@ -7694,6 +7705,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "残存プロセス"
+          }
+        }
+      }
+    },
+    "iPhone": {
+      "comment": "Settings › Assistant: section header (requests from a paired iPhone)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone"
           }
         }
       }
