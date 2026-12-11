@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The usage-limit announcement covers Codex too (#620).
+
 ### Changed
 
 - Settings › Assistant: the report settings have their own Reports section, and Allow requests from iPhone an iPhone
