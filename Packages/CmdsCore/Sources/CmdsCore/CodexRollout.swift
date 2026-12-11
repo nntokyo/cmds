@@ -568,6 +568,22 @@ public enum AgentProcessClassifier {
         return .session
     }
 
+    private static let antigravityCommands: Set<String> = [
+        "acp", "agent", "agents", "changelog", "conversations", "help", "install", "login", "logout", "mcp", "mic-serve",
+        "models", "plugin", "plugins", "remote-control", "update", "usage",
+    ]
+
+    /// `agy` runs its interactive UI (which runs the status line), not print mode (`-p`, `--print`, `--prompt`), a
+    /// subcommand (`agy login`, `agy acp`, …) or help/version (#595). `arguments` as for `agent` (argv[0] first).
+    public static func antigravityInteractive(arguments: [String]) -> Bool {
+        for argument in arguments.dropFirst() {
+            let flag = argument.split(separator: "=", maxSplits: 1).first.map(String.init) ?? argument
+            if ["-p", "--print", "--prompt", "-h", "--help", "-v", "--version"].contains(flag) { return false }
+        }
+        if let first = arguments.dropFirst().first, !first.hasPrefix("-"), antigravityCommands.contains(first) { return false }
+        return true
+    }
+
     /// Shells and wrappers between an agent and the hooks it runs.
     public static let shells: Set<String> = ["sh", "bash", "zsh", "dash", "fish", "ksh", "tcsh", "csh", "env", "timeout", "nice", "nohup"]
 }

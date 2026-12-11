@@ -131,6 +131,12 @@ enum PaneProcessProbe {
         }
     }
 
+    /// `pid` is the Antigravity CLI in its interactive UI (not `agy -p` or a subcommand, which never report), #595.
+    static func isInteractiveAntigravity(_ pid: pid_t) -> Bool {
+        guard agentKind(of: pid) == .antigravity else { return false }
+        return AgentProcessClassifier.antigravityInteractive(arguments: arguments(pid))
+    }
+
     private static func bsdInfo(_ pid: pid_t) -> proc_bsdinfo? {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
