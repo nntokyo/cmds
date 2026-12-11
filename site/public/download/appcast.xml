@@ -7,28 +7,36 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.65.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.65.0</link>
-      <sparkle:version>87</sparkle:version>
-      <sparkle:shortVersionString>0.65.0</sparkle:shortVersionString>
+      <title>cmds 0.66.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.66.0</link>
+      <sparkle:version>88</sparkle:version>
+      <sparkle:shortVersionString>0.66.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 11 Dec 2026 22:18:15 GMT</pubDate>
+      <pubDate>Fri, 11 Dec 2026 23:53:09 GMT</pubDate>
       <description><![CDATA[
 <h3>改善</h3>
 <ul>
-<li>「エージェントが利用上限に達したら知らせる」が、Claude Code に加えて Codex にも対応しました（#620）。</li>
-<li>設定 › アシスタントで、知らせる設定（頼んだ作業・待っている・終わった・利用上限・朝夕のまとめ・メッセージの読み上げ）を「お知らせ」にまとめ、iPhone の設定を「iPhone」に分けました（#617）。</li>
+<li>「エージェントが利用上限に達したら知らせる」がオンのとき、cmds が Claude Code のセッションを自動で別のアカウントに切り替えたことも知らせます（#623）。</li>
+</ul>
+<h3>不具合の修正</h3>
+<ul>
+<li>ブラウザペインのダウンロード中に「キャンセル」を押しても、ダウンロードが止まっていませんでした。止まるようになり、途中まで保存されたファイルも消します（#625）。</li>
+<li>ブラウザペインの「カスタムユーザーエージェント」を空にして OK を押すと、音が鳴るだけで WebKit の標準に戻りませんでした。戻るようになりました（#627）。</li>
 </ul>
 <h3>Improved</h3>
 <ul>
-<li>Tell me when an agent hits its usage limit covers Codex too (#620).</li>
-<li>Settings › Assistant: the report settings (tasks, waiting, done, usage limits, morning/evening summaries, agents’ messages) have their own Reports section, and Allow requests from iPhone an iPhone section (#617).</li>
+<li>With Tell me when an agent hits its usage limit on, the assistant also says when cmds moved a Claude Code session to another account by itself (#623).</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Browser panes: Cancel on the download notice stops the download again and removes the part already saved (#625).</li>
+<li>Browser panes: OK with an empty Custom User Agent goes back to WebKit's own (#627).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.65.0/cmds-0.65.0.dmg" length="20274833" type="application/octet-stream" sparkle:edSignature="c+a8h0wDeGGcMFm2i3wKC0GJ6VsF90Jkn7yhWTtUhFEyCa8aKCTwe+dsuzg9pFaY43uVMCl3ZFxUbVmlyG9QCQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.66.0/cmds-0.66.0.dmg" length="20274834" type="application/octet-stream" sparkle:edSignature="FfEyRBTbg6S27Cy28Excuu79YguAKO1AN/TAC3kpgPyiVr5yMd7+2yI/XXQH1tyNOblyTOC6PLq6G4t5Ng3bCA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 40p41i15Zvv1MLZTcfitl9ttSVSZ+wZfPRTRfKJqTJ8RYVHrBX5DCTBaO7yaIQBGHUzFD+pwKDTXbNBYyJNODQ==
-length: 2046
+edSignature: jaFASr0N24MqFDVmYjmuQzWqemcRVSO+JAxBBe22XbW8k652/yUS7E8Jo7A2VQcupnwnHnJRZCHUXYZENHe7BA==
+length: 2448
 -->
