@@ -743,6 +743,17 @@ final class APIServer {
                 let shown = NSApp.windows.filter { $0.isVisible && $0 !== self.controller.window }.count
                 connection.reply(id: id, result: ["png_base64": .string(png.base64EncodedString()),
                                                   "windowsShown": .number(Double(shown))])
+            case "debug.settings_resize":
+                // Tests only (#597): Settings resized and every tab laid out, without showing the window.
+                let numbers = try params.numbers("size")
+                if let numbers, numbers.count != 2 { throw RPCError.invalidParams("size is [width, height]") }
+                let size = numbers.map { NSSize(width: $0[0], height: $0[1]) }
+                let tabs = SettingsWindowController.shared.debugResize(to: size)
+                connection.reply(id: id, result: .object(["tabs": .array(tabs.map { tab in
+                    .object(["tab": .string(tab.tab), "width": .number(Double(tab.size.width)),
+                             "height": .number(Double(tab.size.height)), "scrolls": .bool(tab.scrolls),
+                             "ambiguous": .bool(tab.ambiguous)])
+                })]))
             case "debug.show_settings":
                 // Tests only: opens cmds › Settings… (screenshots without UI scripting).
                 if let tab = try params.string("tab").flatMap(SettingsTab.init(rawValue:)) {
