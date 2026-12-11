@@ -57,6 +57,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
     }()
     private let foldersField = NSTextField()
     private let hotkeyPopup = NSPopUpButton()
+    private let dictationPopup = NSPopUpButton()
     private let listeningPopup = NSPopUpButton()
     private let microphonePopup = NSPopUpButton()
     /// The microphone list is rebuilt when the connected devices change.
@@ -160,12 +161,18 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         foldersField.delegate = self
         foldersField.widthAnchor.constraint(equalToConstant: 300).isActive = true
         foldersField.setAccessibilityLabel(String(localized: "Project folders", comment: "Settings › Assistant"))
-        for hotkey in AssistantHotkey.allCases {
+        for hotkey in AssistantHotkey.listenChoices {
             hotkeyPopup.addItem(withTitle: hotkey.title)
             hotkeyPopup.lastItem?.representedObject = hotkey.rawValue
         }
         hotkeyPopup.target = self
         hotkeyPopup.action = #selector(hotkeyChanged)
+        for hotkey in AssistantHotkey.dictationChoices {
+            dictationPopup.addItem(withTitle: hotkey.title)
+            dictationPopup.lastItem?.representedObject = hotkey.rawValue
+        }
+        dictationPopup.target = self
+        dictationPopup.action = #selector(dictationChanged)
         for mode in AssistantListening.allCases {
             listeningPopup.addItem(withTitle: mode.title)
             listeningPopup.lastItem?.representedObject = mode.rawValue
@@ -193,6 +200,8 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             [label(String(localized: "Name:", comment: "Settings › Assistant: the name it answers to")), namesField],
             [NSGridCell.emptyContentView, note(String(localized: "It answers only when you start with its name (\(names[0]) or \(names[1]) unless you set others, separated by commas), or right after it spoke. Everything else is dropped at once; nothing heard is stored.", comment: "Settings › Assistant"))],
             [label(String(localized: "Shortcut:", comment: "Settings › Assistant: listen for one command")), hotkeyPopup],
+            [label(String(localized: "Dictation:", comment: "Settings › Assistant: hold this shortcut to dictate into the focused pane (#607)")), dictationPopup],
+            [NSGridCell.emptyContentView, note(String(localized: "Hold the shortcut and speak: when you let go, what you said is typed into the focused terminal pane, without Return, for you to check and send. Fillers such as “um” are left out. It works while the assistant is on.", comment: "Settings › Assistant: under Dictation (#607)"))],
             [label(String(localized: "Listening:", comment: "Settings › Assistant: automatic / with noise reduction / push to talk")), listeningPopup],
             [NSGridCell.emptyContentView, note(String(localized: "Noise reduction suppresses the noise around you (a café, a station) and its own voice. Push to talk hears only while you hold the shortcut, without its name; letting go ends what you said at once. Best in very loud places.", comment: "Settings › Assistant: under Listening"))],
             [label(String(localized: "Microphone:", comment: "Settings › Assistant: which input it listens to")), microphonePopup],
@@ -264,6 +273,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         refreshIgnored()
         if foldersField.currentEditor() == nil { foldersField.stringValue = settings.assistantProjectFolders }
         hotkeyPopup.selectItem(at: hotkeyPopup.indexOfItem(withRepresentedObject: settings.assistantHotkey.rawValue))
+        dictationPopup.selectItem(at: dictationPopup.indexOfItem(withRepresentedObject: settings.assistantDictationHotkey.rawValue))
         listeningPopup.selectItem(at: listeningPopup.indexOfItem(withRepresentedObject: settings.assistantListening.rawValue))
         fillMicrophones()
         refreshProblem()
@@ -566,6 +576,10 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
     /// The list is current when it opens (a headset connected while Settings was open).
     func menuNeedsUpdate(_ menu: NSMenu) {
         fillMicrophones()
+    }
+
+    @objc private func dictationChanged() {
+        settings.assistantDictationHotkey = (dictationPopup.selectedItem?.representedObject as? String).flatMap(AssistantHotkey.init(rawValue:)) ?? .controlOptionD
     }
 
     @objc private func hotkeyChanged() {

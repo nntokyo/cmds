@@ -31,6 +31,15 @@ of a request. It goes by how much louder you are than the room, so this works in
 noise is about as loud as your voice (or is people talking right next to you) it waits for speech recognition to
 decide, which takes longer.
 
+## Dictation
+
+Hold the dictation shortcut (**⌃⌥D** by default; Settings › Assistant › **Dictation**: ⌃⌥D, ⌃⌥V or None) and speak;
+when you let go, what you said is typed into the terminal pane that had the focus when you pressed it, **without
+Return**: check it, edit it, and press Return yourself. It needs no name and never becomes a request to the
+assistant. Fillers said alone (「えーと」, "um") are left out, and line breaks become spaces, so nothing you say can run
+by itself. It works while the assistant is on (also while listening is paused) and in every listening mode. The
+HUD says where the text went; what you said is not stored.
+
 ## Loud places
 
 - **Settings › Assistant › Listening**: **Automatic** (the default), **Automatic with noise reduction** (macOS's voice

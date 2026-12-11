@@ -412,6 +412,19 @@ final class AssistantVocabularyTests: XCTestCase {
         XCTAssertEqual(AssistantLine.agentsNeedYou(workspaces: "api, web").english, "Agents in api, web need you.")
     }
 
+    func testDictationClean() {
+        XCTAssertEqual(AssistantDictation.clean("えーと、ログイン画面のテストを書いて"), "ログイン画面のテストを書いて")
+        XCTAssertEqual(AssistantDictation.clean("あのー テストを、えー、直して"), "テストを、直して")
+        XCTAssertEqual(AssistantDictation.clean("あの本を読んで"), "あの本を読んで")  // not a filler inside a word
+        XCTAssertEqual(AssistantDictation.clean("Um, fix the uh failing test"), "fix the failing test")
+        XCTAssertEqual(AssistantDictation.clean("the umbrella is here"), "the umbrella is here")
+        // Never a key: line breaks, ESC, other control characters become spaces.
+        XCTAssertEqual(AssistantDictation.clean("run\nthe tests\r\u{1B}[A now\u{7F}"), "run the tests [A now")
+        XCTAssertFalse(AssistantDictation.clean("a\u{2028}b\u{85}c").unicodeScalars.contains { $0.value < 0x20 || (0x7F...0x9F).contains($0.value) || $0.value == 0x2028 })
+        XCTAssertEqual(AssistantDictation.clean("えー"), "")
+        XCTAssertEqual(AssistantDictation.clean("  えーっと。  "), "")  // a filler alone: nothing to paste
+    }
+
     func testFollowThroughLines() {
         XCTAssertEqual(AssistantLine.taskDone(agent: "Claude", workspace: "api").english, "Claude in api is done.")
         XCTAssertEqual(AssistantLine.taskAsks(agent: "Claude", workspace: "api", question: "Run the tests?").english,
