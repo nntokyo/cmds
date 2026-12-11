@@ -2927,6 +2927,17 @@
         }
       }
     },
+    "At that time it greets you and says which agents wait for you and which work, once a day (up to an hour late if the Mac was asleep). Quiet times and calls apply.": {
+      "comment": "Settings › Assistant: under Morning / Evening summary (#614)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その時刻に、あいさつと、どのエージェントがあなたを待っていて、どれが作業中かを知らせます。1 日 1 回です（Mac がスリープしていたときは 1 時間後まで）。静かな時間と通話中の扱いはほかの読み上げと同じです。"
+          }
+        }
+      }
+    },
     "Auto (the first without a limit)": {
       "localizations": {
         "ja": {
@@ -3248,6 +3259,39 @@
         }
       }
     },
+    "Evening summary:": {
+      "comment": "Settings › Assistant: when it says the evening summary by itself (#614)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "夕方のまとめ："
+          }
+        }
+      }
+    },
+    "Good morning.": {
+      "comment": "assistant: the start of the morning summary (#614), before the agents’ status",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "おはようございます。"
+          }
+        }
+      }
+    },
+    "Good evening.": {
+      "comment": "assistant: the start of the evening summary (#614), before the agents’ status",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "おつかれさまです。"
+          }
+        }
+      }
+    },
     "Hold the shortcut and speak: when you let go, what you said is typed into the focused terminal pane, without Return, for you to check and send. Fillers such as “um” are left out. It works while the assistant is on.": {
       "comment": "Settings › Assistant: under Dictation (#607)",
       "localizations": {
@@ -3255,6 +3299,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "ショートカットを押したまま話すと、離したときに、話した内容をフォーカス中のターミナルペインに入力します。Return は押さないので、確かめてから送信してください。「えーと」などは省きます。アシスタントがオンのときに使えます。"
+          }
+        }
+      }
+    },
+    "Morning summary:": {
+      "comment": "Settings › Assistant: when it says the morning summary by itself (#614)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "朝のまとめ："
           }
         }
       }

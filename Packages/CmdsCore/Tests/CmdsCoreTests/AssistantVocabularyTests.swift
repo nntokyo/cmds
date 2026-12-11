@@ -449,6 +449,18 @@ final class AssistantVocabularyTests: XCTestCase {
         XCTAssertEqual(AssistantLine.agentsLimited(workspaces: "api, web").english, "Agents in api, web hit their usage limits.")
     }
 
+    func testDailySummaryDue() {
+        let day = Calendar.current.startOfDay(for: now)
+        let yesterday = day.addingTimeInterval(-86_400)
+        XCTAssertFalse(AssistantDailySummary.isDue(time: nil, minute: 540, day: day, lastSaid: nil))
+        XCTAssertFalse(AssistantDailySummary.isDue(time: 540, minute: 539, day: day, lastSaid: nil))
+        XCTAssertTrue(AssistantDailySummary.isDue(time: 540, minute: 540, day: day, lastSaid: yesterday))
+        XCTAssertTrue(AssistantDailySummary.isDue(time: 540, minute: 599, day: day, lastSaid: nil))  // up to an hour late
+        XCTAssertFalse(AssistantDailySummary.isDue(time: 540, minute: 600, day: day, lastSaid: nil))
+        XCTAssertFalse(AssistantDailySummary.isDue(time: 540, minute: 545, day: day, lastSaid: day))  // once a day
+        XCTAssertEqual(AssistantLine.morningGreeting.english, "Good morning.")
+    }
+
     func testDictationClean() {
         XCTAssertEqual(AssistantDictation.clean("えーと、ログイン画面のテストを書いて"), "ログイン画面のテストを書いて")
         XCTAssertEqual(AssistantDictation.clean("あのー テストを、えー、直して"), "テストを、直して")

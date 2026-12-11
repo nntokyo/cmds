@@ -187,6 +187,11 @@ account switching (the limit line on the screen, a status-line window at 100 %),
 only while the agent was working in the last minutes (not a line of a session resumed at launch). API rate-limit errors
 (429) are not announced; an agent working again by the time it can speak (moved to another account) is left out.
 
+**Morning and evening summaries.** Settings › Assistant › **Morning summary** (7:00–10:00) and **Evening summary**
+(17:00–20:00), both off by default: at that time it greets you and says which agents wait for you and which work
+(「おはようございます。2件が待っています：api、web。…」), once a day. Missed while the Mac slept or the assistant was off,
+it is still said up to an hour after the time, else skipped. Quiet times and calls apply as to every report.
+
 **Misheard names.** Speech recognition is told to expect the assistant's names, Claude Code, Codex, cmds and your
 workspaces' names. 「クロトコート」 or "cloud code" still means Claude Code, and a workspace name heard in katakana or as
 other letters (エーピーアイ, or EPA for api) finds the workspace when none is called exactly that; when two sound alike,
@@ -280,5 +285,5 @@ requests from iPhone** (on by default) turns this off.
 
 ## Not yet
 
-Morning or evening summaries by itself are planned (phase 2). Siri
+Siri
 and Shortcuts on the iPhone are in the companion app (see [iPhone](iphone.md)).
