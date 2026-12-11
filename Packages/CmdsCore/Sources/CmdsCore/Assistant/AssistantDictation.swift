@@ -11,6 +11,14 @@ public enum AssistantDictation {
         "um", "umm", "uh", "uhm", "er", "erm", "hmm",
     ]
 
+    /// The text to paste after `previous` (the last dictation into the same pane, moments ago): a space between them
+    /// when both sides are Latin letters, digits or punctuation (English words), none for Japanese.
+    public static func joined(_ text: String, after previous: String?) -> String {
+        guard let last = previous?.unicodeScalars.last, let first = text.unicodeScalars.first,
+              last.isASCII, first.isASCII, last != " ", first != " " else { return text }
+        return " " + text
+    }
+
     public static func clean(_ text: String) -> String {
         // Control characters (C0, DEL, C1, line and paragraph separators) as spaces.
         let scalars = text.unicodeScalars.map { scalar -> Character in

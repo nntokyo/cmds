@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Dictation: hold ⌃⌥D (Settings › Assistant › Dictation) and speak; when you let go, the text is typed into the
+- Dictation: hold ⌃⌥⌘D (Settings › Assistant › Dictation) and speak; when you let go, the text is typed into the
   focused terminal pane without Return, fillers such as 「えーと」 left out (#607).
 - The assistant can tell you when any agent starts waiting for you (Settings › Assistant › Tell me when any agent
   needs me, off by default; #605): one sentence with the workspace's name, at most once a minute per pane, not for

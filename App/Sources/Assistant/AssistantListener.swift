@@ -86,6 +86,16 @@ final class AssistantListener {
     private var held: Held?
     /// The number of the last `Held` (a release's late work is for its own only).
     private var heldNumber = 0
+    /// A held utterance not delivered yet (the key down, or let go and recognition still finishing).
+    var hasHeld: Bool { held != nil }
+
+    /// Forgets a held utterance that was let go but never delivered (dictation's deadline, #607: nothing was said,
+    /// or the recogniser was not running yet), so it is not joined to the next one.
+    func discardHeld() {
+        guard !isHeld, held != nil else { return }
+        held = nil
+        if !mode.listensAlways { pump?.hold(false) }
+    }
 
     private struct Held {
         var number: Int

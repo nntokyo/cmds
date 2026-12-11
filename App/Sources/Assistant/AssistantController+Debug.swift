@@ -65,7 +65,9 @@ extension AssistantController {
             guard let pane = controller.focusedPane, pane.terminal != nil else {
                 throw RPCError.invalidParams("no focused terminal pane")
             }
-            dictation = (pane.id, false)
+            guard dictation == nil else { throw RPCError.invalidParams("a dictation is in progress") }
+            dictationNumber += 1
+            dictation = (pane.id, false, dictationNumber)
             dictated(params?["text"]?.stringValue ?? "")
         case "live_recorders":
             // #310: who records now by Core Audio, through the same rules (no microphone of its own, no pause).

@@ -422,6 +422,9 @@ final class AssistantVocabularyTests: XCTestCase {
         XCTAssertEqual(AssistantDictation.clean("run\nthe tests\r\u{1B}[A now\u{7F}"), "run the tests [A now")
         XCTAssertFalse(AssistantDictation.clean("a\u{2028}b\u{85}c").unicodeScalars.contains { $0.value < 0x20 || (0x7F...0x9F).contains($0.value) || $0.value == 0x2028 })
         XCTAssertEqual(AssistantDictation.clean("えー"), "")
+        XCTAssertEqual(AssistantDictation.joined("two", after: "one."), " two")
+        XCTAssertEqual(AssistantDictation.joined("テスト", after: "直して"), "テスト")
+        XCTAssertEqual(AssistantDictation.joined("two", after: nil), "two")
         XCTAssertEqual(AssistantDictation.clean("  えーっと。  "), "")  // a filler alone: nothing to paste
     }
 

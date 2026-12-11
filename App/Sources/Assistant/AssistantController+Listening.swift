@@ -32,7 +32,8 @@ extension AssistantController {
     func hotkey() {
         guard isOn else { return }
         if listening == .pushToTalk {
-            guard !listener.isHeld else { return }
+            // Not while a dictation is held or finishing (#607): the two would be joined into one.
+            guard !listener.isHeld, dictation == nil else { return }
             listener.push(true)
         }
         let request = machine.request

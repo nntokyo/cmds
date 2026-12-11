@@ -26,6 +26,11 @@ public enum AssistantListening: String, CaseIterable, Sendable {
     /// After the release has been finalised, how long a final result may still take before what was recognised so far
     /// is delivered as it is.
     public static let releaseFinalWait: TimeInterval = 1
+    /// Dictation (#607): after the key is let go, what was said must arrive within this, else the dictation is
+    /// dropped (nothing said, the microphone not started in time).
+    public static let dictationDeliveryDeadline: TimeInterval = 4
+    /// Dictation: a key held longer than this is taken as let go (a lost key-up must not record on and on).
+    public static let dictationMaxHold: TimeInterval = 120
 
     /// At most `restartLimit` restarts of the microphone's engine within `restartWindow` seconds: a device that keeps
     /// changing (or voice processing changing it back) must not restart it in a loop.

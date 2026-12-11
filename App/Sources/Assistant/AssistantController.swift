@@ -74,7 +74,11 @@ final class AssistantController {
     /// The microphone runs for one command after the hotkey while paused.
     var temporaryMicrophone = false
     /// Dictation in progress (#607): the pane it goes to, and whether the microphone was started for it.
-    var dictation: (paneID: String, startedMicrophone: Bool)?
+    var dictation: (paneID: String, startedMicrophone: Bool, number: Int)?
+    /// Numbers dictations, so a deadline is for its own only.
+    var dictationNumber = 0
+    /// The last dictation typed: its pane, text and time (the next one into it moments later is joined with a space).
+    var lastDictation: (paneID: String, text: String, at: Date)?
     /// The answer being worked out (`think`); cancelled when the user moves on.
     var work: Task<Void, Never>?
     /// The last thing said, and a problem to show (microphone denied…).

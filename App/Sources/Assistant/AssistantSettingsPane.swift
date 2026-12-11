@@ -579,7 +579,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
     }
 
     @objc private func dictationChanged() {
-        settings.assistantDictationHotkey = (dictationPopup.selectedItem?.representedObject as? String).flatMap(AssistantHotkey.init(rawValue:)) ?? .controlOptionD
+        settings.assistantDictationHotkey = (dictationPopup.selectedItem?.representedObject as? String).flatMap(AssistantHotkey.init(rawValue:)) ?? .controlOptionCommandD
     }
 
     @objc private func hotkeyChanged() {
