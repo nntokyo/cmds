@@ -60,9 +60,9 @@ public enum AssistantText {
 
 /// A small wrapper over `NSRegularExpression` (case-insensitive) for the intent grammar.
 struct Pattern: Sendable {
-    nonisolated(unsafe) let regex: NSRegularExpression
+    let regex: NSRegularExpression
     /// The same, matching the whole text only.
-    nonisolated(unsafe) let whole: NSRegularExpression
+    let whole: NSRegularExpression
 
     init(_ pattern: String) {
         // Patterns are literals in this module; a bad one is a programming error caught by the tests.

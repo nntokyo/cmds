@@ -893,8 +893,7 @@ final class SidebarViewController: NSViewController {
         guard let window = view.window else { return }
         let alert = NSAlert()
         alert.messageText = String(localized: "Couldn’t Change the Group")
-        alert.informativeText = (error as? RPCError)?.message ?? (error as? CustomStringConvertible)?.description
-            ?? error.localizedDescription
+        alert.informativeText = (error as? RPCError)?.message ?? error.localizedDescription
         alert.beginSheetModal(for: window) { [weak self] _ in
             MainActor.assumeIsolated { self?.controller.focusedPane?.focus() }
         }

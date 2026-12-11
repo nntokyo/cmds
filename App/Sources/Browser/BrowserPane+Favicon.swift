@@ -131,7 +131,7 @@ final class FaviconCache {
     static let shared = FaviconCache()
     static let didChange = Notification.Name("FaviconCacheDidChange")
     /// Icons are kept at most this many pixels wide and high.
-    static let pixels = 64
+    nonisolated static let pixels = 64
 
     private var byURL: [URL: NSImage] = [:]
     /// Icons that do not exist or cannot be decoded (not network errors or cancelled downloads: those are tried again).

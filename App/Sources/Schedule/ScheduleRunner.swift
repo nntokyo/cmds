@@ -94,7 +94,7 @@ final class ScheduleRunner {
     /// A missed run's notification: Run Now (and Open Schedules); the schedule's id is under `missedScheduleKey`.
     static let missedCategory = "cmds.schedule.missed"
     static let runNowAction = "cmds.schedule.runNow"
-    static let missedScheduleKey = "cmds.schedule.missedID"
+    nonisolated static let missedScheduleKey = "cmds.schedule.missedID"
 
     init(controller: AppController, supportDirectory: URL = CmdsEnv.supportDirectoryURL()) {
         self.controller = controller

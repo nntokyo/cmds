@@ -429,7 +429,7 @@ final class BrowserPasswordsWindowController: NSWindowController, NSWindowDelega
         warning.addButton(withTitle: String(localized: "Cancel"))
         warning.beginSheetModal(for: window) { response in
             guard response == .alertFirstButtonReturn else { return }
-            MainActor.assumeIsolated {
+            _ = MainActor.assumeIsolated {
                 Task { @MainActor in
                     guard await Self.authorize(String(localized: "export your saved passwords", comment: "Touch ID prompt; macOS shows it after “cmds is trying to”")) else { return }
                     let panel = NSSavePanel()
