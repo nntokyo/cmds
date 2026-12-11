@@ -14,13 +14,16 @@ public struct AssistantWaitWatch: Equatable, Sendable {
     public init() {}
 
     /// The panes' states now (every pane with a terminal; others are forgotten). Returns the panes that started
-    /// waiting since the last call, in the order given.
-    public mutating func update(_ states: [(paneID: String, activity: AgentActivity)], now: Date) -> [String] {
+    /// waiting since the last call, in the order given. `skip`: panes reported elsewhere (the follow-through on a task
+    /// it gave): taken in, never returned, and their once-a-minute window not started.
+    public mutating func update(_ states: [(paneID: String, activity: AgentActivity)], skip: Set<String> = [],
+                                now: Date) -> [String] {
         var next: [String: AgentActivity] = [:]
         var started: [String] = []
         for (paneID, activity) in states {
             next[paneID] = activity
-            guard activity == .needsInput, let previous = last[paneID], previous != .needsInput else { continue }
+            guard activity == .needsInput, let previous = last[paneID], previous != .needsInput,
+                  !skip.contains(paneID) else { continue }
             if let at = announced[paneID], now.timeIntervalSince(at) < Self.repeatInterval { continue }
             announced[paneID] = now
             started.append(paneID)

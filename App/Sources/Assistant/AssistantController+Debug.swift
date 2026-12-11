@@ -210,6 +210,7 @@ extension AssistantController {
             "hudVisible": .bool(hud.isVisible),
             "queued": .array(queued.map { .string(String(describing: $0)) }),
             "watching": .array(taskWatch.entries.map { .string($0.paneID) }),
+            "waitingPanes": .array(waitingPanes.map(JSONValue.string)),
             "vocabulary": .array(vocabulary.map(JSONValue.string)),
             "hud": .object(hud.debugTexts.mapValues(JSONValue.string)),
             "window": .number(Double(hud.panel.windowNumber)),

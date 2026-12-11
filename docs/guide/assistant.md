@@ -159,8 +159,9 @@ agent state cmds already shows (no screen is read). Settings › Assistant › *
 
 **Any agent that needs you.** With Settings › Assistant › **Tell me when any agent needs me** (off by default), it
 also says in one sentence when any other agent starts waiting for you, a question or a permission
-(「api の Claude が確認を求めています: …」), at most once a minute per pane. Agents already waiting when you turn it on
-are not announced. Quiet times and calls apply as to every report.
+(「api の Claude が確認を求めています: …」), at most once a minute per pane. Several at once are said in one sentence
+(「api、web のエージェントが確認を求めています」). Agents already waiting when you turn it on are not announced. Quiet
+times and calls apply as to every report; after a call it says only the agents still waiting.
 
 **Misheard names.** Speech recognition is told to expect the assistant's names, Claude Code, Codex, cmds and your
 workspaces' names. 「クロトコート」 or "cloud code" still means Claude Code, and a workspace name heard in katakana or as

@@ -2404,6 +2404,17 @@
         }
       }
     },
+    "Agents in %@ need you.": {
+      "comment": "assistant: several agents started waiting for the user (#605); a list of workspace names",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ のエージェントが確認を求めています"
+          }
+        }
+      }
+    },
     "Agents keep running when you close the lid. cmds changes a system-wide power setting (pmset -a disablesleep 1) and changes it back when you turn this off or quit cmds. macOS asks for your administrator password each time; cmds never sees it.": {
       "localizations": {
         "ja": {

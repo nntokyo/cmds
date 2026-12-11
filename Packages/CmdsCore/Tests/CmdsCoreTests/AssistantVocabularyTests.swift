@@ -404,6 +404,12 @@ final class AssistantVocabularyTests: XCTestCase {
         XCTAssertEqual(watch.update([("c", .idle), ("a", .needsInput)], now: now.addingTimeInterval(210)), [])  // a: new again
         watch.reset()
         XCTAssertEqual(watch.update([("c", .needsInput)], now: now.addingTimeInterval(300)), [])
+        // A pane the follow-through reports: skipped, and its window not started.
+        XCTAssertEqual(watch.update([("c", .busy)], now: now.addingTimeInterval(310)), [])
+        XCTAssertEqual(watch.update([("c", .needsInput)], skip: ["c"], now: now.addingTimeInterval(320)), [])
+        XCTAssertEqual(watch.update([("c", .busy)], now: now.addingTimeInterval(330)), [])
+        XCTAssertEqual(watch.update([("c", .needsInput)], now: now.addingTimeInterval(340)), ["c"])
+        XCTAssertEqual(AssistantLine.agentsNeedYou(workspaces: "api, web").english, "Agents in api, web need you.")
     }
 
     func testFollowThroughLines() {

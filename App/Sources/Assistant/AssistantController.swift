@@ -101,6 +101,9 @@ final class AssistantController {
     var pausedForBundleID: String? { microphoneShare.pausedFor == nil ? nil : recorderBundleID }
     /// Follow-through lines waiting for the assistant to be free.
     var announcements: [String] = []
+    /// Panes that started waiting (Tell me when any agent needs me, #605), said when the assistant is free: only those
+    /// still waiting then, several in one sentence. Kept apart from `announcements`, whose cap is for agents' messages.
+    var waitingPanes: [String] = []
     /// Why it speaks nothing now (#243 P2: a camera on, the quiet hours); nil: it may speak.
     var quietReason: AssistantQuiet.Reason?
     /// A camera was in use at the last check, and when to check again (`updateQuiet`).
@@ -440,8 +443,9 @@ final class AssistantController {
         // them). In the quiet hours they show as text, one per HUD linger so each can be read.
         let silent = manner().muted
         let paced = !silent || lastSilentReport.map { Date() >= $0.addingTimeInterval(AssistantTuning.hudLinger) } ?? true
-        if !announcements.isEmpty, paced, pausedForApp == nil || quietReason == .hours, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive {
-            speakOnly(announcements.removeFirst())
+        if !announcements.isEmpty || !waitingPanes.isEmpty, paced, pausedForApp == nil || quietReason == .hours, [.idle, .listening, .paused].contains(machine.phase), !machine.voiceActive,
+           let text = announcements.isEmpty ? waitingReport() : announcements.removeFirst() {
+            speakOnly(text)
             lastSilentReport = silent ? Date() : nil
         }
         if machine.phase != before || hideAt.map({ Date() > $0 }) == true { refresh() }
