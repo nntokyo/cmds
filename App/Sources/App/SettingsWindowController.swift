@@ -534,6 +534,18 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
         guard frame.size != current.size else { return }
         frame.origin = NSPoint(x: current.minX, y: current.maxY - frame.height)
+        // A window that grows is moved, as far as needed, to stay on its screen: low on the screen, a taller tab would
+        // put its lower rows and its bottom edge out of reach (#603). Only the growth is undone: a window the person
+        // left partly off the screen is not pulled back by a tab switch that does not grow it.
+        if let visible = (window.screen ?? NSScreen.main)?.visibleFrame {
+            if frame.height > current.height, frame.minY < visible.minY {
+                // Up until the bottom is on the screen; a window taller than the screen keeps its top at the screen's top.
+                frame.origin.y = min(visible.minY, visible.maxY - frame.height)
+            }
+            if frame.width > current.width, frame.maxX > visible.maxX {
+                frame.origin.x = max(min(frame.minX, visible.maxX - frame.width), visible.minX)
+            }
+        }
         sizingFromCode = true
         defer { sizingFromCode = false }
         window.setFrame(frame, display: true, animate: animate && window.isVisible)

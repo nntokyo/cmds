@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings stays on the screen when it grows for a taller tab: low on the screen, it moves up instead of putting its
+  lower rows and bottom edge out of reach (#603).
+
 ## [0.62.1] - 2026-12-11
 
 ### Fixed
