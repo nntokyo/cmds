@@ -20,6 +20,9 @@ extension AppController {
     /// account's limit reaches 100 % (#620). `userInfo` `panes` (their IDs, hit together), `resetsAt` (a Date, when
     /// known). For the assistant's announcement.
     static let agentLimitHit = Notification.Name("cmdsAgentLimitHit")
+    /// cmds moved a pane's Claude Code session to another account by itself (Switch automatically) and it goes on
+    /// there: `userInfo` `pane` (its ID), `account` (the account's name). For the assistant (#623).
+    static let agentAccountSwitched = Notification.Name("cmdsAgentAccountSwitched")
     /// A limit counts as just hit when the agent worked this recently.
     static let limitHitRecentWork: TimeInterval = 5 * 60
     /// The same limit line of an account in a pane is handled once until its limit ends, and at least this long.

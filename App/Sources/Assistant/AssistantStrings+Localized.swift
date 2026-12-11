@@ -146,6 +146,8 @@ private extension AssistantLine {
             return String(localized: "\(agent) in \(workspace) hit its usage limit.", comment: "assistant: an agent hit its usage limit (#612), reset time unknown")
         case .agentsLimited(let workspaces):
             return String(localized: "Agents in \(workspaces) hit their usage limits.", comment: "assistant: several agents hit their usage limits at once (#612); a list of workspace names")
+        case .accountSwitched(let agent, let workspace, let account):
+            return String(localized: "\(agent) in \(workspace) goes on with the account \(account).", comment: "assistant: cmds moved an agent’s session to another Claude account after its usage limit (#623); the last is the account’s name")
         case .morningGreeting:
             return String(localized: "Good morning.", comment: "assistant: the start of the morning summary (#614), before the agents’ status")
         case .eveningGreeting:

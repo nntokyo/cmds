@@ -18,6 +18,8 @@ struct AccountSwitch {
     var to: String?
     var session: AgentSession?
     var phase: Phase
+    /// Started by cmds itself (Switch automatically), not by the user: the assistant may tell (#623).
+    var automatic = false
     /// Attempts to quit (a double Ctrl-C each), and when the last one was.
     var quitAttempts = 0
     var lastQuitAt: Date?

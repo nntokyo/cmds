@@ -551,6 +551,23 @@
         }
       }
     },
+    "%@ in %@ goes on with the account %@.": {
+      "comment": "assistant: cmds moved an agent’s session to another Claude account after its usage limit (#623); the last is the account’s name",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ in %2$@ goes on with the account %3$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@の%1$@はアカウント「%3$@」で続けています。"
+          }
+        }
+      }
+    },
     "%@ in %@ hit its usage limit. It resets at %@.": {
       "comment": "assistant: an agent hit its usage limit (#612); the last is when it resets (“15:00”, “Sat 15:00”)",
       "localizations": {
@@ -3347,13 +3364,13 @@
         }
       }
     },
-    "Says in one sentence when an agent in a pane (Claude Code, Codex) hits its usage limit, with when it resets, once per limit. Quiet times and calls apply.": {
+    "Says in one sentence when an agent in a pane (Claude Code, Codex) hits its usage limit, with when it resets, once per limit, and when cmds moves a session to another account by itself. Quiet times and calls apply.": {
       "comment": "Settings › Assistant: under Tell me when an agent hits its usage limit (#612)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ペインのエージェント（Claude Code、Codex）が利用上限に達したときに、解除される時刻と一緒にひとことで知らせます。同じ上限は 1 回だけです。静かな時間と通話中の扱いはほかの読み上げと同じです。"
+            "value": "ペインのエージェント（Claude Code、Codex）が利用上限に達したときに、解除される時刻と一緒にひとことで知らせます。同じ上限は 1 回だけです。cmds が自動で別のアカウントに切り替えたときも知らせます。静かな時間と通話中の扱いはほかの読み上げと同じです。"
           }
         }
       }
