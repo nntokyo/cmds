@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-12
+
 ### Changed
 
 - Menu bar: the working spinner turns in 8 frames instead of 12 at the same speed, about a third less redrawing of the menu bar while agents work (#644).
@@ -1805,7 +1807,8 @@ First release (`MARKETING_VERSION` 0.1.0, build 1). Development started 2026-10-
 - Website for cmds.n-n.tokyo in `site/` (Japanese and English, usage guide with screenshots, privacy policy;
   Firebase Hosting configuration).
 
-[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.68.0...master
+[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.69.0...master
+[0.69.0]: https://github.com/nntokyo/cmds/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/nntokyo/cmds/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/nntokyo/cmds/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/nntokyo/cmds/compare/v0.65.0...v0.66.0
