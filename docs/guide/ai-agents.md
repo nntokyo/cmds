@@ -98,6 +98,20 @@ Everywhere), with a **Sub n** count in the sidebar row.
 
 Codex has no subagents in its session files (checked with codex-cli 0.165), so this is Claude Code only.
 
+### Chat view
+
+**View › Show as Chat** shows the focused Claude Code pane's conversation as a chat over the terminal: your prompts on
+the right, the agent's replies (with bold, italic, code and links), each tool call on one line (click it for its
+result; a red ✕ when it failed, … while it runs), local commands such as `/model` or `! git status` with their output,
+and notes (a compacted conversation, an interruption, a background task that finished). It follows the conversation as
+the agent works. Thinking, subagents' work and the reminders Claude Code adds for the agent are left out. Long
+conversations show their last 200 items; **Show Earlier** adds older ones. Only web and mail links in the chat open;
+others (files, other apps' links) stay plain text. After `/clear` or a new `claude` in the pane, the chat switches to the
+new conversation once Claude Code has written it.
+
+The chat is read only for now: **Show CLI** (or Esc, or View › Show CLI) goes back to the terminal, where the agent
+kept running. Claude Code in a local pane only (not over SSH); Codex and Antigravity come later (#593).
+
 ### Usage and limits (status line)
 
 `cmds hook claude-status` reads the JSON Claude Code passes to its status-line command and reports model, effort,

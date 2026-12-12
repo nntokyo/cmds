@@ -390,6 +390,16 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         AgentResumeSettings.mode = mode
     }
 
+    /// View › Show as Chat / Show CLI (#593): the focused Claude Code pane's conversation as a chat, or back.
+    @objc func toggleChatView(_ sender: Any?) {
+        guard let pane = controller.focusedPane else { return NSSound.beep() }
+        do {
+            try controller.setChatShown(pane, pane.chatView == nil)
+        } catch {
+            NSSound.beep()
+        }
+    }
+
     /// View › Show Subagents (same setting as Settings › Agents).
     @objc func setSubagentDisplay(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let display = SubagentDisplay(rawValue: raw) else { return }
@@ -554,6 +564,12 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
             }
             menuItem.title = String(localized: "Reload Page")
             return focusedBrowser != nil
+        case #selector(toggleChatView(_:)):
+            let pane = controller.focusedPane
+            menuItem.title = pane?.chatView != nil
+                ? String(localized: "Show CLI", comment: "View menu (#593): back from the chat view to the agent's terminal")
+                : String(localized: "Show as Chat", comment: "View menu (#593): show the focused Claude Code pane as a chat")
+            return pane?.chatView != nil || pane?.chatSession != nil
         case #selector(resumeAgentSession(_:)):
             return controller.focusedPane?.resumeOffer != nil
         case #selector(resumeAllAgentSessions(_:)):

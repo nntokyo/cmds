@@ -113,6 +113,10 @@ final class ClaudeChatTranscriptTests: XCTestCase {
         XCTAssertTrue(reader.read())
         XCTAssertEqual(reader.transcript.items, [.prompt(text: "new1", images: 0), .prompt(text: "new2", images: 0)])
         XCTAssertFalse(ClaudeChatTranscriptReader(path: path + ".missing").read())
+        // JSON written with spaces (not Claude Code's own style) still reads.
+        try Data(#"{"type": "user", "message": {"role": "user", "content": "spaced"}}"#.utf8 + Data("\n".utf8)).write(to: URL(fileURLWithPath: path), options: .atomic)
+        XCTAssertTrue(reader.read())
+        XCTAssertEqual(reader.transcript.items, [.prompt(text: "spaced", images: 0)])
     }
 
     func testReaderFollowsAGrowingFile() throws {

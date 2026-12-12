@@ -150,6 +150,7 @@ enum MainMenu {
             subagentsMenu.addItem(entry)
         }
         menu.addItem(submenu(subagentsMenu))
+        menu.addItem(item("Show as Chat", #selector(CommandRouter.toggleChatView(_:)), "", target: router))
         menu.addItem(.separator())
         menu.addItem(item("Focus Address Bar", #selector(CommandRouter.browserFocusAddress(_:)), "l", target: router))
         menu.addItem(item("Reload Page", #selector(CommandRouter.browserReload(_:)), "r", target: router))

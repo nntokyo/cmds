@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- View › Show as Chat: a local Claude Code pane's conversation as a chat over its terminal (prompts, replies with inline Markdown, tool calls folded to one line, commands and notes), followed as the agent works; read only for now, Show CLI or Esc goes back (#593).
+
 ## [0.69.0] - 2026-12-12
 
 ### Changed

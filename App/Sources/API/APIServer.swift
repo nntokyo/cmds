@@ -605,6 +605,17 @@ final class APIServer {
             case "debug.tab_bar":
                 // Tests only: a tab bar driven with synthesized mouse events (TabBar+Debug.swift).
                 connection.reply(id: id, result: try TabBarDebug.perform(params.value, controller: controller))
+            case "debug.chat":
+                // Tests only (#593): a Claude Code pane's chat view; `show` true/false, `click_tool` an id, `earlier`.
+                let paneID = try params.string("pane"), show = try params.bool("show")
+                let clickTool = try params.string("click_tool"), earlier = try params.bool("earlier") ?? false
+                let snapshot = try params.bool("snapshot") ?? false, dark = try params.bool("dark") ?? false
+                Task { @MainActor in
+                    await respond(id, to: connection) {
+                        try await self.controller.debugChat(paneID: paneID, show: show, clickTool: clickTool, earlier: earlier,
+                                                            snapshot: snapshot, dark: dark)
+                    }
+                }
             case "debug.menubar_animation":
                 // Tests only: the menu bar item's spinner and pulse; `action` sleep/wake/resign/activate (#638).
                 guard let item = MenuBarStatusItem.shared else { throw RPCError.invalidParams("no menu bar item") }
