@@ -204,11 +204,11 @@ extension BrowserPane {
     /// it throws become clean API errors (404 for a missing element or ref, else invalid params). Without `deadline`,
     /// a page that has not answered after `BrowserEval.defaultTimeout` gets a 408 error, and a stuck one is reloaded
     /// (`scriptTimedOut`); with one, `PageScriptTimeout` is thrown.
-    /// `world`: cmds' own (default; the page cannot see or change its scripts) or `.page` (to read what the page's
+    /// `world`: cmds' own (nil, the default; the page cannot see or change its scripts) or `.page` (to read what the page's
     /// own scripts keep on its elements, `ElementPoint.sourceScript`).
     /// `frame`: another web view of the pane (a responsive view's frame) instead of `webView`.
     func runPageScript(_ body: String, _ arguments: [String: Any],
-                       until deadline: Date? = nil, in world: WKContentWorld = .defaultClient,
+                       until deadline: Date? = nil, in world: WKContentWorld? = nil,
                        on frame: WKWebView? = nil) async throws -> JSONValue {
         // `value` is an argument of fill, so the result has another name.
         let wrapped = "const __cmdsResult = await (async () => {\n\(body)\n})();\n"
@@ -216,7 +216,7 @@ extension BrowserPane {
         let raw: Any?
         do {
             let until = deadline ?? Date(timeIntervalSinceNow: BrowserEval.defaultTimeout)
-            raw = try await (frame ?? webView).callScript(wrapped, arguments: arguments, in: world, until: until)
+            raw = try await (frame ?? webView).callScript(wrapped, arguments: arguments, in: world ?? .defaultClient, until: until)
         } catch is PageScriptTimeout {
             if deadline != nil { throw PageScriptTimeout() }
             throw await scriptTimedOut(after: BrowserEval.defaultTimeout)
