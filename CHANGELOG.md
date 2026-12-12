@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Settings › Assistant › Volume: how loud the assistant speaks, as a share of the Mac's volume (#631).
+
+### Fixed
+
+- Settings › Assistant: the note about NVIDIA's voices looks like the other notes (it was body text across the pane).
+
 ## [0.66.0] - 2026-12-12
 
 ### Added

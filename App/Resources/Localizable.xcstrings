@@ -12832,6 +12832,17 @@
         }
       }
     },
+    "Speaking volume": {
+      "comment": "Settings › Assistant",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み上げの音量"
+          }
+        }
+      }
+    },
     "Special file": {
       "localizations": {
         "ja": {
@@ -15322,6 +15333,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "声："
+          }
+        }
+      }
+    },
+    "Volume:": {
+      "comment": "Settings › Assistant: speaking volume (of the Mac's volume)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音量："
           }
         }
       }

@@ -111,6 +111,7 @@ extension AppSettings {
     static let assistantStyleKey = "AssistantStyle"
     static let assistantVoiceKey = "AssistantVoice"
     static let assistantRateKey = "AssistantRate"
+    static let assistantVolumeKey = "AssistantVolume"
     static let assistantMutedKey = "AssistantMuted"
     static let assistantHotkeyKey = "AssistantHotkey"
     static let assistantDictationHotkeyKey = "AssistantDictationHotkey"
@@ -138,7 +139,7 @@ extension AppSettings {
     /// Where the user dragged the waiting orb ("x,y", its centre in screen points). Not observed: dragging it is no
     /// settings change.
     static let assistantOrbCenterKey = "AssistantOrbCenter"
-    static let assistantKeys = [assistantEnabledKey, assistantNamesKey, assistantStyleKey, assistantVoiceKey, assistantRateKey,
+    static let assistantKeys = [assistantEnabledKey, assistantNamesKey, assistantStyleKey, assistantVoiceKey, assistantRateKey, assistantVolumeKey,
                                 assistantMutedKey, assistantHotkeyKey, assistantDictationHotkeyKey, assistantWebKey, assistantInterpreterKey,
                                 assistantReportTasksKey, assistantAnnounceWaitingKey, assistantAnnounceDoneKey, assistantAnnounceLimitsKey, assistantMorningSummaryKey, assistantEveningSummaryKey, assistantAgentMessagesKey, assistantProjectFoldersKey, assistantShowWhileWaitingKey,
                                 assistantOrbSizeKey, assistantListeningKey, assistantMicrophoneKey,
@@ -147,6 +148,8 @@ extension AppSettings {
 
     /// The rates the voice may take (AVSpeechUtterance rates; 0.5 is the system default).
     static let assistantRateRange: ClosedRange<Double> = 0.35...0.65
+    /// The voice's volume, a share of the Mac's output volume (#631; 1: as loud as the Mac).
+    static let assistantVolumeRange: ClosedRange<Double> = 0.1...1
 
     /// The assistant listens (#243). Off until the user turns it on; then remembered across launches.
     var assistantEnabled: Bool {
@@ -177,6 +180,15 @@ extension AppSettings {
             return min(max(value, Self.assistantRateRange.lowerBound), Self.assistantRateRange.upperBound)
         }
         set { set(newValue == 0.5 ? nil : newValue, forKey: Self.assistantRateKey) }
+    }
+
+    /// How loud the assistant speaks, relative to the Mac's volume (#631); 1 (the default) is not stored.
+    var assistantVolume: Double {
+        get {
+            guard let value = (defaults.object(forKey: Self.assistantVolumeKey) as? NSNumber)?.doubleValue, value.isFinite else { return 1 }
+            return min(max(value, Self.assistantVolumeRange.lowerBound), Self.assistantVolumeRange.upperBound)
+        }
+        set { set(newValue >= 1 ? nil : newValue, forKey: Self.assistantVolumeKey) }
     }
 
     /// Answers are only shown, not spoken.
