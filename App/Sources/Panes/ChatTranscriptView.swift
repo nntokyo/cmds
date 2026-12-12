@@ -1,10 +1,11 @@
 import AppKit
 import CmdsCore
 
-/// A local Claude Code session drawn as a chat (#593, read only for now): the person's prompts as bubbles, replies as
-/// text with inline Markdown, tool calls folded to one line (click to see the result), commands and notes. Shown over
-/// the pane's terminal (`Pane.showChat`); the agent keeps running in the terminal below. The transcript is read and
-/// followed on a background queue; the most recent `pageSize` items are shown, "Show Earlier" adds more.
+/// A local Claude Code session drawn as a chat (#593): the person's prompts as bubbles, replies as text with inline
+/// Markdown, tool calls folded to one line (click to see the result), commands and notes, and below them the message
+/// box (`ChatComposerView`). Shown over the pane's terminal (`AppController.setChatShown`); the agent keeps running in
+/// the terminal below and gets what is sent here as typed input. The transcript is read and followed on a background
+/// queue; the most recent `pageSize` items are shown, "Show Earlier" adds more.
 @MainActor
 final class ChatTranscriptView: NSView {
     let path: String
@@ -17,6 +18,9 @@ final class ChatTranscriptView: NSView {
     var currentSessionKey: (() -> String?)?
     var sessionKey: String?
     var onSessionChanged: (() -> Void)?
+    /// What the pane allows the message box now (`ChatComposerView.State`), asked every refresh.
+    var composerState: (() -> ChatComposerView.State)?
+    let composer = ChatComposerView()
 
     static let pageSize = 200
     /// How often the transcript is checked for new lines while the view is in a window.
@@ -69,7 +73,7 @@ final class ChatTranscriptView: NSView {
 
     private func buildHeader() {
         header.translatesAutoresizingMaskIntoConstraints = false
-        let title = NSTextField(labelWithString: String(localized: "Chat (read only)", comment: "chat view (#593): header of a Claude Code session shown as a chat"))
+        let title = NSTextField(labelWithString: String(localized: "Chat", comment: "chat view (#593): header of a Claude Code session shown as a chat"))
         title.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
         title.textColor = .secondaryLabelColor
         title.lineBreakMode = .byTruncatingTail
@@ -116,6 +120,7 @@ final class ChatTranscriptView: NSView {
         document.addSubview(stack)
         scroll.documentView = document
         addSubview(scroll)
+        addSubview(composer)
         earlier.title = String(localized: "Show Earlier", comment: "chat view (#593): show older messages")
         earlier.bezelStyle = .accessoryBarAction
         earlier.controlSize = .small
@@ -127,7 +132,10 @@ final class ChatTranscriptView: NSView {
             scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            scroll.bottomAnchor.constraint(equalTo: composer.topAnchor),
+            composer.leadingAnchor.constraint(equalTo: leadingAnchor),
+            composer.trailingAnchor.constraint(equalTo: trailingAnchor),
+            composer.bottomAnchor.constraint(equalTo: bottomAnchor),
             document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
             document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
@@ -144,6 +152,15 @@ final class ChatTranscriptView: NSView {
 
     // Takes the keys while shown, so typing does not reach the terminal below; Esc goes back to it.
     override var acceptsFirstResponder: Bool { true }
+
+    /// Made first responder as the pane's overlay (`Pane.focus`): the message box takes the keys.
+    override func becomeFirstResponder() -> Bool {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.window?.firstResponder === self else { return }
+            self.focusMessageBox()
+        }
+        return true
+    }
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 { onShowCLI?() } else { super.keyDown(with: event) }
@@ -162,8 +179,13 @@ final class ChatTranscriptView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         onFocus?()
-        window?.makeFirstResponder(self)
+        focusMessageBox()
         super.mouseDown(with: event)
+    }
+
+    /// The message box takes the keys (when the chat is shown in the focused pane, and on a click in the chat).
+    func focusMessageBox() {
+        window?.makeFirstResponder(composer.textView)
     }
 
     // MARK: Reading
@@ -175,6 +197,7 @@ final class ChatTranscriptView: NSView {
         if let escMonitor { NSEvent.removeMonitor(escMonitor) }
         escMonitor = nil
         guard window != nil else { return }
+        updateComposer()
         refresh()
         let timer = Timer(timeInterval: Self.refreshInterval, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
@@ -188,6 +211,9 @@ final class ChatTranscriptView: NSView {
         escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated {
                 guard event.keyCode == 53, let self, event.window === self.window, self.hasKeyFocus else { return event }
+                // Esc in the message box cancels an input method's composition, and leaves typed text alone.
+                if self.window?.firstResponder === self.composer.textView,
+                   self.composer.textView.hasMarkedText() || !self.composer.textView.string.isEmpty { return event }
                 self.onShowCLI?()
                 return nil
             }
@@ -195,11 +221,18 @@ final class ChatTranscriptView: NSView {
     }
 
     private func tick() {
+        // Not drawn (another Space, a hidden window): nothing to keep current; looked at again when it shows.
+        if let window, !window.occlusionState.contains(.visible) { return }
         if let currentSessionKey, currentSessionKey() != sessionKey {
             onSessionChanged?()
             return
         }
+        updateComposer()
         refresh()
+    }
+
+    func updateComposer() {
+        if let composerState { composer.apply(composerState()) }
     }
 
     /// Reads what the transcript gained (off the main thread) and shows it.

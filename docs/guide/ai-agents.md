@@ -109,8 +109,19 @@ conversations show their last 200 items; **Show Earlier** adds older ones. Only 
 others (files, other apps' links) stay plain text. After `/clear` or a new `claude` in the pane, the chat switches to the
 new conversation once Claude Code has written it.
 
-The chat is read only for now: **Show CLI** (or Esc, or View › Show CLI) goes back to the terminal, where the agent
-kept running. Claude Code in a local pane only (not over SSH); Codex and Antigravity come later (#593).
+Write below the chat and press Return to send (Option-Return for a new line). The message goes to Claude Code in the
+terminal below as if you had typed it there, so it works the same: while the agent works, Claude Code queues it. When
+Claude Code asks a numbered question (a permission, a choice), the options show as buttons above the box and sending
+waits for the answer. **Stop** (while the agent works) ends its turn as Esc does in the CLI.
+
+The box sends only when Claude Code shows its empty input box: not while it shows a dialog or a menu (`/resume`,
+`/model`), is starting, has text typed in its own input, or is in another input mode (`!` for shell commands, `#`);
+not when it is not running in the pane, nor when the CLI is scrolled up. The line under the box says which; Show CLI
+to deal with it. If a dialog comes up just as you send, the message stays in Claude Code's input unsent, and the chat
+says so.
+
+**Show CLI** (or Esc, or View › Show CLI) goes back to the terminal, where the agent kept running. Claude Code in a
+local pane only (not over SSH); Codex and Antigravity come later (#593).
 
 ### Usage and limits (status line)
 

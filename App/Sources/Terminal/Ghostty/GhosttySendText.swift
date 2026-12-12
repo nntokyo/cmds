@@ -56,6 +56,12 @@ extension GhosttySurfaceView {
         deliver(text, typed: true)
     }
 
+    /// The text in one `ghostty_surface_text` call, as a drop is: one paste, line breaks inside it.
+    func pasteText(_ text: String) {
+        guard let surface, !text.isEmpty else { return }
+        text.withCString { ghostty_surface_text(surface, $0, UInt(text.utf8.count)) }
+    }
+
     private func deliver(_ text: String, typed: Bool) {
         guard let surface, !text.isEmpty else { return }
         let scalars = Array(text.unicodeScalars)

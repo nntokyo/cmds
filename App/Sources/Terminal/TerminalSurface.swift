@@ -68,6 +68,9 @@ protocol TerminalSurface: AnyObject {
     func sendText(_ text: String)
     /// Like `sendText`, but printable text arrives as typed keystrokes (never as a bracketed paste).
     func typeText(_ text: String)
+    /// The whole text as one paste, line breaks included (bracketed when the program asks for it, so an agent's input
+    /// keeps them instead of taking each as Return). The caller drops control characters (`ChatMessageText`).
+    func pasteText(_ text: String)
     /// Makes the terminal the first responder.
     func focus()
     /// Plain text of the visible screen (rows joined by "\n").

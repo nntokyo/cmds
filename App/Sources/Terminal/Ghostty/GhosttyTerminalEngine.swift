@@ -58,6 +58,10 @@ final class GhosttyTerminalSurface: TerminalSurface {
         surfaceView.typeText(text)
     }
 
+    func pasteText(_ text: String) {
+        surfaceView.pasteText(text)
+    }
+
     var gridSize: (rows: Int, cols: Int)? {
         guard let surface = surfaceView.surface else { return nil }
         let size = ghostty_surface_size(surface)
@@ -466,6 +470,7 @@ private final class FallbackSurface: TerminalSurface {
 
     func sendText(_ text: String) {}
     func typeText(_ text: String) {}
+    func pasteText(_ text: String) {}
     func focus() { view.window?.makeFirstResponder(textView) }
     func visibleText() -> String { textView.string }
     func visibleStyledRows() -> [StyledRow]? { nil }

@@ -606,13 +606,17 @@ final class APIServer {
                 // Tests only: a tab bar driven with synthesized mouse events (TabBar+Debug.swift).
                 connection.reply(id: id, result: try TabBarDebug.perform(params.value, controller: controller))
             case "debug.chat":
-                // Tests only (#593): a Claude Code pane's chat view; `show` true/false, `click_tool` an id, `earlier`.
+                // Tests only (#593): a Claude Code pane's chat view; `show` true/false, `click_tool` an id, `earlier`;
+                // `type` into the message box, `send` it (Return), `pick` an option, `stop`.
                 let paneID = try params.string("pane"), show = try params.bool("show")
+                let type = try params.string("type"), send = try params.bool("send") ?? false
+                let pick = try params.int("pick"), stop = try params.bool("stop") ?? false
                 let clickTool = try params.string("click_tool"), earlier = try params.bool("earlier") ?? false
                 let snapshot = try params.bool("snapshot") ?? false, dark = try params.bool("dark") ?? false
                 Task { @MainActor in
                     await respond(id, to: connection) {
                         try await self.controller.debugChat(paneID: paneID, show: show, clickTool: clickTool, earlier: earlier,
+                                                            type: type, send: send, pick: pick, stop: stop,
                                                             snapshot: snapshot, dark: dark)
                     }
                 }
