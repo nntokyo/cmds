@@ -175,6 +175,10 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   when it opens; in an instance that is not the active app, those that need a key window are missing.
   `terminals {query, run?}` runs Find in All Terminals (⇧⌘F) without showing the panel: its hits (title, detail,
   positions) for `query`, and with `run` (an index) that hit's action (the pane is focused, its find bar opens).
+- `debug.menubar_animation {action?}` (DEBUG builds, #638): whether the menu bar item's spinner and the assistant's
+  pulse run (`spinner`, `pulse`, `working`, `unseen`, `item`); `action` `sleep` / `wake` / `resign` / `activate` /
+  `lock` / `unlock` / `saver` / `saverStop` hands the item that notification, as macOS would (to this app only). The item must be shown (`ShowInMenuBar`; isolated
+  instances leave it off) and an agent working (a stub `claude` with `agent.claude_hook UserPromptSubmit`).
 - `debug.menubar_reply {action?, workspace?, number?, text?, key?, snapshot?}` (DEBUG builds, #213): `open`
   (default; `workspace`) opens the menu bar's reply panel as choosing the workspace in the menu does, but without
   taking the keyboard; `state`, `pick {number}` (an option, as its button or 1–9), `reply {text}` (as Return in the
