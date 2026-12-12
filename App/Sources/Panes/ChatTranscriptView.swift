@@ -1,0 +1,600 @@
+import AppKit
+import CmdsCore
+
+/// A local Claude Code session drawn as a chat (#593, read only for now): the person's prompts as bubbles, replies as
+/// text with inline Markdown, tool calls folded to one line (click to see the result), commands and notes. Shown over
+/// the pane's terminal (`Pane.showChat`); the agent keeps running in the terminal below. The transcript is read and
+/// followed on a background queue; the most recent `pageSize` items are shown, "Show Earlier" adds more.
+@MainActor
+final class ChatTranscriptView: NSView {
+    let path: String
+    /// "Show CLI" in the header, and Esc.
+    var onShowCLI: (() -> Void)?
+    /// A click in the view (the pane becomes the focused one).
+    var onFocus: (() -> Void)?
+    /// The pane's session now (id and config folder), checked every refresh; when it is no longer `sessionKey`
+    /// (`/clear`, a new `claude`, an account switch) `onSessionChanged` is called to show the new one.
+    var currentSessionKey: (() -> String?)?
+    var sessionKey: String?
+    var onSessionChanged: (() -> Void)?
+
+    static let pageSize = 200
+    /// How often the transcript is checked for new lines while the view is in a window.
+    static let refreshInterval: TimeInterval = 1
+
+    private let header = NSView()
+    private let scroll = NSScrollView()
+    private let stack = NSStackView()
+    private let earlier = NSButton()
+    private let emptyLabel = NSTextField(labelWithString: "")
+    private let queue = DispatchQueue(label: "tokyo.n-n.cmds.chat-transcript", qos: .utility)
+    /// Used on `queue` only.
+    private let reader: ClaudeChatTranscriptReader
+    private var items: [ClaudeChatTranscript.Item] = []
+    /// Views of `items[firstShown...]`, in order.
+    private var itemViews: [NSView] = []
+    private var firstShown: Int?
+    /// Tool calls opened by the person (by id), kept open when the call's view is rebuilt.
+    private var openTools: Set<String> = []
+    private var timer: Timer?
+    private var reading = false
+    /// A refresh was asked for while a read ran (it may have started before the file grew): one more follows.
+    private var readAgain = false
+    private var escMonitor: Any?
+    /// Called after the read in progress.
+    private var waiting: [() -> Void] = []
+    /// Done loading at least once (`debugState`).
+    private(set) var loaded = false
+
+    init(path: String) {
+        self.path = path
+        reader = ClaudeChatTranscriptReader(path: path)
+        super.init(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
+        wantsLayer = true
+        buildHeader()
+        buildScroll()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+    }
+
+    // MARK: Layout
+
+    private func buildHeader() {
+        header.translatesAutoresizingMaskIntoConstraints = false
+        let title = NSTextField(labelWithString: String(localized: "Chat (read only)", comment: "chat view (#593): header of a Claude Code session shown as a chat"))
+        title.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+        title.textColor = .secondaryLabelColor
+        title.lineBreakMode = .byTruncatingTail
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let cli = NSButton(title: String(localized: "Show CLI", comment: "chat view (#593): back to the agent's terminal"),
+                           target: self, action: #selector(showCLI))
+        cli.bezelStyle = .accessoryBarAction
+        cli.controlSize = .small
+        let line = NSBox()
+        line.boxType = .separator
+        for view in [title, cli, line] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            header.addSubview(view)
+        }
+        addSubview(header)
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: topAnchor),
+            header.leadingAnchor.constraint(equalTo: leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: trailingAnchor),
+            header.heightAnchor.constraint(equalToConstant: 30),
+            title.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 12),
+            title.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            cli.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -10),
+            cli.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: cli.leadingAnchor, constant: -8),
+            line.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            line.bottomAnchor.constraint(equalTo: header.bottomAnchor),
+        ])
+    }
+
+    private func buildScroll() {
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        let document = FlippedView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 16, right: 16)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(stack)
+        scroll.documentView = document
+        addSubview(scroll)
+        earlier.title = String(localized: "Show Earlier", comment: "chat view (#593): show older messages")
+        earlier.bezelStyle = .accessoryBarAction
+        earlier.controlSize = .small
+        earlier.target = self
+        earlier.action = #selector(showEarlier)
+        emptyLabel.stringValue = String(localized: "Nothing in this conversation yet.", comment: "chat view (#593): empty transcript")
+        emptyLabel.textColor = .secondaryLabelColor
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
+            document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            // The clip view does not hold its document's width by itself: without this a long line widens the chat.
+            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            stack.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: document.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: document.bottomAnchor),
+        ])
+    }
+
+    @objc private func showCLI() { onShowCLI?() }
+
+    // Takes the keys while shown, so typing does not reach the terminal below; Esc goes back to it.
+    override var acceptsFirstResponder: Bool { true }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { onShowCLI?() } else { super.keyDown(with: event) }
+    }
+
+    override func cancelOperation(_ sender: Any?) { onShowCLI?() }
+
+    /// Whether the keys go to this view or to one of its text fields (selected text: the field editor).
+    private var hasKeyFocus: Bool {
+        guard let responder = window?.firstResponder else { return false }
+        if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView {
+            return field.isDescendant(of: self)
+        }
+        return (responder as? NSView)?.isDescendant(of: self) == true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onFocus?()
+        window?.makeFirstResponder(self)
+        super.mouseDown(with: event)
+    }
+
+    // MARK: Reading
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        timer?.invalidate()
+        timer = nil
+        if let escMonitor { NSEvent.removeMonitor(escMonitor) }
+        escMonitor = nil
+        guard window != nil else { return }
+        refresh()
+        let timer = Timer(timeInterval: Self.refreshInterval, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { return timer.invalidate() }
+                self.tick()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        // Esc also after clicking into text (the field editor would take it otherwise).
+        escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard event.keyCode == 53, let self, event.window === self.window, self.hasKeyFocus else { return event }
+                self.onShowCLI?()
+                return nil
+            }
+        }
+    }
+
+    private func tick() {
+        if let currentSessionKey, currentSessionKey() != sessionKey {
+            onSessionChanged?()
+            return
+        }
+        refresh()
+    }
+
+    /// Reads what the transcript gained (off the main thread) and shows it.
+    func refresh(completion: (() -> Void)? = nil) {
+        if let completion { waiting.append(completion) }
+        guard !reading else {
+            readAgain = true
+            return
+        }
+        reading = true
+        let reader = reader
+        queue.async { [weak self] in
+            let changed = reader.read()
+            let items = changed ? reader.transcript.items : nil
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.reading = false
+                    if let items { self.show(items) } else if !self.loaded { self.show([]) }
+                    if self.readAgain {
+                        self.readAgain = false
+                        self.refresh()
+                        return  // the waiting ones are called after that read
+                    }
+                    let waiting = self.waiting
+                    self.waiting = []
+                    waiting.forEach { $0() }
+                }
+            }
+        }
+    }
+
+    /// Shows `newItems`: views of unchanged items stay, changed ones are rebuilt, new ones are added.
+    private func show(_ newItems: [ClaudeChatTranscript.Item]) {
+        let atBottom = isScrolledToBottom
+        let first = firstShown ?? max(0, newItems.count - Self.pageSize)
+        // An empty first read does not fix where the shown items start.
+        firstShown = newItems.isEmpty ? nil : first
+        if newItems.count < items.count || first > newItems.count {
+            // A replaced transcript: start again.
+            itemViews.forEach { $0.removeFromSuperview() }
+            itemViews = []
+            items = []
+            firstShown = max(0, newItems.count - Self.pageSize)
+            show(newItems)
+            return
+        }
+        guard let firstShown else {
+            items = newItems
+            updateChrome()
+            loaded = true
+            return
+        }
+        let shown = Array(newItems[firstShown...])
+        let old = items.count > firstShown ? Array(items[firstShown...]) : []
+        for (index, item) in shown.enumerated() {
+            if index < old.count {
+                guard old[index] != item else { continue }
+                let view = makeView(item)
+                place(view, at: stack.arrangedSubviews.firstIndex(of: itemViews[index]) ?? 0)
+                itemViews[index].removeFromSuperview()
+                itemViews[index] = view
+            } else {
+                let view = makeView(item)
+                place(view, at: emptyLabel.superview == nil ? nil : stack.arrangedSubviews.firstIndex(of: emptyLabel))
+                itemViews.append(view)
+            }
+        }
+        items = newItems
+        // Followed at the bottom for long: the oldest views go, so the chat keeps about a page and a half.
+        if atBottom, itemViews.count > Self.pageSize * 3 / 2 {
+            let drop = itemViews.count - Self.pageSize
+            itemViews[..<drop].forEach { $0.removeFromSuperview() }
+            itemViews.removeFirst(drop)
+            self.firstShown = firstShown + drop
+        }
+        updateChrome()
+        loaded = true
+        if atBottom || !wasShown { scrollToBottom() }
+        wasShown = true
+    }
+
+    private var wasShown = false
+
+    /// "Show Earlier" at the top while older items are hidden; the empty note when there is nothing.
+    private func updateChrome() {
+        let hasEarlier = (firstShown ?? 0) > 0
+        if hasEarlier, earlier.superview == nil { stack.insertArrangedSubview(earlier, at: 0) }
+        if !hasEarlier { earlier.removeFromSuperview() }
+        if items.isEmpty, emptyLabel.superview == nil { stack.addArrangedSubview(emptyLabel) }
+        if !items.isEmpty { emptyLabel.removeFromSuperview() }
+    }
+
+    @objc private func showEarlier() {
+        guard let first = firstShown, first > 0 else { return }
+        let newFirst = max(0, first - Self.pageSize)
+        let added = items[newFirst..<first].map(makeView)
+        let insertAt = stack.arrangedSubviews.firstIndex(of: earlier).map { $0 + 1 } ?? 0
+        for (offset, view) in added.enumerated() { place(view, at: insertAt + offset) }
+        itemViews.insert(contentsOf: added, at: 0)
+        firstShown = newFirst
+        // The reading position stays: the document grows above it.
+        let before = scroll.documentView?.frame.height ?? 0
+        let offset = scroll.contentView.bounds.origin.y
+        updateChrome()
+        layoutSubtreeIfNeeded()
+        let grown = (scroll.documentView?.frame.height ?? 0) - before
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: offset + grown))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    private var isScrolledToBottom: Bool {
+        guard let document = scroll.documentView else { return true }
+        return scroll.contentView.bounds.maxY >= document.frame.height - 24
+    }
+
+    private func scrollToBottom() {
+        layoutSubtreeIfNeeded()
+        guard let document = scroll.documentView else { return }
+        let y = max(0, document.frame.height - scroll.contentView.bounds.height)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    // MARK: Item views
+
+    private func makeView(_ item: ClaudeChatTranscript.Item) -> NSView {
+        switch item {
+        case .prompt(let text, let images):
+            var body = text
+            if images > 0 {
+                let note = String(localized: "Pasted images: \(images)", comment: "chat view (#593): pasted images in a prompt")
+                body = body.isEmpty ? note : body + "\n" + note
+            }
+            return bubble(body)
+        case .reply(let text):
+            return fullWidth(label(Self.markdown(text), selectable: true))
+        case .tool(let call):
+            return ToolCallRow(call: call, open: openTools.contains(call.id)) { [weak self] id, open in
+                if open { self?.openTools.insert(id) } else { self?.openTools.remove(id) }
+            }
+        case .command(let name, let output):
+            let text = NSMutableAttributedString(string: "› " + name, attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.secondaryLabelColor])
+            if !output.isEmpty {
+                text.append(NSAttributedString(string: "\n" + TranscriptPreview.cut(output), attributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor]))
+            }
+            return fullWidth(label(text, selectable: true))
+        case .compacted:
+            return note(String(localized: "Conversation compacted", comment: "chat view (#593): the agent compacted the conversation"))
+        case .interrupted:
+            return note(String(localized: "Interrupted", comment: "chat view (#593): the person stopped the agent"))
+        case .notice(let text):
+            return note(text)
+        }
+    }
+
+    private func label(_ text: NSAttributedString, selectable: Bool) -> NSTextField {
+        let field = NSTextField(labelWithAttributedString: text)
+        field.isSelectable = selectable
+        field.allowsEditingTextAttributes = true  // keeps link and code styling while selected
+        field.lineBreakMode = .byWordWrapping
+        field.maximumNumberOfLines = 0
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.translatesAutoresizingMaskIntoConstraints = false
+        return field
+    }
+
+    private func fullWidth(_ view: NSView) -> NSView {
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
+    }
+
+    /// Adds an item's view at `index` of the stack (the end when nil), as wide as the stack's content.
+    private func place(_ view: NSView, at index: Int? = nil) {
+        if let index { stack.insertArrangedSubview(view, at: index) } else { stack.addArrangedSubview(view) }
+        let width = view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -(stack.edgeInsets.left + stack.edgeInsets.right))
+        // Above a bubble's preferred width, so a long prompt wraps instead of widening the chat; below required,
+        // for the moment the stack has no width yet.
+        width.priority = NSLayoutConstraint.Priority(999)
+        width.isActive = true
+    }
+
+    private func bubble(_ text: String) -> NSView {
+        let row = NSView()
+        row.translatesAutoresizingMaskIntoConstraints = false
+        let box = BubbleView()
+        box.translatesAutoresizingMaskIntoConstraints = false
+        let field = label(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor]),
+                          selectable: true)
+        box.addSubview(field)
+        // As wide as the text needs (a short prompt is a small bubble); a long one wraps within the row, 48 pt kept
+        // free on the left.
+        let textWidth = ceil(field.attributedStringValue.boundingRect(with: NSSize(width: 100_000, height: 100_000),
+                                                                      options: [.usesLineFragmentOrigin]).width)
+        let fit = box.widthAnchor.constraint(equalToConstant: textWidth + 20 + 4)
+        // Below the window's wish to keep its size (500): a long prompt wraps, it never widens the window.
+        fit.priority = NSLayoutConstraint.Priority(450)
+        fit.isActive = true
+        row.addSubview(box)
+        NSLayoutConstraint.activate([
+            field.topAnchor.constraint(equalTo: box.topAnchor, constant: 7),
+            field.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -7),
+            field.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 10),
+            field.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -10),
+            box.topAnchor.constraint(equalTo: row.topAnchor),
+            box.bottomAnchor.constraint(equalTo: row.bottomAnchor),
+            box.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+            box.leadingAnchor.constraint(greaterThanOrEqualTo: row.leadingAnchor, constant: 48),
+        ])
+        return fullWidth(row)
+    }
+
+    private func note(_ text: String) -> NSView {
+        let field = label(NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor]), selectable: true)
+        field.alignment = .center
+        return fullWidth(field)
+    }
+
+    /// A reply's inline Markdown (bold, italic, code, links) with its line breaks; block syntax stays as typed.
+    static func markdown(_ text: String) -> NSAttributedString {
+        let body = NSFont.systemFont(ofSize: 13)
+        guard let parsed = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace,
+                                                                              failurePolicy: .returnPartiallyParsedIfPossible)) else {
+            return NSAttributedString(string: text, attributes: [.font: body, .foregroundColor: NSColor.labelColor])
+        }
+        let result = NSMutableAttributedString()
+        for run in parsed.runs {
+            let piece = String(parsed[run.range].characters)
+            var font = body
+            if let intent = run.inlinePresentationIntent {
+                if intent.contains(.code) { font = .monospacedSystemFont(ofSize: 12, weight: .regular) }
+                if intent.contains(.stronglyEmphasized) { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
+                if intent.contains(.emphasized) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+            }
+            var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
+            // Only web and mail links open (agent output may hold file:// or other apps' URL schemes); others stay text.
+            if let link = run.link, ["http", "https", "mailto"].contains(link.scheme?.lowercased() ?? "") {
+                attributes[.link] = link
+            }
+            if run.inlinePresentationIntent?.contains(.code) == true {
+                attributes[.backgroundColor] = NSColor.quaternaryLabelColor
+            }
+            result.append(NSAttributedString(string: piece, attributes: attributes))
+        }
+        return result
+    }
+
+    // MARK: Tests
+    #if DEBUG
+
+    /// `debug.chat`: what is shown.
+    func debugState() -> JSONValue {
+        let kinds: [JSONValue] = items[(firstShown ?? 0)...].map { item in
+            switch item {
+            case .prompt: .string("prompt")
+            case .reply: .string("reply")
+            case .tool: .string("tool")
+            case .command: .string("command")
+            case .compacted: .string("compacted")
+            case .interrupted: .string("interrupted")
+            case .notice: .string("notice")
+            }
+        }
+        return .object(["loaded": .bool(loaded), "items": .number(Double(items.count)),
+                        "firstShown": .number(Double(firstShown ?? 0)), "kinds": .array(kinds),
+                        "views": .number(Double(itemViews.count)), "earlier": .bool(earlier.superview != nil),
+                        "openTools": .array(openTools.sorted().map(JSONValue.string)),
+                        "links": .array(debugLinks().map(JSONValue.string))])
+    }
+
+    /// The links the shown text fields would open.
+    private func debugLinks() -> [String] {
+        itemViews.compactMap { $0 as? NSTextField }.flatMap { field -> [String] in
+            var links: [String] = []
+            let text = field.attributedStringValue
+            text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+                if let url = value as? URL { links.append(url.absoluteString) }
+            }
+            return links
+        }
+    }
+
+    /// `debug.chat {click_tool}`: opens or closes the tool call with this id, as a click does.
+    func debugToggleTool(_ id: String) -> Bool {
+        guard let row = itemViews.compactMap({ $0 as? ToolCallRow }).first(where: { $0.call.id == id }) else { return false }
+        row.toggle()
+        return true
+    }
+
+    func debugShowEarlier() { showEarlier() }
+
+    func debugScrollToBottom() { scrollToBottom() }
+    #endif
+}
+
+/// Shortening long outputs for the chat view.
+enum TranscriptPreview {
+    /// At most `lines` lines of `text` (and "…" when cut).
+    static func cut(_ text: String, lines: Int = 40) -> String {
+        let all = text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard all.count > lines else { return text }
+        return all.prefix(lines).joined(separator: "\n") + "\n…"
+    }
+}
+
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
+/// The person's prompt: a rounded, tinted box on the right.
+private final class BubbleView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 10
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.16).cgColor
+    }
+}
+
+/// A tool call in one line ("▸ Bash  swift test"); a click shows its result below.
+@MainActor
+final class ToolCallRow: NSStackView {
+    let call: ClaudeChatTranscript.ToolCall
+    private let button = NSButton()
+    private var result: NSTextField?
+    private let onToggle: (String, Bool) -> Void
+    private(set) var isOpen = false
+
+    init(call: ClaudeChatTranscript.ToolCall, open: Bool, onToggle: @escaping (String, Bool) -> Void) {
+        self.call = call
+        self.onToggle = onToggle
+        super.init(frame: .zero)
+        orientation = .vertical
+        alignment = .leading
+        spacing = 4
+        translatesAutoresizingMaskIntoConstraints = false
+        button.isBordered = false
+        button.target = self
+        button.action = #selector(clicked)
+        button.setButtonType(.momentaryChange)
+        button.alignment = .left
+        button.lineBreakMode = .byTruncatingTail
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        addArrangedSubview(button)
+        if open { toggle(notify: false) } else { updateTitle() }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func updateTitle() {
+        let mark = call.result == nil ? "…" : (call.failed ? "✕" : (isOpen ? "▾" : "▸"))
+        let title = NSMutableAttributedString(string: "\(mark) ", attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
+            .foregroundColor: call.failed ? NSColor.systemRed : NSColor.tertiaryLabelColor])
+        title.append(NSAttributedString(string: call.name, attributes: [
+            .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor]))
+        if !call.summary.isEmpty {
+            title.append(NSAttributedString(string: "  " + call.summary, attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor]))
+        }
+        button.attributedTitle = title
+        button.toolTip = call.summary.isEmpty ? call.name : call.summary
+    }
+
+    @objc private func clicked() { toggle() }
+
+    func toggle(notify: Bool = true) {
+        isOpen.toggle()
+        if isOpen {
+            let text = call.result.map { $0.isEmpty ? String(localized: "(no output)", comment: "chat view (#593): a tool call that printed nothing") : TranscriptPreview.cut($0) }
+                ?? String(localized: "Running…", comment: "chat view (#593): a tool call without its result yet")
+            let field = NSTextField(wrappingLabelWithString: text)
+            field.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+            field.textColor = call.failed ? .systemRed : .secondaryLabelColor
+            field.isSelectable = true
+            field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            addArrangedSubview(field)
+            result = field
+        } else {
+            result?.removeFromSuperview()
+            result = nil
+        }
+        updateTitle()
+        if notify { onToggle(call.id, isOpen) }
+    }
+}

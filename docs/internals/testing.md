@@ -175,6 +175,13 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   when it opens; in an instance that is not the active app, those that need a key window are missing.
   `terminals {query, run?}` runs Find in All Terminals (⇧⌘F) without showing the panel: its hits (title, detail,
   positions) for `query`, and with `run` (an index) that hit's action (the pane is focused, its find bar opens).
+- `debug.chat {pane, show?, click_tool?, earlier?, snapshot?, dark?}` (DEBUG builds, #593): a Claude Code pane's
+  chat view: `show` true/false (as View › Show as Chat / Show CLI), `click_tool` opens or closes a tool call by id as a
+  click does, `earlier` as Show Earlier; returns, after the transcript was read, `items`, `kinds` (of the shown ones),
+  `firstShown`, `views`, `openTools`, `links` (what the shown text would open: http, https and mailto only), `path`; `snapshot` adds `png_base64`, a copy drawn in a window never shown
+  (700×900, `dark`). Fake session: an account whose `configDir` holds `projects/<any>/<id>.jsonl`, a workspace created
+  with that account, a stub `claude` in the pane, and `agent.claude_status` with that `session_id`; lines appended to
+  the file show within a second; `agent.claude_status` with another `session_id` whose file exists switches the chat to it.
 - `debug.menubar_animation {action?}` (DEBUG builds, #638): whether the menu bar item's spinner and the assistant's
   pulse run (`spinner`, `pulse`, `working`, `unseen`, `item`); `action` `sleep` / `wake` / `resign` / `activate` /
   `lock` / `unlock` / `saver` / `saverStop` hands the item that notification, as macOS would (to this app only). The item must be shown (`ShowInMenuBar`; isolated

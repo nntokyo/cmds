@@ -1856,6 +1856,17 @@
         }
       }
     },
+    "(no output)": {
+      "comment": "chat view (#593): a tool call that printed nothing",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（出力なし）"
+          }
+        }
+      }
+    },
     "(no user name)": {
       "localizations": {
         "ja": {
@@ -3766,6 +3777,17 @@
         }
       }
     },
+    "Chat (read only)": {
+      "comment": "chat view (#593): header of a Claude Code session shown as a chat",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャット（読み取り専用）"
+          }
+        }
+      }
+    },
     "Check for Updates…": {
       "localizations": {
         "ja": {
@@ -4906,6 +4928,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "セッションを“%1$@”で続けます（切り替え前：“%2$@”）。"
+          }
+        }
+      }
+    },
+    "Conversation compacted": {
+      "comment": "chat view (#593): the agent compacted the conversation",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会話を圧縮しました"
           }
         }
       }
@@ -7155,6 +7188,17 @@
         }
       }
     },
+    "Interrupted": {
+      "comment": "chat view (#593): the person stopped the agent",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中断しました"
+          }
+        }
+      }
+    },
     "Invalid": {
       "localizations": {
         "ja": {
@@ -9376,6 +9420,17 @@
         }
       }
     },
+    "Nothing in this conversation yet.": {
+      "comment": "chat view (#593): empty transcript",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この会話にはまだ何もありません。"
+          }
+        }
+      }
+    },
     "Nothing to sync": {
       "localizations": {
         "ja": {
@@ -10063,6 +10118,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "ペースト"
+          }
+        }
+      }
+    },
+    "Pasted images: %lld": {
+      "comment": "chat view (#593): pasted images in a prompt",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "貼り付けた画像：%lld 枚"
           }
         }
       }
@@ -11498,6 +11564,17 @@
         }
       }
     },
+    "Running…": {
+      "comment": "chat view (#593): a tool call without its result yet",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実行中…"
+          }
+        }
+      }
+    },
     "Runs your ssh (with ~/.ssh/config) and forwards this pane's cmds socket to the server, so cmds-remote.sh there can notify and report agent usage. Nothing is installed on the server.": {
       "localizations": {
         "ja": {
@@ -11576,6 +11653,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "SFTPのプロトコルエラー: %@"
+          }
+        }
+      }
+    },
+    "Show Earlier": {
+      "comment": "chat view (#593): show older messages",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前を表示"
           }
         }
       }
@@ -12276,6 +12364,17 @@
         }
       }
     },
+    "Show CLI": {
+      "comment": "chat view (#593): back to the agent's terminal",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI を表示"
+          }
+        }
+      }
+    },
     "Show CPU and Memory per Workspace": {
       "localizations": {
         "ja": {
@@ -12474,6 +12573,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "読み上げずに表示だけする"
+          }
+        }
+      }
+    },
+    "Show as Chat": {
+      "comment": "View menu (#593): show the focused Claude Code pane as a chat",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットで表示"
           }
         }
       }

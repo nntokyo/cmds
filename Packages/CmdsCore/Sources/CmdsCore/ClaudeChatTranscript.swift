@@ -250,8 +250,8 @@ public struct ClaudeChatTranscript: Equatable, Sendable {
 /// Reads a transcript file as it grows: each `read()` adds the lines written since the last one (a line still being
 /// written waits for its newline), in chunks so a large file does not sit in memory twice. A file replaced by another
 /// (a new inode, or a shorter file) is read again from the start; a read that fails keeps what was read.
-/// Not thread-safe: use one reader from one queue (off the main thread for large files).
-public final class ClaudeChatTranscriptReader {
+/// Not thread-safe (hence `@unchecked Sendable`): use one reader from one queue, off the main thread for large files.
+public final class ClaudeChatTranscriptReader: @unchecked Sendable {
     public let path: String
     public private(set) var transcript = ClaudeChatTranscript()
     /// Bytes read per step.
@@ -264,13 +264,15 @@ public final class ClaudeChatTranscriptReader {
         self.path = path
     }
 
-    private static let userType = Data(#""type":"user""#.utf8)
-    private static let assistantType = Data(#""type":"assistant""#.utf8)
+    /// The `type` of the records a chat shows, compact as Claude Code writes them and with a space after the colon.
+    private static let chatTypes = ["user", "assistant"].flatMap { type in
+        [Data(#""type":"\#(type)""#.utf8), Data(#""type": "\#(type)""#.utf8)]
+    }
 
-    /// Whether a line can be a chat item: the CLI's own records (request copies of many megabytes) are skipped
-    /// without being parsed. A line that only contains the text is parsed and then skipped as before.
+    /// Whether a line can be a chat item: other records (request copies of many megabytes, attachments) are skipped
+    /// without being parsed. A line that only mentions the type is parsed and then skipped as before.
     static func mayBeChat(_ line: Data) -> Bool {
-        line.range(of: userType) != nil || line.range(of: assistantType) != nil
+        chatTypes.contains { line.range(of: $0) != nil }
     }
 
     /// Reads what was added; true when the items changed.
