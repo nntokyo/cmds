@@ -81,7 +81,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   "profiles", "dark": true}` (the password and login profile managers, in either appearance): the window is built and drawn
   off screen in the light appearance, never shown; `png_base64` is the picture and `windowsShown` the number of this
   instance's windows on screen besides the main one (stays 0). `{"tab": "assistant"}`
-  picks a tab; the Assistant tab scrolls (at most 540 pt, less on a small screen, #264): `scroll: "top"|"bottom"`
+  picks a tab; the Assistant tab scrolls (at most 540 pt, less on a small screen, #264): `scroll: "top"|"bottom"` or a fraction such as `"0.3"`
   shows its first or last rows, and `snapshot: true` adds `png_base64`, the tab drawn off screen without the toolbar
   (also with the screen locked; transparent background, so composite it on a dark or light colour to view it).
   `debug.settings_resize {size?: [width, height]}` resizes the hidden Settings window to that content size and

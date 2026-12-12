@@ -72,6 +72,7 @@ final class AssistantNvidiaVoice {
     /// Queues `text` (cut into pieces the service takes) as parts of utterance `number`, spoken with `voice`.
     func enqueue(_ text: String, number: Int, voice: String, manner: AssistantVoice.Manner) {
         pitch.rate = Float(Self.playbackRate(manner.rate))
+        player.volume = Float(manner.volume)  // #631
         let pieces = NvidiaSpeech.pieces(text)
         guard !pieces.isEmpty else { return onEnd?(number) ?? () }
         for (index, piece) in pieces.enumerated() {

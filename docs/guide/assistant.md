@@ -238,7 +238,8 @@ it to see the last answer again; drag it anywhere (cmds remembers where). In the
 off with Settings › Assistant › **Show while waiting**, or make it larger with **Orb size** (small 56 pt, medium
 72 pt).
 
-Settings › Assistant also chooses the voice and its rate, or **Show answers without speaking**.
+Settings › Assistant also chooses the voice, its rate and its **volume** (a share of the Mac's volume, so announcements
+can stay quieter than music or a call), or **Show answers without speaking**.
 
 **Personal Voice.** Your own Personal Voice (made in System Settings › Accessibility › Personal Voice) can speak the
 answers: click **Use my Personal Voice…**, allow cmds when macOS asks, and pick it in the Voice list, marked

@@ -436,10 +436,10 @@ final class AssistantController {
         }
     }
 
-    /// The voice, rate and language from the settings; muted as in effect unless given.
+    /// The voice, rate, volume and language from the settings; muted as in effect unless given.
     func manner(muted: Bool? = nil) -> AssistantVoice.Manner {
         AssistantVoice.Manner(language: language.voiceLanguage, voice: settings.assistantVoice, rate: settings.assistantRate,
-                              muted: (muted ?? (self.muted || remoteIsCurrent)) || quietReason != nil)
+                              volume: settings.assistantVolume, muted: (muted ?? (self.muted || remoteIsCurrent)) || quietReason != nil)
     }
 
     /// Another sentence of the answer being spoken while it is written; `text` is all of it so far (HUD, echo).
