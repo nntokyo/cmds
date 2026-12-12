@@ -48,7 +48,7 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
 
     /// One spinner turn takes this long, in `steps` frames.
     private static let turn: TimeInterval = 1.2
-    private static let steps = 12
+    private static let steps = 8
 
     /// `showWorkspace` brings the main window forward, on a workspace if one is given, at a pane if one is given (else
     /// at the workspace's pane that waits).

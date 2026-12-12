@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Menu bar: the working spinner turns in 8 frames instead of 12 at the same speed, about a third less redrawing of the menu bar while agents work (#644).
+
 ### Fixed
 
 - Settings in Japanese: every label ends in the full-width colon (12 ended in an ASCII one) (#641).
