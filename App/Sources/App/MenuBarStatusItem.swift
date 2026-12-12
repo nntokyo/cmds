@@ -80,6 +80,12 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(visibilityChanged(_:)), name: name,
                                                               object: nil)
         }
+        // A lock without the displays sleeping, and the screen saver, are only told this way.
+        for name in [Self.screenLocked, Self.screenUnlocked, Self.saverStarted, Self.saverStopped] {
+            DistributedNotificationCenter.default().addObserver(self, selector: #selector(visibilityChanged(_:)), name: name,
+                                                                object: nil)
+        }
+        screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0  // launched with the displays off
         settingsChanged()
     }
 
@@ -132,16 +138,29 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     /// The displays sleep (the screen locks after it, or not) / another user's session is in front (#638).
     private var screensAsleep = false
     private var sessionInactive = false
+    private var screenLocked = false
+    private var saverRunning = false
+    private static let screenLocked = Notification.Name("com.apple.screenIsLocked")
+    private static let screenUnlocked = Notification.Name("com.apple.screenIsUnlocked")
+    private static let saverStarted = Notification.Name("com.apple.screensaver.didstart")
+    private static let saverStopped = Notification.Name("com.apple.screensaver.didstop")
     /// The menu bar cannot be seen: the spinner and the assistant's pulse stop (they redrew about ten times a second
     /// for nobody, often for hours while agents work unattended) and the icon is redrawn once when it can again.
-    private var unseen: Bool { screensAsleep || sessionInactive }
+    private var unseen: Bool { screensAsleep || sessionInactive || screenLocked || saverRunning }
 
     @objc private func visibilityChanged(_ notification: Notification) {
         switch notification.name {
         case NSWorkspace.screensDidSleepNotification: screensAsleep = true
         case NSWorkspace.screensDidWakeNotification: screensAsleep = false
         case NSWorkspace.sessionDidResignActiveNotification: sessionInactive = true
-        case NSWorkspace.sessionDidBecomeActiveNotification: sessionInactive = false
+        case NSWorkspace.sessionDidBecomeActiveNotification:
+            sessionInactive = false
+            // The displays may have woken for another user meanwhile (that wake is not told to this session).
+            screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        case Self.screenLocked: screenLocked = true
+        case Self.screenUnlocked: screenLocked = false
+        case Self.saverStarted: saverRunning = true
+        case Self.saverStopped: saverRunning = false
         default: return
         }
         appliedCounts = nil
@@ -465,8 +484,13 @@ extension MenuBarStatusItem {
         let names: [String: Notification.Name] = ["sleep": NSWorkspace.screensDidSleepNotification,
                                                   "wake": NSWorkspace.screensDidWakeNotification,
                                                   "resign": NSWorkspace.sessionDidResignActiveNotification,
-                                                  "activate": NSWorkspace.sessionDidBecomeActiveNotification]
-        if let action, let name = names[action] { NSWorkspace.shared.notificationCenter.post(name: name, object: nil) }
+                                                  "activate": NSWorkspace.sessionDidBecomeActiveNotification,
+                                                  "lock": Self.screenLocked, "unlock": Self.screenUnlocked,
+                                                  "saver": Self.saverStarted, "saverStop": Self.saverStopped]
+        if let action, let name = names[action] {
+            // Delivered to this app only (a distributed post would reach every app on the Mac).
+            visibilityChanged(Notification(name: name))
+        }
         return .object(["spinner": .bool(spinner != nil), "pulse": .bool(assistantPulse != nil),
                         "working": .number(Double(appliedCounts?.working ?? 0)), "unseen": .bool(unseen),
                         "item": .bool(item != nil)])

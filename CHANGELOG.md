@@ -9,8 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Menu bar: the spinner (and the assistant's pulse) stop while the displays sleep, the screen is locked or another
-  user is in front; it redrew about ten times a second for nobody, at up to a fifth of a core (#638).
+- Menu bar: the spinner (and the assistant's pulse) stop while the displays sleep, the screen is locked, the screen
+  saver runs or another user is in front; it redrew about ten times a second for nobody, at up to a fifth of a core (#638).
 
 ## [0.67.0] - 2026-12-12
 
