@@ -171,6 +171,7 @@ final class ChromeBookmarkStore {
             let tree: ChromeBookmarks.Tree?? = unchanged ? .none : .some(read)
             let finalProblem = problem
             let complete = !incomplete
+            let icons = iconData
             await MainActor.run {
                 let store = ChromeBookmarkStore.shared
                 store.reading = false
@@ -185,9 +186,9 @@ final class ChromeBookmarkStore {
                 let usable = finalProblem == nil || finalProblem == .partlyEncrypted
                 store.loadedFile = usable && complete ? file : nil
                 store.loadedSignature = usable && complete ? signature : nil
-                if read != store.tree || finalProblem != store.problem || !iconData.isEmpty {
+                if read != store.tree || finalProblem != store.problem || !icons.isEmpty {
                     store.tree = read
-                    store.iconData = iconData
+                    store.iconData = icons
                     store.icons = [:]
                     store.problem = finalProblem
                     NotificationCenter.default.post(name: Self.didChange, object: store)

@@ -57,8 +57,9 @@ enum MenuShortcuts {
         }
     }
 
-    static func entries(in menu: NSMenu? = NSApp.mainMenu) -> [Entry] {
-        guard let menu else { return [] }
+    /// `menu`: the main menu when not given.
+    static func entries(in given: NSMenu? = nil) -> [Entry] {
+        guard let menu = given ?? NSApp.mainMenu else { return [] }
         let found = items(in: menu, path: [], visible: true)
         var counts: [String: Int] = [:]
         for (_, item) in found { counts[actionName(item), default: 0] += 1 }
@@ -81,8 +82,8 @@ enum MenuShortcuts {
 
     /// Remembers the built keys, then applies the saved changes (at launch, after `MainMenu.build`). A saved change
     /// whose item no longer exists, or whose key another item took meanwhile, is skipped.
-    static func applySaved(to menu: NSMenu? = NSApp.mainMenu) {
-        guard let menu else { return }
+    static func applySaved(to given: NSMenu? = nil) {
+        guard let menu = given ?? NSApp.mainMenu else { return }
         for (_, item) in items(in: menu, path: [], visible: false) where defaults[ObjectIdentifier(item)] == nil {
             defaults[ObjectIdentifier(item)] = .some(shortcut(of: item))
         }
