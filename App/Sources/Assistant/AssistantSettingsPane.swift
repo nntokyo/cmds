@@ -134,12 +134,14 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         rateSlider.minValue = AppSettings.assistantRateRange.lowerBound
         rateSlider.maxValue = AppSettings.assistantRateRange.upperBound
         rateSlider.target = self
+        rateSlider.isContinuous = false  // once on letting go: the sample (#634) is said then
         rateSlider.action = #selector(rateChanged)
         rateSlider.widthAnchor.constraint(equalToConstant: 200).isActive = true
         rateSlider.setAccessibilityLabel(String(localized: "Speaking rate", comment: "Settings › Assistant"))
         volumeSlider.minValue = AppSettings.assistantVolumeRange.lowerBound
         volumeSlider.maxValue = AppSettings.assistantVolumeRange.upperBound
         volumeSlider.target = self
+        volumeSlider.isContinuous = false
         volumeSlider.action = #selector(volumeChanged)
         volumeSlider.widthAnchor.constraint(equalToConstant: 200).isActive = true
         volumeSlider.setAccessibilityLabel(String(localized: "Speaking volume", comment: "Settings › Assistant"))
@@ -517,15 +519,34 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
 
     @objc private func voiceChanged() {
         settings.assistantVoice = voicePopup.selectedItem?.representedObject as? String
+        speakSample()
     }
 
     @objc private func rateChanged() {
         settings.assistantRate = (rateSlider.doubleValue * 100).rounded() / 100
+        speakSample()
     }
 
     @objc private func volumeChanged() {
         settings.assistantVolume = (volumeSlider.doubleValue * 100).rounded() / 100
+        speakSample()
     }
+
+    /// How the assistant sounds with the new voice, rate or volume (#634).
+    private func speakSample() {
+        if #available(macOS 26.0, *) { AssistantController.shared?.speakSample() }
+    }
+
+    #if DEBUG
+    /// Tests (`debug.show_settings` `assistantRate` / `assistantVolume`): the slider moved to `value`, then let go.
+    func debugSlide(rate: Double?, volume: Double?) {
+        for (slider, value) in [(rateSlider, rate), (volumeSlider, volume)] {
+            guard let value else { continue }
+            slider.doubleValue = value
+            slider.sendAction(slider.action, to: slider.target)
+        }
+    }
+    #endif
 
     @objc private func quietChanged() {
         settings.assistantQuietCamera = quietCameraCheckbox.state == .on

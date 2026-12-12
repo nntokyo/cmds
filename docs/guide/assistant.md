@@ -239,7 +239,9 @@ off with Settings › Assistant › **Show while waiting**, or make it larger wi
 72 pt).
 
 Settings › Assistant also chooses the voice, its rate and its **volume** (a share of the Mac's volume, so announcements
-can stay quieter than music or a call), or **Show answers without speaking**.
+can stay quieter than music or a call), or **Show answers without speaking**. When you pick another voice or let go of
+the Rate or Volume slider, it says a short sentence (「この声で話します。」) so you hear the change, unless it is
+answering or saying something else, or muted (or, while it is on, in a quiet time).
 
 **Personal Voice.** Your own Personal Voice (made in System Settings › Accessibility › Personal Voice) can speak the
 answers: click **Use my Personal Voice…**, allow cmds when macOS asks, and pick it in the Voice list, marked

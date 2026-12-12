@@ -105,6 +105,8 @@ public enum AssistantLine: Equatable, Sendable {
     /// The start of the morning / evening summary (#614), before the status.
     case morningGreeting
     case eveningGreeting
+    /// Settings › Assistant changed the voice, its rate or volume (#634): how it sounds now.
+    case voiceSample
     /// An agent's message for the user (`notify_user`, #551), labelled with its workspace.
     case agentMessage(workspace: String, text: String)
 
@@ -192,6 +194,7 @@ public enum AssistantLine: Equatable, Sendable {
             return "\(agent) in \(workspace) goes on with the account \(account)."
         case .morningGreeting: return "Good morning."
         case .eveningGreeting: return "Good evening."
+        case .voiceSample: return "This is how I sound now."
         case .agentMessage(let workspace, let text): return "An agent in \(workspace) says: \(text)"
         }
     }

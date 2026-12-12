@@ -769,6 +769,9 @@ final class APIServer {
                 if let scroll = try params.string("scroll") {
                     SettingsWindowController.shared.debugScroll(fraction: scroll == "bottom" ? 1 : Double(scroll) ?? 0)
                 }
+                // Settings › Assistant's Rate / Volume slider moved and let go (#634: the sample is said).
+                SettingsWindowController.shared.assistantPane.debugSlide(rate: try params.double("assistantRate"),
+                                                                         volume: try params.double("assistantVolume"))
                 let frame = SettingsWindowController.shared.window?.frame ?? .zero
                 var result: [String: JSONValue] = [
                     "window": .number(Double(SettingsWindowController.shared.window?.windowNumber ?? 0)),

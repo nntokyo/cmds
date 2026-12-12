@@ -14685,6 +14685,17 @@
         }
       }
     },
+    "This is how I sound now.": {
+      "comment": "assistant: said after the user changed its voice, rate or volume in Settings (#634)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この声で話します。"
+          }
+        }
+      }
+    },
     "This item is already in the Trash.": {
       "localizations": {
         "ja": {
