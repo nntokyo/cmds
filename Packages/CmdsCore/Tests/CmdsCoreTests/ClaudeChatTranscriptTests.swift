@@ -1,0 +1,137 @@
+import Foundation
+import XCTest
+@testable import CmdsCore
+
+/// A Claude Code transcript read as chat items (#593).
+final class ClaudeChatTranscriptTests: XCTestCase {
+    private func user(_ content: String, uuid: String = UUID().uuidString, extra: String = "") -> String {
+        #"{"type":"user","uuid":"\#(uuid)"\#(extra),"message":{"role":"user","content":\#(content)}}"#
+    }
+    private func assistant(_ blocks: String, uuid: String = UUID().uuidString) -> String {
+        #"{"type":"assistant","uuid":"\#(uuid)","message":{"role":"assistant","content":[\#(blocks)]}}"#
+    }
+
+    func testPromptReplyAndToolCall() {
+        let transcript = ClaudeChatTranscript(lines: [
+            #"{"type":"session-owner","pid":1}"#,
+            user(#""fix the tests""#),
+            assistant(#"{"type":"thinking","thinking":"hmm"}"#),
+            assistant(#"{"type":"text","text":"Running them.\n"}"#),
+            assistant(#"{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"swift test\nmore","description":"Run"}}"#),
+            user(#"[{"type":"tool_result","tool_use_id":"t1","content":[{"type":"text","text":"1 failure"}],"is_error":true}]"#),
+            assistant(#"{"type":"text","text":"Fixed."}"#),
+        ])
+        XCTAssertEqual(transcript.items, [
+            .prompt(text: "fix the tests", images: 0),
+            .reply(text: "Running them."),
+            .tool(.init(id: "t1", name: "Bash", summary: "swift test", result: "1 failure", failed: true)),
+            .reply(text: "Fixed."),
+        ])
+    }
+
+    func testCommandsNotesAndSkippedLines() {
+        let transcript = ClaudeChatTranscript(lines: [
+            user(#""<command-name>/model</command-name>\n<command-args>opus</command-args>""#),
+            user(#""<local-command-stdout>Set model to Opus</local-command-stdout>""#),
+            user(#""Caveat: local commands""#, extra: #","isMeta":true"#),
+            user(#""sub task""#, extra: #","isSidechain":true"#),
+            user(#""Summary of the earlier part""#, extra: #","isCompactSummary":true"#),
+            user(#"[{"type":"text","text":"look <system-reminder>secret</system-reminder>"},{"type":"image","source":{}}]"#),
+            user(#"[{"type":"text","text":"[Request interrupted by user]"}]"#),
+            user(#""<bash-input>git status</bash-input>""#),
+            user(#""<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>""#),
+            user(#""<task-notification><task-id>b1</task-id><summary>Build finished</summary></task-notification>""#),
+            "not json",
+        ])
+        XCTAssertEqual(transcript.items, [
+            .command(name: "/model opus", output: "Set model to Opus"),
+            .compacted(summary: "Summary of the earlier part"),
+            .prompt(text: "look", images: 1),
+            .interrupted,
+            .command(name: "! git status", output: "clean"),
+            .notice(text: "Build finished"),
+        ])
+    }
+
+    func testRepeatedLinesAndToolSummaries() {
+        let line = user(#""hi""#, uuid: "u1")
+        XCTAssertEqual(ClaudeChatTranscript(lines: [line, line]).items.count, 1, "a line written twice counts once")
+        XCTAssertEqual(ClaudeChatTranscript.summary(name: "Read", input: ["file_path": "/a/b.swift", "limit": 3]), "/a/b.swift")
+        XCTAssertEqual(ClaudeChatTranscript.summary(name: "X", input: ["zeta": "z", "alpha": "a"]), "a")
+        XCTAssertEqual(ClaudeChatTranscript.summary(name: "X", input: nil), "")
+        let long = String(repeating: "x", count: ClaudeChatTranscript.resultLimit + 10)
+        let cut = ClaudeChatTranscript(lines: [
+            assistant(#"{"type":"tool_use","id":"t","name":"Read","input":{}}"#),
+            user(#"[{"type":"tool_result","tool_use_id":"t","content":"\#(long)"}]"#),
+        ])
+        guard case .tool(let call) = cut.items.first else { return XCTFail() }
+        XCTAssertEqual(call.result?.count, ClaudeChatTranscript.resultLimit)
+        XCTAssertFalse(call.failed)
+    }
+
+    /// Review findings: reminders hidden everywhere and before anything is told apart, markers only count at the
+    /// start, every output stream kept, output after a compact summary, results before their call.
+    func testRemindersMarkersAndOutputs() {
+        let transcript = ClaudeChatTranscript(lines: [
+            assistant(#"{"type":"tool_use","id":"r","name":"Read","input":{"file_path":"/a"}}"#),
+            user(#"[{"type":"tool_result","tool_use_id":"r","content":"1 code\n<system-reminder>hidden</system-reminder>"}]"#),
+            user(#"[{"type":"text","text":"please review"},{"type":"text","text":"<system-reminder>x <command-name>secret</command-name></system-reminder>"}]"#),
+            user(#""why does it log [Request interrupted by user]?""#),
+            user(#""what is <local-command-stdout>x</local-command-stdout>?""#),
+            user(#""<bash-input>false</bash-input>""#),
+            user(#""<bash-stdout></bash-stdout><bash-stderr>boom</bash-stderr>""#),
+            user(#""<command-name>/compact</command-name>""#),
+            user(#""Summary""#, extra: #","isCompactSummary":true"#),
+            user(#""<local-command-stdout>Compacted</local-command-stdout>""#),
+            user(#""<task-notification><task-id>b1</task-id><status>done</status></task-notification>""#),
+            user(#"[{"type":"tool_result","tool_use_id":"late","content":"early"}]"#),
+            assistant(#"{"type":"tool_use","id":"late","name":"Bash","input":{"command":"ls"}}"#),
+            #"{"type":"assistant","uuid":"e","isApiErrorMessage":true,"message":{"role":"assistant","content":[{"type":"text","text":"API Error: 529"}]}}"#,
+        ])
+        XCTAssertEqual(transcript.items, [
+            .tool(.init(id: "r", name: "Read", summary: "/a", result: "1 code")),
+            .prompt(text: "please review", images: 0),
+            .prompt(text: "why does it log [Request interrupted by user]?", images: 0),
+            .prompt(text: "what is <local-command-stdout>x</local-command-stdout>?", images: 0),
+            .command(name: "! false", output: "boom"),
+            .command(name: "/compact", output: "Compacted"),
+            .compacted(summary: "Summary"),
+            .notice(text: "b1 done"),
+            .tool(.init(id: "late", name: "Bash", summary: "ls", result: "early")),
+            .notice(text: "API Error: 529"),
+        ])
+    }
+
+    func testReaderStartsAgainForAReplacedFile() throws {
+        let path = NSTemporaryDirectory() + "chat-\(UUID().uuidString).jsonl"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        try Data((user(#""old""#) + "\n").utf8).write(to: URL(fileURLWithPath: path))
+        let reader = ClaudeChatTranscriptReader(path: path)
+        reader.read()
+        // A longer file in its place (written to a new file and moved over it, as editors and atomic writes do).
+        try Data((user(#""new1""#) + "\n" + user(#""new2""#) + "\n").utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+        XCTAssertTrue(reader.read())
+        XCTAssertEqual(reader.transcript.items, [.prompt(text: "new1", images: 0), .prompt(text: "new2", images: 0)])
+        XCTAssertFalse(ClaudeChatTranscriptReader(path: path + ".missing").read())
+    }
+
+    func testReaderFollowsAGrowingFile() throws {
+        let path = NSTemporaryDirectory() + "chat-\(UUID().uuidString).jsonl"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        try Data((user(#""one""#) + "\n" + #"{"type":"user","mess"#).utf8).write(to: URL(fileURLWithPath: path))
+        let reader = ClaudeChatTranscriptReader(path: path)
+        XCTAssertTrue(reader.read())
+        XCTAssertEqual(reader.transcript.items, [.prompt(text: "one", images: 0)], "the unfinished line waits")
+        XCTAssertFalse(reader.read())
+        let handle = try XCTUnwrap(FileHandle(forWritingAtPath: path))
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data((#"age":{"role":"user","content":"two"}}"# + "\n").utf8))
+        try handle.close()
+        XCTAssertTrue(reader.read())
+        XCTAssertEqual(reader.transcript.items.last, .prompt(text: "two", images: 0))
+        // Replaced by a shorter file: read again from the start.
+        try Data((user(#""new""#) + "\n").utf8).write(to: URL(fileURLWithPath: path))
+        XCTAssertTrue(reader.read())
+        XCTAssertEqual(reader.transcript.items, [.prompt(text: "new", images: 0)])
+    }
+}

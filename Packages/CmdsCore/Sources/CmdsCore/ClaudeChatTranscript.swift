@@ -1,0 +1,314 @@
+import Darwin
+import Foundation
+
+/// A Claude Code session read from its transcript (`<config dir>/projects/*/<id>.jsonl`) as the items of a chat view
+/// (#593): the person's prompts, the agent's replies, its tool calls with their results, local commands and notes.
+/// Thinking, subagents' lines (`isSidechain`), meta lines, `<system-reminder>` text (also inside tool results) and the
+/// CLI's own records are left out; unknown line types are skipped, so a newer Claude Code that adds records still reads.
+public struct ClaudeChatTranscript: Equatable, Sendable {
+    public enum Item: Equatable, Sendable {
+        /// What the person typed (`images`: pasted images, shown as a count).
+        case prompt(text: String, images: Int)
+        /// The agent's reply text (Markdown).
+        case reply(text: String)
+        /// A tool call: its name, a one-line summary of its input, and its result once it came.
+        case tool(ToolCall)
+        /// A local command (`/model`, `! git status`) and what it printed.
+        case command(name: String, output: String)
+        /// The conversation was compacted: the summary the agent continues from.
+        case compacted(summary: String)
+        /// The person stopped the agent (Esc).
+        case interrupted
+        /// Something Claude Code said by itself: a background task that finished, an API error.
+        case notice(text: String)
+    }
+
+    public struct ToolCall: Equatable, Sendable {
+        public var id: String
+        public var name: String
+        /// The input in one line (a command, a file path, a pattern), "" when there is nothing short to show.
+        public var summary: String
+        /// nil until the result is in the transcript.
+        public var result: String?
+        public var failed = false
+    }
+
+    /// Longest tool result kept per call (the rest is cut with "…"): a chat view shows results folded.
+    public static let resultLimit = 8_000
+
+    public private(set) var items: [Item] = []
+    /// Goes up with every change of `items` (cheaper to compare than the items).
+    public private(set) var revision = 0
+    /// Index in `items` of each tool call by its id, to put its result there.
+    private var toolIndex: [String: Int] = [:]
+    /// Results whose call is not in the transcript yet.
+    private var earlyResults: [String: (text: String, failed: Bool)] = [:]
+    /// The last local command, while its output may still follow (a compact summary may come in between).
+    private var openCommand: Int?
+    private var seen: Set<String> = []
+
+    public init() {}
+
+    public init(lines: some Sequence<some StringProtocol>) {
+        for line in lines { append(line: Data(line.utf8)) }
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.items == rhs.items }
+
+    /// Adds one JSONL line; lines that are not chat items (or not JSON) are ignored.
+    public mutating func append(line: some DataProtocol) {
+        let data = line as? Data ?? Data(line)
+        guard let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let type = entry["type"] as? String, type == "user" || type == "assistant",
+              entry["isSidechain"] as? Bool != true, entry["isMeta"] as? Bool != true,
+              let message = entry["message"] as? [String: Any] else { return }
+        // The same line can be written again: its uuid counts once.
+        if let uuid = entry["uuid"] as? String {
+            guard seen.insert(uuid).inserted else { return }
+        }
+        if type == "assistant" {
+            if entry["isApiErrorMessage"] as? Bool == true {
+                let text = Self.texts(message["content"]).joined(separator: "\n")
+                if !text.isEmpty { add(.notice(text: text)) }
+                return
+            }
+            appendAssistant(message["content"])
+        } else if entry["isCompactSummary"] as? Bool == true {
+            add(.compacted(summary: Self.visible(Self.texts(message["content"]).joined(separator: "\n"))))
+        } else {
+            appendUser(message["content"])
+        }
+    }
+
+    private mutating func add(_ item: Item) {
+        switch item {
+        case .command: openCommand = items.count
+        case .compacted, .notice: break
+        default: openCommand = nil
+        }
+        items.append(item)
+        revision += 1
+    }
+
+    private mutating func replace(at index: Int, with item: Item) {
+        items[index] = item
+        revision += 1
+    }
+
+    private mutating func appendAssistant(_ content: Any?) {
+        if let text = content as? String {
+            appendReply(text)
+            return
+        }
+        for block in content as? [[String: Any]] ?? [] {
+            switch block["type"] as? String {
+            case "text":
+                appendReply(block["text"] as? String ?? "")
+            case "tool_use":
+                guard let id = block["id"] as? String, toolIndex[id] == nil else { continue }
+                let name = block["name"] as? String ?? "tool"
+                var call = ToolCall(id: id, name: name, summary: Self.summary(name: name, input: block["input"] as? [String: Any]))
+                if let early = earlyResults.removeValue(forKey: id) {
+                    call.result = early.text
+                    call.failed = early.failed
+                }
+                toolIndex[id] = items.count
+                add(.tool(call))
+            default:
+                continue  // thinking, redacted thinking, server tools' blocks
+            }
+        }
+    }
+
+    private mutating func appendReply(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        add(.reply(text: trimmed))
+    }
+
+    private mutating func appendUser(_ content: Any?) {
+        if let text = content as? String {
+            appendPrompt([text], images: 0)
+            return
+        }
+        guard let blocks = content as? [[String: Any]] else { return }
+        var texts: [String] = []
+        var images = 0
+        for block in blocks {
+            switch block["type"] as? String {
+            case "tool_result":
+                guard let id = block["tool_use_id"] as? String else { continue }
+                let text = TranscriptText.truncate(Self.visible(Self.texts(block["content"]).joined(separator: "\n")),
+                                                   Self.resultLimit)
+                let failed = block["is_error"] as? Bool == true
+                guard let index = toolIndex[id], case .tool(var call) = items[index] else {
+                    earlyResults[id] = (text, failed)
+                    continue
+                }
+                call.result = text
+                call.failed = failed
+                replace(at: index, with: .tool(call))
+            case "text":
+                texts.append(block["text"] as? String ?? "")
+            case "image":
+                images += 1
+            default:
+                continue
+            }
+        }
+        if !texts.isEmpty || images > 0 { appendPrompt(texts, images: images) }
+    }
+
+    /// A user line's text blocks: reminders go first (they may quote anything), then the rest is told apart by how
+    /// it starts, so a prompt that only mentions a marker stays a prompt.
+    private mutating func appendPrompt(_ blocks: [String], images: Int) {
+        let text = blocks.map(Self.visible).filter { !$0.isEmpty }.joined(separator: "\n")
+        if text.hasPrefix("[Request interrupted by user") {
+            add(.interrupted)
+            return
+        }
+        if text.hasPrefix("<command-"), let name = Self.tag("command-name", in: text) {
+            let args = Self.tag("command-args", in: text) ?? ""
+            add(.command(name: args.isEmpty ? name : "\(name) \(args)", output: ""))
+            return
+        }
+        if text.hasPrefix("<bash-input>"), let command = Self.tag("bash-input", in: text) {
+            add(.command(name: "! " + command, output: ""))
+            return
+        }
+        if text.hasPrefix("<task-notification>"), let notification = Self.tag("task-notification", in: text) {
+            let summary = Self.tag("summary", in: notification) ?? Self.removingTags(notification)
+            add(.notice(text: TranscriptText.firstLine(summary, maxLength: 200)))
+            return
+        }
+        let outputTags = ["local-command-stdout", "local-command-stderr", "bash-stdout", "bash-stderr"]
+        if outputTags.contains(where: { text.hasPrefix("<\($0)>") }) {
+            let output = outputTags.compactMap { Self.tag($0, in: text) }.filter { !$0.isEmpty }.joined(separator: "\n")
+            if let index = openCommand, case .command(let name, let previous) = items[index], !output.isEmpty {
+                replace(at: index, with: .command(name: name, output: previous.isEmpty ? output : previous + "\n" + output))
+            }
+            return
+        }
+        guard !text.isEmpty || images > 0 else { return }
+        add(.prompt(text: text, images: images))
+    }
+
+    // MARK: Helpers
+
+    /// The text of a content value: a string, or the `text` of its blocks (images become "[image]").
+    static func texts(_ content: Any?) -> [String] {
+        if let text = content as? String { return [text] }
+        return (content as? [[String: Any]] ?? []).compactMap { block in
+            switch block["type"] as? String {
+            case "text": block["text"] as? String
+            case "image": "[image]"
+            default: nil
+            }
+        }
+    }
+
+    /// `text` without its `<system-reminder>` parts, trimmed.
+    static func visible(_ text: String) -> String {
+        removingTag("system-reminder", from: text).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A tool's input in one line: the field that says what it does, else the first short string.
+    static func summary(name: String, input: [String: Any]?) -> String {
+        guard let input else { return "" }
+        let keys = ["command", "file_path", "notebook_path", "path", "pattern", "url", "query", "description", "prompt"]
+        let value = keys.lazy.compactMap { input[$0] as? String }.first
+            ?? input.keys.sorted().lazy.compactMap { input[$0] as? String }.first ?? ""
+        return TranscriptText.firstLine(value, maxLength: 200)
+    }
+
+    /// The text between `<name>` and `</name>`, trimmed; nil when the tag is not there.
+    static func tag(_ name: String, in text: String) -> String? {
+        guard let start = text.range(of: "<\(name)>"),
+              let end = text.range(of: "</\(name)>", range: start.upperBound..<text.endIndex) else { return nil }
+        return String(text[start.upperBound..<end.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func removingTag(_ name: String, from text: String) -> String {
+        var text = text
+        while let start = text.range(of: "<\(name)>"),
+              let end = text.range(of: "</\(name)>", range: start.upperBound..<text.endIndex) {
+            text.removeSubrange(start.lowerBound..<end.upperBound)
+        }
+        // An opening tag without its end (cut off): everything after it is hidden too.
+        if let start = text.range(of: "<\(name)>") { text.removeSubrange(start.lowerBound...) }
+        return text
+    }
+
+    /// `text` without any `<tag>` or `</tag>` markup, its spaces collapsed.
+    static func removingTags(_ text: String) -> String {
+        text.replacingOccurrences(of: "</?[A-Za-z][A-Za-z0-9_-]*>", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// Reads a transcript file as it grows: each `read()` adds the lines written since the last one (a line still being
+/// written waits for its newline), in chunks so a large file does not sit in memory twice. A file replaced by another
+/// (a new inode, or a shorter file) is read again from the start; a read that fails keeps what was read.
+/// Not thread-safe: use one reader from one queue (off the main thread for large files).
+public final class ClaudeChatTranscriptReader {
+    public let path: String
+    public private(set) var transcript = ClaudeChatTranscript()
+    /// Bytes read per step.
+    static let chunkSize = 4 << 20
+    private var offset: UInt64 = 0
+    private var pending = Data()
+    private var identity: (device: UInt64, inode: UInt64)?
+
+    public init(path: String) {
+        self.path = path
+    }
+
+    private static let userType = Data(#""type":"user""#.utf8)
+    private static let assistantType = Data(#""type":"assistant""#.utf8)
+
+    /// Whether a line can be a chat item: the CLI's own records (request copies of many megabytes) are skipped
+    /// without being parsed. A line that only contains the text is parsed and then skipped as before.
+    static func mayBeChat(_ line: Data) -> Bool {
+        line.range(of: userType) != nil || line.range(of: assistantType) != nil
+    }
+
+    /// Reads what was added; true when the items changed.
+    @discardableResult
+    public func read() -> Bool {
+        let descriptor = open(path, O_RDONLY | O_CLOEXEC)
+        guard descriptor >= 0 else { return false }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(descriptor, &info) == 0 else { return false }
+        let current = (device: UInt64(bitPattern: Int64(info.st_dev)), inode: UInt64(info.st_ino))
+        let size = UInt64(info.st_size)
+        if let identity, identity != current || size < offset {
+            transcript = ClaudeChatTranscript()
+            offset = 0
+            pending = Data()
+        }
+        identity = current
+        guard size > offset, (try? handle.seek(toOffset: offset)) != nil else { return false }
+        let before = transcript.revision
+        while offset < size {
+            guard let chunk = try? handle.read(upToCount: Self.chunkSize), !chunk.isEmpty else { break }
+            offset += UInt64(chunk.count)
+            // Only the new bytes are searched for the last newline.
+            guard let lastInChunk = chunk.lastIndex(of: 0x0A) else {
+                pending.append(chunk)
+                continue
+            }
+            var lines = pending
+            lines.append(chunk[chunk.startIndex..<lastInChunk])
+            pending = Data(chunk[chunk.index(after: lastInChunk)...])
+            autoreleasepool {
+                for line in lines.split(separator: 0x0A, omittingEmptySubsequences: true)
+                where Self.mayBeChat(line) {
+                    transcript.append(line: line)
+                }
+            }
+        }
+        return transcript.revision != before
+    }
+}
