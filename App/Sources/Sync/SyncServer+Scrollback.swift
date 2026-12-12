@@ -152,7 +152,7 @@ extension SyncServer {
 
 extension ScreenSnapshot {
     /// This screen as sent to `client`: without styles unless it draws them (`SyncFeature.styles`).
-    func `for`(_ client: SyncServer.Client) -> ScreenSnapshot {
+    @MainActor func `for`(_ client: SyncServer.Client) -> ScreenSnapshot {
         client.drawsStyles ? self : withoutStyles
     }
 }

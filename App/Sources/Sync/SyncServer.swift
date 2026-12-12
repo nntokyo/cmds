@@ -60,7 +60,7 @@ final class SyncServer {
     /// Reads of the screen and the rows above it per try while output keeps moving them.
     static let scrollbackAttempts = 3
 
-    final class Client {
+    @MainActor final class Client {
         let connection: SyncConnection
         let connectedAt = Date()
         var authenticated = false

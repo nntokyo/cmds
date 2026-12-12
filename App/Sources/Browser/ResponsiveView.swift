@@ -25,7 +25,7 @@ final class ResponsiveView: NSView {
     /// How long a file:// page waits after a change before every frame reloads (saves come in bursts).
     static let fileReloadDelay: TimeInterval = 0.2
 
-    private final class Frame {
+    @MainActor private final class Frame {
         let webView: WKWebView
         let target: BrowserSnapshotRequest.Target
         let label = NSTextField(labelWithString: "")
