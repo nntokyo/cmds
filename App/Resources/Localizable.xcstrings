@@ -2732,6 +2732,17 @@
         }
       }
     },
+    "Answer the agent's question first.": {
+      "comment": "chat view (#593): why the message box cannot send",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先にエージェントの質問に答えてください。"
+          }
+        }
+      }
+    },
     "Antigravity could not be set up": {
       "comment": "Settings › Agents › Antigravity limits",
       "localizations": {
@@ -3777,13 +3788,13 @@
         }
       }
     },
-    "Chat (read only)": {
+    "Chat": {
       "comment": "chat view (#593): header of a Claude Code session shown as a chat",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "チャット（読み取り専用）"
+            "value": "チャット"
           }
         }
       }
@@ -4127,6 +4138,28 @@
         }
       }
     },
+    "Claude Code is not at its prompt. Show CLI to see what it shows.": {
+      "comment": "chat view (#593): why the message box cannot send (a dialog, a menu, starting up)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code が入力待ちではありません。CLI を表示して、何が出ているか確かめてください。"
+          }
+        }
+      }
+    },
+    "Claude Code is not running in this pane. Show CLI to start it.": {
+      "comment": "chat view (#593): why the message box cannot send",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このペインでは Claude Code が動いていません。CLI を表示して起動してください。"
+          }
+        }
+      }
+    },
     "Claude Code keeps each session in its config folder’s projects folder. To continue a session under another account, every account’s projects folder becomes a symbolic link to the first account’s. Sessions kept only in a renamed folder are not resumable from there until you move them back yourself.": {
       "localizations": {
         "ja": {
@@ -4143,6 +4176,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Code のサブエージェントを、各ワークスペースの下にカードで表示します（現在の操作つき）。SubagentStart / SubagentStop フックが必要です。"
+          }
+        }
+      }
+    },
+    "Claude Code's input is in another mode (such as ! for shell commands). Show CLI to leave it.": {
+      "comment": "chat view (#593): why the message box cannot send",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code の入力欄が別のモード（! のシェルコマンドなど）です。CLI を表示して戻してください。"
+          }
+        }
+      }
+    },
+    "Claude Code's own input has text. Show CLI to send or clear it.": {
+      "comment": "chat view (#593): why the message box cannot send",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code の入力欄に文字があります。CLI を表示して、送信するか消してください。"
           }
         }
       }
@@ -8252,6 +8307,28 @@
         }
       }
     },
+    "Message Claude Code": {
+      "comment": "chat view (#593): placeholder of the message box",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code へのメッセージ"
+          }
+        }
+      }
+    },
+    "Message to the agent": {
+      "comment": "chat view (#593): the message box (VoiceOver)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントへのメッセージ"
+          }
+        }
+      }
+    },
     "Microphone:": {
       "comment": "Settings › Assistant: which input it listens to",
       "localizations": {
@@ -11328,6 +11405,17 @@
         }
       }
     },
+    "Return sends; Option-Return starts a new line.": {
+      "comment": "chat view (#593): the message box",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return で送信、Option-Return で改行します。"
+          }
+        }
+      }
+    },
     "Reveal in Finder": {
       "localizations": {
         "ja": {
@@ -13246,6 +13334,17 @@
         }
       }
     },
+    "Stop the agent's turn (Esc in the CLI)": {
+      "comment": "chat view (#593): Stop button",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの作業を止めます（CLI の Esc）"
+          }
+        }
+      }
+    },
     "Stopped": {
       "comment": "sidebar agent state: the agent exited",
       "localizations": {
@@ -14169,6 +14268,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "場所は絶対パスで指定してください：%@"
+          }
+        }
+      }
+    },
+    "The message is in Claude Code's input but was not sent. Show CLI to check it.": {
+      "comment": "chat view (#593): Return was not pressed after the paste",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メッセージは Claude Code の入力欄に入りましたが、送信していません。CLI を表示して確かめてください。"
           }
         }
       }

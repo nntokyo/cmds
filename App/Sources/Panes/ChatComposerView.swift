@@ -1,0 +1,276 @@
+import AppKit
+import CmdsCore
+
+/// The bottom of the chat view (#593): the message box with Send and Stop, and the agent's question as buttons when
+/// its CLI asks one. What it sends goes to the agent's CLI in the terminal below (`AppController.chatSend`), as if
+/// typed there; the conversation then shows in the chat from the agent's transcript.
+@MainActor
+final class ChatComposerView: NSView, NSTextViewDelegate {
+    /// What the pane allows now, checked every second.
+    struct State: Equatable {
+        /// Why nothing can be sent (no agent in the foreground, text in the CLI's own input, a question); nil: send.
+        var blocked: String?
+        /// The agent's numbered question on the CLI's screen.
+        var question: AgentPromptOptions?
+        /// The agent works on a turn (Stop is offered).
+        var working = false
+    }
+
+    /// The message to send; true when it was sent (the box is cleared).
+    var onSend: ((String) -> Bool)?
+    /// An option of the question picked: the question as its buttons showed it, and the option's number.
+    var onPick: ((AgentPromptOptions, Int) -> Void)?
+    var onStop: (() -> Void)?
+
+    let textView = ComposerTextView()
+    private let textScroll = NSScrollView()
+    private let placeholder = NSTextField(labelWithString: "")
+    private let sendButton = NSButton()
+    private let stopButton = NSButton()
+    private let questionBox = NSStackView()
+    private let blockedLabel = NSTextField(wrappingLabelWithString: "")
+    private var textHeight: NSLayoutConstraint!
+    private(set) var state = State()
+
+    private static let minLines: CGFloat = 1
+    private static let maxLines: CGFloat = 8
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+        build()
+        apply(state, force: true)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    var draft: String {
+        get { textView.string }
+        set {
+            textView.string = newValue
+            textDidChange(Notification(name: NSText.didChangeNotification))
+        }
+    }
+
+    private func build() {
+        let line = NSBox()
+        line.boxType = .separator
+        textView.delegate = self
+        textView.isRichText = false
+        textView.importsGraphics = false
+        textView.allowsUndo = true
+        textView.font = .systemFont(ofSize: 13)
+        textView.textContainerInset = NSSize(width: 4, height: 5)
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.drawsBackground = false
+        textView.textContainer?.widthTracksTextView = true
+        textView.isVerticallyResizable = true
+        textView.autoresizingMask = [.width]
+        textView.setAccessibilityLabel(String(localized: "Message to the agent", comment: "chat view (#593): the message box (VoiceOver)"))
+        textView.toolTip = String(localized: "Return sends; Option-Return starts a new line.", comment: "chat view (#593): the message box")
+        textScroll.documentView = textView
+        textScroll.hasVerticalScroller = true
+        textScroll.autohidesScrollers = true
+        textScroll.drawsBackground = false
+        textScroll.borderType = .noBorder
+        let field = FieldBackground()
+        placeholder.stringValue = String(localized: "Message Claude Code", comment: "chat view (#593): placeholder of the message box")
+        placeholder.textColor = .placeholderTextColor
+        placeholder.font = .systemFont(ofSize: 13)
+        sendButton.image = NSImage(systemSymbolName: "arrow.up.circle.fill",
+                                   accessibilityDescription: String(localized: "Send", comment: "chat view (#593): send the message"))
+        sendButton.toolTip = String(localized: "Send", comment: "chat view (#593): send the message")
+        stopButton.image = NSImage(systemSymbolName: "stop.circle",
+                                   accessibilityDescription: String(localized: "Stop", comment: "chat view (#593): stop the agent's turn"))
+        stopButton.toolTip = String(localized: "Stop the agent's turn (Esc in the CLI)", comment: "chat view (#593): Stop button")
+        for (button, action) in [(sendButton, #selector(send)), (stopButton, #selector(stop))] {
+            button.isBordered = false
+            button.imageScaling = .scaleProportionallyUpOrDown
+            button.target = self
+            button.action = action
+            button.symbolConfiguration = .init(pointSize: 20, weight: .regular)
+        }
+        sendButton.contentTintColor = .controlAccentColor
+        questionBox.orientation = .vertical
+        questionBox.alignment = .leading
+        questionBox.spacing = 4
+        blockedLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        blockedLabel.textColor = .secondaryLabelColor
+        for view in [line, field, textScroll, placeholder, sendButton, stopButton, questionBox, blockedLabel] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        textHeight = textScroll.heightAnchor.constraint(equalToConstant: lineHeight * Self.minLines + 10)
+        NSLayoutConstraint.activate([
+            line.topAnchor.constraint(equalTo: topAnchor),
+            line.leadingAnchor.constraint(equalTo: leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: trailingAnchor),
+            questionBox.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+            questionBox.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            questionBox.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16),
+            blockedLabel.topAnchor.constraint(equalTo: questionBox.bottomAnchor, constant: 4),
+            blockedLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            blockedLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16),
+            field.topAnchor.constraint(equalTo: blockedLabel.bottomAnchor, constant: 4),
+            field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            field.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
+            textScroll.topAnchor.constraint(equalTo: field.topAnchor, constant: 2),
+            textScroll.bottomAnchor.constraint(equalTo: field.bottomAnchor, constant: -2),
+            textScroll.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 4),
+            textScroll.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -4),
+            textHeight,
+            placeholder.leadingAnchor.constraint(equalTo: textScroll.leadingAnchor, constant: 9),
+            placeholder.trailingAnchor.constraint(lessThanOrEqualTo: textScroll.trailingAnchor),
+            placeholder.topAnchor.constraint(equalTo: textScroll.topAnchor, constant: 5),
+            stopButton.leadingAnchor.constraint(equalTo: field.trailingAnchor, constant: 6),
+            stopButton.bottomAnchor.constraint(equalTo: field.bottomAnchor, constant: -3),
+            stopButton.widthAnchor.constraint(equalToConstant: 24),
+            stopButton.heightAnchor.constraint(equalToConstant: 24),
+            sendButton.leadingAnchor.constraint(equalTo: stopButton.trailingAnchor, constant: 4),
+            sendButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            sendButton.bottomAnchor.constraint(equalTo: field.bottomAnchor, constant: -3),
+            sendButton.widthAnchor.constraint(equalToConstant: 24),
+            sendButton.heightAnchor.constraint(equalToConstant: 24),
+        ])
+        placeholder.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        placeholder.lineBreakMode = .byTruncatingTail
+    }
+
+    private var lineHeight: CGFloat { ceil(NSLayoutManager().defaultLineHeight(for: textView.font ?? .systemFont(ofSize: 13))) }
+
+    // MARK: State
+
+    /// Shows what the pane allows now: the question's buttons, why Send is off, Stop while the agent works.
+    func apply(_ new: State, force: Bool = false) {
+        guard force || new != state else { return }
+        if force || new.question != state.question { showQuestion(new.question) }
+        let workingChanged = new.working != state.working
+        state = new
+        let note = unsentNote ?? new.blocked
+        blockedLabel.stringValue = note ?? ""
+        blockedLabel.isHidden = note == nil
+        if force || workingChanged { stopButton.isHidden = !new.working }
+        updateSendEnabled()
+    }
+
+    private func showQuestion(_ question: AgentPromptOptions?) {
+        questionBox.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        guard let question else { return }
+        if let text = question.question {
+            let label = NSTextField(wrappingLabelWithString: text)
+            label.font = .systemFont(ofSize: 13, weight: .medium)
+            questionBox.addArrangedSubview(label)
+        }
+        for option in question.options {
+            let button = NSButton(title: "\(option.number)  \(option.label)", target: self, action: #selector(pick(_:)))
+            button.bezelStyle = .push
+            button.controlSize = .regular
+            button.alignment = .left
+            button.lineBreakMode = .byTruncatingTail
+            button.tag = option.number
+            questionBox.addArrangedSubview(button)
+        }
+    }
+
+    var questionButtons: [NSButton] { questionBox.arrangedSubviews.compactMap { $0 as? NSButton } }
+    var stopButtonIfShown: NSButton? { stopButton.isHidden ? nil : stopButton }
+
+    private func updateSendEnabled() {
+        sendButton.isEnabled = state.blocked == nil && ChatMessageText.pasteable(textView.string) != nil
+    }
+
+    // MARK: Actions
+
+    @objc func send() {
+        guard state.blocked == nil, !textView.hasMarkedText(), ChatMessageText.pasteable(textView.string) != nil else {
+            NSSound.beep()
+            return
+        }
+        unsentNote = nil
+        if onSend?(textView.string) == true { draft = "" }
+        apply(state, force: true)
+    }
+
+    @objc private func stop() {
+        // Once per turn: hidden until the next state says the agent still works.
+        stopButton.isHidden = true
+        onStop?()
+    }
+
+    @objc private func pick(_ sender: NSButton) {
+        guard let question = state.question else { return }
+        onPick?(question, sender.tag)
+    }
+
+    /// The message went into Claude Code's input but was not sent (its screen changed before Return).
+    func showUnsent() {
+        unsentNote = String(localized: "The message is in Claude Code's input but was not sent. Show CLI to check it.",
+                            comment: "chat view (#593): Return was not pressed after the paste")
+        apply(state, force: true)
+    }
+
+    /// Shown under the box until the next send.
+    private var unsentNote: String?
+
+    func textDidChange(_ notification: Notification) {
+        placeholder.isHidden = !textView.string.isEmpty
+        updateSendEnabled()
+        guard let layout = textView.layoutManager, let container = textView.textContainer else { return }
+        layout.ensureLayout(for: container)
+        let lines = max(Self.minLines, min(Self.maxLines, ceil(layout.usedRect(for: container).height / lineHeight)))
+        let height = lines * lineHeight + 10
+        if textHeight.constant != height { textHeight.constant = height }
+    }
+
+    /// Return sends; Option-, Shift- or Control-Return start a new line.
+    func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
+        let flags = NSApp.currentEvent?.modifierFlags.intersection([.shift, .option, .control]) ?? []
+        if !flags.isEmpty {
+            textView.insertNewlineIgnoringFieldEditor(nil)
+            return true
+        }
+        send()
+        return true
+    }
+}
+
+#if DEBUG
+extension ChatComposerView {
+    /// `debug.chat {pick}`: the option's button, as a click does.
+    func debugPick(_ number: Int) {
+        questionButtons.first { $0.tag == number }?.performClick(nil)
+    }
+
+    /// `debug.chat {stop}`: Stop, as a click does (only while shown).
+    func debugStop() { stopButtonIfShown?.performClick(nil) }
+}
+#endif
+
+/// The message box's text view: pastes stay plain text.
+final class ComposerTextView: NSTextView {
+    override func paste(_ sender: Any?) { pasteAsPlainText(sender) }
+}
+
+/// The rounded field behind the message box.
+private final class FieldBackground: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.borderWidth = 1
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        layer?.borderColor = NSColor.separatorColor.cgColor
+    }
+}
