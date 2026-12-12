@@ -961,7 +961,8 @@ stays where it is):
 Settings › **Menu Bar** (also **Menu Bar Settings…** in the menu) lets you keep only what you want to see. **Show in
 menu bar** turns the item off. For the icon: **Number of agents working** (the blue badge), **Red dot when a limit or
 memory runs short**, **Animate while agents work** (off keeps the arc still, as does System Settings › Accessibility ›
-Display › Reduce motion). For the menu: **CPU and memory**, **AI limits (Claude Code, Codex)**, **Workspaces with
+Display › Reduce motion; it also stands still while the displays sleep or another user is in front, so it costs
+nothing then). For the menu: **CPU and memory**, **AI limits (Claude Code, Codex)**, **Workspaces with
 agents**, **Reply from the menu bar** (off: choosing a workspace brings cmds forward on it, as ⌥ does). All are on by
 default; the orange badge always shows. Isolated test instances (`CMDS_SUPPORT_DIR`) leave the
 item off unless their own setting turns it on.

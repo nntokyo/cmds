@@ -74,6 +74,12 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(motionPreferenceChanged),
                                                           name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
                                                           object: nil)
+        // Nobody sees the menu bar while the displays sleep or another user is active (#638).
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(visibilityChanged(_:)), name: name,
+                                                              object: nil)
+        }
         settingsChanged()
     }
 
@@ -105,7 +111,7 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     /// A slow pulse of the assistant's dot while it listens (not with Reduce Motion or the animation off).
     private func updateAssistantPulse(_ paused: Bool?) {
         let animate = paused == false && item != nil && AppSettings.shared.menuBar(.animation)
-            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !unseen
         if animate, assistantPulse == nil {
             let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -121,6 +127,25 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
             assistantPulse = nil
             assistantPhase = 0
         }
+    }
+
+    /// The displays sleep (the screen locks after it, or not) / another user's session is in front (#638).
+    private var screensAsleep = false
+    private var sessionInactive = false
+    /// The menu bar cannot be seen: the spinner and the assistant's pulse stop (they redrew about ten times a second
+    /// for nobody, often for hours while agents work unattended) and the icon is redrawn once when it can again.
+    private var unseen: Bool { screensAsleep || sessionInactive }
+
+    @objc private func visibilityChanged(_ notification: Notification) {
+        switch notification.name {
+        case NSWorkspace.screensDidSleepNotification: screensAsleep = true
+        case NSWorkspace.screensDidWakeNotification: screensAsleep = false
+        case NSWorkspace.sessionDidResignActiveNotification: sessionInactive = true
+        case NSWorkspace.sessionDidBecomeActiveNotification: sessionInactive = false
+        default: return
+        }
+        appliedCounts = nil
+        update()
     }
 
     @objc private func motionPreferenceChanged() {
@@ -161,7 +186,7 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     /// for reduced motion: then the arc stands still.
     private func updateSpinner(working: Bool) {
         let animate = working && item != nil && AppSettings.shared.menuBar(.animation)
-            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !unseen
         if animate, spinner == nil {
             let timer = Timer(timeInterval: Self.turn / Double(Self.steps), repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.advanceSpinner() }
@@ -434,6 +459,19 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
 #if DEBUG
 extension MenuBarStatusItem {
     /// The rows the menu would show now (`debug.menubar_reply` with action `menu`).
+    /// `debug.menubar_animation`: whether the spinner and the pulse run; `sleep` / `wake` post the displays'
+    /// notifications as macOS would (#638; nothing on the screen changes).
+    func debugAnimation(_ action: String?) -> JSONValue {
+        let names: [String: Notification.Name] = ["sleep": NSWorkspace.screensDidSleepNotification,
+                                                  "wake": NSWorkspace.screensDidWakeNotification,
+                                                  "resign": NSWorkspace.sessionDidResignActiveNotification,
+                                                  "activate": NSWorkspace.sessionDidBecomeActiveNotification]
+        if let action, let name = names[action] { NSWorkspace.shared.notificationCenter.post(name: name, object: nil) }
+        return .object(["spinner": .bool(spinner != nil), "pulse": .bool(assistantPulse != nil),
+                        "working": .number(Double(appliedCounts?.working ?? 0)), "unseen": .bool(unseen),
+                        "item": .bool(item != nil)])
+    }
+
     func debugMenuItems() -> [NSMenuItem] {
         let menu = NSMenu()
         menuNeedsUpdate(menu)
