@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings in Japanese: every label ends in the full-width colon (12 ended in an ASCII one) (#641).
+
 ## [0.68.0] - 2026-12-12
 
 ### Fixed
