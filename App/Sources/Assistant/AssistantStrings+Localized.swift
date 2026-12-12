@@ -152,6 +152,8 @@ private extension AssistantLine {
             return String(localized: "Good morning.", comment: "assistant: the start of the morning summary (#614), before the agents’ status")
         case .eveningGreeting:
             return String(localized: "Good evening.", comment: "assistant: the start of the evening summary (#614), before the agents’ status")
+        case .voiceSample:
+            return String(localized: "This is how I sound now.", comment: "assistant: said after the user changed its voice, rate or volume in Settings (#634)")
         case .agentsDone(let workspaces):
             return String(localized: "Agents in \(workspaces) are done.", comment: "assistant: several agents finished their turn (#610); a list of workspace names")
         case .agentsNeedYou(let workspaces):

@@ -77,7 +77,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private var sizingFromCode = false
     private var skillCheckboxes: [NSButton] = []
     /// Settings › Assistant (#243), shown on macOS 26 and later.
-    private let assistantPane = AssistantSettingsPane()
+    private(set) var assistantPane = AssistantSettingsPane()
     /// The scrolled tabs (their rows and the width they need), sized to the screen when the window opens (#264).
     private var scrollPages: [ScrollPage] = []
     /// A scrolled tab and its two sets of height constraints: `fit` (as tall as its rows up to `scrollHeight`, so a row

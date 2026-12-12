@@ -404,6 +404,20 @@ final class AssistantController {
         }
     }
 
+    /// Settings › Assistant changed the voice, rate or volume (#634): a short sentence with them, so the user hears the
+    /// change. Not while it listens to a command, thinks or answers; silent when muted or in a quiet time.
+    func speakSample() {
+        guard [.off, .paused, .idle].contains(machine.phase) else { return }
+        let text = AssistantStrings.localized(.voiceSample)
+        let manner = manner()
+        lastSample = (text, manner)
+        guard !manner.muted else { return }
+        voice.speak(text, manner) {}
+    }
+
+    /// Tests: the last sample and how it was said (`debug.assistant state` `sample`).
+    private(set) var lastSample: (text: String, manner: AssistantVoice.Manner)?
+
     /// Speaks without changing the state (a note while a card waits, or after turning off).
     /// `muted`: as muted was before turning off (the goodbye of a test muted by `debug.assistant` stays silent).
     func speakOnly(_ text: String, muted: Bool? = nil) {

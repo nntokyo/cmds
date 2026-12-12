@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Settings › Assistant › Volume: how loud the assistant speaks, as a share of the Mac's volume (#631).
+- Settings › Assistant: after you pick a voice or let go of the Rate or Volume slider, the assistant says a short
+  sentence with them (#634).
 
 ### Fixed
 

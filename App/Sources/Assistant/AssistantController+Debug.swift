@@ -175,6 +175,9 @@ extension AssistantController {
             // Whether the next answer would be spoken (muted, a phone's request, or quiet).
             "silent": .bool(manner().muted),
             "volume": .number(manner().volume),  // #631
+            // The Settings sample (#634): its text, volume, rate and whether it was silent.
+            "sample": lastSample.map { .object(["text": .string($0.text), "volume": .number($0.manner.volume),
+                                                "rate": .number($0.manner.rate), "muted": .bool($0.manner.muted)]) } ?? .null,
             "shareOverridden": .bool(microphoneShare.overridden),
             // Its bundle ID, the menu bar's "Don't Pause for …" (null: not offered) and the ignore list (#295).
             "pausedForBundleID": pausedForBundleID.map(JSONValue.string) ?? .null,
