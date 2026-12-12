@@ -174,6 +174,7 @@ extension AssistantController {
             "cameraInUse": .bool(cameraInUse),
             // Whether the next answer would be spoken (muted, a phone's request, or quiet).
             "silent": .bool(manner().muted),
+            "volume": .number(manner().volume),  // #631
             "shareOverridden": .bool(microphoneShare.overridden),
             // Its bundle ID, the menu bar's "Don't Pause for …" (null: not offered) and the ignore list (#295).
             "pausedForBundleID": pausedForBundleID.map(JSONValue.string) ?? .null,

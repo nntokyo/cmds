@@ -19,6 +19,9 @@ final class AssistantNvidiaVoice {
         let isLast: Bool
         let text: String
         let language: String
+        /// The rate and volume to fall back to the system voice with (#631).
+        var rate: Float = AVSpeechUtteranceDefaultSpeechRate
+        var volume: Float = 1
         var audio: AVAudioPCMBuffer?
         var failed = false
         var task: Task<Void, Never>?
@@ -72,11 +75,14 @@ final class AssistantNvidiaVoice {
     /// Queues `text` (cut into pieces the service takes) as parts of utterance `number`, spoken with `voice`.
     func enqueue(_ text: String, number: Int, voice: String, manner: AssistantVoice.Manner) {
         pitch.rate = Float(Self.playbackRate(manner.rate))
+        player.volume = Float(manner.volume)  // #631
         let pieces = NvidiaSpeech.pieces(text)
         guard !pieces.isEmpty else { return onEnd?(number) ?? () }
         for (index, piece) in pieces.enumerated() {
             // Only the last piece ends the part.
             let part = Part(number: number, isLast: index == pieces.count - 1, text: piece, language: manner.language)
+            part.rate = Float(manner.rate)
+            part.volume = Float(manner.volume)
             queue.append(part)
             let generation = generation
             part.task = Task { [weak self] in
@@ -142,6 +148,8 @@ final class AssistantNvidiaVoice {
     private func speakWithSystemVoice(_ part: Part) {
         let utterance = AVSpeechUtterance(string: part.text)
         utterance.voice = AVSpeechSynthesisVoice(language: part.language)
+        utterance.rate = part.rate
+        utterance.volume = part.volume
         fallback.speak(utterance)
     }
 

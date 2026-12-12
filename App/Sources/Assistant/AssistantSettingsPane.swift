@@ -16,6 +16,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
     private let orbSizePopup = NSPopUpButton()
     private let voicePopup = NSPopUpButton()
     private let rateSlider = NSSlider()
+    private let volumeSlider = NSSlider()
     private let mutedCheckbox = NSButton(checkboxWithTitle: String(localized: "Show answers without speaking", comment: "Settings › Assistant"),
                                          target: nil, action: nil)
     /// Quiet times (#243 P2): silent while a camera is on, and during set hours.
@@ -124,6 +125,10 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         personalNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         personalNote.textColor = .secondaryLabelColor
         personalNote.preferredMaxLayoutWidth = 300
+        // Like the other notes (it was body text across the whole pane).
+        nvidiaNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        nvidiaNote.textColor = .secondaryLabelColor
+        nvidiaNote.preferredMaxLayoutWidth = 300
         let personalButtons = NSStackView(views: [personalButton, personalSettingsButton])
         personalButtons.spacing = 8
         rateSlider.minValue = AppSettings.assistantRateRange.lowerBound
@@ -132,6 +137,12 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         rateSlider.action = #selector(rateChanged)
         rateSlider.widthAnchor.constraint(equalToConstant: 200).isActive = true
         rateSlider.setAccessibilityLabel(String(localized: "Speaking rate", comment: "Settings › Assistant"))
+        volumeSlider.minValue = AppSettings.assistantVolumeRange.lowerBound
+        volumeSlider.maxValue = AppSettings.assistantVolumeRange.upperBound
+        volumeSlider.target = self
+        volumeSlider.action = #selector(volumeChanged)
+        volumeSlider.widthAnchor.constraint(equalToConstant: 200).isActive = true
+        volumeSlider.setAccessibilityLabel(String(localized: "Speaking volume", comment: "Settings › Assistant"))
         mutedCheckbox.target = self
         mutedCheckbox.action = #selector(mutedToggled)
         webCheckbox.target = self
@@ -240,6 +251,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             [label(String(localized: "NVIDIA API key:", comment: "Settings › Assistant: the key for NVIDIA's voices")), nvidiaKeyField],
             [NSGridCell.emptyContentView, nvidiaNote],
             [label(String(localized: "Rate:", comment: "Settings › Assistant: speaking rate")), rateSlider],
+            [label(String(localized: "Volume:", comment: "Settings › Assistant: speaking volume (of the Mac's volume)")), volumeSlider],
             [NSGridCell.emptyContentView, mutedCheckbox],
             [NSGridCell.emptyContentView, quietCameraCheckbox],
             [NSGridCell.emptyContentView, quietHoursRow],
@@ -285,6 +297,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         orbSizePopup.isEnabled = settings.assistantShowWhileWaiting
         fillVoices()
         rateSlider.doubleValue = settings.assistantRate
+        volumeSlider.doubleValue = settings.assistantVolume
         mutedCheckbox.state = settings.assistantMuted ? .on : .off
         quietCameraCheckbox.state = settings.assistantQuietCamera ? .on : .off
         quietHoursCheckbox.state = settings.assistantQuietHours ? .on : .off
@@ -508,6 +521,10 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
 
     @objc private func rateChanged() {
         settings.assistantRate = (rateSlider.doubleValue * 100).rounded() / 100
+    }
+
+    @objc private func volumeChanged() {
+        settings.assistantVolume = (volumeSlider.doubleValue * 100).rounded() / 100
     }
 
     @objc private func quietChanged() {

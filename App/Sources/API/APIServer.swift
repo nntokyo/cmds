@@ -767,7 +767,7 @@ final class APIServer {
                 }
                 // A scrolled tab's rows from the top or the bottom, and the tab drawn off screen (#264).
                 if let scroll = try params.string("scroll") {
-                    SettingsWindowController.shared.debugScroll(toBottom: scroll == "bottom")
+                    SettingsWindowController.shared.debugScroll(fraction: scroll == "bottom" ? 1 : Double(scroll) ?? 0)
                 }
                 let frame = SettingsWindowController.shared.window?.frame ?? .zero
                 var result: [String: JSONValue] = [

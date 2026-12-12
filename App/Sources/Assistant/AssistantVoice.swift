@@ -53,11 +53,13 @@ final class AssistantVoice: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
-    /// How to speak: the language (a BCP 47 code), the chosen voice (nil: the system's) and rate, and whether muted.
+    /// How to speak: the language (a BCP 47 code), the chosen voice (nil: the system's), rate and volume (0…1 of the
+    /// Mac's, #631), and whether muted.
     struct Manner: Equatable {
         var language: String
         var voice: String?
         var rate: Double
+        var volume: Double = 1
         var muted: Bool
     }
 
@@ -109,6 +111,7 @@ final class AssistantVoice: NSObject, AVSpeechSynthesizerDelegate {
         utterance.voice = chosen.flatMap { AVSpeechSynthesisVoice(identifier: $0.identifier) }
             ?? AVSpeechSynthesisVoice(language: manner.language)
         utterance.rate = Float(manner.rate)
+        utterance.volume = Float(manner.volume)
         utterance.number = number
         return utterance
     }

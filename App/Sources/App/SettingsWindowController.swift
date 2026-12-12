@@ -631,11 +631,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     #if DEBUG
     /// Tests only (`debug.show_settings {scroll}`): scrolls the shown tab, when it scrolls, to its top or bottom.
-    func debugScroll(toBottom: Bool) {
+    /// `fraction`: 0 the top, 1 the bottom (`scroll` "bottom", or a number in between).
+    func debugScroll(fraction: Double) {
         guard let scroll = tabController?.tabView.selectedTabViewItem?.view as? NSScrollView,
               let document = scroll.documentView else { return }
         scroll.layoutSubtreeIfNeeded()
-        let y = toBottom ? max(document.bounds.height - scroll.contentView.bounds.height, 0) : 0
+        let y = max(document.bounds.height - scroll.contentView.bounds.height, 0) * min(max(fraction, 0), 1)
         scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
         scroll.reflectScrolledClipView(scroll.contentView)
     }
