@@ -7,36 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.67.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.67.0</link>
-      <sparkle:version>89</sparkle:version>
-      <sparkle:shortVersionString>0.67.0</sparkle:shortVersionString>
+      <title>cmds 0.68.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.68.0</link>
+      <sparkle:version>90</sparkle:version>
+      <sparkle:shortVersionString>0.68.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 12 Dec 2026 01:18:09 GMT</pubDate>
+      <pubDate>Sat, 12 Dec 2026 02:33:09 GMT</pubDate>
       <description><![CDATA[
-<h3>新機能</h3>
-<ul>
-<li>設定 › アシスタントに「音量」を追加しました。Mac の音量に対する割合で、アシスタントの声だけを小さくできます（#631）。</li>
-<li>設定 › アシスタントで声を選んだり、速さ・音量のスライダーを離したりすると、その設定でひとこと話して聞かせます（#634）。</li>
-</ul>
 <h3>不具合の修正</h3>
 <ul>
-<li>設定 › アシスタントの NVIDIA の声の説明が、ほかの説明と同じ見た目になりました。</li>
-</ul>
-<h3>Added</h3>
-<ul>
-<li>Settings › Assistant › Volume: how loud the assistant speaks, as a share of the Mac's volume (#631).</li>
-<li>Settings › Assistant: after you pick a voice or let go of the Rate or Volume slider, the assistant says a short sentence with them (#634).</li>
+<li>メニューバーのくるくる（エージェント作業中）とアシスタントの点滅が、ディスプレイのスリープ中・画面ロック中・スクリーンセーバー中・別のユーザーの使用中には止まるようになりました。誰にも見えないのに 1 秒に約 10 回描き直していました（#638）。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Settings › Assistant: the note about NVIDIA's voices looks like the other notes.</li>
+<li>Menu bar: the spinner and the assistant's pulse stop while the displays sleep, the screen is locked, the screen saver runs or another user is in front (#638).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.67.0/cmds-0.67.0.dmg" length="20275013" type="application/octet-stream" sparkle:edSignature="A973+HFt8O48vkS20LrkSprTYOmxMeArPr7KoGC19ZNnvyH6pZbRR0G+Hces2RxR1XQ13lYpKehxfWSMgSudDA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.68.0/cmds-0.68.0.dmg" length="20273275" type="application/octet-stream" sparkle:edSignature="+oa13hUQtrrhcY+bJhNjezoQ1khwF8LpBkHlUhQZEO5FmMM9bW7ODE0yds/ICDv9usJQ8KLgJSsEAnkcAVmyBg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: eVtv7jdui4hjt56+862vMlmlKd+kQhu6gPu66v/Lj5Rw4Qsombcoogdi5vmsv8JBJYgWOoIkrif4YTzW50IpAw==
-length: 2224
+edSignature: 0AfNbJ+wTp5aWybdDZ9mYsqx9/yy+YTVB7UjmIHSRsTRhNU52J1CV7TZObm+3jVFPHzpl+NaOgn9u7hmxDGUCg==
+length: 1849
 -->
