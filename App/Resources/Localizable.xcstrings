@@ -3218,7 +3218,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ブラウザの拡大率:"
+            "value": "ブラウザの拡大率："
           }
         }
       }
@@ -5339,7 +5339,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サイズを指定:"
+            "value": "サイズを指定："
           }
         }
       }
@@ -6434,7 +6434,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フォント:"
+            "value": "フォント："
           }
         }
       }
@@ -6445,7 +6445,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "下部:"
+            "value": "下部："
           }
         }
       }
@@ -6782,7 +6782,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フォルダツリーで隠す名前:"
+            "value": "フォルダツリーで隠す名前："
           }
         }
       }
@@ -6955,7 +6955,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アイコン:"
+            "value": "アイコン："
           }
         }
       }
@@ -8203,7 +8203,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "メニュー:"
+            "value": "メニュー："
           }
         }
       }
@@ -10303,7 +10303,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "プレビューの拡大率:"
+            "value": "プレビューの拡大率："
           }
         }
       }
@@ -10440,7 +10440,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "プロジェクトフォルダ:"
+            "value": "プロジェクトフォルダ："
           }
         }
       }
@@ -12514,7 +12514,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "各ワークスペースに表示:"
+            "value": "各ワークスペースに表示："
           }
         }
       }
@@ -12643,7 +12643,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サイズ:"
+            "value": "サイズ："
           }
         }
       }
@@ -13516,7 +13516,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "文字サイズ:"
+            "value": "文字サイズ："
           }
         }
       }
