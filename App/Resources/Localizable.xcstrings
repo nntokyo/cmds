@@ -13345,6 +13345,39 @@
         }
       }
     },
+    "Attach Files": {
+      "comment": "chat view (#593): add files to the message",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルを添付"
+          }
+        }
+      }
+    },
+    "Attach files: their paths go into the message (you can also drop files or paste an image)": {
+      "comment": "chat view (#593): attach button",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルを添付します。パスがメッセージに入ります（ファイルのドロップや画像の貼り付けもできます）"
+          }
+        }
+      }
+    },
+    "Attach": {
+      "comment": "chat view (#593): open panel button that adds the files to the message",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添付"
+          }
+        }
+      }
+    },
     "Stop the agent's turn (Esc in the CLI)": {
       "comment": "chat view (#593): Stop button",
       "localizations": {

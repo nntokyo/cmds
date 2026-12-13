@@ -31,6 +31,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private let placeholder = NSTextField(labelWithString: "")
     private let sendButton = NSButton()
     private let stopButton = NSButton()
+    private let attachButton = NSButton()
     private let questionBox = NSStackView()
     private let blockedLabel = NSTextField(wrappingLabelWithString: "")
     private var textHeight: NSLayoutConstraint!
@@ -61,6 +62,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         let line = NSBox()
         line.boxType = .separator
         textView.delegate = self
+        textView.onAttach = { [weak self] paths in self?.attach(paths) }
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = true
@@ -90,7 +92,11 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         stopButton.image = NSImage(systemSymbolName: "stop.circle",
                                    accessibilityDescription: String(localized: "Stop", comment: "chat view (#593): stop the agent's turn"))
         stopButton.toolTip = String(localized: "Stop the agent's turn (Esc in the CLI)", comment: "chat view (#593): Stop button")
-        for (button, action) in [(sendButton, #selector(send)), (stopButton, #selector(stop))] {
+        attachButton.image = NSImage(systemSymbolName: "paperclip",
+                                     accessibilityDescription: String(localized: "Attach Files", comment: "chat view (#593): add files to the message"))
+        attachButton.toolTip = String(localized: "Attach files: their paths go into the message (you can also drop files or paste an image)",
+                                      comment: "chat view (#593): attach button")
+        for (button, action) in [(sendButton, #selector(send)), (stopButton, #selector(stop)), (attachButton, #selector(chooseFiles))] {
             button.isBordered = false
             button.imageScaling = .scaleProportionallyUpOrDown
             button.target = self
@@ -103,7 +109,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         questionBox.spacing = 4
         blockedLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         blockedLabel.textColor = .secondaryLabelColor
-        for view in [line, field, textScroll, placeholder, sendButton, stopButton, questionBox, blockedLabel] as [NSView] {
+        attachButton.symbolConfiguration = .init(pointSize: 15, weight: .regular)
+        attachButton.contentTintColor = .secondaryLabelColor
+        for view in [line, attachButton, field, textScroll, placeholder, sendButton, stopButton, questionBox, blockedLabel] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -119,7 +127,11 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             blockedLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             blockedLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16),
             field.topAnchor.constraint(equalTo: blockedLabel.bottomAnchor, constant: 4),
-            field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            attachButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            attachButton.bottomAnchor.constraint(equalTo: field.bottomAnchor, constant: -3),
+            attachButton.widthAnchor.constraint(equalToConstant: 24),
+            attachButton.heightAnchor.constraint(equalToConstant: 24),
+            field.leadingAnchor.constraint(equalTo: attachButton.trailingAnchor, constant: 4),
             field.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
             textScroll.topAnchor.constraint(equalTo: field.topAnchor, constant: 2),
             textScroll.bottomAnchor.constraint(equalTo: field.bottomAnchor, constant: -2),
@@ -198,6 +210,30 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         apply(state, force: true)
     }
 
+    /// Adds the files' paths to the message (`ChatAttachment.adding`) and puts the cursor after them.
+    /// Typed at the end of the message, so Undo takes it back.
+    func attach(_ paths: [String]) {
+        let addition = ChatAttachment.addition(paths, to: textView.string)
+        guard !addition.isEmpty else { NSSound.beep(); return }
+        let end = NSRange(location: (textView.string as NSString).length, length: 0)
+        textView.setSelectedRange(end)
+        textView.insertText(addition, replacementRange: end)
+        window?.makeFirstResponder(textView)
+    }
+
+    @objc private func chooseFiles() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.prompt = String(localized: "Attach", comment: "chat view (#593): open panel button that adds the files to the message")
+        let done: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard response == .OK else { return }
+            self?.attach(panel.urls.map(\.path))
+        }
+        if let window { panel.beginSheetModal(for: window, completionHandler: done) } else { done(panel.runModal()) }
+    }
+
     @objc private func stop() {
         // Once per turn: hidden until the next state says the agent still works.
         stopButton.isHidden = true
@@ -254,9 +290,83 @@ extension ChatComposerView {
 }
 #endif
 
-/// The message box's text view: pastes stay plain text.
+/// The message box's text view: pastes stay plain text; files pasted or dropped, and a pasted image (saved as a PNG
+/// first, `ChatAttachment.savePastedImage`), go in as their paths (`onAttach`).
 final class ComposerTextView: NSTextView {
-    override func paste(_ sender: Any?) { pasteAsPlainText(sender) }
+    var onAttach: (([String]) -> Void)?
+
+    override func paste(_ sender: Any?) { paste(from: .general, sender: sender) }
+
+    /// A paste from `board` (the general pasteboard; a private one in tests, so they never touch the clipboard).
+    func paste(from board: NSPasteboard, sender: Any?) {
+        if let paths = Self.filePaths(on: board) {
+            onAttach?(paths)
+        } else if board.string(forType: .string) == nil, let image = Self.imageData(on: board) {
+            // Converting and writing a large screenshot takes a while: off the main thread.
+            let folder = ChatAttachment.folder(supportDirectory: CmdsEnv.supportDirectoryURL())
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let url = image.png().flatMap { try? ChatAttachment.savePastedImage($0, in: folder) }
+                await MainActor.run {
+                    guard let url else { NSSound.beep(); return }
+                    self?.onAttach?([url.path])
+                }
+            }
+        } else if let text = board.string(forType: .string) {
+            insertText(text, replacementRange: selectedRange())
+        } else {
+            NSSound.beep()
+        }
+    }
+
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        super.readablePasteboardTypes + [.fileURL, .png, .tiff]
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(paste(_:)) {
+            let board = NSPasteboard.general
+            return isEditable && (board.string(forType: .string) != nil || Self.filePaths(on: board) != nil || Self.imageData(on: board) != nil)
+        }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    // Files dropped on the box: their paths, at the end of the message.
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        Self.filePaths(on: sender.draggingPasteboard) != nil ? .copy : super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        Self.filePaths(on: sender.draggingPasteboard) != nil ? .copy : super.draggingUpdated(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard let paths = Self.filePaths(on: sender.draggingPasteboard) else { return super.performDragOperation(sender) }
+        onAttach?(paths)
+        return true
+    }
+
+    /// Local files on the pasteboard (Finder's copy or drag), nil when there are none.
+    static func filePaths(on board: NSPasteboard) -> [String]? {
+        let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        return urls.isEmpty ? nil : urls.map(\.path)
+    }
+
+    /// An image on the pasteboard (a screenshot copied with ⌃⇧⌘4): PNG as is, TIFF converted later (`png()`).
+    enum PastedImage: Sendable {
+        case png(Data), tiff(Data)
+
+        func png() -> Data? {
+            switch self {
+            case .png(let data): data
+            case .tiff(let data): NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+            }
+        }
+    }
+
+    static func imageData(on board: NSPasteboard) -> PastedImage? {
+        if let png = board.data(forType: .png) { return .png(png) }
+        return board.data(forType: .tiff).map(PastedImage.tiff)
+    }
 }
 
 /// The rounded field behind the message box.

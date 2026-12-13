@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Chat view: attach files by dropping them on the message box, pasting them or with the paper clip; their paths go into the message for Claude Code to read. A pasted image is saved as a PNG in cmds' folder (only you can read it, removed after 7 days) (#593).
+
 ## [0.70.0] - 2026-12-13
 
 ### Added

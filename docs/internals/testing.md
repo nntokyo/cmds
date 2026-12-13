@@ -176,7 +176,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `terminals {query, run?}` runs Find in All Terminals (⇧⌘F) without showing the panel: its hits (title, detail,
   positions) for `query`, and with `run` (an index) that hit's action (the pane is focused, its find bar opens).
 - `debug.chat {pane, show?, click_tool?, earlier?, type?, send?, pick?, stop?, snapshot?, dark?}` (DEBUG builds, #593): a
-  Claude Code pane's chat view (Codex only with `ChatSource.codexEnabled` on): `show` true/false (as View › Show as Chat / Show CLI), `click_tool` opens or closes a
+  Claude Code pane's chat view (Codex only with `ChatSource.codexEnabled` on): `show` true/false (as View › Show as Chat / Show CLI), `paste_files` (paths) or `paste_png` (base64) pasted as ⌘V does but from a private pasteboard (the clipboard is never touched), `click_tool` opens or closes a
   tool call by id as a click does, `earlier` as Show Earlier, `type` sets the message box's text, `send` presses Return
   in it (`sent`), `pick` clicks an option of the agent's question, `stop` clicks Stop; returns `composer` (`blocked`,
   `question`, `working`, `draft`, `focused`) and, after the transcript was read, `items`, `kinds` (of the shown ones),

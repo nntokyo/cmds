@@ -116,6 +116,14 @@ Claude Code asks a numbered question (a permission, a choice), the options show 
 waits for the answer. **Stop** ends its turn as Esc does in the CLI; it shows only while Claude Code's screen says it
 is working ("esc to interrupt"), since Esc at rest would open its rewind menu.
 
+To attach files, drop them on the box, paste them (⌘V after copying them in Finder) or pick them with the paper clip:
+their paths go into the message (in double quotes when they have blanks, and always the first one of an empty
+message, which must not start with `/`: that would be one of Claude Code's commands), and Claude Code reads them; Undo
+takes them out again. An image pasted
+from the clipboard (a screenshot taken with ⌃⇧⌘4) is saved as a PNG in cmds' own folder (`chat-attachments` in its
+Application Support folder, readable only by you) and goes in as its path; cmds removes such images after 7 days.
+A file whose name has a line break or a character that turns the text's direction is not attached.
+
 The box sends only when Claude Code shows its empty input box: not while it shows a dialog or a menu (`/resume`,
 `/model`), is starting, has text typed in its own input, or is in another input mode (`!` for shell commands, `#`); not
 when it is not running in the pane, nor when the CLI is scrolled up. The line under the box says which; Show CLI to
