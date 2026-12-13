@@ -46,10 +46,13 @@ public enum AgentInputBox {
 
     /// The rows between the last two rules, when the first of them starts with a prompt mark, or the rule above notes
     /// that earlier lines of the input are scrolled away (`claudeBoxScrolled`: the mark is not on screen then).
+    /// The top rule may carry the session's name (`isTitledRule`); the bottom one is a plain rule.
     static func claudeBox(_ rows: [String]) -> Range<Int>? {
-        let rules = rows.indices.filter { isRule(rows[$0]) }
-        guard rules.count >= 2 else { return nil }
-        let box = (rules[rules.count - 2] + 1)..<rules[rules.count - 1]
+        guard let bottom = rows.indices.last(where: { isRule(rows[$0]) }),
+              let top = rows[..<bottom].indices.last(where: {
+                  isRule(rows[$0]) || (isTitledRule(rows[$0]) && spansLikeRule(rows[$0], rows[bottom]))
+              }) else { return nil }
+        let box = (top + 1)..<bottom
         guard !box.isEmpty else { return nil }
         if let mark = rows[box.lowerBound].first(where: { !$0.isWhitespace }), promptMarks.contains(mark) { return box }
         return rows[box.lowerBound - 1].contains("↑") ? box : nil
@@ -59,6 +62,30 @@ public enum AgentInputBox {
     static func claudeBoxScrolled(_ rows: [String], box: Range<Int>) -> Bool {
         guard let mark = rows[box.lowerBound].first(where: { !$0.isWhitespace }) else { return true }
         return !promptMarks.contains(mark)
+    }
+
+    /// A titled rule counts only drawn as Claude Code draws its rules: from the first column, as wide as the bottom
+    /// rule (give or take a wide character the width table misjudges). Output or a typed line that merely looks like
+    /// one (`─ Worked for 1m ─`, `──── Summary ────` above a dialog) is narrower or indented.
+    static func spansLikeRule(_ titled: String, _ bottom: String) -> Bool {
+        guard let first = titled.first, ruleCharacters.contains(first) else { return false }
+        let width = { (row: String) in SEOAudit.displayWidth(String(row.drop { $0 == " " }.reversed().drop { $0 == " " }.reversed())) }
+        let bottomIndent = bottom.prefix { $0 == " " }.count
+        return bottomIndent == 0 && abs(width(titled) - width(bottom)) <= 2
+    }
+
+    /// Claude Code's rule above the input box with the session's name in it (`─── my session ───`; a long name is
+    /// cut, leaving one rule character on each side: `─ my long session na… ─`).
+    static func isTitledRule(_ row: String) -> Bool {
+        let trimmed = row.trimmingCharacters(in: .whitespaces)
+        guard let first = trimmed.first, let last = trimmed.last, ruleCharacters.contains(first), ruleCharacters.contains(last),
+              trimmed.count >= minRuleLength else { return false }
+        let leading = trimmed.prefix { ruleCharacters.contains($0) }
+        let trailing = trimmed.reversed().prefix { ruleCharacters.contains($0) }
+        let title = trimmed.dropFirst(leading.count).dropLast(trailing.count)
+        // A space between the rule and the name on both sides; the name itself has more than rule characters.
+        return title.count >= 3 && title.first == " " && title.last == " "
+            && !title.allSatisfy { $0 == " " || ruleCharacters.contains($0) }
     }
 
     /// A row of rule characters; Claude Code's may carry a scroll note when its input holds more lines than it shows
