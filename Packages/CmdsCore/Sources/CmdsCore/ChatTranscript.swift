@@ -105,19 +105,38 @@ public struct ChatTranscript: Equatable, Sendable {
             case "text":
                 appendReply(block["text"] as? String ?? "")
             case "tool_use":
-                guard let id = block["id"] as? String, toolIndex[id] == nil else { continue }
+                guard let id = block["id"] as? String else { continue }
                 let name = block["name"] as? String ?? "tool"
-                var call = ToolCall(id: id, name: name, summary: Self.summary(name: name, input: block["input"] as? [String: Any]))
-                if let early = earlyResults.removeValue(forKey: id) {
-                    call.result = early.text
-                    call.failed = early.failed
-                }
-                toolIndex[id] = items.count
-                add(.tool(call))
+                addToolCall(ToolCall(id: id, name: name, summary: Self.summary(name: name, input: block["input"] as? [String: Any])))
             default:
                 continue  // thinking, redacted thinking, server tools' blocks
             }
         }
+    }
+
+    /// Adds a tool call (once per id), with its result when that came first.
+    mutating func addToolCall(_ call: ToolCall) {
+        guard toolIndex[call.id] == nil else { return }
+        var call = call
+        if let early = earlyResults.removeValue(forKey: call.id) {
+            call.result = early.text
+            call.failed = early.failed
+        }
+        toolIndex[call.id] = items.count
+        add(.tool(call))
+    }
+
+    func hasToolCall(_ id: String) -> Bool { toolIndex[id] != nil }
+
+    /// Puts a result on its call, or keeps it for a call still to come.
+    mutating func setToolResult(id: String, text: String, failed: Bool) {
+        guard let index = toolIndex[id], case .tool(var call) = items[index] else {
+            earlyResults[id] = (text, failed)
+            return
+        }
+        call.result = text
+        call.failed = failed
+        replace(at: index, with: .tool(call))
     }
 
     mutating func appendReply(_ text: String) {
@@ -140,14 +159,7 @@ public struct ChatTranscript: Equatable, Sendable {
                 guard let id = block["tool_use_id"] as? String else { continue }
                 let text = TranscriptText.truncate(Self.visible(Self.texts(block["content"]).joined(separator: "\n")),
                                                    Self.resultLimit)
-                let failed = block["is_error"] as? Bool == true
-                guard let index = toolIndex[id], case .tool(var call) = items[index] else {
-                    earlyResults[id] = (text, failed)
-                    continue
-                }
-                call.result = text
-                call.failed = failed
-                replace(at: index, with: .tool(call))
+                setToolResult(id: id, text: text, failed: block["is_error"] as? Bool == true)
             case "text":
                 texts.append(block["text"] as? String ?? "")
             case "image":
@@ -260,17 +272,21 @@ public final class ChatTranscriptReader: @unchecked Sendable {
     private var pending = Data()
     private var identity: (device: UInt64, inode: UInt64)?
 
-    /// Whose file it is: a Claude Code transcript or a Codex rollout file (`ChatTranscript.append(codexLine:)`).
+    /// Whose file it is: a Claude Code transcript, a Codex rollout file (`ChatTranscript.append(codexLine:)`) or an
+    /// Antigravity conversation database (`AntigravityConversationReader`).
     public enum Format: Sendable {
         case claude
         case codex
+        case antigravity
     }
 
     public let format: Format
+    private let antigravity: AntigravityConversationReader?
 
     public init(path: String, format: Format = .claude) {
         self.path = path
         self.format = format
+        antigravity = format == .antigravity ? AntigravityConversationReader(path: path) : nil
     }
 
     /// The `type` of the records a chat shows, compact as Claude Code writes them and with a space after the colon.
@@ -295,6 +311,11 @@ public final class ChatTranscriptReader: @unchecked Sendable {
     /// Reads what was added; true when the items changed.
     @discardableResult
     public func read() -> Bool {
+        if let antigravity {
+            let changed = antigravity.read()
+            if changed { transcript = antigravity.transcript }
+            return changed
+        }
         let descriptor = open(path, O_RDONLY | O_CLOEXEC)
         guard descriptor >= 0 else { return false }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
