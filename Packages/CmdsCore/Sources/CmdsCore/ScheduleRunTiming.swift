@@ -224,9 +224,13 @@ public enum ScheduleRunTiming {
         // Not known which agent runs: never typed into.
         case .antigravity?, .other?, nil: idle = false
         }
-        if idle, o.activity != .needsInput, !o.choiceOnScreen, !o.workingOnScreen, !o.accountSwitchInProgress,
-           !o.resumeQueued, !o.inputHasText, !o.inputBoxMissing, !o.otherInputInProgress { return .paste }
-        return elapsed >= idleWait ? .fail(.agentBusy) : .wait
+        // Idle in every way but the input box: the box decides.
+        let otherwiseIdle = idle && o.activity != .needsInput && !o.choiceOnScreen && !o.workingOnScreen
+            && !o.accountSwitchInProgress && !o.resumeQueued && !o.inputHasText && !o.otherInputInProgress
+        if otherwiseIdle, !o.inputBoxMissing { return .paste }
+        guard elapsed >= idleWait else { return .wait }
+        // Say what kept the prompt back, so a screen cmds cannot read is not taken for work.
+        return .fail(otherwiseIdle ? .inputBoxNotFound : .agentBusy)
     }
 
     /// Claude Code shows a numbered choice with its selection marker (`❯ 1. Yes`): a permission prompt or a question

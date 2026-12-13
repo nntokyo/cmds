@@ -78,6 +78,16 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: claude, elapsed: 1, expect: session), .paste)
         claude.workingOnScreen = true
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: claude, elapsed: 1, expect: session), .wait)
+        // Idle, but no input box seen for 30 minutes (#659): said so, not "busy".
+        var boxless = agent()
+        boxless.screenUnchangedFor = 2
+        boxless.inputBoxMissing = true
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: boxless, elapsed: 1, expect: session), .wait)
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: boxless, elapsed: T.idleWait, expect: session),
+                       .fail(.inputBoxNotFound))
+        boxless.workingOnScreen = true
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: boxless, elapsed: T.idleWait, expect: session),
+                       .fail(.agentBusy))
     }
 
     func testOnlyTheExpectedAgent() {

@@ -281,9 +281,9 @@ The Swift definitions are in `Packages/CmdsCore/Sources/CmdsCore` (`Models.swift
 - `ScheduleRun` = `id` (`r` + 8 hex digits), `scheduleID`, `scheduleName`, `cause` (`scheduled`/`catchUp`/`manual`),
   `dueAt`, `startedAt`, `endedAt?`, `state` (active: `waitingForAccount`, `waitingForPane`, `typing`,
   `waitingForAgent`, `confirming`; ended: `succeeded`, `failed`, `skipped`, `missed`, `cancelled`), `reason?` (a code
-  such as `confirmed`, `unconfirmed`, `commandTyped`, `otherProgram`, `agentBusy`, `paneNotFound`, `ambiguousTarget`,
-  `notCodex`, `skippedByUser`, `missed`; `cmds schedule history`
-  prints its English text), `workspace?`, `pane?`, `account?`.
+  such as `confirmed`, `unconfirmed`, `commandTyped`, `otherProgram`, `agentBusy`, `inputBoxNotFound`,
+  `paneNotFound`, `ambiguousTarget`, `notCodex`, `skippedByUser`, `missed`; `cmds schedule history` prints its
+  English text), `workspace?`, `pane?`, `account?`.
 - `BrowserEmulation` (result of `browser.set_viewport`) = `device` (preset id, kept after rotating; `null` for a
   custom size or none), `width`, `height` (CSS pixels; `null` when the page fills the pane), `userAgent` (`null` =
   WebKit's own), `colorScheme` (`system` / `light` / `dark`), `scale` (what the page is shown at, 1 when it fits).

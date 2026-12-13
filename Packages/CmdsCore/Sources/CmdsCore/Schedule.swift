@@ -855,6 +855,8 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
     case shellNotReady
     case agentDidNotStart
     case agentBusy
+    /// The agent looked idle, but its input box was not on its screen (a dialog, or a screen cmds does not read).
+    case inputBoxNotFound
     case sessionNotFound
     case folderMissing
     case invalidSchedule
@@ -899,6 +901,7 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
         case .shellNotReady: return "the shell prompt did not become ready"
         case .agentDidNotStart: return "the agent did not start"
         case .agentBusy: return "the agent stayed busy"
+        case .inputBoxNotFound: return "the agent's input box was not found on its screen"
         case .sessionNotFound: return "no pane holds the session and its folder is not known"
         case .folderMissing: return "the folder does not exist"
         case .invalidSchedule: return "the schedule is not valid any more"
