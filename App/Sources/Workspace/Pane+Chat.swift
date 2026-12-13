@@ -1,47 +1,102 @@
 import AppKit
 import CmdsCore
 
-/// The chat view of a local Claude Code pane (#593): `ChatTranscriptView` over the terminal, which keeps running
-/// below. What is sent from the chat is pasted into Claude Code's own input there and Return pressed, as a person
-/// typing would; the turn then shows in the chat from the transcript. Not saved in the session.
+/// The chat view of a local Claude Code or Codex pane (#593): `ChatTranscriptView` over the terminal, which keeps
+/// running below. What is sent from the chat is pasted into the agent's own input there and Return pressed, as a
+/// person typing would; the turn then shows in the chat from the agent's session file. Not saved in the session.
+enum ChatSource: Equatable {
+    /// A local Claude Code session remembered in the pane: its transcript (`ClaudeTurnState.transcriptPath`).
+    case claude(AgentSession)
+    /// The session file of the Codex running in the pane (`Pane.codexRolloutPath`).
+    case codex(path: String)
+
+    var agent: AgentKind {
+        switch self {
+        case .claude: .claude
+        case .codex: .codex
+        }
+    }
+
+    var name: String { agent == .codex ? "Codex" : "Claude Code" }
+
+    /// Which session a chat view shows; another key means another session (`/clear`, `/new`, an account switch).
+    var key: String {
+        switch self {
+        case .claude(let session): "claude|\(session.sessionID)|\(session.configDir ?? "")"
+        case .codex(let path): "codex|\(path)"
+        }
+    }
+
+    /// The file to read; nil while Claude Code's transcript is not found.
+    var path: String? {
+        switch self {
+        case .claude(let session): ClaudeTurnState.transcriptPath(sessionID: session.sessionID, configDir: session.configDir)
+        case .codex(let path): path
+        }
+    }
+
+    var format: ChatTranscriptReader.Format { agent == .codex ? .codex : .claude }
+}
+
 extension Pane {
-    /// The session whose transcript a chat view would show: a local Claude Code session remembered here.
-    var chatSession: AgentSession? {
-        guard kind == .terminal, ssh == nil, let session = agentSession, session.agent == .claude, session.host == nil else { return nil }
-        return session
+    /// What a chat view would show here: the Codex running in the pane now, else a local Claude Code session
+    /// remembered here. Not a Codex that Claude Code runs (`codex exec` from its Bash tool): while Claude Code is in
+    /// the foreground, its own session.
+    var chatSource: ChatSource? {
+        guard kind == .terminal, ssh == nil else { return nil }
+        if let path = codexRolloutPath, foregroundAgent != .claude { return .codex(path: path) }
+        guard let session = agentSession, session.agent == .claude, session.host == nil else { return nil }
+        return .claude(session)
     }
 
     var chatView: ChatTranscriptView? { container.overlay as? ChatTranscriptView }
 
-    /// Which session a chat view shows: its id and config folder.
-    var chatSessionKey: String? { chatSession.map { "\($0.sessionID)|\($0.configDir ?? "")" } }
-
-    /// Claude Code runs in the foreground of this pane's terminal now (not the shell after it quit, nor another
-    /// program it started): only then does the chat type into it.
-    var claudeInForeground: Bool {
-        guard let terminal else { return false }
+    /// The coding agent in the foreground of this pane's terminal now, if any.
+    private var foregroundAgent: AgentKind? {
+        guard let terminal else { return nil }
         let (foreground, group) = inputForeground(terminal, now: Date())
-        return foreground == .agent && group.flatMap(PaneProcessProbe.agentKind(of:)) == .claude
+        guard foreground == .agent else { return nil }
+        return group.flatMap(PaneProcessProbe.agentKind(of:))
     }
 
-    /// The verdict on Claude Code's screen now (`ChatSendGate`), nil when it is not in the foreground. A terminal
-    /// scrolled back shows old rows, so nothing is decided on them (`.notAtPrompt`).
+    /// The chat's agent when it runs in the foreground of this pane's terminal now (not the shell after it quit, nor
+    /// another program it started): only then does the chat type into it.
+    var chatAgentInForeground: AgentKind? {
+        guard let agent = foregroundAgent, agent == chatSource?.agent else { return nil }
+        return agent
+    }
+
+    /// The agent's live rows, nil when it is not in the foreground. A terminal scrolled back shows old rows: then
+    /// `scrolled` (nothing is decided on them).
+    private var chatScreen: (agent: AgentKind, rows: [String], runs: [[StyleRun]]?, scrolled: Bool)? {
+        guard let terminal, let agent = chatAgentInForeground else { return nil }
+        if let bar = terminal.scrollbar(), bar.offset + bar.rows < bar.total { return (agent, [], nil, true) }
+        if let styled = terminal.visibleStyledRows() { return (agent, styled.map(\.text), styled.map(\.runs), false) }
+        return (agent, terminal.visibleText().components(separatedBy: "\n"), nil, false)
+    }
+
+    /// The verdict on the agent's screen now (`ChatSendGate`), nil when it is not in the foreground.
     var chatGateVerdict: ChatSendGate.Verdict? {
-        guard let terminal, claudeInForeground else { return nil }
-        if let bar = terminal.scrollbar(), bar.offset + bar.rows < bar.total { return .notAtPrompt }
-        if let styled = terminal.visibleStyledRows() {
-            return ChatSendGate.verdict(rows: styled.map(\.text), runs: styled.map(\.runs))
-        }
-        return ChatSendGate.verdict(rows: terminal.visibleText().components(separatedBy: "\n"))
+        guard let screen = chatScreen else { return nil }
+        if screen.scrolled { return .notAtPrompt }
+        return ChatSendGate.verdict(rows: screen.rows, runs: screen.runs, agent: screen.agent)
     }
 
-    /// What the chat's message box may do now: send only at Claude Code's idle prompt (`ChatSendGate`); its question
+    /// After the paste: whether Return may send `message` (`ChatSendGate.mayPressReturn`).
+    func chatMayPressReturn(_ message: String) -> Bool {
+        guard let screen = chatScreen, !screen.scrolled else { return false }
+        return ChatSendGate.mayPressReturn(rows: screen.rows, runs: screen.runs, agent: screen.agent, message: message,
+                                           columns: terminal?.gridSize?.cols)
+    }
+
+    /// What the chat's message box may do now: send only at the agent's idle prompt (`ChatSendGate`); its question
     /// as buttons; Stop while it works.
     var chatComposerState: ChatComposerView.State {
         var state = ChatComposerView.State()
+        let name = chatSource?.name ?? chatView?.composer.agentName ?? "Claude Code"
         guard let verdict = chatGateVerdict else {
-            state.blocked = String(localized: "Claude Code is not running in this pane. Show CLI to start it.",
-                                   comment: "chat view (#593): why the message box cannot send")
+            state.blocked = String(localized: "\(name) is not running in this pane. Show CLI to start it.",
+                                   comment: "chat view (#593): why the message box cannot send; %@ is the agent (Claude Code, Codex)")
             return state
         }
         state.working = agentActivity == .busy
@@ -52,14 +107,14 @@ extension Pane {
             state.question = question
             state.blocked = String(localized: "Answer the agent's question first.", comment: "chat view (#593): why the message box cannot send")
         case .typed:
-            state.blocked = String(localized: "Claude Code's own input has text. Show CLI to send or clear it.",
-                                   comment: "chat view (#593): why the message box cannot send")
+            state.blocked = String(localized: "\(name)'s own input has text. Show CLI to send or clear it.",
+                                   comment: "chat view (#593): why the message box cannot send; %@ is the agent (Claude Code, Codex)")
         case .otherMode:
             state.blocked = String(localized: "Claude Code's input is in another mode (such as ! for shell commands). Show CLI to leave it.",
                                    comment: "chat view (#593): why the message box cannot send")
         case .notAtPrompt:
-            state.blocked = String(localized: "Claude Code is not at its prompt. Show CLI to see what it shows.",
-                                   comment: "chat view (#593): why the message box cannot send (a dialog, a menu, starting up)")
+            state.blocked = String(localized: "\(name) is not at its prompt. Show CLI to see what it shows.",
+                                   comment: "chat view (#593): why the message box cannot send (a dialog, a menu, starting up); %@ is the agent (Claude Code, Codex)")
         }
         return state
     }
@@ -67,7 +122,7 @@ extension Pane {
 
 extension AppController {
     /// View › Show as Chat / Show CLI, `debug.chat {show}`: shows or hides `pane`'s chat view. Throws when there is
-    /// no local Claude Code session here or its transcript cannot be found.
+    /// no local Claude Code or Codex session here or its file cannot be found.
     func setChatShown(_ pane: Pane, _ shown: Bool) throws {
         guard shown else {
             if pane.chatView != nil {
@@ -77,20 +132,20 @@ extension AppController {
             return
         }
         guard pane.chatView == nil else { return }
-        guard let session = pane.chatSession else {
-            throw RPCError.invalidParams("no local Claude Code session in pane \(pane.id)")
+        guard let source = pane.chatSource else {
+            throw RPCError.invalidParams("no local Claude Code or Codex session in pane \(pane.id)")
         }
-        guard let path = ClaudeTurnState.transcriptPath(sessionID: session.sessionID, configDir: session.configDir) else {
-            throw RPCError.notFound("the transcript of session \(session.sessionID) was not found")
+        guard let path = source.path else {
+            throw RPCError.notFound("the session file of pane \(pane.id) was not found")
         }
-        showChat(pane, path: path)
+        showChat(pane, source: source, path: path)
     }
 
-    private func showChat(_ pane: Pane, path: String) {
+    private func showChat(_ pane: Pane, source: ChatSource, path: String) {
         let draft = pane.chatView?.composer.draft ?? ""
-        let view = ChatTranscriptView(path: path)
+        let view = ChatTranscriptView(path: path, format: source.format)
         view.composer.draft = draft
-        view.sessionKey = pane.chatSessionKey
+        view.sessionKey = source.key
         view.composerState = { [weak pane] in pane?.chatComposerState ?? ChatComposerView.State() }
         view.composer.onSend = { [weak self, weak pane] text in
             guard let self, let pane else { return false }
@@ -104,18 +159,18 @@ extension AppController {
             guard let self, let pane else { return }
             self.chatStop(pane)
         }
-        view.currentSessionKey = { [weak pane] in pane?.chatSessionKey }
-        // Another session here now (`/clear`, a new `claude`, an account switch): its transcript once it exists; the
-        // old one stays until then. No local Claude Code session any more: back to the terminal.
+        view.currentSessionKey = { [weak pane] in pane?.chatSource?.key }
+        // Another session here now (`/clear`, `/new`, a new `claude`, an account switch, Codex started after Claude
+        // Code): its file once it exists; the old one stays until then. No session any more: back to the terminal.
         view.onSessionChanged = { [weak self, weak pane] in
             guard let self, let pane, pane.chatView != nil else { return }
-            guard let session = pane.chatSession else {
+            guard let source = pane.chatSource else {
                 try? self.setChatShown(pane, false)
                 return
             }
-            guard let path = ClaudeTurnState.transcriptPath(sessionID: session.sessionID, configDir: session.configDir) else { return }
+            guard let path = source.path else { return }
             let hadFocus = pane.id == self.focusedPane?.id
-            self.showChat(pane, path: path)
+            self.showChat(pane, source: source, path: path)
             if hadFocus { pane.chatView?.focusMessageBox() }
         }
         view.onShowCLI = { [weak self, weak pane] in
@@ -131,18 +186,18 @@ extension AppController {
         if pane.id == focusedPane?.id { view.focusMessageBox() }
     }
 
-    /// The chat's message, pasted into Claude Code's input (one paste: line breaks stay in the message) and Return
+    /// The chat's message, pasted into the agent's input (one paste: line breaks stay in the message) and Return
     /// pressed after `ScheduleRunTiming.enterDelay`, as a schedule's prompt is. Only at its idle prompt
     /// (`chatComposerState`); Return only if the box then holds the text, still in its normal mode with no question
-    /// (a permission dialog that came up meanwhile would take Return as Yes). Otherwise the text stays in Claude Code's
-    /// input, unsent, and the chat says so.
+    /// (a permission dialog that came up meanwhile would take Return as Yes; `ChatSendGate.mayPressReturn`).
+    /// Otherwise the text stays in the agent's input, unsent, and the chat says so.
     func chatSend(_ pane: Pane, _ text: String) -> Bool {
         guard pane.chatComposerState.blocked == nil, let terminal = pane.terminal,
               let message = ChatMessageText.pasteable(text) else { return false }
         terminal.pasteText(message)
         DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [weak pane] in
             guard let pane else { return }
-            if pane.chatGateVerdict == .typed {
+            if pane.chatMayPressReturn(message) {
                 pane.terminal?.sendText("\r")
             } else {
                 pane.chatView?.composer.showUnsent()
@@ -164,10 +219,10 @@ extension AppController {
         pane.chatView?.updateComposer()
     }
 
-    /// Stop: Esc, which ends Claude Code's turn, only while it works (Esc twice at rest opens its rewind menu), and
-    /// once: the button waits for the next state.
+    /// Stop: Esc, which ends the agent's turn, only while it works (Esc twice at rest opens Claude Code's rewind menu
+    /// and Codex's edit of the previous message), and once: the button waits for the next state.
     func chatStop(_ pane: Pane) {
-        guard pane.claudeInForeground, pane.agentActivity == .busy else { return }
+        guard pane.chatAgentInForeground != nil, pane.agentActivity == .busy else { return }
         pane.terminal?.typeText("\u{1B}")
     }
 
@@ -179,6 +234,8 @@ extension AppController {
                    pick: Int?, stop: Bool, snapshot: Bool, dark: Bool) async throws -> JSONValue {
         let pane = try resolvePane(paneID)
         if let show { try setChatShown(pane, show) }
+        // The session check of the view's timer (which waits while the window is not on screen, as in tests).
+        if let view = pane.chatView, let current = view.currentSessionKey, current() != view.sessionKey { view.onSessionChanged?() }
         guard let view = pane.chatView else { return .object(["shown": .bool(false)]) }
         view.updateComposer()
         // The message box's own paths: text as typed, Send as Return in the box, the question's and Stop's buttons.
@@ -197,6 +254,7 @@ extension AppController {
         guard case .object(var state) = view.debugState() else { return .null }
         state["shown"] = .bool(true)
         state["path"] = .string(view.path)
+        state["format"] = .string(view.format == .codex ? "codex" : "claude")
         let composer = view.composer.state
         state["composer"] = .object([
             "blocked": composer.blocked.map(JSONValue.string) ?? .null, "working": .bool(composer.working),
@@ -206,7 +264,7 @@ extension AppController {
         if let sent { state["sent"] = .bool(sent) }
         if snapshot {
             // In a window that is never shown, so the copy has a fixed size as in a pane.
-            let copy = ChatTranscriptView(path: view.path)
+            let copy = ChatTranscriptView(path: view.path, format: view.format)
             copy.composerState = view.composerState
             copy.composer.draft = view.composer.draft
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 900), styleMask: [.borderless],

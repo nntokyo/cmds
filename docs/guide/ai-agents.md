@@ -100,7 +100,7 @@ Codex has no subagents in its session files (checked with codex-cli 0.165), so t
 
 ### Chat view
 
-**View › Show as Chat** shows the focused Claude Code pane's conversation as a chat over the terminal: your prompts on
+**View › Show as Chat** shows the focused Claude Code or Codex pane's conversation as a chat over the terminal: your prompts on
 the right, the agent's replies (with bold, italic, code and links), each tool call on one line (click it for its
 result; a red ✕ when it failed, … while it runs), local commands such as `/model` or `! git status` with their output,
 and notes (a compacted conversation, an interruption, a background task that finished). It follows the conversation as
@@ -109,19 +109,29 @@ conversations show their last 200 items; **Show Earlier** adds older ones. Only 
 others (files, other apps' links) stay plain text. After `/clear` or a new `claude` in the pane, the chat switches to the
 new conversation once Claude Code has written it.
 
+For Codex the chat reads its session file (`~/.codex/sessions/…/rollout-*.jsonl`): your messages, its messages, the
+commands it ran (with their output), MCP tool calls, web searches, images it looked at, code reviews with their
+findings, and interruptions. Its reasoning and the instructions and context Codex adds for the model are left out. The
+chat is offered once cmds knows which session file belongs to the pane, as for its usage: right away when Codex holds
+the file itself, after its first answer when the shared `codex app-server` writes it (then matched by folder and start
+time, so two Codex panes in one folder can still be told apart wrongly). After `/new` the chat follows the new session;
+when Codex quits, the pane goes back to the terminal. A Codex that Claude Code runs (`codex exec` from its shell tool)
+does not replace Claude Code's chat.
+
 Write below the chat and press Return to send (Option-Return for a new line). The message goes to Claude Code in the
 terminal below as if you had typed it there, so it works the same: while the agent works, Claude Code queues it. When
 Claude Code asks a numbered question (a permission, a choice), the options show as buttons above the box and sending
 waits for the answer. **Stop** (while the agent works) ends its turn as Esc does in the CLI.
 
-The box sends only when Claude Code shows its empty input box: not while it shows a dialog or a menu (`/resume`,
-`/model`), is starting, has text typed in its own input, or is in another input mode (`!` for shell commands, `#`);
-not when it is not running in the pane, nor when the CLI is scrolled up. The line under the box says which; Show CLI
-to deal with it. If a dialog comes up just as you send, the message stays in Claude Code's input unsent, and the chat
-says so.
+The box sends only when the agent shows its empty input box: not while it shows a dialog or a menu (`/resume`,
+`/model`, Codex's approvals), is starting, has text typed in its own input, or is in another input mode (Claude Code's
+`!` for shell commands, `#`); not when it is not running in the pane, nor when the CLI is scrolled up. The line under the
+box says which; Show CLI to deal with it. If a dialog comes up just as you send, the message stays in the agent's input
+unsent, and the chat says so. For Codex, Return is pressed only when its input line starts with the message (or shows
+Codex's `[Pasted Content …]` for a long one).
 
-**Show CLI** (or Esc, or View › Show CLI) goes back to the terminal, where the agent kept running. Claude Code in a
-local pane only (not over SSH); Codex and Antigravity come later (#593).
+**Show CLI** (or Esc, or View › Show CLI) goes back to the terminal, where the agent kept running. Claude Code and
+Codex in a local pane only (not over SSH); Antigravity comes later (#593).
 
 ### Usage and limits (status line)
 

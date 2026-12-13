@@ -253,6 +253,7 @@ extension AppController {
         codexPaneDirectories = Dictionary(uniqueKeysWithValues: codex.panes.map { ($0, codex.directories[$0]) })
         for workspace in workspaces {
             for pane in workspace.orderedPanes where pane.kind == .terminal {
+                pane.codexRolloutPath = codex.paths[pane.id]
                 var usage = pane.agentUsage
                 var source = pane.agentSource
                 switch source {

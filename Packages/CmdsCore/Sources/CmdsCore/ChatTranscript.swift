@@ -2,10 +2,10 @@ import Darwin
 import Foundation
 
 /// A Claude Code session read from its transcript (`<config dir>/projects/*/<id>.jsonl`) as the items of a chat view
-/// (#593): the person's prompts, the agent's replies, its tool calls with their results, local commands and notes.
+/// (#593; a Codex session: `append(codexLine:)`): the person's prompts, the agent's replies, its tool calls with their results, local commands and notes.
 /// Thinking, subagents' lines (`isSidechain`), meta lines, `<system-reminder>` text (also inside tool results) and the
 /// CLI's own records are left out; unknown line types are skipped, so a newer Claude Code that adds records still reads.
-public struct ClaudeChatTranscript: Equatable, Sendable {
+public struct ChatTranscript: Equatable, Sendable {
     public enum Item: Equatable, Sendable {
         /// What the person typed (`images`: pasted images, shown as a count).
         case prompt(text: String, images: Int)
@@ -45,7 +45,7 @@ public struct ClaudeChatTranscript: Equatable, Sendable {
     private var earlyResults: [String: (text: String, failed: Bool)] = [:]
     /// The last local command, while its output may still follow (a compact summary may come in between).
     private var openCommand: Int?
-    private var seen: Set<String> = []
+    var seen: Set<String> = []
 
     public init() {}
 
@@ -80,7 +80,7 @@ public struct ClaudeChatTranscript: Equatable, Sendable {
         }
     }
 
-    private mutating func add(_ item: Item) {
+    mutating func add(_ item: Item) {
         switch item {
         case .command: openCommand = items.count
         case .compacted, .notice: break
@@ -90,7 +90,7 @@ public struct ClaudeChatTranscript: Equatable, Sendable {
         revision += 1
     }
 
-    private mutating func replace(at index: Int, with item: Item) {
+    mutating func replace(at index: Int, with item: Item) {
         items[index] = item
         revision += 1
     }
@@ -120,7 +120,7 @@ public struct ClaudeChatTranscript: Equatable, Sendable {
         }
     }
 
-    private mutating func appendReply(_ text: String) {
+    mutating func appendReply(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         add(.reply(text: trimmed))
@@ -251,17 +251,26 @@ public struct ClaudeChatTranscript: Equatable, Sendable {
 /// written waits for its newline), in chunks so a large file does not sit in memory twice. A file replaced by another
 /// (a new inode, or a shorter file) is read again from the start; a read that fails keeps what was read.
 /// Not thread-safe (hence `@unchecked Sendable`): use one reader from one queue, off the main thread for large files.
-public final class ClaudeChatTranscriptReader: @unchecked Sendable {
+public final class ChatTranscriptReader: @unchecked Sendable {
     public let path: String
-    public private(set) var transcript = ClaudeChatTranscript()
+    public private(set) var transcript = ChatTranscript()
     /// Bytes read per step.
     static let chunkSize = 4 << 20
     private var offset: UInt64 = 0
     private var pending = Data()
     private var identity: (device: UInt64, inode: UInt64)?
 
-    public init(path: String) {
+    /// Whose file it is: a Claude Code transcript or a Codex rollout file (`ChatTranscript.append(codexLine:)`).
+    public enum Format: Sendable {
+        case claude
+        case codex
+    }
+
+    public let format: Format
+
+    public init(path: String, format: Format = .claude) {
         self.path = path
+        self.format = format
     }
 
     /// The `type` of the records a chat shows, compact as Claude Code writes them and with a space after the colon.
@@ -275,6 +284,14 @@ public final class ClaudeChatTranscriptReader: @unchecked Sendable {
         chatTypes.contains { line.range(of: $0) != nil }
     }
 
+    /// The Codex events a chat shows (`append(codexLine:)`): everything else, such as request copies, is skipped
+    /// unparsed.
+    private static let codexEvents = [Data(#""item_completed""#.utf8), Data(#""turn_aborted""#.utf8)]
+
+    static func mayBeCodexChat(_ line: Data) -> Bool {
+        codexEvents.contains { line.range(of: $0) != nil }
+    }
+
     /// Reads what was added; true when the items changed.
     @discardableResult
     public func read() -> Bool {
@@ -286,7 +303,7 @@ public final class ClaudeChatTranscriptReader: @unchecked Sendable {
         let current = (device: UInt64(bitPattern: Int64(info.st_dev)), inode: UInt64(info.st_ino))
         let size = UInt64(info.st_size)
         if let identity, identity != current || size < offset {
-            transcript = ClaudeChatTranscript()
+            transcript = ChatTranscript()
             offset = 0
             pending = Data()
         }
@@ -305,9 +322,12 @@ public final class ClaudeChatTranscriptReader: @unchecked Sendable {
             lines.append(chunk[chunk.startIndex..<lastInChunk])
             pending = Data(chunk[chunk.index(after: lastInChunk)...])
             autoreleasepool {
-                for line in lines.split(separator: 0x0A, omittingEmptySubsequences: true)
-                where Self.mayBeChat(line) {
-                    transcript.append(line: line)
+                for line in lines.split(separator: 0x0A, omittingEmptySubsequences: true) {
+                    switch format {
+                    case .claude where Self.mayBeChat(line): transcript.append(line: line)
+                    case .codex where Self.mayBeCodexChat(line): transcript.append(codexLine: line)
+                    default: continue
+                    }
                 }
             }
         }

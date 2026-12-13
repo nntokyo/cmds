@@ -33,6 +33,9 @@ final class Pane {
     /// Usage of the coding agent running here (Claude Code via `agent.report`, Codex from its session file).
     var agentUsage: AgentUsage?
     var agentSource: AgentSource?
+    /// The session file of the Codex running here (`CodexWatchResult.paths`), nil when none runs: what its chat view
+    /// shows (#593). Not saved.
+    var codexRolloutPath: String?
     /// Hook events, title glyphs and reports of the agent here; `agentActivity` is derived from them
     /// (`AppController.updateAgentActivity`).
     var agentSignals = AgentSignals()

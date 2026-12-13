@@ -1,18 +1,19 @@
 import Foundation
 
-/// When the chat view (#593) may type into Claude Code in the pane, read off its screen (the live rows at the bottom,
-/// with their styles where the engine gives them). Only on positive evidence of Claude Code's idle prompt: anything
-/// else on screen (a permission dialog, a picker such as /resume or /model, the history search, an editor it opened,
-/// Claude Code still starting) would take the paste or the Return as something else.
+/// When the chat view (#593) may type into the agent in the pane (Claude Code or Codex), read off its screen (the live
+/// rows at the bottom, with their styles where the engine gives them). Only on positive evidence of the agent's idle
+/// prompt: anything else on screen (a permission dialog, a picker such as /resume or /model, the history search, an
+/// editor it opened, the agent still starting) would take the paste or the Return as something else.
 public enum ChatSendGate {
     public enum Verdict: Equatable, Sendable {
-        /// Claude Code's input box in its normal mode, empty: the message may be pasted.
+        /// The agent's input box in its normal mode, empty: the message may be pasted.
         case ready
         /// A numbered question (`AgentPromptOptions`): answered with its buttons, nothing else is sent.
         case question(AgentPromptOptions)
         /// The box holds text the person typed in the CLI: a paste would join it.
         case typed
-        /// The box is in another mode (`!` runs a shell command, `#` saves to memory, `&`): a message would not be one.
+        /// Claude Code's box is in another mode (`!` runs a shell command, `#` saves to memory, `&`): a message would
+        /// not be one.
         case otherMode
         /// No input box: a dialog, a menu, a full-screen program, or not started yet.
         case notAtPrompt
@@ -21,17 +22,58 @@ public enum ChatSendGate {
     /// Prompt marks of Claude Code's normal input mode.
     static let normalMarks: Set<Character> = ["❯", ">"]
 
-    public static func verdict(rows: [String], runs: [[StyleRun]]? = nil) -> Verdict {
+    /// Codex's own label for a long paste in its input, which it shows in place of the text.
+    static let codexPastePlaceholder = "[Pasted Content "
+
+    /// - Parameter codexRows: Codex only: how many of the last non-blank rows its input row is looked for in
+    ///   (`AgentInputBox.codexRows`; more while it holds a longer message).
+    public static func verdict(rows: [String], runs: [[StyleRun]]? = nil, agent: AgentKind = .claude,
+                               codexRows: Int? = nil) -> Verdict {
         if let question = AgentPromptOptions.parse(lines: rows) { return .question(question) }
-        guard let box = AgentInputBox.claudeBox(rows),
+        if agent == .codex {
+            // Codex draws no rules around its input; rules on screen mean something else is drawn there.
+            guard AgentInputBox.claudeBox(rows) == nil, let row = AgentInputBox.codexRow(rows, window: codexRows ?? AgentInputBox.codexRows) else {
+                return .notAtPrompt
+            }
+            return AgentInputBox.containsTypedText(rows[row], runs: runs?[safe: row], skippingMark: true) ? .typed : .ready
+        }
+        guard agent == .claude, let box = AgentInputBox.claudeBox(rows),
               let mark = rows[box.lowerBound].first(where: { !$0.isWhitespace }) else { return .notAtPrompt }
         guard normalMarks.contains(mark) else { return .otherMode }
         return AgentInputBox.state(rows: rows, runs: runs) == .typed ? .typed : .ready
     }
 
     /// After the paste, before Return: the box (still in its normal mode, no question shown) holds the pasted text.
-    /// Anything else (a permission dialog appeared meanwhile, Claude Code left) leaves the text unsent.
-    public static func mayPressReturn(rows: [String], runs: [[StyleRun]]? = nil) -> Bool {
-        verdict(rows: rows, runs: runs) == .typed
+    /// Anything else (a permission dialog appeared meanwhile, the agent left) leaves the text unsent. For Codex, whose
+    /// input row looks like the `›` rows of its history, the row must also start with the message (or show Codex's
+    /// label for a long paste). `columns`: the terminal's width, for the rows a long line wraps onto.
+    public static func mayPressReturn(rows: [String], runs: [[StyleRun]]? = nil, agent: AgentKind = .claude,
+                                      message: String = "", columns: Int? = nil) -> Bool {
+        guard agent == .codex else { return verdict(rows: rows, runs: runs, agent: agent) == .typed }
+        let window = AgentInputBox.codexRows + max(0, screenRows(of: message, columns: columns) - 1)
+        guard verdict(rows: rows, runs: runs, agent: .codex, codexRows: window) == .typed,
+              let row = AgentInputBox.codexRow(rows, window: window) else { return false }
+        let shown = rows[row].drop { $0 == " " }.dropFirst().drop { $0 == " " }
+        if shown.hasPrefix(codexPastePlaceholder) { return true }
+        let first = message.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+        let start = first.trimmingCharacters(in: .whitespaces).prefix(startLength)
+        return !start.isEmpty && shown.hasPrefix(start)
     }
+
+    /// Rows `message` takes in Codex's input: each line after its two-cell mark, wrapped at `columns` (one row per
+    /// line when the width is unknown).
+    static func screenRows(of message: String, columns: Int?) -> Int {
+        message.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { total, line in
+            guard let columns, columns > 2 else { return total + 1 }
+            let width = TerminalCells.width(of: String(line)) + 2
+            return total + max(1, (width + columns - 1) / columns)
+        }
+    }
+
+    /// How much of the message's first line must open Codex's input row: short enough to fit a narrow pane's row.
+    static let startLength = 16
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

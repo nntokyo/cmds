@@ -43,4 +43,57 @@ final class ChatSendGateTests: XCTestCase {
         XCTAssertEqual(ChatSendGate.verdict(rows: []), .notAtPrompt)
         XCTAssertFalse(ChatSendGate.mayPressReturn(rows: ["~", "~", "\"/tmp/claude-prompt.md\" 0L"]))
     }
+
+    // MARK: Codex (no rules: its input is the `›` row near the bottom)
+
+    private func codex(_ input: String, below: [String] = ["", "  ⏎ send   ⌃J newline   ⌃T transcript"]) -> [String] {
+        ["• Done.", "", "› earlier message", "", "• Fixed the tests.", ""] + [input] + below
+    }
+
+    func testCodexPromptAndTypedText() {
+        XCTAssertEqual(ChatSendGate.verdict(rows: codex("› "), agent: .codex), .ready)
+        XCTAssertEqual(ChatSendGate.verdict(rows: codex("› run it"), agent: .codex), .typed)
+        // Claude Code's rules on screen are not Codex's prompt; Codex's screen is not Claude Code's.
+        XCTAssertEqual(ChatSendGate.verdict(rows: screen("❯ "), agent: .codex), .notAtPrompt)
+        XCTAssertEqual(ChatSendGate.verdict(rows: codex("› "), agent: .claude), .notAtPrompt)
+        // A shell, or Codex with something else at the bottom.
+        XCTAssertEqual(ChatSendGate.verdict(rows: ["% ls", "a b", "% "], agent: .codex), .notAtPrompt)
+    }
+
+    func testCodexApprovalIsAQuestion() {
+        let rows = ["Would you like to run the following command?", "", "  $ git push origin main", "",
+                    "› 1. Yes, proceed (y)", "  2. Yes, and don't ask again for this command (a)",
+                    "  3. No, and tell Codex what to do differently (esc)", "", "  Press enter to confirm or esc to cancel"]
+        guard case .question(let question) = ChatSendGate.verdict(rows: rows, agent: .codex) else { return XCTFail() }
+        XCTAssertEqual(question.options.map(\.number), [1, 2, 3])
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: rows, agent: .codex, message: "1. Yes, proceed"))
+    }
+
+    /// Return only when Codex's input row starts with the message: its history's `›` rows look the same.
+    func testCodexReturnNeedsTheMessageInItsInput() {
+        XCTAssertTrue(ChatSendGate.mayPressReturn(rows: codex("› fix the failing tests please"), agent: .codex,
+                                                  message: "fix the failing tests please"))
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: codex("› something else"), agent: .codex, message: "fix it"))
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: codex("› "), agent: .codex, message: "fix it"))
+        XCTAssertTrue(ChatSendGate.mayPressReturn(rows: codex("› [Pasted Content 1520 chars]"), agent: .codex,
+                                                  message: String(repeating: "x", count: 1520)))
+        // A message of many lines: the input row is further up than the usual window.
+        let lines = (1...12).map { "line \($0)" }
+        let rows = ["• Done.", "", "› line 1"] + lines.dropFirst().map { "  " + $0 } + ["", "  ⏎ send"]
+        XCTAssertEqual(ChatSendGate.verdict(rows: rows, agent: .codex), .notAtPrompt)
+        XCTAssertTrue(ChatSendGate.mayPressReturn(rows: rows, agent: .codex, message: lines.joined(separator: "\n")))
+    }
+
+    /// One long line wraps onto many rows of a narrow pane: the input row is looked for that far up.
+    func testCodexLongLineWrapsOntoMoreRows() {
+        let message = String(repeating: "word ", count: 120).trimmingCharacters(in: .whitespaces)
+        let wrapped = stride(from: 0, to: message.count, by: 78).map { start -> String in
+            let from = message.index(message.startIndex, offsetBy: start)
+            return String(message[from..<(message.index(from, offsetBy: 78, limitedBy: message.endIndex) ?? message.endIndex)])
+        }
+        let rows = ["• Done.", "", "› " + wrapped[0]] + wrapped.dropFirst().map { "  " + $0 } + ["", "  ⏎ send"]
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: rows, agent: .codex, message: message))
+        XCTAssertTrue(ChatSendGate.mayPressReturn(rows: rows, agent: .codex, message: message, columns: 80))
+        XCTAssertEqual(ChatSendGate.screenRows(of: "ab\n" + String(repeating: "x", count: 100), columns: 40), 4)
+    }
 }

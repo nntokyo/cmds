@@ -21,6 +21,10 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     /// An option of the question picked: the question as its buttons showed it, and the option's number.
     var onPick: ((AgentPromptOptions, Int) -> Void)?
     var onStop: (() -> Void)?
+    /// The agent's name in the placeholder and notes ("Claude Code", "Codex").
+    var agentName = "Claude Code" {
+        didSet { placeholder.stringValue = String(localized: "Message \(agentName)", comment: "chat view (#593): placeholder of the message box; %@ is the agent (Claude Code, Codex)") }
+    }
 
     let textView = ComposerTextView()
     private let textScroll = NSScrollView()
@@ -77,7 +81,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         textScroll.drawsBackground = false
         textScroll.borderType = .noBorder
         let field = FieldBackground()
-        placeholder.stringValue = String(localized: "Message Claude Code", comment: "chat view (#593): placeholder of the message box")
+        placeholder.stringValue = String(localized: "Message \(agentName)", comment: "chat view (#593): placeholder of the message box; %@ is the agent (Claude Code, Codex)")
         placeholder.textColor = .placeholderTextColor
         placeholder.font = .systemFont(ofSize: 13)
         sendButton.image = NSImage(systemSymbolName: "arrow.up.circle.fill",
@@ -205,10 +209,10 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         onPick?(question, sender.tag)
     }
 
-    /// The message went into Claude Code's input but was not sent (its screen changed before Return).
+    /// The message went into the agent's input but was not sent (its screen changed before Return).
     func showUnsent() {
-        unsentNote = String(localized: "The message is in Claude Code's input but was not sent. Show CLI to check it.",
-                            comment: "chat view (#593): Return was not pressed after the paste")
+        unsentNote = String(localized: "The message is in \(agentName)'s input but was not sent. Show CLI to check it.",
+                            comment: "chat view (#593): the message was typed into the agent's input but Return was not pressed; %@ is the agent (Claude Code, Codex)")
         apply(state, force: true)
     }
 

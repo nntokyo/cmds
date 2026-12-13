@@ -773,12 +773,34 @@
         }
       }
     },
+    "%@ is not at its prompt. Show CLI to see what it shows.": {
+      "comment": "chat view (#593): why the message box cannot send (a dialog, a menu, starting up); %@ is the agent (Claude Code, Codex)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ が入力待ちではありません。CLI を表示して、何が出ているか確かめてください。"
+          }
+        }
+      }
+    },
     "%@ is not in a git repository.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "%@はgitリポジトリの中にありません。"
+          }
+        }
+      }
+    },
+    "%@ is not running in this pane. Show CLI to start it.": {
+      "comment": "chat view (#593): why the message box cannot send; %@ is the agent (Claude Code, Codex)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このペインでは %@ が動いていません。CLI を表示して起動してください。"
           }
         }
       }
@@ -963,6 +985,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@のブックマークファイルを読み込めませんでした。"
+          }
+        }
+      }
+    },
+    "%@'s own input has text. Show CLI to send or clear it.": {
+      "comment": "chat view (#593): why the message box cannot send; %@ is the agent (Claude Code, Codex)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ の入力欄に文字があります。CLI を表示して、送信するか消してください。"
           }
         }
       }
@@ -3342,6 +3375,17 @@
         }
       }
     },
+    "Message %@": {
+      "comment": "chat view (#593): placeholder of the message box; %@ is the agent (Claude Code, Codex)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ へのメッセージ"
+          }
+        }
+      }
+    },
     "Morning summary:": {
       "comment": "Settings › Assistant: when it says the morning summary by itself (#614)",
       "localizations": {
@@ -3448,6 +3492,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "エージェント"
+          }
+        }
+      }
+    },
+    "The message is in %@'s input but was not sent. Show CLI to check it.": {
+      "comment": "chat view (#593): the message was typed into the agent's input but Return was not pressed; %@ is the agent (Claude Code, Codex)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メッセージは %@ の入力欄に入りましたが、送信していません。CLI を表示して確かめてください。"
           }
         }
       }
@@ -3789,7 +3844,7 @@
       }
     },
     "Chat": {
-      "comment": "chat view (#593): header of a Claude Code session shown as a chat",
+      "comment": "chat view (#593): header of an agent session (Claude Code, Codex) shown as a chat",
       "localizations": {
         "ja": {
           "stringUnit": {
@@ -4138,28 +4193,6 @@
         }
       }
     },
-    "Claude Code is not at its prompt. Show CLI to see what it shows.": {
-      "comment": "chat view (#593): why the message box cannot send (a dialog, a menu, starting up)",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude Code が入力待ちではありません。CLI を表示して、何が出ているか確かめてください。"
-          }
-        }
-      }
-    },
-    "Claude Code is not running in this pane. Show CLI to start it.": {
-      "comment": "chat view (#593): why the message box cannot send",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このペインでは Claude Code が動いていません。CLI を表示して起動してください。"
-          }
-        }
-      }
-    },
     "Claude Code keeps each session in its config folder’s projects folder. To continue a session under another account, every account’s projects folder becomes a symbolic link to the first account’s. Sessions kept only in a renamed folder are not resumable from there until you move them back yourself.": {
       "localizations": {
         "ja": {
@@ -4187,17 +4220,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Code の入力欄が別のモード（! のシェルコマンドなど）です。CLI を表示して戻してください。"
-          }
-        }
-      }
-    },
-    "Claude Code's own input has text. Show CLI to send or clear it.": {
-      "comment": "chat view (#593): why the message box cannot send",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude Code の入力欄に文字があります。CLI を表示して、送信するか消してください。"
           }
         }
       }
@@ -8303,17 +8325,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "メニュー："
-          }
-        }
-      }
-    },
-    "Message Claude Code": {
-      "comment": "chat view (#593): placeholder of the message box",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude Code へのメッセージ"
           }
         }
       }
@@ -14268,17 +14279,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "場所は絶対パスで指定してください：%@"
-          }
-        }
-      }
-    },
-    "The message is in Claude Code's input but was not sent. Show CLI to check it.": {
-      "comment": "chat view (#593): Return was not pressed after the paste",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "メッセージは Claude Code の入力欄に入りましたが、送信していません。CLI を表示して確かめてください。"
           }
         }
       }
