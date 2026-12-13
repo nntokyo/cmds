@@ -11,15 +11,27 @@ final class ChatAttachmentTests: XCTestCase {
         XCTAssertNil(ChatAttachment.reference(path: "/tmp/a\nb"))
         XCTAssertNil(ChatAttachment.reference(path: "/tmp/a\u{1B}[201~b"))
         XCTAssertNil(ChatAttachment.reference(path: ""))
+        // Separators that become line breaks, and direction changes that disguise a name.
+        XCTAssertNil(ChatAttachment.reference(path: "/tmp/a\u{2028}b"))
+        XCTAssertNil(ChatAttachment.reference(path: "/tmp/a\u{2029}b"))
+        XCTAssertNil(ChatAttachment.reference(path: "/tmp/gnp.\u{202E}exe"))
+        // `@` would open Claude Code's file menu; quoted it stays text.
+        XCTAssertEqual(ChatAttachment.reference(path: "/tmp/@notes"), "\"/tmp/@notes\"")
+        XCTAssertEqual(ChatAttachment.reference(path: "/a.png", quoted: true), "\"/a.png\"")
     }
 
     func testAddingToDraft() {
-        XCTAssertEqual(ChatAttachment.adding(["/a.png"], to: ""), "/a.png ")
+        // A message never starts with `/` (one of Claude Code's commands): the first path of a blank draft is quoted.
+        XCTAssertEqual(ChatAttachment.adding(["/a.png", "/b.png"], to: ""), "\"/a.png\" /b.png ")
+        XCTAssertEqual(ChatAttachment.adding(["/a.png"], to: " "), " \"/a.png\" ")
+        XCTAssertEqual(ChatAttachment.addition(["/a.png"], to: "see"), " /a.png ")
+        XCTAssertEqual(ChatAttachment.addition(["/x\ny"], to: "see"), "")
         XCTAssertEqual(ChatAttachment.adding(["/a.png", "/b c.txt"], to: "Look at"), "Look at /a.png \"/b c.txt\" ")
         XCTAssertEqual(ChatAttachment.adding(["/a.png"], to: "Look at "), "Look at /a.png ")
         XCTAssertEqual(ChatAttachment.adding(["/x\ny"], to: "keep"), "keep")
         // The result still pastes as one message.
         XCTAssertEqual(ChatMessageText.pasteable(ChatAttachment.adding(["/a b.png"], to: "see")), "see \"/a b.png\"")
+        XCTAssertEqual(ChatMessageText.pasteable(ChatAttachment.adding(["/a.txt"], to: ""))?.first, "\"")
     }
 
     func testSavePastedImageAndPrune() throws {

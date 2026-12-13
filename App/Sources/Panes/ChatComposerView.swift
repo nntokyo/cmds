@@ -211,11 +211,13 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     /// Adds the files' paths to the message (`ChatAttachment.adding`) and puts the cursor after them.
+    /// Typed at the end of the message, so Undo takes it back.
     func attach(_ paths: [String]) {
-        let new = ChatAttachment.adding(paths, to: textView.string)
-        guard new != textView.string else { NSSound.beep(); return }
-        draft = new
-        textView.setSelectedRange(NSRange(location: (new as NSString).length, length: 0))
+        let addition = ChatAttachment.addition(paths, to: textView.string)
+        guard !addition.isEmpty else { NSSound.beep(); return }
+        let end = NSRange(location: (textView.string as NSString).length, length: 0)
+        textView.setSelectedRange(end)
+        textView.insertText(addition, replacementRange: end)
         window?.makeFirstResponder(textView)
     }
 
@@ -299,12 +301,15 @@ final class ComposerTextView: NSTextView {
     func paste(from board: NSPasteboard, sender: Any?) {
         if let paths = Self.filePaths(on: board) {
             onAttach?(paths)
-        } else if board.string(forType: .string) == nil, let png = Self.pngData(on: board) {
-            do {
-                let url = try ChatAttachment.savePastedImage(png, in: ChatAttachment.folder(supportDirectory: CmdsEnv.supportDirectoryURL()))
-                onAttach?([url.path])
-            } catch {
-                NSSound.beep()
+        } else if board.string(forType: .string) == nil, let image = Self.imageData(on: board) {
+            // Converting and writing a large screenshot takes a while: off the main thread.
+            let folder = ChatAttachment.folder(supportDirectory: CmdsEnv.supportDirectoryURL())
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let url = image.png().flatMap { try? ChatAttachment.savePastedImage($0, in: folder) }
+                await MainActor.run {
+                    guard let url else { NSSound.beep(); return }
+                    self?.onAttach?([url.path])
+                }
             }
         } else if let text = board.string(forType: .string) {
             insertText(text, replacementRange: selectedRange())
@@ -320,7 +325,7 @@ final class ComposerTextView: NSTextView {
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         if item.action == #selector(paste(_:)) {
             let board = NSPasteboard.general
-            return isEditable && (board.string(forType: .string) != nil || Self.filePaths(on: board) != nil || Self.pngData(on: board) != nil)
+            return isEditable && (board.string(forType: .string) != nil || Self.filePaths(on: board) != nil || Self.imageData(on: board) != nil)
         }
         return super.validateUserInterfaceItem(item)
     }
@@ -346,11 +351,21 @@ final class ComposerTextView: NSTextView {
         return urls.isEmpty ? nil : urls.map(\.path)
     }
 
-    /// An image on the pasteboard (a screenshot copied with ⌃⇧⌘4), as PNG.
-    static func pngData(on board: NSPasteboard) -> Data? {
-        if let png = board.data(forType: .png) { return png }
-        guard let tiff = board.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff) else { return nil }
-        return rep.representation(using: .png, properties: [:])
+    /// An image on the pasteboard (a screenshot copied with ⌃⇧⌘4): PNG as is, TIFF converted later (`png()`).
+    enum PastedImage: Sendable {
+        case png(Data), tiff(Data)
+
+        func png() -> Data? {
+            switch self {
+            case .png(let data): data
+            case .tiff(let data): NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+            }
+        }
+    }
+
+    static func imageData(on board: NSPasteboard) -> PastedImage? {
+        if let png = board.data(forType: .png) { return .png(png) }
+        return board.data(forType: .tiff).map(PastedImage.tiff)
     }
 }
 

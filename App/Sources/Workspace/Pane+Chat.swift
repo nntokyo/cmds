@@ -289,7 +289,12 @@ extension AppController {
                 guard let data = Data(base64Encoded: pastePNG) else { throw RPCError.invalidParams("paste_png must be base64") }
                 board.setData(data, forType: .png)
             }
+            let before = view.composer.draft
             view.composer.textView.paste(from: board, sender: nil)
+            // An image is saved off the main thread: wait for its path (up to 3 s).
+            if pastePNG != nil {
+                for _ in 0..<30 where view.composer.draft == before { try await Task.sleep(for: .milliseconds(100)) }
+            }
         }
         var sent: Bool?
         if send {
