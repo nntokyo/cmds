@@ -112,4 +112,22 @@ final class ChatSendGateTests: XCTestCase {
         // A row of other text with arrows is not a rule.
         XCTAssertFalse(AgentInputBox.isRule("── ↑ 1 more ── and some words ──────────"))
     }
+
+    /// agy (Antigravity CLI 1.5): a `>` row between two rules, its hints below; "esc to cancel" while it works.
+    func testAntigravityScreens() {
+        let agyRule = String(repeating: "─", count: 60)
+        let idle = ["> 1+1は？", "  2", agyRule, "> ", agyRule, "? for shortcuts                     auto · Gemini 4 Neon · high"]
+        XCTAssertEqual(ChatSendGate.verdict(rows: idle, agent: .antigravity), .ready)
+        XCTAssertFalse(ChatSendGate.antigravityWorking(rows: idle))
+        let typed = ["  2", agyRule, "> hello", agyRule, "? for shortcuts"]
+        XCTAssertEqual(ChatSendGate.verdict(rows: typed, agent: .antigravity), .typed)
+        XCTAssertTrue(ChatSendGate.mayPressReturn(rows: typed, agent: .antigravity, message: "hello"))
+        let working = ["> 1+1は？", "⢿  Generating...", agyRule, ">", agyRule, "esc to cancel                 auto", "", ""]
+        XCTAssertTrue(ChatSendGate.antigravityWorking(rows: working))
+        XCTAssertEqual(ChatSendGate.verdict(rows: working, agent: .antigravity), .ready)
+        // Its folder-trust question (no numbers, no rules) is not its prompt.
+        let trust = ["Do you trust the contents of this project?", "", "> Yes, I trust this folder", "  No, exit", "",
+                     "  ↑/↓ Navigate · enter Confirm"]
+        XCTAssertEqual(ChatSendGate.verdict(rows: trust, agent: .antigravity), .notAtPrompt)
+    }
 }

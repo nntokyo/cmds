@@ -133,9 +133,17 @@ so.
 **Show CLI** (or Esc, or View › Show CLI) goes back to the terminal, where the agent kept running. A pane shown as a
 chat when cmds quits shows the chat again after the relaunch once that same session runs there again (resumed) and waits
 at its empty prompt; until then the terminal shows, with its Resume button. Another session in the pane drops it. Claude
-Code in a local pane only (not over SSH). Codex is not offered yet: its chat is built (it reads Codex's session file
-and types into its `›` input) but is turned off until it has been checked against the real Codex
-(`ChatSource.codexEnabled`); Antigravity comes later (#593).
+Code in a local pane only (not over SSH).
+
+**Antigravity (agy)** panes show as a chat the same way: cmds reads agy's conversation file
+(`~/.gemini/antigravity-cli/conversations/<id>.db`, the id from agy's status line, so cmds' status-line hook must be set
+up: [Antigravity CLI](#antigravity-cli)), and the box types into agy's `>` input. Prompts, replies, tool calls with their results
+and failures, errors and compactions show; agy's thinking does not. Stop shows while agy's last line says "esc to
+cancel". agy's own questions and pickers are not buttons yet: the box says agy is not at its prompt, and Show CLI answers
+them there. The file's format is agy's own (not documented); steps cmds does not know are skipped.
+
+Codex is not offered yet: its chat is built (it reads Codex's session file and types into its `›` input) but is turned
+off until it has been checked against the real Codex (`ChatSource.codexEnabled`) (#593).
 
 ### Usage and limits (status line)
 

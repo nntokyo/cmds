@@ -10,21 +10,31 @@ enum ChatSource: Equatable {
     /// The session file of the Codex running in the pane (`Pane.codexRolloutPath`); nil while it is not known yet (a
     /// session the shared app-server writes is matched after its first answer).
     case codex(path: String?)
+    /// The Antigravity (agy) conversation in the pane, by the id its status line reported (or remembered here).
+    case antigravity(conversationID: String)
 
     var agent: AgentKind {
         switch self {
         case .claude: .claude
         case .codex: .codex
+        case .antigravity: .antigravity
         }
     }
 
-    var name: String { agent == .codex ? "Codex" : "Claude Code" }
+    var name: String {
+        switch agent {
+        case .codex: "Codex"
+        case .antigravity: "Antigravity"
+        default: "Claude Code"
+        }
+    }
 
     /// Which session a chat view shows; another key means another session (`/clear`, `/new`, an account switch).
     var key: String {
         switch self {
         case .claude(let session): "claude|\(session.sessionID)|\(session.configDir ?? "")"
         case .codex(let path): "codex|\(path ?? "")"
+        case .antigravity(let id): "agy|\(id.lowercased())"
         }
     }
 
@@ -33,10 +43,19 @@ enum ChatSource: Equatable {
         switch self {
         case .claude(let session): ClaudeTurnState.transcriptPath(sessionID: session.sessionID, configDir: session.configDir)
         case .codex(let path): path
+        case .antigravity(let id):
+            // agy writes the file with the conversation's first step.
+            AntigravityConversationReader.path(conversationID: id).flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
         }
     }
 
-    var format: ChatTranscriptReader.Format { agent == .codex ? .codex : .claude }
+    var format: ChatTranscriptReader.Format {
+        switch agent {
+        case .codex: .codex
+        case .antigravity: .antigravity
+        default: .claude
+        }
+    }
 
     /// Codex in the chat view. Off in 0.70.0: its replies, approvals and Stop could not be checked against the real
     /// Codex before the release (the test account was at its usage limit), so only Claude Code is offered (#593).
@@ -49,13 +68,21 @@ extension Pane {
     /// the foreground, its own session.
     var chatSource: ChatSource? {
         guard kind == .terminal, ssh == nil else { return nil }
+        let foreground = foregroundAgent
         if ChatSource.codexEnabled {
-            let foreground = foregroundAgent
             if let path = codexRolloutPath, foreground != .claude { return .codex(path: path) }
             if foreground == .codex { return .codex(path: nil) }
         }
-        guard let session = agentSession, session.agent == .claude, session.host == nil else { return nil }
-        return .claude(session)
+        // The agy running here now: the conversation its status line reports.
+        if foreground == .antigravity, let usage = agentUsage, usage.agent == .antigravity, let id = usage.sessionID {
+            return .antigravity(conversationID: id)
+        }
+        guard let session = agentSession, session.host == nil else { return nil }
+        switch session.agent {
+        case .claude: return .claude(session)
+        case .antigravity: return .antigravity(conversationID: session.sessionID)
+        default: return nil
+        }
     }
 
     var chatView: ChatTranscriptView? { container.overlay as? ChatTranscriptView }
@@ -94,7 +121,10 @@ extension Pane {
     /// The agent works on a turn now: its state says so and its screen shows "esc to interrupt" (the state alone can
     /// stay busy for a while after a turn was stopped, and Esc at rest opens Claude Code's rewind menu).
     var chatAgentWorking: Bool {
-        guard agentActivity == .busy, let screen = chatScreen, !screen.scrolled else { return false }
+        guard let screen = chatScreen, !screen.scrolled else { return false }
+        // agy's last line says "esc to cancel" while it works ("? for shortcuts" at rest).
+        if screen.agent == .antigravity { return ChatSendGate.antigravityWorking(rows: screen.rows) }
+        guard agentActivity == .busy else { return false }
         return PaneReadiness.showsWorking(screen: screen.rows.joined(separator: "\n"))
     }
 
@@ -166,6 +196,7 @@ extension AppController {
         // Only once Claude Code reported in this run: until then the session is the one restored, whichever runs.
         case .claude(let session): pane.agentUsage?.agent == .claude ? session.sessionID : nil
         case .codex(let path): path.flatMap(CodexRollout.sessionID(fromPath:))
+        case .antigravity(let id): pane.agentUsage?.agent == .antigravity ? id : nil
         }
         guard id?.lowercased() == wanted.lowercased() else {
             // The remembered session is still the pane's until another one reports.
@@ -310,7 +341,12 @@ extension AppController {
         guard case .object(var state) = view.debugState() else { return .null }
         state["shown"] = .bool(true)
         state["path"] = .string(view.path)
-        state["format"] = .string(view.format == .codex ? "codex" : "claude")
+        let format: String = switch view.format {
+        case .codex: "codex"
+        case .antigravity: "antigravity"
+        case .claude: "claude"
+        }
+        state["format"] = .string(format)
         let composer = view.composer.state
         state["composer"] = .object([
             "blocked": composer.blocked.map(JSONValue.string) ?? .null, "working": .bool(composer.working),

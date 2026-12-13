@@ -25,6 +25,12 @@ public enum ChatSendGate {
     /// Characters that switch Claude Code's input to another mode when they start it.
     static let modeCharacters: Set<Character> = ["!", "#", "&"]
 
+    /// agy works on a turn: its last line is "esc to cancel" ("? for shortcuts" at rest).
+    public static func antigravityWorking(rows: [String]) -> Bool {
+        guard let last = rows.last(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return false }
+        return last.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("esc to cancel")
+    }
+
     /// Codex's own label for a long paste in its input, which it shows in place of the text.
     static let codexPastePlaceholder = "[Pasted Content "
 
@@ -40,7 +46,8 @@ public enum ChatSendGate {
             }
             return AgentInputBox.containsTypedText(rows[row], runs: runs?[safe: row], skippingMark: true) ? .typed : .ready
         }
-        guard agent == .claude, let box = AgentInputBox.claudeBox(rows) else { return .notAtPrompt }
+        // agy draws its input as Claude Code does: a `>` row between two rules (its hints below them).
+        guard agent == .claude || agent == .antigravity, let box = AgentInputBox.claudeBox(rows) else { return .notAtPrompt }
         // Earlier lines scrolled away: the box holds text (its mode cannot be seen; `mayPressReturn`).
         if AgentInputBox.claudeBoxScrolled(rows, box: box) { return .typed }
         guard let mark = rows[box.lowerBound].first(where: { !$0.isWhitespace }) else { return .notAtPrompt }
