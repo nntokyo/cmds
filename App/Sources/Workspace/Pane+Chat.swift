@@ -124,6 +124,8 @@ extension AppController {
     /// View › Show as Chat / Show CLI, `debug.chat {show}`: shows or hides `pane`'s chat view. Throws when there is
     /// no local Claude Code or Codex session here or its file cannot be found.
     func setChatShown(_ pane: Pane, _ shown: Bool) throws {
+        defer { scheduleSave() }
+        pane.chatWanted = nil
         guard shown else {
             if pane.chatView != nil {
                 pane.container.setOverlay(nil)
@@ -139,6 +141,25 @@ extension AppController {
             throw RPCError.notFound("the session file of pane \(pane.id) was not found")
         }
         showChat(pane, source: source, path: path)
+    }
+
+    /// A pane shown as a chat before the relaunch (`Pane.chatWanted`): the chat again once that session runs here
+    /// and waits at its empty prompt (not over a startup question or a picker, not while the person types into it).
+    /// Another session here drops the wish. Checked on every agent scan and status report.
+    func restoreChatIfWanted(_ pane: Pane) {
+        guard let wanted = pane.chatWanted, pane.chatView == nil, let source = pane.chatSource else { return }
+        let id: String? = switch source {
+        // Only once Claude Code reported in this run: until then the session is the one restored, whichever runs.
+        case .claude(let session): pane.agentUsage?.agent == .claude ? session.sessionID : nil
+        case .codex(let path): CodexRollout.sessionID(fromPath: path)
+        }
+        guard id?.lowercased() == wanted.lowercased() else {
+            // The remembered session is still the pane's until another one reports.
+            if pane.chatAgentInForeground != nil, id != nil { pane.chatWanted = nil }
+            return
+        }
+        guard pane.chatGateVerdict == .ready, source.path != nil else { return }
+        try? setChatShown(pane, true)
     }
 
     private func showChat(_ pane: Pane, source: ChatSource, path: String) {

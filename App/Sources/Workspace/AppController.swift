@@ -1257,6 +1257,12 @@ final class AppController {
                 return SessionState.PaneOpener(paneIndex: index, openerIndex: openerIndex,
                                                agentTab: workspace.panes[id]?.agentTabOrder)
             }
+            // Shown as a chat, or to be shown so once a remembered agent session runs again.
+            let chatPanes = root.paneIDs.enumerated().compactMap { index, id -> Int? in
+                guard let pane = workspace.panes[id], pane.kind == .terminal, pane.ssh == nil else { return nil }
+                let wanted = pane.chatWanted != nil && pane.chatWanted == (pane.agentSession ?? pane.resumeOffer)?.sessionID
+                return pane.chatView != nil || wanted ? index : nil
+            }
             let paneIDs = root.paneIDs
             let tabGroups = root.tabGroups.compactMap { group -> SessionState.TabGroup? in
                 let indices = group.tabs.compactMap { paneIDs.firstIndex(of: $0) }
@@ -1276,7 +1282,8 @@ final class AppController {
                 paneProfiles: paneProfiles.isEmpty ? nil : paneProfiles,
                 environment: workspace.environment.isEmpty ? nil : workspace.environment.lines,
                 browserProfile: workspace.browserProfile, separateSignIns: workspace.separateSignIns,
-                chosenBrowserProfile: workspace.chosenBrowserProfile.map { $0 ?? "" }, group: workspace.group)
+                chosenBrowserProfile: workspace.chosenBrowserProfile.map { $0 ?? "" }, group: workspace.group,
+                chatPanes: chatPanes.isEmpty ? nil : chatPanes)
         }
         var state = SessionState(workspaces: states, selectedIndex: workspaces.firstIndex { $0.id == selectedWorkspaceID })
         let groups = Set(workspaces.compactMap(\.group))
@@ -1403,6 +1410,12 @@ final class AppController {
             restored.append(workspace)
             restoreAgentSessions(saved.agentSessions, in: workspace, mode: resumeMode)
             restoreScheduleTags(saved.paneTags, in: workspace)
+            for index in saved.chatPanes ?? [] {
+                // Only with the session restored for the pane (not with Resume set to Never).
+                guard let pane = workspace.orderedPanes[safe: index], pane.kind == .terminal, pane.ssh == nil,
+                      let session = pane.agentSession ?? pane.resumeOffer else { continue }
+                pane.chatWanted = session.sessionID
+            }
             for entry in saved.paneOpeners ?? [] {
                 guard let opener = ids[safe: entry.openerIndex], workspace.panes[opener]?.kind == .terminal,
                       let pane = ids[safe: entry.paneIndex].flatMap({ workspace.panes[$0] }), pane.id != opener else {

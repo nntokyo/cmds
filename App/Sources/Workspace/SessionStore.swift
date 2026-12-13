@@ -67,6 +67,9 @@ struct SessionState: Codable {
         var chosenBrowserProfile: String? = nil
         /// `Workspace.group` (#525). Added later: older versions ignore it (and drop it when they save).
         var group: String? = nil
+        /// Indices (reading order of `layout`) of the terminal panes shown as a chat (#593): shown so again once their
+        /// agent runs there after the relaunch (`Pane.chatWanted`). Added later: older versions ignore it.
+        var chatPanes: [Int]? = nil
     }
 
     /// The pane at `paneIndex` was opened from the terminal pane at `openerIndex` (reading order of `layout`).
@@ -175,7 +178,7 @@ enum SessionStore {
 extension SessionState.WorkspaceState {
     private enum CodingKeys: String, CodingKey {
         case title, workingDirectory, layout, focusedPaneIndex, agentSessions, paneAccounts, paneTags, paneOpeners, worktree,
-             tabGroups, paneProfiles, environment, browserProfile, separateSignIns, chosenBrowserProfile, group
+             tabGroups, paneProfiles, environment, browserProfile, separateSignIns, chosenBrowserProfile, group, chatPanes
     }
 
     init(from decoder: Decoder) throws {
@@ -205,6 +208,7 @@ extension SessionState.WorkspaceState {
         chosenBrowserProfile = (try? c.decodeIfPresent(String.self, forKey: .chosenBrowserProfile))
             .flatMap { $0.isEmpty ? "" : (try? BrowserProfile.validated($0)) ?? nil }
         group = (try? c.decodeIfPresent(String.self, forKey: .group)).flatMap { try? WorkspaceGrouping.validatedName($0) }
+        chatPanes = (try? c.decodeIfPresent([Int].self, forKey: .chatPanes)).flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 
