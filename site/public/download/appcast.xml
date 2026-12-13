@@ -7,28 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.71.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.71.0</link>
-      <sparkle:version>93</sparkle:version>
-      <sparkle:shortVersionString>0.71.0</sparkle:shortVersionString>
+      <title>cmds 0.71.1</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.71.1</link>
+      <sparkle:version>94</sparkle:version>
+      <sparkle:shortVersionString>0.71.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sun, 13 Dec 2026 12:21:25 GMT</pubDate>
+      <pubDate>Sun, 13 Dec 2026 15:25:14 GMT</pubDate>
       <description><![CDATA[
-<h3>新機能</h3>
+<h3>不具合の修正</h3>
 <ul>
-<li>Antigravity（agy）のペインもチャット表示にできます。依頼と返答、ツールの実行と結果が並び、下の欄から agy に送れます。作業中は停止ボタンで止められ、再起動後もチャット表示に戻ります（#593）。</li>
-<li>チャット表示でファイルを添付できます。入力欄へのドロップ、Finder でコピーしての貼り付け、クリップのボタンで選ぶと、ファイルのパスがメッセージに入り、Claude Code が読みます。スクリーンショットなどの画像を貼り付けると、cmds のフォルダに自分だけが読める PNG として保存され（7 日で消えます）、そのパスが入ります（#593）。</li>
+<li>名前の付いた Claude Code のセッションに、予定やチャット表示から再び送れるようになりました。Claude Code が入力欄の上の線にセッション名を出すようになり、cmds が入力欄を見つけられず、予定が送られないまま失敗していました（#659）。</li>
 </ul>
-<h3>Added</h3>
+<h3>Fixed</h3>
 <ul>
-<li>Chat view for Antigravity (agy) panes: its conversation, the message box typing into agy, Stop while it works, and the chat back after a relaunch (#593).</li>
-<li>Chat view: attach files by dropping them on the message box, pasting them or with the paper clip; their paths go into the message for Claude Code to read. A pasted image is saved as a PNG in cmds' folder (only you can read it, removed after 7 days) (#593).</li>
+<li>Schedules and the chat view type into a Claude Code session with a name again: Claude Code shows the name in the line above its input box, and cmds did not see the box there, so scheduled prompts waited until they failed (#659).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.71.0/cmds-0.71.0.dmg" length="20696630" type="application/octet-stream" sparkle:edSignature="iNdZ9x3Oq8Y4NPv0O0wXU3ZU6hPtvI9PZof2LkUcqm0NEmaSQ5eeZNsS0TP+qkyELG8rNbgx+XU/U//ATcYxDg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.71.1/cmds-0.71.1.dmg" length="20701225" type="application/octet-stream" sparkle:edSignature="hBW6f0AiK2xju1Bow1tAcFT6aXjOx59HnLZy9Z/sG9oiQimTF88GG9OjJZAt6OUt3iEmC4B/Kpab9YzD77BIAg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 13WrQ2yIs+tBGsC2D6Rf2HBnkvSN5Rux5IBYT1rtRE3RlAyLFlQsUitMAI2YNB3ruQQYWcp0Uwtd8/fV6KDGBg==
-length: 2488
+edSignature: c0ryHQCGL+80VMo2tK50mb0XKTxNENBLx+t7/pFyBTc41Z+68r25/q4U+qUq+6EKimNdvycDNCruolH46U1ADA==
+length: 1888
 -->
