@@ -21,6 +21,35 @@ final class AgentInputBoxTests: XCTestCase {
         XCTAssertFalse(AgentInputBox.hasTypedText(rows: claude(["❯"]), runs: runs(claude(["❯"]), [:])))
     }
 
+    /// Claude Code shows a named session's name in the rule above the box, cut to one rule character per side when
+    /// long (#659): still the box. The bottom rule stays plain.
+    func testSessionNameInTheTopRule() {
+        let bottom = String(repeating: "─", count: 82)
+        for top in ["─ 秘書より（オーナーの指示 2026-12-13「codexがレビューできないときはagyかclaude… ─",
+                    "──── fix login " + String(repeating: "─", count: 67)] {
+            let rows = ["⏺ Done.", "", top, "❯\u{a0}", bottom, "", "  ⏵⏵ auto mode on (shift+tab to cycle)"]
+            XCTAssertEqual(AgentInputBox.state(rows: rows), .empty, top)
+            var typed = rows
+            typed[3] = "❯ hello"
+            XCTAssertEqual(AgentInputBox.state(rows: typed), .typed, top)
+            XCTAssertEqual(ChatSendGate.verdict(rows: rows, agent: .claude), .ready, top)
+        }
+        // Not rules: output that merely starts and ends with a line character, or a plain rule's scroll note.
+        XCTAssertFalse(AgentInputBox.isTitledRule("─x─"))
+        XCTAssertFalse(AgentInputBox.isTitledRule("──────────────"))
+        XCTAssertFalse(AgentInputBox.isTitledRule("─────────────abc"))
+        // A named top rule over something that is not the box (a dialog) is still no box.
+        XCTAssertEqual(AgentInputBox.state(rows: ["─── my session ───────", " Do you trust this folder?", rule]), .missing)
+        // Output that looks like a named rule (narrower or indented), above a dialog without numbers: no box.
+        let trust = ["     ──── Summary ────", "     >", "", rule, " Do you trust the files in this folder?",
+                     " > Yes, proceed", "   No, exit", rule]
+        XCTAssertEqual(AgentInputBox.state(rows: trust), .missing)
+        XCTAssertEqual(ChatSendGate.verdict(rows: trust, agent: .claude), .notAtPrompt)
+        XCTAssertEqual(AgentInputBox.state(rows: ["─ Worked for 1m 02s ───", ">", rule]), .missing)
+        // A typed draft with a line like a named rule, then a row that is only a mark: still typed text.
+        XCTAssertEqual(AgentInputBox.state(rows: [rule, "❯ notes", "  ─── section two ───", "  #", rule]), .typed)
+    }
+
     func testTypedTextInClaudeBox() {
         let rows = claude(["❯ fix the login page"])
         XCTAssertTrue(AgentInputBox.hasTypedText(rows: rows))
