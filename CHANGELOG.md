@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.71.1] - 2026-12-14
+
+### Fixed
+
+- Schedules and the chat view type into a Claude Code session with a name again: Claude Code shows the name in the line above its input box, and cmds did not see the box there, so scheduled prompts waited until they failed (#659).
+- Chat view: agy's numbered questions (such as "Run this command?") are buttons; the guide said they were not (#593).
+
 ## [0.71.0] - 2026-12-13
 
 ### Added
