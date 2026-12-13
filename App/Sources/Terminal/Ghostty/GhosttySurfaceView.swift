@@ -788,11 +788,6 @@ extension GhosttySurfaceView: NSMenuItemValidation {
 
 // MARK: - NSTextInputClient (IME)
 
-private struct UncheckedSendable<T>: @unchecked Sendable {
-    let value: T
-    init(_ value: T) { self.value = value }
-}
-
 extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
     func hasMarkedText() -> Bool { markedText.length > 0 }
 
