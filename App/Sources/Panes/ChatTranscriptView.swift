@@ -219,15 +219,14 @@ final class ChatTranscriptView: NSView {
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         // Esc also after clicking into text (the field editor would take it otherwise).
+        // Local monitors run on the main thread, like the main window's mouse monitor.
         escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            MainActor.assumeIsolated {
-                guard event.keyCode == 53, let self, event.window === self.window, self.hasKeyFocus else { return event }
-                // Esc in the message box cancels an input method's composition, and leaves typed text alone.
-                if self.window?.firstResponder === self.composer.textView,
-                   self.composer.textView.hasMarkedText() || !self.composer.textView.string.isEmpty { return event }
-                self.onShowCLI?()
-                return nil
-            }
+            guard event.keyCode == 53, let self, event.window === self.window, self.hasKeyFocus else { return event }
+            // Esc in the message box cancels an input method's composition, and leaves typed text alone.
+            if self.window?.firstResponder === self.composer.textView,
+               self.composer.textView.hasMarkedText() || !self.composer.textView.string.isEmpty { return event }
+            self.onShowCLI?()
+            return nil
         }
     }
 
