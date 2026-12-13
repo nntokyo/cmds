@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - View › Show as Chat: a local Claude Code pane's conversation as a chat over its terminal (prompts, replies with inline Markdown, tool calls folded to one line, commands and notes), followed as the agent works; Show CLI or Esc goes back (#593).
 - Chat view: a message box that sends to Claude Code in the pane as if typed (Return sends, Option-Return for a new line), its numbered questions as buttons, and Stop while it works (#593).
 - Chat view for Codex: its session file shown as a chat (messages, commands with their output, MCP calls, web searches, code reviews), and the same message box, approval buttons and Stop (#593).
+- Chat view: a pane shown as a chat shows it again after a relaunch, once its agent runs there again (#593).
 
 ## [0.69.0] - 2026-12-12
 

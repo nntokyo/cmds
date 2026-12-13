@@ -124,6 +124,8 @@ extension AppController {
     /// View › Show as Chat / Show CLI, `debug.chat {show}`: shows or hides `pane`'s chat view. Throws when there is
     /// no local Claude Code or Codex session here or its file cannot be found.
     func setChatShown(_ pane: Pane, _ shown: Bool) throws {
+        defer { scheduleSave() }
+        pane.chatWanted = false
         guard shown else {
             if pane.chatView != nil {
                 pane.container.setOverlay(nil)
@@ -139,6 +141,13 @@ extension AppController {
             throw RPCError.notFound("the session file of pane \(pane.id) was not found")
         }
         showChat(pane, source: source, path: path)
+    }
+
+    /// A pane shown as a chat before the relaunch (`Pane.chatWanted`): the chat again once its agent runs in the
+    /// foreground and its session file is there. Checked on every agent scan and status report.
+    func restoreChatIfWanted(_ pane: Pane) {
+        guard pane.chatWanted, pane.chatView == nil, pane.chatAgentInForeground != nil, pane.chatSource?.path != nil else { return }
+        try? setChatShown(pane, true)
     }
 
     private func showChat(_ pane: Pane, source: ChatSource, path: String) {

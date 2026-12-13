@@ -51,6 +51,7 @@ extension AppController {
         updateAgentActivity(pane, now: now, emitChange: !appeared)
         if appeared { emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id)) }
         scheduleAgentRefresh()
+        restoreChatIfWanted(pane)
     }
 
     /// The figures moved between two status-line reports: the agent called the model (reports are also sent when
@@ -254,6 +255,7 @@ extension AppController {
         for workspace in workspaces {
             for pane in workspace.orderedPanes where pane.kind == .terminal {
                 pane.codexRolloutPath = codex.paths[pane.id]
+                restoreChatIfWanted(pane)
                 var usage = pane.agentUsage
                 var source = pane.agentSource
                 switch source {

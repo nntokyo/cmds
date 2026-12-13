@@ -36,6 +36,9 @@ final class Pane {
     /// The session file of the Codex running here (`CodexWatchResult.paths`), nil when none runs: what its chat view
     /// shows (#593). Not saved.
     var codexRolloutPath: String?
+    /// The pane was shown as a chat when cmds last saved (`SessionState.WorkspaceState.chatPanes`): the chat comes
+    /// back once its agent runs here (`AppController.restoreChatIfWanted`). Cleared when shown, or by Show CLI.
+    var chatWanted = false
     /// Hook events, title glyphs and reports of the agent here; `agentActivity` is derived from them
     /// (`AppController.updateAgentActivity`).
     var agentSignals = AgentSignals()
