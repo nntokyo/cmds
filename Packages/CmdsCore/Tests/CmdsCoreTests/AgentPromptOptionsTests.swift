@@ -151,4 +151,19 @@ final class AgentPromptOptionsTests: XCTestCase {
         XCTAssertEqual(menu?.question, "続けますか？")
         XCTAssertEqual(labels(menu), ["はい", "いいえ、別の方法で"])
     }
+
+    /// agy (Antigravity CLI 1.5.30) asking before a command in its Accept-edits mode: answered with the number.
+    func testAntigravityCommandApproval() throws {
+        let rows = ["● Ran (rm old2.txt) (ctrl+o to expand)", "Command", String(repeating: "─", count: 60),
+                    "Requesting permission for:", "   rm old2.txt", "Run this command?", "> 1. Yes, run command",
+                    "  2. Yes, and always allow in this conversation for commands that start with 'rm old2.txt'",
+                    "  3. Yes, and always allow for commands that start with 'rm old2.txt' (Persist to settings.json)",
+                    "  4. No, cancel", "  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command",
+                    "esc to cancel                                    accept-edits · Gemini 4 Neon"]
+        let question = try XCTUnwrap(AgentPromptOptions.parse(lines: rows))
+        XCTAssertEqual(question.options.map(\.number), [1, 2, 3, 4])
+        XCTAssertEqual(question.options.first?.label, "Yes, run command")
+        XCTAssertEqual(question.options.last?.label, "No, cancel")
+        XCTAssertEqual(ChatSendGate.verdict(rows: rows, agent: .antigravity), .question(question))
+    }
 }

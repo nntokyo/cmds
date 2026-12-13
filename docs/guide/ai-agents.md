@@ -141,8 +141,9 @@ up: [Antigravity CLI](#antigravity-cli)), and the box types into agy's `>` input
 and failures, errors and compactions show; agy's thinking does not. Stop shows while agy's last line says "esc to
 cancel"; while it works the box does not send (a question agy asks meanwhile would take the Return), and it
 presses Return only when agy's input shows the message. A new agy shows an empty chat until its first answer reports
-the conversation. agy's own questions and pickers are not buttons yet: the box says agy is not at its prompt, and Show CLI answers
-them there. The file's format is agy's own (not documented); steps cmds does not know are skipped.
+the conversation. agy's numbered questions (such as "Run this command?" in its Accept-edits mode) show as buttons and
+are answered with the option's number, as in its CLI; its pickers without numbers (`/model`) are not: the box says agy
+is not at its prompt, and Show CLI answers them there. The file's format is agy's own (not documented); steps cmds does not know are skipped.
 
 Codex is not offered yet: its chat is built (it reads Codex's session file and types into its `›` input) but is turned
 off until it has been checked against the real Codex (`ChatSource.codexEnabled`) (#593).
