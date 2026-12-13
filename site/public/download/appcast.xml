@@ -7,30 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.70.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.70.0</link>
-      <sparkle:version>92</sparkle:version>
-      <sparkle:shortVersionString>0.70.0</sparkle:shortVersionString>
+      <title>cmds 0.71.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.71.0</link>
+      <sparkle:version>93</sparkle:version>
+      <sparkle:shortVersionString>0.71.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sun, 13 Dec 2026 08:08:54 GMT</pubDate>
+      <pubDate>Sun, 13 Dec 2026 12:21:25 GMT</pubDate>
       <description><![CDATA[
 <h3>新機能</h3>
 <ul>
-<li>チャット表示：Claude Code のペインを「表示 › チャットで表示」で会話の画面に切り替えられます。依頼は右に、返答は太字やコード、リンク付きで、ツールの実行は 1 行にまとめて表示し、クリックで結果を開けます。エージェントの作業に合わせて更新され、「CLI を表示」か Esc でターミナルに戻ります。始めたばかりのセッションでも開けます（#593）。</li>
-<li>チャットからの送信：下の欄に書いて Return で送ると、ターミナルで動いている Claude Code にそのまま入力されます（Option-Return で改行）。許可の確認などの番号付きの質問はボタンで答えられ、作業中は停止ボタンで止められます。送るのは Claude Code が空の入力欄で待っているときだけで、送れないときは理由を表示します（#593）。</li>
-<li>チャット表示だったペインは、cmds の再起動後、同じセッションを再開して入力待ちになるとチャット表示に戻ります（#593）。</li>
+<li>Antigravity（agy）のペインもチャット表示にできます。依頼と返答、ツールの実行と結果が並び、下の欄から agy に送れます。作業中は停止ボタンで止められ、再起動後もチャット表示に戻ります（#593）。</li>
+<li>チャット表示でファイルを添付できます。入力欄へのドロップ、Finder でコピーしての貼り付け、クリップのボタンで選ぶと、ファイルのパスがメッセージに入り、Claude Code が読みます。スクリーンショットなどの画像を貼り付けると、cmds のフォルダに自分だけが読める PNG として保存され（7 日で消えます）、そのパスが入ります（#593）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>View › Show as Chat: a Claude Code pane's conversation as a chat over its terminal (prompts, replies with inline Markdown, tool calls folded to one line with their results), followed as the agent works; Show CLI or Esc goes back. A new session can be shown before its first message (#593).</li>
-<li>Chat view: a message box that sends to Claude Code in the pane as if typed (Return sends, Option-Return for a new line), its numbered questions such as permissions as buttons, and Stop while it works; it sends only while Claude Code waits at its empty prompt (#593).</li>
-<li>A pane shown as a chat shows it again after a relaunch, once the same session is resumed and waits at its prompt (#593).</li>
+<li>Chat view for Antigravity (agy) panes: its conversation, the message box typing into agy, Stop while it works, and the chat back after a relaunch (#593).</li>
+<li>Chat view: attach files by dropping them on the message box, pasting them or with the paper clip; their paths go into the message for Claude Code to read. A pasted image is saved as a PNG in cmds' folder (only you can read it, removed after 7 days) (#593).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.70.0/cmds-0.70.0.dmg" length="20646563" type="application/octet-stream" sparkle:edSignature="gltAaVBvqDYHJp95AEWKH7g0noFF62BU/u/HGJgTH8UQJFZOMrVcWC7jcJvjj74McMB3cjgPIH6NMEdLKY4TBA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.71.0/cmds-0.71.0.dmg" length="20696630" type="application/octet-stream" sparkle:edSignature="iNdZ9x3Oq8Y4NPv0O0wXU3ZU6hPtvI9PZof2LkUcqm0NEmaSQ5eeZNsS0TP+qkyELG8rNbgx+XU/U//ATcYxDg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: vJwEgSPGTaN5p/Y/w7Lz67KcT8IG+eM/n+qohXEqdJazkr5sAmrdc2qRrHBFU2S8yV0GAUTP6EUZDuabJCJQAw==
-length: 3148
+edSignature: 13WrQ2yIs+tBGsC2D6Rf2HBnkvSN5Rux5IBYT1rtRE3RlAyLFlQsUitMAI2YNB3ruQQYWcp0Uwtd8/fV6KDGBg==
+length: 2488
 -->
