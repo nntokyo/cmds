@@ -268,7 +268,8 @@ extension AppController {
     /// view, opens a tool call as a click does, shows earlier items, and returns what the view shows after it read the
     /// transcript. `snapshot`: a copy of the view drawn off screen (700×900, `dark`: in the dark appearance) as PNG.
     func debugChat(paneID: String?, show: Bool?, clickTool: String?, earlier: Bool, type: String?, send: Bool,
-                   pick: Int?, stop: Bool, snapshot: Bool, dark: Bool) async throws -> JSONValue {
+                   pick: Int?, stop: Bool, snapshot: Bool, dark: Bool,
+                   pasteFiles: [String]? = nil, pastePNG: String? = nil) async throws -> JSONValue {
         let pane = try resolvePane(paneID)
         if let show { try setChatShown(pane, show) }
         // The session check of the view's timer (which waits while the window is not on screen, as in tests).
@@ -278,6 +279,18 @@ extension AppController {
         view.updateComposer()
         // The message box's own paths: text as typed, Send as Return in the box, the question's and Stop's buttons.
         if let type { view.composer.draft = type }
+        // A paste (⌘V) of files or of an image, from a private pasteboard (the clipboard stays as it is).
+        if pasteFiles != nil || pastePNG != nil {
+            let board = NSPasteboard(name: .init("cmds.debug.chat.\(UUID().uuidString)"))
+            defer { board.releaseGlobally() }
+            board.clearContents()
+            if let pasteFiles { board.writeObjects(pasteFiles.map { URL(fileURLWithPath: $0) as NSURL }) }
+            if let pastePNG {
+                guard let data = Data(base64Encoded: pastePNG) else { throw RPCError.invalidParams("paste_png must be base64") }
+                board.setData(data, forType: .png)
+            }
+            view.composer.textView.paste(from: board, sender: nil)
+        }
         var sent: Bool?
         if send {
             let before = view.composer.draft

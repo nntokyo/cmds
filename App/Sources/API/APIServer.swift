@@ -613,11 +613,14 @@ final class APIServer {
                 let pick = try params.int("pick"), stop = try params.bool("stop") ?? false
                 let clickTool = try params.string("click_tool"), earlier = try params.bool("earlier") ?? false
                 let snapshot = try params.bool("snapshot") ?? false, dark = try params.bool("dark") ?? false
+                // `paste_files` (paths) or `paste_png` (base64): pasted from a private pasteboard, never the clipboard.
+                let pasteFiles = try params.stringArray("paste_files"), pastePNG = try params.string("paste_png")
                 Task { @MainActor in
                     await respond(id, to: connection) {
                         try await self.controller.debugChat(paneID: paneID, show: show, clickTool: clickTool, earlier: earlier,
                                                             type: type, send: send, pick: pick, stop: stop,
-                                                            snapshot: snapshot, dark: dark)
+                                                            snapshot: snapshot, dark: dark,
+                                                            pasteFiles: pasteFiles, pastePNG: pastePNG)
                     }
                 }
             case "debug.menubar_animation":
@@ -1424,6 +1427,19 @@ struct Params {
         try string(key).map { raw in
             guard let value = T(rawValue: raw) else { throw RPCError.invalidParams(message) }
             return value
+        }
+    }
+
+    /// An array of strings, or nil when absent.
+    func stringArray(_ key: String) throws -> [String]? {
+        switch value?[key] {
+        case nil, .null?: return nil
+        case .array(let items)?:
+            return try items.map {
+                guard case .string(let string) = $0 else { throw RPCError.invalidParams("\(key) must be an array of strings") }
+                return string
+            }
+        default: throw RPCError.invalidParams("\(key) must be an array of strings")
         }
     }
 
