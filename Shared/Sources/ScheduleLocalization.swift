@@ -32,6 +32,7 @@ enum ScheduleStrings {
         case .shellNotReady: return String(localized: "The shell prompt did not become ready.")
         case .agentDidNotStart: return String(localized: "The agent did not start.")
         case .agentBusy: return String(localized: "The agent stayed busy.")
+        case .inputBoxNotFound: return String(localized: "The agent’s input box was not found on its screen.")
         case .sessionNotFound: return String(localized: "No pane holds the session, and its folder is not known.")
         case .folderMissing: return String(localized: "The folder does not exist.")
         case .invalidSchedule: return String(localized: "The schedule is not valid any more.")

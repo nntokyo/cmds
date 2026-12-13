@@ -3550,6 +3550,16 @@
         }
       }
     },
+    "The agent’s input box was not found on its screen." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントの入力欄が画面に見つかりませんでした。"
+          }
+        }
+      }
+    },
     "The command was typed." : {
       "localizations" : {
         "ja" : {
