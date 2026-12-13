@@ -10,8 +10,9 @@ enum ChatSource: Equatable {
     /// The session file of the Codex running in the pane (`Pane.codexRolloutPath`); nil while it is not known yet (a
     /// session the shared app-server writes is matched after its first answer).
     case codex(path: String?)
-    /// The Antigravity (agy) conversation in the pane, by the id its status line reported (or remembered here).
-    case antigravity(conversationID: String)
+    /// The Antigravity (agy) conversation in the pane, by the id its status line reported (or remembered here); nil
+    /// for a new agy before its first turn (it reports the id with its first answer).
+    case antigravity(conversationID: String?)
 
     var agent: AgentKind {
         switch self {
@@ -34,7 +35,7 @@ enum ChatSource: Equatable {
         switch self {
         case .claude(let session): "claude|\(session.sessionID)|\(session.configDir ?? "")"
         case .codex(let path): "codex|\(path ?? "")"
-        case .antigravity(let id): "agy|\(id.lowercased())"
+        case .antigravity(let id): "agy|\(id?.lowercased() ?? "")"
         }
     }
 
@@ -45,7 +46,8 @@ enum ChatSource: Equatable {
         case .codex(let path): path
         case .antigravity(let id):
             // agy writes the file with the conversation's first step.
-            AntigravityConversationReader.path(conversationID: id).flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
+            id.flatMap { AntigravityConversationReader.path(conversationID: $0) }
+                .flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
         }
     }
 
@@ -74,8 +76,9 @@ extension Pane {
             if foreground == .codex { return .codex(path: nil) }
         }
         // The agy running here now: the conversation its status line reports.
-        if foreground == .antigravity, let usage = agentUsage, usage.agent == .antigravity, let id = usage.sessionID {
-            return .antigravity(conversationID: id)
+        if foreground == .antigravity {
+            let usage = agentUsage?.agent == .antigravity ? agentUsage : nil
+            return .antigravity(conversationID: usage?.sessionID)
         }
         guard let session = agentSession, session.host == nil else { return nil }
         switch session.agent {
@@ -147,6 +150,10 @@ extension Pane {
         }
         state.working = chatAgentWorking
         switch verdict {
+        case .ready where state.working && chatSource?.agent == .antigravity:
+            // A question it asks during the turn would take the Return (Claude Code and Codex queue the message).
+            state.blocked = String(localized: "\(name) is working. Wait for it, or Stop it.",
+                                   comment: "chat view (#593): why the message box cannot send while Antigravity works; %@ is the agent")
         case .ready:
             break
         case .question(let question):

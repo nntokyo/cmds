@@ -61,6 +61,16 @@ public enum ChatSendGate {
     /// label for a long paste). `columns`: the terminal's width, for the rows a long line wraps onto.
     public static func mayPressReturn(rows: [String], runs: [[StyleRun]]? = nil, agent: AgentKind = .claude,
                                       message: String = "", columns: Int? = nil) -> Bool {
+        if agent == .antigravity {
+            // Only its own input row holding the message: a dialog that came up meanwhile and draws a `>` row between
+            // rules (an approval, a menu) must not get the Return.
+            guard verdict(rows: rows, runs: runs, agent: agent) == .typed, !antigravityWorking(rows: rows),
+                  let box = AgentInputBox.claudeBox(rows), !AgentInputBox.claudeBoxScrolled(rows, box: box) else { return false }
+            let shown = rows[box.lowerBound].drop { $0 == " " }.dropFirst().drop { $0 == " " }
+            let first = message.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+            let start = first.trimmingCharacters(in: .whitespaces).prefix(startLength)
+            return !start.isEmpty && shown.hasPrefix(start)
+        }
         guard agent == .codex else {
             guard verdict(rows: rows, runs: runs, agent: agent) == .typed else { return false }
             // A box scrolled past its first line hides the mode's mark: not for a message that could have switched it.

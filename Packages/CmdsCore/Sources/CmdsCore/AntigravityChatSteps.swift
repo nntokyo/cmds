@@ -53,6 +53,8 @@ extension ChatTranscript {
             let text = message.message(140)?.message(2)?.string(1) ?? ""
             let failed = step.status == 7 || step.hasError
             if !hasToolCall(id) { addToolCall(Self.antigravityCall(call, id: id)) }
+            // A tool still running has no result yet (the chat shows it as running).
+            guard step.isFinal else { return }
             setToolResult(id: id, text: Self.result(text), failed: failed)
         case 17:
             let text = message.message(24)?.message(3)?.string(2) ?? ""
@@ -96,6 +98,8 @@ public final class AntigravityConversationReader: @unchecked Sendable {
     /// The first step that was not final at the last read (or the next one to come).
     private var openIndex = 0
     private var lastStamp: (Date, Date?)?
+    /// The file read (device, inode): another file at the path (agy wrote it anew) is read from the start.
+    private var identity: (UInt64, UInt64)?
 
     public init(path: String) {
         self.path = path
@@ -112,17 +116,31 @@ public final class AntigravityConversationReader: @unchecked Sendable {
     public func read() -> Bool {
         // The database and its write-ahead log: unchanged files are not opened again.
         let fm = FileManager.default
-        guard let main = (try? fm.attributesOfItem(atPath: path))?[.modificationDate] as? Date else { return false }
+        guard let attributes = try? fm.attributesOfItem(atPath: path),
+              let main = attributes[.modificationDate] as? Date else { return false }
+        let file = ((attributes[.systemNumber] as? NSNumber)?.uint64Value ?? 0,
+                    (attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0)
+        if let identity, identity != file {
+            settled = ChatTranscript()
+            openIndex = 0
+            lastStamp = nil
+        }
+        identity = file
         let wal = (try? fm.attributesOfItem(atPath: path + "-wal"))?[.modificationDate] as? Date
         if let lastStamp, lastStamp.0 == main, lastStamp.1 == wal { return false }
         guard let steps = Self.steps(path: path, from: openIndex) else { return false }
-        lastStamp = (main, wal)
+        // A log that appeared while the file was read as unchanging: read again next time.
+        let walAfter = (try? fm.attributesOfItem(atPath: path + "-wal"))?[.modificationDate] as? Date
+        lastStamp = (wal == nil) != (walAfter == nil) ? nil : (main, wal)
         let before = transcript
         var settled = settled
         var open: Int?
         var tail = ChatTranscript()
+        // A step left running when agy quit stays so for good: one followed by a later prompt counts as settled, so the
+        // steps after it are not read again on every change.
+        let lastPrompt = steps.last { $0.type == 14 }?.index ?? -1
         for step in steps {
-            if open == nil, step.isFinal {
+            if open == nil, step.isFinal || step.index < lastPrompt {
                 settled.append(antigravityStep: step)
                 openIndex = step.index + 1
             } else {
@@ -162,7 +180,8 @@ public final class AntigravityConversationReader: @unchecked Sendable {
         while true {
             let result = sqlite3_step(statement)
             if result == SQLITE_DONE { break }
-            guard result == SQLITE_ROW else { return steps.isEmpty ? nil : steps }
+            // Busy or damaged: nothing this time (a part would be taken as all of it).
+            guard result == SQLITE_ROW else { return nil }
             let bytes = sqlite3_column_blob(statement, 3)
             let count = Int(sqlite3_column_bytes(statement, 3))
             let payload = bytes.map { Data(bytes: $0, count: count) } ?? Data()

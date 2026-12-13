@@ -125,6 +125,11 @@ final class ChatSendGateTests: XCTestCase {
         let working = ["> 1+1は？", "⢿  Generating...", agyRule, ">", agyRule, "esc to cancel                 auto", "", ""]
         XCTAssertTrue(ChatSendGate.antigravityWorking(rows: working))
         XCTAssertEqual(ChatSendGate.verdict(rows: working, agent: .antigravity), .ready)
+        // Return only for its own input holding the message: not while it works, not for a dialog's `>` row.
+        let typedWorking = ["⢿  Generating...", agyRule, "> hello", agyRule, "esc to cancel"]
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: typedWorking, agent: .antigravity, message: "hello"))
+        let dialog = ["Allow command `rm x`?", agyRule, "> Allow once", agyRule, "? for shortcuts"]
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: dialog, agent: .antigravity, message: "hello"))
         // Its folder-trust question (no numbers, no rules) is not its prompt.
         let trust = ["Do you trust the contents of this project?", "", "> Yes, I trust this folder", "  No, exit", "",
                      "  ↑/↓ Navigate · enter Confirm"]

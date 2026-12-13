@@ -13378,6 +13378,17 @@
         }
       }
     },
+    "%@ is working. Wait for it, or Stop it.": {
+      "comment": "chat view (#593): why the message box cannot send while Antigravity works; %@ is the agent",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ が作業中です。終わるまで待つか、停止してください。"
+          }
+        }
+      }
+    },
     "Stop the agent's turn (Esc in the CLI)": {
       "comment": "chat view (#593): Stop button",
       "localizations": {

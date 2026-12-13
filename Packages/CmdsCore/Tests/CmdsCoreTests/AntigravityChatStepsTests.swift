@@ -115,7 +115,7 @@ final class AntigravityChatStepsTests: XCTestCase {
         XCTAssertTrue(reader.read())
         XCTAssertEqual(reader.transcript.items.count, 2)
         guard case .tool(let running) = reader.transcript.items[1] else { return XCTFail() }
-        XCTAssertEqual(running.result, "")
+        XCTAssertNil(running.result, "a running tool has no result yet")
         // The step finishes in place and a reply follows.
         put(2, 132, 3, PB.result(call, "done"))
         put(3, 15, 3, PB.turn(reply: "Finished."))
