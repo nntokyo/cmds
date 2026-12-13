@@ -59,7 +59,7 @@ extension ChatTranscript {
             let exit = item["exit_code"] as? Int
             add(.tool(ToolCall(id: id, name: "Shell", summary: Self.codexCommand(item["command"]),
                                result: Self.result(item["aggregated_output"] as? String ?? ""),
-                               failed: status == "failed" || (exit ?? 0) != 0)))
+                               failed: (status != nil && status != "completed") || (exit ?? 0) != 0)))
         case "McpToolCall":
             let server = item["server"] as? String ?? ""
             let tool = item["tool"] as? String ?? "tool"

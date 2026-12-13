@@ -46,12 +46,11 @@ public enum ChatSendGate {
     /// After the paste, before Return: the box (still in its normal mode, no question shown) holds the pasted text.
     /// Anything else (a permission dialog appeared meanwhile, the agent left) leaves the text unsent. For Codex, whose
     /// input row looks like the `›` rows of its history, the row must also start with the message (or show Codex's
-    /// label for a long paste).
+    /// label for a long paste). `columns`: the terminal's width, for the rows a long line wraps onto.
     public static func mayPressReturn(rows: [String], runs: [[StyleRun]]? = nil, agent: AgentKind = .claude,
-                                      message: String = "") -> Bool {
+                                      message: String = "", columns: Int? = nil) -> Bool {
         guard agent == .codex else { return verdict(rows: rows, runs: runs, agent: agent) == .typed }
-        let lines = message.split(separator: "\n", omittingEmptySubsequences: false).count
-        let window = AgentInputBox.codexRows + max(0, lines - 1)
+        let window = AgentInputBox.codexRows + max(0, screenRows(of: message, columns: columns) - 1)
         guard verdict(rows: rows, runs: runs, agent: .codex, codexRows: window) == .typed,
               let row = AgentInputBox.codexRow(rows, window: window) else { return false }
         let shown = rows[row].drop { $0 == " " }.dropFirst().drop { $0 == " " }
@@ -59,6 +58,16 @@ public enum ChatSendGate {
         let first = message.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
         let start = first.trimmingCharacters(in: .whitespaces).prefix(startLength)
         return !start.isEmpty && shown.hasPrefix(start)
+    }
+
+    /// Rows `message` takes in Codex's input: each line after its two-cell mark, wrapped at `columns` (one row per
+    /// line when the width is unknown).
+    static func screenRows(of message: String, columns: Int?) -> Int {
+        message.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { total, line in
+            guard let columns, columns > 2 else { return total + 1 }
+            let width = TerminalCells.width(of: String(line)) + 2
+            return total + max(1, (width + columns - 1) / columns)
+        }
     }
 
     /// How much of the message's first line must open Codex's input row: short enough to fit a narrow pane's row.

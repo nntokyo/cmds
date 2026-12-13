@@ -40,22 +40,29 @@ enum ChatSource: Equatable {
 
 extension Pane {
     /// What a chat view would show here: the Codex running in the pane now, else a local Claude Code session
-    /// remembered here.
+    /// remembered here. Not a Codex that Claude Code runs (`codex exec` from its Bash tool): while Claude Code is in
+    /// the foreground, its own session.
     var chatSource: ChatSource? {
         guard kind == .terminal, ssh == nil else { return nil }
-        if let path = codexRolloutPath { return .codex(path: path) }
+        if let path = codexRolloutPath, foregroundAgent != .claude { return .codex(path: path) }
         guard let session = agentSession, session.agent == .claude, session.host == nil else { return nil }
         return .claude(session)
     }
 
     var chatView: ChatTranscriptView? { container.overlay as? ChatTranscriptView }
 
+    /// The coding agent in the foreground of this pane's terminal now, if any.
+    private var foregroundAgent: AgentKind? {
+        guard let terminal else { return nil }
+        let (foreground, group) = inputForeground(terminal, now: Date())
+        guard foreground == .agent else { return nil }
+        return group.flatMap(PaneProcessProbe.agentKind(of:))
+    }
+
     /// The chat's agent when it runs in the foreground of this pane's terminal now (not the shell after it quit, nor
     /// another program it started): only then does the chat type into it.
     var chatAgentInForeground: AgentKind? {
-        guard let terminal, let agent = chatSource?.agent else { return nil }
-        let (foreground, group) = inputForeground(terminal, now: Date())
-        guard foreground == .agent, group.flatMap(PaneProcessProbe.agentKind(of:)) == agent else { return nil }
+        guard let agent = foregroundAgent, agent == chatSource?.agent else { return nil }
         return agent
     }
 
@@ -78,7 +85,8 @@ extension Pane {
     /// After the paste: whether Return may send `message` (`ChatSendGate.mayPressReturn`).
     func chatMayPressReturn(_ message: String) -> Bool {
         guard let screen = chatScreen, !screen.scrolled else { return false }
-        return ChatSendGate.mayPressReturn(rows: screen.rows, runs: screen.runs, agent: screen.agent, message: message)
+        return ChatSendGate.mayPressReturn(rows: screen.rows, runs: screen.runs, agent: screen.agent, message: message,
+                                           columns: terminal?.gridSize?.cols)
     }
 
     /// What the chat's message box may do now: send only at the agent's idle prompt (`ChatSendGate`); its question

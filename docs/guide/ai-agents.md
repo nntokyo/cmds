@@ -115,7 +115,8 @@ findings, and interruptions. Its reasoning and the instructions and context Code
 chat is offered once cmds knows which session file belongs to the pane, as for its usage: right away when Codex holds
 the file itself, after its first answer when the shared `codex app-server` writes it (then matched by folder and start
 time, so two Codex panes in one folder can still be told apart wrongly). After `/new` the chat follows the new session;
-when Codex quits, the pane goes back to the terminal.
+when Codex quits, the pane goes back to the terminal. A Codex that Claude Code runs (`codex exec` from its shell tool)
+does not replace Claude Code's chat.
 
 Write below the chat and press Return to send (Option-Return for a new line). The message goes to Claude Code in the
 terminal below as if you had typed it there, so it works the same: while the agent works, Claude Code queues it. When
