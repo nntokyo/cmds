@@ -7,8 +7,9 @@ import CmdsCore
 enum ChatSource: Equatable {
     /// A local Claude Code session remembered in the pane: its transcript (`ClaudeTurnState.transcriptPath`).
     case claude(AgentSession)
-    /// The session file of the Codex running in the pane (`Pane.codexRolloutPath`).
-    case codex(path: String)
+    /// The session file of the Codex running in the pane (`Pane.codexRolloutPath`); nil while it is not known yet (a
+    /// session the shared app-server writes is matched after its first answer).
+    case codex(path: String?)
 
     var agent: AgentKind {
         switch self {
@@ -23,7 +24,7 @@ enum ChatSource: Equatable {
     var key: String {
         switch self {
         case .claude(let session): "claude|\(session.sessionID)|\(session.configDir ?? "")"
-        case .codex(let path): "codex|\(path)"
+        case .codex(let path): "codex|\(path ?? "")"
         }
     }
 
@@ -36,6 +37,10 @@ enum ChatSource: Equatable {
     }
 
     var format: ChatTranscriptReader.Format { agent == .codex ? .codex : .claude }
+
+    /// Codex in the chat view. Off in 0.70.0: its replies, approvals and Stop could not be checked against the real
+    /// Codex before the release (the test account was at its usage limit), so only Claude Code is offered (#593).
+    static let codexEnabled = false
 }
 
 extension Pane {
@@ -44,7 +49,11 @@ extension Pane {
     /// the foreground, its own session.
     var chatSource: ChatSource? {
         guard kind == .terminal, ssh == nil else { return nil }
-        if let path = codexRolloutPath, foregroundAgent != .claude { return .codex(path: path) }
+        if ChatSource.codexEnabled {
+            let foreground = foregroundAgent
+            if let path = codexRolloutPath, foreground != .claude { return .codex(path: path) }
+            if foreground == .codex { return .codex(path: nil) }
+        }
         guard let session = agentSession, session.agent == .claude, session.host == nil else { return nil }
         return .claude(session)
     }
@@ -82,6 +91,13 @@ extension Pane {
         return ChatSendGate.verdict(rows: screen.rows, runs: screen.runs, agent: screen.agent)
     }
 
+    /// The agent works on a turn now: its state says so and its screen shows "esc to interrupt" (the state alone can
+    /// stay busy for a while after a turn was stopped, and Esc at rest opens Claude Code's rewind menu).
+    var chatAgentWorking: Bool {
+        guard agentActivity == .busy, let screen = chatScreen, !screen.scrolled else { return false }
+        return PaneReadiness.showsWorking(screen: screen.rows.joined(separator: "\n"))
+    }
+
     /// After the paste: whether Return may send `message` (`ChatSendGate.mayPressReturn`).
     func chatMayPressReturn(_ message: String) -> Bool {
         guard let screen = chatScreen, !screen.scrolled else { return false }
@@ -99,7 +115,7 @@ extension Pane {
                                    comment: "chat view (#593): why the message box cannot send; %@ is the agent (Claude Code, Codex)")
             return state
         }
-        state.working = agentActivity == .busy
+        state.working = chatAgentWorking
         switch verdict {
         case .ready:
             break
@@ -135,12 +151,10 @@ extension AppController {
         }
         guard pane.chatView == nil else { return }
         guard let source = pane.chatSource else {
-            throw RPCError.invalidParams("no local Claude Code or Codex session in pane \(pane.id)")
+            throw RPCError.invalidParams("no local Claude Code session in pane \(pane.id)")
         }
-        guard let path = source.path else {
-            throw RPCError.notFound("the session file of pane \(pane.id) was not found")
-        }
-        showChat(pane, source: source, path: path)
+        // No file yet (a new Claude Code session before its first message): an empty chat that waits for it.
+        showChat(pane, source: source, path: source.path)
     }
 
     /// A pane shown as a chat before the relaunch (`Pane.chatWanted`): the chat again once that session runs here
@@ -151,7 +165,7 @@ extension AppController {
         let id: String? = switch source {
         // Only once Claude Code reported in this run: until then the session is the one restored, whichever runs.
         case .claude(let session): pane.agentUsage?.agent == .claude ? session.sessionID : nil
-        case .codex(let path): CodexRollout.sessionID(fromPath: path)
+        case .codex(let path): path.flatMap(CodexRollout.sessionID(fromPath:))
         }
         guard id?.lowercased() == wanted.lowercased() else {
             // The remembered session is still the pane's until another one reports.
@@ -162,9 +176,10 @@ extension AppController {
         try? setChatShown(pane, true)
     }
 
-    private func showChat(_ pane: Pane, source: ChatSource, path: String) {
+    private func showChat(_ pane: Pane, source: ChatSource, path: String?) {
         let draft = pane.chatView?.composer.draft ?? ""
-        let view = ChatTranscriptView(path: path, format: source.format)
+        let view = ChatTranscriptView(path: path ?? "", format: source.format)
+        if path == nil { view.pendingPath = { [weak pane] in pane?.chatSource?.path } }
         view.composer.draft = draft
         view.sessionKey = source.key
         view.composerState = { [weak pane] in pane?.chatComposerState ?? ChatComposerView.State() }
@@ -189,7 +204,8 @@ extension AppController {
                 try? self.setChatShown(pane, false)
                 return
             }
-            guard let path = source.path else { return }
+            // Another session without its file yet (after `/clear`): an empty chat that waits for it.
+            let path = source.path
             let hadFocus = pane.id == self.focusedPane?.id
             self.showChat(pane, source: source, path: path)
             if hadFocus { pane.chatView?.focusMessageBox() }
@@ -243,7 +259,7 @@ extension AppController {
     /// Stop: Esc, which ends the agent's turn, only while it works (Esc twice at rest opens Claude Code's rewind menu
     /// and Codex's edit of the previous message), and once: the button waits for the next state.
     func chatStop(_ pane: Pane) {
-        guard pane.chatAgentInForeground != nil, pane.agentActivity == .busy else { return }
+        guard pane.chatAgentWorking else { return }
         pane.terminal?.typeText("\u{1B}")
     }
 
@@ -256,7 +272,8 @@ extension AppController {
         let pane = try resolvePane(paneID)
         if let show { try setChatShown(pane, show) }
         // The session check of the view's timer (which waits while the window is not on screen, as in tests).
-        if let view = pane.chatView, let current = view.currentSessionKey, current() != view.sessionKey { view.onSessionChanged?() }
+        if let view = pane.chatView, let current = view.currentSessionKey,
+           current() != view.sessionKey || view.pendingPath?() != nil { view.onSessionChanged?() }
         guard let view = pane.chatView else { return .object(["shown": .bool(false)]) }
         view.updateComposer()
         // The message box's own paths: text as typed, Send as Return in the box, the question's and Stop's buttons.

@@ -22,6 +22,9 @@ public enum ChatSendGate {
     /// Prompt marks of Claude Code's normal input mode.
     static let normalMarks: Set<Character> = ["❯", ">"]
 
+    /// Characters that switch Claude Code's input to another mode when they start it.
+    static let modeCharacters: Set<Character> = ["!", "#", "&"]
+
     /// Codex's own label for a long paste in its input, which it shows in place of the text.
     static let codexPastePlaceholder = "[Pasted Content "
 
@@ -37,8 +40,10 @@ public enum ChatSendGate {
             }
             return AgentInputBox.containsTypedText(rows[row], runs: runs?[safe: row], skippingMark: true) ? .typed : .ready
         }
-        guard agent == .claude, let box = AgentInputBox.claudeBox(rows),
-              let mark = rows[box.lowerBound].first(where: { !$0.isWhitespace }) else { return .notAtPrompt }
+        guard agent == .claude, let box = AgentInputBox.claudeBox(rows) else { return .notAtPrompt }
+        // Earlier lines scrolled away: the box holds text (its mode cannot be seen; `mayPressReturn`).
+        if AgentInputBox.claudeBoxScrolled(rows, box: box) { return .typed }
+        guard let mark = rows[box.lowerBound].first(where: { !$0.isWhitespace }) else { return .notAtPrompt }
         guard normalMarks.contains(mark) else { return .otherMode }
         return AgentInputBox.state(rows: rows, runs: runs) == .typed ? .typed : .ready
     }
@@ -49,7 +54,13 @@ public enum ChatSendGate {
     /// label for a long paste). `columns`: the terminal's width, for the rows a long line wraps onto.
     public static func mayPressReturn(rows: [String], runs: [[StyleRun]]? = nil, agent: AgentKind = .claude,
                                       message: String = "", columns: Int? = nil) -> Bool {
-        guard agent == .codex else { return verdict(rows: rows, runs: runs, agent: agent) == .typed }
+        guard agent == .codex else {
+            guard verdict(rows: rows, runs: runs, agent: agent) == .typed else { return false }
+            // A box scrolled past its first line hides the mode's mark: not for a message that could have switched it.
+            if let box = AgentInputBox.claudeBox(rows), AgentInputBox.claudeBoxScrolled(rows, box: box),
+               let first = message.first, modeCharacters.contains(first) { return false }
+            return true
+        }
         let window = AgentInputBox.codexRows + max(0, screenRows(of: message, columns: columns) - 1)
         guard verdict(rows: rows, runs: runs, agent: .codex, codexRows: window) == .typed,
               let row = AgentInputBox.codexRow(rows, window: window) else { return false }
