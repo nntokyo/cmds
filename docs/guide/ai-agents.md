@@ -131,8 +131,8 @@ unsent, and the chat says so. For Codex, Return is pressed only when its input l
 Codex's `[Pasted Content …]` for a long one).
 
 **Show CLI** (or Esc, or View › Show CLI) goes back to the terminal, where the agent kept running. A pane shown as a
-chat when cmds quits shows the chat again after the relaunch once its agent runs there again (resumed, or started by
-you); until then the terminal shows, with its Resume button. Claude Code and
+chat when cmds quits shows the chat again after the relaunch once that same session runs there again (resumed) and waits
+at its empty prompt; until then the terminal shows, with its Resume button. Another session in the pane drops it. Claude Code and
 Codex in a local pane only (not over SSH); Antigravity comes later (#593).
 
 ### Usage and limits (status line)

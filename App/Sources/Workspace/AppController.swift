@@ -1260,7 +1260,7 @@ final class AppController {
             // Shown as a chat, or to be shown so once a remembered agent session runs again.
             let chatPanes = root.paneIDs.enumerated().compactMap { index, id -> Int? in
                 guard let pane = workspace.panes[id], pane.kind == .terminal, pane.ssh == nil else { return nil }
-                let wanted = pane.chatWanted && (pane.agentSession != nil || pane.resumeOffer != nil)
+                let wanted = pane.chatWanted != nil && pane.chatWanted == (pane.agentSession ?? pane.resumeOffer)?.sessionID
                 return pane.chatView != nil || wanted ? index : nil
             }
             let paneIDs = root.paneIDs
@@ -1411,8 +1411,10 @@ final class AppController {
             restoreAgentSessions(saved.agentSessions, in: workspace, mode: resumeMode)
             restoreScheduleTags(saved.paneTags, in: workspace)
             for index in saved.chatPanes ?? [] {
-                guard let pane = workspace.orderedPanes[safe: index], pane.kind == .terminal, pane.ssh == nil else { continue }
-                pane.chatWanted = true
+                // Only with the session restored for the pane (not with Resume set to Never).
+                guard let pane = workspace.orderedPanes[safe: index], pane.kind == .terminal, pane.ssh == nil,
+                      let session = pane.agentSession ?? pane.resumeOffer else { continue }
+                pane.chatWanted = session.sessionID
             }
             for entry in saved.paneOpeners ?? [] {
                 guard let opener = ids[safe: entry.openerIndex], workspace.panes[opener]?.kind == .terminal,
