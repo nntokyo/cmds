@@ -3,7 +3,7 @@ import XCTest
 @testable import CmdsCore
 
 /// A Claude Code transcript read as chat items (#593).
-final class ClaudeChatTranscriptTests: XCTestCase {
+final class ChatTranscriptTests: XCTestCase {
     private func user(_ content: String, uuid: String = UUID().uuidString, extra: String = "") -> String {
         #"{"type":"user","uuid":"\#(uuid)"\#(extra),"message":{"role":"user","content":\#(content)}}"#
     }
@@ -12,7 +12,7 @@ final class ClaudeChatTranscriptTests: XCTestCase {
     }
 
     func testPromptReplyAndToolCall() {
-        let transcript = ClaudeChatTranscript(lines: [
+        let transcript = ChatTranscript(lines: [
             #"{"type":"session-owner","pid":1}"#,
             user(#""fix the tests""#),
             assistant(#"{"type":"thinking","thinking":"hmm"}"#),
@@ -30,7 +30,7 @@ final class ClaudeChatTranscriptTests: XCTestCase {
     }
 
     func testCommandsNotesAndSkippedLines() {
-        let transcript = ClaudeChatTranscript(lines: [
+        let transcript = ChatTranscript(lines: [
             user(#""<command-name>/model</command-name>\n<command-args>opus</command-args>""#),
             user(#""<local-command-stdout>Set model to Opus</local-command-stdout>""#),
             user(#""Caveat: local commands""#, extra: #","isMeta":true"#),
@@ -55,24 +55,24 @@ final class ClaudeChatTranscriptTests: XCTestCase {
 
     func testRepeatedLinesAndToolSummaries() {
         let line = user(#""hi""#, uuid: "u1")
-        XCTAssertEqual(ClaudeChatTranscript(lines: [line, line]).items.count, 1, "a line written twice counts once")
-        XCTAssertEqual(ClaudeChatTranscript.summary(name: "Read", input: ["file_path": "/a/b.swift", "limit": 3]), "/a/b.swift")
-        XCTAssertEqual(ClaudeChatTranscript.summary(name: "X", input: ["zeta": "z", "alpha": "a"]), "a")
-        XCTAssertEqual(ClaudeChatTranscript.summary(name: "X", input: nil), "")
-        let long = String(repeating: "x", count: ClaudeChatTranscript.resultLimit + 10)
-        let cut = ClaudeChatTranscript(lines: [
+        XCTAssertEqual(ChatTranscript(lines: [line, line]).items.count, 1, "a line written twice counts once")
+        XCTAssertEqual(ChatTranscript.summary(name: "Read", input: ["file_path": "/a/b.swift", "limit": 3]), "/a/b.swift")
+        XCTAssertEqual(ChatTranscript.summary(name: "X", input: ["zeta": "z", "alpha": "a"]), "a")
+        XCTAssertEqual(ChatTranscript.summary(name: "X", input: nil), "")
+        let long = String(repeating: "x", count: ChatTranscript.resultLimit + 10)
+        let cut = ChatTranscript(lines: [
             assistant(#"{"type":"tool_use","id":"t","name":"Read","input":{}}"#),
             user(#"[{"type":"tool_result","tool_use_id":"t","content":"\#(long)"}]"#),
         ])
         guard case .tool(let call) = cut.items.first else { return XCTFail() }
-        XCTAssertEqual(call.result?.count, ClaudeChatTranscript.resultLimit)
+        XCTAssertEqual(call.result?.count, ChatTranscript.resultLimit)
         XCTAssertFalse(call.failed)
     }
 
     /// Review findings: reminders hidden everywhere and before anything is told apart, markers only count at the
     /// start, every output stream kept, output after a compact summary, results before their call.
     func testRemindersMarkersAndOutputs() {
-        let transcript = ClaudeChatTranscript(lines: [
+        let transcript = ChatTranscript(lines: [
             assistant(#"{"type":"tool_use","id":"r","name":"Read","input":{"file_path":"/a"}}"#),
             user(#"[{"type":"tool_result","tool_use_id":"r","content":"1 code\n<system-reminder>hidden</system-reminder>"}]"#),
             user(#"[{"type":"text","text":"please review"},{"type":"text","text":"<system-reminder>x <command-name>secret</command-name></system-reminder>"}]"#),
@@ -106,13 +106,13 @@ final class ClaudeChatTranscriptTests: XCTestCase {
         let path = NSTemporaryDirectory() + "chat-\(UUID().uuidString).jsonl"
         defer { try? FileManager.default.removeItem(atPath: path) }
         try Data((user(#""old""#) + "\n").utf8).write(to: URL(fileURLWithPath: path))
-        let reader = ClaudeChatTranscriptReader(path: path)
+        let reader = ChatTranscriptReader(path: path)
         reader.read()
         // A longer file in its place (written to a new file and moved over it, as editors and atomic writes do).
         try Data((user(#""new1""#) + "\n" + user(#""new2""#) + "\n").utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
         XCTAssertTrue(reader.read())
         XCTAssertEqual(reader.transcript.items, [.prompt(text: "new1", images: 0), .prompt(text: "new2", images: 0)])
-        XCTAssertFalse(ClaudeChatTranscriptReader(path: path + ".missing").read())
+        XCTAssertFalse(ChatTranscriptReader(path: path + ".missing").read())
         // JSON written with spaces (not Claude Code's own style) still reads.
         try Data(#"{"type": "user", "message": {"role": "user", "content": "spaced"}}"#.utf8 + Data("\n".utf8)).write(to: URL(fileURLWithPath: path), options: .atomic)
         XCTAssertTrue(reader.read())
@@ -123,7 +123,7 @@ final class ClaudeChatTranscriptTests: XCTestCase {
         let path = NSTemporaryDirectory() + "chat-\(UUID().uuidString).jsonl"
         defer { try? FileManager.default.removeItem(atPath: path) }
         try Data((user(#""one""#) + "\n" + #"{"type":"user","mess"#).utf8).write(to: URL(fileURLWithPath: path))
-        let reader = ClaudeChatTranscriptReader(path: path)
+        let reader = ChatTranscriptReader(path: path)
         XCTAssertTrue(reader.read())
         XCTAssertEqual(reader.transcript.items, [.prompt(text: "one", images: 0)], "the unfinished line waits")
         XCTAssertFalse(reader.read())

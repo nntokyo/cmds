@@ -1,7 +1,7 @@
 import AppKit
 import CmdsCore
 
-/// A local Claude Code session drawn as a chat (#593): the person's prompts as bubbles, replies as text with inline
+/// A local Claude Code or Codex session drawn as a chat (#593): the person's prompts as bubbles, replies as text with inline
 /// Markdown, tool calls folded to one line (click to see the result), commands and notes, and below them the message
 /// box (`ChatComposerView`). Shown over the pane's terminal (`AppController.setChatShown`); the agent keeps running in
 /// the terminal below and gets what is sent here as typed input. The transcript is read and followed on a background
@@ -9,12 +9,14 @@ import CmdsCore
 @MainActor
 final class ChatTranscriptView: NSView {
     let path: String
+    /// Claude Code's transcript or Codex's rollout file.
+    let format: ChatTranscriptReader.Format
     /// "Show CLI" in the header, and Esc.
     var onShowCLI: (() -> Void)?
     /// A click in the view (the pane becomes the focused one).
     var onFocus: (() -> Void)?
-    /// The pane's session now (id and config folder), checked every refresh; when it is no longer `sessionKey`
-    /// (`/clear`, a new `claude`, an account switch) `onSessionChanged` is called to show the new one.
+    /// The pane's session now (Claude Code: id and config folder; Codex: its session file), checked every refresh;
+    /// when it is no longer `sessionKey` (`/clear`, `/new`, a new `claude`, an account switch) `onSessionChanged` is called to show the new one.
     var currentSessionKey: (() -> String?)?
     var sessionKey: String?
     var onSessionChanged: (() -> Void)?
@@ -33,8 +35,8 @@ final class ChatTranscriptView: NSView {
     private let emptyLabel = NSTextField(labelWithString: "")
     private let queue = DispatchQueue(label: "tokyo.n-n.cmds.chat-transcript", qos: .utility)
     /// Used on `queue` only.
-    private let reader: ClaudeChatTranscriptReader
-    private var items: [ClaudeChatTranscript.Item] = []
+    private let reader: ChatTranscriptReader
+    private var items: [ChatTranscript.Item] = []
     /// Views of `items[firstShown...]`, in order.
     private var itemViews: [NSView] = []
     private var firstShown: Int?
@@ -50,10 +52,12 @@ final class ChatTranscriptView: NSView {
     /// Done loading at least once (`debugState`).
     private(set) var loaded = false
 
-    init(path: String) {
+    init(path: String, format: ChatTranscriptReader.Format = .claude) {
         self.path = path
-        reader = ClaudeChatTranscriptReader(path: path)
+        self.format = format
+        reader = ChatTranscriptReader(path: path, format: format)
         super.init(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
+        composer.agentName = format == .codex ? "Codex" : "Claude Code"
         wantsLayer = true
         buildHeader()
         buildScroll()
@@ -73,7 +77,7 @@ final class ChatTranscriptView: NSView {
 
     private func buildHeader() {
         header.translatesAutoresizingMaskIntoConstraints = false
-        let title = NSTextField(labelWithString: String(localized: "Chat", comment: "chat view (#593): header of a Claude Code session shown as a chat"))
+        let title = NSTextField(labelWithString: String(localized: "Chat", comment: "chat view (#593): header of an agent session (Claude Code, Codex) shown as a chat"))
         title.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
         title.textColor = .secondaryLabelColor
         title.lineBreakMode = .byTruncatingTail
@@ -266,7 +270,7 @@ final class ChatTranscriptView: NSView {
     }
 
     /// Shows `newItems`: views of unchanged items stay, changed ones are rebuilt, new ones are added.
-    private func show(_ newItems: [ClaudeChatTranscript.Item]) {
+    private func show(_ newItems: [ChatTranscript.Item]) {
         let atBottom = isScrolledToBottom
         let first = firstShown ?? max(0, newItems.count - Self.pageSize)
         // An empty first read does not fix where the shown items start.
@@ -359,7 +363,7 @@ final class ChatTranscriptView: NSView {
 
     // MARK: Item views
 
-    private func makeView(_ item: ClaudeChatTranscript.Item) -> NSView {
+    private func makeView(_ item: ChatTranscript.Item) -> NSView {
         switch item {
         case .prompt(let text, let images):
             var body = text
@@ -566,13 +570,13 @@ private final class BubbleView: NSView {
 /// A tool call in one line ("▸ Bash  swift test"); a click shows its result below.
 @MainActor
 final class ToolCallRow: NSStackView {
-    let call: ClaudeChatTranscript.ToolCall
+    let call: ChatTranscript.ToolCall
     private let button = NSButton()
     private var result: NSTextField?
     private let onToggle: (String, Bool) -> Void
     private(set) var isOpen = false
 
-    init(call: ClaudeChatTranscript.ToolCall, open: Bool, onToggle: @escaping (String, Bool) -> Void) {
+    init(call: ChatTranscript.ToolCall, open: Bool, onToggle: @escaping (String, Bool) -> Void) {
         self.call = call
         self.onToggle = onToggle
         super.init(frame: .zero)

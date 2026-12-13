@@ -56,6 +56,8 @@ struct CodexWatchResult: Sendable {
     var directories: [String: String] = [:]
     /// Usage per pane, once its session file has a usage event.
     var usage: [String: AgentUsage] = [:]
+    /// The session file matched to each pane (`CodexSessionMatcher`): what its chat view shows (#593).
+    var paths: [String: String] = [:]
     /// Newest account limits seen in those files.
     var limits: AgentLimits?
 }
@@ -171,6 +173,7 @@ final class CodexSessionWatcher: @unchecked Sendable {
         var result = CodexWatchResult(panes: Set(panes.keys), directories: panes.compactMapValues(\.cwd))
         for (paneID, path) in CodexSessionMatcher.match(panes: Array(panes.values), files: candidates) {
             guard let state = files[path] else { continue }
+            result.paths[paneID] = path
             let id = CodexRollout.sessionID(fromPath: path) ?? state.meta?.id
             result.usage[paneID] = state.snapshot.usage(sessionID: id, fallbackDate: state.modified)
         }

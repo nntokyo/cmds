@@ -569,7 +569,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
             menuItem.title = pane?.chatView != nil
                 ? String(localized: "Show CLI", comment: "View menu (#593): back from the chat view to the agent's terminal")
                 : String(localized: "Show as Chat", comment: "View menu (#593): show the focused Claude Code pane as a chat")
-            return pane?.chatView != nil || pane?.chatSession != nil
+            return pane?.chatView != nil || pane?.chatSource != nil
         case #selector(resumeAgentSession(_:)):
             return controller.focusedPane?.resumeOffer != nil
         case #selector(resumeAllAgentSessions(_:)):

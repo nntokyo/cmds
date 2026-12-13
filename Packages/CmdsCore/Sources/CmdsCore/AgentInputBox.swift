@@ -57,8 +57,9 @@ public enum AgentInputBox {
         return trimmed.count >= minRuleLength && trimmed.allSatisfy { ruleCharacters.contains($0) }
     }
 
-    static func codexRow(_ rows: [String]) -> Int? {
-        let filled = rows.indices.filter { !rows[$0].allSatisfy(\.isWhitespace) }.suffix(codexRows)
+    /// `window`: how many of the last non-blank rows to look in (more for a box holding a longer text).
+    static func codexRow(_ rows: [String], window: Int = codexRows) -> Int? {
+        let filled = rows.indices.filter { !rows[$0].allSatisfy(\.isWhitespace) }.suffix(window)
         return filled.last { index in
             let trimmed = rows[index].drop { $0 == " " }
             return trimmed.first == "›" && (trimmed.dropFirst().first.map { $0 == " " } ?? true)
