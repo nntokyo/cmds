@@ -204,9 +204,8 @@ extension AppController {
                 try? self.setChatShown(pane, false)
                 return
             }
+            // Another session without its file yet (after `/clear`): an empty chat that waits for it.
             let path = source.path
-            // Another session without its file yet: shown once it has one (the old one stays until then).
-            if path == nil, pane.chatView?.pendingPath == nil { return }
             let hadFocus = pane.id == self.focusedPane?.id
             self.showChat(pane, source: source, path: path)
             if hadFocus { pane.chatView?.focusMessageBox() }

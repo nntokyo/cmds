@@ -108,7 +108,7 @@ the agent works. Thinking, subagents' work and the reminders Claude Code adds fo
 conversations show their last 200 items; **Show Earlier** adds older ones. Only web and mail links in the chat open;
 others (files, other apps' links) stay plain text. A new session can be shown before its first message: the chat is
 empty until Claude Code writes the conversation. After `/clear` or a new `claude` in the pane, the chat switches to the
-new conversation once Claude Code has written it.
+new conversation (empty until its first message).
 
 Write below the chat and press Return to send (Option-Return for a new line). The message goes to Claude Code in the
 terminal below as if you had typed it there, so it works the same: while the agent works, Claude Code queues it. When

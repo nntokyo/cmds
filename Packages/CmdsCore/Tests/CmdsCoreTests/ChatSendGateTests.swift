@@ -107,6 +107,8 @@ final class ChatSendGateTests: XCTestCase {
         XCTAssertFalse(ChatSendGate.mayPressReturn(rows: rows, message: "! rm -rf build"))
         // Without the note, a box whose first row has no mark is not Claude Code's input.
         XCTAssertEqual(ChatSendGate.verdict(rows: rows.enumerated().map { $0.offset == 2 ? rule : $0.element }), .notAtPrompt)
+        // Hidden text above blank rows: still typed for anything that types into the agent (schedules, idle delivery).
+        XCTAssertEqual(AgentInputBox.state(rows: ["─── ↑ 2 more ────────────────", "  ", rule]), .typed)
         // A row of other text with arrows is not a rule.
         XCTAssertFalse(AgentInputBox.isRule("── ↑ 1 more ── and some words ──────────"))
     }

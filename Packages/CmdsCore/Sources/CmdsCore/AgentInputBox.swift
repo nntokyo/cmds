@@ -29,6 +29,8 @@ public enum AgentInputBox {
 
     public static func state(rows: [String], runs: [[StyleRun]]? = nil) -> State {
         if let box = claudeBox(rows) {
+            // Earlier lines scrolled away: the box holds text even when the rows shown are blank.
+            if claudeBoxScrolled(rows, box: box) { return .typed }
             for row in box where containsTypedText(rows[row], runs: runs?[safe: row], skippingMark: row == box.lowerBound) {
                 return .typed
             }
