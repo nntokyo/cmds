@@ -194,10 +194,12 @@ final class SyncBluetoothPeripheral: NSObject {
         let id = UUID()
         // Per-peer label for the sync server's limits; CBCentral identifiers are stable per phone.
         let peer = SyncBluetooth.peerHostPrefix + channel.peer.identifier.uuidString.prefix(8).lowercased()
-        let streams = (input: input, output: output)
+        // Handed to the queue below and used only there from then on.
+        let handOver = UncheckedSendable((input: input, output: output))
         settingUp += 1
         // Connecting is blocking (loopback, immediate); keep it off the main thread anyway.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let streams = handOver.value
             let socket: Int32
             let release: @Sendable () -> Void
             do {
