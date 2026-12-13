@@ -52,7 +52,7 @@
       <h1>AIエージェントを、<br><span class="accent">並べて走らせる</span>ターミナル。</h1>
       <p class="lead">cmds は Claude Code や Codex を何本も同時に動かすための、macOS ネイティブのターミナルワークスペースです。どのエージェントが作業中で、どれがあなたの入力を待っているかがサイドバーで分かり、待っているペインはオレンジのリングで光ります。</p>
       <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/nntokyo/cmds/releases/download/v0.69.0/cmds-0.69.0.dmg">Mac 版をダウンロード <small>macOS 14 以降・Apple シリコン</small></a>
+        <a class="btn btn-primary" href="https://github.com/nntokyo/cmds/releases/download/v0.70.0/cmds-0.70.0.dmg">Mac 版をダウンロード <small>macOS 14 以降・Apple シリコン</small></a>
         <a class="btn" href="/guide/">使い方を見る</a>
       </div>
       <p class="note">無料・オープンソース（GPL-3.0）。アカウント登録もテレメトリもありません。</p>
@@ -88,6 +88,7 @@
         <div class="card"><h3>Swift と AppKit でネイティブ</h3><p>Electron ではなく Swift と AppKit で書かれた Mac アプリ。メニュー、ショートカット、通知、Quick Look など macOS の作法に沿って動きます。</p></div>
         <div class="card"><h3>SSH ワークスペース</h3><p>いつもの <code>ssh</code> と <code>~/.ssh/config</code> をそのまま使い、制限付きのソケットをサーバーへ転送。サーバー上のエージェントの通知や使用量も手元に届き、切断時は再接続ボタンが出ます。</p></div>
         <div class="card"><h3>スリープさせない</h3><p>cmds の実行中は Mac のアイドルスリープを防止。長いエージェントの作業も止まりません。必要なら蓋を閉じても動かし続ける設定も（オプトイン）。</p></div>
+        <div class="card"><h3>チャット表示</h3><p>Claude Code のペインを、表示 › チャットで表示 で会話の画面に切り替えられます。依頼と返答、ツールの実行と結果が読みやすく並び、下の欄から送信すると、ターミナルで動いている Claude Code にそのまま入力されます。許可の確認はボタンで答え、作業中は停止ボタンで止められます。送るのは Claude Code が入力待ちのときだけです。CLI にはいつでも戻れ、再起動後に同じセッションを再開するとチャット表示に戻ります。</p></div>
         <div class="card"><h3>セッションの復元</h3><p>再起動後もワークスペース、分割、タブ、ディレクトリ、URL が戻り、Claude Code / Codex のセッションの再開を提案します。書き出し・読み込みで別の Mac へも移せます。</p></div>
         <div class="card"><h3>スケジュール</h3><p>決まった時刻や利用上限のリセット時に、ワークスペースを始める、Claude Code / Codex のセッションを続ける、ペインに入力する。作業中のエージェントには入力せず、同じ実行を 2 回しません。実行の少し前から終わるまでは、Mac がアイドルスリープしません。設定でオンにすれば、スリープ中の Mac を実行の 2 分前に起こすこともできます。<code>cmds schedule</code> でも設定できます。</p></div>
         <div class="card"><h3>日本語と英語</h3><p>Mac アプリも iPhone/iPad アプリも日本語と英語の UI に対応。言語はメニューから切り替えられます。</p></div>
@@ -221,14 +222,14 @@
       <p class="eyebrow">Download</p>
       <h2>ダウンロード</h2>
       <div class="download-box">
-        <p><a class="btn btn-primary" href="https://github.com/nntokyo/cmds/releases/download/v0.69.0/cmds-0.69.0.dmg">cmds 0.69.0 をダウンロード（DMG、19.3 MB）</a></p>
-        <p class="note">Developer ID（N.N. LLC.）で署名され、Apple による公証（notarization）を受けています。変更履歴は <a href="https://github.com/nntokyo/cmds/releases/tag/v0.69.0">GitHub のリリース</a>を参照してください。0.2.0 からはアプリが自動でアップデートされます（0.1.x からは一度だけ手動で入れ替えてください）。</p>
+        <p><a class="btn btn-primary" href="https://github.com/nntokyo/cmds/releases/download/v0.70.0/cmds-0.70.0.dmg">cmds 0.70.0 をダウンロード（DMG、19.7 MB）</a></p>
+        <p class="note">Developer ID（N.N. LLC.）で署名され、Apple による公証（notarization）を受けています。変更履歴は <a href="https://github.com/nntokyo/cmds/releases/tag/v0.70.0">GitHub のリリース</a>を参照してください。0.2.0 からはアプリが自動でアップデートされます（0.1.x からは一度だけ手動で入れ替えてください）。</p>
         <dl>
-          <dt>ファイル</dt><dd><code>cmds-0.69.0.dmg</code>（20,272,358 バイト、2026-12-12）</dd>
-          <dt>SHA-256</dt><dd><code>00fe41ba043eb21c35fb817d29b5095acb1a29b779422c3731f2cb11234fada2</code></dd>
+          <dt>ファイル</dt><dd><code>cmds-0.70.0.dmg</code>（20,646,563 バイト、2026-12-13）</dd>
+          <dt>SHA-256</dt><dd><code>4779a7d49b9057071a89f6b5ae8514c8e66db011e4695c395044a926c69e2656</code></dd>
           <dt>対応</dt><dd>Apple シリコン、macOS 14 以降</dd>
         </dl>
-        <p class="note">ダウンロード後は <code>shasum -a 256 cmds-0.69.0.dmg</code> で SHA-256 を照合できます。</p>
+        <p class="note">ダウンロード後は <code>shasum -a 256 cmds-0.70.0.dmg</code> で SHA-256 を照合できます。</p>
       </div>
     </div>
   </section>
