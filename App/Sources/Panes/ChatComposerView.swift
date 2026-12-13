@@ -304,12 +304,12 @@ final class ComposerTextView: NSTextView {
         } else if board.string(forType: .string) == nil, let image = Self.imageData(on: board) {
             // Converting and writing a large screenshot takes a while: off the main thread.
             let folder = ChatAttachment.folder(supportDirectory: CmdsEnv.supportDirectoryURL())
-            Task.detached(priority: .userInitiated) { [weak self] in
-                let url = image.png().flatMap { try? ChatAttachment.savePastedImage($0, in: folder) }
-                await MainActor.run {
-                    guard let url else { NSSound.beep(); return }
-                    self?.onAttach?([url.path])
-                }
+            Task { @MainActor [weak self] in
+                let url = await Task.detached(priority: .userInitiated) {
+                    image.png().flatMap { try? ChatAttachment.savePastedImage($0, in: folder) }
+                }.value
+                guard let url else { NSSound.beep(); return }
+                self?.onAttach?([url.path])
             }
         } else if let text = board.string(forType: .string) {
             insertText(text, replacementRange: selectedRange())
