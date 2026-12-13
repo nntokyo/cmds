@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Chat view for Antigravity (agy) panes: its conversation (prompts, replies, tool calls and results, errors) over the terminal, the message box typing into agy's input, Stop while it works, and the chat back after a relaunch (#593).
 - Chat view: attach files by dropping them on the message box, pasting them or with the paper clip; their paths go into the message for Claude Code to read. A pasted image is saved as a PNG in cmds' folder (only you can read it, removed after 7 days) (#593).
 
 ## [0.70.0] - 2026-12-13

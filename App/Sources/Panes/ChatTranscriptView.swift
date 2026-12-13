@@ -60,7 +60,11 @@ final class ChatTranscriptView: NSView {
         self.format = format
         reader = ChatTranscriptReader(path: path, format: format)
         super.init(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
-        composer.agentName = format == .codex ? "Codex" : "Claude Code"
+        composer.agentName = switch format {
+        case .codex: "Codex"
+        case .antigravity: "Antigravity"
+        case .claude: "Claude Code"
+        }
         wantsLayer = true
         buildHeader()
         buildScroll()
