@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-13
+
 ### Added
 
 - Chat view for Antigravity (agy) panes: its conversation (prompts, replies, tool calls and results, errors) over the terminal, the message box typing into agy's input, Stop while it works, and the chat back after a relaunch (#593).
@@ -1820,7 +1822,8 @@ First release (`MARKETING_VERSION` 0.1.0, build 1). Development started 2026-10-
 - Website for cmds.n-n.tokyo in `site/` (Japanese and English, usage guide with screenshots, privacy policy;
   Firebase Hosting configuration).
 
-[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.70.0...master
+[Unreleased]: https://github.com/nntokyo/cmds/compare/v0.71.0...master
+[0.71.0]: https://github.com/nntokyo/cmds/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/nntokyo/cmds/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/nntokyo/cmds/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/nntokyo/cmds/compare/v0.67.0...v0.68.0
