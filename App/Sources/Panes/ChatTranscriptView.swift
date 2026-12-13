@@ -20,6 +20,9 @@ final class ChatTranscriptView: NSView {
     var currentSessionKey: (() -> String?)?
     var sessionKey: String?
     var onSessionChanged: (() -> Void)?
+    /// Set while the session has no file yet (Claude Code writes its transcript with the first message): checked every
+    /// refresh, and once it finds the file `onSessionChanged` shows it.
+    var pendingPath: (() -> String?)?
     /// What the pane allows the message box now (`ChatComposerView.State`), asked every refresh.
     var composerState: (() -> ChatComposerView.State)?
     let composer = ChatComposerView()
@@ -228,6 +231,10 @@ final class ChatTranscriptView: NSView {
         // Not drawn (another Space, a hidden window): nothing to keep current; looked at again when it shows.
         if let window, !window.occlusionState.contains(.visible) { return }
         if let currentSessionKey, currentSessionKey() != sessionKey {
+            onSessionChanged?()
+            return
+        }
+        if let pendingPath, pendingPath() != nil {
             onSessionChanged?()
             return
         }

@@ -42,18 +42,28 @@ public enum AgentInputBox {
         state(rows: rows, runs: runs) == .typed
     }
 
-    /// The rows between the last two rules, when the first of them starts with a prompt mark.
+    /// The rows between the last two rules, when the first of them starts with a prompt mark, or the rule above notes
+    /// that earlier lines of the input are scrolled away (`claudeBoxScrolled`: the mark is not on screen then).
     static func claudeBox(_ rows: [String]) -> Range<Int>? {
         let rules = rows.indices.filter { isRule(rows[$0]) }
         guard rules.count >= 2 else { return nil }
         let box = (rules[rules.count - 2] + 1)..<rules[rules.count - 1]
-        guard !box.isEmpty, let mark = rows[box.lowerBound].first(where: { !$0.isWhitespace }),
-              promptMarks.contains(mark) else { return nil }
-        return box
+        guard !box.isEmpty else { return nil }
+        if let mark = rows[box.lowerBound].first(where: { !$0.isWhitespace }), promptMarks.contains(mark) { return box }
+        return rows[box.lowerBound - 1].contains("↑") ? box : nil
     }
 
+    /// Claude Code's input box shows its later lines only (its first line, with the mode's mark, is scrolled away).
+    static func claudeBoxScrolled(_ rows: [String], box: Range<Int>) -> Bool {
+        guard let mark = rows[box.lowerBound].first(where: { !$0.isWhitespace }) else { return true }
+        return !promptMarks.contains(mark)
+    }
+
+    /// A row of rule characters; Claude Code's may carry a scroll note when its input holds more lines than it shows
+    /// (`─── ↑ 2 more ────`, `─── ↓ 1 more ───`).
     static func isRule(_ row: String) -> Bool {
-        let trimmed = row.trimmingCharacters(in: .whitespaces)
+        var trimmed = row.trimmingCharacters(in: .whitespaces)
+        if let note = trimmed.range(of: #" [↑↓] \d+ more "#, options: .regularExpression) { trimmed.removeSubrange(note) }
         return trimmed.count >= minRuleLength && trimmed.allSatisfy { ruleCharacters.contains($0) }
     }
 
