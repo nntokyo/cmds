@@ -111,7 +111,12 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         blockedLabel.textColor = .secondaryLabelColor
         attachButton.symbolConfiguration = .init(pointSize: 15, weight: .regular)
         attachButton.contentTintColor = .secondaryLabelColor
-        for view in [line, attachButton, field, textScroll, placeholder, sendButton, stopButton, questionBox, blockedLabel] as [NSView] {
+        slashList.orientation = .vertical
+        slashList.alignment = .leading
+        slashList.spacing = 0
+        slashList.setAccessibilityLabel(String(localized: "Commands", comment: "chat view (#694): the list of slash commands"))
+        for view in [line, attachButton, field, textScroll, placeholder, sendButton, stopButton, questionBox, blockedLabel,
+                     slashList] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -126,7 +131,10 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             blockedLabel.topAnchor.constraint(equalTo: questionBox.bottomAnchor, constant: 4),
             blockedLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             blockedLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16),
-            field.topAnchor.constraint(equalTo: blockedLabel.bottomAnchor, constant: 4),
+            slashList.topAnchor.constraint(equalTo: blockedLabel.bottomAnchor, constant: 2),
+            slashList.leadingAnchor.constraint(equalTo: field.leadingAnchor),
+            slashList.trailingAnchor.constraint(equalTo: field.trailingAnchor),
+            field.topAnchor.constraint(equalTo: slashList.bottomAnchor, constant: 2),
             attachButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             attachButton.bottomAnchor.constraint(equalTo: field.bottomAnchor, constant: -3),
             attachButton.widthAnchor.constraint(equalToConstant: 24),
@@ -277,13 +285,111 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     func textDidChange(_ notification: Notification) {
+        updateCommands()
         placeholder.isHidden = !textView.string.isEmpty
         updateSendEnabled()
         guard let layout = textView.layoutManager, let container = textView.textContainer else { return }
         layout.ensureLayout(for: container)
         let lines = max(Self.minLines, min(Self.maxLines, ceil(layout.usedRect(for: container).height / lineHeight)))
         let height = lines * lineHeight + 10
-        if textHeight.constant != height { textHeight.constant = height }
+        if textHeight.constant != height {
+            let pinned = willResize?() ?? false
+            textHeight.constant = height
+            didResize?(pinned)
+        }
+    }
+
+    // MARK: Slash commands (#694)
+
+    /// The agent's commands (`SlashCommands`), read when a `/` is typed at the start of an empty box.
+    var commands: (() -> [SlashCommands.Command])?
+    private let slashList = NSStackView()
+    private var slashAll: [SlashCommands.Command]?
+    private var slashShown: [SlashCommands.Command] = []
+    private var slashSelected = 0
+    static let slashRows = 8
+
+    var isShowingCommands: Bool { !slashShown.isEmpty }
+
+    /// The list for the text typed so far: shown while the box holds `/` and part of a name.
+    private func updateCommands() {
+        // A message recalled with Up / Down is not a completion (Up goes on through the history).
+        guard !settingHistory, let typed = SlashCommands.typedName(in: textView.string), !textView.hasMarkedText() else {
+            slashAll = nil
+            return showCommands([])
+        }
+        if slashAll == nil { slashAll = commands?() ?? [] }
+        let found = SlashCommands.matching(typed, in: slashAll ?? [])
+        // Nothing more to offer once a name is typed whole (Return sends it; `/status` is not `/statusline`).
+        if (slashAll ?? []).contains(where: { $0.name.lowercased() == typed.lowercased() }) { return showCommands([]) }
+        showCommands(Array(found.prefix(Self.slashRows)))
+    }
+
+    /// Before the composer grows or shrinks: whether the chat above follows its bottom; after it: keep it there.
+    var willResize: (() -> Bool)?
+    var didResize: ((Bool) -> Void)?
+
+    private func showCommands(_ list: [SlashCommands.Command]) {
+        guard list != slashShown || slashList.arrangedSubviews.count != list.count else { return }
+        let pinned = willResize?() ?? false
+        defer { didResize?(pinned) }
+        let keep = slashShown.indices.contains(slashSelected) ? slashShown[slashSelected].name : nil
+        slashShown = list
+        slashSelected = list.firstIndex { $0.name == keep } ?? 0
+        slashList.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for (index, command) in list.enumerated() {
+            let row = SlashCommandRow(command: command) { [weak self] in
+                self?.slashSelected = index
+                self?.completeCommand()
+            }
+            slashList.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: slashList.widthAnchor).isActive = true
+        }
+        highlightCommand()
+    }
+
+    private func highlightCommand() {
+        for (index, row) in slashList.arrangedSubviews.enumerated() {
+            (row as? SlashCommandRow)?.isSelected = index == slashSelected
+        }
+    }
+
+    /// The selected command into the box ("/name "), ready for its arguments.
+    private func completeCommand() {
+        guard slashShown.indices.contains(slashSelected) else { return }
+        let text = "/" + slashShown[slashSelected].name + " "
+        let whole = NSRange(location: 0, length: (textView.string as NSString).length)
+        if textView.shouldChangeText(in: whole, replacementString: text) {
+            textView.replaceCharacters(in: whole, with: text)
+            textView.didChangeText()
+        }
+        textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        showCommands([])
+        window?.makeFirstResponder(textView)
+    }
+
+    /// Keys while the list shows: Up / Down move, Tab or Return complete, Esc closes it.
+    private func commandKey(_ selector: Selector) -> Bool {
+        guard isShowingCommands else { return false }
+        switch selector {
+        case #selector(NSResponder.moveUp(_:)):
+            slashSelected = (slashSelected - 1 + slashShown.count) % slashShown.count
+        case #selector(NSResponder.moveDown(_:)):
+            slashSelected = (slashSelected + 1) % slashShown.count
+        case #selector(NSResponder.insertNewline(_:))
+            where !(NSApp.currentEvent?.modifierFlags.intersection([.shift, .option, .control]).isEmpty ?? true):
+            return false // a new line, as without the list
+        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertNewline(_:)):
+            completeCommand()
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            showCommands([])
+            return true
+        default:
+            return false
+        }
+        highlightCommand()
+        return true
     }
 
     // MARK: Earlier messages (#693)
@@ -344,6 +450,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     /// Return sends; Option-, Shift- or Control-Return start a new line; Up / Down at the first / last line recall
     /// earlier messages.
     func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if commandKey(selector) { return true }
         if selector == #selector(NSResponder.moveUp(_:)) { return recall(older: true) }
         if selector == #selector(NSResponder.moveDown(_:)) { return recall(older: false) }
         guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
@@ -362,6 +469,11 @@ extension ChatComposerView {
     /// `debug.chat {pick}`: the option's button, as a click does.
     func debugPick(_ number: Int) {
         questionButtons.first { $0.tag == number }?.performClick(nil)
+    }
+
+    /// The command list as shown ("> " before the selected one).
+    var debugCommands: [String] {
+        slashShown.enumerated().map { ($0.offset == slashSelected ? "> /" : "  /") + $0.element.name }
     }
 
     /// `debug.chat {stop}`: Stop, as a click does (only while shown).
@@ -465,5 +577,61 @@ private final class FieldBackground: NSView {
     override func updateLayer() {
         layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
         layer?.borderColor = NSColor.separatorColor.cgColor
+    }
+}
+
+/// One command in the message box's list: "/name" and its description; a click completes it.
+@MainActor
+final class SlashCommandRow: NSView {
+    private let action: () -> Void
+    var isSelected = false {
+        didSet { needsDisplay = true; updateLayer() }
+    }
+
+    init(command: SlashCommands.Command, action: @escaping () -> Void) {
+        self.action = action
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 4
+        translatesAutoresizingMaskIntoConstraints = false
+        let name = NSTextField(labelWithString: "/" + command.name)
+        name.font = .monospacedSystemFont(ofSize: ChatTranscriptView.scaled(12), weight: .medium)
+        let detail = NSTextField(labelWithString: command.description)
+        detail.font = .systemFont(ofSize: ChatTranscriptView.scaled(11))
+        detail.textColor = .secondaryLabelColor
+        detail.lineBreakMode = .byTruncatingTail
+        detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        name.setContentCompressionResistancePriority(.required, for: .horizontal)
+        for view in [name, detail] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            name.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            name.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            name.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
+            detail.leadingAnchor.constraint(equalTo: name.trailingAnchor, constant: 10),
+            detail.firstBaselineAnchor.constraint(equalTo: name.firstBaselineAnchor),
+            detail.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+        ])
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel("/" + command.name + ", " + command.description)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = isSelected ? NSColor.selectedContentBackgroundColor.withAlphaComponent(0.25).cgColor : nil
+    }
+
+    override func mouseDown(with event: NSEvent) { action() }
+
+    override func accessibilityPerformPress() -> Bool {
+        action()
+        return true
     }
 }

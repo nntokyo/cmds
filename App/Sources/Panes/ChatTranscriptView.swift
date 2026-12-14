@@ -109,6 +109,9 @@ final class ChatTranscriptView: NSView {
         case .claude: "Claude Code"
         }
         wantsLayer = true
+        // A taller message box (more lines, the command list) keeps the chat at its bottom.
+        composer.willResize = { [weak self] in self?.isScrolledToBottom ?? false }
+        composer.didResize = { [weak self] pinned in if pinned { self?.scrollToBottom() } }
         buildHeader()
         buildScroll()
     }
@@ -287,6 +290,8 @@ final class ChatTranscriptView: NSView {
             if self.find.bar?.fieldHasKeyboard == true { return event }
             // Esc in the message box cancels an input method's composition.
             if self.window?.firstResponder === self.composer.textView, self.composer.textView.hasMarkedText() { return event }
+            // The command list closes first (the text view's cancelOperation).
+            if self.window?.firstResponder === self.composer.textView, self.composer.isShowingCommands { return event }
             // While the agent works: Stop, as in Claude Code's terminal (a typed message stays).
             if self.composer.stopIfWorking() { return nil }
             // Typed text is left alone; else back to the CLI.
@@ -900,6 +905,7 @@ final class ChatTranscriptView: NSView {
         case "esc": (53, "\u{1b}")
         case "up": (126, String(UnicodeScalar(NSUpArrowFunctionKey)!))
         case "down": (125, String(UnicodeScalar(NSDownArrowFunctionKey)!))
+        case "tab": (48, "\t")
         default: (0, "")
         }
         guard !characters.isEmpty, let window,
