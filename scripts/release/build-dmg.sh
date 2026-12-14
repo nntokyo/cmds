@@ -114,6 +114,8 @@ if [ "$SKIP_BUILD" = 0 ]; then
   run xcodebuild -scheme CmdsApp -configuration Release -derivedDataPath "$DERIVED" build
 fi
 [ "$DRY_RUN" = 1 ] || [ -d "$BUILT_APP" ] || die "no build at $BUILT_APP"
+# The build's dSYMs, kept by version so hang reports of this release can be symbolicated (#714).
+run "$ROOT/scripts/release/keep-dsyms.sh" "$VERSION" "$DERIVED/Build/Products/Release"
 
 # --- Sign ----------------------------------------------------------------------------------------------------
 

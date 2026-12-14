@@ -737,7 +737,11 @@ second from a background queue:
   `whileWaitingForPerson`. `system.ping` still answers busy then, with `waitingForPerson: true`. (A hang of 0.69.0 at
   quit was this dialog left unanswered.)
 
-Look at the main thread (`com.apple.main-thread`) in the sample to see what it waited on. To try it,
+Look at the main thread (`com.apple.main-thread`) in the sample to see what it waited on. Release builds are
+stripped: cmds' own frames read `???  (in cmds)` unless the build's dSYM is around. Every release keeps its dSYMs in
+`build/dsyms/<version>/` (`scripts/release/keep-dsyms.sh`, #714); `sample` finds them through Spotlight, and
+`python3 scripts/symbolicate-hang.py <report>` names the frames left over. Builds released before 0.76.0 have no kept
+dSYM. To try it,
 `debug.block_main {seconds}` holds the main thread of a DEBUG build.
 
 ## iOS companion sync
