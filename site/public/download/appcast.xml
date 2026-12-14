@@ -7,26 +7,38 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.71.1</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.71.1</link>
-      <sparkle:version>94</sparkle:version>
-      <sparkle:shortVersionString>0.71.1</sparkle:shortVersionString>
+      <title>cmds 0.72.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.72.0</link>
+      <sparkle:version>95</sparkle:version>
+      <sparkle:shortVersionString>0.72.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sun, 13 Dec 2026 15:25:14 GMT</pubDate>
+      <pubDate>Mon, 14 Dec 2026 10:16:33 GMT</pubDate>
       <description><![CDATA[
-<h3>不具合の修正</h3>
+<h3>新機能</h3>
 <ul>
-<li>名前の付いた Claude Code のセッションに、予定やチャット表示から再び送れるようになりました。Claude Code が入力欄の上の線にセッション名を出すようになり、cmds が入力欄を見つけられず、予定が送られないまま失敗していました（#659）。</li>
+<li>チャット表示で、ツールの結果やコマンドの出力が、プログラムの出した色のまま表示されます（16 色・256 色・true color、太字・下線などにも対応）。ライトでもダークでも読めるように色を調整し、「[31m」のような文字は出なくなりました（#667）。</li>
 </ul>
-<h3>Fixed</h3>
+<h3>改善</h3>
 <ul>
-<li>Schedules and the chat view type into a Claude Code session with a name again: Claude Code shows the name in the line above its input box, and cmds did not see the box there, so scheduled prompts waited until they failed (#659).</li>
+<li>予定がエージェントに送れずに終わったとき、エージェントが作業していなかったのに入力欄が見つからなかった場合は、「作業中のまま」ではなく「エージェントの入力欄が画面に見つかりませんでした」と表示します。</li>
+<li>管理者パスワードのダイアログ（ふたを閉じてもスリープしない設定など）が答えを待っている間は、cmds が固まったものとして記録しません。</li>
+<li><code>cmds schedule from-session</code> が「7,37 * * * *」のように等間隔に並べた分の指定も、繰り返しの予定に移せるようになりました。</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>A scheduled send that gave up because the agent's input box was not on its screen (while the agent was idle) now says so, instead of "the agent stayed busy".</li>
+<li>While cmds' administrator password dialog waits for an answer (Keep Awake With Lid Closed and the like), it is no longer recorded as a hang.</li>
+<li><code>cmds schedule from-session</code> moves CronCreate jobs whose minutes are listed evenly (<code>7,37 * * * *</code>) as repeating schedules.</li>
+</ul>
+<h3>Added</h3>
+<ul>
+<li>Chat view: tool results and command output in the colours programs printed (ANSI 16/256/true colour and attributes), readable in Light and Dark, instead of <code>[31m</code> text (#667).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.71.1/cmds-0.71.1.dmg" length="20701225" type="application/octet-stream" sparkle:edSignature="hBW6f0AiK2xju1Bow1tAcFT6aXjOx59HnLZy9Z/sG9oiQimTF88GG9OjJZAt6OUt3iEmC4B/Kpab9YzD77BIAg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.72.0/cmds-0.72.0.dmg" length="20718985" type="application/octet-stream" sparkle:edSignature="Ouw4dPoGqI7lV6bfZkCE/vyRtTf0Lok30wtN8sxX+Q4EVlo1f81VKDxQdh6/PrNinrCYfz2H6Ls3MPy9vUYGCw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: c0ryHQCGL+80VMo2tK50mb0XKTxNENBLx+t7/pFyBTc41Z+68r25/q4U+qUq+6EKimNdvycDNCruolH46U1ADA==
-length: 1888
+edSignature: L9e/Q/1LRfm+Dw8eh44rTCkd/lwLxydSmYBS8vVQNOh3xBj1lSewe4i+iswOSaypTYUfmU0CXBemaqRhF8brAQ==
+length: 3075
 -->
