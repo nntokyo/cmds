@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Panes: `cmds tag` shows a terminal pane's tag, a name that stays the same when cmds restarts (the `p…` id does not). Every `--pane` and API `pane` parameter takes it, and `cmds ls` / `pane.list` show it, so agents that address each other's panes need not look up the new ids after each restart (#733).
+
 ### Fixed
 
 - A second "continue" for a pane whose first one has not typed yet (two account switches close together, a restart and a switch) replaces it quietly ("a newer run took its place"), made for the pane's present account; it was refused and notified as "previous run still active", and the first could then be skipped for the old account (#731).

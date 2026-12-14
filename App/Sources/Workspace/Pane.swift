@@ -370,7 +370,7 @@ final class Pane {
                         file: preview?.path, account: claudeAccount, openedBy: openedBy,
                         tabs: group?.tabs, background: group.map { $0.paneID != id ? true : nil } ?? nil,
                         suspended: browser?.isSuspended == true ? true : nil, profile: profileForOpenedPages,
-                        progress: progress, lastCommand: lastCommand)
+                        progress: progress, lastCommand: lastCommand, tag: scheduleTag)
     }
 
     /// Releases the underlying surface without triggering `terminalSurfaceDidClose` handling.

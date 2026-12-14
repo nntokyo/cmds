@@ -46,4 +46,12 @@ final class TabCLITests: XCTestCase {
         XCTAssertTrue(text.contains("p3"), "the background tab is listed: \(text)")
         XCTAssertTrue(text.contains("(shown)"), text)
     }
+
+    /// A pane's tag follows its id in `cmds ls` (#733).
+    func testListShowsPaneTag() {
+        let tagged = PaneInfo(id: "p7", kind: .terminal, title: "zsh", focused: true, attention: false, tag: "t1a2b3c4d")
+        XCTAssertTrue(Format.pane(tagged, currentPane: nil).contains("p7 (t1a2b3c4d)  terminal"))
+        let plain = PaneInfo(id: "p8", kind: .terminal, title: "zsh", focused: false, attention: false)
+        XCTAssertTrue(Format.pane(plain, currentPane: nil).contains("p8  terminal"))
+    }
 }

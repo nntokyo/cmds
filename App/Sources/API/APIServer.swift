@@ -1132,6 +1132,13 @@ final class APIServer {
                                                    recordOpener: try params.string("pane") != nil))
         case "pane.reconnect":
             try controller.connectSSH(paneID: try params.string("pane"))
+        case "pane.tag":
+            // #733: the pane's tag, made now if it has none (local terminal panes only).
+            let pane = try controller.resolvePane(try params.string("pane"))
+            guard AppController.isScheduleTarget(pane) else {
+                throw RPCError.invalidParams("pane \(pane.id) is not a local terminal pane")
+            }
+            return .object(["pane": .string(pane.id), "tag": .string(controller.scheduleTag(for: pane))])
         case "pane.focus":
             try controller.focusPane(id: try params.required("pane"))
         case "pane.close":

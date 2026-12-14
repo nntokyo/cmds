@@ -473,7 +473,7 @@ final class ScheduleRunner {
         switch draft.action {
         case .sendText(var action):
             guard case .pane(let id) = action.target else { return draft }
-            guard controller.pane(id: id) != nil else { throw RPCError.notFound("pane not found: \(id)") }
+            guard (try? controller.resolvePane(id)) != nil else { throw RPCError.notFound("pane not found: \(id)") }
             guard let pane = targetablePane(id) else { throw RPCError.invalidParams(ScheduleProblem.targetInvalid.english) }
             action.target = .tag(controller.scheduleTag(for: pane))
             stored.action = .sendText(action)
@@ -490,7 +490,8 @@ final class ScheduleRunner {
 
     /// Pane `id`, if a schedule can target it (`AppController.isScheduleTarget`).
     private func targetablePane(_ id: String) -> Pane? {
-        controller.pane(id: id).flatMap { AppController.isScheduleTarget($0) ? $0 : nil }
+        // An id or a pane's tag (#733).
+        (try? controller.resolvePane(id)).flatMap { AppController.isScheduleTarget($0) ? $0 : nil }
     }
 
     @discardableResult

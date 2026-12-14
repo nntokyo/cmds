@@ -25,9 +25,23 @@ extension CLI {
             if ctx.json { return ctx.printJSON(result) }
             print("cmds \(result["version"]?.stringValue ?? "?")  pid \(result["pid"]?.intValue ?? 0)  \(result["socketPath"]?.stringValue ?? "")")
         },
+        Command(name: "tag", usage: "tag [--pane P]",
+                summary: "Show a terminal pane's tag: its name across cmds restarts, accepted wherever a pane is.",
+                details: """
+                    A pane's id (p12) changes when cmds restarts; its tag (t1a2b3c4d) does not, and every --pane
+                    takes it: `cmds send --pane t1a2b3c4d --enter …` reaches the same pane after a restart. The tag is
+                    made the first time it is asked for (or a schedule targets the pane); `cmds ls` shows it after the id.
+                    Local terminal panes only. Default: the pane you run it in.
+                    """,
+                options: ["pane"]) { ctx in
+            try ctx.args.expectPositionals(0...0, usage: "cmds tag [--pane P]")
+            let result = try ctx.call("pane.tag", ["pane": ctx.pane.map(JSONValue.string)])
+            if ctx.json { return ctx.printJSON(result) }
+            print(result["tag"]?.stringValue ?? "")
+        },
         Command(name: "ls", usage: "ls", summary: "List workspaces and their panes.",
-                details: "Markers: * selected workspace, > focused pane, ! needs attention. "
-                    + "CPU/memory: see `cmds stats`.") { ctx in
+                details: "Markers: * selected workspace, > focused pane, ! needs attention; (t…) after a pane's id is "
+                    + "its tag (`cmds tag`). CPU/memory: see `cmds stats`.") { ctx in
             try ctx.args.expectPositionals(0...0, usage: "cmds ls")
             let result = try ctx.call("workspace.list")
             if ctx.json { return ctx.printJSON(result) }

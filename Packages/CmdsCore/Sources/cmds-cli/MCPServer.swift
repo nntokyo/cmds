@@ -1286,10 +1286,13 @@ final class MCPServer {
     /// our own pane, nor any other.
     private func ownTerminalPane(_ pane: String, for access: TerminalAccess) throws -> String {
         guard let envPane else { throw ToolError(message: "\(pane) was not opened by this server") }
+        // A pane's tag names it too (#733): compared as its id.
+        let panes = try workspacePanes()
+        let pane = panes.first(where: { $0.tag == pane })?.id ?? pane
         guard pane != envPane else {
             throw ToolError(message: "\(pane) is your own terminal; \(access.tool) acts only on panes opened from it (terminal_split).")
         }
-        guard let info = try workspacePanes().first(where: { $0.id == pane }), info.openedBy == envPane else {
+        guard let info = panes.first(where: { $0.id == pane }), info.openedBy == envPane else {
             throw ToolError(message: """
                 \(pane) was not opened from your terminal (\(envPane)), so you may not \(access.verb) it: terminal_read and \
                 terminal_send act only on terminal panes opened from your terminal (terminal_split, `cmds split`). Open \
