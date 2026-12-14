@@ -190,10 +190,12 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `text_size` `bigger` / `smaller` / `actual` as ⌘+ / ⌘− / ⌘0 (returns `text_zoom` and `font_sizes`, the live view's
   first text and message box); `find` types into the chat's find bar (opened as ⌘F), `find_next` presses ⌘G that many
   times (negative: ⇧⌘G), returning `find` (`count` as shown, `selected` hit); `keys` (space-separated `esc`, `up`,
-  `down`, `tab`; `top` scrolls the live view to the top) queues key events in the chat's window as the keyboard does (local
+  `down`, `tab`; `top` scrolls the live view to the top, `jump` presses the jump-to-newest arrow) queues key events in the chat's window as the keyboard does (local
   monitors and the first responder see them), returning `shown: false` when Esc showed the CLI; the state has
   `scrollY`, `atBottom`, `composer.stopShown` and `composer.commands` (the slash command list, `> ` before the
-  selected one)
+  selected one), `jump` (`hidden`, `shown`, `new`); `copy_buttons` presses every copy button (messages, then each
+  reply's code blocks) into a private pasteboard and returns what each copied as `copy_buttons`; `hover` draws the
+  snapshot with every message's copy buttons shown
   (700×900, `dark`). Fake session: an account whose `configDir` holds `projects/<any>/<id>.jsonl`, a workspace created
   with that account, a stub `claude` in the pane, and `agent.claude_status` with that `session_id`; lines appended to
   the file show within a second; `agent.claude_status` with another `session_id` whose file exists switches the chat to it. To see what

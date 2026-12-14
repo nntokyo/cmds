@@ -15,6 +15,21 @@ final class ChatReplyField: NSTextField {
     private(set) var markdown: String?
     private var renderedWidth: CGFloat = 0
     private var redrawQueued = false
+    /// Copy buttons over the code blocks (#696), shown while the pointer is over the message (CopyRow).
+    var codeButtons: [CopyButton] = []
+    var showsCodeButtons = false {
+        didSet { codeButtons.forEach { $0.isHidden = !showsCodeButtons } }
+    }
+
+    override var attributedStringValue: NSAttributedString {
+        didSet { needsLayout = true }
+    }
+
+    override func layout() {
+        super.layout()
+        layoutCodeButtons()
+    }
+
     /// Before a redraw for a new width: whether the chat follows its bottom; after it, that answer.
     var willRedraw: (() -> Bool)?
     var didRedraw: ((Bool) -> Void)?

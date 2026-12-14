@@ -109,6 +109,7 @@ final class ChatTranscriptView: NSView {
         case .claude: "Claude Code"
         }
         wantsLayer = true
+        defer { buildJumpButton() }
         // A taller message box (more lines, the command list) keeps the chat at its bottom.
         composer.willResize = { [weak self] in self?.isScrolledToBottom ?? false }
         composer.didResize = { [weak self] pinned in if pinned { self?.scrollToBottom() } }
@@ -161,6 +162,54 @@ final class ChatTranscriptView: NSView {
             line.trailingAnchor.constraint(equalTo: header.trailingAnchor),
             line.bottomAnchor.constraint(equalTo: header.bottomAnchor),
         ])
+    }
+
+    // MARK: Jump to the newest (#698)
+
+    private let jumpButton = RoundButton()
+    /// Items came while the reader was scrolled up.
+    private var hasNew = false
+
+    private func buildJumpButton() {
+        jumpButton.isBordered = false
+        jumpButton.wantsLayer = true
+        jumpButton.imageScaling = .scaleProportionallyUpOrDown
+        jumpButton.symbolConfiguration = .init(pointSize: 26, weight: .regular)
+        jumpButton.target = self
+        jumpButton.action = #selector(jumpToNewest)
+        jumpButton.isHidden = true
+        jumpButton.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(jumpButton, positioned: .above, relativeTo: scroll)
+        NSLayoutConstraint.activate([
+            jumpButton.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -10),
+            jumpButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
+            jumpButton.widthAnchor.constraint(equalToConstant: 30),
+            jumpButton.heightAnchor.constraint(equalToConstant: 30),
+        ])
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
+                                               object: scroll.contentView)
+    }
+
+    @objc private func scrolled() { updateJumpButton() }
+
+    /// Shown while scrolled up from the bottom; in the accent colour once new items came meanwhile.
+    private func updateJumpButton() {
+        let shows = !items.isEmpty && !isScrolledToBottom
+        if !shows { hasNew = false }
+        jumpButton.isHidden = !shows
+        let label = hasNew ? String(localized: "New Messages Below", comment: "chat view (#698): jump button when new items came")
+                           : String(localized: "Jump to Newest", comment: "chat view (#698): jump button")
+        jumpButton.image = NSImage(systemSymbolName: hasNew ? "arrow.down.circle.fill" : "arrow.down.circle",
+                                   accessibilityDescription: label)
+        jumpButton.contentTintColor = hasNew ? .controlAccentColor : .secondaryLabelColor
+        jumpButton.toolTip = label
+    }
+
+    @objc private func jumpToNewest() {
+        hasNew = false
+        scrollToBottom()
+        updateJumpButton()
     }
 
     private func buildScroll() {
@@ -370,6 +419,11 @@ final class ChatTranscriptView: NSView {
     }
 
     private func show(_ newItems: [ChatTranscript.Item]) {
+        let oldCount = items.count
+        defer {
+            if wasShown, newItems.count > oldCount, oldCount > 0, !isScrolledToBottom { hasNew = true }
+            updateJumpButton()
+        }
         let restoringNow = wasShown ? nil : restoring
         if let restoringNow, firstShown == nil {
             // The same first item as before, and at least the anchor's (more items may have come meanwhile).
@@ -490,7 +544,10 @@ final class ChatTranscriptView: NSView {
             // A table drawn again for a new width changes the height: the chat keeps following the bottom.
             field.willRedraw = { [weak self] in self?.isScrolledToBottom ?? false }
             field.didRedraw = { [weak self] wasAtBottom in if wasAtBottom { self?.scrollToBottom() } }
-            return fullWidth(field)
+            // Copy: the reply as written (Markdown), without terminal codes (#696).
+            return fullWidth(CopyRow(content: field, label: String(localized: "Copy Message", comment: "chat view (#696): copies a message")) {
+                ChatStyledText.withoutEscapes(text)
+            })
         case .tool(let call):
             return ToolCallRow(call: call, open: openTools.contains(call.id), expanded: expandedTools.contains(call.id),
                                onExpand: { [weak self] id in self?.expandedTools.insert(id) }) { [weak self] id, open in
@@ -572,7 +629,9 @@ final class ChatTranscriptView: NSView {
             box.trailingAnchor.constraint(equalTo: row.trailingAnchor),
             box.leadingAnchor.constraint(greaterThanOrEqualTo: row.leadingAnchor, constant: 48),
         ])
-        return fullWidth(row)
+        // Copy left of the bubble (#696).
+        return fullWidth(CopyRow(content: row, anchor: box,
+                                 label: String(localized: "Copy Message", comment: "chat view (#696): copies a message")) { text })
     }
 
     private func note(_ text: String) -> NSView {
@@ -646,6 +705,8 @@ final class ChatTranscriptView: NSView {
                                                                                          color: .labelColor))
         let whole = NSRange(location: 0, length: block.length)
         block.addAttribute(.paragraphStyle, value: style, range: whole)
+        // What its copy button copies: the code as written, without terminal codes (#696).
+        block.addAttribute(ChatCopyControls.codeText, value: ChatStyledText.withoutEscapes(code), range: whole)
         // The tint where the output did not set a background of its own.
         block.enumerateAttribute(.backgroundColor, in: whole) { value, range, _ in
             if value == nil { block.addAttribute(.backgroundColor, value: NSColor.quaternaryLabelColor, range: range) }
@@ -872,13 +933,14 @@ final class ChatTranscriptView: NSView {
                         "openTools": .array(openTools.sorted().map(JSONValue.string)),
                         "expandedTools": .array(expandedTools.sorted().map(JSONValue.string)),
                         "scrollY": .number(Double(scroll.contentView.bounds.minY)),
+                        "jump": .string(jumpButton.isHidden ? "hidden" : hasNew ? "new" : "shown"),
                         "atBottom": .bool(isScrolledToBottom),
                         "links": .array(debugLinks().map(JSONValue.string))])
     }
 
     /// The links the shown text fields would open.
     private func debugLinks() -> [String] {
-        itemViews.compactMap { $0 as? NSTextField }.flatMap { field -> [String] in
+        findableFields().flatMap { field -> [String] in
             var links: [String] = []
             let text = field.attributedStringValue
             text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length)) { value, _, _ in
@@ -897,10 +959,21 @@ final class ChatTranscriptView: NSView {
 
     func debugShowEarlier() { showEarlier() }
 
+    /// The copy rows shown, in order (`debug.chat {copy_buttons, hover}`).
+    func debugCopyRows() -> [CopyRow] {
+        var rows: [CopyRow] = []
+        func collect(_ view: NSView) {
+            if let row = view as? CopyRow { rows.append(row) } else { view.subviews.forEach(collect) }
+        }
+        itemViews.forEach(collect)
+        return rows
+    }
+
     /// A key pressed in this view's window as the keyboard does (`debug.chat {keys}`): the event is queued
     /// (NSApp.postEvent), so local monitors and the first responder see it when the run loop takes it.
     func debugPressKey(_ name: String) {
         if name == "top" { return debugScrollToTop() } // not a key: the reader scrolled to the top
+        if name == "jump" { return jumpButton.isHidden ? () : jumpToNewest() } // a click on the jump button
         let (code, characters): (UInt16, String) = switch name {
         case "esc": (53, "\u{1b}")
         case "up": (126, String(UnicodeScalar(NSUpArrowFunctionKey)!))
