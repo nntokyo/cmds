@@ -206,7 +206,10 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             return
         }
         unsentNote = nil
-        if onSend?(textView.string) == true { draft = "" }
+        if onSend?(textView.string) == true {
+            draft = ""
+            historyIndex = nil
+        }
         apply(state, force: true)
     }
 
@@ -232,6 +235,14 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             self?.attach(panel.urls.map(\.path))
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: done) } else { done(panel.runModal()) }
+    }
+
+    /// Esc while the agent works (#692): Stop, as the button does. False when there is nothing to stop.
+    func stopIfWorking() -> Bool {
+        guard state.working else { return false }
+        // Already stopped this turn (the screen still says it works for a moment): a second Esc stays in the chat.
+        if !stopButton.isHidden { stop() }
+        return true
     }
 
     @objc private func stop() {
@@ -275,8 +286,66 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         if textHeight.constant != height { textHeight.constant = height }
     }
 
-    /// Return sends; Option-, Shift- or Control-Return start a new line.
+    // MARK: Earlier messages (#693)
+
+    /// This session's prompts, oldest first (Up / Down go through them, as in Claude Code's prompt).
+    var history: (() -> [String])?
+    /// Where Up / Down are in `history` (nil: the draft), and the draft kept meanwhile.
+    private var historyIndex: Int?
+    private var historyDraft = ""
+    private var settingHistory = false
+
+    /// The cursor is on the box's first (`top`) or last line as drawn (a long line wraps into several).
+    private func onEdgeLine(top: Bool, at location: Int) -> Bool {
+        guard let layout = textView.layoutManager, let container = textView.textContainer else { return true }
+        layout.ensureLayout(for: container)
+        let glyphs = layout.numberOfGlyphs
+        guard glyphs > 0 else { return true }
+        let length = (textView.string as NSString).length
+        // At the very end the cursor sits after the last glyph: on the last line (or a new empty one after "\n").
+        if location >= length { return top ? layout.lineFragmentRect(forGlyphAt: glyphs - 1, effectiveRange: nil).minY == 0
+            && !textView.string.hasSuffix("\n") : true }
+        let glyph = layout.glyphIndexForCharacter(at: location)
+        let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let edge = layout.lineFragmentRect(forGlyphAt: top ? 0 : glyphs - 1, effectiveRange: nil)
+        return line.minY == edge.minY && (top || !textView.string.hasSuffix("\n"))
+    }
+
+    /// Up on the first line: the previous message; Down on the last line: the next one, then the draft again.
+    private func recall(older: Bool) -> Bool {
+        let cursor = textView.selectedRange()
+        guard cursor.length == 0, !textView.hasMarkedText(), onEdgeLine(top: older, at: cursor.location) else { return false }
+        let prompts = history?() ?? []
+        var index = historyIndex
+        if older {
+            guard !prompts.isEmpty else { return false }
+            if index == nil { historyDraft = textView.string }
+            index = max(0, (index ?? prompts.count) - 1)
+            if index == historyIndex { return true } // the oldest: stay
+        } else {
+            guard let current = index else { return false }
+            index = current + 1 < prompts.count ? current + 1 : nil
+        }
+        historyIndex = index
+        settingHistory = true
+        // As an edit, so Undo takes it back.
+        let new = index.map { prompts[$0] } ?? historyDraft
+        let whole = NSRange(location: 0, length: (textView.string as NSString).length)
+        if textView.shouldChangeText(in: whole, replacementString: new) {
+            textView.replaceCharacters(in: whole, with: new)
+            textView.didChangeText()
+        }
+        // Up leaves the cursor at the start (another Up goes further back), Down at the end.
+        textView.setSelectedRange(NSRange(location: older ? 0 : (textView.string as NSString).length, length: 0))
+        settingHistory = false
+        return true
+    }
+
+    /// Return sends; Option-, Shift- or Control-Return start a new line; Up / Down at the first / last line recall
+    /// earlier messages.
     func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if selector == #selector(NSResponder.moveUp(_:)) { return recall(older: true) }
+        if selector == #selector(NSResponder.moveDown(_:)) { return recall(older: false) }
         guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
         let flags = NSApp.currentEvent?.modifierFlags.intersection([.shift, .option, .control]) ?? []
         if !flags.isEmpty {

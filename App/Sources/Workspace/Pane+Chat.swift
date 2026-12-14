@@ -180,7 +180,8 @@ extension AppController {
         defer { scheduleSave() }
         pane.chatWanted = nil
         guard shown else {
-            if pane.chatView != nil {
+            if let view = pane.chatView {
+                pane.chatPosition = (view.sessionKey ?? "", view.position)
                 pane.container.setOverlay(nil)
                 if pane.id == focusedPane?.id, let view = pane.terminal?.view { view.window?.makeFirstResponder(view) }
             }
@@ -220,6 +221,11 @@ extension AppController {
         if path == nil { view.pendingPath = { [weak pane] in pane?.chatSource?.path } }
         view.composer.draft = draft
         view.sessionKey = source.key
+        // Back from the CLI to the same session: where the reader was (#695).
+        if let saved = pane.chatPosition, saved.key == source.key, pane.chatView == nil { view.restoring = saved.position }
+        pane.chatPosition = nil
+        // Up / Down in the message box: this session's earlier messages (#693).
+        view.composer.history = { [weak view] in view?.promptHistory ?? [] }
         view.composerState = { [weak pane] in pane?.chatComposerState ?? ChatComposerView.State() }
         view.composer.onSend = { [weak self, weak pane] text in
             guard let self, let pane else { return false }
@@ -309,7 +315,7 @@ extension AppController {
                    pick: Int?, stop: Bool, snapshot: Bool, dark: Bool,
                    pasteFiles: [String]? = nil, pastePNG: String? = nil,
                    width: Int? = nil, top: Bool = false, copyTexts: Bool = false, showAll: Bool = false, textSize: String? = nil,
-                   findText: String? = nil, findNext: Int = 0) async throws -> JSONValue {
+                   findText: String? = nil, findNext: Int = 0, keys: String? = nil) async throws -> JSONValue {
         let pane = try resolvePane(paneID)
         if let show { try setChatShown(pane, show) }
         // The session check of the view's timer (which waits while the window is not on screen, as in tests).
@@ -347,6 +353,11 @@ extension AppController {
         await withCheckedContinuation { continuation in view.refresh { continuation.resume() } }
         if earlier { view.debugShowEarlier() }
         let textSizeTaken = textSize.map { view.debugTextSize($0) }
+        for key in (keys ?? "").split(separator: " ") {
+            view.debugPressKey(String(key))
+            try? await Task.sleep(for: .milliseconds(150)) // taken from the queue meanwhile
+        }
+        if keys != nil, pane.chatView !== view { return .object(["shown": .bool(false)]) } // Esc showed the CLI
         // Without a snapshot, Show All is pressed in the live view.
         let pressedLive = showAll && !snapshot ? view.debugPressShowAll() : nil
         if let findText {
@@ -380,6 +391,7 @@ extension AppController {
             "blocked": composer.blocked.map(JSONValue.string) ?? .null, "working": .bool(composer.working),
             "question": composer.question.map { question in .array(question.options.map { .string("\($0.number) \($0.label)") }) } ?? .null,
             "draft": .string(view.composer.draft), "focused": .bool(view.window?.firstResponder === view.composer.textView),
+            "stopShown": .bool(view.composer.stopButtonIfShown != nil),
         ])
         if let sent { state["sent"] = .bool(sent) }
         if snapshot {

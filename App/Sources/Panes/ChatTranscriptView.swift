@@ -48,6 +48,42 @@ final class ChatTranscriptView: NSView {
     var openTools: Set<String> = []
     /// Tool calls whose output was shown whole (Show All), kept when the views are made again (text size).
     var expandedTools: Set<String> = []
+
+    /// Where the reader was (#695): kept by the pane while its CLI is shown, given to the next chat view.
+    struct Position {
+        var firstShown: Int?
+        var atBottom: Bool
+        /// The item at the top of the view (index in the transcript) and how far down it the view starts (a share
+        /// of its height): right after another width or text size too.
+        var anchor: (item: Int, share: CGFloat)?
+        var openTools: Set<String>
+        var expandedTools: Set<String>
+    }
+
+    /// The prompts typed in this session, oldest first (repeats in a row once), for Up / Down in the message box.
+    var promptHistory: [String] {
+        var prompts: [String] = []
+        for item in items {
+            guard case .prompt(let text, _) = item else { continue }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, prompts.last != trimmed { prompts.append(trimmed) }
+        }
+        return prompts
+    }
+
+    var position: Position {
+        Position(firstShown: firstShown, atBottom: isScrolledToBottom, anchor: topAnchor(),
+                 openTools: openTools, expandedTools: expandedTools)
+    }
+
+    /// Set before the first read: that position again instead of the bottom.
+    var restoring: Position? {
+        didSet {
+            guard let restoring else { return }
+            openTools = restoring.openTools
+            expandedTools = restoring.expandedTools
+        }
+    }
     private var timer: Timer?
     private var reading = false
     /// A refresh was asked for while a read ran (it may have started before the file grew): one more follows.
@@ -182,10 +218,16 @@ final class ChatTranscriptView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { onShowCLI?() } else { super.keyDown(with: event) }
+        if event.keyCode == 53 { escape() } else { super.keyDown(with: event) }
     }
 
-    override func cancelOperation(_ sender: Any?) { onShowCLI?() }
+    override func cancelOperation(_ sender: Any?) { escape() }
+
+    /// Esc: stops the agent while it works (#692), else back to the CLI.
+    private func escape() {
+        if composer.stopIfWorking() { return }
+        onShowCLI?()
+    }
 
     /// Whether the keys go to this view or to one of its text fields (selected text: the field editor).
     private var hasKeyFocus: Bool {
@@ -243,9 +285,12 @@ final class ChatTranscriptView: NSView {
             guard event.keyCode == 53, let self, event.window === self.window, self.hasKeyFocus else { return event }
             // Esc in the find bar closes it (the bar's own handling), not the chat.
             if self.find.bar?.fieldHasKeyboard == true { return event }
-            // Esc in the message box cancels an input method's composition, and leaves typed text alone.
-            if self.window?.firstResponder === self.composer.textView,
-               self.composer.textView.hasMarkedText() || !self.composer.textView.string.isEmpty { return event }
+            // Esc in the message box cancels an input method's composition.
+            if self.window?.firstResponder === self.composer.textView, self.composer.textView.hasMarkedText() { return event }
+            // While the agent works: Stop, as in Claude Code's terminal (a typed message stays).
+            if self.composer.stopIfWorking() { return nil }
+            // Typed text is left alone; else back to the CLI.
+            if self.window?.firstResponder === self.composer.textView, !self.composer.textView.string.isEmpty { return event }
             self.onShowCLI?()
             return nil
         }
@@ -301,8 +346,33 @@ final class ChatTranscriptView: NSView {
     }
 
     /// Shows `newItems`: views of unchanged items stay, changed ones are rebuilt, new ones are added.
+    /// The item at the top of the view and the share of it above the view's top.
+    private func topAnchor() -> (item: Int, share: CGFloat)? {
+        guard let first = firstShown else { return nil }
+        layoutSubtreeIfNeeded()
+        let top = scroll.contentView.bounds.minY
+        guard let index = itemViews.firstIndex(where: { $0.frame.maxY > top }) else { return nil }
+        let view = itemViews[index]
+        return (first + index, view.frame.height > 0 ? (top - view.frame.minY) / view.frame.height : 0)
+    }
+
+    private func scroll(toAnchor anchor: (item: Int, share: CGFloat)) {
+        guard let first = firstShown, anchor.item >= first, anchor.item - first < itemViews.count else { return }
+        layoutSubtreeIfNeeded()
+        let view = itemViews[anchor.item - first]
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, view.frame.minY + anchor.share * view.frame.height)))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
     private func show(_ newItems: [ChatTranscript.Item]) {
-        let atBottom = isScrolledToBottom
+        let restoringNow = wasShown ? nil : restoring
+        if let restoringNow, firstShown == nil {
+            // The same first item as before, and at least the anchor's (more items may have come meanwhile).
+            let wanted = [restoringNow.firstShown, restoringNow.anchor?.item].compactMap { $0 }.min()
+            if let wanted, wanted < newItems.count { firstShown = wanted }
+        }
+        // First read with a position to restore: not "at the bottom" (an empty document is), so nothing is trimmed.
+        let atBottom = restoringNow.map(\.atBottom) ?? isScrolledToBottom
         let first = firstShown ?? max(0, newItems.count - Self.pageSize)
         // An empty first read does not fix where the shown items start.
         firstShown = newItems.isEmpty ? nil : first
@@ -347,8 +417,12 @@ final class ChatTranscriptView: NSView {
         updateChrome()
         loaded = true
         if find.isOpen { find.search(keepPosition: true) }
-        if atBottom || !wasShown { scrollToBottom() }
-        wasShown = true
+        if let restoringNow, !restoringNow.atBottom, let anchor = restoringNow.anchor {
+            scroll(toAnchor: anchor)
+        } else if atBottom || !wasShown {
+            scrollToBottom()
+        }
+        if !newItems.isEmpty { wasShown = true }
     }
 
     private var wasShown = false
@@ -792,6 +866,8 @@ final class ChatTranscriptView: NSView {
                         "views": .number(Double(itemViews.count)), "earlier": .bool(earlier.superview != nil),
                         "openTools": .array(openTools.sorted().map(JSONValue.string)),
                         "expandedTools": .array(expandedTools.sorted().map(JSONValue.string)),
+                        "scrollY": .number(Double(scroll.contentView.bounds.minY)),
+                        "atBottom": .bool(isScrolledToBottom),
                         "links": .array(debugLinks().map(JSONValue.string))])
     }
 
@@ -815,6 +891,23 @@ final class ChatTranscriptView: NSView {
     }
 
     func debugShowEarlier() { showEarlier() }
+
+    /// A key pressed in this view's window as the keyboard does (`debug.chat {keys}`): the event is queued
+    /// (NSApp.postEvent), so local monitors and the first responder see it when the run loop takes it.
+    func debugPressKey(_ name: String) {
+        if name == "top" { return debugScrollToTop() } // not a key: the reader scrolled to the top
+        let (code, characters): (UInt16, String) = switch name {
+        case "esc": (53, "\u{1b}")
+        case "up": (126, String(UnicodeScalar(NSUpArrowFunctionKey)!))
+        case "down": (125, String(UnicodeScalar(NSDownArrowFunctionKey)!))
+        default: (0, "")
+        }
+        guard !characters.isEmpty, let window,
+              let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: window.windowNumber, context: nil, characters: characters,
+                                           charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { return }
+        NSApp.postEvent(event, atStart: false)
+    }
 
     /// ⌘+ / ⌘− / ⌘0 as the menu items send them: up the responder chain from the window's first responder (the
     /// message box, the find field…), as in a key window. Whether something took it.
@@ -880,23 +973,14 @@ extension ChatTranscriptView: TextSizeActions {
     /// Every shown item drawn again at the new size; a chat at its bottom stays there, else the item at the top of
     /// the view stays at the top (at the same share of its height).
     @objc func zoomChanged() {
-        layoutSubtreeIfNeeded()
-        let top = scroll.contentView.bounds.minY
-        let anchor = isScrolledToBottom ? nil : itemViews.firstIndex { $0.frame.maxY > top }.map { index in
-            (index, itemViews[index].frame.height > 0 ? (top - itemViews[index].frame.minY) / itemViews[index].frame.height : 0)
-        }
+        let anchor = isScrolledToBottom ? nil : topAnchor()
         let all = items
         itemViews.forEach { $0.removeFromSuperview() }
         itemViews = []
         items = Array(all.prefix(firstShown ?? 0))
         show(all)
         composer.applyTextSize()
-        if let (index, share) = anchor, index < itemViews.count {
-            layoutSubtreeIfNeeded()
-            let view = itemViews[index]
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, view.frame.minY + share * view.frame.height)))
-            scroll.reflectScrolledClipView(scroll.contentView)
-        }
+        if let anchor { scroll(toAnchor: anchor) }
     }
 
     /// A text changed in place (a table at a new width, Show All): an open find searches again.
