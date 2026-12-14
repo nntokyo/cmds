@@ -1,0 +1,146 @@
+import Foundation
+
+/// The slash commands an agent takes, for completion in the chat view's message box (#694): Claude Code's built-in
+/// commands, the user's and the project's custom commands (`commands/**/*.md`, `/dir:name` for subfolders) and skills
+/// (`skills/<name>/SKILL.md`), with the `description` of their front matter (else their first line of text).
+public enum SlashCommands {
+    public struct Command: Equatable, Sendable {
+        public enum Source: String, Sendable { case builtIn, user, project, skill }
+        /// Without the slash: `compact`, `frontend:review`.
+        public var name: String
+        public var description: String
+        public var source: Source
+
+        public init(name: String, description: String, source: Source) {
+            self.name = name
+            self.description = description
+            self.source = source
+        }
+    }
+
+    /// Claude Code's own commands (descriptions as its `/help` lists them, shortened).
+    public static let claudeBuiltIns: [Command] = [
+        ("add-dir", "Add a working directory"), ("agents", "Manage agent configurations"),
+        ("bug", "Submit feedback about Claude Code"), ("clear", "Clear conversation history and free up context"),
+        ("compact", "Clear history but keep a summary in context"), ("config", "Open the settings"),
+        ("context", "Show current context usage"), ("cost", "Show the cost and duration of this session"),
+        ("doctor", "Check the health of the installation"), ("exit", "Exit the REPL"),
+        ("export", "Export the conversation to a file or the clipboard"), ("help", "Show help and available commands"),
+        ("hooks", "Manage hook configurations"), ("ide", "Manage IDE integrations"),
+        ("init", "Initialize a CLAUDE.md file with codebase documentation"), ("login", "Sign in with your account"),
+        ("logout", "Sign out from your account"), ("mcp", "Manage MCP servers"),
+        ("memory", "Edit memory files"), ("model", "Set the AI model"),
+        ("permissions", "Manage allow and deny tool permission rules"), ("plugin", "Manage plugins"),
+        ("pr-comments", "Get comments from a GitHub pull request"), ("release-notes", "View release notes"),
+        ("resume", "Resume a conversation"), ("review", "Review a pull request"),
+        ("rewind", "Restore the code and/or conversation to a previous point"), ("security-review", "Review the pending changes for security"),
+        ("status", "Show version, model, account and connectivity"), ("statusline", "Set up the status line"),
+        ("terminal-setup", "Set up Shift+Enter for new lines"), ("todos", "List the current todo items"),
+        ("usage", "Show plan usage limits"), ("vim", "Toggle Vim editing mode"),
+    ].map { Command(name: $0.0, description: $0.1, source: .builtIn) }
+
+    /// Everything Claude Code offers in `cwd` with its config folder `configDir` (nil: `~/.claude`): the project's
+    /// commands and skills first (they win over the user's of the same name), then the user's, then built-ins; sorted
+    /// by name within the result.
+    public static func claude(configDir: String?, cwd: String?, home: String = NSHomeDirectory()) -> [Command] {
+        let config = URL(fileURLWithPath: configDir ?? (home as NSString).appendingPathComponent(".claude"))
+        var found: [Command] = []
+        if let cwd {
+            let project = URL(fileURLWithPath: cwd).appendingPathComponent(".claude")
+            found += commands(in: project.appendingPathComponent("commands"), source: .project)
+            found += skills(in: project.appendingPathComponent("skills"))
+        }
+        found += commands(in: config.appendingPathComponent("commands"), source: .user)
+        found += skills(in: config.appendingPathComponent("skills"))
+        found += claudeBuiltIns
+        var seen = Set<String>()
+        return found.filter { seen.insert($0.name).inserted }.sorted { $0.name < $1.name }
+    }
+
+    /// The commands whose name starts with `typed` (after its slash; case-insensitive), then those containing it.
+    public static func matching(_ typed: String, in all: [Command]) -> [Command] {
+        let query = typed.lowercased()
+        guard !query.isEmpty else { return all }
+        let prefix = all.filter { $0.name.lowercased().hasPrefix(query) }
+        let inside = all.filter { !$0.name.lowercased().hasPrefix(query) && $0.name.lowercased().contains(query) }
+        return prefix + inside
+    }
+
+    /// The slash command being typed: the box holds only `/` and a name so far (no space, one line); nil otherwise.
+    public static func typedName(in text: String) -> String? {
+        guard text.hasPrefix("/") else { return nil }
+        let name = text.dropFirst()
+        guard !name.contains(where: { $0.isWhitespace }) else { return nil }
+        return String(name)
+    }
+
+    static func commands(in folder: URL, source: Command.Source) -> [Command] {
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil,
+                                                          options: [.skipsHiddenFiles]) else { return [] }
+        var result: [Command] = []
+        // Real paths on both sides (a temporary folder under /var is /private/var to the enumerator).
+        let base = folder.resolvingSymlinksInPath().path
+        for case let url as URL in walker where url.pathExtension == "md" {
+            let path = url.resolvingSymlinksInPath().path
+            guard path.hasPrefix(base + "/") else { continue }
+            let relative = path.dropFirst(base.count + 1)
+            let parts = relative.split(separator: "/").map(String.init)
+            guard let last = parts.last else { continue }
+            let name = (parts.dropLast() + [(last as NSString).deletingPathExtension]).joined(separator: ":")
+            result.append(Command(name: name, description: description(of: url), source: source))
+            if result.count >= 500 { break }
+        }
+        return result
+    }
+
+    static func skills(in folder: URL) -> [Command] {
+        guard let entries = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
+                                                                         options: [.skipsHiddenFiles]) else { return [] }
+        return entries.prefix(500).compactMap { entry in
+            let file = entry.appendingPathComponent("SKILL.md")
+            guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+            let name = frontMatter(of: file)["name"] ?? entry.lastPathComponent
+            return Command(name: name, description: description(of: file), source: .skill)
+        }
+    }
+
+    /// `description` of the front matter, else the first line of text (headings without their #), at most 120 characters.
+    static func description(of file: URL) -> String {
+        if let text = frontMatter(of: file)["description"], !text.isEmpty { return String(text.prefix(120)) }
+        guard let body = head(of: file) else { return "" }
+        var lines = body.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        if lines.first?.trimmingCharacters(in: .whitespaces) == "---",
+           let end = lines.dropFirst().firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) {
+            lines = Array(lines[(end + 1)...])
+        }
+        let first = lines.lazy.map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
+        return String(first.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces).prefix(120))
+    }
+
+    /// The `key: value` lines between the first two `---` lines (quotes taken off).
+    static func frontMatter(of file: URL) -> [String: String] {
+        guard let body = head(of: file) else { return [:] }
+        let lines = body.split(separator: "\n", omittingEmptySubsequences: false)
+        guard lines.first?.trimmingCharacters(in: .whitespaces) == "---" else { return [:] }
+        var result: [String: String] = [:]
+        for line in lines.dropFirst() {
+            if line.trimmingCharacters(in: .whitespaces) == "---" { break }
+            guard let colon = line.firstIndex(of: ":"), !line.hasPrefix(" ") else { continue }
+            let key = line[..<colon].trimmingCharacters(in: .whitespaces)
+            var value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            if value.count >= 2, let first = value.first, first == value.last, first == "\"" || first == "'" {
+                value = String(value.dropFirst().dropLast())
+            }
+            result[key] = value
+        }
+        return result
+    }
+
+    /// The file's first 8 KB as text.
+    private static func head(of file: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 8192) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+}

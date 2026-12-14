@@ -123,7 +123,9 @@ new conversation (empty until its first message).
 
 Write below the chat and press Return to send (Option-, Shift- or Control-Return for a new line). Up on the box's
 first line brings back the messages you sent in this conversation, newest first; Down goes forward again and back to
-what you were writing. The message goes to Claude Code in the
+what you were writing. Typing `/` at the start of the box lists Claude Code's commands that match what follows: its
+own, your custom commands and skills (in the account's Claude folder) and the project's (`.claude/commands`,
+`.claude/skills`); Up / Down pick one, Tab or Return puts it in the box, Esc closes the list. The message goes to Claude Code in the
 terminal below as if you had typed it there, so it works the same: while the agent works, Claude Code queues it. When
 Claude Code asks a numbered question (a permission, a choice), the options show as buttons above the box and sending
 waits for the answer. **Stop** (or Esc) ends its turn as Esc does in the CLI; it shows only while Claude Code's screen says

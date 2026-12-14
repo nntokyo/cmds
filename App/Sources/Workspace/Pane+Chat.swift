@@ -224,6 +224,12 @@ extension AppController {
         // Back from the CLI to the same session: where the reader was (#695).
         if let saved = pane.chatPosition, saved.key == source.key, pane.chatView == nil { view.restoring = saved.position }
         pane.chatPosition = nil
+        // "/" in the message box: Claude Code's commands, the account's and the project's (#694).
+        if case .claude(let session) = source {
+            view.composer.commands = { [weak pane] in
+                SlashCommands.claude(configDir: session.configDir, cwd: session.cwd ?? pane?.workingDirectory)
+            }
+        }
         // Up / Down in the message box: this session's earlier messages (#693).
         view.composer.history = { [weak view] in view?.promptHistory ?? [] }
         view.composerState = { [weak pane] in pane?.chatComposerState ?? ChatComposerView.State() }
@@ -392,6 +398,7 @@ extension AppController {
             "question": composer.question.map { question in .array(question.options.map { .string("\($0.number) \($0.label)") }) } ?? .null,
             "draft": .string(view.composer.draft), "focused": .bool(view.window?.firstResponder === view.composer.textView),
             "stopShown": .bool(view.composer.stopButtonIfShown != nil),
+            "commands": .array(view.composer.debugCommands.map { .string($0) }),
         ])
         if let sent { state["sent"] = .bool(sent) }
         if snapshot {
@@ -399,6 +406,7 @@ extension AppController {
             let copy = ChatTranscriptView(path: view.path, format: view.format)
             copy.composerState = view.composerState
             copy.openTools = view.openTools
+            copy.composer.commands = view.composer.commands
             copy.composer.draft = view.composer.draft
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: CGFloat(width ?? 700), height: 900), styleMask: [.borderless],
                                   backing: .buffered, defer: true)
