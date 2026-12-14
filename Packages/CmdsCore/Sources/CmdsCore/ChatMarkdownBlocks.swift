@@ -9,7 +9,12 @@ public enum ChatMarkdownBlocks {
         /// A fenced block's lines without the fences; `language` from the info string (`swift`), nil without one.
         case code(language: String?, text: String)
         case heading(level: Int, text: String)
+        /// A pipe table: the header row, then the body rows, each padded or cut to the header's column count;
+        /// `source` is its lines as typed (shown instead when the table is too wide to line up).
+        case table(header: [String], alignments: [Alignment], rows: [[String]], source: String)
     }
+
+    public enum Alignment: Equatable, Sendable { case left, center, right }
 
     public static func split(_ text: String) -> [Block] {
         var blocks: [Block] = []
@@ -37,6 +42,22 @@ public enum ChatMarkdownBlocks {
                 }
                 i += 1 // the closing fence (or past the end: an unclosed block runs to the end)
                 blocks.append(.code(language: fence.language, text: body.joined(separator: "\n")))
+                continue
+            }
+            if i + 1 < lines.count, heading(line) == nil, let header = cells(line), let alignments = delimiter(lines[i + 1]),
+               alignments.count == header.count {
+                flushText()
+                let start = i
+                // With outer bars on the header, rows need them too; a list item, heading, quote or fence ends it.
+                let barred = line.trimmingCharacters(in: .whitespaces).hasPrefix("|")
+                var rows: [[String]] = []
+                i += 2
+                while i < lines.count, isRow(lines[i], barred: barred), let row = cells(lines[i]) {
+                    rows.append(Array((row + Array(repeating: "", count: header.count)).prefix(header.count)))
+                    i += 1
+                }
+                blocks.append(.table(header: header, alignments: alignments, rows: rows,
+                                     source: lines[start..<i].joined(separator: "\n")))
                 continue
             }
             if let heading = heading(line), case .heading(_, let title) = heading, !title.isEmpty {
@@ -92,5 +113,60 @@ public enum ChatMarkdownBlocks {
         if let closing = title.range(of: #"\s+#+$"#, options: .regularExpression) { title.removeSubrange(closing) }
         else if title.allSatisfy({ $0 == "#" }) { title = "" }
         return .heading(level: level, text: title)
+    }
+
+    static func isRow(_ line: Substring, barred: Bool) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.contains("|") else { return false }
+        if barred { return trimmed.hasPrefix("|") }
+        if heading(line) != nil || fence(line) != nil || trimmed.hasPrefix(">") { return false }
+        return trimmed.range(of: #"^([-*+]|\d+[.)])\s"#, options: .regularExpression) == nil
+    }
+
+    /// A table row's cells: split on every `|` but `\\|` (a literal bar; as in GFM, also inside code spans), the
+    /// outer bars optional; tabs in a cell become spaces (they would move it to the next tab stop). A line indented
+    /// 4 or more spaces is code, not a row.
+    static func cells(_ line: Substring) -> [String]? {
+        guard line.prefix(while: { $0 == " " }).count <= 3 else { return nil }
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.contains("|") else { return nil }
+        var cells: [String] = []
+        var current = ""
+        var escaped = false
+        for character in trimmed {
+            if escaped {
+                current.append(character == "|" ? "|" : "\\")
+                if character != "|" { current.append(character) }
+                escaped = false
+            } else if character == "\\" {
+                escaped = true
+            } else if character == "\t" {
+                current.append(" ")
+            } else if character == "|" {
+                cells.append(current)
+                current = ""
+            } else {
+                current.append(character)
+            }
+        }
+        if escaped { current.append("\\") }
+        cells.append(current)
+        if trimmed.hasPrefix("|") { cells.removeFirst() }
+        if trimmed.hasSuffix("|"), !trimmed.hasSuffix("\\|"), !cells.isEmpty { cells.removeLast() }
+        guard !cells.isEmpty else { return nil }
+        return cells.map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
+    /// The row under a table's header: `---`, `:--`, `--:`, `:-:` cells.
+    static func delimiter(_ line: Substring) -> [Alignment]? {
+        guard let cells = cells(line) else { return nil }
+        var alignments: [Alignment] = []
+        for cell in cells {
+            let dashes = cell.trimmingCharacters(in: CharacterSet(charactersIn: ":"))
+            guard !dashes.isEmpty, dashes.allSatisfy({ $0 == "-" }) else { return nil }
+            let left = cell.hasPrefix(":"), right = cell.hasSuffix(":")
+            alignments.append(left && right ? .center : right ? .right : .left)
+        }
+        return alignments
     }
 }
