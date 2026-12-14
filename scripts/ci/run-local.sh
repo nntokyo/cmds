@@ -9,7 +9,8 @@
 #   scripts/ci/run-local.sh --post 69        # every job, then the summary as a comment on PR 69
 #
 # Heavy jobs (core, ssh: Swift builds and tests) run one after another and only while memory pressure is normal
-# (kern.memorystatus_vm_pressure_level 1) and fewer than two other Swift/Xcode builds are running; otherwise the
+# (kern.memorystatus_vm_pressure_level 1, or 2 "warn" with at least 40% of memory free) and fewer than two other
+# Swift/Xcode builds are running; otherwise the
 # script waits up to 10 minutes, then stops. The summary is in build/ci/summary.md, each job's log in build/ci/.
 set -u
 cd "$(dirname "$0")/../.."
@@ -34,14 +35,21 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$jobs" ] || jobs="site links strings secrets core ssh ios"
 
-wait_for_room() { # heavy jobs: memory pressure normal and at most one other Swift/Xcode build
+# Heavy jobs: memory pressure normal and at most one other Swift/Xcode build. macOS can stay at "warn" (2) long after
+# memory was freed (seen with half the memory free for hours), so warn counts as room while at least 40% is free;
+# critical (4) never does.
+wait_for_room() {
   waited=0
   while :; do
     level=$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)
+    free=$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')
     others=$(pgrep -f 'swift-build|swift-test|xcodebuild' 2>/dev/null | wc -l | tr -d ' ')
-    [ "$level" -le 1 ] && [ "$others" -le 1 ] && return 0
-    [ "$waited" -ge 600 ] && { echo "memory pressure $level, $others builds running: gave up after 10 minutes" >&2; return 1; }
-    echo "waiting: memory pressure $level, $others other builds running" >&2
+    room=0
+    [ "$level" -le 1 ] && room=1
+    [ "$level" -eq 2 ] && [ "${free:-0}" -ge 40 ] && room=1
+    [ "$room" -eq 1 ] && [ "$others" -le 1 ] && return 0
+    [ "$waited" -ge 600 ] && { echo "memory pressure $level (${free:-?}% free), $others builds running: gave up after 10 minutes" >&2; return 1; }
+    echo "waiting: memory pressure $level (${free:-?}% free), $others other builds running" >&2
     sleep 30; waited=$((waited + 30))
   done
 }

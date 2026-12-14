@@ -75,7 +75,8 @@ When Actions is out of minutes, disabled or down, or a run hangs in the queue:
   over every commit for keys and tokens committed by mistake (the repository is public). Made-up secrets of the
   redaction tests are left out in `.gitleaks.toml`; a checked false positive goes into `.gitleaksignore` (its
   fingerprint from `gitleaks git --report-path …`), never a real secret: rotate that and rewrite nothing in a hurry. The Swift jobs run one after another, only
-  while memory pressure is normal and fewer than two other Swift/Xcode builds run; they wait up to 10 minutes
+  while memory pressure is normal (or at "warn" with at least 40% of memory free: macOS can stay at warn for hours
+  after memory was freed) and fewer than two other Swift/Xcode builds run; they wait up to 10 minutes
   otherwise ([testing.md](testing.md#machine-load)). Logs and `summary.md` go to `build/ci/`. `--post N` puts the
   summary on pull request N, which then stands in for the Actions result:
 
