@@ -31,6 +31,17 @@ public struct ChatTranscript: Equatable, Sendable {
         /// nil until the result is in the transcript.
         public var result: String?
         public var failed = false
+        /// The file change an Edit, MultiEdit or Write makes (#697), nil for other tools.
+        public var diff: EditDiff?
+
+        public init(id: String, name: String, summary: String, result: String? = nil, failed: Bool = false, diff: EditDiff? = nil) {
+            self.id = id
+            self.name = name
+            self.summary = summary
+            self.result = result
+            self.failed = failed
+            self.diff = diff
+        }
     }
 
     /// Longest tool result kept per call (the rest is cut with "…"): a chat view shows results folded.
@@ -107,7 +118,9 @@ public struct ChatTranscript: Equatable, Sendable {
             case "tool_use":
                 guard let id = block["id"] as? String else { continue }
                 let name = block["name"] as? String ?? "tool"
-                addToolCall(ToolCall(id: id, name: name, summary: Self.summary(name: name, input: block["input"] as? [String: Any])))
+                let input = block["input"] as? [String: Any]
+                addToolCall(ToolCall(id: id, name: name, summary: Self.summary(name: name, input: input),
+                                     diff: EditDiff.from(tool: name, input: input)))
             default:
                 continue  // thinking, redacted thinking, server tools' blocks
             }
