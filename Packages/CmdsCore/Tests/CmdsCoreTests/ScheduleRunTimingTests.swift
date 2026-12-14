@@ -77,6 +77,13 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: busy, elapsed: 600, expect: anyAgent), .wait)
         busy.untilNextRun = T.handOverLead
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: busy, elapsed: 600, expect: anyAgent), .skip(.agentBusy))
+        // A firing that passed while the Mac slept (not handled yet): no hand-over.
+        busy.untilNextRun = -60
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: busy, elapsed: 600, expect: anyAgent), .wait)
+        // A run that opened its own workspace keeps it: no hand-over.
+        busy.untilNextRun = 0
+        let ownPane = T.Expectation(agent: .codex, sessionID: nil, startsAgent: true, ownsPane: true)
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: busy, elapsed: 600, expect: ownPane), .wait)
         // Idle by then: the prompt goes in, the next firing does not matter.
         var idleNow = agent()
         idleNow.untilNextRun = 0

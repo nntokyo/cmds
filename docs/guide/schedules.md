@@ -88,7 +88,8 @@ A schedule types only where it may, and only once:
   waits for up to 30 minutes, then the run fails: "the agent stayed busy", or "the agent's input box was not found
   on its screen" when it was idle but cmds did not see its box (a dialog left open, or a screen cmds cannot read).
   When the schedule comes round again before that (every 5 or 30 minutes into a long job), the waiting run gives
-  way to the new one: it is skipped ("the agent stayed busy") and the new run waits in its place.
+  way to the new one: it is skipped ("the agent stayed busy") and the new run waits in its place (not for a schedule
+  that starts a workspace of its own).
   (To hand an agent work without a time limit, keep an instruction for its pane: [`cmds queue`](queue.md).)
 - **Codex, more carefully.** Codex tells cmds less (no hooks), so a prompt goes into Codex only when all of these
   hold: Codex is the foreground process; cmds has matched its session file to the pane and the file has not been

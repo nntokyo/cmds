@@ -240,7 +240,11 @@ public enum ScheduleRunTiming {
         if otherwiseIdle, !o.inputBoxMissing { return .paste }
         // The agent is still at work when the schedule comes round again (every 30 minutes into a long job): the next
         // run takes over, this one is skipped. Not a failure, and no "previous run still active" skip after it (#728).
-        if !otherwiseIdle, let left = o.untilNextRun, left <= handOverLead { return .skip(.agentBusy) }
+        // Only for a run into an existing pane: a run that opened its own workspace would leave it behind. A firing
+        // already passed (the Mac woke up, it is not handled yet) is not one to give way to.
+        if !otherwiseIdle, !expect.ownsPane, let left = o.untilNextRun, left <= handOverLead, left > -handOverLead {
+            return .skip(.agentBusy)
+        }
         guard elapsed >= idleWait else { return .wait }
         // Say what kept the prompt back, so a screen cmds cannot read is not taken for work.
         return .fail(otherwiseIdle ? .inputBoxNotFound : .agentBusy)
