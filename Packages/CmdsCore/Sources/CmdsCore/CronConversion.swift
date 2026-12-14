@@ -2,8 +2,8 @@ import Foundation
 
 /// A Claude Code `CronCreate` expression (5 fields, the Mac's local time) as a cmds schedule trigger, so a session's
 /// recurring job can move to a schedule that outlives restarts (#458). Only shapes a schedule can run exactly:
-/// - every N minutes (`*/5 * * * *`, `3-58/5 * * * *`, `7/15 * * * *`; N divides an hour, at least 5) → `interval`
-///   from midnight plus the first minute;
+/// - every N minutes (`*/5 * * * *`, `3-58/5 * * * *`, `7/15 * * * *`, also as a list spaced evenly around the hour:
+///   `7,37 * * * *`; N divides an hour, at least 5) → `interval` from midnight plus the first minute;
 /// - every N hours at a minute (`0 * * * *`, `30 */2 * * *`; N divides a day) → `interval`;
 /// - fixed minutes and hours on some weekdays (`0 9 * * 1-5`, `0,30 9,13 * * *`) → `weekly`.
 /// Day-of-month and month must be `*`. Anything else is refused with the reason.
@@ -31,6 +31,17 @@ public enum CronConversion {
                 return .failure(.unsupported("more often than every 5 minutes"))
             }
             return .success(.interval(every: Double(step * 60), from: midnight.addingTimeInterval(Double(start * 60))))
+        }
+        // Every N minutes, written as a list of minutes spaced evenly around the hour (`7,37`, `0,15,30,45`).
+        if hour == "*", weekday == "*", let minutes = values(minute, range: 0...59), minutes.count > 1,
+           60 % minutes.count == 0 {
+            let step = 60 / minutes.count
+            if minutes.enumerated().allSatisfy({ $0.element == minutes[0] + $0.offset * step }) {
+                guard Double(step * 60) >= ScheduleLimits.intervalRange.lowerBound else {
+                    return .failure(.unsupported("more often than every 5 minutes"))
+                }
+                return .success(.interval(every: Double(step * 60), from: midnight.addingTimeInterval(Double(minutes[0] * 60))))
+            }
         }
         // Every N hours at one minute.
         if weekday == "*", let minutes = values(minute, range: 0...59), minutes.count == 1 {
