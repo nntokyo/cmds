@@ -1619,8 +1619,13 @@ final class AppController {
 
     func resolvePane(_ id: String?) throws -> Pane {
         if let id {
-            guard let pane = pane(id: id) else { throw RPCError.notFound("pane not found: \(id)") }
-            return pane
+            if let pane = pane(id: id) { return pane }
+            // A pane's tag (`cmds tag`): its name across restarts, when the `p…` id changes (#733).
+            if ScheduleIDs.isValid(id, prefix: ScheduleIDs.paneTagPrefix), case .pane(let paneID) = resolveScheduleTarget(.tag(id)),
+               let pane = pane(id: paneID) {
+                return pane
+            }
+            throw RPCError.notFound("pane not found: \(id)")
         }
         guard let pane = focusedPane else { throw RPCError.notFound("no focused pane") }
         return pane

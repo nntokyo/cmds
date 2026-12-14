@@ -123,7 +123,7 @@ enum Format {
     }
 
     static func pane(_ pane: PaneInfo, currentPane: String?) -> String {
-        var line = "\(pane.focused ? ">" : " ")\(pane.attention ? "!" : " ") \(pane.id)  \(pane.kind.rawValue)  \(oneLine(pane.title))"
+        var line = "\(pane.focused ? ">" : " ")\(pane.attention ? "!" : " ") \(pane.id)\(pane.tag.map { " (\($0))" } ?? "")  \(pane.kind.rawValue)  \(oneLine(pane.title))"
         if pane.kind == .browser, let url = pane.url { line += "  \(url)" }
         if pane.kind == .preview, let file = pane.file { line += "  \(abbreviate(file))" }
         if pane.kind == .files, let folder = pane.workingDirectory {

@@ -52,12 +52,15 @@ public struct PaneInfo: Codable, Equatable, Sendable, Identifiable {
     public var progress: TerminalProgress?
     /// Terminal panes with the shell integration: the last command that finished (OSC 133;D); nil before the first.
     public var lastCommand: FinishedCommand?
+    /// Local terminal panes: the pane's tag, its name across cmds restarts (the `p…` id changes); any `pane`
+    /// parameter takes it. Made by `pane.tag` (`cmds tag`) or a schedule; nil before. Added later (#733).
+    public var tag: String?
 
     public init(id: String, kind: PaneKind, title: String, focused: Bool, attention: Bool,
                 workingDirectory: String? = nil, url: String? = nil, agent: AgentUsage? = nil,
                 remote: RemoteInfo? = nil, file: String? = nil, account: String? = nil, openedBy: String? = nil,
                 tabs: [String]? = nil, background: Bool? = nil, suspended: Bool? = nil, profile: String? = nil,
-                progress: TerminalProgress? = nil, lastCommand: FinishedCommand? = nil) {
+                progress: TerminalProgress? = nil, lastCommand: FinishedCommand? = nil, tag: String? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -76,6 +79,7 @@ public struct PaneInfo: Codable, Equatable, Sendable, Identifiable {
         self.profile = profile
         self.progress = progress
         self.lastCommand = lastCommand
+        self.tag = tag
     }
 }
 
