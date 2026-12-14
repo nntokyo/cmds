@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Schedules: the limit of 50 counts schedules that are on; ones that are off (such as one-time schedules that have run) no longer block adding a new one. At most 200 are kept in all, and the message says to turn one off or delete one (#740).
+
 ### Fixed
 
 - Schedules: a `--send` schedule whose workspace title several panes match is marked in the list ("several workspaces have its title …") and notified once per streak instead of at every due time, as a schedule whose pane is gone (#736).
