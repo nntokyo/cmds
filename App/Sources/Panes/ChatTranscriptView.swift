@@ -169,6 +169,7 @@ final class ChatTranscriptView: NSView {
     private let jumpButton = RoundButton()
     /// Items came while the reader was scrolled up.
     private var hasNew = false
+    private var jumpState: (shows: Bool, new: Bool)?
 
     private func buildJumpButton() {
         jumpButton.isBordered = false
@@ -197,6 +198,9 @@ final class ChatTranscriptView: NSView {
     private func updateJumpButton() {
         let shows = !items.isEmpty && !isScrolledToBottom
         if !shows { hasNew = false }
+        // Runs on every scrolled point: only a change of state touches the button.
+        guard jumpState?.shows != shows || jumpState?.new != hasNew else { return }
+        jumpState = (shows, hasNew)
         jumpButton.isHidden = !shows
         let label = hasNew ? String(localized: "New Messages Below", comment: "chat view (#698): jump button when new items came")
                            : String(localized: "Jump to Newest", comment: "chat view (#698): jump button")

@@ -102,20 +102,46 @@ final class CopyRow: NSView {
                           : button.trailingAnchor.constraint(equalTo: target.leadingAnchor, constant: -4),
         ])
         setAccessibilityElement(false)
-        content.setAccessibilityCustomActions([NSAccessibilityCustomAction(name: label) { [copy] in
+        // VoiceOver: Copy on the message's text (a prompt's field inside its bubble), and Copy Code per block.
+        let field = content as? NSTextField ?? Self.firstField(in: content)
+        var actions = [NSAccessibilityCustomAction(name: label) { [copy] in
             ChatCopyControls.write(copy())
             return true
-        }])
+        }]
+        if let reply = content as? ChatReplyField {
+            for index in reply.codeBlocks().indices {
+                let name = String(localized: "Copy Code \(index + 1)", comment: "chat view (#696): VoiceOver action copying a reply's code block; %lld is its number")
+                actions.append(NSAccessibilityCustomAction(name: name) { [weak reply] in
+                    guard let codes = reply?.codeBlocks(), codes.indices.contains(index) else { return false }
+                    ChatCopyControls.write(codes[index])
+                    return true
+                })
+            }
+        }
+        field?.setAccessibilityCustomActions(actions)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    private static func firstField(in view: NSView) -> NSTextField? {
+        for sub in view.subviews {
+            if let field = sub as? NSTextField { return field }
+            if let field = firstField(in: sub) { return field }
+        }
+        return nil
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
                                        owner: self))
+        // A view made again under the pointer (a reply that grew, a new text size) gets no mouseEntered.
+        if let window, window.isKeyWindow {
+            let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            setHovered(visibleRect.contains(point))
+        }
     }
 
     override func mouseEntered(with event: NSEvent) { setHovered(true) }
@@ -153,13 +179,22 @@ extension ChatReplyField {
         // Buttons for the blocks there are; none to place without blocks.
         while codeButtons.count > blocks.count { codeButtons.removeLast().removeFromSuperview() }
         guard !blocks.isEmpty, bounds.width > 4 else { return }
-        let storage = NSTextStorage(attributedString: text)
-        let layout = NSLayoutManager()
-        let container = NSTextContainer(size: NSSize(width: bounds.width - 4, height: .greatestFiniteMagnitude))
-        container.lineFragmentPadding = 2
-        layout.addTextContainer(container)
-        storage.addLayoutManager(layout)
-        for (index, block) in blocks.enumerated() {
+        // The blocks' tops, laid out as the cell wraps (width − 4 for its insets); kept until the text or width changes.
+        let key = CodeLayoutKey(text: text.string, width: bounds.width)
+        if codeTops.key != key {
+            let storage = NSTextStorage(attributedString: text)
+            let layout = NSLayoutManager()
+            let container = NSTextContainer(size: NSSize(width: bounds.width - 4, height: .greatestFiniteMagnitude))
+            container.lineFragmentPadding = 0
+            layout.addTextContainer(container)
+            storage.addLayoutManager(layout)
+            let tops = blocks.map { block -> CGFloat in
+                let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: block.range.location, length: 1), actualCharacterRange: nil)
+                return layout.lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil).minY
+            }
+            codeTops = (key, tops)
+        }
+        for (index, _) in blocks.enumerated() {
             if index >= codeButtons.count {
                 let button = CopyButton(label: String(localized: "Copy Code", comment: "chat view (#696): copies a code block")) {
                     [weak self] in
@@ -170,9 +205,10 @@ extension ChatReplyField {
                 addSubview(button)
                 codeButtons.append(button)
             }
-            let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: block.range.location, length: 1), actualCharacterRange: nil)
-            let line = layout.lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
-            let top = isFlipped ? line.minY : bounds.height - line.minY - 20
+            // Below the message's own copy button when the block starts the reply.
+            let lineTop = codeTops.tops.indices.contains(index) ? codeTops.tops[index] : 0
+            let y = lineTop < 22 ? lineTop + 22 : lineTop
+            let top = isFlipped ? y : bounds.height - y - 20
             codeButtons[index].frame = NSRect(x: bounds.width - 24, y: top, width: 22, height: 20)
             codeButtons[index].isHidden = !showsCodeButtons
         }
@@ -203,4 +239,9 @@ final class RoundButton: NSButton {
         super.layout()
         layer?.cornerRadius = bounds.height / 2
     }
+}
+
+struct CodeLayoutKey: Equatable {
+    var text: String
+    var width: CGFloat
 }

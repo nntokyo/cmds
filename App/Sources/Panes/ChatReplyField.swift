@@ -17,6 +17,8 @@ final class ChatReplyField: NSTextField {
     private var redrawQueued = false
     /// Copy buttons over the code blocks (#696), shown while the pointer is over the message (CopyRow).
     var codeButtons: [CopyButton] = []
+    /// The code blocks' line tops for a text and width (layoutCodeButtons).
+    var codeTops: (key: CodeLayoutKey?, tops: [CGFloat]) = (nil, [])
     var showsCodeButtons = false {
         didSet { codeButtons.forEach { $0.isHidden = !showsCodeButtons } }
     }
