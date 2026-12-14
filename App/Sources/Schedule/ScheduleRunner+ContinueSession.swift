@@ -112,15 +112,15 @@ extension ScheduleRunner {
                 pane.continueAfterResume = false
                 continue
             }
+            // An earlier one for this pane (two switches close together, a restart and a switch, #731): once it is
+            // typing, it ends soon; this one waits (the tick calls again). Before that it is replaced, quietly: it
+            // was made for the pane's earlier account and session state, the new one for the present.
+            if let earlier = active.first(where: { $0.record.scheduleID == "resume-\(pane.id)" }) {
+                if earlier.record.state == .typing || earlier.record.state == .confirming { continue }
+                finish(earlier, .cancelled, .superseded, notify: false)
+            }
             pane.continueAfterResume = false
             pane.resumeInterrupted = false
-            // One is on its way already (two switches close together, a restart and a switch): it tells the session
-            // to go on. A second would only be refused as "previous run still active" and notified (#731).
-            if active.contains(where: { $0.record.scheduleID == "resume-\(pane.id)" }) {
-                pane.continueNote = nil
-                pane.continueTitle = nil
-                continue
-            }
             let now = now()
             let prompt = pane.continueNote ?? Self.restartPrompt
             let name = pane.continueTitle ?? String(localized: "Continue after cmds restarted",

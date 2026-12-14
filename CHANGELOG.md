@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- A second "continue" for a pane whose first one is still on its way (two account switches close together, a restart and a switch) is no longer recorded and notified as a skipped schedule ("previous run still active") (#731).
+- A second "continue" for a pane whose first one has not typed yet (two account switches close together, a restart and a switch) replaces it quietly ("a newer run took its place"), made for the pane's present account; it was refused and notified as "previous run still active", and the first could then be skipped for the old account (#731).
 
 ## [0.78.0] - 2026-12-15
 

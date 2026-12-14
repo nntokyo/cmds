@@ -43,6 +43,7 @@ enum ScheduleStrings {
         case .cancelledByUser: return String(localized: "Cancelled.")
         case .scheduleRemoved: return String(localized: "The schedule was removed.")
         case .appQuit: return String(localized: "cmds quit during the run.")
+        case .superseded: return String(localized: "A newer run took its place.", comment: "schedule run reason (#731)")
         case .other: return String(localized: "Unknown reason.")
         }
     }
