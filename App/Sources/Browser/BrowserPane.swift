@@ -269,7 +269,19 @@ final class BrowserPane: NSView {
     /// `userInfo` key of the message of a JavaScript exception in WebKit errors ("Error: …").
     static let javaScriptExceptionMessageKey = "WKJavaScriptExceptionMessage"
     /// Script ending of both evaluation paths: `value` as JSON text, null for undefined.
-    private static let returnValueAsJSON = "return value === undefined ? null : JSON.stringify(value);"
+    /// A page may replace `JSON.stringify` (some large apps do): when its answer is not text, the value is converted
+    /// again with the JSON of a new, empty frame, which the page has not touched (#748).
+    private static let returnValueAsJSON = """
+        if (value === undefined) return null;
+        let json = JSON.stringify(value);
+        if (json !== undefined && typeof json !== "string") {
+          const frame = document.createElement("iframe");
+          frame.style.display = "none";
+          (document.body || document.documentElement).appendChild(frame);
+          try { json = frame.contentWindow.JSON.stringify(value); } finally { frame.remove(); }
+        }
+        return json === undefined ? null : json;
+        """
 
     /// Runs `script` in the page and returns its JSON form (promises are awaited).
     /// An expression may use `await` (`await fetch("/api").then(r => r.json())`); a statement list keeps

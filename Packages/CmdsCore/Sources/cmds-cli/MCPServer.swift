@@ -975,6 +975,10 @@ final class MCPServer {
         case "terminal_send":
             let pane = try ownTerminalPane(try argument(arguments, "pane"), for: .send)
             let enter = arguments["enter"]?.boolValue == true
+            // An empty text without enter types nothing: say how to press Return alone (#748).
+            if !enter, arguments["text"]?.stringValue == "" {
+                throw ToolError(message: "text is empty, so nothing would be typed; to press Return alone, pass enter: true")
+            }
             var text = try argument(arguments, "text", allowEmpty: enter)
             if enter { text += "\n" }
             let sent = try call("pane.send_text", ["pane": .string(pane), "text": .string(text), "openedBy": envPane.json],
