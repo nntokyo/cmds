@@ -1073,6 +1073,17 @@ final class MCPImageTests: XCTestCase {
         XCTAssertNotNil(content.note)
     }
 
+    func testTallImageIsScaledUnderTheSideLimit() throws {
+        let png = try noisePNG(width: 20, height: 9000)
+        let content = MCPImage.content(png: png)
+        XCTAssertEqual(content.json["mimeType"]?.stringValue, "image/jpeg")
+        let data = try XCTUnwrap(Data(base64Encoded: content.json["data"]?.stringValue ?? ""))
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertLessThanOrEqual(max(image.width, image.height), MCPImage.maxSide)
+        XCTAssertTrue(content.note?.contains("9000") ?? false)
+    }
+
     func testSmallPNGStaysAsItIs() throws {
         let png = try noisePNG(width: 40, height: 30)
         let content = MCPImage.content(png: png)
