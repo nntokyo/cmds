@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-15
+
 ### Fixed
 
 - Schedules and the chat view find Claude Code's input box again when the session's name is long enough to fill the rule above it, so that the rule starts with a space instead of a rule character (#719).
