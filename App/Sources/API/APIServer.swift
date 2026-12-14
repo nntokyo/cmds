@@ -185,6 +185,20 @@ final class APIServer {
                 Task { @MainActor in
                     await respond(id, to: connection) { try await self.controller.browserSignIn(paneID: pane, openedBy: opener) }
                 }
+            case "browser.navigate":
+                // Answers once the page has loaded (at most 20 s), so a script run next sees it (#743).
+                let pane = try browserPaneID(params)
+                let url: String = try params.required("url")
+                Task { @MainActor in
+                    await respond(id, to: connection) {
+                        let result = try await self.controller.browserNavigate(paneID: pane, url: url)
+                        var object: [String: JSONValue] = ["loaded": .bool(result.problem == nil),
+                                                           "url": result.url.map { .string($0) } ?? .null,
+                                                           "title": .string(result.title)]
+                        if let problem = result.problem { object["problem"] = .string(problem) }
+                        return .object(object)
+                    }
+                }
             case "browser.snapshot_tree", "browser.click", "browser.fill", "browser.wait_for":
                 // Page scripts that may wait (wait_for up to a minute): BrowserPane+DevTools.swift, #167.
                 let pane = try browserPaneID(params)
@@ -216,7 +230,14 @@ final class APIServer {
                     await respond(id, to: connection) {
                         let browser = try await self.controller.readyBrowser(paneID: pane)
                         if method == "browser.seo" {
-                            let report = try await browser.seoReport(crawl: crawl)
+                            let report: SEOReport
+                            do {
+                                report = try await browser.seoReport(crawl: crawl)
+                            } catch where BrowserPane.isCutOffByNavigation(error) {
+                                // The page changed under the check (it only reads): once more on the new page (#743).
+                                await browser.waitForPendingNavigation(upTo: AppController.browserLoadWait)
+                                report = try await browser.seoReport(crawl: crawl)
+                            }
                             if open {
                                 try self.controller.showDeveloperFile(SEOReport(facts: report.facts, pages: report.pages,
                                                                             structuredData: report.structuredData, text: .localized).markdown,
@@ -1186,8 +1207,6 @@ final class APIServer {
             // `profile` absent: just reports; "": back to the shared data.
             return try .from(controller.browserProfile(paneID: try params.string("pane"), change: try profileChange(params),
                                                        openedBy: try params.string("openedBy")))
-        case "browser.navigate":
-            try controller.browserNavigate(paneID: try browserPaneID(params), url: try params.required("url"))
         case "browser.get_url":
             let location = try controller.browserLocation(paneID: try browserPaneID(params))
             var result: [String: JSONValue] = ["url": location.url.map { .string($0) } ?? .null, "title": .string(location.title)]
@@ -1422,6 +1441,12 @@ final class APIServer {
         if let error = error as? WorktreeError { return RPCError(code: internalErrorCode, message: error.description) }
         if error is PageScriptTimeout { return RPCError(code: 408, message: "the page did not answer in time") }
         let nsError = error as NSError
+        if BrowserPane.isCutOffByNavigation(error) {
+            return RPCError(code: 409, message: "the page changed while the script ran (a navigation or a reload, maybe "
+                + "started by the script itself), so the script was cut off and its result is lost. Wait for the new page "
+                + "(browser_wait_for), then read it with a script that does not navigate; to follow a link, return first "
+                + "(setTimeout(() => link.click(), 0))")
+        }
         if let message = nsError.userInfo[BrowserPane.javaScriptExceptionMessageKey] as? String {
             return RPCError(code: internalErrorCode, message: "JavaScript exception: \(message)")
         }

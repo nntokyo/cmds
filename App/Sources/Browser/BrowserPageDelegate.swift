@@ -20,6 +20,12 @@ import CmdsCore
 @MainActor
 final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     weak var pane: BrowserPane?
+    /// Main-frame documents of the pane's own web view committed so far (not the responsive view's other frames): a
+    /// script whose document was replaced has lost its answer (#743).
+    private(set) var commits = 0
+    /// A navigation of the pane's own web view has started and not yet committed or failed: the document is about to
+    /// be replaced (#743).
+    private(set) var navigationPending = false
     /// The URL the pane's page is navigating to (the failed URL when an error does not name it).
     private var pendingURL: URL?
     private var popups: [BrowserPopupWindow] = []
@@ -344,14 +350,20 @@ extension BrowserPageDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if webView === pane?.webView { navigationPending = true }
         pane?.pageDidStartLoading(in: webView)
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if webView === pane?.webView {
+            commits += 1
+            navigationPending = false
+        }
         pane?.pageDidStartLoading(in: webView)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if webView === pane?.webView { navigationPending = false }
         pane?.loadDidFail(in: webView, error: error, url: pendingURL)
     }
 

@@ -218,13 +218,15 @@ final class BrowserPane: NSView {
     /// Loads `input`: a URL (scheme optional), a file path or, for anything else, a web search
     /// (`BrowserAddress.url(fromUserInput:)`). `mailto:`, `tel:` and the like go to the app that handles them.
     /// Throws for input with nothing to load (empty, or a URL that does not parse).
-    func navigate(to input: String) throws {
+    /// False when `input` opened in its own app (`mailto:`, `tel:`) instead of loading here.
+    @discardableResult
+    func navigate(to input: String) throws -> Bool {
         guard let url = Self.url(fromUserInput: input) else {
             throw RPCError.invalidParams("cannot load \"\(input.prefix(200))\": not a valid URL")
         }
         if BrowserAddress.opensExternally(url) {
             NSWorkspace.shared.open(url)
-            return
+            return false
         }
         pendingURL = nil
         suspendedTitle = nil
@@ -232,6 +234,7 @@ final class BrowserPane: NSView {
         requestedURL = url
         webView.load(URLRequest(url: url))
         addressField.stringValue = url.absoluteString
+        return true
     }
 
     func showStartPage() {
@@ -311,7 +314,12 @@ final class BrowserPane: NSView {
             \(Self.returnValueAsJSON)
             """
         // The page's eval check comes first, so nothing of the script has run when it falls back.
-        let result = try await webView.callScript(body, arguments: ["__cmdsScript": script], in: .page, until: deadline)
+        let commits = pageDelegate.commits
+        let result = try await webView.callScript(body, arguments: ["__cmdsScript": script], in: .page, until: deadline,
+                                                  abandonWhen: { [weak self] in
+                                                      guard let self else { return true }
+                                                      return self.pageDelegate.commits != commits
+                                                  })
         if let refused = result as? [String: Any], refused["cmdsNoEval"] as? Bool == true {
             return try await evaluateWithoutEval(script, until: deadline)
         }
@@ -390,12 +398,16 @@ final class BrowserPane: NSView {
     /// Only a failure to parse moves on to the body form; what the script throws is its result, so it runs once.
     private func evaluateWithoutEval(_ script: String, until deadline: Date) async throws -> JSONValue {
         /// The value, or the message of what the script threw. WebKit throws only when the source does not parse.
+        let commits = pageDelegate.commits
         func run(_ value: String) async throws -> Result<JSONValue, NSError> {
             let result = try await webView.callScript("""
                 let value;
                 try { value = \(value); } catch (e) { return { cmdsThrew: String(e) }; }
                 \(Self.returnValueAsJSON)
-                """, in: .page, until: deadline)
+                """, in: .page, until: deadline, abandonWhen: { [weak self] in
+                                                      guard let self else { return true }
+                                                      return self.pageDelegate.commits != commits
+                                                  })
             if let thrown = result as? [String: Any], let message = thrown["cmdsThrew"] as? String {
                 return .failure(NSError(domain: WKError.errorDomain, code: WKError.javaScriptExceptionOccurred.rawValue,
                                         userInfo: [Self.javaScriptExceptionMessageKey: message]))
@@ -780,18 +792,34 @@ final class BrowserPane: NSView {
 /// A page script gave no answer by its deadline (`WKWebView.callScript`).
 struct PageScriptTimeout: Error {}
 
+/// A page script's document was replaced by a navigation while it ran (`WKWebView.callScript` `abandonWhen`): WebKit
+/// may keep the old page in its cache and never answer (#743).
+struct PageScriptCutOff: Error {}
+
 extension WKWebView {
     /// `callAsyncJavaScript` in the main frame that gives up at `deadline` (nil: waits) with `PageScriptTimeout`.
     /// Unlike WebKit's async form it does not keep the web view while it waits: a page that never answers (a script
     /// that never yields, a document gone with a navigation) would keep it, and its WebContent process, for good
     /// (#338).
+    /// `abandonWhen`, checked every 200 ms while it waits: true gives up with `PageScriptCutOff`.
     func callScript(_ body: String, arguments: [String: Any] = [:], in world: WKContentWorld,
-                    until deadline: Date?) async throws -> Any? {
+                    until deadline: Date?, abandonWhen: (@MainActor () -> Bool)? = nil) async throws -> Any? {
         let answer = ScriptAnswer()
         return try await withCheckedThrowingContinuation { continuation in
             answer.continuation = continuation
             callAsyncJavaScript(body, arguments: arguments, in: nil, in: world) { result in
                 MainActor.assumeIsolated { answer.finish(result.map { $0 as Any? }) }
+            }
+            if let abandonWhen {
+                func check() {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                        MainActor.assumeIsolated {
+                            guard answer.continuation != nil else { return }
+                            if abandonWhen() { answer.finish(.failure(PageScriptCutOff())) } else { check() }
+                        }
+                    }
+                }
+                check()
             }
             if let deadline {
                 DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadline.timeIntervalSinceNow)) {

@@ -42,6 +42,33 @@ extension BrowserPane {
         loadingFromPending = false
     }
 
+    /// After `navigate`: waits until the page has loaded or failed, at most `seconds` (up to a second for the load to
+    /// begin). nil when it loaded; else why not (still loading, or the failure the pane shows) (#743).
+    func waitForNavigation(upTo seconds: TimeInterval) async -> String? {
+        let deadline = Date(timeIntervalSinceNow: seconds)
+        let begin = Date(timeIntervalSinceNow: 1)
+        while Date() < begin, !webView.isLoading, loadFailure == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        while Date() < deadline, webView.isLoading, loadFailure == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        if let loadFailure { return loadFailure.reason }
+        return webView.isLoading ? "still loading after \(Int(seconds)) s" : nil
+    }
+
+    /// Waits, at most `seconds`, while a navigation has started and not yet replaced the document: a script run then
+    /// would be cut off by it (#743). A page that has committed but still loads its resources is not waited for.
+    func waitForPendingNavigation(upTo seconds: TimeInterval) async {
+        let deadline = Date(timeIntervalSinceNow: seconds)
+        while Date() < deadline, pageDelegate.navigationPending { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    /// Whether `error` is WebKit's answer for a script whose page went away while it ran (a navigation or a reload,
+    /// maybe started by the script itself): its result is lost (#743).
+    static func isCutOffByNavigation(_ error: Error) -> Bool {
+        if error is PageScriptCutOff { return true }
+        let nsError = error as NSError
+        let text = [nsError.localizedDescription, nsError.userInfo[javaScriptExceptionMessageKey] as? String ?? ""]
+        return text.contains { $0.contains("no longer reachable") }
+    }
+
     /// Whether the tab may be suspended now, apart from its idle time and the page's answer: nothing loading or failed,
     /// no pop-up open, not a form's answer, not already suspended.
     var canSuspend: Bool {
