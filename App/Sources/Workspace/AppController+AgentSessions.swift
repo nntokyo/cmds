@@ -363,6 +363,9 @@ extension AppController {
             ? String(localized: "Continue after cmds restarted", comment: "schedule history: an agent cut off by a restart was told to continue")
             : String(localized: "Continue after the account switch", comment: "schedule history: an agent moved to another Claude account was told to continue")
         Task.detached(priority: .utility) {
+            // A session never used has no conversation: it is started anew (`AgentResume.typedCommand`) with another
+            // id, so a run for this id would only be skipped as "a different session" (#722). Nothing to continue.
+            guard AgentResume.hasConversation(session) else { return }
             let path = ClaudeTurnState.transcriptPath(sessionID: sessionID, configDir: configDir)
             let jobs = path.map { ResumeNote.jobs(transcriptLines: ResumeNote.jobLines(path: $0), now: Date()) } ?? []
             let note = ResumeNote.prompt(reason: reason, cutOff: cutOff, jobs: jobs)

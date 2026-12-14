@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- After an account switch (or a restart with Resume Always), a Claude Code session that was never used is no longer told to continue: it starts anew with another session ID, so that run was always skipped as "a different session" and notified (#722).
+
 ## [0.77.0] - 2026-12-15
 
 ### Fixed
