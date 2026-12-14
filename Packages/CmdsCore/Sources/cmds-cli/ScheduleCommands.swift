@@ -74,6 +74,11 @@ extension CLI {
                 details: scheduleUsage + "\n  --enabled turns it on, --warn turns the notice on.", options: scheduleValueOptions,
                 flags: scheduleFlags.union(["enabled", "warn"])) { ctx in
             try ctx.args.expectPositionals(1...1, usage: "cmds schedule edit <id> [add options]")
+            // `--pane P` or `--workspace TITLE` alone: a --send schedule types into another pane, same text (#717).
+            if let retarget = try retargetedAction(ctx) {
+                let result = try ctx.call("schedule.update", ["id": .string(ctx.args.positionals[0]), "action": retarget])
+                return try printEntry(result, ctx)
+            }
             let options = try parseScheduleOptions(ctx)
             var params: [String: JSONValue?] = ["id": .string(ctx.args.positionals[0])]
             params["name"] = options.name.json
@@ -306,6 +311,29 @@ extension CLI {
     }
 
     /// The options as typed now, in the Mac's zone and the current directory.
+    /// `schedule edit ID --pane P` (or `--workspace TITLE`) with no other option: the schedule's --send action with
+    /// that target; nil when other options are given (the usual rules apply).
+    private static func retargetedAction(_ ctx: Context) throws -> JSONValue? {
+        let target: PaneTarget
+        switch (ctx.args[option: "pane"], ctx.args[option: "workspace"]) {
+        case (let pane?, nil): target = .pane(pane)
+        case (nil, let title?): target = .workspace(title: title)
+        default: return nil
+        }
+        guard ctx.args.options.keys.allSatisfy({ ["pane", "workspace", "socket"].contains($0) }),
+              ctx.args.flags.isSubset(of: ["json"]), ctx.args.rest == nil else { return nil }
+        let id = ctx.args.positionals[0]
+        let list = try perform { try ctx.call("schedule.list").decode(ScheduleList.self) }
+        guard let entry = list.schedules.first(where: { $0.schedule.id == id }) else {
+            throw CLIError.failure("schedule not found: \(id)")
+        }
+        guard case .sendText(var send) = entry.schedule.action else {
+            throw CLIError.usage("--pane alone changes where a --send schedule types; this one does not type into a pane")
+        }
+        send.target = target
+        return try .from(ScheduleAction.sendText(send))
+    }
+
     private static func parseScheduleOptions(_ ctx: Context) throws -> ScheduleOptions {
         try parseScheduleOptions(ctx.args, now: Date(), timeZone: .current, cwd: FileManager.default.currentDirectoryPath,
                                  readStandardInput: readStandardInput)

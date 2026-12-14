@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Schedules: a schedule that types into a pane that is gone is marked in the list (CLI, MCP `list_schedules`, Schedules window: "its pane is gone") and notified once instead of at every due time; `cmds schedule edit <id> --pane P` alone points it at another pane and keeps its text (#717).
+
 ## [0.76.0] - 2026-12-15
 
 ### Added
