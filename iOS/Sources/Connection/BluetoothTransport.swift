@@ -113,10 +113,12 @@ final class BluetoothTransport: NSObject, RelayTransport, @unchecked Sendable {
             return fail(String(localized: "Could not start the Bluetooth relay: \(detail)"))
         }
         self.listener = listener
+        // Handed to the listener's queue and used only there from then on.
+        let handOver = UncheckedSendable((input, output))
         // The first local connection is ours (made right below); the listener then closes.
         listener.acceptOne { [weak self] socket in
             guard let socket else { return }
-            let relay = SyncStreamRelay((input, output), SyncLoopback.streams(socket: socket), anchors: [channel])
+            let relay = SyncStreamRelay(handOver.value, SyncLoopback.streams(socket: socket), anchors: [channel])
             relay.start()
             DispatchQueue.main.async {
                 guard let self, !self.finished else { return relay.close() }
