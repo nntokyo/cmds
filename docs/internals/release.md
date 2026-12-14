@@ -108,6 +108,8 @@ notifications. Check them on the signed build before publishing it.
 > then repeat `xcodebuild -exportNotarizedApp -archivePath … -exportPath build/release/notarized` until it succeeds
 > (stapled app). Build the DMG from that app as `build-dmg.sh` does and sign it with the Developer ID SHA-1 that does
 > not prompt for keychain access; the app inside is notarized and stapled, the DMG itself is signed only.
+> Before removing the archive, keep its dSYMs: `scripts/release/keep-dsyms.sh X.Y.Z build/release/cmds.xcarchive`
+> (`build/dsyms/X.Y.Z/`, never deleted; hang reports of that release are symbolicated with them, #714).
 
 0. Run the [upgrade rehearsal](testing.md#upgrade-rehearsal) with this `master`'s Debug build: the running cmds'
    workspaces, panes and login profiles must come back the same.
@@ -119,7 +121,8 @@ notifications. Check them on the signed build before publishing it.
 3. Run the unit tests ([testing.md](testing.md#unit-tests)).
 4. Commit the version bump.
 5. `scripts/release/build-dmg.sh` (`--dry-run` prints every step without running it). It
-   - builds the Release configuration into `build/dd-release`,
+   - builds the Release configuration into `build/dd-release` and keeps its dSYMs in `build/dsyms/X.Y.Z/`
+     (`keep-dsyms.sh`; keep them, #714),
    - copies the app to `build/release/stage`, re-signs `Contents/Resources/bin/cmds`, the wake helper
      `Contents/MacOS/cmds-wake-helper` (keeping its identifier, #498) and then the app with the
      Developer ID, `--options runtime`, `--timestamp` and `App/cmds.entitlements` (inside-out, no `--deep`),
