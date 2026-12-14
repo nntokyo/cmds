@@ -74,7 +74,8 @@ extension AppController {
 
     /// `agent.subagents`: running and recently finished subagents, optionally of one pane / workspace.
     func subagentList(paneID: String? = nil, workspaceID: String? = nil) throws -> SubagentList {
-        if let paneID, pane(id: paneID) == nil { throw RPCError.notFound("pane not found: \(paneID)") }
+        // An id or a pane's tag (#733).
+        let paneID = try paneID.map { try resolvePane($0).id }
         if let workspaceID, workspace(id: workspaceID) == nil { throw RPCError.notFound("workspace not found: \(workspaceID)") }
         let now = Date()
         let list = workspaces.filter { workspaceID == nil || $0.id == workspaceID }.flatMap { workspace in

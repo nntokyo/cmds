@@ -32,6 +32,7 @@ extension AppController {
         let tag = ScheduleIDs.make(prefix: ScheduleIDs.paneTagPrefix, taken: taken)
         pane.scheduleTag = tag
         scheduleSave()
+        emit(.workspace(id: pane.workspaceID))  // `pane.list` shows it (#733)
         return tag
     }
 
