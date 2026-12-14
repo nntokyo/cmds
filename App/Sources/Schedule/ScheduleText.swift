@@ -30,7 +30,10 @@ enum ScheduleText {
     static func problem(_ problem: ScheduleProblem) -> String {
         switch problem {
         case .nameInvalid: return String(localized: "Give a name of up to 64 characters.")
-        case .tooManySchedules: return String(localized: "There are already 50 schedules.")
+        case .tooManySchedules:
+            return String(localized: "50 schedules are already on. Turn one off or delete one.", comment: "schedule problem (#740)")
+        case .tooManyStoredSchedules:
+            return String(localized: "There are already 200 schedules. Delete one that is off.", comment: "schedule problem (#740)")
         case .onceInPast: return String(localized: "The time has already passed.")
         case .noWeekdays: return String(localized: "Choose at least one weekday.")
         case .timesCount: return String(localized: "Give 1 to 24 times of day (HH:MM, separated by commas).")

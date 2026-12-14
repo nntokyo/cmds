@@ -65,10 +65,10 @@ extension ScheduleRunner {
 
     /// Why a run of `schedule` does not start: one active run per schedule (a schedule never runs twice at once), a
     /// valid schedule. More runs than `maxActiveRuns` wait for a slot in `begin`; only beyond one per schedule
-    /// (`maxSchedules`) is a run refused.
+    /// (`maxStoredSchedules`: Run Now works on a schedule that is off, #740) is a run refused.
     private func refusal(of schedule: Schedule) -> ScheduleReason? {
         if active.contains(where: { $0.record.scheduleID == schedule.id }) { return .previousRunActive }
-        if active.count >= ScheduleLimits.maxSchedules + ScheduleLimits.maxActiveRuns { return .tooManyRuns }
+        if active.count >= ScheduleLimits.maxStoredSchedules + ScheduleLimits.maxActiveRuns { return .tooManyRuns }
         return ScheduleValidation.problems(schedule.draft).isEmpty ? nil : .invalidSchedule
     }
 

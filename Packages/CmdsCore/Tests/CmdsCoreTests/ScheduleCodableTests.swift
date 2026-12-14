@@ -489,6 +489,14 @@ final class ScheduleValidationTests: XCTestCase {
         XCTAssertEqual(problems(draft(.once(at: now))), [.onceInPast])
         XCTAssertEqual(problems(draft(.once(at: now.addingTimeInterval(60)))), [])
         XCTAssertEqual(problems(draft(.once(at: now.addingTimeInterval(60))), existing: 50), [.tooManySchedules])
+        // Schedules that are off do not count, and one that is off may be added past 50 on (#740); 200 kept in all.
+        var off = draft(.once(at: now.addingTimeInterval(60)))
+        off.enabled = false
+        XCTAssertEqual(ScheduleValidation.problems(off, accounts: accounts, existing: 50, stored: 120, now: now), [])
+        XCTAssertEqual(ScheduleValidation.problems(draft(.once(at: now.addingTimeInterval(60))), accounts: accounts,
+                                                   existing: 30, stored: 120, now: now), [])
+        XCTAssertEqual(ScheduleValidation.problems(off, accounts: accounts, existing: 10, stored: 200, now: now),
+                       [.tooManyStoredSchedules])
         XCTAssertEqual(problems(draft(.limitReset(account: "WORK", delay: 60))), [])
         XCTAssertEqual(problems(draft(.limitReset(account: "me", delay: 60))), [.accountNotLimited("me")])
         XCTAssertEqual(problems(draft(.limitReset(account: "gone", delay: 60))), [.accountUnknown("gone")])
