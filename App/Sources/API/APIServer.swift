@@ -192,8 +192,11 @@ final class APIServer {
                 Task { @MainActor in
                     await respond(id, to: connection) {
                         let result = try await self.controller.browserNavigate(paneID: pane, url: url)
-                        return .object(["loaded": .bool(result.loaded), "url": result.url.map { .string($0) } ?? .null,
-                                        "title": .string(result.title)])
+                        var object: [String: JSONValue] = ["loaded": .bool(result.problem == nil),
+                                                           "url": result.url.map { .string($0) } ?? .null,
+                                                           "title": .string(result.title)]
+                        if let problem = result.problem { object["problem"] = .string(problem) }
+                        return .object(object)
                     }
                 }
             case "browser.snapshot_tree", "browser.click", "browser.fill", "browser.wait_for":
@@ -232,7 +235,7 @@ final class APIServer {
                                 report = try await browser.seoReport(crawl: crawl)
                             } catch where BrowserPane.isCutOffByNavigation(error) {
                                 // The page changed under the check (it only reads): once more on the new page (#743).
-                                await browser.waitForLoad(upTo: AppController.browserLoadWait, started: false)
+                                await browser.waitForPendingNavigation(upTo: AppController.browserLoadWait)
                                 report = try await browser.seoReport(crawl: crawl)
                             }
                             if open {

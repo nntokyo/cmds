@@ -711,27 +711,32 @@ final class AppController {
     func readyBrowser(paneID: String) async throws -> BrowserPane {
         let browser = try browser(paneID: paneID)
         await browser.waitForPendingLoad()
-        // A page still loading (a navigation just started, maybe by the agent's last click) would replace the document
-        // under the script: wait for it a while (#743).
-        await browser.waitForLoad(upTo: Self.browserLoadWait)
+        // A navigation that has started (maybe by the agent's last click) would replace the document under the script:
+        // wait for it to commit a while (#743).
+        await browser.waitForPendingNavigation(upTo: Self.browserLoadWait)
         await browser.keepRenderingForAgent()
         return browser
     }
 
-    /// How long a command on a browser pane waits for a page that is loading.
+    /// How long a command on a browser pane waits for a navigation to replace the page.
     static let browserLoadWait: TimeInterval = 10
     /// How long `browser.navigate` waits for the page it loads.
     static let browserNavigateWait: TimeInterval = 20
 
-    /// Loads `url` and waits until the page has loaded (at most `browserNavigateWait`), so a script run next sees it
-    /// (#743). `loaded` false: still loading then.
-    func browserNavigate(paneID: String, url: String) async throws -> (loaded: Bool, url: String?, title: String) {
+    /// Loads `url` and waits until the page has loaded or failed (at most `browserNavigateWait`), so a script run next
+    /// sees it (#743). `problem`: why it has not loaded (still loading, the failure shown); nil for a link opened in its
+    /// own app (`mailto:`), which does not wait.
+    func browserNavigate(paneID: String, url: String) async throws -> (problem: String?, url: String?, title: String) {
         let browser = try browser(paneID: paneID)
-        try browser.navigate(to: url)
+        let failed = browser.loadFailure
+        guard try browser.navigate(to: url) else { return (nil, url, "") }
+        // The notice of an earlier failure goes once this load starts (`pageDidStartLoading`); a moment later than this,
+        // so it would read as this load's failure.
+        if failed != nil { browser.clearLoadFailure() }
         // The page loads and draws although the pane is not on screen.
         Task { await browser.keepRenderingForAgent() }
-        let loaded = await browser.waitForLoad(upTo: Self.browserNavigateWait, started: false)
-        return (loaded, browser.currentURL?.absoluteString, browser.pageTitle)
+        let problem = await browser.waitForNavigation(upTo: Self.browserNavigateWait)
+        return (problem, browser.currentURL?.absoluteString, browser.pageTitle)
     }
 
     /// `error`: why the page shown did not load, in English (#338).

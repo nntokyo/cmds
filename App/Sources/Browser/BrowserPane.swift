@@ -218,13 +218,15 @@ final class BrowserPane: NSView {
     /// Loads `input`: a URL (scheme optional), a file path or, for anything else, a web search
     /// (`BrowserAddress.url(fromUserInput:)`). `mailto:`, `tel:` and the like go to the app that handles them.
     /// Throws for input with nothing to load (empty, or a URL that does not parse).
-    func navigate(to input: String) throws {
+    /// False when `input` opened in its own app (`mailto:`, `tel:`) instead of loading here.
+    @discardableResult
+    func navigate(to input: String) throws -> Bool {
         guard let url = Self.url(fromUserInput: input) else {
             throw RPCError.invalidParams("cannot load \"\(input.prefix(200))\": not a valid URL")
         }
         if BrowserAddress.opensExternally(url) {
             NSWorkspace.shared.open(url)
-            return
+            return false
         }
         pendingURL = nil
         suspendedTitle = nil
@@ -232,6 +234,7 @@ final class BrowserPane: NSView {
         requestedURL = url
         webView.load(URLRequest(url: url))
         addressField.stringValue = url.absoluteString
+        return true
     }
 
     func showStartPage() {
@@ -313,7 +316,10 @@ final class BrowserPane: NSView {
         // The page's eval check comes first, so nothing of the script has run when it falls back.
         let commits = pageDelegate.commits
         let result = try await webView.callScript(body, arguments: ["__cmdsScript": script], in: .page, until: deadline,
-                                                  abandonWhen: { [weak self] in (self?.pageDelegate.commits ?? commits) != commits })
+                                                  abandonWhen: { [weak self] in
+                                                      guard let self else { return true }
+                                                      return self.pageDelegate.commits != commits
+                                                  })
         if let refused = result as? [String: Any], refused["cmdsNoEval"] as? Bool == true {
             return try await evaluateWithoutEval(script, until: deadline)
         }
@@ -398,7 +404,10 @@ final class BrowserPane: NSView {
                 let value;
                 try { value = \(value); } catch (e) { return { cmdsThrew: String(e) }; }
                 \(Self.returnValueAsJSON)
-                """, in: .page, until: deadline, abandonWhen: { [weak self] in (self?.pageDelegate.commits ?? commits) != commits })
+                """, in: .page, until: deadline, abandonWhen: { [weak self] in
+                                                      guard let self else { return true }
+                                                      return self.pageDelegate.commits != commits
+                                                  })
             if let thrown = result as? [String: Any], let message = thrown["cmdsThrew"] as? String {
                 return .failure(NSError(domain: WKError.errorDomain, code: WKError.javaScriptExceptionOccurred.rawValue,
                                         userInfo: [Self.javaScriptExceptionMessageKey: message]))

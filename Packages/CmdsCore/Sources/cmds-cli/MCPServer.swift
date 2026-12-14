@@ -274,7 +274,7 @@ final class MCPServer {
              description: "Show or set the login profile of cmds browser pages: each named profile keeps its own cookies, storage and sign-ins; pages without one share the default data. Panes with the same profile share their sign-ins, so use a name of your own to keep this session's logins apart, or the same name as another session to share its logins. Without pane: the profile of pages you open from now on (browser_open). With pane (one you opened): moves that browser pane to the profile and loads its page again there. Without profile: just shows the current one and the existing profiles. Use a profile another session or the user made only when the user asks.",
              properties: ["profile": string("Profile name (at most \(BrowserProfile.maxLength) characters; created when first used), or \"\" for the shared default."),
                           "pane": string("Browser pane id opened from your terminal. Default: your terminal (pages opened from now on).")]),
-        Tool(name: "browser_navigate", description: "Load a URL in an existing cmds browser pane, in place (same tab, history and login profile). Returns once the page has loaded (at most 20 s; it says when the page is still loading). A page that fills in later (a single-page app) may still need browser_wait_for for the element you want. To open a page beside the current one, use browser_open.",
+        Tool(name: "browser_navigate", description: "Load a URL in an existing cmds browser pane, in place (same tab, history and login profile). Returns once the page has loaded (at most 20 s; it says when the page is still loading or failed to load). A page that fills in later (a single-page app) may still need browser_wait_for for the element you want. To open a page beside the current one, use browser_open.",
              properties: ["url": string("URL to load."), "pane": browserPane], required: ["url"]),
         Tool(name: "browser_url", description: "The URL and title of a cmds browser pane's page as it is now (after redirects and in-page navigation). Adds a warning line when the page uses the shared sign-ins of a site such as X or Amazon, where the signed-in account may be another workspace's: check it before acting there.",
              properties: ["pane": browserPane]),
@@ -680,7 +680,8 @@ final class MCPServer {
             guard let loaded = result["loaded"]?.boolValue else { return [Self.text("Loading \(url).")] }
             let shown = nonEmpty(result["url"]?.stringValue) ?? url
             let title = nonEmpty(result["title"]?.stringValue).map { " — " + $0 } ?? ""
-            return [Self.text(loaded ? "Loaded \(shown)\(title)." : "Still loading after 20 s: \(shown)\(title).")]
+            if loaded { return [Self.text("Loaded \(shown)\(title).")] }
+            return [Self.text("Not loaded (\(result["problem"]?.stringValue ?? "still loading")): \(shown)\(title).")]
         case "browser_url":
             let result = try browserCall("browser.get_url", arguments, timeout: Self.requestTimeout)
             var lines = [result["url"]?.stringValue ?? ""]

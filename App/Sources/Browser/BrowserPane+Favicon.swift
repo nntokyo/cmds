@@ -42,20 +42,22 @@ extension BrowserPane {
         loadingFromPending = false
     }
 
-    /// Waits until the page has loaded, at most `seconds`; true when it has. A navigation started just before (one
-    /// that may not have begun loading yet) is waited for when `started` is false: up to a second for it to begin.
-    /// For agents: a script run while a page loads is cut off when the new document replaces the old one (#743).
-    @discardableResult
-    func waitForLoad(upTo seconds: TimeInterval, started: Bool = true) async -> Bool {
+    /// After `navigate`: waits until the page has loaded or failed, at most `seconds` (up to a second for the load to
+    /// begin). nil when it loaded; else why not (still loading, or the failure the pane shows) (#743).
+    func waitForNavigation(upTo seconds: TimeInterval) async -> String? {
         let deadline = Date(timeIntervalSinceNow: seconds)
-        if !started {
-            let begin = Date(timeIntervalSinceNow: 1)
-            while Date() < begin, !webView.isLoading { try? await Task.sleep(for: .milliseconds(50)) }
-        }
-        while Date() < deadline, webView.isLoading || webView.url == nil {
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        return !webView.isLoading
+        let begin = Date(timeIntervalSinceNow: 1)
+        while Date() < begin, !webView.isLoading, loadFailure == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        while Date() < deadline, webView.isLoading, loadFailure == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        if let loadFailure { return loadFailure.reason }
+        return webView.isLoading ? "still loading after \(Int(seconds)) s" : nil
+    }
+
+    /// Waits, at most `seconds`, while a navigation has started and not yet replaced the document: a script run then
+    /// would be cut off by it (#743). A page that has committed but still loads its resources is not waited for.
+    func waitForPendingNavigation(upTo seconds: TimeInterval) async {
+        let deadline = Date(timeIntervalSinceNow: seconds)
+        while Date() < deadline, pageDelegate.navigationPending { try? await Task.sleep(for: .milliseconds(100)) }
     }
 
     /// Whether `error` is WebKit's answer for a script whose page went away while it ran (a navigation or a reload,

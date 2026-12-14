@@ -725,9 +725,16 @@ extension CLI {
             ctx.printResult(result, field: "id")
         },
         Command(name: "browser navigate", usage: "browser navigate [--pane P] <url>",
-                summary: "Load a URL in a browser pane.", details: browserPaneNote, options: ["pane"]) { ctx in
+                summary: "Load a URL in a browser pane and wait until the page has loaded (at most 20 s).",
+                details: browserPaneNote, options: ["pane"]) { ctx in
             try ctx.args.expectPositionals(1...1, usage: "cmds browser navigate [--pane P] <url>")
-            try ctx.call("browser.navigate", browserTarget(ctx).merging(["url": .string(ctx.args.positionals[0])]) { $1 })
+            let result = try ctx.call("browser.navigate",
+                                      browserTarget(ctx).merging(["url": .string(ctx.args.positionals[0])]) { $1 })
+            // #743: says when the page did not load (an older cmds answers with nothing).
+            if ctx.json { return ctx.printJSON(result) }
+            if let problem = result["problem"]?.stringValue {
+                FileHandle.standardError.write(Data("cmds: not loaded: \(problem)\n".utf8))
+            }
         },
         Command(name: "browser url", usage: "browser url [--pane P]",
                 summary: "Print the URL and title of a browser pane.", details: browserPaneNote, options: ["pane"]) { ctx in

@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Browser panes for agents: `browser_navigate` (`browser.navigate`, `cmds browser navigate`) answers once the page has loaded (at most 20 s), and commands that read a page wait up to 10 s for one still loading, so a script run right after a navigation or a click no longer runs on the page being replaced and fails with WebKit's "Completion handler … is no longer reachable". A script whose page is replaced while it runs (it followed a link itself) stops at once with an error that says so, instead of waiting for its time-out; `browser_seo` runs again on the new page (#743).
+- Browser panes for agents: `browser_navigate` (`browser.navigate`, `cmds browser navigate`) answers once the page has loaded or failed (at most 20 s; it says why a page did not load), and commands that read a page wait up to 10 s for a navigation that has started but not yet replaced the page, so a script run right after a navigation or a click no longer runs on the page being replaced and fails with WebKit's "Completion handler … is no longer reachable". A script whose page is replaced while it runs (it followed a link itself) stops at once with an error that says so, instead of waiting for its time-out; `browser_seo` runs again on the new page (#743).
 
 ## [0.80.0] - 2026-12-15
 
