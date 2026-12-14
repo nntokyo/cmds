@@ -89,10 +89,7 @@ extension AppController {
         // Not reachable from the target: sessions are not shared, unless the session has no conversation yet (never
         // prompted, so Claude Code wrote no transcript): then nothing is lost and Claude Code starts anew under the
         // target (`AgentResume.typedCommand`).
-        guard ClaudeSessionSharing.transcriptReachable(sessionID: session.sessionID, configDir: target.configDir)
-                || !AgentResume.hasConversation(session) else {
-            return .notShared(account: target.name)
-        }
+        if leavesConversationBehind(session, target: target) { return .notShared(account: target.name) }
         return nil
     }
 
@@ -187,6 +184,13 @@ extension AppController {
         let observation = pane.inputObservation(terminal, screen: terminal.visibleText(), foreground: foreground,
                                                 stability: &change.screen, now: now)
         let idle = PaneReadiness.isAgentIdle(observation)
+        // A first prompt sent while waiting wrote the transcript under the old account: if the target cannot reach
+        // it, stop here, with Claude Code still running (#724).
+        if idle, let session = change.session, let target = change.to.flatMap({ claudeAccounts.account(named: $0) }),
+           leavesConversationBehind(session, target: target) {
+            stopAccountSwitch(pane, change, problem: .notShared(account: target.name))
+            return
+        }
         if idle {
             terminal.sendText(ClaudeAccountSwitchTiming.quit)
             change.phase = .quitting
@@ -195,6 +199,23 @@ extension AppController {
         }
         pane.accountSwitch = change
         if idle { updateResumeBanner(pane) }
+    }
+
+    /// The session has a conversation the target account cannot reach (sessions not shared): moving it would start
+    /// Claude Code anew there and leave the conversation behind.
+    func leavesConversationBehind(_ session: AgentSession, target: ClaudeAccount) -> Bool {
+        !ClaudeSessionSharing.transcriptReachable(sessionID: session.sessionID, configDir: target.configDir)
+            && AgentResume.hasConversation(session)
+    }
+
+    /// A switch in progress cannot go on: the banner offers the problem again, and the person is told (it may have
+    /// started automatically while nobody watched).
+    private func stopAccountSwitch(_ pane: Pane, _ change: AccountSwitch, problem: AccountSwitchProblem) {
+        var stopped = change
+        stopped.phase = .offered(problem: problem)
+        pane.accountSwitch = stopped
+        updateResumeBanner(pane)
+        raiseAttention(pane: pane, title: Self.accountLimitTitle, body: problem.localized, level: .warning)
     }
 
     /// `quitting`: another double Ctrl-C now and then until the shell is back, or give up and say so.
@@ -230,6 +251,14 @@ extension AppController {
         }
         guard let name = change.to, let target = claudeAccounts.account(named: name) else { return fail(.noOtherAccount) }
         guard var session = change.session else { return fail(.noSession) }
+        // Checked again now (#724; `quitWhenIdle` checks before quitting, this catches a prompt sent in between):
+        // starting anew under an account that cannot reach the transcript would leave the conversation behind.
+        // Claude Code has quit: its session stays offered for resuming under the old account.
+        if leavesConversationBehind(session, target: target) {
+            pane.agentSession = session
+            pane.resumeOffer = session
+            return stopAccountSwitch(pane, change, problem: .notShared(account: target.name))
+        }
         session.account = target.name
         session.configDir = ClaudeAccounts.expandedPath(target.configDir)
         session.lastSeen = now

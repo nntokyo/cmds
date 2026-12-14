@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Account switch: when sessions are not shared and the first prompt was sent while the switch waited, the switch now stops with "sessions are not shared" instead of starting Claude Code anew under the other account and leaving the conversation behind (#724).
 - After an account switch (or a restart with Resume Always), a Claude Code session that was never used is no longer told to continue: it starts anew with another session ID, so that run was always skipped as "a different session" and notified (#722).
 
 ## [0.77.0] - 2026-12-15
