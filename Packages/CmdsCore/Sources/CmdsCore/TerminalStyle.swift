@@ -117,9 +117,15 @@ public typealias StyledRow = (text: String, runs: [StyleRun])
 /// the row's plain text (`ghostty_surface_read_text`) plus, at most, trailing spaces where styled blank cells are.
 public enum TerminalStyledText {
     public static func parse(_ vt: String) -> StyledRow {
+        parse(vt, from: .plain).row
+    }
+
+    /// As `parse`, starting in `style` (what earlier lines left set) and also returning the style it ends in.
+    static func parse(_ vt: String, from style: TerminalStyle) -> (row: StyledRow, style: TerminalStyle) {
         var parser = Parser()
+        parser.style = style
         parser.run(vt)
-        return (parser.text, parser.runs)
+        return ((parser.text, parser.runs), parser.style)
     }
 
     private struct Parser {

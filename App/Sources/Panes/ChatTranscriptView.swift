@@ -44,7 +44,8 @@ final class ChatTranscriptView: NSView {
     private var itemViews: [NSView] = []
     private var firstShown: Int?
     /// Tool calls opened by the person (by id), kept open when the call's view is rebuilt.
-    private var openTools: Set<String> = []
+    /// Tool calls shown open (kept across refreshes; copied into `debug.chat`'s snapshot).
+    var openTools: Set<String> = []
     private var timer: Timer?
     private var reading = false
     /// A refresh was asked for while a read ran (it may have started before the file grew): one more follows.
@@ -381,7 +382,7 @@ final class ChatTranscriptView: NSView {
                 let note = String(localized: "Pasted images: \(images)", comment: "chat view (#593): pasted images in a prompt")
                 body = body.isEmpty ? note : body + "\n" + note
             }
-            return bubble(body)
+            return bubble(ChatStyledText.plain(body))
         case .reply(let text):
             return fullWidth(label(Self.markdown(text), selectable: true))
         case .tool(let call):
@@ -389,11 +390,12 @@ final class ChatTranscriptView: NSView {
                 if open { self?.openTools.insert(id) } else { self?.openTools.remove(id) }
             }
         case .command(let name, let output):
-            let text = NSMutableAttributedString(string: "› " + name, attributes: [
+            let text = NSMutableAttributedString(string: "› " + ChatStyledText.plain(name), attributes: [
                 .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.secondaryLabelColor])
             if !output.isEmpty {
-                text.append(NSAttributedString(string: "\n" + TranscriptPreview.cut(output), attributes: [
-                    .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor]))
+                text.append(ChatOutputText.attributed("\n" + TranscriptPreview.cut(output),
+                                                      font: .monospacedSystemFont(ofSize: 11, weight: .regular),
+                                                      color: .secondaryLabelColor))
             }
             return fullWidth(label(text, selectable: true))
         case .compacted:
@@ -401,7 +403,7 @@ final class ChatTranscriptView: NSView {
         case .interrupted:
             return note(String(localized: "Interrupted", comment: "chat view (#593): the person stopped the agent"))
         case .notice(let text):
-            return note(text)
+            return note(ChatStyledText.plain(text))
         }
     }
 
@@ -616,7 +618,7 @@ final class ToolCallRow: NSStackView {
         title.append(NSAttributedString(string: call.name, attributes: [
             .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor]))
         if !call.summary.isEmpty {
-            title.append(NSAttributedString(string: "  " + call.summary, attributes: [
+            title.append(NSAttributedString(string: "  " + ChatStyledText.plain(call.summary), attributes: [
                 .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor]))
         }
         button.attributedTitle = title
@@ -630,10 +632,11 @@ final class ToolCallRow: NSStackView {
         if isOpen {
             let text = call.result.map { $0.isEmpty ? String(localized: "(no output)", comment: "chat view (#593): a tool call that printed nothing") : TranscriptPreview.cut($0) }
                 ?? String(localized: "Running…", comment: "chat view (#593): a tool call without its result yet")
-            let field = NSTextField(wrappingLabelWithString: text)
-            field.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-            field.textColor = call.failed ? .systemRed : .secondaryLabelColor
+            let field = NSTextField(wrappingLabelWithString: "")
+            field.attributedStringValue = ChatOutputText.attributed(text, font: .monospacedSystemFont(ofSize: 11, weight: .regular),
+                                                                    color: call.failed ? .systemRed : .secondaryLabelColor)
             field.isSelectable = true
+            field.allowsEditingTextAttributes = true  // keeps the output's colours while selected
             field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             addArrangedSubview(field)
             result = field
