@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-15
+
 ### Added
 
 - Panes: `cmds tag` shows a terminal pane's tag, a name that stays the same when cmds restarts (the `p…` id does not). Every `--pane` and API `pane` parameter takes it, and `cmds ls` / `pane.list` show it, so agents that address each other's panes need not look up the new ids after each restart (#733).
