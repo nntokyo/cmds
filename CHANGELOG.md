@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-15
+
 ### Fixed
 
 - Schedules: a recurring prompt into an agent that is still busy when the schedule comes round again gives way to the next run (skipped, "the agent stayed busy") instead of failing at 30 minutes and making the next run skip as "previous run still active" (#728).
