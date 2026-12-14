@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.75.1] - 2026-12-15
+
+### Changed
+
+- Lighter with many Claude Code panes: the 2-second scan for usage-limit messages takes 2.5 ms per second instead of 14 ms at 30 panes (#689).
+
 ## [0.75.0] - 2026-12-15
 
 ### Added
