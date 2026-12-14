@@ -16,8 +16,9 @@
 Builds and test runs are heavy (Swift compiler, Xcode, the iOS simulator). On a shared Mac:
 
 - Run at most two heavy jobs (build, test, simulator) at the same time; queue the rest.
-- Check `sysctl kern.memorystatus_vm_pressure_level` first (1 = normal). At 2 (warning) or 4 (critical) start
-  nothing new and wait. `cmds stats` shows the same pressure.
+- Check `sysctl kern.memorystatus_vm_pressure_level` first (1 = normal). At 4 (critical) start nothing new and wait;
+  at 2 (warning) too, unless `memory_pressure -Q` shows at least 40% free (macOS can stay at warning for hours after
+  memory was freed; `scripts/ci/run-local.sh` applies the same rule). `cmds stats` shows the same pressure.
 - Prefer targeted runs (`swift test --filter …`, `-only-testing:`) over full suites.
 
 ## Unit tests
