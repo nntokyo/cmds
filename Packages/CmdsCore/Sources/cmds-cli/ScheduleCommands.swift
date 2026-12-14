@@ -5,7 +5,8 @@ import Foundation
 // later (docs/guide/schedules.md, docs/reference/cli.md). Times are parsed here, in the Mac's zone, and sent as epoch seconds.
 extension CLI {
     static let scheduleUsage = """
-        schedule add --name NAME TRIGGER ACTION [--late skip|next|MINUTES] [--notify failures|always|never] [--no-warn] [--disabled]
+        schedule add --name NAME TRIGGER ACTION [--until YYYY-MM-DD] [--late skip|next|MINUTES] [--notify failures|always|never]
+                     [--no-warn] [--disabled]
           TRIGGER  --at "YYYY-MM-DD HH:MM" | --at HH:MM | --in 90m | --every 5m (5m … 7 days)
                    --every weekdays|daily|weekends|mon,wed,fri --time 09:00[,13:30] [--tz Asia/Tokyo]
                    --after-limit ACCOUNT | --after-codex-limit  [--delay 2m] [--repeat]
@@ -43,6 +44,8 @@ extension CLI {
                     notification, and there is no "starts in 1 minute" notice under an hour.
                     --after-limit runs once when the Claude account's current limit resets, plus --delay (default 1m);
                     --after-codex-limit when Codex's limit resets. With --repeat: every time a limit resets.
+                    --until is the last day a repeating schedule runs (in --tz or the Mac's zone); after it the schedule
+                    turns off and is kept. `schedule edit ID --until none` removes the end date.
                     --start opens a new background workspace in DIR (never selected) and types the command at its
                     prompt; --prompt is pasted into the Claude Code that command starts, once it is idle.
                     --continue sends --prompt (default "continue") to a remembered Claude Code or Codex session: the one
@@ -88,6 +91,7 @@ extension CLI {
             params["notify"] = options.notify.json
             params["enabled"] = ctx.args.has("enabled") ? .bool(true) : options.enabled.map { .bool($0) }
             params["warn"] = ctx.args.has("warn") ? .bool(true) : options.warn.map { .bool($0) }
+            params["until"] = options.until
             guard params.values.compactMap({ $0 }).count > 1 else { throw CLIError.usage("nothing to change") }
             let result = try ctx.call("schedule.update", params)
             try printEntry(result, ctx)
@@ -209,7 +213,7 @@ extension CLI {
 
     static let scheduleValueOptions: Set<String> = [
         "name", "at", "in", "every", "time", "tz", "after-limit", "delay", "start", "account", "title", "group", "prompt", "pane",
-        "session", "late", "notify", "send", "to", "workspace",
+        "session", "late", "notify", "send", "to", "workspace", "until",
     ]
     static let scheduleFlags: Set<String> = ["continue", "disabled", "after-codex-limit", "repeat", "no-warn"]
     /// Last runs in `schedule show`.
@@ -248,6 +252,10 @@ extension CLI {
         if let notify = options.notify { draft["notify"] = .string(notify) }
         if let enabled = options.enabled { draft["enabled"] = .bool(enabled) }
         if let warn = options.warn { draft["warn"] = .bool(warn) }
+        if let until = options.until {
+            guard until != .null else { throw CLIError.usage("--until none removes an end date (cmds schedule edit ID --until none)") }
+            draft["until"] = until
+        }
         return .object(draft)
     }
 
@@ -308,6 +316,8 @@ extension CLI {
         var notify: String?
         var enabled: Bool?
         var warn: Bool?
+        /// `--until`: the exclusive end as an ISO 8601 date-time string; `.null` for `--until none` (#750).
+        var until: JSONValue?
     }
 
     /// `schedule edit ID --pane P` (or `--workspace TITLE`) with no other option: the schedule's --send action with
@@ -353,6 +363,7 @@ extension CLI {
         options.account = args[option: "account"]
         if let prompt = args[option: "prompt"] { options.prompt = prompt == "-" ? readStandardInput() : prompt }
         options.trigger = try parseTrigger(args, now: now, timeZone: timeZone)
+        options.until = try args[option: "until"].map { try parseUntil($0, zone: args[option: "tz"], timeZone: timeZone) }
 
         let start = args[option: "start"]
         let continuing = args.has("continue")
@@ -467,6 +478,21 @@ extension CLI {
     }
 
     /// `"2026-11-04 02:00"` (also with a `T`), or `"02:00"` = the next time it is 02:00.
+    /// `--until YYYY-MM-DD` (the last day to run, #750) as the exclusive end: the start of the next day in `--tz`, else
+    /// `timeZone`; `none` clears it (`.null`).
+    static func parseUntil(_ raw: String, zone: String?, timeZone: TimeZone) throws -> JSONValue {
+        if raw.lowercased() == "none" { return .null }
+        var timeZone = timeZone
+        if let zone {
+            guard let given = TimeZone(identifier: zone) else { throw CLIError.usage("unknown time zone \(zone)") }
+            timeZone = given
+        }
+        guard let end = ScheduleCalendar.until(lastDay: raw, timeZone: timeZone) else {
+            throw CLIError.usage("--until must be a date (YYYY-MM-DD, the last day it runs) or none")
+        }
+        return .string(end.formatted(Date.ISO8601FormatStyle()))
+    }
+
     static func parseAt(_ raw: String, now: Date, timeZone: TimeZone) throws -> Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -614,7 +640,7 @@ extension Format {
             if name.count > nameWidth { name = String(name.prefix(nameWidth - 1)) + "…" }
             var line = "\(schedule.id)  \(schedule.enabled ? "on " : "off")  "
                 + name.padding(toLength: nameWidth, withPad: " ", startingAt: 0) + "  "
-                + scheduleTrigger(schedule.trigger, timeZone: timeZone) + "  →  " + scheduleAction(schedule.action)
+                + scheduleWhen(schedule, timeZone: timeZone) + "  →  " + scheduleAction(schedule.action)
             if let run = entry.activeRun {
                 line += "  [running: \(run.state.rawValue) \(run.id)]"
             } else if let next = entry.nextFireAt, schedule.enabled {
@@ -625,6 +651,13 @@ extension Format {
             out += line + "\n"
         }
         return out
+    }
+
+    /// The trigger, then ` until YYYY-MM-DD` (the last day it runs, #750) when it has an end date.
+    static func scheduleWhen(_ schedule: Schedule, timeZone: TimeZone = .current) -> String {
+        let trigger = scheduleTrigger(schedule.trigger, timeZone: timeZone)
+        guard let until = schedule.until else { return trigger }
+        return trigger + " until " + ScheduleCalendar.lastDay(until: until, timeZone: timeZone)
     }
 
     /// After add / edit / enable: the id and when it runs.
@@ -646,7 +679,7 @@ extension Format {
                                 timeZone: TimeZone = .current) -> String {
         let schedule = entry.schedule
         var out = "\(schedule.id)  \(oneLine(schedule.name))  (\(schedule.enabled ? "on" : "off"))\n"
-        out += "when     \(scheduleTrigger(schedule.trigger, timeZone: timeZone))\n"
+        out += "when     \(scheduleWhen(schedule, timeZone: timeZone))\n"
         out += "action   \(scheduleAction(schedule.action))\n"
         switch schedule.action {
         case .startWorkspace(let action):

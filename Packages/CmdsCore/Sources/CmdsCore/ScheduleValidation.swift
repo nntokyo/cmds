@@ -7,6 +7,10 @@ public enum ScheduleProblem: Equatable, Sendable {
     /// `maxStoredSchedules` kept, on or off (#740).
     case tooManyStoredSchedules
     case onceInPast
+    /// The end date (`until`, #750) has passed.
+    case untilInPast
+    /// An end date on a trigger that fires once (#750).
+    case untilOnOneShot
     case noWeekdays
     case timesCount
     case timesTooClose
@@ -49,6 +53,8 @@ public enum ScheduleProblem: Equatable, Sendable {
         case .tooManyStoredSchedules:
             return "at most \(ScheduleLimits.maxStoredSchedules) schedules kept: delete one that is off"
         case .onceInPast: return "the time has already passed"
+        case .untilInPast: return "the end date has already passed"
+        case .untilOnOneShot: return "a schedule that runs once cannot have an end date"
         case .noWeekdays: return "choose at least one weekday"
         case .timesCount: return "give 1 to \(ScheduleLimits.maxTimesPerDay) times of day"
         case .timesTooClose: return "times of day must be at least \(Int(ScheduleLimits.minTimeGap / 60)) minutes apart"
@@ -105,6 +111,7 @@ public enum ScheduleValidation {
         case .interval(let every, _):
             if !ScheduleLimits.intervalRange.contains(every) { problems.append(.intervalOutOfRange) }
         }
+        if draft.until != nil, draft.trigger.isOneShot { problems.append(.untilOnOneShot) }
         if case .runIfWithin(let seconds) = draft.late, !(ScheduleLimits.minLateWindow...ScheduleLimits.maxLateWindow).contains(seconds) {
             problems.append(.lateOutOfRange)
         }
@@ -158,11 +165,17 @@ public enum ScheduleValidation {
     }
 
     /// Whether a change is checked with `problems(_:accounts:existing:now:)` in full (also a time that is still ahead
-    /// and an account limit): a new schedule (`old` nil), a new trigger, or turning it on. Other edits of a schedule
-    /// whose time has passed are fine. The editor and the runner use this one rule.
+    /// and an account limit): a new schedule (`old` nil), a new trigger (`rearms`), turning it on, or a new end date
+    /// (`until`, #750; clearing one is not). Other edits of a schedule whose time has passed are fine. The editor and
+    /// the runner use this one rule.
     public static func needsFullCheck(old: ScheduleDraft?, new: ScheduleDraft) -> Bool {
         guard let old else { return true }
-        return new.trigger != old.trigger || (new.enabled && !old.enabled)
+        return rearms(old: old, new: new) || (new.until != nil && new.until != old.until)
+    }
+
+    /// A new trigger, or turning it on: the next run is computed again from now. A new end date only clamps it.
+    public static func rearms(old: ScheduleDraft, new: ScheduleDraft) -> Bool {
+        new.trigger != old.trigger || (new.enabled && !old.enabled)
     }
 
     /// Everything checked when a schedule is created or changed: `problems(_:)` plus the accounts it names, a time
@@ -184,6 +197,7 @@ public enum ScheduleValidation {
                 problems.append(.accountUnknown(name))
             }
         }
+        if let until = draft.until, until <= now { problems.append(.untilInPast) }
         switch draft.trigger {
         case .once(let at):
             if at <= now { problems.append(.onceInPast) }

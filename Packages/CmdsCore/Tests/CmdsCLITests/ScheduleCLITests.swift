@@ -130,6 +130,37 @@ final class ScheduleCLITests: XCTestCase {
         XCTAssertEqual(CLI.lookup(["schedule", "add", "--name", "x"])?.0.name, "schedule add")
     }
 
+    func testUntil() throws {
+        // The last day to run, in --tz or the local zone: sent as the start of the next day (#750).
+        XCTAssertEqual(try options(["--every", "daily", "--time", "09:00", "--until", "2026-12-19"]).until,
+                       .string("2026-12-19T15:00:00Z"))
+        XCTAssertEqual(try options(["--every", "daily", "--time", "09:00", "--tz", "UTC", "--until", "2026-12-19"]).until,
+                       .string("2026-12-20T00:00:00Z"))
+        XCTAssertEqual(try options(["--until", "none"]).until, .null)
+        XCTAssertNil(try options(["--every", "5m"]).until)
+        usageError(["--every", "5m", "--until", "2026-12-32"])
+        usageError(["--every", "5m", "--until", "next week"])
+        // `none` clears an end date on edit only.
+        let args = try Arguments(["--name", "x", "--every", "5m", "--start", "/tmp", "--until", "none"],
+                                 options: CLI.scheduleValueOptions, flags: CLI.scheduleFlags)
+        let parsed = try CLI.parseScheduleOptions(args, now: now, timeZone: tokyo, cwd: "/", readStandardInput: { "" })
+        XCTAssertThrowsError(try CLI.scheduleDraft(parsed, envPane: nil) { _, _ in .null })
+        var ending = parsed
+        ending.until = .string("2026-12-19T15:00:00Z")
+        XCTAssertEqual(try CLI.scheduleDraft(ending, envPane: nil) { _, _ in .null }["until"], .string("2026-12-19T15:00:00Z"))
+    }
+
+    func testUntilOutput() {
+        var withEnd = entry
+        withEnd.schedule.until = Date(timeIntervalSince1970: 1_793_754_000 + 86400 * 15 + 14 * 3600) // 2026-11-20 00:00 Tokyo
+        XCTAssertEqual(Format.scheduleWhen(withEnd.schedule, timeZone: tokyo),
+                       "weekdays 09:00 (Asia/Tokyo) until 2026-11-19")
+        XCTAssertTrue(Format.schedules(ScheduleList(schedules: [withEnd]), now: now, timeZone: tokyo)
+            .contains("weekdays 09:00 (Asia/Tokyo) until 2026-11-19  →  start"))
+        XCTAssertTrue(Format.scheduleDetails(withEnd, runs: [], now: now, timeZone: tokyo)
+            .contains("when     weekdays 09:00 (Asia/Tokyo) until 2026-11-19\n"))
+    }
+
     // MARK: Output
 
     private var entry: ScheduleListEntry {

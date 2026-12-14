@@ -35,6 +35,9 @@ enum ScheduleText {
         case .tooManyStoredSchedules:
             return String(localized: "There are already 200 schedules. Delete one that is off.", comment: "schedule problem (#740)")
         case .onceInPast: return String(localized: "The time has already passed.")
+        case .untilInPast: return String(localized: "The end date has already passed.", comment: "schedule problem (#750)")
+        case .untilOnOneShot:
+            return String(localized: "A schedule that runs once cannot have an end date.", comment: "schedule problem (#750)")
         case .noWeekdays: return String(localized: "Choose at least one weekday.")
         case .timesCount: return String(localized: "Give 1 to 24 times of day (HH:MM, separated by commas).")
         case .timesTooClose: return String(localized: "Times of day must be at least 5 minutes apart.")

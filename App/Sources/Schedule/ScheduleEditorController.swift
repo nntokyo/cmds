@@ -534,12 +534,16 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         let notify = ScheduleNotify.allCases[safe: notifyPopup.indexOfSelectedItem] ?? .failures
         let draft = ScheduleDraft(name: nameField.stringValue.trimmingCharacters(in: .whitespaces),
                                   enabled: original?.enabled ?? true, trigger: trigger, action: action, late: late, notify: notify,
-                                  warn: warnBox.state == .on)
+                                  warn: warnBox.state == .on,
+                                  // The end date (#750) is not shown here: kept as it was (`cmds schedule edit --until`),
+                                  // dropped when the trigger becomes one that fires once (it cannot be cleared here).
+                                  until: trigger.isOneShot ? nil : original?.until)
         // An agent's proposal (#551): what the editor does not show is kept as proposed (on or off, the session's
         // account).
         if let proposal {
             var kept = draft
             kept.enabled = proposal.draft.enabled
+            if !trigger.isOneShot { kept.until = proposal.draft.until }
             if case .continueSession(var session) = kept.action, case .continueSession(let proposed) = proposal.draft.action,
                session.sessionID == proposed.sessionID, session.account == nil {
                 session.account = proposed.account

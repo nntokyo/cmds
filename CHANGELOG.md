@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Schedules: a repeating schedule can have an end date, the last day it runs (`cmds schedule add … --until 2026-12-31`, `cmds schedule edit ID --until none` to remove it; `until` in `schedule.add` / `schedule.update`). After that day it turns off and stays in the list, also when the day passed while cmds was not running; `cmds schedule` shows it (#750).
+
 ### Fixed
 
 - Agents: `browser_eval` says when a navigation (a redirect, a sign-in) replaced the page while the script waited, instead of "not a JSON-compatible value", and returns values on pages that replace `JSON.stringify`, and `terminal_send` with an empty text says to pass `enter: true` to press Return alone (#748).
