@@ -528,6 +528,7 @@ final class ScheduleRunner {
         let rearm = ScheduleValidation.needsFullCheck(old: old.draft, new: draft)
         try validate(draft, excluding: id, full: rearm)
         schedules[index].draft = draft
+        dropKeptPrompt(of: id)  // a prompt kept for its pane is the old text, maybe for a schedule now off (#738)
         if !draft.enabled {
             schedules[index].nextFireAt = nil
         } else if !rearm, schedules[index].trigger.repeats {
@@ -550,6 +551,7 @@ final class ScheduleRunner {
         try requireWritable()
         let index = try index(of: id)
         for run in active where run.record.scheduleID == id { finish(run, .cancelled, .scheduleRemoved, notify: false) }
+        dropKeptPrompt(of: id)
         keepRemoved(schedules[index], by: origin)
         schedules.remove(at: index)
         scheduleLog.info("removed schedule \(id, privacy: .public) (by \(origin.logDescription, privacy: .public))")

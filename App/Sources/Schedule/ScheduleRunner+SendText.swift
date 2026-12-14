@@ -11,6 +11,7 @@ extension ScheduleRunner {
             return finish(run, .skipped, resolution.problem ?? .paneNotFound)
         }
         guard claim(pane, for: run) else { return }
+        dropKeptPrompt(of: run.schedule.id)  // this run types it now (#738)
         let stage: ActiveScheduleRun.Stage
         switch action.to {
         case .shell: stage = .shell(command: action.text, resume: nil)

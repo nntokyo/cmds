@@ -9,6 +9,9 @@ enum ScheduleStrings {
         switch reason {
         case .confirmed: return String(localized: "The agent started working on the prompt.")
         case .unconfirmed: return String(localized: "The prompt was sent, but the agent was not seen working.")
+        case .keptForPane:
+            return String(localized: "The agent stayed busy: the prompt was kept for its pane and is typed once it is free.",
+                          comment: "schedule run reason (#738)")
         case .commandTyped: return String(localized: "The command was typed.")
         case .workspaceOpened: return String(localized: "The workspace was opened.")
         case .previousRunActive: return String(localized: "The previous run was still active.")

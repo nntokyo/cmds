@@ -824,6 +824,8 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
     case confirmed
     /// The prompt was sent but the agent was not seen working within `confirmTimeout`.
     case unconfirmed
+    /// The agent stayed busy: the prompt was kept for its pane (`cmds queue`) and is typed once it is free (#738).
+    case keptForPane
     /// The command was typed (no prompt).
     case commandTyped
     /// The workspace was opened (no command).
@@ -880,6 +882,7 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
         switch self {
         case .confirmed: return "the agent started working on the prompt"
         case .unconfirmed: return "the prompt was sent, but the agent was not seen working"
+        case .keptForPane: return "the agent stayed busy: the prompt was kept for its pane and is typed once it is free"
         case .commandTyped: return "the command was typed"
         case .workspaceOpened: return "the workspace was opened"
         case .previousRunActive: return "the previous run was still active"

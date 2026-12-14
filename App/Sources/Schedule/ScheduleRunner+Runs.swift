@@ -143,6 +143,7 @@ extension ScheduleRunner {
         case .fail(let reason):
             // `auto`: no account frees up in time.
             if reason == .accountStillLimited, run.automaticAccount { return finish(run, .skipped, .allAccountsLimited) }
+            if reason == .agentBusy, keepForPane(run) { return }
             finish(run, .failed, reason)
         case .skip(let reason):
             if reason == .agentRunning {
@@ -391,5 +392,31 @@ extension ActiveScheduleRun {
             if case .limitReset = schedule.trigger { return true }
             return false
         }
+    }
+}
+
+extension ScheduleRunner {
+    /// `PaneQueue.Item.from` of the prompt a schedule kept for its pane.
+    static func keptSource(_ scheduleID: String) -> String { "schedule:" + scheduleID }
+
+    /// A prompt for an agent that stayed busy for `idleWait` is kept for its pane (`cmds queue`), typed once the agent
+    /// is free, instead of being lost for the day (#738). One per schedule: a later run, an edit or removing the
+    /// schedule takes it out (`dropKeptPrompt`). Only for Claude Code and Codex, the agents the queue can see idle.
+    /// False when it cannot be kept (another agent, the queue is full): the run fails as before.
+    func keepForPane(_ run: ActiveScheduleRun) -> Bool {
+        guard case .sendText(let action) = run.schedule.action, action.to == .agent, let paneID = run.record.pane,
+              let pane = controller.pane(id: paneID),
+              let agent = pane.agentUsage?.agent, agent == .claude || agent == .codex else { return false }
+        let source = Self.keptSource(run.schedule.id)
+        controller.paneQueue.cancelWaiting(from: source)
+        guard (try? controller.paneQueue.add(text: action.text, paneID: paneID, from: source)) != nil else { return false }
+        finish(run, .succeeded, .keptForPane)
+        return true
+    }
+
+    /// Takes out the prompt the schedule kept for its pane, if it still waits: the schedule types again now (the
+    /// newer run takes its place), was changed, or is gone (#738).
+    func dropKeptPrompt(of scheduleID: String) {
+        controller.paneQueue.cancelWaiting(from: Self.keptSource(scheduleID))
     }
 }
