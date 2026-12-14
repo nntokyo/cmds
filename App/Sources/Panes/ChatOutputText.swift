@@ -15,30 +15,13 @@ enum ChatOutputText {
         guard ChatStyledText.needsParsing(text) else { return NSAttributedString(string: text, attributes: plain) }
         let bold = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
         let result = NSMutableAttributedString()
-        let rows = ChatStyledText.lines(text)
-        for (index, row) in rows.enumerated() {
-            var column = 0
-            var next = 0
-            var segment = ""
-            var segmentStyle: TerminalStyle?
-            func flush() {
-                guard !segment.isEmpty else { return }
-                let attributes = segmentStyle.map { self.attributes($0, font: font, bold: bold, color: color) } ?? plain
-                result.append(NSAttributedString(string: segment, attributes: attributes))
-                segment = ""
+        let lines = ChatStyledText.segments(text)
+        for (index, line) in lines.enumerated() {
+            for segment in line {
+                let attributes = segment.style.isPlain ? plain : self.attributes(segment.style, font: font, bold: bold, color: color)
+                result.append(NSAttributedString(string: segment.text, attributes: attributes))
             }
-            for character in row.text {
-                while next < row.runs.count, row.runs[next].end <= column { next += 1 }
-                let style = next < row.runs.count && row.runs[next].column <= column ? row.runs[next].style : nil
-                if style != segmentStyle {
-                    flush()
-                    segmentStyle = style
-                }
-                segment.append(character)
-                column += TerminalCells.width(of: character)
-            }
-            flush()
-            if index < rows.count - 1 { result.append(NSAttributedString(string: "\n", attributes: plain)) }
+            if index < lines.count - 1 { result.append(NSAttributedString(string: "\n", attributes: plain)) }
         }
         return result
     }
