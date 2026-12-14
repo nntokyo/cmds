@@ -19,8 +19,15 @@ def uuids(dsym):
     out = subprocess.run(["dwarfdump", "--uuid", dsym], capture_output=True, text=True).stdout
     return re.findall(r"UUID: ([0-9A-F-]+)", out)
 
-dsym = args[args.index("--dsym") + 1] if "--dsym" in args else None
-if dsym is None:
+dsym = None
+if "--dsym" in args:
+    if args.index("--dsym") + 1 >= len(args):
+        sys.exit("symbolicate-hang.py: --dsym needs a path")
+    dsym = args[args.index("--dsym") + 1]
+    # Another binary's dSYM (the CLI's is also DWARF/cmds) would give believable, wrong names.
+    if uuid not in uuids(dsym):
+        sys.exit(f"symbolicate-hang.py: {dsym} is not the dSYM of this build (UUID {uuid})")
+else:
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "dsyms")
     candidates = glob.glob(os.path.join(root, "*", "cmds.app.dSYM"))
     found = subprocess.run(["mdfind", f"com_apple_xcode_dsym_uuids == {uuid}"], capture_output=True, text=True).stdout
@@ -28,18 +35,26 @@ if dsym is None:
     dsym = next((c for c in candidates if uuid in uuids(c)), None)
 if dsym is None:
     sys.exit(f"symbolicate-hang.py: no dSYM with UUID {uuid} (cmds {version}); it was not kept for that build")
-binary = glob.glob(os.path.join(dsym, "Contents", "Resources", "DWARF", "*"))[0]
+dwarf = glob.glob(os.path.join(dsym, "Contents", "Resources", "DWARF", "*"))
+if not dwarf:
+    sys.exit(f"symbolicate-hang.py: no DWARF file in {dsym}")
+binary = dwarf[0]
 
 frame = re.compile(r"\?\?\?  \(in cmds\)  load address 0x[0-9a-f]+ \+ 0x[0-9a-f]+  \[(0x[0-9a-f]+)\]")
 addresses = sorted(set(frame.findall(report)))
 names = {}
 for start in range(0, len(addresses), 500):
     batch = addresses[start:start + 500]
-    out = subprocess.run(["atos", "-o", binary, "-arch", "arm64", "-l", load] + batch,
-                         capture_output=True, text=True).stdout.splitlines()
-    names.update(zip(batch, out))
-sys.stderr.write(f"cmds {version}, {uuid}: {len(addresses)} addresses from {dsym}\n")
+    result = subprocess.run(["atos", "-o", binary, "-arch", "arm64", "-l", load] + batch, capture_output=True, text=True)
+    lines = result.stdout.splitlines()
+    if result.returncode != 0 or len(lines) != len(batch):
+        sys.exit(f"symbolicate-hang.py: atos failed ({result.returncode}): {result.stderr.strip()[:300]}")
+    # atos gives the address back when it has no name for it: those frames keep their original text.
+    names.update((address, line) for address, line in zip(batch, lines) if not line.startswith("0x"))
+sys.stderr.write(f"cmds {version}, {uuid}: {len(names)} of {len(addresses)} addresses named from {dsym}\n")
 def named(match):
-    name = names.get(match.group(1), "???  (in cmds)")  # atos: "symbol (in cmds) + 12 (File.swift:3)"
+    name = names.get(match.group(1))  # atos: "symbol (in cmds) + 12 (File.swift:3)"
+    if name is None:
+        return match.group(0)
     return f"{name if '(in cmds)' in name else name + '  (in cmds)'}  [{match.group(1)}]"
 sys.stdout.write(frame.sub(named, report))

@@ -6,7 +6,9 @@
 # Copies them to build/dsyms/VERSION/ (ignored by git, indexed by Spotlight, so `sample` and atos find them by UUID)
 # and prints their UUIDs. scripts/symbolicate-hang.py reads them.
 set -euo pipefail
-version=$1; source=${2%/}
+version=${1:?usage: keep-dsyms.sh VERSION SOURCE}; source=${2:?usage: keep-dsyms.sh VERSION SOURCE}; source=${source%/}
+# A plain version label only: an empty or ".." one would point rm -rf at build/dsyms or build itself.
+[[ $version =~ ^[0-9A-Za-z._-]+$ && $version != *..* ]] || { echo "keep-dsyms.sh: bad version '$version'" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 [ -d "$source/dSYMs" ] && source="$source/dSYMs"
 shopt -s nullglob
@@ -16,5 +18,5 @@ dest="$here/../../build/dsyms/$version"
 rm -rf "$dest"; mkdir -p "$dest"
 for dsym in "${found[@]}"; do
   ditto "$dsym" "$dest/$(basename "$dsym")"
-  dwarfdump --uuid "$dest/$(basename "$dsym")" | sed "s|$dest/||"
+  ( cd "$dest" && dwarfdump --uuid "$(basename "$dsym")" )
 done
