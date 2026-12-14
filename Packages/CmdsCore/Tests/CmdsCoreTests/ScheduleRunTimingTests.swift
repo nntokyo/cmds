@@ -271,6 +271,13 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: unreadable, elapsed: 600, expect: resumed), .wait)
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: unreadable, elapsed: T.idleWait, expect: resumed),
                        .fail(.inputBoxNotFound))
+        // A person answered a question after 2 hours; the next screen has no box yet (Press Enter, a redraw): timed
+        // from the answer, not from the start of the run.
+        unreadable.sinceChoice = 5
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: unreadable, elapsed: 2 * 3600, expect: resumed), .wait)
+        unreadable.sinceChoice = T.idleWait
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: unreadable, elapsed: 2 * 3600, expect: resumed),
+                       .fail(.inputBoxNotFound))
         // Answered 5 s ago, after 7 hours: the session has 120 s from the answer to start.
         var answered = agent(nil)
         answered.sinceStartDialog = 5

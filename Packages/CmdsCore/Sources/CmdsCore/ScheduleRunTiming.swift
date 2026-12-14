@@ -80,6 +80,9 @@ public enum ScheduleRunTiming {
         /// How long ago the agent last showed a dialog in place of its input box while the run waited for it; nil =
         /// never.
         public var sinceStartDialog: TimeInterval?
+        /// How long ago the agent last showed a numbered choice while the run waited for it; nil = never. A screen
+        /// without a box right after a person answered one is timed from then (#726).
+        public var sinceChoice: TimeInterval?
 
         public init() {}
 
@@ -213,7 +216,9 @@ public enum ScheduleRunTiming {
                 if o.choiceOnScreen { return elapsed >= startDialogWait ? .fail(.agentDidNotStart) : .wait }
                 // No box and no question: most likely a screen cmds cannot read, not one for a person. Waited as long
                 // as an idle agent without a box, not hours: the run holds the pane meanwhile (#726).
-                if o.inputBoxMissing { return elapsed >= idleWait ? .fail(.inputBoxNotFound) : .wait }
+                if o.inputBoxMissing {
+                    return min(elapsed, o.sinceChoice ?? elapsed) >= idleWait ? .fail(.inputBoxNotFound) : .wait
+                }
                 let waited = min(elapsed, o.sinceStartDialog ?? elapsed)
                 return waited >= agentStartTimeout ? .fail(.agentDidNotStart) : .wait
             }
