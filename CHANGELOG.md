@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Schedules: a prompt for a Claude Code or Codex that stays busy for 30 minutes is kept for its pane (`cmds queue`) and typed once the agent is free, instead of the run failing and the day's prompt being lost; the run succeeds as "kept for its pane". One per schedule: its next run, editing or deleting the schedule takes it out (#738).
+- Schedules: the limit of 50 counts schedules that are on; ones that are off (such as one-time schedules that have run) no longer block adding a new one. At most 200 are kept in all, and the message says to turn one off or delete one (#740).
 
 ### Fixed
 

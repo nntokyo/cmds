@@ -926,7 +926,10 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
 // MARK: - Limits and ids
 
 public enum ScheduleLimits {
+    /// Schedules that are on at once. One that is off does not count (#740).
     public static let maxSchedules = 50
+    /// Schedules kept, on or off.
+    public static let maxStoredSchedules = 200
     public static let maxNameLength = 64
     public static let maxTimesPerDay = 24
     /// Times of a weekly rule are at least this far apart (also across midnight).

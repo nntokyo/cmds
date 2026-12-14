@@ -452,7 +452,8 @@ final class ScheduleRunner {
             draft.action = .sendText(action)
         }
         var problems = ScheduleValidation.problems(draft, accounts: controller.claudeAccounts.accounts, codex: codexLimits,
-                                                   existing: schedules.filter { $0.id != id }.count, now: now())
+                                                   existing: schedules.filter { $0.id != id && $0.enabled }.count,
+                                                   stored: schedules.filter { $0.id != id }.count, now: now())
         if !full { problems.removeAll(where: Self.dependsOnNow) }
         return problems
     }

@@ -4,6 +4,8 @@ import Foundation
 public enum ScheduleProblem: Equatable, Sendable {
     case nameInvalid
     case tooManySchedules
+    /// `maxStoredSchedules` kept, on or off (#740).
+    case tooManyStoredSchedules
     case onceInPast
     case noWeekdays
     case timesCount
@@ -42,7 +44,10 @@ public enum ScheduleProblem: Equatable, Sendable {
     public var english: String {
         switch self {
         case .nameInvalid: return "the name must be 1 to \(ScheduleLimits.maxNameLength) characters without control characters"
-        case .tooManySchedules: return "at most \(ScheduleLimits.maxSchedules) schedules"
+        case .tooManySchedules:
+            return "at most \(ScheduleLimits.maxSchedules) schedules on at once: turn one off or delete one (schedules that are off do not count)"
+        case .tooManyStoredSchedules:
+            return "at most \(ScheduleLimits.maxStoredSchedules) schedules kept: delete one that is off"
         case .onceInPast: return "the time has already passed"
         case .noWeekdays: return "choose at least one weekday"
         case .timesCount: return "give 1 to \(ScheduleLimits.maxTimesPerDay) times of day"
@@ -161,12 +166,13 @@ public enum ScheduleValidation {
     }
 
     /// Everything checked when a schedule is created or changed: `problems(_:)` plus the accounts it names, a time
-    /// that is still ahead, an account limit for `limitReset`, and the number of schedules (`existing`, without this
-    /// one).
+    /// that is still ahead, an account limit for `limitReset`, and the number of schedules without this one: `existing`
+    /// that are on (a draft that is on counts against `maxSchedules`) and `stored` in all (#740; nil: `existing`).
     public static func problems(_ draft: ScheduleDraft, accounts: [ClaudeAccount], codex: AgentLimits? = nil,
-                                existing: Int, now: Date = Date()) -> [ScheduleProblem] {
+                                existing: Int, stored: Int? = nil, now: Date = Date()) -> [ScheduleProblem] {
         var problems = problems(draft)
-        if existing >= ScheduleLimits.maxSchedules { problems.append(.tooManySchedules) }
+        if draft.enabled, existing >= ScheduleLimits.maxSchedules { problems.append(.tooManySchedules) }
+        if (stored ?? existing) >= ScheduleLimits.maxStoredSchedules { problems.append(.tooManyStoredSchedules) }
         func checkAccount(_ name: String?) {
             guard let name else { return }
             if name.lowercased() == ClaudeAccounts.automatic {
