@@ -155,6 +155,9 @@ final class ScheduleCLITests: XCTestCase {
         withEnd.schedule.until = Date(timeIntervalSince1970: 1_793_754_000 + 86400 * 15 + 14 * 3600) // 2026-11-20 00:00 Tokyo
         XCTAssertEqual(Format.scheduleWhen(withEnd.schedule, timeZone: tokyo),
                        "weekdays 09:00 (Asia/Tokyo) until 2026-11-19")
+        // The rule's own zone decides the day, not the zone it is shown in.
+        XCTAssertEqual(Format.scheduleWhen(withEnd.schedule, timeZone: TimeZone(identifier: "Pacific/Kiritimati")!),
+                       "weekdays 09:00 (Asia/Tokyo) until 2026-11-19")
         XCTAssertTrue(Format.schedules(ScheduleList(schedules: [withEnd]), now: now, timeZone: tokyo)
             .contains("weekdays 09:00 (Asia/Tokyo) until 2026-11-19  →  start"))
         XCTAssertTrue(Format.scheduleDetails(withEnd, runs: [], now: now, timeZone: tokyo)

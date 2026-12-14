@@ -260,6 +260,7 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         skipButton.isEnabled = writable && entry?.schedule.enabled == true && entry?.nextFireAt != nil
         if let entry {
             var parts = [ScheduleText.origin(entry.schedule.origin)]
+            if let until = ScheduleText.until(entry.schedule) { parts.append(until) }
             if let problem = runner.problem(of: entry.schedule) { parts.append(ScheduleText.problem(problem)) }
             if let run = entry.activeRun { parts.append(String(localized: "Running: \(ScheduleStrings.state(run.state))")) }
             detail.stringValue = parts.joined(separator: " · ")

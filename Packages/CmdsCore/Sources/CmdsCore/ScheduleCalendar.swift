@@ -107,6 +107,12 @@ public enum ScheduleCalendar {
         rule.timeZone.flatMap(TimeZone.init(identifier:)) ?? fallback
     }
 
+    /// The zone a trigger's days are counted in (its end date, #750): a weekly rule's own, else `fallback`.
+    public static func zone(of trigger: ScheduleTrigger, fallback: TimeZone = .current) -> TimeZone {
+        if case .weekly(let rule) = trigger { return zone(of: rule, fallback: fallback) }
+        return fallback
+    }
+
     public static func nextWeekly(_ rule: WeeklyRule, after date: Date, timeZone: TimeZone = .current) -> Date? {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone(of: rule, fallback: timeZone)

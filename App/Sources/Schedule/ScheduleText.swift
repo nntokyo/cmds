@@ -35,7 +35,11 @@ enum ScheduleText {
         case .tooManyStoredSchedules:
             return String(localized: "There are already 200 schedules. Delete one that is off.", comment: "schedule problem (#740)")
         case .onceInPast: return String(localized: "The time has already passed.")
-        case .untilInPast: return String(localized: "The end date has already passed.", comment: "schedule problem (#750)")
+        case .untilInPast:
+            return String(localized: "The end date has already passed. Change or remove it with cmds schedule edit.",
+                          comment: "schedule problem (#750)")
+        case .noRunBeforeUntil:
+            return String(localized: "It would not run before its end date.", comment: "schedule problem (#750)")
         case .untilOnOneShot:
             return String(localized: "A schedule that runs once cannot have an end date.", comment: "schedule problem (#750)")
         case .noWeekdays: return String(localized: "Choose at least one weekday.")
@@ -66,6 +70,15 @@ enum ScheduleText {
         case .targetAmbiguous:
             return String(localized: "Several panes match its workspace title, so it is skipped. Choose one pane.", comment: "schedule problem (#736)")
         }
+    }
+
+    /// `until Dec 31, 2026`: the last day a schedule with an end date (#750) runs, in its rule's zone; nil without one.
+    static func until(_ schedule: Schedule) -> String? {
+        guard let until = schedule.until else { return nil }
+        let style = Date.FormatStyle(date: .abbreviated, time: .omitted,
+                                     timeZone: ScheduleCalendar.zone(of: schedule.trigger))
+        let day = until.addingTimeInterval(-1).formatted(style)
+        return String(localized: "until \(day)", comment: "a schedule's last day to run, e.g. “until Dec 31, 2026” (#750)")
     }
 
     /// `Weekdays 09:00`, `When “work” resets (15:00) + 1 min`, `Once, Nov 4 02:00`.

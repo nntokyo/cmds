@@ -44,8 +44,8 @@ extension CLI {
                     notification, and there is no "starts in 1 minute" notice under an hour.
                     --after-limit runs once when the Claude account's current limit resets, plus --delay (default 1m);
                     --after-codex-limit when Codex's limit resets. With --repeat: every time a limit resets.
-                    --until is the last day a repeating schedule runs (in --tz or the Mac's zone); after it the schedule
-                    turns off and is kept. `schedule edit ID --until none` removes the end date.
+                    --until is the last day a repeating schedule runs (in its --tz, else the Mac's zone); after it the
+                    schedule turns off and is kept. `schedule edit ID --until none` removes the end date.
                     --start opens a new background workspace in DIR (never selected) and types the command at its
                     prompt; --prompt is pasted into the Claude Code that command starts, once it is idle.
                     --continue sends --prompt (default "continue") to a remembered Claude Code or Codex session: the one
@@ -82,8 +82,16 @@ extension CLI {
                 let result = try ctx.call("schedule.update", ["id": .string(ctx.args.positionals[0]), "action": retarget])
                 return try printEntry(result, ctx)
             }
-            let options = try parseScheduleOptions(ctx)
-            var params: [String: JSONValue?] = ["id": .string(ctx.args.positionals[0])]
+            var options = try parseScheduleOptions(ctx)
+            let id = ctx.args.positionals[0]
+            // `--until DAY` without a new trigger: the day in the schedule's own zone (a weekly `--tz`), else the Mac's.
+            if options.trigger == nil, let raw = ctx.args[option: "until"], raw.lowercased() != "none" {
+                let list = try perform { try ctx.call("schedule.list").decode(ScheduleList.self) }
+                if let schedule = list.schedules.first(where: { $0.schedule.id == id })?.schedule {
+                    options.until = try parseUntil(raw, zone: nil, timeZone: ScheduleCalendar.zone(of: schedule.trigger))
+                }
+            }
+            var params: [String: JSONValue?] = ["id": .string(id)]
             params["name"] = options.name.json
             params["trigger"] = options.trigger
             params["action"] = try scheduleAction(options, ctx: ctx)
@@ -477,7 +485,6 @@ extension CLI {
         return nil
     }
 
-    /// `"2026-11-04 02:00"` (also with a `T`), or `"02:00"` = the next time it is 02:00.
     /// `--until YYYY-MM-DD` (the last day to run, #750) as the exclusive end: the start of the next day in `--tz`, else
     /// `timeZone`; `none` clears it (`.null`).
     static func parseUntil(_ raw: String, zone: String?, timeZone: TimeZone) throws -> JSONValue {
@@ -493,6 +500,7 @@ extension CLI {
         return .string(end.formatted(Date.ISO8601FormatStyle()))
     }
 
+    /// `"2026-11-04 02:00"` (also with a `T`), or `"02:00"` = the next time it is 02:00.
     static func parseAt(_ raw: String, now: Date, timeZone: TimeZone) throws -> Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -653,11 +661,13 @@ extension Format {
         return out
     }
 
-    /// The trigger, then ` until YYYY-MM-DD` (the last day it runs, #750) when it has an end date.
+    /// The trigger, then ` until YYYY-MM-DD` (the last day it runs, #750, in the rule's own zone when it has one) when
+    /// it has an end date.
     static func scheduleWhen(_ schedule: Schedule, timeZone: TimeZone = .current) -> String {
         let trigger = scheduleTrigger(schedule.trigger, timeZone: timeZone)
         guard let until = schedule.until else { return trigger }
-        return trigger + " until " + ScheduleCalendar.lastDay(until: until, timeZone: timeZone)
+        return trigger + " until "
+            + ScheduleCalendar.lastDay(until: until, timeZone: ScheduleCalendar.zone(of: schedule.trigger, fallback: timeZone))
     }
 
     /// After add / edit / enable: the id and when it runs.

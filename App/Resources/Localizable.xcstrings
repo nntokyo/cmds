@@ -7563,6 +7563,17 @@
         }
       }
     },
+    "It would not run before its end date.": {
+      "comment": "schedule problem (#750)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了日までに実行される時刻がありません。"
+          }
+        }
+      }
+    },
     "Items only in the folder being synced to go to its Trash (on a server: its Trash there). Nothing is deleted.": {
       "localizations": {
         "ja": {
@@ -14438,13 +14449,13 @@
         }
       }
     },
-    "The end date has already passed.": {
+    "The end date has already passed. Change or remove it with cmds schedule edit.": {
       "comment": "schedule problem (#750)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "終了日がすでに過ぎています。"
+            "value": "終了日がすでに過ぎています。cmds schedule edit で変えるか外してください。"
           }
         }
       }
@@ -17919,6 +17930,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "名称未設定フォルダ"
+          }
+        }
+      }
+    },
+    "until %@": {
+      "comment": "a schedule's last day to run, e.g. “until Dec 31, 2026” (#750)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ まで"
           }
         }
       }

@@ -126,4 +126,52 @@ final class ScheduleUntilTests: XCTestCase {
         XCTAssertFalse(ScheduleValidation.needsFullCheck(old: new, new: renamed))
         XCTAssertTrue(ScheduleProblem.untilInPast.english.hasPrefix("the end date has already passed"))
     }
+
+    /// An end date that leaves no firing after now is refused, not accepted and turned off at once.
+    func testNoRunBeforeUntil() {
+        // Tuesday 2026-12-15, 12:00 in Tokyo.
+        let now = date("2026-12-15T12:00:00+09:00")
+        let endOfToday = date("2026-12-16T00:00:00+09:00")
+        func problems(_ draft: ScheduleDraft) -> [ScheduleProblem] {
+            ScheduleValidation.problems(draft, accounts: [], existing: 0, now: now)
+        }
+        // Daily 09:00 ending today at 12:00: today's run has passed.
+        XCTAssertEqual(problems(daily(until: endOfToday)), [.noRunBeforeUntil])
+        XCTAssertEqual(problems(daily(until: date("2026-12-17T00:00:00+09:00"))), [])
+        // Mondays only, ending on a Tuesday.
+        var monday = daily(until: date("2026-12-19T00:00:00+09:00"))
+        monday.trigger = .weekly(WeeklyRule(weekdays: [.mon], times: [TimeOfDay("09:00")!], timeZone: "Asia/Tokyo"))
+        XCTAssertEqual(problems(monday), [.noRunBeforeUntil])
+        // An interval with a time left before its end is fine; one without is not.
+        var interval = daily(until: now.addingTimeInterval(1800))
+        interval.trigger = .interval(every: 3600, from: now.addingTimeInterval(-600))
+        XCTAssertEqual(problems(interval), [.noRunBeforeUntil])
+        interval.until = now.addingTimeInterval(3600)
+        XCTAssertEqual(problems(interval), [])
+        // A limit trigger's time is not known in advance: not refused.
+        var limit = daily(until: endOfToday)
+        limit.trigger = .codexLimitReset(delay: 60, repeats: true)
+        XCTAssertEqual(problems(limit), [])
+        // Not with an end date that has passed (that one says so).
+        XCTAssertEqual(problems(daily(until: now)), [.untilInPast])
+    }
+
+    /// Last days in a zone with daylight saving time: the end is the next local midnight, also across a change.
+    func testLastDayInNewYorkAcrossDST() {
+        let newYork = TimeZone(identifier: "America/New_York")!
+        // Spring forward 2027-03-14 (a 23-hour day), fall back 2026-11-01 (a 25-hour day).
+        XCTAssertEqual(ScheduleCalendar.until(lastDay: "2027-03-13", timeZone: newYork), date("2027-03-14T00:00:00-05:00"))
+        XCTAssertEqual(ScheduleCalendar.until(lastDay: "2027-03-14", timeZone: newYork), date("2027-03-15T00:00:00-04:00"))
+        XCTAssertEqual(ScheduleCalendar.until(lastDay: "2026-11-01", timeZone: newYork), date("2026-11-02T00:00:00-05:00"))
+        XCTAssertEqual(ScheduleCalendar.until(lastDay: "2026-12-31", timeZone: newYork), date("2027-01-01T00:00:00-05:00"))
+        for day in ["2027-03-13", "2027-03-14", "2026-10-31", "2026-11-01", "2026-12-31"] {
+            XCTAssertEqual(ScheduleCalendar.lastDay(until: ScheduleCalendar.until(lastDay: day, timeZone: newYork)!,
+                                                    timeZone: newYork), day)
+        }
+        // The same instant is another day in Tokyo: the rule's zone decides.
+        XCTAssertEqual(ScheduleCalendar.lastDay(until: date("2027-03-15T00:00:00-04:00"), timeZone: tokyo), "2027-03-15")
+        let rule = WeeklyRule(weekdays: [.mon], times: [TimeOfDay("09:00")!], timeZone: "America/New_York")
+        XCTAssertEqual(ScheduleCalendar.zone(of: .weekly(rule), fallback: tokyo), newYork)
+        XCTAssertEqual(ScheduleCalendar.zone(of: .interval(every: 3600, from: created), fallback: tokyo), tokyo)
+    }
 }

@@ -9,6 +9,8 @@ public enum ScheduleProblem: Equatable, Sendable {
     case onceInPast
     /// The end date (`until`, #750) has passed.
     case untilInPast
+    /// A schedule with fixed times (weekly, interval) whose end date leaves no time to run after now (#750).
+    case noRunBeforeUntil
     /// An end date on a trigger that fires once (#750).
     case untilOnOneShot
     case noWeekdays
@@ -54,6 +56,8 @@ public enum ScheduleProblem: Equatable, Sendable {
             return "at most \(ScheduleLimits.maxStoredSchedules) schedules kept: delete one that is off"
         case .onceInPast: return "the time has already passed"
         case .untilInPast: return "the end date has already passed: give a later one (cmds schedule edit ID --until YYYY-MM-DD) or none (--until none)"
+        case .noRunBeforeUntil:
+            return "it would not run before its end date: give a later one (cmds schedule edit ID --until YYYY-MM-DD) or none (--until none)"
         case .untilOnOneShot: return "a schedule that runs once cannot have an end date"
         case .noWeekdays: return "choose at least one weekday"
         case .timesCount: return "give 1 to \(ScheduleLimits.maxTimesPerDay) times of day"
@@ -197,7 +201,16 @@ public enum ScheduleValidation {
                 problems.append(.accountUnknown(name))
             }
         }
-        if let until = draft.until, until <= now { problems.append(.untilInPast) }
+        if let until = draft.until {
+            if until <= now {
+                problems.append(.untilInPast)
+            } else if draft.trigger.hasFixedTimes,
+                      ScheduleCalendar.clamped(ScheduleCalendar.nextFire(draft.trigger, after: now, accounts: accounts),
+                                               until: until) == nil {
+                // Accepted, it would be turned off at once (`Schedule.isOver`).
+                problems.append(.noRunBeforeUntil)
+            }
+        }
         switch draft.trigger {
         case .once(let at):
             if at <= now { problems.append(.onceInPast) }

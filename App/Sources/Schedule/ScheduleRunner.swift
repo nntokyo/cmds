@@ -236,7 +236,13 @@ final class ScheduleRunner {
         var changed = false
         for index in schedules.indices where schedules[index].enabled {
             // Its end date passed (also while cmds was not running): turned off, no run at or after it (#750).
+            let before = schedules[index]
             if endIfOver(&schedules[index], now: now) {
+                // A firing due before the end but handled after it (the Mac slept across the end) is a missed run.
+                if let pending = before.nextFireAt, let until = before.until, pending < until, pending <= now {
+                    recordMissed(before, dueAt: pending)
+                    schedules[index].lastDueAt = pending
+                }
                 withdrawNotice(of: schedules[index].id)
                 changed = true
                 continue
@@ -491,7 +497,7 @@ final class ScheduleRunner {
 
     private static func dependsOnNow(_ problem: ScheduleProblem) -> Bool {
         switch problem {
-        case .onceInPast, .untilInPast, .accountNotLimited, .codexNotLimited: return true
+        case .onceInPast, .untilInPast, .noRunBeforeUntil, .accountNotLimited, .codexNotLimited: return true
         default: return false
         }
     }
