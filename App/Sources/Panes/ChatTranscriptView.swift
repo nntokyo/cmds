@@ -499,6 +499,8 @@ final class ChatTranscriptView: NSView {
                     heading.addAttribute(.font, value: font, range: range)
                 }
                 result.append(heading)
+            case .table(let header, let alignments, let rows, let source):
+                result.append(table(header: header, alignments: alignments, rows: rows, source: source))
             case .code(_, let code):
                 let style = NSMutableParagraphStyle()
                 style.headIndent = 8
@@ -508,6 +510,71 @@ final class ChatTranscriptView: NSView {
                     .backgroundColor: NSColor.quaternaryLabelColor, .paragraphStyle: style,
                 ]))
             }
+        }
+        return result
+    }
+
+    /// Widest a table may be before it stays as typed (wider ones would wrap mid-row in a usual pane). A narrower pane
+    /// wraps a row rather than hiding its last columns.
+    static let maxTableWidth: CGFloat = 560
+
+    /// A pipe table as rows of tab-separated cells on tab stops sized to each column's widest cell (inline Markdown
+    /// kept, so a proportional font and Japanese still line up); the header in bold with a faint underline.
+    static func table(header: [String], alignments: [ChatMarkdownBlocks.Alignment], rows: [[String]],
+                      source: String) -> NSAttributedString {
+        let gap: CGFloat = 16
+        func rendered(_ cell: String, bold: Bool) -> NSAttributedString {
+            let text = NSMutableAttributedString(attributedString: inlineMarkdown(cell))
+            if bold {
+                let whole = NSRange(location: 0, length: text.length)
+                text.enumerateAttribute(.font, in: whole) { value, range, _ in
+                    let traits = (value as? NSFont)?.fontDescriptor.symbolicTraits ?? []
+                    var font = traits.contains(.monoSpace) ? NSFont.monospacedSystemFont(ofSize: 12, weight: .bold)
+                                                           : NSFont.boldSystemFont(ofSize: 13)
+                    if traits.contains(.italic) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+                    text.addAttribute(.font, value: font, range: range)
+                }
+            }
+            return text
+        }
+        let cells = [header.map { rendered($0, bold: true) }] + rows.map { $0.map { rendered($0, bold: false) } }
+        var widths = Array(repeating: CGFloat(0), count: header.count)
+        for row in cells {
+            for (column, cell) in row.enumerated() { widths[column] = max(widths[column], ceil(cell.size().width)) }
+        }
+        let total = widths.reduce(0, +) + gap * CGFloat(widths.count)
+        guard total <= maxTableWidth else {
+            return inlineMarkdown(source) // too wide to line up: as typed
+        }
+        var stops: [NSTextTab] = []
+        var x: CGFloat = 8
+        for (column, width) in widths.enumerated() {
+            switch alignments[column] {
+            case .left: stops.append(NSTextTab(textAlignment: .left, location: x))
+            case .center: stops.append(NSTextTab(textAlignment: .center, location: x + width / 2))
+            case .right: stops.append(NSTextTab(textAlignment: .right, location: x + width))
+            }
+            x += width + gap
+        }
+        let style = NSMutableParagraphStyle()
+        style.tabStops = stops
+        style.defaultTabInterval = 0
+        let result = NSMutableAttributedString()
+        let body: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .paragraphStyle: style]
+        for (index, row) in cells.enumerated() {
+            if index > 0 { result.append(NSAttributedString(string: "\n", attributes: body)) }
+            let line = NSMutableAttributedString()
+            for cell in row {
+                line.append(NSAttributedString(string: "\t", attributes: body))
+                line.append(cell)
+            }
+            line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
+            if index == 0 {
+                // A rule under the header: an underline across the whole row in the separator colour.
+                line.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: NSColor.separatorColor],
+                                   range: NSRange(location: 1, length: line.length - 1))
+            }
+            result.append(line)
         }
         return result
     }

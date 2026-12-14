@@ -43,4 +43,23 @@ final class ChatMarkdownBlocksTests: XCTestCase {
                        [.text("1. Step"), .code(language: "sh", text: "ls\n  -la")])
         XCTAssertEqual(ChatMarkdownBlocks.split("#\ntext"), [.text("#\ntext")])
     }
+
+    func testTables() {
+        let table = "| Job | Result | Time |\n|:----|:------:|-----:|\n| core | **pass** | 17s |\n| `a\\|b` | x\ty |\n| `oops | 2 |"
+        let reply = "Results:\n" + table + "\nUse `x|y` here\n- list | item"
+        XCTAssertEqual(ChatMarkdownBlocks.split(reply), [
+            .text("Results:"),
+            .table(header: ["Job", "Result", "Time"], alignments: [.left, .center, .right],
+                   rows: [["core", "**pass**", "17s"], ["`a|b`", "x y", ""], ["`oops", "2", ""]], source: table),
+            .text("Use `x|y` here\n- list | item"),
+        ])
+        // Without outer bars (a list item ends it); a header whose delimiter row has another column count is text.
+        XCTAssertEqual(ChatMarkdownBlocks.split("a | b\n--- | ---\n1 | 2\n- c | d"),
+                       [.table(header: ["a", "b"], alignments: [.left, .left], rows: [["1", "2"]],
+                               source: "a | b\n--- | ---\n1 | 2"), .text("- c | d")])
+        XCTAssertEqual(ChatMarkdownBlocks.split("## A | B\n---|---"), [.heading(level: 2, text: "A | B"), .text("---|---")])
+        XCTAssertEqual(ChatMarkdownBlocks.split("    a | b\n    --|--"), [.text("    a | b\n    --|--")])
+        XCTAssertEqual(ChatMarkdownBlocks.split("a | b\n--- | --- | ---"), [.text("a | b\n--- | --- | ---")])
+        XCTAssertEqual(ChatMarkdownBlocks.split("x | y\nnot a delimiter"), [.text("x | y\nnot a delimiter")])
+    }
 }
