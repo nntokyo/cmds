@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-15
+
 ### Added
 
 - Release tooling: each release keeps its dSYMs (`scripts/release/keep-dsyms.sh`), and `scripts/symbolicate-hang.py` names cmds' frames in a hang report of a stripped release build (#714).
