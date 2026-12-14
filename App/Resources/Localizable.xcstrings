@@ -3430,6 +3430,17 @@
         }
       }
     },
+    "Ends:": {
+      "comment": "schedule editor: end date row (#753)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了："
+          }
+        }
+      }
+    },
     "Evening summary:": {
       "comment": "Settings › Assistant: when it says the evening summary by itself (#614)",
       "localizations": {
@@ -3514,6 +3525,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "最新へ移動"
+          }
+        }
+      }
+    },
+    "Last day to run:": {
+      "comment": "schedule editor: end date checkbox (#753)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この日まで実行："
           }
         }
       }
@@ -14449,13 +14471,13 @@
         }
       }
     },
-    "The end date has already passed. Change or remove it with cmds schedule edit.": {
+    "The end date has already passed. Choose a later one or remove it.": {
       "comment": "schedule problem (#750)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "終了日がすでに過ぎています。cmds schedule edit で変えるか外してください。"
+            "value": "終了日がすでに過ぎています。後の日にするか外してください。"
           }
         }
       }
