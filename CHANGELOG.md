@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-14
+
+### Added
+
+- Chat view: tool results and command output keep the colours programs printed (ANSI: 16 colours, 256 colours and true colour, bold, faint, italic, underline, strikethrough, inverse, backgrounds), readable in Light and Dark; other terminal codes are left out instead of showing as `[31m` text (#667).
+- `cmds schedule from-session` moves CronCreate jobs whose minutes are listed evenly (`7,37 * * * *`) as repeating schedules.
+
+### Changed
+
+- A scheduled send that gave up because the agent's input box was not on its screen says so, instead of "the agent stayed busy".
+- While cmds' own administrator password dialog waits for an answer (Keep Awake With Lid Closed and the like), it is not recorded as a hang; `system.ping` says `waitingForPerson`.
+
 ## [0.71.1] - 2026-12-14
 
 ### Fixed
