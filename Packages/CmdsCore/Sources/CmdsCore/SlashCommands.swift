@@ -2,10 +2,11 @@ import Foundation
 
 /// The slash commands an agent takes, for completion in the chat view's message box (#694): Claude Code's built-in
 /// commands, the user's and the project's custom commands (`commands/**/*.md`, `/dir:name` for subfolders) and skills
-/// (`skills/<name>/SKILL.md`), with the `description` of their front matter (else their first line of text).
+/// (`skills/<name>/SKILL.md`), and those of enabled Claude Code plugins (`/plugin:name`, #712), with the `description`
+/// of their front matter (else their first line of text).
 public enum SlashCommands {
     public struct Command: Equatable, Sendable {
-        public enum Source: String, Sendable { case builtIn, user, project, skill }
+        public enum Source: String, Sendable { case builtIn, user, project, skill, plugin }
         /// Without the slash: `compact`, `frontend:review`.
         public var name: String
         public var description: String
@@ -52,6 +53,7 @@ public enum SlashCommands {
         }
         found += commands(in: config.appendingPathComponent("commands"), source: .user)
         found += skills(in: config.appendingPathComponent("skills"))
+        found += plugins(config: config, cwd: cwd)
         found += claudeBuiltIns
         var seen = Set<String>()
         return found.filter { seen.insert($0.name).inserted }.sorted { $0.name < $1.name }
@@ -67,11 +69,72 @@ public enum SlashCommands {
     }
 
     /// The slash command being typed: the box holds only `/` and a name so far (no space, one line); nil otherwise.
+    /// A full-width `／` and full-width letters (a Japanese input method) count as their ASCII forms (#712).
     public static func typedName(in text: String) -> String? {
-        guard text.hasPrefix("/") else { return nil }
+        guard text.hasPrefix("/") || text.hasPrefix("\u{FF0F}") else { return nil }
         let name = text.dropFirst()
         guard !name.contains(where: { $0.isWhitespace }) else { return nil }
-        return String(name)
+        return String(name).applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? String(name)
+    }
+
+    /// A message starting with a full-width `／` and one of `known`'s names (typed whole, so the list never completed
+    /// it) with the ASCII `/` and name Claude Code takes as a command (#712); any other text unchanged.
+    public static func asciiCommand(_ text: String, known: [Command]) -> String {
+        guard text.hasPrefix("\u{FF0F}") else { return text }
+        let rest = text.dropFirst()
+        let end = rest.firstIndex(where: { $0.isWhitespace }) ?? rest.endIndex
+        let typed = String(rest[..<end]).applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? String(rest[..<end])
+        guard let command = known.first(where: { $0.name.lowercased() == typed.lowercased() }) else { return text }
+        return "/" + command.name + rest[end...]
+    }
+
+    /// Commands and skills of the Claude Code plugins installed in `config` (`plugins/installed_plugins.json`) and
+    /// enabled (`enabledPlugins` of the user's, the project's and the project's local settings, later ones winning;
+    /// installed without an entry counts as enabled). A plugin installed for a project only shows in that project.
+    /// Named `plugin:command` (the plugin's name from `.claude-plugin/plugin.json`, else its key before `@`).
+    static func plugins(config: URL, cwd: String?) -> [Command] {
+        let installed = config.appendingPathComponent("plugins/installed_plugins.json")
+        guard let data = try? Data(contentsOf: installed),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let entries = root["plugins"] as? [String: Any] else { return [] }
+        var settings = [config.appendingPathComponent("settings.json")]
+        if let cwd {
+            let project = URL(fileURLWithPath: cwd).appendingPathComponent(".claude")
+            settings += [project.appendingPathComponent("settings.json"), project.appendingPathComponent("settings.local.json")]
+        }
+        var enabled: [String: Bool] = [:]
+        for file in settings {
+            guard let data = try? Data(contentsOf: file),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let map = object["enabledPlugins"] as? [String: Any] else { continue }
+            for (key, value) in map { if let on = value as? Bool { enabled[key] = on } }
+        }
+        let here = cwd.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path }
+        var result: [Command] = []
+        for (key, value) in entries.sorted(by: { $0.key < $1.key }) where enabled[key] ?? true {
+            let installs = (value as? [[String: Any]]) ?? []
+            // A user install anywhere; a project or local install only in its project (or below it).
+            guard let install = installs.first(where: { entry in
+                let scope = entry["scope"] as? String ?? "user"
+                if scope == "user" { return true }
+                guard let project = entry["projectPath"] as? String, let here else { return false }
+                let root = URL(fileURLWithPath: project).resolvingSymlinksInPath().standardizedFileURL.path
+                return here == root || here.hasPrefix(root + "/")
+            }), let path = install["installPath"] as? String else { continue }
+            let folder = URL(fileURLWithPath: path)
+            var name = String(key.split(separator: "@").first ?? Substring(key))
+            if let data = try? Data(contentsOf: folder.appendingPathComponent(".claude-plugin/plugin.json")),
+               let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let declared = manifest["name"] as? String, !declared.isEmpty { name = declared }
+            guard !name.isEmpty, !name.contains(where: { $0.isWhitespace }) else { continue }
+            let own = commands(in: folder.appendingPathComponent("commands"), source: .plugin)
+                + skills(in: folder.appendingPathComponent("skills"))
+            for command in own.prefix(200) {
+                result.append(Command(name: name + ":" + command.name, description: command.description, source: .plugin))
+            }
+            if result.count >= 500 { break }
+        }
+        return result
     }
 
     static func commands(in folder: URL, source: Command.Source) -> [Command] {

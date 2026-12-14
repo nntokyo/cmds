@@ -214,7 +214,13 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             return
         }
         unsentNote = nil
-        if onSend?(textView.string) == true {
+        // `／compact` typed whole (the list closes on a whole name): sent as the `/compact` Claude Code runs (#712).
+        var text = textView.string
+        if text.hasPrefix("\u{FF0F}") {
+            if slashAll == nil { slashAll = commands?() }
+            text = SlashCommands.asciiCommand(text, known: slashAll ?? [])
+        }
+        if onSend?(text) == true {
             draft = ""
             historyIndex = nil
         }

@@ -50,6 +50,56 @@ final class SlashCommandsTests: XCTestCase {
         XCTAssertNil(byName["with space"])
     }
 
+    /// #712: commands and skills of enabled plugins, as `plugin:name`; project installs only in their project.
+    func testPluginCommands() throws {
+        let cache = root.appendingPathComponent("config/plugins/cache")
+        try write("config/plugins/cache/tools/.claude-plugin/plugin.json", #"{"name": "devtools"}"#)
+        try write("config/plugins/cache/tools/commands/lint.md", "---\ndescription: Lint the code\n---\n")
+        try write("config/plugins/cache/tools/skills/fmt/SKILL.md", "---\nname: format\ndescription: Format files\n---\n")
+        try write("config/plugins/cache/off/commands/hidden.md", "Hidden")
+        try write("config/plugins/cache/local/commands/here.md", "Only in the project")
+        try write("config/plugins/cache/elsewhere/commands/there.md", "Another project")
+        let project = root.appendingPathComponent("project").path
+        let installed: [String: Any] = ["version": 2, "plugins": [
+            "tools@market": [["scope": "user", "installPath": cache.appendingPathComponent("tools").path]],
+            "off@market": [["scope": "user", "installPath": cache.appendingPathComponent("off").path]],
+            "local@market": [["scope": "project", "projectPath": project, "installPath": cache.appendingPathComponent("local").path]],
+            "elsewhere@market": [["scope": "local", "projectPath": root.appendingPathComponent("other").path,
+                                  "installPath": cache.appendingPathComponent("elsewhere").path]],
+        ]]
+        try write("config/plugins/installed_plugins.json",
+                  String(decoding: try JSONSerialization.data(withJSONObject: installed), as: UTF8.self))
+        try write("config/settings.json", #"{"enabledPlugins": {"tools@market": true, "off@market": true}}"#)
+        try write("project/.claude/settings.local.json", #"{"enabledPlugins": {"off@market": false}}"#)
+        try FileManager.default.createDirectory(atPath: project + "/sub", withIntermediateDirectories: true)
+        let all = SlashCommands.claude(configDir: root.appendingPathComponent("config").path, cwd: project, home: root.path)
+        let byName = Dictionary(all.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        XCTAssertEqual(byName["devtools:lint"]?.description, "Lint the code")
+        XCTAssertEqual(byName["devtools:lint"]?.source, .plugin)
+        XCTAssertEqual(byName["devtools:format"]?.description, "Format files")
+        XCTAssertEqual(byName["local:here"]?.description, "Only in the project")
+        XCTAssertNil(byName["off:hidden"]) // turned off by the project's local settings
+        XCTAssertNil(byName["elsewhere:there"]) // installed for another project
+        let below = SlashCommands.claude(configDir: root.appendingPathComponent("config").path, cwd: project + "/sub", home: root.path)
+        XCTAssertTrue(below.contains { $0.name == "local:here" })
+        XCTAssertTrue(below.contains { $0.name == "off:hidden" }) // the subfolder has no settings of its own
+        let outside = SlashCommands.claude(configDir: root.appendingPathComponent("config").path, cwd: nil, home: root.path)
+        XCTAssertFalse(outside.contains { $0.name == "local:here" })
+        XCTAssertTrue(outside.contains { $0.name == "devtools:lint" })
+    }
+
+    func testFullWidthSlash() {
+        XCTAssertEqual(SlashCommands.typedName(in: "\u{FF0F}"), "")
+        XCTAssertEqual(SlashCommands.typedName(in: "\u{FF0F}comp"), "comp")
+        XCTAssertEqual(SlashCommands.typedName(in: "\u{FF0F}\u{FF43}\u{FF4F}"), "co") // full-width letters
+        XCTAssertNil(SlashCommands.typedName(in: "\u{FF0F}comp\u{3000}x")) // an ideographic space ends the name
+        let known = SlashCommands.claudeBuiltIns
+        XCTAssertEqual(SlashCommands.asciiCommand("\u{FF0F}compact", known: known), "/compact")
+        XCTAssertEqual(SlashCommands.asciiCommand("\u{FF0F}\u{FF43}ompact keep the API\nnotes", known: known), "/compact keep the API\nnotes")
+        XCTAssertEqual(SlashCommands.asciiCommand("\u{FF0F}nothing here", known: known), "\u{FF0F}nothing here")
+        XCTAssertEqual(SlashCommands.asciiCommand("a \u{FF0F}compact", known: known), "a \u{FF0F}compact")
+    }
+
     func testMissingFoldersGiveBuiltIns() {
         let all = SlashCommands.claude(configDir: root.appendingPathComponent("none").path, cwd: nil, home: root.path)
         XCTAssertEqual(all.count, SlashCommands.claudeBuiltIns.count)
