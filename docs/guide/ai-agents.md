@@ -146,7 +146,7 @@ when it is not running in the pane, nor when the CLI is scrolled up. The line un
 deal with it. If a dialog comes up just as you send, the message stays in Claude Code's input unsent, and the chat says
 so.
 
-Images pasted into a prompt show under it (a click opens one larger); the agent's thinking shows folded as Thought
+Images pasted into a prompt show under it (a click opens one larger; images over 25 million pixels show as an empty frame); the agent's thinking shows folded as Thought
 Process (click to read it); with the pointer over a message, the time it was written shows beside its copy button
 (the full date in its tooltip).
 

@@ -444,7 +444,8 @@ final class ChatTranscriptView: NSView {
         // An empty first read does not fix where the shown items start.
         firstShown = newItems.isEmpty ? nil : first
         if newItems.count < items.count || first > newItems.count {
-            // A replaced transcript: start again.
+            // A replaced transcript: start again (thinking is known by its index, which now means another one).
+            openTools = openTools.filter { !$0.hasPrefix("thinking-") }
             itemViews.forEach { $0.removeFromSuperview() }
             itemViews = []
             items = []
