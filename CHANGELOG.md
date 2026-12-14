@@ -7,6 +7,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-15
+
+### Added
+
+- Chat view: Esc stops the agent's turn while it works (as in the CLI), and shows the CLI otherwise (#692).
+- Chat view: Up / Down in the message box recall this session's earlier messages (#693).
+- Chat view: showing the chat again after Show CLI keeps the reading position and open tool output (#695).
+- Chat view: typing `/` lists Claude Code's commands (built-in, custom commands and skills of the account and the project) with descriptions; Up / Down pick, Tab or Return complete (#694).
+- Chat view: copy buttons on messages (replies as Markdown) and on each code block (#696).
+- Chat view: a jump-to-newest arrow while scrolled up, coloured when new messages came (#698).
+- Chat view: Edit, MultiEdit and Write show +N −M and a coloured line diff (#697).
+- Chat view: images pasted into a prompt show as thumbnails; a click opens one larger (#699).
+- Chat view: the agent's thinking, folded as Thought Process (#700).
+- Chat view: the time a message was written, shown on hover (#701).
+- Chat view: export the whole conversation as Markdown from the header's share button (#702).
+
 ## [0.74.0] - 2026-12-15
 
 ### Added
