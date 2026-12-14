@@ -14200,6 +14200,17 @@
         }
       }
     },
+    "The agent stayed busy: the prompt was kept for its pane and is typed once it is free." : {
+      "comment" : "schedule run reason (#738)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントが作業中だったため、指示をペインに預けました。手が空いたら入力されます。"
+          }
+        }
+      }
+    },
     "The agent’s input box was not found on its screen.": {
       "localizations": {
         "ja": {

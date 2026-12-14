@@ -143,6 +143,7 @@ extension ScheduleRunner {
         case .fail(let reason):
             // `auto`: no account frees up in time.
             if reason == .accountStillLimited, run.automaticAccount { return finish(run, .skipped, .allAccountsLimited) }
+            if reason == .agentBusy, keepForPane(run) { return }
             finish(run, .failed, reason)
         case .skip(let reason):
             if reason == .agentRunning {
@@ -391,5 +392,24 @@ extension ActiveScheduleRun {
             if case .limitReset = schedule.trigger { return true }
             return false
         }
+    }
+}
+
+extension ScheduleRunner {
+    /// A prompt for an agent that stayed busy for `idleWait` is kept for its pane (`cmds queue`), typed once the agent
+    /// is free, instead of being lost for the day (#738). Not when the same text already waits there (an earlier run
+    /// kept it). False when it cannot be kept (the queue is full, not a local terminal pane): the run fails as before.
+    func keepForPane(_ run: ActiveScheduleRun) -> Bool {
+        guard case .sendText(let action) = run.schedule.action, action.to == .agent, let paneID = run.record.pane,
+              let pane = controller.pane(id: paneID) else { return false }
+        let queue = controller.paneQueue
+        let waiting = pane.scheduleTag.map { tag in
+            queue.queue.items.contains { $0.paneTag == tag && $0.text == action.text }
+        } ?? false
+        if !waiting {
+            guard (try? queue.add(text: action.text, paneID: paneID, from: nil)) != nil else { return false }
+        }
+        finish(run, .succeeded, .keptForPane)
+        return true
     }
 }
