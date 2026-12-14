@@ -13,6 +13,8 @@ public enum ChatMarkdownBlocks {
         /// `source` is its lines as typed (shown instead when the table is too wide to line up).
         case table(header: [String], alignments: [Alignment], rows: [[String]], source: String)
         case listItem(ListItem)
+        /// A block quote's line (`> text`); `level` 1 for `>`, 2 for `> >` or `>>`; empty text for a `>` alone.
+        case quote(level: Int, text: String)
     }
 
     public enum Alignment: Equatable, Sendable { case left, center, right }
@@ -55,6 +57,13 @@ public enum ChatMarkdownBlocks {
             if let item = listItem(line, open: &open, interruptsParagraph: inParagraph) {
                 flushText()
                 blocks.append(.listItem(item))
+                i += 1
+                continue
+            }
+            if let quote = quote(line) {
+                flushText()
+                open.removeAll()
+                blocks.append(quote)
                 i += 1
                 continue
             }
@@ -240,5 +249,19 @@ public enum ChatMarkdownBlocks {
             break
         }
         return ListItem(level: kept.count, marker: ordered ? marker : nil, checked: checked, text: text)
+    }
+
+    /// `> text` (at most 3 spaces in); nested markers (`>>`, `> >`) count as levels.
+    static func quote(_ line: Substring) -> Block? {
+        guard line.prefix(while: { $0 == " " }).count <= 3 else { return nil }
+        var rest = line.drop { $0 == " " }
+        guard rest.first == ">" else { return nil }
+        var level = 0
+        while rest.first == ">" {
+            level += 1
+            rest = rest.dropFirst()
+            if rest.first == " " { rest = rest.dropFirst() }
+        }
+        return .quote(level: level, text: rest.trimmingCharacters(in: .whitespaces))
     }
 }

@@ -109,4 +109,16 @@ final class ChatMarkdownBlocksTests: XCTestCase {
             .listItem(I(level: 0, marker: nil, checked: false, text: "[x] foo")),
         ])
     }
+
+    func testQuotes() {
+        XCTAssertEqual(ChatMarkdownBlocks.split("You wrote:\n> Fix the **build**\n>\n>> nested\n> > also\nOK, 2 > 1"), [
+            .text("You wrote:"),
+            .quote(level: 1, text: "Fix the **build**"),
+            .quote(level: 1, text: ""),
+            .quote(level: 2, text: "nested"),
+            .quote(level: 2, text: "also"),
+            .text("OK, 2 > 1"),
+        ])
+        XCTAssertEqual(ChatMarkdownBlocks.split("    > code"), [.text("    > code")])
+    }
 }
