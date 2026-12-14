@@ -6,8 +6,9 @@ import Foundation
 public enum ChatMarkdownBlocks {
     public enum Block: Equatable, Sendable {
         case text(String)
-        /// A fenced block's lines without the fences; `language` from the info string (`swift`), nil without one.
-        case code(language: String?, text: String)
+        /// A fenced block's lines without the fences; `language` from the info string (`swift`), nil without one;
+        /// `inset` the list items or quote levels it sits in (drawn under their text).
+        case code(language: String?, text: String, inset: Int = 0)
         case heading(level: Int, text: String)
         /// A pipe table: the header row, then the body rows, each padded or cut to the header's column count;
         /// `source` is its lines as typed (shown instead when the table is too wide to line up).
@@ -73,7 +74,7 @@ public enum ChatMarkdownBlocks {
                         i += 1
                     }
                     if i < lines.count, let (inner, text) = quoteLine(lines[i]), inner == level, closes(text[...], fence: fence) { i += 1 }
-                    blocks.append(.code(language: fence.language, text: code.joined(separator: "\n")))
+                    blocks.append(.code(language: fence.language, text: code.joined(separator: "\n"), inset: level))
                     continue
                 }
                 blocks.append(.quote(level: level, text: body.trimmingCharacters(in: .whitespaces)))
@@ -95,7 +96,8 @@ public enum ChatMarkdownBlocks {
                     i += 1
                 }
                 i += 1 // the closing fence (or past the end: an unclosed block runs to the end)
-                blocks.append(.code(language: fence.language, text: body.joined(separator: "\n")))
+                blocks.append(.code(language: fence.language, text: body.joined(separator: "\n"),
+                                    inset: open.filter { indent >= $0.content }.count))
                 continue
             }
             if i + 1 < lines.count, heading(line) == nil, let header = cells(line), let alignments = delimiter(lines[i + 1]),

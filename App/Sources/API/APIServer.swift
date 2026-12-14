@@ -615,6 +615,10 @@ final class APIServer {
                 let pick = try params.int("pick"), stop = try params.bool("stop") ?? false
                 let clickTool = try params.string("click_tool"), earlier = try params.bool("earlier") ?? false
                 let snapshot = try params.bool("snapshot") ?? false, dark = try params.bool("dark") ?? false
+                // Snapshot options: `width` (pt, default 700), `top` (scrolled to the top, not the bottom), `copy`
+                // (each text's selection copied through its field editor, as ⌘C does, onto a private pasteboard).
+                let width = try params.int("width"), top = try params.bool("top") ?? false
+                let copyTexts = try params.bool("copy") ?? false, showAll = try params.bool("show_all") ?? false
                 // `paste_files` (paths) or `paste_png` (base64): pasted from a private pasteboard, never the clipboard.
                 let pasteFiles = try params.stringArray("paste_files"), pastePNG = try params.string("paste_png")
                 Task { @MainActor in
@@ -622,7 +626,8 @@ final class APIServer {
                         try await self.controller.debugChat(paneID: paneID, show: show, clickTool: clickTool, earlier: earlier,
                                                             type: type, send: send, pick: pick, stop: stop,
                                                             snapshot: snapshot, dark: dark,
-                                                            pasteFiles: pasteFiles, pastePNG: pastePNG)
+                                                            pasteFiles: pasteFiles, pastePNG: pastePNG,
+                                                            width: width, top: top, copyTexts: copyTexts, showAll: showAll)
                     }
                 }
             case "debug.menubar_animation":

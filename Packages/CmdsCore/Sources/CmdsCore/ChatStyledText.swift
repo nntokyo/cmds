@@ -35,6 +35,28 @@ public enum ChatStyledText {
         return lines(text, overwrite: false).map(\.text).joined(separator: "\n")
     }
 
+    /// The text with its escape sequences (and other control characters but tab, line feed and carriage return)
+    /// left out, nothing else changed: Markdown an agent wrote, where tabs and long lines must stay as they are.
+    public static func withoutEscapes(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: { $0.value < 0x20 && $0 != "\t" && $0 != "\n" && $0 != "\r" || $0.value == 0x7F })
+        else { return text }
+        let scalars = Array(text.unicodeScalars)
+        var result = String.UnicodeScalarView()
+        var i = 0
+        while i < scalars.count {
+            let scalar = scalars[i]
+            if scalar.value == 0x1B {
+                i = escapeEnd(scalars, at: i)
+                continue
+            }
+            if scalar.value >= 0x20 && scalar.value != 0x7F || scalar == "\t" || scalar == "\n" || scalar == "\r" {
+                result.append(scalar)
+            }
+            i += 1
+        }
+        return String(result)
+    }
+
     static func lines(_ text: String, overwrite: Bool) -> [StyledRow] {
         segments(text, overwrite: overwrite).map { line in
             var row: StyledRow = ("", [])

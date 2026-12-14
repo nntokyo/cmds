@@ -176,14 +176,16 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   when it opens; in an instance that is not the active app, those that need a key window are missing.
   `terminals {query, run?}` runs Find in All Terminals (⇧⌘F) without showing the panel: its hits (title, detail,
   positions) for `query`, and with `run` (an index) that hit's action (the pane is focused, its find bar opens).
-- `debug.chat {pane, show?, click_tool?, earlier?, type?, send?, pick?, stop?, snapshot?, dark?}` (DEBUG builds, #593): a
+- `debug.chat {pane, show?, click_tool?, earlier?, type?, send?, pick?, stop?, snapshot?, dark?, width?, top?, show_all?, copy?}` (DEBUG builds, #593): a
   Claude Code pane's chat view (Codex only with `ChatSource.codexEnabled` on): `show` true/false (as View › Show as Chat / Show CLI), `paste_files` (paths) or `paste_png` (base64) pasted as ⌘V does but from a private pasteboard (the clipboard is never touched), `click_tool` opens or closes a
   tool call by id as a click does, `earlier` as Show Earlier, `type` sets the message box's text, `send` presses Return
   in it (`sent`), `pick` clicks an option of the agent's question, `stop` clicks Stop; returns `composer` (`blocked`,
   `question`, `working`, `draft`, `focused`) and, after the transcript was read, `items`, `kinds` (of the shown ones),
   `firstShown`, `views`, `openTools`, `links` (what the shown text would open: http, https and mailto only), `path`,
   `format` (`claude` / `codex`); it also runs the view's session check, which its timer skips while the window is not
-  on screen; `snapshot` adds `png_base64`, a copy drawn in a window never shown
+  on screen; `snapshot` adds `png_base64`, a copy drawn in a window never shown (`width` in points, default 700; `top`
+  scrolled to the top; `show_all` presses every output's Show All; `copy` adds `copied`, each text as ⌘C copies it
+  through the chat's field editor, from a private pasteboard)
   (700×900, `dark`). Fake session: an account whose `configDir` holds `projects/<any>/<id>.jsonl`, a workspace created
   with that account, a stub `claude` in the pane, and `agent.claude_status` with that `session_id`; lines appended to
   the file show within a second; `agent.claude_status` with another `session_id` whose file exists switches the chat to it. To see what

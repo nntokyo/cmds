@@ -71,4 +71,12 @@ final class ChatStyledTextTests: XCTestCase {
         XCTAssertEqual(lines[0].map(\.text), ["e", "\u{301}x", " y"])
         XCTAssertEqual(lines[0].map(\.style), [.plain, TerminalStyle(foreground: .palette(1)), .plain])
     }
+
+    /// Markdown keeps its tabs and long lines; only escape sequences and stray controls go.
+    func testWithoutEscapes() {
+        let long = String(repeating: "x", count: 5000)
+        XCTAssertEqual(ChatStyledText.withoutEscapes("a\tb \(esc)[31mred\(esc)[0m\u{7}\(esc)]0;title\u{7} " + long),
+                       "a\tb red " + long)
+        XCTAssertEqual(ChatStyledText.withoutEscapes("plain\ttext"), "plain\ttext")
+    }
 }

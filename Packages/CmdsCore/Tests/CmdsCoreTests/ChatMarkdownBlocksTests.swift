@@ -40,7 +40,7 @@ final class ChatMarkdownBlocksTests: XCTestCase {
 
     func testFenceInAListItemAndBareHash() {
         XCTAssertEqual(ChatMarkdownBlocks.split("1. Step\n   ```sh\n   ls\n     -la\n   ```"),
-                       [.listItem(.init(level: 0, marker: "1.", checked: nil, text: "Step")), .code(language: "sh", text: "ls\n  -la")])
+                       [.listItem(.init(level: 0, marker: "1.", checked: nil, text: "Step")), .code(language: "sh", text: "ls\n  -la", inset: 1)])
         XCTAssertEqual(ChatMarkdownBlocks.split("#\ntext"), [.text("#\ntext")])
     }
 
@@ -94,7 +94,7 @@ final class ChatMarkdownBlocksTests: XCTestCase {
         XCTAssertEqual(ChatMarkdownBlocks.split("- a\n    - b\n      ```\n      - x\n      ```"), [
             .listItem(I(level: 0, marker: nil, checked: nil, text: "a")),
             .listItem(I(level: 1, marker: nil, checked: nil, text: "b")),
-            .code(language: nil, text: "- x"),
+            .code(language: nil, text: "- x", inset: 2),
         ])
         XCTAssertEqual(ChatMarkdownBlocks.split("100. Foo\n     - bar\n- a\n  - b\n - c"), [
             .listItem(I(level: 0, marker: "100.", checked: nil, text: "Foo")),
@@ -123,7 +123,7 @@ final class ChatMarkdownBlocksTests: XCTestCase {
         XCTAssertEqual(ChatMarkdownBlocks.split(">>> import os\n>= 3.0\n>>>>>>> branch"), [.text(">>> import os\n>= 3.0\n>>>>>>> branch")])
         // A fence inside a quote is code (indent kept); a quote inside a list item keeps the list going.
         XCTAssertEqual(ChatMarkdownBlocks.split("> ```python\n> def f():\n>     return 1\n> ```\n> after"), [
-            .code(language: "python", text: "def f():\n    return 1"), .quote(level: 1, text: "after"),
+            .code(language: "python", text: "def f():\n    return 1", inset: 1), .quote(level: 1, text: "after"),
         ])
         XCTAssertEqual(ChatMarkdownBlocks.split("- parent\n  > note\n  - child"), [
             .listItem(.init(level: 0, marker: nil, checked: nil, text: "parent\n> note")),
