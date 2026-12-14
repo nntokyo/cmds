@@ -35,6 +35,15 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
                                     target: nil, action: nil)
     /// The last day to run, shown and read as a day in the Mac's zone (the day is then taken in the rule's zone).
     private let untilPicker = NSDatePicker()
+    /// The end as loaded, with its day and the zone it was counted in: saved back unchanged unless either changes,
+    /// so an end set elsewhere (CLI `--tz`, API, an agent's proposal) is not rounded by opening and saving (#753).
+    private var loadedUntil: (until: Date, day: String, zone: TimeZone)?
+    /// Days in the picker are Gregorian whatever the user's calendar (Japanese, Buddhist) (#753).
+    private static let pickerCalendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
+    }()
     private let actionPopup = NSPopUpButton()
     private let folderField = NSTextField()
     private let startAccountPopup = NSPopUpButton()
@@ -158,6 +167,8 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         untilBox.target = self
         untilBox.action = #selector(changed)
         untilPicker.datePickerElements = [.yearMonthDay]
+        untilPicker.calendar = Self.pickerCalendar
+        untilPicker.timeZone = .current
         untilPicker.datePickerStyle = .textFieldAndStepper
         untilPicker.dateValue = Calendar.current.date(byAdding: .month, value: 1, to: Date()) ?? Date()
         untilPicker.target = self
@@ -439,12 +450,15 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
 
     /// The end date as its last day, counted in the rule's zone and shown as that day in the picker (the Mac's zone).
     private func loadUntil(_ until: Date?, trigger: ScheduleTrigger?) {
+        loadedUntil = nil
         guard let until, let trigger, !trigger.isOneShot else {
             untilBox.state = .off
             return
         }
         untilBox.state = .on
-        let day = ScheduleCalendar.lastDay(until: until, timeZone: ScheduleCalendar.zone(of: trigger))
+        let zone = ScheduleCalendar.zone(of: trigger)
+        let day = ScheduleCalendar.lastDay(until: until, timeZone: zone)
+        loadedUntil = (until, day, zone)
         // Noon of that day here: the picker shows the same day whatever the hour.
         if let start = ScheduleCalendar.until(lastDay: day, timeZone: .current) {
             untilPicker.dateValue = start.addingTimeInterval(-12 * 3600)
@@ -454,9 +468,11 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
     /// The end for the picker's day in `trigger`'s zone; nil when the box is off or the trigger fires once.
     private func enteredUntil(for trigger: ScheduleTrigger) -> Date? {
         guard untilBox.state == .on, !trigger.isOneShot else { return nil }
-        let parts = Calendar.current.dateComponents([.year, .month, .day], from: untilPicker.dateValue)
+        let parts = Self.pickerCalendar.dateComponents([.year, .month, .day], from: untilPicker.dateValue)
         let day = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-        return ScheduleCalendar.until(lastDay: day, timeZone: ScheduleCalendar.zone(of: trigger))
+        let zone = ScheduleCalendar.zone(of: trigger)
+        if let loaded = loadedUntil, loaded.day == day, loaded.zone == zone { return loaded.until }
+        return ScheduleCalendar.until(lastDay: day, timeZone: zone)
     }
 
     private func loadAction(_ action: ScheduleAction?) {

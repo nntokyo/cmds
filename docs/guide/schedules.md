@@ -26,7 +26,7 @@ catch-up run after it. `cmds schedule edit <id> --until none` removes it; `cmds 
 `… until 2026-12-31`, and the Schedules window under the list. An end date that leaves no run (a Monday schedule
 ending on a Tuesday, or today after today's time) is refused. One-time schedules have none. In the editor, turn on
 **Ends: Last day to run** and choose the day (the day counts in the schedule's time zone); turn it off to remove the
-end date. (A Mac with an older cmds ignores the end date and keeps running the
+end date. A schedule that ended stays off after you move or remove its end date: turn it on again in the list. (A Mac with an older cmds ignores the end date and keeps running the
 schedule, and drops the end date when it saves the schedules.)
 
 | Action | What happens |
