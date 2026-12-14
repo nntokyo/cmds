@@ -21,6 +21,8 @@ public enum ScheduleRunTiming {
     public static let agentStartTimeout: TimeInterval = 120
     /// Waiting for a busy agent to become idle.
     public static let idleWait: TimeInterval = 30 * 60
+    /// A run still waiting for a busy agent this close to its schedule's next firing gives way to it (#728).
+    public static let handOverLead: TimeInterval = 5
     /// Waiting for another run to finish with the pane, or for a free run slot (`turnStep`).
     public static let turnWait: TimeInterval = idleWait
     /// A catch-up run waiting for its pane's session to be resumed (after the Mac or cmds restarted).
@@ -83,6 +85,8 @@ public enum ScheduleRunTiming {
         /// How long ago the agent last showed a numbered choice while the run waited for it; nil = never. A screen
         /// without a box right after a person answered one is timed from then (#726).
         public var sinceChoice: TimeInterval?
+        /// Time left until the schedule's next firing (a recurring schedule); nil = none known.
+        public var untilNextRun: TimeInterval?
 
         public init() {}
 
@@ -234,6 +238,13 @@ public enum ScheduleRunTiming {
         let otherwiseIdle = idle && o.activity != .needsInput && !o.choiceOnScreen && !o.workingOnScreen
             && !o.accountSwitchInProgress && !o.resumeQueued && !o.inputHasText && !o.otherInputInProgress
         if otherwiseIdle, !o.inputBoxMissing { return .paste }
+        // The agent is still at work when the schedule comes round again (every 30 minutes into a long job): the next
+        // run takes over, this one is skipped. Not a failure, and no "previous run still active" skip after it (#728).
+        // Only for a run into an existing pane: a run that opened its own workspace would leave it behind. A firing
+        // already passed (the Mac woke up, it is not handled yet) is not one to give way to.
+        if !otherwiseIdle, !expect.ownsPane, let left = o.untilNextRun, left <= handOverLead, left > -handOverLead {
+            return .skip(.agentBusy)
+        }
         guard elapsed >= idleWait else { return .wait }
         // Say what kept the prompt back, so a screen cmds cannot read is not taken for work.
         return .fail(otherwiseIdle ? .inputBoxNotFound : .agentBusy)
