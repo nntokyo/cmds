@@ -400,9 +400,13 @@ final class ScheduleRunner {
             return missing(action.account)
         case .sendText(let action):
             // A tagged pane that is gone stays gone: skipped at every due time until pointed at another pane (#717).
-            // A workspace title may name a workspace that is opened later (a startWorkspace schedule): not a problem.
-            guard case .tag = action.target else { return nil }
-            return controller.resolveScheduleTarget(action.target) == .notFound ? .paneGone : nil
+            // A workspace title may name a workspace that is opened later (a startWorkspace schedule): not a problem
+            // while there is none; several matching panes are one (#736).
+            switch (action.target, controller.resolveScheduleTarget(action.target)) {
+            case (.tag, .notFound): return .paneGone
+            case (_, .ambiguous): return .targetAmbiguous
+            default: return nil
+            }
         }
     }
 
@@ -607,8 +611,9 @@ final class ScheduleRunner {
         // An interval comes round again soon: a skipped (agent busy) or missed run is only in the history.
         if case .interval? = schedule?.trigger, run.state == .skipped || run.state == .missed { return }
         // A pane that is gone stays gone: told once, then only in the list (its problem) and the history (#717).
-        if run.reason == .paneNotFound,
-           history.first(where: { $0.scheduleID == run.scheduleID && $0.id != run.id })?.reason == .paneNotFound { return }
+        // So is a target several panes match (#736).
+        if let reason = run.reason, reason == .paneNotFound || reason == .ambiguousTarget,
+           history.first(where: { $0.scheduleID == run.scheduleID && $0.id != run.id })?.reason == reason { return }
         let title = String(localized: "Schedule “\(run.scheduleName)”")
         if run.state.isProblem {
             let body = ScheduleText.outcome(run)

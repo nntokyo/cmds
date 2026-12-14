@@ -12549,6 +12549,17 @@
         }
       }
     },
+    "Several panes match its workspace title, so it is skipped. Choose one pane." : {
+      "comment" : "schedule problem (#736)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークスペースのタイトルに合うペインが複数あるため、飛ばしています。ペインを1つ選んでください。"
+          }
+        }
+      }
+    },
     "Several panes match the target.": {
       "localizations": {
         "ja": {
