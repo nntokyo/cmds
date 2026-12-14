@@ -34,6 +34,22 @@ final class AgentInputBoxTests: XCTestCase {
             XCTAssertEqual(AgentInputBox.state(rows: typed), .typed, top)
             XCTAssertEqual(ChatSendGate.verdict(rows: rows, agent: .claude), .ready, top)
         }
+        // A name filling the width: no leading rule character, one space at the first column (#719).
+        let wide = String(repeating: "─", count: 66)
+        let rows719 = ["⏺ 02:00 に確認しました。", "✻ Worked for 14s · done 2:00",
+                       " 審査状況を確認して、Android が承認されていたら公開して (Branch) ─", "❯\u{a0}", wide, "",
+                       "  ⏵⏵ auto mode on (shift+tab to cycle)"]
+        XCTAssertEqual(AgentInputBox.state(rows: rows719), .empty)
+        XCTAssertEqual(ChatSendGate.verdict(rows: rows719, agent: .claude), .ready)
+        // Output lines like it are not the box: indented further, or not above a prompt mark.
+        XCTAssertEqual(AgentInputBox.state(rows: ["  some output line ─", "❯\u{a0}", wide]), .missing)
+        XCTAssertEqual(AgentInputBox.state(rows: [" short ─", "❯\u{a0}", wide]), .missing)
+        XCTAssertEqual(AgentInputBox.state(rows: [" ──── Summary " + String(repeating: "─", count: 51), "❯\u{a0}", wide]), .missing)
+        // 75 terminal columns (each emoji takes 2; the width table counts 1): still within the tolerance.
+        let emoji = " 🚀🚀 deploy the app to production and check the logs afterwards (Branch) ─"
+        XCTAssertEqual(AgentInputBox.state(rows: [emoji, "❯\u{a0}", String(repeating: "─", count: 75)]), .empty)
+        XCTAssertEqual(AgentInputBox.state(rows: [" 審査状況を確認して、Android が承認されていたら公開して (Branch) ─",
+                                                  " Do you trust this folder?", wide]), .missing)
         // Not rules: output that merely starts and ends with a line character, or a plain rule's scroll note.
         XCTAssertFalse(AgentInputBox.isTitledRule("─x─"))
         XCTAssertFalse(AgentInputBox.isTitledRule("──────────────"))
