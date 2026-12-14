@@ -105,14 +105,14 @@ the right, the agent's replies (with bold, italic, code and links; code blocks i
 headings in bold, tables with their columns lined up (a table too wide for the chat shows each row as a record: its first
 cell in bold, the others as "header: value" under it), lists with bullets or numbers and ☐/☑ for task items, wrapped lines
 under the item's text, code inside a list item or quote under it, quotes with a bar on the left), each tool call on one
-line (click it for its result: the first 40 lines, **Show All** for the rest; a red ✕ when it failed, … while it runs),
+line (click it for its result: the first 40 lines, **Show All** for the rest, up to 1,000 lines; a red ✕ when it failed, … while it runs),
 local commands such as `/model` or `! git status` with their output,
 and notes (a compacted conversation, an interruption, a background task that finished). Tool results and command
 output keep the colours the programs printed (ANSI: the 16 colours, 256 colours and true colour, bold, faint, italic,
 underline, strikethrough, inverse and backgrounds), adjusted to stay readable in Light and Dark; other terminal codes
 are left out, and a redrawn progress line shows its last state; colour codes in a reply's code block show the same way,
 elsewhere in a reply they are left out. Copied text is plain Markdown: a bullet copies as `- `, a box as `- [x] `, a quote
-bar as `> `, table cells separated by tabs (VoiceOver reads the same). It follows the conversation as
+bar as `> `, table cells separated by tabs. It follows the conversation as
 the agent works. Thinking, subagents' work and the reminders Claude Code adds for the agent are left out. Long
 conversations show their last 200 items; **Show Earlier** adds older ones. Only web and mail links in the chat open;
 others (files, other apps' links) stay plain text. A new session can be shown before its first message: the chat is

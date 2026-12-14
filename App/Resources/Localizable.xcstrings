@@ -11756,6 +11756,17 @@
         }
       }
     },
+    "Show %lld of %lld Lines": {
+      "comment": "chat view (#685): shows as much of a very long output as the chat holds",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld 行のうち %1$lld 行を表示"
+          }
+        }
+      }
+    },
     "Show All %lld Lines": {
       "comment": "chat view (#685): shows a tool's whole output",
       "localizations": {

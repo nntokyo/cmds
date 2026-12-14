@@ -384,7 +384,11 @@ final class ChatTranscriptView: NSView {
             }
             return bubble(ChatStyledText.plain(body))
         case .reply(let text):
-            let field = ChatReplyField(markdown: text)
+            let width = stack.bounds.width - stack.edgeInsets.left - stack.edgeInsets.right
+            let field = ChatReplyField(markdown: text, width: width > 0 ? width : nil)
+            // A table drawn again for a new width changes the height: the chat keeps following the bottom.
+            field.willRedraw = { [weak self] in self?.isScrolledToBottom ?? false }
+            field.didRedraw = { [weak self] wasAtBottom in if wasAtBottom { self?.scrollToBottom() } }
             return fullWidth(field)
         case .tool(let call):
             return ToolCallRow(call: call, open: openTools.contains(call.id)) { [weak self] id, open in
@@ -558,14 +562,16 @@ final class ChatTranscriptView: NSView {
         style.defaultTabInterval = 0
         let markerColor: NSColor = item.marker != nil ? .labelColor : item.checked == true ? .systemGreen : .secondaryLabelColor
         // Copied as Markdown: "  - [x] " for a checked box one level in.
-        let nesting = String(repeating: "  ", count: item.level)
-        let typed = item.continuation ? nesting + "  "
+        // Four spaces a level: a child of "- " and of "1." alike (CommonMark wants the parent's text column).
+        let nesting = String(repeating: "    ", count: item.level)
+        let typed = item.continuation ? nesting + "    "
             : nesting + (item.marker ?? "-") + " " + (item.marker == nil ? item.checked.map { $0 ? "[x] " : "[ ] " } ?? "" : "")
         let line = NSMutableAttributedString(string: item.continuation ? "\t" : marker + "\t",
                                              attributes: [.font: body, .foregroundColor: markerColor, copyAs: typed])
         if item.marker != nil, let checked = item.checked { // "1. [x] …": the box after the number
             line.append(NSAttributedString(string: checked ? "☑ " : "☐ ", attributes: [
                 .font: body, .foregroundColor: checked ? NSColor.systemGreen : NSColor.secondaryLabelColor,
+                copyAs: checked ? "[x] " : "[ ] ",
             ]))
         }
         let start = line.length
@@ -707,7 +713,7 @@ final class ChatTranscriptView: NSView {
 
     /// Inline Markdown (bold, italic, code, links) with the text's line breaks; ANSI codes left out (#682).
     static func inlineMarkdown(_ raw: String) -> NSAttributedString {
-        let text = ChatStyledText.needsParsing(raw) ? ChatStyledText.plain(raw) : raw
+        let text = ChatStyledText.withoutEscapes(raw)
         let body = NSFont.systemFont(ofSize: 13)
         guard let parsed = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace,
                                                                               failurePolicy: .returnPartiallyParsedIfPossible)) else {
@@ -826,7 +832,8 @@ final class ChatTranscriptView: NSView {
 enum TranscriptPreview {
     /// Lines of output shown before "Show All"; the most shown after it (a huge output would stall the view).
     static let shownLines = 40
-    static let maxShownLines = 5000
+    static let maxShownLines = 1000
+    static let maxShownCharacters = 100_000
 
     /// At most `lines` lines of `text` (and "…" when cut).
     static func cut(_ text: String, lines: Int = shownLines) -> String {

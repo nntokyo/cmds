@@ -1,24 +1,31 @@
 import AppKit
 import CmdsCore
 
-/// A text of the chat view (an agent reply, a prompt, a note, output). Copied text and what VoiceOver reads are the
-/// Markdown its decoration stands for (#684): a bullet copies as "- ", a box as "- [x] ", a quote bar as "> ", via
-/// `ChatTranscriptView.copyAs`. A reply with a table is drawn again when its width changes, so the table is lined
-/// up while it fits and shown as records when it does not (#681).
+/// A text of the chat view (an agent reply, a prompt, a note, output). Copied text is the Markdown its decoration
+/// stands for (#684): a bullet copies as "- ", a box as "- [x] ", a quote bar as "> ", via `ChatTranscriptView.copyAs`.
+/// A reply with a table is drawn at the chat's width and again when the width changes, so the table is lined up while
+/// it fits and shown as records when it does not (#681).
 final class ChatReplyField: NSTextField {
     override class var cellClass: AnyClass? {
         get { ChatReplyCell.self }
         set {}
     }
 
-    /// The reply's Markdown, when the field shows one.
+    /// The reply's Markdown, when it has a table (only tables depend on the width).
     private(set) var markdown: String?
     private var renderedWidth: CGFloat = 0
     private var redrawQueued = false
+    /// Before a redraw for a new width: whether the chat follows its bottom; after it, that answer.
+    var willRedraw: (() -> Bool)?
+    var didRedraw: ((Bool) -> Void)?
 
-    convenience init(markdown: String) {
-        self.init(labelWithAttributedString: ChatTranscriptView.markdown(markdown))
-        self.markdown = markdown.contains("|") ? markdown : nil // only tables depend on the width
+    /// `width`: the chat's text width when known, so a table is laid out for it from the start.
+    convenience init(markdown: String, width: CGFloat?) {
+        self.init(labelWithAttributedString: ChatTranscriptView.markdown(markdown, width: width.map { $0 - 4 }))
+        if markdown.contains("|"), ChatMarkdownBlocks.split(markdown).contains(where: { if case .table = $0 { true } else { false } }) {
+            self.markdown = markdown
+            renderedWidth = width ?? 0
+        }
         configure()
     }
 
@@ -42,26 +49,33 @@ final class ChatReplyField: NSTextField {
             let width = self.bounds.width
             guard abs(width - self.renderedWidth) >= 1 else { return }
             self.renderedWidth = width
-            self.attributedStringValue = ChatTranscriptView.markdown(markdown, width: width - 4)
+            let rendered = ChatTranscriptView.markdown(markdown, width: width - 4)
+            guard !rendered.isEqual(to: self.attributedStringValue) else { return }
+            let atBottom = self.willRedraw?() ?? false
+            self.attributedStringValue = rendered
             self.invalidateIntrinsicContentSize()
+            self.didRedraw?(atBottom)
         }
     }
-
-    override func accessibilityValue() -> String? { ChatCopy.plain(attributedStringValue) }
 }
 
-/// Gives ChatReplyField's text the field editor that copies Markdown.
+/// Gives ChatReplyField's text the field editor that copies Markdown, one per window (a shared one would drop a
+/// selection in one window when text is selected in another).
 final class ChatReplyCell: NSTextFieldCell {
-    override func fieldEditor(for controlView: NSView) -> NSTextView? { ChatCopyEditor.shared }
+    override func fieldEditor(for controlView: NSView) -> NSTextView? {
+        guard let window = controlView.window else { return nil }
+        if let editor = ChatCopyEditor.editors.object(forKey: window) { return editor }
+        let editor = ChatCopyEditor()
+        editor.isFieldEditor = true
+        ChatCopyEditor.editors.setObject(editor, forKey: window)
+        return editor
+    }
 }
 
 /// The field editor of chat texts: plain text on the pasteboard as `ChatCopy.plain`, the styled copy as it is.
 final class ChatCopyEditor: NSTextView {
-    @MainActor static let shared: ChatCopyEditor = {
-        let editor = ChatCopyEditor()
-        editor.isFieldEditor = true
-        return editor
-    }()
+    /// Each window's editor, gone with its window.
+    @MainActor static let editors = NSMapTable<NSWindow, ChatCopyEditor>.weakToStrongObjects()
 
     override func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
         guard super.writeSelection(to: pboard, types: types) else { return false }
@@ -88,7 +102,8 @@ enum ChatCopy {
 }
 
 /// Program output (a tool's result, a command's): its colours (ChatOutputText), the first 40 lines, and a button
-/// that shows the rest (#685, up to `TranscriptPreview.maxShownLines`).
+/// that shows the rest (#685) up to `TranscriptPreview.maxShownLines` lines and `maxShownCharacters` (a text field
+/// lays its whole text out on every draw: 5,000 long lines took a quarter second per scroll step).
 final class OutputView: NSStackView {
     private let output: String
     private let color: NSColor
@@ -106,9 +121,14 @@ final class OutputView: NSStackView {
         field.configure()
         show(TranscriptPreview.cut(output))
         addArrangedSubview(field)
-        let lines = output.reduce(into: 1) { count, character in if character == "\n" { count += 1 } }
+        // Lines without a final line break's empty one (UTF-8 bytes: quick on a long output).
+        var lines = 1 + output.utf8.reduce(0) { $0 + ($1 == 10 ? 1 : 0) }
+        if output.hasSuffix("\n") { lines -= 1 }
         if lines > TranscriptPreview.shownLines {
-            let title = String(localized: "Show All \(lines) Lines", comment: "chat view (#685): shows a tool's whole output")
+            let title = lines <= TranscriptPreview.maxShownLines
+                ? String(localized: "Show All \(lines) Lines", comment: "chat view (#685): shows a tool's whole output")
+                : String(localized: "Show \(TranscriptPreview.maxShownLines) of \(lines) Lines",
+                         comment: "chat view (#685): shows as much of a very long output as the chat holds")
             let button = NSButton(title: title, target: self, action: #selector(showAll))
             button.isBordered = false
             button.contentTintColor = .linkColor
@@ -127,7 +147,9 @@ final class OutputView: NSStackView {
     }
 
     @objc func showAll() {
-        show(TranscriptPreview.cut(output, lines: TranscriptPreview.maxShownLines))
+        var text = TranscriptPreview.cut(output, lines: TranscriptPreview.maxShownLines)
+        if text.count > TranscriptPreview.maxShownCharacters { text = String(text.prefix(TranscriptPreview.maxShownCharacters)) + "\n…" }
+        show(text)
         more?.removeFromSuperview()
         more = nil
     }
