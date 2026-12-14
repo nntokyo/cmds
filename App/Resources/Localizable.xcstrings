@@ -3419,6 +3419,28 @@
         }
       }
     },
+    "Export Chat as Markdown…": {
+      "comment": "chat view (#702): tooltip of the export button",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットを Markdown で書き出す…"
+          }
+        }
+      }
+    },
+    "Export Chat…": {
+      "comment": "chat view (#702): save the conversation as Markdown",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットを書き出す…"
+          }
+        }
+      }
+    },
     "Good morning.": {
       "comment": "assistant: the start of the morning summary (#614), before the agents’ status",
       "localizations": {

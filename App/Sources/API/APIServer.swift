@@ -628,6 +628,8 @@ final class APIServer {
                 // `copy_buttons`: every copy button pressed (into a private pasteboard); `hover`: the snapshot as with
                 // the pointer over every message (its copy buttons shown).
                 let copyButtons = try params.bool("copy_buttons") ?? false, hover = try params.bool("hover") ?? false
+                // `export`: the conversation's Markdown written to this path, as Export Chat does.
+                let exportPath = try params.string("export")
                 // `paste_files` (paths) or `paste_png` (base64): pasted from a private pasteboard, never the clipboard.
                 let pasteFiles = try params.stringArray("paste_files"), pastePNG = try params.string("paste_png")
                 Task { @MainActor in
@@ -638,7 +640,7 @@ final class APIServer {
                                                             pasteFiles: pasteFiles, pastePNG: pastePNG,
                                                             width: width, top: top, copyTexts: copyTexts, showAll: showAll, textSize: textSize,
                                                             findText: findText, findNext: findNext, keys: keys,
-                                                            copyButtons: copyButtons, hover: hover)
+                                                            copyButtons: copyButtons, hover: hover, exportPath: exportPath)
                     }
                 }
             case "debug.menubar_animation":

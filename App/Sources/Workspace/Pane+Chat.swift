@@ -322,7 +322,7 @@ extension AppController {
                    pasteFiles: [String]? = nil, pastePNG: String? = nil,
                    width: Int? = nil, top: Bool = false, copyTexts: Bool = false, showAll: Bool = false, textSize: String? = nil,
                    findText: String? = nil, findNext: Int = 0, keys: String? = nil,
-                   copyButtons: Bool = false, hover: Bool = false) async throws -> JSONValue {
+                   copyButtons: Bool = false, hover: Bool = false, exportPath: String? = nil) async throws -> JSONValue {
         let pane = try resolvePane(paneID)
         if let show { try setChatShown(pane, show) }
         // The session check of the view's timer (which waits while the window is not on screen, as in tests).
@@ -365,6 +365,9 @@ extension AppController {
             try? await Task.sleep(for: .milliseconds(150)) // taken from the queue meanwhile
         }
         if keys != nil, pane.chatView !== view { return .object(["shown": .bool(false)]) } // Esc showed the CLI
+        if let exportPath {
+            try Data(view.exportMarkdown().utf8).write(to: URL(fileURLWithPath: exportPath), options: .atomic)
+        }
         var pressedCopies: [String]?
         if copyButtons {
             let general = ChatCopyControls.board
