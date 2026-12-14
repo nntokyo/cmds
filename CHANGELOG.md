@@ -7,6 +7,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-15
+
+### Added
+
+- Chat view: lists in agent replies with bullets, numbers or task boxes and a hanging indent (#677).
+- Chat view: block quotes in agent replies with a bar (#679).
+- Chat view: Edit › Find (⌘F) with the terminal's find bar; ⌘G / ⇧⌘G move between hits (#686).
+- Chat view: View › Bigger / Smaller / Actual Size (⌘+ / ⌘− / ⌘0) change the chat's text size, kept across launches (#687).
+- Chat view: Show All for tool output longer than 40 lines, up to 1,000 lines (#685).
+
+### Fixed
+
+- Chat view: a table too wide for the chat shows each row as a record instead of its Markdown source (#681).
+- Chat view: colour codes in replies no longer show as `[31m` text; in code blocks they colour the text (#682).
+- Chat view: code blocks inside list items and quotes are indented with them (#683).
+- Chat view: copied text is Markdown (bullets, quote bars, task boxes, tab-separated table cells) without control characters (#684).
+
 ## [0.73.0] - 2026-12-14
 
 ### Added
