@@ -128,6 +128,12 @@ final class PaneQueueRunner {
         return queue.items.filter { $0.paneTag == tag }.count
     }
 
+    /// Takes out every waiting instruction from `source` (`PaneQueue.Item.from`), not one being typed: a schedule's
+    /// kept prompt when the schedule types again, changes or goes (#738).
+    func cancelWaiting(from source: String) {
+        for item in queue.items where item.from == source { try? cancel(id: item.id) }
+    }
+
     /// An instruction from `source` (`PaneQueue.Item.from`) waits for the pane.
     func hasWaiting(from source: String, for pane: Pane) -> Bool {
         guard let tag = pane.scheduleTag else { return false }

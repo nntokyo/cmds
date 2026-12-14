@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Schedules: a prompt for an agent that stays busy for 30 minutes is kept for its pane (`cmds queue`) and typed once the agent is free, instead of the run failing and the day's prompt being lost; the run succeeds as "kept for its pane" (#738).
+- Schedules: a prompt for a Claude Code or Codex that stays busy for 30 minutes is kept for its pane (`cmds queue`) and typed once the agent is free, instead of the run failing and the day's prompt being lost; the run succeeds as "kept for its pane". One per schedule: its next run, editing or deleting the schedule takes it out (#738).
 
 ### Fixed
 

@@ -85,9 +85,10 @@ A schedule types only where it may, and only once:
   progress and no resume is queued. Its input box must be on screen and empty: a dialog (the folder trust question,
   whose choices carry no numbers) would take Return as its answer, and text you typed there and have not sent would
   be sent along with the prompt. A placeholder or a suggested prompt in the box does not count as typed text. It
-  waits for up to 30 minutes. Then a prompt for a busy agent is kept for its pane ([`cmds queue`](queue.md)) and typed
-  once the agent is free; the run succeeds as "kept for its pane" (nothing is added when the same text already waits
-  there; when the queue is full the run fails: "the agent stayed busy"). Otherwise the run fails: "the agent's input box was not found
+  waits for up to 30 minutes. Then a prompt for a busy Claude Code or Codex is kept for its pane
+  ([`cmds queue`](queue.md)) and typed once the agent is free; the run succeeds as "kept for its pane". A schedule
+  keeps one prompt: its next run, editing, turning off or deleting the schedule takes it out. For another agent, or
+  when the queue is full, the run fails: "the agent stayed busy". Otherwise the run fails: "the agent's input box was not found
   on its screen" when it was idle but cmds did not see its box (a dialog left open, or a screen cmds cannot read).
   When the schedule comes round again before that (every 5 or 30 minutes into a long job), the waiting run gives
   way to the new one: it is skipped ("the agent stayed busy") and the new run waits in its place (not for a schedule
