@@ -20,6 +20,8 @@ import CmdsCore
 @MainActor
 final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     weak var pane: BrowserPane?
+    /// Main-frame documents committed so far: a script whose document was replaced has lost its answer (#743).
+    private(set) var commits = 0
     /// The URL the pane's page is navigating to (the failed URL when an error does not name it).
     private var pendingURL: URL?
     private var popups: [BrowserPopupWindow] = []
@@ -348,6 +350,7 @@ extension BrowserPageDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        commits += 1
         pane?.pageDidStartLoading(in: webView)
     }
 

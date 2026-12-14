@@ -42,6 +42,31 @@ extension BrowserPane {
         loadingFromPending = false
     }
 
+    /// Waits until the page has loaded, at most `seconds`; true when it has. A navigation started just before (one
+    /// that may not have begun loading yet) is waited for when `started` is false: up to a second for it to begin.
+    /// For agents: a script run while a page loads is cut off when the new document replaces the old one (#743).
+    @discardableResult
+    func waitForLoad(upTo seconds: TimeInterval, started: Bool = true) async -> Bool {
+        let deadline = Date(timeIntervalSinceNow: seconds)
+        if !started {
+            let begin = Date(timeIntervalSinceNow: 1)
+            while Date() < begin, !webView.isLoading { try? await Task.sleep(for: .milliseconds(50)) }
+        }
+        while Date() < deadline, webView.isLoading || webView.url == nil {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return !webView.isLoading
+    }
+
+    /// Whether `error` is WebKit's answer for a script whose page went away while it ran (a navigation or a reload,
+    /// maybe started by the script itself): its result is lost (#743).
+    static func isCutOffByNavigation(_ error: Error) -> Bool {
+        if error is PageScriptCutOff { return true }
+        let nsError = error as NSError
+        let text = [nsError.localizedDescription, nsError.userInfo[javaScriptExceptionMessageKey] as? String ?? ""]
+        return text.contains { $0.contains("no longer reachable") }
+    }
+
     /// Whether the tab may be suspended now, apart from its idle time and the page's answer: nothing loading or failed,
     /// no pop-up open, not a form's answer, not already suspended.
     var canSuspend: Bool {

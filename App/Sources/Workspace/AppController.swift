@@ -711,15 +711,27 @@ final class AppController {
     func readyBrowser(paneID: String) async throws -> BrowserPane {
         let browser = try browser(paneID: paneID)
         await browser.waitForPendingLoad()
+        // A page still loading (a navigation just started, maybe by the agent's last click) would replace the document
+        // under the script: wait for it a while (#743).
+        await browser.waitForLoad(upTo: Self.browserLoadWait)
         await browser.keepRenderingForAgent()
         return browser
     }
 
-    func browserNavigate(paneID: String, url: String) throws {
+    /// How long a command on a browser pane waits for a page that is loading.
+    static let browserLoadWait: TimeInterval = 10
+    /// How long `browser.navigate` waits for the page it loads.
+    static let browserNavigateWait: TimeInterval = 20
+
+    /// Loads `url` and waits until the page has loaded (at most `browserNavigateWait`), so a script run next sees it
+    /// (#743). `loaded` false: still loading then.
+    func browserNavigate(paneID: String, url: String) async throws -> (loaded: Bool, url: String?, title: String) {
         let browser = try browser(paneID: paneID)
         try browser.navigate(to: url)
         // The page loads and draws although the pane is not on screen.
         Task { await browser.keepRenderingForAgent() }
+        let loaded = await browser.waitForLoad(upTo: Self.browserNavigateWait, started: false)
+        return (loaded, browser.currentURL?.absoluteString, browser.pageTitle)
     }
 
     /// `error`: why the page shown did not load, in English (#338).
