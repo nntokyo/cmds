@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Agents: `browser_eval` returns values on pages that replace `JSON.stringify` (it failed with "not a JSON-compatible value"), and `terminal_send` with an empty text says to pass `enter: true` to press Return alone (#748).
+- Agents: `browser_eval` says when a navigation (a redirect, a sign-in) replaced the page while the script waited, instead of "not a JSON-compatible value", and returns values on pages that replace `JSON.stringify`, and `terminal_send` with an empty text says to pass `enter: true` to press Return alone (#748).
 
 ## [0.81.0] - 2026-12-15
 
