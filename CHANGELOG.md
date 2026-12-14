@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-14
+
+### Added
+
+- Chat view: fenced code blocks in agent replies in a monospaced font on a tinted background, headings in bold (#672).
+- Chat view: tables in agent replies with their columns lined up; one too wide for the chat stays as typed (#674).
+
+### Fixed
+
+- Chat view: colours after a colour change between a letter and its combining mark no longer shift by one character (#667).
+
 ## [0.72.0] - 2026-12-14
 
 ### Added
