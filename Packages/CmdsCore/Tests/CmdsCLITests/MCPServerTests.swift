@@ -1,4 +1,5 @@
 import CmdsCore
+import ImageIO
 import XCTest
 @testable import cmds_cli
 
@@ -1042,4 +1043,48 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(text(callTool(server(), "video_status", #"{"job":"v2","cancel":true}"#)), "v2 cancelled: /work/out.mp4")
     }
 
+}
+
+/// #745: a screenshot too large for an agent is sent as a JPEG under the limit; a small one stays a PNG.
+final class MCPImageTests: XCTestCase {
+    private func noisePNG(width: Int, height: Int) throws -> Data {
+        var generator = SystemRandomNumberGenerator()
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for index in pixels.indices where index % 4 != 3 { pixels[index] = UInt8.random(in: 0...255, using: &generator) }
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try XCTUnwrap(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8,
+                                              bytesPerRow: width * 4, space: space,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try XCTUnwrap(context.makeImage())
+        let data = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        return data as Data
+    }
+
+    func testLargePNGIsSentAsJPEGUnderTheLimit() throws {
+        let png = try noisePNG(width: 1800, height: 1200)
+        XCTAssertGreaterThan(png.count, MCPImage.maxBytes)
+        let content = MCPImage.content(png: png)
+        XCTAssertEqual(content.json["mimeType"]?.stringValue, "image/jpeg")
+        let data = try XCTUnwrap(Data(base64Encoded: content.json["data"]?.stringValue ?? ""))
+        XCTAssertLessThanOrEqual(data.count, MCPImage.maxBytes)
+        XCTAssertNotNil(content.note)
+    }
+
+    func testSmallPNGStaysAsItIs() throws {
+        let png = try noisePNG(width: 40, height: 30)
+        let content = MCPImage.content(png: png)
+        XCTAssertEqual(content.json["mimeType"]?.stringValue, "image/png")
+        XCTAssertEqual(content.json["data"]?.stringValue, png.base64EncodedString())
+        XCTAssertNil(content.note)
+    }
+
+    func testSeveralImagesAreNotSentTwice() {
+        let one = BrowserSnapshotImage(device: nil, width: 1, height: 1, png: Data([1]))
+        XCTAssertNotNil(BrowserSnapshotImage.result([one])["png_base64"])
+        XCTAssertNil(BrowserSnapshotImage.result([one, one])["png_base64"])
+        XCTAssertEqual(BrowserSnapshotImage.images(from: BrowserSnapshotImage.result([one, one]))?.count, 2)
+    }
 }

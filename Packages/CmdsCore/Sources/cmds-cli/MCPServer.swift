@@ -706,14 +706,20 @@ final class MCPServer {
                 guard let base64 = result["png_base64"]?.stringValue, !base64.isEmpty else {
                     throw ToolError(message: "the snapshot returned no image")
                 }
-                return [.object(["type": "image", "data": .string(base64), "mimeType": "image/png"])]  // older app
+                guard let png = Data(base64Encoded: base64) else { throw ToolError(message: "the snapshot returned no image") }
+                return [MCPImage.content(png: png).json]  // older app
             }
             guard !images.isEmpty else { throw ToolError(message: "the snapshot returned no image") }
-            if request.isPlain, images.count == 1 { return [Self.image(images[0])] }  // else: a responsive view's frames
+            if request.isPlain, images.count == 1 {  // else: a responsive view's frames
+                let content = MCPImage.content(png: images[0].png)
+                return content.note.map { [Self.text($0), content.json] } ?? [content.json]
+            }
             return images.flatMap { image -> [JSONValue] in
                 let what = request.selector.map { "element \($0)" } ?? (request.fullPage ? "full page" : "visible page")
                 let size = image.device.map { "\($0), " } ?? ""
-                return [Self.text("\(size)\(what), \(image.width)×\(image.height) CSS px"), Self.image(image)]
+                let content = MCPImage.content(png: image.png)
+                let note = content.note.map { " " + $0 } ?? ""
+                return [Self.text("\(size)\(what), \(image.width)×\(image.height) CSS px\(note)"), content.json]
             }
         case "browser_set_viewport":
             let change = try toolArguments { try BrowserViewportChange(params: arguments) }
@@ -1350,10 +1356,6 @@ final class MCPServer {
     // MARK: JSON-RPC
 
     private static func text(_ string: String) -> JSONValue { .object(["type": "text", "text": .string(string)]) }
-
-    private static func image(_ image: BrowserSnapshotImage) -> JSONValue {
-        .object(["type": "image", "data": .string(image.png.base64EncodedString()), "mimeType": "image/png"])
-    }
 
     private static func toolResult(_ content: [JSONValue], isError: Bool = false) -> JSONValue {
         .object(["content": .array(content), "isError": .bool(isError)])

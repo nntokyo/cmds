@@ -24,7 +24,10 @@ public final class CmdsClient {
 
     public let socketPath: String
     private(set) var fd: Int32
-    private var buffer = JSONLineBuffer()
+    /// Answers come from the app, which may send several large images (a snapshot of a busy page): more room than the
+    /// app gives a peer's requests (#745).
+    private var buffer = JSONLineBuffer(maxLineLength: CmdsClient.maxAnswerLength)
+    public static let maxAnswerLength = 64 * 1024 * 1024
     private var pendingLines: [Data] = []
     private var pendingEvents: [RPCEvent] = []
     private var nextID = 1
