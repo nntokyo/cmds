@@ -793,7 +793,7 @@ final class APIServer {
                         break
                     }
                     let schedule = try params.value?["schedule"].map { try $0.decode(Schedule.self) }
-                    png = ScheduleEditorController.debugSnapshot(of: schedule)
+                    png = ScheduleEditorController.debugSnapshot(of: schedule, dark: try params.bool("dark") ?? false)
                 case "passwords", "profiles":
                     // The password and login profile managers (`dark`: in the dark appearance).
                     let manager: NSWindowController = try params.string("what") == "passwords"
