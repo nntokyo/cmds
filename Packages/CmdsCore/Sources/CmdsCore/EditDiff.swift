@@ -8,9 +8,28 @@ public struct EditDiff: Equatable, Sendable {
         public var new: String
     }
 
-    public var changes: [Change]
+    public let changes: [Change]
     /// Write: the whole file is new (shown as added lines).
-    public var isNewFile = false
+    public let isNewFile: Bool
+    /// The diff's lines, worked out once (a chat view draws a tool row again and again).
+    public let lines: [Line]
+    public let added: Int
+    public let removed: Int
+
+    public init(changes: [Change], isNewFile: Bool = false) {
+        self.changes = changes
+        self.isNewFile = isNewFile
+        var result: [Line] = []
+        for change in changes {
+            let next = Self.lines(old: change.old, new: change.new)
+            // One gap between changes, not two when the next starts with one.
+            if !result.isEmpty, result.last != .gap, next.first != .gap { result.append(.gap) }
+            if !result.isEmpty, result.last == .gap, next.first == .gap { result += next.dropFirst() } else { result += next }
+        }
+        lines = result
+        added = result.count { if case .added = $0 { true } else { false } }
+        removed = result.count { if case .removed = $0 { true } else { false } }
+    }
 
     /// Longest text kept per side of a change; longer ones are cut (the chat view shows them folded anyway).
     public static let textLimit = 20_000
@@ -43,19 +62,17 @@ public struct EditDiff: Equatable, Sendable {
         case same(String), removed(String), added(String), gap
     }
 
-    /// Each change as lines: the longest common run of lines kept as "same" (only `context` of them around the changed
-    /// ones; a `gap` for the rest), a separator `gap` between changes.
-    public var lines: [Line] {
-        var result: [Line] = []
-        for (index, change) in changes.enumerated() {
-            if index > 0 { result.append(.gap) }
-            result += Self.lines(old: change.old, new: change.new)
-        }
-        return result
-    }
-
+    /// A file's text as lines: CRLF or CR line ends, no empty line after a final line break, and terminal codes and
+    /// other control characters taken out (a file's text must not restyle or blank the chat's lines).
     static func split(_ text: String) -> [String] {
-        text.isEmpty ? [] : text.components(separatedBy: "\n")
+        var text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        if text.hasSuffix("\n") { text.removeLast() }
+        guard !text.isEmpty else { return [] }
+        return text.components(separatedBy: "\n").map { line in
+            String(String.UnicodeScalarView(ChatStyledText.withoutEscapes(line).unicodeScalars.filter {
+                $0 == "\t" || !($0.properties.generalCategory == .control)
+            }))
+        }
     }
 
     static func lines(old: String, new: String) -> [Line] {
@@ -63,17 +80,20 @@ public struct EditDiff: Equatable, Sendable {
         var all: [Line] = []
         // A longest common subsequence of lines; very long sides fall back to all removed, then all added.
         if a.count * b.count <= 250_000 {
-            var table = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
+            // One flat table of (a.count + 1) × (b.count + 1) lengths.
+            let width = b.count + 1
+            var table = [Int32](repeating: 0, count: (a.count + 1) * width)
+            func at(_ i: Int, _ j: Int) -> Int32 { table[i * width + j] }
             for i in stride(from: a.count - 1, through: 0, by: -1) {
                 for j in stride(from: b.count - 1, through: 0, by: -1) {
-                    table[i][j] = a[i] == b[j] ? table[i + 1][j + 1] + 1 : max(table[i + 1][j], table[i][j + 1])
+                    table[i * width + j] = a[i] == b[j] ? at(i + 1, j + 1) + 1 : max(at(i + 1, j), at(i, j + 1))
                 }
             }
             var i = 0, j = 0
             while i < a.count || j < b.count {
                 if i < a.count, j < b.count, a[i] == b[j] {
                     all.append(.same(a[i])); i += 1; j += 1
-                } else if j < b.count, i == a.count || table[i][j + 1] >= table[i + 1][j] {
+                } else if j < b.count, i == a.count || at(i, j + 1) >= at(i + 1, j) {
                     all.append(.added(b[j])); j += 1
                 } else {
                     all.append(.removed(a[i])); i += 1
