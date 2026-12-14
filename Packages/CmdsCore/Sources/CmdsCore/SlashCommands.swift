@@ -2,10 +2,11 @@ import Foundation
 
 /// The slash commands an agent takes, for completion in the chat view's message box (#694): Claude Code's built-in
 /// commands, the user's and the project's custom commands (`commands/**/*.md`, `/dir:name` for subfolders) and skills
-/// (`skills/<name>/SKILL.md`), with the `description` of their front matter (else their first line of text).
+/// (`skills/<name>/SKILL.md`), and those of enabled Claude Code plugins (`/plugin:name`, #712), with the `description`
+/// of their front matter (else their first line of text).
 public enum SlashCommands {
     public struct Command: Equatable, Sendable {
-        public enum Source: String, Sendable { case builtIn, user, project, skill }
+        public enum Source: String, Sendable { case builtIn, user, project, skill, plugin }
         /// Without the slash: `compact`, `frontend:review`.
         public var name: String
         public var description: String
@@ -52,6 +53,7 @@ public enum SlashCommands {
         }
         found += commands(in: config.appendingPathComponent("commands"), source: .user)
         found += skills(in: config.appendingPathComponent("skills"))
+        found += plugins(config: config, cwd: cwd)
         found += claudeBuiltIns
         var seen = Set<String>()
         return found.filter { seen.insert($0.name).inserted }.sorted { $0.name < $1.name }
@@ -67,14 +69,150 @@ public enum SlashCommands {
     }
 
     /// The slash command being typed: the box holds only `/` and a name so far (no space, one line); nil otherwise.
+    /// A full-width `／` and full-width letters (a Japanese input method) count as their ASCII forms (#712).
     public static func typedName(in text: String) -> String? {
-        guard text.hasPrefix("/") else { return nil }
+        guard text.hasPrefix("/") || text.hasPrefix("\u{FF0F}") else { return nil }
         let name = text.dropFirst()
         guard !name.contains(where: { $0.isWhitespace }) else { return nil }
-        return String(name)
+        return asciiWidth(String(name))
     }
 
-    static func commands(in folder: URL, source: Command.Source) -> [Command] {
+    /// Full-width ASCII forms (U+FF01–FF5E) as ASCII; everything else (katakana, kanji) unchanged.
+    static func asciiWidth(_ text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if (0xFF01...0xFF5E).contains(scalar.value), let ascii = Unicode.Scalar(scalar.value - 0xFEE0) {
+                scalars.append(ascii)
+            } else {
+                scalars.append(scalar)
+            }
+        }
+        return String(scalars)
+    }
+
+    /// A message starting with a full-width `／` and one of `known`'s names (typed whole, so the list never completed
+    /// it) with the ASCII `/` and name Claude Code takes as a command (#712); any other text unchanged.
+    public static func asciiCommand(_ text: String, known: [Command]) -> String {
+        guard text.hasPrefix("\u{FF0F}") else { return text }
+        let rest = text.dropFirst()
+        let end = rest.firstIndex(where: { $0.isWhitespace }) ?? rest.endIndex
+        let typed = asciiWidth(String(rest[..<end]))
+        guard let command = known.first(where: { $0.name.lowercased() == typed.lowercased() }) else { return text }
+        return "/" + command.name + rest[end...]
+    }
+
+    /// Commands and skills of the Claude Code plugins installed in `config` (`plugins/installed_plugins.json`) and
+    /// enabled (`enabledPlugins` of the user's, the project's and the project's local settings, later ones winning;
+    /// installed without an entry counts as enabled). A plugin installed for a project only shows in that project.
+    /// Named `plugin:command` (the plugin's name from `.claude-plugin/plugin.json`, else its key before `@`).
+    static func plugins(config: URL, cwd: String?) -> [Command] {
+        let installed = config.appendingPathComponent("plugins/installed_plugins.json")
+        guard let data = try? Data(contentsOf: installed),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let entries = root["plugins"] as? [String: Any] else { return [] }
+        var settings = [config.appendingPathComponent("settings.json")]
+        if let cwd {
+            let project = URL(fileURLWithPath: cwd).appendingPathComponent(".claude")
+            settings += [project.appendingPathComponent("settings.json"), project.appendingPathComponent("settings.local.json")]
+        }
+        var enabled: [String: Bool] = [:]
+        for file in settings {
+            guard let data = try? Data(contentsOf: file),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let map = object["enabledPlugins"] as? [String: Any] else { continue }
+            // Only `true` turns a plugin on (a version list or anything else does not).
+            for (key, value) in map { enabled[key] = (value as? Bool) == true }
+        }
+        let here = cwd.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path }
+        var result: [Command] = []
+        for (key, value) in entries.sorted(by: { $0.key < $1.key }) where enabled[key] != false {
+            let installs = (value as? [[String: Any]]) ?? []
+            // A user install anywhere; a project or local install only in its project (or below it).
+            guard let install = installs.first(where: { entry in
+                let scope = entry["scope"] as? String ?? "user"
+                if scope == "user" { return true }
+                guard let project = entry["projectPath"] as? String, let here else { return false }
+                let root = URL(fileURLWithPath: project).resolvingSymlinksInPath().standardizedFileURL.path
+                return here == root || here.hasPrefix(root + "/")
+            }), let path = install["installPath"] as? String else { continue }
+            let folder = URL(fileURLWithPath: path)
+            var name = String(key.split(separator: "@").first ?? Substring(key))
+            let manifest = (try? Data(contentsOf: folder.appendingPathComponent(".claude-plugin/plugin.json")))
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+            if let declared = manifest["name"] as? String, !declared.isEmpty { name = declared }
+            // Installed without an enabledPlugins entry: on unless the plugin says `defaultEnabled: false`.
+            if enabled[key] == nil, (manifest["defaultEnabled"] as? Bool) == false { continue }
+            guard !name.isEmpty, !name.contains(where: { $0.isWhitespace }) else { continue }
+            let own = pluginCommands(folder: folder, manifest: manifest) + pluginSkills(folder: folder, manifest: manifest)
+            for command in own.prefix(200) {
+                result.append(Command(name: name + ":" + command.name, description: command.description, source: .plugin))
+            }
+            if result.count >= 500 { break }
+        }
+        return result
+    }
+
+    /// A path of the manifest inside the plugin's folder (`./commands/x.md`); nil when it leads outside it.
+    private static func inside(_ folder: URL, _ path: String) -> URL? {
+        let root = folder.resolvingSymlinksInPath().standardizedFileURL.path
+        let url = (path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder.appendingPathComponent(path))
+            .resolvingSymlinksInPath().standardizedFileURL
+        return url.path == root || url.path.hasPrefix(root + "/") ? url : nil
+    }
+
+    /// A plugin's commands: `commands/` (subfolders join the name with `:`, `db:migrate`), or what its manifest's
+    /// `commands` gives instead (a path or paths to folders or `.md` files, or a map of names to `{source,
+    /// description}`).
+    static func pluginCommands(folder: URL, manifest: [String: Any]) -> [Command] {
+        func from(_ path: String) -> [Command] {
+            guard let url = inside(folder, path) else { return [] }
+            var isFolder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) else { return [] }
+            if isFolder.boolValue { return commands(in: url, source: .plugin, nested: true) }
+            guard url.pathExtension == "md" else { return [] }
+            let name = url.deletingPathExtension().lastPathComponent
+            guard !name.contains(where: { $0.isWhitespace }) else { return [] }
+            return [Command(name: name, description: description(file(url)), source: .plugin)]
+        }
+        switch manifest["commands"] {
+        case let path as String: return from(path)
+        case let paths as [String]: return paths.prefix(100).flatMap(from)
+        case let map as [String: Any]:
+            return map.keys.sorted().prefix(200).compactMap { key -> Command? in
+                guard !key.contains(where: { $0.isWhitespace }) else { return nil }
+                let entry = map[key] as? [String: Any] ?? [:]
+                var text = entry["description"] as? String ?? ""
+                if text.isEmpty, let source = entry["source"] as? String, let url = inside(folder, source) {
+                    text = description(file(url))
+                }
+                return Command(name: key, description: String(text.prefix(120)), source: .plugin)
+            }
+        default: return commands(in: folder.appendingPathComponent("commands"), source: .plugin, nested: true)
+        }
+    }
+
+    /// A plugin's skills: `skills/`, the folders its manifest's `skills` adds (a folder of skills, or one skill's
+    /// folder), and a `SKILL.md` at its root when it has no `skills/` folder.
+    static func pluginSkills(folder: URL, manifest: [String: Any]) -> [Command] {
+        var found = skills(in: folder.appendingPathComponent("skills"))
+        let extra: [String] = (manifest["skills"] as? String).map { [$0] } ?? (manifest["skills"] as? [String]) ?? []
+        for path in extra.prefix(50) {
+            guard let url = inside(folder, path) else { continue }
+            if FileManager.default.fileExists(atPath: url.appendingPathComponent("SKILL.md").path) {
+                found += skill(at: url)
+            } else {
+                found += skills(in: url)
+            }
+        }
+        let rootSkill = folder.appendingPathComponent("SKILL.md")
+        if !FileManager.default.fileExists(atPath: folder.appendingPathComponent("skills").path),
+           FileManager.default.fileExists(atPath: rootSkill.path) {
+            found += skill(at: folder)
+        }
+        return found
+    }
+
+    static func commands(in folder: URL, source: Command.Source, nested: Bool = false) -> [Command] {
         // The folder itself may be a symlink (dotfiles): the enumerator does not follow it, so walk its real path.
         // Paths relative to it, as the enumerator gives them (a real path may or may not start with /private).
         let base = folder.resolvingSymlinksInPath()
@@ -88,12 +226,14 @@ public enum SlashCommands {
             if parts.contains(where: { $0.hasPrefix(".") }) { continue } // hidden files and folders
             guard (relative as NSString).pathExtension == "md" else { continue }
             let url = base.appendingPathComponent(relative)
-            let name = (parts.last! as NSString).deletingPathExtension
+            let stem = (parts.last! as NSString).deletingPathExtension
+            // Plugins name nested commands by their folders (`db:migrate`); elsewhere subfolders only label them.
+            let name = nested ? (parts.dropLast() + [stem]).joined(separator: ":") : stem
             // A name with blanks cannot be typed as a command.
             guard !name.isEmpty, !name.contains(where: { $0.isWhitespace }) else { continue }
             // Subfolders only label the command in Claude Code ("(project:team)"): the name is the file's.
             var description = Self.description(file(url))
-            if parts.count > 1 { description += (description.isEmpty ? "" : " ") + "(\(parts.dropLast().joined(separator: "/")))" }
+            if parts.count > 1, !nested { description += (description.isEmpty ? "" : " ") + "(\(parts.dropLast().joined(separator: "/")))" }
             result.append(Command(name: name, description: description, source: source))
         }
         return result
@@ -103,14 +243,17 @@ public enum SlashCommands {
         guard let entries = try? FileManager.default.contentsOfDirectory(at: folder.resolvingSymlinksInPath(),
                                                                          includingPropertiesForKeys: nil,
                                                                          options: [.skipsHiddenFiles]) else { return [] }
-        return entries.prefix(500).compactMap { entry in
-            let path = entry.appendingPathComponent("SKILL.md")
-            guard FileManager.default.fileExists(atPath: path.path) else { return nil }
-            let parsed = file(path)
-            let name = parsed.front["name"].flatMap { $0.isEmpty ? nil : $0 } ?? entry.lastPathComponent
-            guard !name.contains(where: { $0.isWhitespace }) else { return nil }
-            return Command(name: name, description: description(parsed), source: .skill)
-        }
+        return entries.prefix(500).flatMap { skill(at: $0) }
+    }
+
+    /// The skill in `folder` (its `SKILL.md`): named by its front matter's `name`, else the folder.
+    static func skill(at folder: URL) -> [Command] {
+        let path = folder.appendingPathComponent("SKILL.md")
+        guard FileManager.default.fileExists(atPath: path.path) else { return [] }
+        let parsed = file(path)
+        let name = parsed.front["name"].flatMap { $0.isEmpty ? nil : $0 } ?? folder.lastPathComponent
+        guard !name.contains(where: { $0.isWhitespace }) else { return [] }
+        return [Command(name: name, description: description(parsed), source: .skill)]
     }
 
     /// A file's front matter (`key: value` lines between the first two `---` lines; quotes taken off; `>` and `|`

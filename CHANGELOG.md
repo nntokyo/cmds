@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Chat view: the `/` list also shows the commands and skills of enabled Claude Code plugins (`/plugin:name`), and opens for a full-width `／` typed with a Japanese input method; a command typed whole after `／` is sent with the ASCII `/` (#712).
+
 ## [0.75.1] - 2026-12-15
 
 ### Changed
