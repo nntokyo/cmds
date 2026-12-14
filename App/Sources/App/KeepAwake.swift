@@ -370,7 +370,7 @@ final class PmsetSleepSystem: SleepDisabledSystem {
             throw LidSleepError.failed("could not build the AppleScript")
         }
         var error: NSDictionary?
-        script.executeAndReturnError(&error)
+        HangWatchdog.shared.whileWaitingForPerson { _ = script.executeAndReturnError(&error) }
         guard let error else { return }
         if (error[NSAppleScript.errorNumber] as? Int) == -128 { throw LidSleepError.cancelled }
         throw LidSleepError.failed(error[NSAppleScript.errorMessage] as? String ?? "pmset failed")

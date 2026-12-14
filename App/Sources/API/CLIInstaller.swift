@@ -76,7 +76,7 @@ final class CLIInstaller: NSObject {
             do shell script "mkdir -p " & quoted form of \(literal(directory)) & " && ln -sfn " & quoted form of \(literal(target)) & " " & quoted form of \(literal(Self.linkPath)) with administrator privileges
             """
         var error: NSDictionary?
-        NSAppleScript(source: source)?.executeAndReturnError(&error)
+        HangWatchdog.shared.whileWaitingForPerson { _ = NSAppleScript(source: source)?.executeAndReturnError(&error) }
         guard let error else { return true }
         if (error[NSAppleScript.errorNumber] as? Int) == -128 { return false } // user cancelled
         show(String(localized: "Could not install the command line tool: \(error[NSAppleScript.errorMessage] as? String ?? String(localized: "unknown error"))"), style: .warning)

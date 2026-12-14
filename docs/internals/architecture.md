@@ -732,6 +732,10 @@ second from a background queue:
 - After 30 s, `/usr/bin/sample` records every thread for 3 s into `<support dir>/hangs/hang-YYYYMMDD-HHMMSS.txt`
   (0600; once per hang, at most every 10 minutes, the newest 5 kept), and `hangs/hangs.log` notes when it started
   and, once the main thread answers again, how long it lasted. The log category `hang` says the same.
+- Not while cmds' own administrator password dialog waits for an answer (Keep Awake With Lid Closed, turned on or
+  restored at quit, and installing the command line tool run `NSAppleScript` on the main thread):
+  `whileWaitingForPerson`. `system.ping` still answers busy then, with `waitingForPerson: true`. (A hang of 0.69.0 at
+  quit was this dialog left unanswered.)
 
 Look at the main thread (`com.apple.main-thread`) in the sample to see what it waited on. To try it,
 `debug.block_main {seconds}` holds the main thread of a DEBUG build.

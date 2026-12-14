@@ -44,7 +44,7 @@ One JSON object per line, in both directions. Lines are capped at 8 MB.
 
 | Method | Params | Result |
 |---|---|---|
-| `system.ping` | – | `{"pong": true}`. While the app's main thread has not answered for 5 s or more (a hang), answered from the socket's own thread: `{"pong": true, "busy": true, "mainBlockedSeconds", "hangReport"}` (`hangReport`: the latest sample, see [Hangs](../internals/architecture.md#hangs)) |
+| `system.ping` | – | `{"pong": true}`. While the app's main thread has not answered for 5 s or more (a hang), answered from the socket's own thread: `{"pong": true, "busy": true, "mainBlockedSeconds", "waitingForPerson", "hangReport"}` (`waitingForPerson`: true while cmds' own administrator password dialog waits for an answer, which is not recorded as a hang; `hangReport`: the latest sample, see [Hangs](../internals/architecture.md#hangs)) |
 | `system.identify` | – | `{"version", "build", "pid", "socketPath", "cliPath"}` |
 | `app.doctor` | – | `{"findings": [{"id", "level": "ok"\|"note"\|"warn", "text", "fix"?}]}`, ids `version`/`update`, `resume`, `login`, `schedules`, `session-jobs` (only when a session holds CronCreate jobs not moved), `agy-resume` (only when agy runs interactively in a local pane without reporting to cmds), `hangs`, `memory`, `bluetooth` (only while Bluetooth sync runs); read only; local socket only |
 | `app.login_item` | `enabled?` (turn Open cmds at login on or off) | `{"status": "on"\|"off"\|"needsApproval"\|"unavailable", "problem"?}`; `invalidParams` when this copy is not in an Applications folder or macOS refuses. Isolated instances keep it in memory. Local socket only |
