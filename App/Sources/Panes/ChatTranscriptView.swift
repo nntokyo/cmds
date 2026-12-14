@@ -472,7 +472,7 @@ final class ChatTranscriptView: NSView {
 
     /// A reply's Markdown: fenced code blocks in a monospaced font on a tinted background, headings in bold (larger
     /// for levels 1 and 2), tables lined up, list items with bullets and a hanging indent, and the rest with its
-    /// inline Markdown (`inlineMarkdown`). Quotes stay as typed.
+    /// inline Markdown (`inlineMarkdown`); quotes with a bar.
     static func markdown(_ text: String) -> NSAttributedString {
         let blocks = ChatMarkdownBlocks.split(text)
         if blocks.count == 1, case .text(let only) = blocks[0] { return inlineMarkdown(only) }
@@ -501,6 +501,8 @@ final class ChatTranscriptView: NSView {
                 result.append(heading)
             case .listItem(let item):
                 result.append(listItem(item))
+            case .quote(let level, let text):
+                result.append(quote(level: level, text: text))
             case .table(let header, let alignments, let rows, let source):
                 result.append(table(header: header, alignments: alignments, rows: rows, source: source))
             case .code(_, let code):
@@ -543,6 +545,28 @@ final class ChatTranscriptView: NSView {
         line.append(inlineMarkdown(item.text))
         // Continuation lines as line separators: one paragraph, so they line up under the text (the hanging indent).
         line.mutableString.replaceOccurrences(of: "\n", with: "\u{2028}", range: NSRange(location: 0, length: line.length))
+        line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
+        return line
+    }
+
+    /// A block quote's line: a bar per level in the separator colour, the text in the secondary colour, wrapped
+    /// lines under the text.
+    static func quote(level: Int, text: String) -> NSAttributedString {
+        let body = NSFont.systemFont(ofSize: 13)
+        let bars = Array(repeating: "▎", count: min(level, 4)).joined(separator: " ")
+        let barAttributes: [NSAttributedString.Key: Any] = [.font: body, .foregroundColor: NSColor.tertiaryLabelColor]
+        let textStart = ceil((bars as NSString).size(withAttributes: barAttributes).width) + 6
+        let style = NSMutableParagraphStyle()
+        style.headIndent = textStart
+        style.tabStops = [NSTextTab(textAlignment: .left, location: textStart)]
+        style.defaultTabInterval = 0
+        let line = NSMutableAttributedString(string: bars + "\t", attributes: barAttributes)
+        let quoted = NSMutableAttributedString(attributedString: inlineMarkdown(text))
+        let whole = NSRange(location: 0, length: quoted.length)
+        quoted.enumerateAttribute(.link, in: whole) { value, range, _ in
+            if value == nil { quoted.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range) }
+        }
+        line.append(quoted)
         line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
         return line
     }

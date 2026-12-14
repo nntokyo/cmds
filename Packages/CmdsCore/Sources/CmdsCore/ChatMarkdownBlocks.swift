@@ -13,6 +13,8 @@ public enum ChatMarkdownBlocks {
         /// `source` is its lines as typed (shown instead when the table is too wide to line up).
         case table(header: [String], alignments: [Alignment], rows: [[String]], source: String)
         case listItem(ListItem)
+        /// A block quote's line (`> text`); `level` 1 for `>`, 2 for `> >` or `>>`; empty text for a `>` alone.
+        case quote(level: Int, text: String)
     }
 
     public enum Alignment: Equatable, Sendable { case left, center, right }
@@ -55,6 +57,26 @@ public enum ChatMarkdownBlocks {
             if let item = listItem(line, open: &open, interruptsParagraph: inParagraph) {
                 flushText()
                 blocks.append(.listItem(item))
+                i += 1
+                continue
+            }
+            // Inside an open list item a `>` line stays part of the item (as typed), so the list goes on.
+            if open.isEmpty || indent < open[0].content, let (level, body) = quoteLine(line) {
+                flushText()
+                open.removeAll()
+                if let fence = fence(body[...]) {
+                    // A fenced block inside the quote: code, its lines without the quote markers.
+                    var code: [String] = []
+                    i += 1
+                    while i < lines.count, let (inner, text) = quoteLine(lines[i]), inner == level, !closes(text[...], fence: fence) {
+                        code.append(text)
+                        i += 1
+                    }
+                    if i < lines.count, let (inner, text) = quoteLine(lines[i]), inner == level, closes(text[...], fence: fence) { i += 1 }
+                    blocks.append(.code(language: fence.language, text: code.joined(separator: "\n")))
+                    continue
+                }
+                blocks.append(.quote(level: level, text: body.trimmingCharacters(in: .whitespaces)))
                 i += 1
                 continue
             }
@@ -240,5 +262,28 @@ public enum ChatMarkdownBlocks {
             break
         }
         return ListItem(level: kept.count, marker: ordered ? marker : nil, checked: checked, text: text)
+    }
+
+    /// `> text` (at most 3 spaces in): its level (`>>`, `> >`) and the text after the markers and one space. The
+    /// last marker needs a space or the line's end after it (`>= 3.0`, `>>>` prompts and `>>>>>>> branch` are text).
+    static func quoteLine(_ line: Substring) -> (level: Int, text: String)? {
+        guard line.prefix(while: { $0 == " " }).count <= 3 else { return nil }
+        var rest = line.drop { $0 == " " }
+        guard rest.first == ">" else { return nil }
+        var level = 0
+        var run = 0 // markers in a row without a space
+        while rest.first == ">" {
+            level += 1
+            run += 1
+            guard run < 3 else { return nil }
+            rest = rest.dropFirst()
+            if rest.first == " " {
+                rest = rest.dropFirst()
+                run = 0
+            } else if let next = rest.first, next != ">" {
+                return nil
+            }
+        }
+        return (level, String(rest))
     }
 }

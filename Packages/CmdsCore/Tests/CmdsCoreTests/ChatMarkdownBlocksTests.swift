@@ -109,4 +109,25 @@ final class ChatMarkdownBlocksTests: XCTestCase {
             .listItem(I(level: 0, marker: nil, checked: false, text: "[x] foo")),
         ])
     }
+
+    func testQuotes() {
+        XCTAssertEqual(ChatMarkdownBlocks.split("You wrote:\n> Fix the **build**\n>\n>> nested\n> > also\nOK, 2 > 1"), [
+            .text("You wrote:"),
+            .quote(level: 1, text: "Fix the **build**"),
+            .quote(level: 1, text: ""),
+            .quote(level: 2, text: "nested"),
+            .quote(level: 2, text: "also"),
+            .text("OK, 2 > 1"),
+        ])
+        XCTAssertEqual(ChatMarkdownBlocks.split("    > code"), [.text("    > code")])
+        XCTAssertEqual(ChatMarkdownBlocks.split(">>> import os\n>= 3.0\n>>>>>>> branch"), [.text(">>> import os\n>= 3.0\n>>>>>>> branch")])
+        // A fence inside a quote is code (indent kept); a quote inside a list item keeps the list going.
+        XCTAssertEqual(ChatMarkdownBlocks.split("> ```python\n> def f():\n>     return 1\n> ```\n> after"), [
+            .code(language: "python", text: "def f():\n    return 1"), .quote(level: 1, text: "after"),
+        ])
+        XCTAssertEqual(ChatMarkdownBlocks.split("- parent\n  > note\n  - child"), [
+            .listItem(.init(level: 0, marker: nil, checked: nil, text: "parent\n> note")),
+            .listItem(.init(level: 1, marker: nil, checked: nil, text: "child")),
+        ])
+    }
 }
