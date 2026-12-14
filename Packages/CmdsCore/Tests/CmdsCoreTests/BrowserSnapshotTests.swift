@@ -94,8 +94,10 @@ final class BrowserSnapshotTests: XCTestCase {
         let images = [BrowserSnapshotImage(device: "iphone", width: 393, height: 2000, png: Data([1, 2])),
                       BrowserSnapshotImage(device: nil, width: 800, height: 600, png: Data([3]))]
         let result = BrowserSnapshotImage.result(images)
-        XCTAssertEqual(result["png_base64"], .string(Data([1, 2]).base64EncodedString()))
+        // Several images are sent once each (#745); one image also as png_base64, for older clients.
+        XCTAssertNil(result["png_base64"])
         XCTAssertEqual(BrowserSnapshotImage.images(from: result), images)
+        XCTAssertEqual(BrowserSnapshotImage.result([images[0]])["png_base64"], .string(Data([1, 2]).base64EncodedString()))
         // An app older than #169 answers with the visible page only.
         XCTAssertNil(BrowserSnapshotImage.images(from: ["png_base64": "AQI="]))
     }

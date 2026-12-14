@@ -215,8 +215,9 @@ final class SocketConnection: @unchecked Sendable {
             lock.unlock()
             return
         }
-        pendingBytes += data.count
+        // Only answers queued before this one count: one large answer (images) is sent, however big (#745).
         let overflow = pendingBytes > Self.maxPendingBytes
+        pendingBytes += data.count
         lock.unlock()
         if overflow {
             apiLog.error("connection \(self.id) is not reading; dropping it")

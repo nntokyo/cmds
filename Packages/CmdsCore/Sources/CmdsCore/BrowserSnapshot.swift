@@ -162,13 +162,13 @@ public struct BrowserSnapshotImage: Equatable, Sendable {
         ])
     }
 
-    /// The answer: `png_base64` (the first image, what older clients read) and `images` (all of them; its presence
-    /// tells a client that the app knows the #169 params).
+    /// The answer: `images` (all of them; its presence tells a client that the app knows the #169 params) and, for one
+    /// image, `png_base64` as well (what older clients read; they only asked for one). Several images are not sent twice
+    /// over: device snapshots of a busy page ran to tens of megabytes (#745).
     public static func result(_ images: [BrowserSnapshotImage]) -> JSONValue {
-        .object([
-            "png_base64": .string(images.first?.png.base64EncodedString() ?? ""),
-            "images": .array(images.map(\.json)),
-        ])
+        var object: [String: JSONValue] = ["images": .array(images.map(\.json))]
+        if images.count <= 1 { object["png_base64"] = .string(images.first?.png.base64EncodedString() ?? "") }
+        return .object(object)
     }
 
     /// Reads `result` back; nil when it has no `images` (an app older than #169, which ignored the new params).
