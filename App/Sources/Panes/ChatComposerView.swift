@@ -107,7 +107,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         questionBox.orientation = .vertical
         questionBox.alignment = .leading
         questionBox.spacing = 4
-        blockedLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        blockedLabel.font = .systemFont(ofSize: ChatTranscriptView.scaled(NSFont.smallSystemFontSize))
         blockedLabel.textColor = .secondaryLabelColor
         attachButton.symbolConfiguration = .init(pointSize: 15, weight: .regular)
         attachButton.contentTintColor = .secondaryLabelColor
@@ -177,7 +177,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         guard let question else { return }
         if let text = question.question {
             let label = NSTextField(wrappingLabelWithString: text)
-            label.font = .systemFont(ofSize: 13, weight: .medium)
+            label.font = .systemFont(ofSize: ChatTranscriptView.scaled(13), weight: .medium)
             questionBox.addArrangedSubview(label)
         }
         for option in question.options {
@@ -261,6 +261,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         textView.font = font
         textView.typingAttributes[.font] = font
         placeholder.font = font
+        blockedLabel.font = .systemFont(ofSize: ChatTranscriptView.scaled(NSFont.smallSystemFontSize))
         textDidChange(Notification(name: NSText.didChangeNotification, object: textView))
     }
 

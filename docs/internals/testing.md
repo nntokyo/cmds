@@ -184,7 +184,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `firstShown`, `views`, `openTools`, `links` (what the shown text would open: http, https and mailto only), `path`,
   `format` (`claude` / `codex`); it also runs the view's session check, which its timer skips while the window is not
   on screen; `snapshot` adds `png_base64`, a copy drawn in a window never shown (`width` in points, default 700; `top`
-  scrolled to the top; `show_all` presses every output's Show All; `copy` adds `copied`, each text as ⌘C copies it
+  scrolled to the top; `show_all` presses every output's Show All (without `snapshot`: in the live view, listed in
+  `expandedTools`); `copy` adds `copied`, each text as ⌘C copies it
   through the chat's field editor, from a private pasteboard; the find bar and its tints are drawn when open);
   `text_size` `bigger` / `smaller` / `actual` as ⌘+ / ⌘− / ⌘0 (returns `text_zoom` and `font_sizes`, the live view's
   first text and message box); `find` types into the chat's find bar (opened as ⌘F), `find_next` presses ⌘G that many

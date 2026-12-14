@@ -46,6 +46,8 @@ final class ChatTranscriptView: NSView {
     /// Tool calls opened by the person (by id), kept open when the call's view is rebuilt.
     /// Tool calls shown open (kept across refreshes; copied into `debug.chat`'s snapshot).
     var openTools: Set<String> = []
+    /// Tool calls whose output was shown whole (Show All), kept when the views are made again (text size).
+    var expandedTools: Set<String> = []
     private var timer: Timer?
     private var reading = false
     /// A refresh was asked for while a read ran (it may have started before the file grew): one more follows.
@@ -64,6 +66,7 @@ final class ChatTranscriptView: NSView {
         reader = ChatTranscriptReader(path: path, format: format)
         super.init(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
         NotificationCenter.default.addObserver(self, selector: #selector(zoomChanged), name: .chatZoomChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(textChanged(_:)), name: .chatTextChanged, object: nil)
         composer.agentName = switch format {
         case .codex: "Codex"
         case .antigravity: "Antigravity"
@@ -89,7 +92,8 @@ final class ChatTranscriptView: NSView {
     private func buildHeader() {
         header.translatesAutoresizingMaskIntoConstraints = false
         let title = NSTextField(labelWithString: String(localized: "Chat", comment: "chat view (#593): header of an agent session (Claude Code, Codex) shown as a chat"))
-        title.font = .systemFont(ofSize: ChatTranscriptView.scaled(NSFont.smallSystemFontSize), weight: .medium)
+        // Chrome, like the Show CLI button: not scaled with the chat's text (#687).
+        title.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
         title.textColor = .secondaryLabelColor
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -373,6 +377,7 @@ final class ChatTranscriptView: NSView {
         layoutSubtreeIfNeeded()
         let grown = (scroll.documentView?.frame.height ?? 0) - before
         scroll.contentView.scroll(to: NSPoint(x: 0, y: offset + grown))
+        if find.isOpen { find.search(keepPosition: true) }
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
@@ -408,8 +413,10 @@ final class ChatTranscriptView: NSView {
             field.didRedraw = { [weak self] wasAtBottom in if wasAtBottom { self?.scrollToBottom() } }
             return fullWidth(field)
         case .tool(let call):
-            return ToolCallRow(call: call, open: openTools.contains(call.id)) { [weak self] id, open in
-                if open { self?.openTools.insert(id) } else { self?.openTools.remove(id) }
+            return ToolCallRow(call: call, open: openTools.contains(call.id), expanded: expandedTools.contains(call.id),
+                               onExpand: { [weak self] id in self?.expandedTools.insert(id) }) { [weak self] id, open in
+                if open { self?.openTools.insert(id) } else { self?.openTools.remove(id); self?.expandedTools.remove(id) }
+                if self?.find.isOpen == true { self?.find.search(keepPosition: true) }
             }
         case .command(let name, let output):
             let text = NSMutableAttributedString(string: "› " + ChatStyledText.plain(name), attributes: [
@@ -784,6 +791,7 @@ final class ChatTranscriptView: NSView {
                         "firstShown": .number(Double(firstShown ?? 0)), "kinds": .array(kinds),
                         "views": .number(Double(itemViews.count)), "earlier": .bool(earlier.superview != nil),
                         "openTools": .array(openTools.sorted().map(JSONValue.string)),
+                        "expandedTools": .array(expandedTools.sorted().map(JSONValue.string)),
                         "links": .array(debugLinks().map(JSONValue.string))])
     }
 
@@ -869,14 +877,32 @@ extension ChatTranscriptView: TextSizeActions {
     @objc func cmdsTextSmaller(_ sender: Any?) { AppSettings.shared.chatZoom = PageZoomSteps.smaller(AppSettings.shared.chatZoom) }
     @objc func cmdsTextActualSize(_ sender: Any?) { AppSettings.shared.chatZoom = 1 }
 
-    /// Every shown item drawn again at the new size; a chat at its bottom stays there.
+    /// Every shown item drawn again at the new size; a chat at its bottom stays there, else the item at the top of
+    /// the view stays at the top (at the same share of its height).
     @objc func zoomChanged() {
+        layoutSubtreeIfNeeded()
+        let top = scroll.contentView.bounds.minY
+        let anchor = isScrolledToBottom ? nil : itemViews.firstIndex { $0.frame.maxY > top }.map { index in
+            (index, itemViews[index].frame.height > 0 ? (top - itemViews[index].frame.minY) / itemViews[index].frame.height : 0)
+        }
         let all = items
         itemViews.forEach { $0.removeFromSuperview() }
         itemViews = []
         items = Array(all.prefix(firstShown ?? 0))
         show(all)
         composer.applyTextSize()
+        if let (index, share) = anchor, index < itemViews.count {
+            layoutSubtreeIfNeeded()
+            let view = itemViews[index]
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, view.frame.minY + share * view.frame.height)))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+    }
+
+    /// A text changed in place (a table at a new width, Show All): an open find searches again.
+    @objc private func textChanged(_ note: Notification) {
+        guard find.isOpen, let changed = note.object as? NSView, changed.isDescendant(of: self) else { return }
+        find.search(keepPosition: true)
     }
 }
 
@@ -926,8 +952,14 @@ final class ToolCallRow: NSStackView {
     private let onToggle: (String, Bool) -> Void
     private(set) var isOpen = false
 
-    init(call: ChatTranscript.ToolCall, open: Bool, onToggle: @escaping (String, Bool) -> Void) {
+    private let expanded: Bool
+    private let onExpand: (String) -> Void
+
+    init(call: ChatTranscript.ToolCall, open: Bool, expanded: Bool = false, onExpand: @escaping (String) -> Void = { _ in },
+         onToggle: @escaping (String, Bool) -> Void) {
         self.call = call
+        self.expanded = expanded
+        self.onExpand = onExpand
         self.onToggle = onToggle
         super.init(frame: .zero)
         orientation = .vertical
@@ -971,6 +1003,8 @@ final class ToolCallRow: NSStackView {
             let text = call.result.map { $0.isEmpty ? String(localized: "(no output)", comment: "chat view (#593): a tool call that printed nothing") : $0 }
                 ?? String(localized: "Running…", comment: "chat view (#593): a tool call without its result yet")
             let output = OutputView(output: text, color: call.failed ? .systemRed : .secondaryLabelColor)
+            if expanded, output.isCut { output.showAll() }
+            output.onShowAll = { [onExpand, id = call.id] in onExpand(id) }
             addArrangedSubview(output)
             result = output
         } else {

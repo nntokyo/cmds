@@ -347,6 +347,8 @@ extension AppController {
         await withCheckedContinuation { continuation in view.refresh { continuation.resume() } }
         if earlier { view.debugShowEarlier() }
         let textSizeTaken = textSize.map { view.debugTextSize($0) }
+        // Without a snapshot, Show All is pressed in the live view.
+        let pressedLive = showAll && !snapshot ? view.debugPressShowAll() : nil
         if let findText {
             view.find.open()
             view.find.bar?.field.stringValue = findText
@@ -356,6 +358,7 @@ extension AppController {
         if let clickTool, !view.debugToggleTool(clickTool) { throw RPCError.notFound("no tool call \(clickTool) shown") }
         guard case .object(var state) = view.debugState() else { return .null }
         if let textSizeTaken { state["text_size_taken"] = .bool(textSizeTaken) }
+        if let pressedLive { state["pressed_show_all"] = .number(Double(pressedLive)) }
         state["shown"] = .bool(true)
         state["text_zoom"] = .number(AppSettings.shared.chatZoom)
         // The live view's sizes (not the snapshot's copy): the first text and the message box.
