@@ -40,7 +40,7 @@ final class ChatMarkdownBlocksTests: XCTestCase {
 
     func testFenceInAListItemAndBareHash() {
         XCTAssertEqual(ChatMarkdownBlocks.split("1. Step\n   ```sh\n   ls\n     -la\n   ```"),
-                       [.text("1. Step"), .code(language: "sh", text: "ls\n  -la")])
+                       [.listItem(.init(level: 0, marker: "1.", checked: nil, text: "Step")), .code(language: "sh", text: "ls\n  -la")])
         XCTAssertEqual(ChatMarkdownBlocks.split("#\ntext"), [.text("#\ntext")])
     }
 
@@ -51,15 +51,62 @@ final class ChatMarkdownBlocksTests: XCTestCase {
             .text("Results:"),
             .table(header: ["Job", "Result", "Time"], alignments: [.left, .center, .right],
                    rows: [["core", "**pass**", "17s"], ["`a|b`", "x y", ""], ["`oops", "2", ""]], source: table),
-            .text("Use `x|y` here\n- list | item"),
+            .text("Use `x|y` here"),
+            .listItem(.init(level: 0, marker: nil, checked: nil, text: "list | item")),
         ])
         // Without outer bars (a list item ends it); a header whose delimiter row has another column count is text.
         XCTAssertEqual(ChatMarkdownBlocks.split("a | b\n--- | ---\n1 | 2\n- c | d"),
                        [.table(header: ["a", "b"], alignments: [.left, .left], rows: [["1", "2"]],
-                               source: "a | b\n--- | ---\n1 | 2"), .text("- c | d")])
+                               source: "a | b\n--- | ---\n1 | 2"),
+                        .listItem(.init(level: 0, marker: nil, checked: nil, text: "c | d"))])
         XCTAssertEqual(ChatMarkdownBlocks.split("## A | B\n---|---"), [.heading(level: 2, text: "A | B"), .text("---|---")])
         XCTAssertEqual(ChatMarkdownBlocks.split("    a | b\n    --|--"), [.text("    a | b\n    --|--")])
         XCTAssertEqual(ChatMarkdownBlocks.split("a | b\n--- | --- | ---"), [.text("a | b\n--- | --- | ---")])
         XCTAssertEqual(ChatMarkdownBlocks.split("x | y\nnot a delimiter"), [.text("x | y\nnot a delimiter")])
+    }
+
+    func testLists() {
+        typealias I = ChatMarkdownBlocks.ListItem
+        let reply = "Steps:\n1. Build **it**\n   - with `-scheme`\n     * deeper\n2) Test\n- [ ] todo\n- [x] done\n\n- - -\n-not an item\nAfter"
+        XCTAssertEqual(ChatMarkdownBlocks.split(reply), [
+            .text("Steps:"),
+            .listItem(I(level: 0, marker: "1.", checked: nil, text: "Build **it**")),
+            .listItem(I(level: 1, marker: nil, checked: nil, text: "with `-scheme`")),
+            .listItem(I(level: 2, marker: nil, checked: nil, text: "deeper")),
+            .listItem(I(level: 0, marker: "2)", checked: nil, text: "Test")),
+            .listItem(I(level: 0, marker: nil, checked: false, text: "todo")),
+            .listItem(I(level: 0, marker: nil, checked: true, text: "done")),
+            .text("\n- - -\n-not an item\nAfter"),
+        ])
+        // Indented 4+ past the margin with no open item: not an item.
+        XCTAssertEqual(ChatMarkdownBlocks.split("text\n    - code"), [.text("text\n    - code")])
+    }
+
+    func testListContinuationsAndNesting() {
+        typealias I = ChatMarkdownBlocks.ListItem
+        XCTAssertEqual(ChatMarkdownBlocks.split("1. **Foo**\n   Explanation wraps\n2. Bar\n\n   Details"), [
+            .listItem(I(level: 0, marker: "1.", checked: nil, text: "**Foo**\nExplanation wraps")),
+            .listItem(I(level: 0, marker: "2.", checked: nil, text: "Bar")),
+            .text(""),
+            .listItem(I(level: 0, marker: nil, checked: nil, text: "Details", continuation: true)),
+        ])
+        // A fence in a nested item; its lines are code, not bullets.
+        XCTAssertEqual(ChatMarkdownBlocks.split("- a\n    - b\n      ```\n      - x\n      ```"), [
+            .listItem(I(level: 0, marker: nil, checked: nil, text: "a")),
+            .listItem(I(level: 1, marker: nil, checked: nil, text: "b")),
+            .code(language: nil, text: "- x"),
+        ])
+        XCTAssertEqual(ChatMarkdownBlocks.split("100. Foo\n     - bar\n- a\n  - b\n - c"), [
+            .listItem(I(level: 0, marker: "100.", checked: nil, text: "Foo")),
+            .listItem(I(level: 1, marker: nil, checked: nil, text: "bar")),
+            .listItem(I(level: 0, marker: nil, checked: nil, text: "a")),
+            .listItem(I(level: 1, marker: nil, checked: nil, text: "b")),
+            .listItem(I(level: 0, marker: nil, checked: nil, text: "c")),
+        ])
+        XCTAssertEqual(ChatMarkdownBlocks.split("Released in\n2026. It was good"), [.text("Released in\n2026. It was good")])
+        XCTAssertEqual(ChatMarkdownBlocks.split("- [x]\n- [ ] [x] foo"), [
+            .listItem(I(level: 0, marker: nil, checked: true, text: "")),
+            .listItem(I(level: 0, marker: nil, checked: false, text: "[x] foo")),
+        ])
     }
 }

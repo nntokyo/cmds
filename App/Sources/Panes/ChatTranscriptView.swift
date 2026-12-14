@@ -471,8 +471,8 @@ final class ChatTranscriptView: NSView {
     }
 
     /// A reply's Markdown: fenced code blocks in a monospaced font on a tinted background, headings in bold (larger
-    /// for levels 1 and 2), and the rest with its inline Markdown (`inlineMarkdown`). Other block syntax (lists,
-    /// quotes, tables) stays as typed.
+    /// for levels 1 and 2), tables lined up, list items with bullets and a hanging indent, and the rest with its
+    /// inline Markdown (`inlineMarkdown`). Quotes stay as typed.
     static func markdown(_ text: String) -> NSAttributedString {
         let blocks = ChatMarkdownBlocks.split(text)
         if blocks.count == 1, case .text(let only) = blocks[0] { return inlineMarkdown(only) }
@@ -499,6 +499,8 @@ final class ChatTranscriptView: NSView {
                     heading.addAttribute(.font, value: font, range: range)
                 }
                 result.append(heading)
+            case .listItem(let item):
+                result.append(listItem(item))
             case .table(let header, let alignments, let rows, let source):
                 result.append(table(header: header, alignments: alignments, rows: rows, source: source))
             case .code(_, let code):
@@ -512,6 +514,37 @@ final class ChatTranscriptView: NSView {
             }
         }
         return result
+    }
+
+    /// A list item with a hanging indent (wrapped lines line up under its text): a bullet per level (•, ◦, ▪), the
+    /// number as typed for an ordered item, ☐/☑ in the bullet's place for a task item.
+    static func listItem(_ item: ChatMarkdownBlocks.ListItem) -> NSAttributedString {
+        let body = NSFont.systemFont(ofSize: 13)
+        let indent = CGFloat(min(item.level, 6)) * 24
+        let box = item.checked.map { $0 ? "☑" : "☐" }
+        let marker = item.marker ?? box ?? ["•", "◦", "▪"][item.level % 3]
+        let markerWidth = ceil((marker as NSString).size(withAttributes: [.font: body]).width)
+        // Room for a two-digit number, so items 1–99, bullets, boxes, continuation paragraphs and the next level (24
+        // per level) all line up.
+        let textStart = indent + max(24, markerWidth + 6)
+        let style = NSMutableParagraphStyle()
+        style.firstLineHeadIndent = indent
+        style.headIndent = textStart
+        style.tabStops = [NSTextTab(textAlignment: .left, location: textStart)]
+        style.defaultTabInterval = 0
+        let markerColor: NSColor = item.marker != nil ? .labelColor : item.checked == true ? .systemGreen : .secondaryLabelColor
+        let line = NSMutableAttributedString(string: item.continuation ? "\t" : marker + "\t",
+                                             attributes: [.font: body, .foregroundColor: markerColor])
+        if item.marker != nil, let checked = item.checked { // "1. [x] …": the box after the number
+            line.append(NSAttributedString(string: checked ? "☑ " : "☐ ", attributes: [
+                .font: body, .foregroundColor: checked ? NSColor.systemGreen : NSColor.secondaryLabelColor,
+            ]))
+        }
+        line.append(inlineMarkdown(item.text))
+        // Continuation lines as line separators: one paragraph, so they line up under the text (the hanging indent).
+        line.mutableString.replaceOccurrences(of: "\n", with: "\u{2028}", range: NSRange(location: 0, length: line.length))
+        line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
+        return line
     }
 
     /// Widest a table may be before it stays as typed (wider ones would wrap mid-row in a usual pane). A narrower pane

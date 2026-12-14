@@ -12,9 +12,27 @@ public enum ChatMarkdownBlocks {
         /// A pipe table: the header row, then the body rows, each padded or cut to the header's column count;
         /// `source` is its lines as typed (shown instead when the table is too wide to line up).
         case table(header: [String], alignments: [Alignment], rows: [[String]], source: String)
+        case listItem(ListItem)
     }
 
     public enum Alignment: Equatable, Sendable { case left, center, right }
+
+    /// A list item: `level` 0 at the margin, one more per nesting; `marker` the number as typed (`3.`) for an
+    /// ordered item, nil for a bullet; `checked` for a task item (`- [ ]`, `- [x]`), else nil.
+    public struct ListItem: Equatable, Sendable {
+        public var level: Int
+        public var marker: String?
+        public var checked: Bool?
+        public var text: String
+        /// A later paragraph of the item at `level` (after a blank line, indented to its text): no marker.
+        public var continuation = false
+    }
+
+    /// An open list item: the column of its marker and of its text.
+    struct OpenItem {
+        let indent: Int
+        let content: Int
+    }
 
     public static func split(_ text: String) -> [Block] {
         var blocks: [Block] = []
@@ -27,14 +45,28 @@ public enum ChatMarkdownBlocks {
         // "\r\n" is one Character in Swift, so CRLF text would not split on "\n" at all.
         let normalized = text.unicodeScalars.contains("\r") ? text.replacingOccurrences(of: "\r\n", with: "\n") : text
         let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false)
+        var open: [OpenItem] = [] // the open list items, outermost first
         var i = 0
         while i < lines.count {
             let line = lines[i]
-            if let fence = fence(line) {
+            let blank = line.allSatisfy { $0 == " " || $0 == "\t" }
+            let indent = line.prefix { $0 == " " }.count
+            let inParagraph = paragraph.last.map { !$0.allSatisfy { $0 == " " || $0 == "\t" } } ?? false
+            if let item = listItem(line, open: &open, interruptsParagraph: inParagraph) {
+                flushText()
+                blocks.append(.listItem(item))
+                i += 1
+                continue
+            }
+            // Inside an item, block syntax counts from the item's text column.
+            let column = open.last { indent >= $0.content }?.content ?? 0
+            if let inner = fence(line.dropFirst(column)) {
+                let fence = Fence(indent: inner.indent + column, character: inner.character, length: inner.length,
+                                  language: inner.language)
                 flushText()
                 var body: [Substring] = []
                 i += 1
-                while i < lines.count, !closes(lines[i], fence: fence) {
+                while i < lines.count, !closes(lines[i].dropFirst(min(column, lines[i].prefix { $0 == " " }.count)), fence: inner) {
                     // Content lines lose up to the opening fence's indent (a fence inside a list item).
                     let line = lines[i]
                     body.append(line.dropFirst(min(fence.indent, line.prefix { $0 == " " }.count)))
@@ -63,7 +95,19 @@ public enum ChatMarkdownBlocks {
             if let heading = heading(line), case .heading(_, let title) = heading, !title.isEmpty {
                 flushText()
                 blocks.append(heading)
+                open.removeAll()
+            } else if !blank, paragraph.isEmpty, case .listItem(var item) = blocks.last {
+                // The item's text goes on (an indented or lazy continuation line).
+                item.text += "\n" + line.trimmingCharacters(in: .whitespaces)
+                blocks[blocks.count - 1] = .listItem(item)
+            } else if !blank, !inParagraph, let level = open.lastIndex(where: { indent >= $0.content }) {
+                // A later paragraph of an item, after a blank line.
+                flushText()
+                open.removeSubrange((level + 1)...)
+                blocks.append(.listItem(ListItem(level: level, marker: nil, checked: nil,
+                                                 text: line.trimmingCharacters(in: .whitespaces), continuation: true)))
             } else {
+                if !blank { open.removeAll() }
                 paragraph.append(line)
             }
             i += 1
@@ -168,5 +212,33 @@ public enum ChatMarkdownBlocks {
             alignments.append(left && right ? .center : right ? .right : .left)
         }
         return alignments
+    }
+
+    /// `- item`, `* item`, `+ item`, `1. item`, `1) item`, a child when indented to its parent's text (at most 3
+    /// spaces further); a thematic break (`- - -`, `* * *`) is not an item, nor an ordered item other than `1.` right
+    /// after a paragraph line ("Released in\n2026. It was…"). `open` tracks nesting across lines.
+    static func listItem(_ line: Substring, open: inout [OpenItem], interruptsParagraph: Bool) -> ListItem? {
+        let indent = line.prefix { $0 == " " }.count
+        let rest = line.dropFirst(indent)
+        guard rest.range(of: #"^([-*+]|\d{1,9}[.)])[ \t]+\S"#, options: .regularExpression) != nil,
+              let markerEnd = rest.firstIndex(where: { $0 == " " || $0 == "\t" }) else { return nil }
+        let compact = rest.filter { $0 != " " && $0 != "\t" }
+        if compact.count >= 3, let first = compact.first, "-*_".contains(first), compact.allSatisfy({ $0 == first }) { return nil }
+        let marker = String(rest[..<markerEnd])
+        let ordered = marker.first?.isNumber == true
+        if interruptsParagraph, ordered, marker.dropLast() != "1" { return nil }
+        var kept = open
+        while let last = kept.last, indent < last.content { kept.removeLast() }
+        guard indent <= (kept.last.map { $0.content + 3 } ?? 3) else { return nil } // deeper: code or a continuation
+        let spaces = rest[markerEnd...].prefix { $0 == " " }.count
+        open = kept + [OpenItem(indent: indent, content: indent + marker.count + (spaces > 4 ? 1 : max(spaces, 1)))]
+        var text = rest[markerEnd...].trimmingCharacters(in: .whitespaces)
+        var checked: Bool?
+        for (box, value) in [("[ ]", false), ("[x]", true), ("[X]", true)] where text == box || text.hasPrefix(box + " ") {
+            checked = value
+            text = String(text.dropFirst(box.count)).trimmingCharacters(in: .whitespaces)
+            break
+        }
+        return ListItem(level: kept.count, marker: ordered ? marker : nil, checked: checked, text: text)
     }
 }
