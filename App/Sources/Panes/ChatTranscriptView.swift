@@ -1158,6 +1158,13 @@ final class ToolCallRow: NSStackView {
             title.append(NSAttributedString(string: "  " + ChatStyledText.plain(call.summary), attributes: [
                 .font: NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(11), weight: .regular), .foregroundColor: NSColor.secondaryLabelColor]))
         }
+        // A file change: how many lines it adds and removes (#697).
+        if let diff = call.diff, !call.failed { // a failed change changed nothing
+            let added = diff.added, removed = diff.removed
+            let font = NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(11), weight: .medium)
+            if added > 0 { title.append(NSAttributedString(string: "  +\(added)", attributes: [.font: font, .foregroundColor: NSColor.systemGreen])) }
+            if removed > 0 { title.append(NSAttributedString(string: " −\(removed)", attributes: [.font: font, .foregroundColor: NSColor.systemRed])) }
+        }
         button.attributedTitle = title
         button.toolTip = call.summary.isEmpty ? call.name : call.summary
     }
@@ -1167,8 +1174,12 @@ final class ToolCallRow: NSStackView {
     func toggle(notify: Bool = true) {
         isOpen.toggle()
         if isOpen {
-            let text = call.result.map { $0.isEmpty ? String(localized: "(no output)", comment: "chat view (#593): a tool call that printed nothing") : $0 }
+            var text = call.result.map { $0.isEmpty ? String(localized: "(no output)", comment: "chat view (#593): a tool call that printed nothing") : $0 }
                 ?? String(localized: "Running…", comment: "chat view (#593): a tool call without its result yet")
+            // A file change shows as its diff (#697); the result only when it failed (else "The file … has been updated").
+            if let diff = call.diff {
+                text = call.failed ? diff.coloredText + "\n\n" + text : diff.coloredText
+            }
             let output = OutputView(output: text, color: call.failed ? .systemRed : .secondaryLabelColor)
             if expanded, output.isCut { output.showAll() }
             output.onShowAll = { [onExpand, id = call.id] in onExpand(id) }
