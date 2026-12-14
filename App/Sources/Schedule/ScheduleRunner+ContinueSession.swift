@@ -112,6 +112,13 @@ extension ScheduleRunner {
                 pane.continueAfterResume = false
                 continue
             }
+            // An earlier one for this pane (two switches close together, a restart and a switch, #731): once it is
+            // typing, it ends soon; this one waits (the tick calls again). Before that it is replaced, quietly: it
+            // was made for the pane's earlier account and session state, the new one for the present.
+            if let earlier = active.first(where: { $0.record.scheduleID == "resume-\(pane.id)" }) {
+                if earlier.record.state == .typing || earlier.record.state == .confirming { continue }
+                finish(earlier, .cancelled, .superseded, notify: false)
+            }
             pane.continueAfterResume = false
             pane.resumeInterrupted = false
             let now = now()

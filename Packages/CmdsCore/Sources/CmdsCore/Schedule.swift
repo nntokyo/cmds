@@ -871,6 +871,8 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
     case cancelledByUser
     case scheduleRemoved
     case appQuit
+    /// A newer run for the same thing took its place before anything was typed (a second "continue" for a pane, #731).
+    case superseded
     /// A code this cmds does not know (from a newer version).
     case other
 
@@ -912,6 +914,7 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
         case .cancelledByUser: return "cancelled"
         case .scheduleRemoved: return "the schedule was removed"
         case .appQuit: return "cmds quit during the run"
+        case .superseded: return "a newer run took its place"
         case .other: return "unknown reason"
         }
     }

@@ -2169,6 +2169,17 @@
         }
       }
     },
+    "A newer run took its place." : {
+      "comment" : "schedule run reason (#731)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい実行に置き換えました。"
+          }
+        }
+      }
+    },
     "A notification when memory pressure stays at warning or worse for a minute (at most every 30 minutes), with the swap in use and the heaviest process started from a cmds terminal.": {
       "localizations": {
         "ja": {

@@ -516,6 +516,17 @@
         }
       }
     },
+    "A newer run took its place." : {
+      "comment" : "schedule run reason (#731)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい実行に置き換えました。"
+          }
+        }
+      }
+    },
     "A picture taken by the Mac: this page is served by the Mac and the phone cannot load it." : {
       "localizations" : {
         "ja" : {
