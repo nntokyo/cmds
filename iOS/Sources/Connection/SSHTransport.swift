@@ -52,8 +52,8 @@ final class SSHTransport: RelayTransport, @unchecked Sendable {
                 let port = try await tunnel.openForward()
                 guard !self.finished else { return }
                 ConnectionDiagnostics.shared.stage(.ssh, "forward open, TLS handshake")
-                tunnel.closeFuture.whenComplete { _ in
-                    DispatchQueue.main.async { [weak self] in
+                tunnel.closeFuture.whenComplete { [weak self] _ in
+                    DispatchQueue.main.async {
                         self?.fail(String(localized: "The SSH connection to the relay host closed."))
                     }
                 }
