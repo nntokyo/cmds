@@ -210,9 +210,10 @@ public enum ScheduleRunTiming {
                 // Typing only into the session the run is for: wait for Claude Code to report it. It reports nothing
                 // while it asks something first (the folder trust question under a new account): a person answers
                 // that, and the start is timed from then.
-                if o.choiceOnScreen || o.inputBoxMissing {
-                    return elapsed >= startDialogWait ? .fail(.agentDidNotStart) : .wait
-                }
+                if o.choiceOnScreen { return elapsed >= startDialogWait ? .fail(.agentDidNotStart) : .wait }
+                // No box and no question: most likely a screen cmds cannot read, not one for a person. Waited as long
+                // as an idle agent without a box, not hours: the run holds the pane meanwhile (#726).
+                if o.inputBoxMissing { return elapsed >= idleWait ? .fail(.inputBoxNotFound) : .wait }
                 let waited = min(elapsed, o.sinceStartDialog ?? elapsed)
                 return waited >= agentStartTimeout ? .fail(.agentDidNotStart) : .wait
             }

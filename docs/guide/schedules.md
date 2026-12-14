@@ -106,6 +106,8 @@ A schedule types only where it may, and only once:
   session begins (the folder trust question under an account that has not opened the folder, as after an account
   switch), the run waits for your answer, for up to 12 hours, and types nothing into the question. Once you have
   answered and the session is there, the prompt goes in ("continue" after an account switch or a restart included).
+  A screen with neither a question nor an input box cmds can read is waited for 30 minutes only, then the run fails
+  ("the agent's input box was not found"), so it does not hold the pane for hours.
 - **Once.** Nothing is retried. A failed run is reported; Run Now tries again when you choose.
 - **Limits.** At most 50 schedules, one active run per schedule, five runs at work at once (more wait for a slot, up
   to 30 minutes) and one typing per pane. A prompt

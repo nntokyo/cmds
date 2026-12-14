@@ -256,6 +256,7 @@ final class ScheduleRunTimingTests: XCTestCase {
     func testWaitsForTheAnswerToAStartDialog() {
         let resumed = T.Expectation(sessionID: "abc", startsAgent: true, ownsPane: false)
         var dialog = agent(nil)
+        dialog.choiceOnScreen = true
         dialog.inputBoxMissing = true
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: dialog, elapsed: 120, expect: resumed), .wait)
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: dialog, elapsed: 7 * 3600, expect: resumed), .wait)
@@ -264,6 +265,12 @@ final class ScheduleRunTimingTests: XCTestCase {
         var choice = agent(nil)
         choice.choiceOnScreen = true
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: choice, elapsed: 600, expect: resumed), .wait)
+        // No box and no question (a screen cmds cannot read): not hours, it holds the pane (#726).
+        var unreadable = agent(nil)
+        unreadable.inputBoxMissing = true
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: unreadable, elapsed: 600, expect: resumed), .wait)
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: unreadable, elapsed: T.idleWait, expect: resumed),
+                       .fail(.inputBoxNotFound))
         // Answered 5 s ago, after 7 hours: the session has 120 s from the answer to start.
         var answered = agent(nil)
         answered.sinceStartDialog = 5
