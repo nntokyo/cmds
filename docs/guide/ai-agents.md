@@ -146,6 +146,11 @@ when it is not running in the pane, nor when the CLI is scrolled up. The line un
 deal with it. If a dialog comes up just as you send, the message stays in Claude Code's input unsent, and the chat says
 so.
 
+With the pointer over a message, a copy button shows at its top right (left of your own messages): it copies the
+message as written (Markdown for Claude's replies), and the buttons at the top right of each code block copy just that
+code. Scrolled up, a round arrow at the bottom right goes back to the newest message; it turns the accent colour when
+new messages came while you were reading.
+
 **Show CLI** (or Esc while the agent is not working, or View › Show CLI) goes back to the terminal, where the agent
 kept running. Showing the chat again returns to where you were reading, with the same tool calls open. A pane shown as a
 chat when cmds quits shows the chat again after the relaunch once that same session runs there again (resumed) and waits

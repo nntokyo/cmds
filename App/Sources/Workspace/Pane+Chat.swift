@@ -321,7 +321,8 @@ extension AppController {
                    pick: Int?, stop: Bool, snapshot: Bool, dark: Bool,
                    pasteFiles: [String]? = nil, pastePNG: String? = nil,
                    width: Int? = nil, top: Bool = false, copyTexts: Bool = false, showAll: Bool = false, textSize: String? = nil,
-                   findText: String? = nil, findNext: Int = 0, keys: String? = nil) async throws -> JSONValue {
+                   findText: String? = nil, findNext: Int = 0, keys: String? = nil,
+                   copyButtons: Bool = false, hover: Bool = false) async throws -> JSONValue {
         let pane = try resolvePane(paneID)
         if let show { try setChatShown(pane, show) }
         // The session check of the view's timer (which waits while the window is not on screen, as in tests).
@@ -364,6 +365,14 @@ extension AppController {
             try? await Task.sleep(for: .milliseconds(150)) // taken from the queue meanwhile
         }
         if keys != nil, pane.chatView !== view { return .object(["shown": .bool(false)]) } // Esc showed the CLI
+        var pressedCopies: [String]?
+        if copyButtons {
+            let general = ChatCopyControls.board
+            ChatCopyControls.board = NSPasteboard(name: NSPasteboard.Name("tokyo.n-n.cmds.debug-copy"))
+            pressedCopies = view.debugCopyRows().flatMap { $0.debugPressCopyButtons() }
+            ChatCopyControls.board.releaseGlobally()
+            ChatCopyControls.board = general
+        }
         // Without a snapshot, Show All is pressed in the live view.
         let pressedLive = showAll && !snapshot ? view.debugPressShowAll() : nil
         if let findText {
@@ -375,6 +384,7 @@ extension AppController {
         if let clickTool, !view.debugToggleTool(clickTool) { throw RPCError.notFound("no tool call \(clickTool) shown") }
         guard case .object(var state) = view.debugState() else { return .null }
         if let textSizeTaken { state["text_size_taken"] = .bool(textSizeTaken) }
+        if let pressedCopies { state["copy_buttons"] = .array(pressedCopies.map(JSONValue.string)) }
         if let pressedLive { state["pressed_show_all"] = .number(Double(pressedLive)) }
         state["shown"] = .bool(true)
         state["text_zoom"] = .number(AppSettings.shared.chatZoom)
@@ -422,6 +432,7 @@ extension AppController {
                 copy.find.bar?.onChange?()
                 for _ in 0..<abs(findNext) { copy.find.navigate(next: findNext > 0) }
             }
+            if hover { copy.layoutSubtreeIfNeeded(); copy.debugCopyRows().forEach { $0.setHovered(true) } }
             if showAll { state["pressed_show_all"] = .number(Double(copy.debugPressShowAll())) }
             if top { copy.debugScrollToTop() } else { copy.debugScrollToBottom() }
             if let png = OffscreenSnapshot.png(of: copy, dark: dark) { state["png_base64"] = .string(png.base64EncodedString()) }
