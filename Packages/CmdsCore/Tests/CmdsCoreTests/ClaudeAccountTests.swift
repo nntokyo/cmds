@@ -768,4 +768,26 @@ private final class NoLinksFileManager: FileManager, @unchecked Sendable {
     override func createSymbolicLink(atPath path: String, withDestinationPath destPath: String) throws {
         throw CocoaError(.fileWriteNoPermission)
     }
+
+}
+
+/// #689: the usage-limit scan's quick check.
+extension ClaudeAccountTests {
+    /// The quick check (#689) never hides a message the full match finds: every pattern needs "limit" or "429".
+    func testQuickCheckKeepsEveryLimitMessage() {
+        let lines = ["⎿  You've hit your limit · resets 3pm (Asia/Tokyo)", "Claude AI usage limit reached|1797296523",
+                     "5-hour LIMIT reached ∙ resets 7pm", "API Error: 429 {\"type\":\"error\"}", "Request rejected (429)",
+                     "API Error: rate_limit_error", "Rate limit exceeded", "Usage limit reset · Continuing automatically"]
+        for line in lines {
+            XCTAssertTrue(ClaudeLimitDetector.mayHaveLimit("a\n" + line + "\nb"), line)
+        }
+        XCTAssertFalse(ClaudeLimitDetector.mayHaveLimit("✻ Working… (12s · esc to interrupt)\n⏺ Update(src/a.swift)"))
+        XCTAssertTrue(ClaudeLimitDetector.mayHaveLimit("LiMiT"))
+        XCTAssertTrue(ClaudeLimitDetector.mayHaveLimit("429"))
+        XCTAssertFalse(ClaudeLimitDetector.mayHaveLimit("limi"))
+        XCTAssertFalse(ClaudeLimitDetector.mayHaveLimit("42"))
+        XCTAssertFalse(ClaudeLimitDetector.mayHaveLimit(""))
+        XCTAssertNil(ClaudeLimitDetector.detect(screen: "⏺ Done.\n> "))
+        XCTAssertEqual(ClaudeLimitDetector.hitLines(screen: "nothing here"), [])
+    }
 }

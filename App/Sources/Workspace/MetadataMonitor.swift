@@ -125,6 +125,7 @@ final class MetadataMonitor {
         let gitSummaries = gitSummaries
         let showsBranch = AppSettings.shared.sidebar(.branch)
         queue.async { [weak self] in
+            PerfProbe.count("metadata.tick")
             let started = DispatchTime.now().uptimeNanoseconds
             let scan = scanner.scan(foregroundGroups: foregroundGroups, paneGroups: paneGroups,
                                     paneWorkspaces: paneWorkspaces)
@@ -149,6 +150,8 @@ final class MetadataMonitor {
             for (id, overlaps) in GitOverlap.find(checkouts) { result[id]?.gitOverlaps = overlaps }
             gitSummaries.keep(only: Set(directories.values.compactMap { $0 }))
             let finished = DispatchTime.now().uptimeNanoseconds
+            PerfProbe.add("metadata.bg.processes", nanoseconds: scanned - started)
+            PerfProbe.add("metadata.bg.git", nanoseconds: finished - scanned)
             metadataLog.debug("""
                 scan: \(scan.listedProcesses, privacy: .public) pids, \(scan.workspaceProcesses, privacy: .public) \
                 in workspaces, processes+system \(Double(scanned - started) / 1e6, format: .fixed(precision: 2), privacy: .public) ms, \
@@ -157,10 +160,12 @@ final class MetadataMonitor {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self?.scanning = false
-                    self?.controller.applyMetadata(result)
-                    self?.controller.applyAgentScan(codex)
-                    self?.controller.scanClaudeLimits()
-                    self?.controller.applyResourceUsage(scan.usage, system: system, processes: scan.processes)
+                    PerfProbe.measure("metadata.apply") { self?.controller.applyMetadata(result) }
+                    PerfProbe.measure("metadata.agentScan") { self?.controller.applyAgentScan(codex) }
+                    PerfProbe.measure("metadata.claudeLimits") { self?.controller.scanClaudeLimits() }
+                    PerfProbe.measure("metadata.resourceUsage") {
+                        self?.controller.applyResourceUsage(scan.usage, system: system, processes: scan.processes)
+                    }
                 }
             }
         }

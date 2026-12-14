@@ -1434,8 +1434,8 @@ final class AppController {
     func saveSession() {
         saveWorkItem?.cancel()
         saveWorkItem = nil
-        SessionStore.save(sessionState())
-        saveAgentHistoryIfNeeded()
+        PerfProbe.measure("session.save") { SessionStore.save(sessionState()) }
+        PerfProbe.measure("session.agentHistory") { saveAgentHistoryIfNeeded() }
     }
 
     // MARK: - Internals
@@ -1634,6 +1634,10 @@ final class AppController {
     }
 
     func emit(_ change: StateChange) {
+        PerfProbe.measure("emit") { emitNow(change) }
+    }
+
+    private func emitNow(_ change: StateChange) {
         subject.send(change)
         var userInfo: [String: Any] = ["change": change]
         if let id = change.workspaceID { userInfo["workspaceID"] = id }

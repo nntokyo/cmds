@@ -36,7 +36,7 @@ final class APIServer {
                 }
             }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.handle(request, from: connection) }
+                MainActor.assumeIsolated { PerfProbe.measure("api." + request.method) { self?.handle(request, from: connection) } }
             }
         }
         server.onClose = { [weak self] connection in
@@ -692,6 +692,10 @@ final class APIServer {
                 let pane = try controller.resolvePane(try params.required("pane"))
                 guard let terminal = pane.terminal else { throw RPCError.invalidParams("not a terminal pane") }
                 connection.reply(id: id, result: ["handled": .bool(pane.terminalSurface(terminal, openLink: try params.required("link")))])
+            case "debug.perf":
+                // Tests only (#689): section times and main-thread busy time since the last reset; `reset` starts again.
+                PerfProbe.startMainObserver()
+                connection.reply(id: id, result: try .from(PerfProbe.report(reset: try params.bool("reset") ?? false)))
             case "debug.key_equivalent":
                 // Tests only: a key event handed to the main menu (no window brought forward); whether an item took it.
                 do {
