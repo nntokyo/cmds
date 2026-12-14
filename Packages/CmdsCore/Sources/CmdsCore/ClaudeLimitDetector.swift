@@ -55,6 +55,7 @@ public enum ClaudeLimitDetector {
     /// The newest limit message on `screen` (rows joined by "\n") whose line is not in `ignoring`, or nil.
     public static func detect(screen: String, now: Date = Date(), timeZone: TimeZone = .current,
                               ignoring: Set<String> = []) -> ClaudeLimitHit? {
+        guard mayHaveLimit(screen) else { return nil }
         let recent = recentLines(screen)
         for index in recent.indices.reversed() {
             let line = recent[index]
@@ -77,7 +78,29 @@ public enum ClaudeLimitDetector {
 
     /// Every limit message line on `screen` (as `ClaudeLimitHit.line`), e.g. the ones a resumed session shows again.
     public static func hitLines(screen: String) -> Set<String> {
-        Set(recentLines(screen).filter { kind(of: $0) != nil })
+        guard mayHaveLimit(screen) else { return [] }
+        return Set(recentLines(screen).filter { kind(of: $0) != nil })
+    }
+
+    /// Whether any line could be a limit message or the reset notice: each has "limit" or "429" in it (#689). One
+    /// pass over the screen instead of cleaning and matching every line, which cmds does for every Claude Code pane
+    /// every 2 seconds on the main thread.
+    /// A scan of the UTF-8 bytes: about 150 times faster than Foundation's case-insensitive search on a full screen.
+    static func mayHaveLimit(_ screen: String) -> Bool {
+        var screen = screen
+        return screen.withUTF8 { bytes -> Bool in
+            let count = bytes.count
+            var index = 0
+            while index + 2 < count {
+                let byte = bytes[index]
+                // "limit" in any case (ASCII: OR 0x20 lowers a letter), or "429".
+                if byte | 0x20 == 0x6C, index + 4 < count, bytes[index + 1] | 0x20 == 0x69, bytes[index + 2] | 0x20 == 0x6D,
+                   bytes[index + 3] | 0x20 == 0x69, bytes[index + 4] | 0x20 == 0x74 { return true }
+                if byte == 0x34, bytes[index + 1] == 0x32, bytes[index + 2] == 0x39 { return true }
+                index += 1
+            }
+            return false
+        }
     }
 
     /// The last `scannedLines` non-empty lines, cleaned.
@@ -97,11 +120,13 @@ public enum ClaudeLimitDetector {
     // MARK: Lines
 
     /// Without leading glyphs / box drawing and surrounding spaces; typographic apostrophes made plain.
+    private static let glyphs = CharacterSet(charactersIn: "⎿⏺●○•·✻✳✽│┃|>❯ \t\u{00A0}")
+    private static let edges = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "│┃"))
+
     static func clean(_ line: String) -> String {
-        let glyphs = CharacterSet(charactersIn: "⎿⏺●○•·✻✳✽│┃|>❯ \t\u{00A0}")
         var text = line.replacingOccurrences(of: "’", with: "'")
         while let first = text.unicodeScalars.first, glyphs.contains(first) { text.unicodeScalars.removeFirst() }
-        text = text.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "│┃")))
+        text = text.trimmingCharacters(in: edges)
         return text
     }
 

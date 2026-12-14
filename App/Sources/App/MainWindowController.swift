@@ -116,8 +116,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     required init?(coder: NSCoder) { fatalError() }
 
     func refresh() {
-        sidebar.reload()
-        content.render()
+        PerfProbe.measure("window.sidebarReload") { sidebar.reload() }
+        PerfProbe.measure("window.contentRender") { content.render() }
         if let workspace = controller.selectedWorkspace {
             window?.title = workspace.displayTitle
             // An agent's title without its spinner glyph (glyph-only title changes are not emitted).

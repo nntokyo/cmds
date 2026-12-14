@@ -419,6 +419,26 @@ Quit the instance (`cmds quit`) and delete the temporary folders afterwards.
 
 All switches: [reference/environment.md](../reference/environment.md#app-switches-isolated-and-test-instances).
 
+## Performance
+
+Main-thread and periodic work under many agent panes (#689). DEBUG builds time named sections with `PerfProbe`
+(`App/Sources/App/PerfProbe.swift`: the metadata tick's parts, sidebar reload and pane render, session save, every API
+method) and the main run loop's busy time; `debug.perf {reset?}` returns them since the last reset. Release builds do
+not measure.
+
+```sh
+xcodebuild -scheme CmdsApp -derivedDataPath build/perf SWIFT_OPTIMIZATION_LEVEL=-O build   # one copy per variant
+scripts/perf/bench.sh before /path/to/before/cmds.app "10 20 30" 3
+scripts/perf/bench.sh after  /path/to/after/cmds.app  "10 20 30" 3
+python3 scripts/perf/compare.py before after
+```
+
+Each run starts an isolated instance with N workspaces running `scripts/perf/agent-stub.sh` as `claude` (a spinner
+and Update lines), reported as working Claude Code sessions (a status every second), warms up 20 s and measures 60 s.
+Check `system_stats` first, keep the Mac otherwise quiet, and alternate the variants in the same time window.
+Baseline on an M-series Mac, 30 panes (0.75.0 + PerfProbe): about 6.7 % CPU, main thread busy 3.5 %, of which the
+Claude usage-limit screen scan was 14 ms/s before #689's quick check (2.5 ms/s after).
+
 ## Day run
 
 Before a release that touches schedules, kept instructions, agent state or resuming, run a day of cmds in small:

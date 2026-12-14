@@ -68,6 +68,10 @@ enum PaneProcessProbe {
 
     /// Any Claude Code / Codex process on the same terminal as `pid` (also backgrounded ones).
     static func agentOnTerminal(of pid: pid_t) -> Bool {
+        PerfProbe.measure("probe.agentOnTerminal") { agentOnTerminalNow(of: pid) }
+    }
+
+    private static func agentOnTerminalNow(of pid: pid_t) -> Bool {
         guard let info = kinfo(pid), info.kp_eproc.e_tdev != -1 else { return false }
         let tty = info.kp_eproc.e_tdev
         let estimate = proc_listallpids(nil, 0)
