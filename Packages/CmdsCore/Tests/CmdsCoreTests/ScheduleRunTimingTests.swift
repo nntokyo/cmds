@@ -72,6 +72,15 @@ final class ScheduleRunTimingTests: XCTestCase {
         var busy = codex()
         busy.workingOnScreen = true
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: busy, elapsed: T.idleWait, expect: anyAgent), .fail(.agentBusy))
+        // A recurring schedule comes round again while the agent still works: the next run takes over (#728).
+        busy.untilNextRun = 60
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: busy, elapsed: 600, expect: anyAgent), .wait)
+        busy.untilNextRun = T.handOverLead
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: busy, elapsed: 600, expect: anyAgent), .skip(.agentBusy))
+        // Idle by then: the prompt goes in, the next firing does not matter.
+        var idleNow = agent()
+        idleNow.untilNextRun = 0
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: idleNow, elapsed: 600, expect: anyAgent), .paste)
         // Claude Code's rules stay as they were (2 s), plus the working line.
         var claude = agent()
         claude.screenUnchangedFor = 2

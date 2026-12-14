@@ -196,6 +196,8 @@ extension ScheduleRunner {
         }
         o.sinceStartDialog = run.startDialogAt.map { now.timeIntervalSince($0) }
         o.sinceChoice = run.choiceAt.map { now.timeIntervalSince($0) }
+        o.untilNextRun = schedules.first { $0.id == run.schedule.id && $0.enabled }?.nextFireAt
+            .map { $0.timeIntervalSince(now) }
         return o
     }
 

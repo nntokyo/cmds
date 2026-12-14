@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Schedules: a recurring prompt into an agent that is still busy when the schedule comes round again gives way to the next run (skipped, "the agent stayed busy") instead of failing at 30 minutes and making the next run skip as "previous run still active" (#728).
 - Schedules: a run waiting for a resumed Claude Code waits up to 12 hours only for a question on screen; when cmds sees neither a question nor the input box, it fails after 30 minutes ("input box not found") instead of holding the pane, and skipping that pane's other schedules, for 12 hours (#726).
 - Account switch: when sessions are not shared and the first prompt was sent while the switch waited, the switch now stops with "sessions are not shared" instead of starting Claude Code anew under the other account and leaving the conversation behind (#724).
 - After an account switch (or a restart with Resume Always), a Claude Code session that was never used is no longer told to continue: it starts anew with another session ID, so that run was always skipped as "a different session" and notified (#722).
