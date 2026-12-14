@@ -3,7 +3,7 @@ import CmdsCore
 
 /// The Schedules window's add / edit sheet: name, trigger (once, weekly, when an account's or Codex's limit resets, once
 /// or every time), action (start a workspace, continue a Claude Code or Codex session, type into a pane), if late,
-/// notify, the notice before a run. Problems are listed as you type and Save stays
+/// notify, the notice before a run, and a repeating schedule's end date (#753). Problems are listed as you type and Save stays
 /// disabled until there are none (`ScheduleRunner.problems`, the same rules as the API).
 @MainActor
 final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, NSComboBoxDelegate, NSTextViewDelegate {
@@ -30,6 +30,11 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
     /// `interval`: minutes between runs.
     private let intervalField = NSTextField()
     private let repeatBox = NSButton(checkboxWithTitle: String(localized: "Every time it resets"), target: nil, action: nil)
+    /// A repeating trigger's end date (#750, #753): on = runs through the picker's day, in the rule's zone.
+    private let untilBox = NSButton(checkboxWithTitle: String(localized: "Last day to run:", comment: "schedule editor: end date checkbox (#753)"),
+                                    target: nil, action: nil)
+    /// The last day to run, shown and read as a day in the Mac's zone (the day is then taken in the rule's zone).
+    private let untilPicker = NSDatePicker()
     private let actionPopup = NSPopUpButton()
     private let folderField = NSTextField()
     private let startAccountPopup = NSPopUpButton()
@@ -55,6 +60,7 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
     private var weeklyRows: [NSGridRow] = []
     private var limitRows: [NSGridRow] = []
     private var intervalRows: [NSGridRow] = []
+    private var untilRow: NSGridRow?
     private var limitAccountRow: NSGridRow?
     private var startRows: [NSGridRow] = []
     private var continueRows: [NSGridRow] = []
@@ -149,6 +155,15 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         intervalField.placeholderString = "30"
         let intervalRow = NSStackView(views: [intervalField, NSTextField(labelWithString: String(localized: "minutes (5 to 10080)", comment: "schedule editor: interval unit"))])
         intervalRow.spacing = 6
+        untilBox.target = self
+        untilBox.action = #selector(changed)
+        untilPicker.datePickerElements = [.yearMonthDay]
+        untilPicker.datePickerStyle = .textFieldAndStepper
+        untilPicker.dateValue = Calendar.current.date(byAdding: .month, value: 1, to: Date()) ?? Date()
+        untilPicker.target = self
+        untilPicker.action = #selector(changed)
+        let untilStack = NSStackView(views: [untilBox, untilPicker])
+        untilStack.spacing = 6
 
         actionPopup.addItems(withTitles: [String(localized: "Start a workspace"), String(localized: "Continue an agent session"),
                                           String(localized: "Type into a pane")])
@@ -228,6 +243,7 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
             [Self.label(String(localized: "Delay:")), delayRow],
         ]
         let intervalSection = [[Self.label(String(localized: "Every:", comment: "schedule editor: interval")), intervalRow]]
+        let untilSection = [[Self.label(String(localized: "Ends:", comment: "schedule editor: end date row (#753)")), untilStack]]
         let actionSection = [[Self.label(String(localized: "Action:")), actionPopup]]
         let startSection = [
             [Self.label(String(localized: "Folder:")), folderRow],
@@ -261,6 +277,7 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         let triggerIndex = add(triggerSection).lowerBound
         let onceIndices = add(onceSection), weeklyIndices = add(weeklySection), limitIndices = add(limitSection)
         let intervalIndices = add(intervalSection)
+        let untilIndex = add(untilSection).lowerBound
         let actionIndex = add(actionSection).lowerBound
         let startIndices = add(startSection), resumeIndices = add(resumeSection), sendIndices = add(sendSection)
         let lateIndex = add(lateSection).lowerBound
@@ -273,6 +290,7 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         weeklyRows = weeklyIndices.map(grid.row(at:))
         limitRows = limitIndices.map(grid.row(at:))
         intervalRows = intervalIndices.map(grid.row(at:))
+        untilRow = grid.row(at: untilIndex)
         limitAccountRow = grid.row(at: limitIndices.lowerBound)
         sendRows = sendIndices.map(grid.row(at:))
         startRows = startIndices.map(grid.row(at:))
@@ -371,6 +389,7 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         warnBox.state = draft?.warn ?? true ? .on : .off
         lateField.stringValue = ""
         loadTrigger(draft?.trigger)
+        loadUntil(draft?.until, trigger: draft?.trigger)
         loadAction(draft?.action)
         switch draft?.late {
         case .skip?:
@@ -416,6 +435,28 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
             for (day, box) in dayBoxes { box.state = Weekday.workdays.contains(day) ? .on : .off }
             timesField.stringValue = "09:00"
         }
+    }
+
+    /// The end date as its last day, counted in the rule's zone and shown as that day in the picker (the Mac's zone).
+    private func loadUntil(_ until: Date?, trigger: ScheduleTrigger?) {
+        guard let until, let trigger, !trigger.isOneShot else {
+            untilBox.state = .off
+            return
+        }
+        untilBox.state = .on
+        let day = ScheduleCalendar.lastDay(until: until, timeZone: ScheduleCalendar.zone(of: trigger))
+        // Noon of that day here: the picker shows the same day whatever the hour.
+        if let start = ScheduleCalendar.until(lastDay: day, timeZone: .current) {
+            untilPicker.dateValue = start.addingTimeInterval(-12 * 3600)
+        }
+    }
+
+    /// The end for the picker's day in `trigger`'s zone; nil when the box is off or the trigger fires once.
+    private func enteredUntil(for trigger: ScheduleTrigger) -> Date? {
+        guard untilBox.state == .on, !trigger.isOneShot else { return nil }
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: untilPicker.dateValue)
+        let day = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        return ScheduleCalendar.until(lastDay: day, timeZone: ScheduleCalendar.zone(of: trigger))
     }
 
     private func loadAction(_ action: ScheduleAction?) {
@@ -535,15 +576,13 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         let draft = ScheduleDraft(name: nameField.stringValue.trimmingCharacters(in: .whitespaces),
                                   enabled: original?.enabled ?? true, trigger: trigger, action: action, late: late, notify: notify,
                                   warn: warnBox.state == .on,
-                                  // The end date (#750) is not shown here: kept as it was (`cmds schedule edit --until`),
-                                  // dropped when the trigger becomes one that fires once (it cannot be cleared here).
-                                  until: trigger.isOneShot ? nil : original?.until)
+                                  // The end date (#753): none for a trigger that fires once.
+                                  until: enteredUntil(for: trigger))
         // An agent's proposal (#551): what the editor does not show is kept as proposed (on or off, the session's
         // account).
         if let proposal {
             var kept = draft
             kept.enabled = proposal.draft.enabled
-            if !trigger.isOneShot { kept.until = proposal.draft.until }
             if case .continueSession(var session) = kept.action, case .continueSession(let proposed) = proposal.draft.action,
                session.sessionID == proposed.sessionID, session.account == nil {
                 session.account = proposed.account
@@ -633,6 +672,14 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         weeklyRows.forEach { $0.isHidden = triggerKind != .weekly }
         limitRows.forEach { $0.isHidden = triggerKind != .limit && triggerKind != .codexLimit }
         intervalRows.forEach { $0.isHidden = triggerKind != .interval }
+        // One-shot triggers (once, a limit reset without "Every time") have no end date.
+        let repeating = switch triggerKind {
+        case .once: false
+        case .weekly, .interval: true
+        case .limit, .codexLimit: repeatBox.state == .on
+        }
+        untilRow?.isHidden = !repeating
+        untilPicker.isEnabled = untilBox.state == .on
         limitAccountRow?.isHidden = triggerKind != .limit
         startRows.forEach { $0.isHidden = actionKind != .start }
         continueRows.forEach { $0.isHidden = actionKind != .resume }

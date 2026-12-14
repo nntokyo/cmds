@@ -36,7 +36,7 @@ enum ScheduleText {
             return String(localized: "There are already 200 schedules. Delete one that is off.", comment: "schedule problem (#740)")
         case .onceInPast: return String(localized: "The time has already passed.")
         case .untilInPast:
-            return String(localized: "The end date has already passed. Change or remove it with cmds schedule edit.",
+            return String(localized: "The end date has already passed. Choose a later one or remove it.",
                           comment: "schedule problem (#750)")
         case .noRunBeforeUntil:
             return String(localized: "It would not run before its end date.", comment: "schedule problem (#750)")
