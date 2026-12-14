@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Schedules and the chat view find Claude Code's input box again when the session's name is long enough to fill the rule above it, so that the rule starts with a space instead of a rule character (#719).
+
 ### Changed
 
 - Schedules: a schedule that types into a pane that is gone is marked in the list (CLI, MCP `list_schedules`, Schedules window: "its pane is gone") and notified once instead of at every due time (interval schedules are not notified of skips, as before); `cmds schedule edit <id> --pane P` alone points it at another pane and keeps its text (#717).

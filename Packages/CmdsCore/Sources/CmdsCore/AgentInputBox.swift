@@ -68,16 +68,22 @@ public enum AgentInputBox {
     /// rule (give or take a wide character the width table misjudges). Output or a typed line that merely looks like
     /// one (`─ Worked for 1m ─`, `──── Summary ────` above a dialog) is narrower or indented.
     static func spansLikeRule(_ titled: String, _ bottom: String) -> Bool {
-        guard let first = titled.first, ruleCharacters.contains(first) else { return false }
+        // A name too long for its leading rule character starts at the first column with one space (#719).
+        guard let first = titled.first,
+              ruleCharacters.contains(first) || (first == " " && titled.dropFirst().first.map { $0 != " " } == true)
+        else { return false }
         let width = { (row: String) in SEOAudit.displayWidth(String(row.drop { $0 == " " }.reversed().drop { $0 == " " }.reversed())) }
         let bottomIndent = bottom.prefix { $0 == " " }.count
         return bottomIndent == 0 && abs(width(titled) - width(bottom)) <= 2
     }
 
     /// Claude Code's rule above the input box with the session's name in it (`─── my session ───`; a long name is
-    /// cut, leaving one rule character on each side: `─ my long session na… ─`).
+    /// cut, leaving one rule character on each side: `─ my long session na… ─`; a name filling the width loses the
+    /// leading one: ` 審査状況を確認して… (Branch) ─`, #719).
     static func isTitledRule(_ row: String) -> Bool {
-        let trimmed = row.trimmingCharacters(in: .whitespaces)
+        var trimmed = row.trimmingCharacters(in: .whitespaces)
+        // Without its leading rule character: read as if it had one (the name still needs a space before it).
+        if row.hasPrefix(" "), let first = trimmed.first, !ruleCharacters.contains(first) { trimmed = "─ " + trimmed }
         guard let first = trimmed.first, let last = trimmed.last, ruleCharacters.contains(first), ruleCharacters.contains(last),
               trimmed.count >= minRuleLength else { return false }
         let leading = trimmed.prefix { ruleCharacters.contains($0) }
