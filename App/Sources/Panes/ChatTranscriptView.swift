@@ -40,6 +40,8 @@ final class ChatTranscriptView: NSView {
     /// Used on `queue` only.
     private let reader: ChatTranscriptReader
     private var items: [ChatTranscript.Item] = []
+    /// When each item was written (#701).
+    private var times: [Date?] = []
     /// Views of `items[firstShown...]`, in order.
     private var itemViews: [NSView] = []
     private var firstShown: Int?
@@ -385,10 +387,12 @@ final class ChatTranscriptView: NSView {
         queue.async { [weak self] in
             let changed = reader.read()
             let items = changed ? reader.transcript.items : nil
+            let times = changed ? reader.transcript.times : nil
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.reading = false
+                    if let times { self.times = times }
                     if let items { self.show(items) } else if !self.loaded { self.show([]) }
                     if self.readAgain {
                         self.readAgain = false
@@ -440,7 +444,8 @@ final class ChatTranscriptView: NSView {
         // An empty first read does not fix where the shown items start.
         firstShown = newItems.isEmpty ? nil : first
         if newItems.count < items.count || first > newItems.count {
-            // A replaced transcript: start again.
+            // A replaced transcript: start again (thinking is known by its index, which now means another one).
+            openTools = openTools.filter { !$0.hasPrefix("thinking-") }
             itemViews.forEach { $0.removeFromSuperview() }
             itemViews = []
             items = []
@@ -459,12 +464,12 @@ final class ChatTranscriptView: NSView {
         for (index, item) in shown.enumerated() {
             if index < old.count {
                 guard old[index] != item else { continue }
-                let view = makeView(item)
+                let view = makeView(item, at: firstShown + index)
                 place(view, at: stack.arrangedSubviews.firstIndex(of: itemViews[index]) ?? 0)
                 itemViews[index].removeFromSuperview()
                 itemViews[index] = view
             } else {
-                let view = makeView(item)
+                let view = makeView(item, at: firstShown + index)
                 place(view, at: emptyLabel.superview == nil ? nil : stack.arrangedSubviews.firstIndex(of: emptyLabel))
                 itemViews.append(view)
             }
@@ -502,7 +507,7 @@ final class ChatTranscriptView: NSView {
     @objc private func showEarlier() {
         guard let first = firstShown, first > 0 else { return }
         let newFirst = max(0, first - Self.pageSize)
-        let added = items[newFirst..<first].map(makeView)
+        let added = (newFirst..<first).map { makeView(items[$0], at: $0) }
         let insertAt = stack.arrangedSubviews.firstIndex(of: earlier).map { $0 + 1 } ?? 0
         for (offset, view) in added.enumerated() { place(view, at: insertAt + offset) }
         itemViews.insert(contentsOf: added, at: 0)
@@ -533,7 +538,8 @@ final class ChatTranscriptView: NSView {
 
     // MARK: Item views
 
-    private func makeView(_ item: ChatTranscript.Item) -> NSView {
+    private func makeView(_ item: ChatTranscript.Item, at index: Int) -> NSView {
+        let time = times.indices.contains(index) ? times[index] : nil
         switch item {
         case .prompt(let text, let images):
             var body = text
@@ -541,7 +547,7 @@ final class ChatTranscriptView: NSView {
                 let note = String(localized: "Pasted images: \(images)", comment: "chat view (#593): pasted images in a prompt")
                 body = body.isEmpty ? note : body + "\n" + note
             }
-            return bubble(ChatStyledText.plain(body))
+            return bubble(ChatStyledText.plain(body), time: time)
         case .reply(let text):
             let width = stack.bounds.width - stack.edgeInsets.left - stack.edgeInsets.right
             let field = ChatReplyField(markdown: text, width: width > 0 ? width : nil)
@@ -549,7 +555,8 @@ final class ChatTranscriptView: NSView {
             field.willRedraw = { [weak self] in self?.isScrolledToBottom ?? false }
             field.didRedraw = { [weak self] wasAtBottom in if wasAtBottom { self?.scrollToBottom() } }
             // Copy: the reply as written (Markdown), without terminal codes (#696).
-            return fullWidth(CopyRow(content: field, label: String(localized: "Copy Message", comment: "chat view (#696): copies a message")) {
+            return fullWidth(CopyRow(content: field, time: time,
+                                     label: String(localized: "Copy Message", comment: "chat view (#696): copies a message")) {
                 ChatStyledText.withoutEscapes(text)
             })
         case .tool(let call):
@@ -576,6 +583,14 @@ final class ChatTranscriptView: NSView {
             return note(String(localized: "Interrupted", comment: "chat view (#593): the person stopped the agent"))
         case .notice(let text):
             return note(ChatStyledText.plain(text))
+        case .images(let pictures):
+            return fullWidth(ChatImagesRow(pictures: pictures))
+        case .thinking(let text):
+            let id = "thinking-\(index)"
+            return fullWidth(ThinkingRow(text: text, open: openTools.contains(id)) { [weak self] open in
+                if open { self?.openTools.insert(id) } else { self?.openTools.remove(id) }
+                if self?.find.isOpen == true { self?.find.search(keepPosition: true) }
+            })
         }
     }
 
@@ -606,7 +621,7 @@ final class ChatTranscriptView: NSView {
         width.isActive = true
     }
 
-    private func bubble(_ text: String) -> NSView {
+    private func bubble(_ text: String, time: Date? = nil) -> NSView {
         let row = NSView()
         row.translatesAutoresizingMaskIntoConstraints = false
         let box = BubbleView()
@@ -634,7 +649,7 @@ final class ChatTranscriptView: NSView {
             box.leadingAnchor.constraint(greaterThanOrEqualTo: row.leadingAnchor, constant: 48),
         ])
         // Copy left of the bubble (#696).
-        return fullWidth(CopyRow(content: row, anchor: box,
+        return fullWidth(CopyRow(content: row, anchor: box, time: time,
                                  label: String(localized: "Copy Message", comment: "chat view (#696): copies a message")) { text })
     }
 
@@ -929,6 +944,8 @@ final class ChatTranscriptView: NSView {
             case .compacted: .string("compacted")
             case .interrupted: .string("interrupted")
             case .notice: .string("notice")
+            case .images(let pictures): .string("images \(pictures.count)")
+            case .thinking: .string("thinking")
             }
         }
         return .object(["loaded": .bool(loaded), "items": .number(Double(items.count)),
@@ -954,8 +971,13 @@ final class ChatTranscriptView: NSView {
         }
     }
 
-    /// `debug.chat {click_tool}`: opens or closes the tool call with this id, as a click does.
+    /// `debug.chat {click_tool}`: opens or closes the tool call with this id (`thinking`: the first thinking), as a click does.
     func debugToggleTool(_ id: String) -> Bool {
+        // "thinking": the first thinking shown.
+        if id == "thinking", let row = itemViews.compactMap({ $0 as? ThinkingRow }).first {
+            row.toggle()
+            return true
+        }
         guard let row = itemViews.compactMap({ $0 as? ToolCallRow }).first(where: { $0.call.id == id }) else { return false }
         row.toggle()
         return true

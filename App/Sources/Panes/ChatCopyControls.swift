@@ -1,5 +1,6 @@
 import AppKit
 import CmdsCore
+import ImageIO
 
 /// Copy buttons in the chat view (#696): one per message, shown while the pointer is over it, and one per code block
 /// of a reply (at the block's top right, shown with the message's). A click copies the text as written (Markdown for
@@ -53,7 +54,7 @@ final class CopyButton: NSButton {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.9).cgColor
+        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         layer?.borderColor = NSColor.separatorColor.cgColor
         layer?.borderWidth = 0.5
     }
@@ -81,7 +82,12 @@ final class CopyRow: NSView {
     private let button: CopyButton
     private let copy: () -> String
 
-    init(content: NSView, anchor: NSView? = nil, label: String, copy: @escaping () -> String) {
+    /// When the message was written (#701): beside the copy button while shown (its tooltip the full date).
+    private let timeLabel = NSTextField(labelWithString: "")
+    private let timeBox = TimeCapsule()
+    private var time: Date?
+
+    init(content: NSView, anchor: NSView? = nil, time: Date? = nil, label: String, copy: @escaping () -> String) {
         self.content = content
         self.copy = copy
         button = ChatCopyControls.button(label: label, copy: copy)
@@ -91,6 +97,39 @@ final class CopyRow: NSView {
         addSubview(content)
         addSubview(button)
         button.isHidden = true
+        if let time {
+            self.time = time
+            timeLabel.font = .systemFont(ofSize: ChatTranscriptView.scaled(NSFont.smallSystemFontSize))
+            timeLabel.textColor = .secondaryLabelColor
+            timeLabel.translatesAutoresizingMaskIntoConstraints = false
+            timeLabel.toolTip = DateFormatter.localizedString(from: time, dateStyle: .full, timeStyle: .medium)
+            // On a capsule like the button's, so it reads over the text under it.
+            timeBox.wantsLayer = true
+            timeBox.isHidden = true
+            timeBox.translatesAutoresizingMaskIntoConstraints = false
+            timeBox.addSubview(timeLabel)
+            addSubview(timeBox)
+            NSLayoutConstraint.activate([
+                timeLabel.leadingAnchor.constraint(equalTo: timeBox.leadingAnchor, constant: 5),
+                timeLabel.trailingAnchor.constraint(equalTo: timeBox.trailingAnchor, constant: -5),
+                timeLabel.topAnchor.constraint(equalTo: timeBox.topAnchor, constant: 2),
+                timeLabel.bottomAnchor.constraint(equalTo: timeBox.bottomAnchor, constant: -2),
+                timeBox.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor),
+            ])
+            if anchor == nil {
+                // A reply: left of the button.
+                NSLayoutConstraint.activate([
+                    timeBox.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+                    timeBox.trailingAnchor.constraint(equalTo: button.leadingAnchor, constant: -4),
+                ])
+            } else {
+                // A prompt: under the button, in the room left of the bubble.
+                NSLayoutConstraint.activate([
+                    timeBox.topAnchor.constraint(equalTo: button.bottomAnchor, constant: 3),
+                    timeBox.trailingAnchor.constraint(equalTo: button.trailingAnchor).with(priority: .defaultHigh),
+                ])
+            }
+        }
         let target = anchor ?? self
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: topAnchor),
@@ -147,8 +186,28 @@ final class CopyRow: NSView {
     override func mouseEntered(with event: NSEvent) { setHovered(true) }
     override func mouseExited(with event: NSEvent) { setHovered(false) }
 
+    /// "14:05" today, "12/14" another day this year, "2025/12/14" before (the full date is the tooltip); worked out
+    /// each time it shows, so "today" stays right past midnight.
+    static func format(_ time: Date, now: Date = Date()) -> String {
+        let calendar = Calendar.current
+        if calendar.isDate(time, inSameDayAs: now) { return timeOnly.string(from: time) }
+        return (calendar.isDate(time, equalTo: now, toGranularity: .year) ? dayOnly : dayAndYear).string(from: time)
+    }
+
+    private static func formatter(_ template: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        return formatter
+    }
+
+    private static let timeOnly = formatter("jjmm"), dayOnly = formatter("Md"), dayAndYear = formatter("yMd")
+
     func setHovered(_ hovered: Bool) {
         button.isHidden = !hovered
+        if let time {
+            if hovered { timeLabel.stringValue = Self.format(time) }
+            timeBox.isHidden = !hovered
+        }
         (content as? ChatReplyField)?.showsCodeButtons = hovered
     }
 
@@ -244,4 +303,255 @@ final class RoundButton: NSButton {
 struct CodeLayoutKey: Equatable {
     var text: String
     var width: CGFloat
+}
+
+/// Images pasted into a prompt (#699), at the right like the prompt: up to 240 × 180 points each. Thumbnails are made
+/// off the main thread from the image's header and a downsampled decode (an image of huge pixel size in a small file
+/// must not take the memory of its full size); images over `maxPixels` show as a plain frame.
+@MainActor
+final class ChatImagesRow: NSView {
+    init(pictures: [Data]) {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        let stack = NSStackView()
+        stack.orientation = .horizontal
+        stack.alignment = .top
+        stack.spacing = 6
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        for (index, data) in pictures.enumerated() {
+            guard let size = ChatImage.pixelSize(data) else { continue }
+            let scale = min(1, 240 / size.width, 180 / size.height)
+            let view = ChatImageButton(data: data)
+            view.setAccessibilityLabel(String(localized: "Pasted image \(index + 1)", comment: "chat view (#699): an image pasted into a prompt (VoiceOver); %lld is its number"))
+            NSLayoutConstraint.activate([
+                view.widthAnchor.constraint(equalToConstant: max(24, (size.width * scale).rounded())),
+                view.heightAnchor.constraint(equalToConstant: max(24, (size.height * scale).rounded())),
+            ])
+            stack.addArrangedSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 48),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// Image decoding for the chat (ImageIO): the size from the header, downsampled images, a cache of thumbnails.
+enum ChatImage {
+    /// Largest image shown (pixels); a 5K screenshot is about 15 million.
+    static let maxPixels: CGFloat = 25_000_000
+    nonisolated(unsafe) static let thumbnails = NSCache<NSData, NSImage>()
+    static let queue = DispatchQueue(label: "cmds.chat.images", qos: .userInitiated)
+
+    /// The image's size in pixels (its header only), nil when it is not an image.
+    static func pixelSize(_ data: Data) -> CGSize? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+              let height = properties[kCGImagePropertyPixelHeight] as? CGFloat, width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
+    /// The first frame, at most `maxSide` pixels on its longer side; nil when it is too large or not an image.
+    static func downsampled(_ data: Data, maxSide: CGFloat) -> NSImage? {
+        guard let size = pixelSize(data), size.width * size.height <= maxPixels,
+              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: min(maxSide, max(size.width, size.height)),
+                kCGImageSourceCreateThumbnailWithTransform: true,
+              ] as CFDictionary) else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+    }
+}
+
+/// One pasted image: rounded, with a thin border; a click opens it larger in a window of its own.
+@MainActor
+final class ChatImageButton: NSImageView {
+    private let data: Data
+
+    init(data: Data) {
+        self.data = data
+        super.init(frame: .zero)
+        imageScaling = .scaleProportionallyUpOrDown
+        animates = false
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.masksToBounds = true
+        layer?.borderWidth = 0.5
+        updateBorder()
+        translatesAutoresizingMaskIntoConstraints = false
+        toolTip = String(localized: "Click to view larger", comment: "chat view (#699): tooltip of a pasted image")
+        setAccessibilityRole(.button)
+        let key = data as NSData
+        if let cached = ChatImage.thumbnails.object(forKey: key) {
+            image = cached
+        } else {
+            ChatImage.queue.async { [weak self] in
+                // 2× the largest thumbnail side, for Retina screens.
+                guard let thumbnail = ChatImage.downsampled(data, maxSide: 480) else { return }
+                ChatImage.thumbnails.setObject(thumbnail, forKey: key)
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.image = thumbnail } }
+            }
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateBorder()
+    }
+
+    private func updateBorder() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.borderColor = NSColor.separatorColor.cgColor
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) { showLarge() }
+
+    override func accessibilityPerformPress() -> Bool {
+        showLarge()
+        return true
+    }
+
+    /// The image, downsampled to the screen, in a plain resizable window as large as fits.
+    private func showLarge() {
+        let screen = window?.screen ?? NSScreen.main
+        let room = screen?.visibleFrame.size ?? NSSize(width: 1200, height: 800)
+        let pixels = max(room.width, room.height) * (screen?.backingScaleFactor ?? 2)
+        let data = data
+        ChatImage.queue.async {
+            guard let image = ChatImage.downsampled(data, maxSide: pixels) else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { Self.present(image, room: room) } }
+        }
+    }
+
+    private static func present(_ image: NSImage, room: NSSize) {
+        let scale = min(1, room.width * 0.8 / image.size.width, room.height * 0.8 / image.size.height)
+        let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable, .utilityWindow],
+                            backing: .buffered, defer: true)
+        panel.title = String(localized: "Pasted Image", comment: "chat view (#699): window showing a pasted image")
+        panel.isReleasedWhenClosed = false
+        let view = NSImageView(image: image)
+        view.imageScaling = .scaleProportionallyUpOrDown
+        view.animates = false
+        panel.contentView = view
+        panel.center()
+        panel.makeKeyAndOrderFront(nil)
+        open.append(panel)
+        var token: NSObjectProtocol?
+        token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                open.removeAll { $0 === panel }
+                if let token { NotificationCenter.default.removeObserver(token) }
+            }
+        }
+    }
+
+    /// The windows shown, kept until closed.
+    static var open: [NSPanel] = []
+}
+
+/// The agent's thinking (#700): "Thinking" folded, opened to the text in secondary colour; find searches it while open.
+@MainActor
+final class ThinkingRow: NSStackView {
+    private let button = NSButton()
+    private let text: String
+    private var body: NSTextField?
+    private var isOpen: Bool
+    private let onToggle: (Bool) -> Void
+
+    init(text: String, open: Bool, onToggle: @escaping (Bool) -> Void) {
+        self.text = text
+        isOpen = open
+        self.onToggle = onToggle
+        super.init(frame: .zero)
+        orientation = .vertical
+        alignment = .leading
+        spacing = 2
+        button.isBordered = false
+        button.target = self
+        button.action = #selector(clicked)
+        button.setButtonType(.momentaryChange)
+        addArrangedSubview(button)
+        updateTitle()
+        if open { showBody() }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func updateTitle() {
+        let title = NSMutableAttributedString(string: (isOpen ? "▾" : "▸") + " ", attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(11), weight: .regular),
+            .foregroundColor: NSColor.tertiaryLabelColor])
+        title.append(NSAttributedString(string: String(localized: "Thought Process", comment: "chat view (#700): the agent's thinking, folded"), attributes: [
+            .font: NSFont.systemFont(ofSize: ChatTranscriptView.scaled(12), weight: .medium).withTraits(.italic),
+            .foregroundColor: NSColor.secondaryLabelColor]))
+        button.attributedTitle = title
+        button.setAccessibilityLabel(String(localized: "Thought Process", comment: "chat view (#700): the agent's thinking, folded"))
+        button.setAccessibilityValue(isOpen ? String(localized: "Expanded", comment: "chat view (#700): VoiceOver state")
+                                            : String(localized: "Collapsed", comment: "chat view (#700): VoiceOver state"))
+    }
+
+    private func showBody() {
+        let field = ChatReplyField(labelWithString: text)
+        field.configure()
+        field.font = .systemFont(ofSize: ChatTranscriptView.scaled(12)).withTraits(.italic)
+        field.textColor = .secondaryLabelColor
+        field.isSelectable = true
+        field.lineBreakMode = .byWordWrapping
+        field.maximumNumberOfLines = 0
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.translatesAutoresizingMaskIntoConstraints = false
+        addArrangedSubview(field)
+        field.widthAnchor.constraint(equalTo: widthAnchor, constant: -14).isActive = true
+        setCustomSpacing(4, after: button)
+        body = field
+    }
+
+    @objc private func clicked() { toggle() }
+
+    func toggle() {
+        isOpen.toggle()
+        if isOpen { showBody() } else { body?.removeFromSuperview(); body = nil }
+        updateTitle()
+        onToggle(isOpen)
+    }
+}
+
+extension NSFont {
+    func withTraits(_ traits: NSFontDescriptor.SymbolicTraits) -> NSFont {
+        NSFont(descriptor: fontDescriptor.withSymbolicTraits(fontDescriptor.symbolicTraits.union(traits)), size: pointSize) ?? self
+    }
+}
+
+/// The time's capsule: the window's colour and a thin border, like the copy button.
+@MainActor
+final class TimeCapsule: NSView {
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.cornerRadius = 5
+        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        layer?.borderColor = NSColor.separatorColor.cgColor
+        layer?.borderWidth = 0.5
+    }
+}
+
+extension NSLayoutConstraint {
+    func with(priority: NSLayoutConstraint.Priority) -> NSLayoutConstraint {
+        self.priority = priority
+        return self
+    }
 }

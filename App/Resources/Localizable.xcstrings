@@ -3320,6 +3320,72 @@
         }
       }
     },
+    "Click to view larger": {
+      "comment": "chat view (#699): tooltip of a pasted image",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリックで拡大表示"
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "comment": "chat view (#700): VoiceOver state",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "折りたたみ"
+          }
+        }
+      }
+    },
+    "Commands": {
+      "comment": "chat view (#694): the list of slash commands",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コマンド"
+          }
+        }
+      }
+    },
+    "Copy Code": {
+      "comment": "chat view (#696): copies a code block",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コードをコピー"
+          }
+        }
+      }
+    },
+    "Copy Code %lld": {
+      "comment": "chat view (#696): VoiceOver action copying a reply's code block; %lld is its number",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コード %lld をコピー"
+          }
+        }
+      }
+    },
+    "Copy Message": {
+      "comment": "chat view (#696): copies a message",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メッセージをコピー"
+          }
+        }
+      }
+    },
     "Dictation:": {
       "comment": "Settings › Assistant: hold this shortcut to dictate into the focused pane (#607)",
       "localizations": {
@@ -3338,6 +3404,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "夕方のまとめ："
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "comment": "chat view (#700): VoiceOver state",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展開"
           }
         }
       }
@@ -3375,6 +3452,17 @@
         }
       }
     },
+    "Jump to Newest": {
+      "comment": "chat view (#698): jump button",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新へ移動"
+          }
+        }
+      }
+    },
     "Message %@": {
       "comment": "chat view (#593): placeholder of the message box; %@ is the agent (Claude Code, Codex)",
       "localizations": {
@@ -3397,6 +3485,17 @@
         }
       }
     },
+    "New Messages Below": {
+      "comment": "chat view (#698): jump button when new items came",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下に新しいメッセージ"
+          }
+        }
+      }
+    },
     "Nothing to type into: select a terminal pane first.": {
       "comment": "assistant: the dictation shortcut was pressed without a focused terminal pane (#607)",
       "localizations": {
@@ -3404,6 +3503,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "入力先がありません。先にターミナルペインを選んでください。"
+          }
+        }
+      }
+    },
+    "Pasted Image": {
+      "comment": "chat view (#699): window showing a pasted image",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "貼り付けた画像"
+          }
+        }
+      }
+    },
+    "Pasted image %lld": {
+      "comment": "chat view (#699): an image pasted into a prompt (VoiceOver); %lld is its number",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "貼り付けた画像 %lld"
           }
         }
       }
@@ -3514,6 +3635,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "音声入力の入力先のペインがなくなりました。"
+          }
+        }
+      }
+    },
+    "Thought Process": {
+      "comment": "chat view (#700): the agent's thinking, folded",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "思考"
           }
         }
       }

@@ -3,7 +3,7 @@ import Foundation
 
 /// A Claude Code session read from its transcript (`<config dir>/projects/*/<id>.jsonl`) as the items of a chat view
 /// (#593; a Codex session: `append(codexLine:)`): the person's prompts, the agent's replies, its tool calls with their results, local commands and notes.
-/// Thinking, subagents' lines (`isSidechain`), meta lines, `<system-reminder>` text (also inside tool results) and the
+/// Subagents' lines (`isSidechain`), meta lines, `<system-reminder>` text (also inside tool results) and the
 /// CLI's own records are left out; unknown line types are skipped, so a newer Claude Code that adds records still reads.
 public struct ChatTranscript: Equatable, Sendable {
     public enum Item: Equatable, Sendable {
@@ -21,7 +21,16 @@ public struct ChatTranscript: Equatable, Sendable {
         case interrupted
         /// Something Claude Code said by itself: a background task that finished, an API error.
         case notice(text: String)
+        /// Images pasted into a prompt (#699), as their files' bytes (PNG, JPEG, GIF, WebP), after the prompt's text.
+        case images([Data])
+        /// The agent's thinking before a reply or a tool call (#700), shown folded.
+        case thinking(text: String)
     }
+
+    /// Largest image kept (bytes, decoded), and all images of a transcript together; past that a prompt says how many
+    /// images it had, as before.
+    public static let imageLimit = 8 << 20, imageBudget = 64 << 20
+    private var imageBytes = 0
 
     public struct ToolCall: Equatable, Sendable {
         public var id: String
@@ -48,6 +57,10 @@ public struct ChatTranscript: Equatable, Sendable {
     public static let resultLimit = 8_000
 
     public private(set) var items: [Item] = []
+    /// When each item was written (#701), nil when its line has no time; as many as `items`.
+    public private(set) var times: [Date?] = []
+    /// The time of the line being read.
+    private var lineTime: Date?
     /// Goes up with every change of `items` (cheaper to compare than the items).
     public private(set) var revision = 0
     /// Index in `items` of each tool call by its id, to put its result there.
@@ -73,6 +86,7 @@ public struct ChatTranscript: Equatable, Sendable {
               let type = entry["type"] as? String, type == "user" || type == "assistant",
               entry["isSidechain"] as? Bool != true, entry["isMeta"] as? Bool != true,
               let message = entry["message"] as? [String: Any] else { return }
+        lineTime = (entry["timestamp"] as? String).flatMap(Self.time)
         // The same line can be written again: its uuid counts once.
         if let uuid = entry["uuid"] as? String {
             guard seen.insert(uuid).inserted else { return }
@@ -98,8 +112,22 @@ public struct ChatTranscript: Equatable, Sendable {
         default: openCommand = nil
         }
         items.append(item)
+        times.append(lineTime)
         revision += 1
     }
+
+    /// A transcript's ISO 8601 time, with or without fractions of a second.
+    static func time(_ text: String) -> Date? {
+        fractional.date(from: text) ?? whole.date(from: text)
+    }
+
+    // ISO8601DateFormatter is thread-safe.
+    nonisolated(unsafe) private static let fractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+    nonisolated(unsafe) private static let whole = ISO8601DateFormatter()
 
     mutating func replace(at index: Int, with item: Item) {
         items[index] = item
@@ -121,8 +149,12 @@ public struct ChatTranscript: Equatable, Sendable {
                 let input = block["input"] as? [String: Any]
                 addToolCall(ToolCall(id: id, name: name, summary: Self.summary(name: name, input: input),
                                      diff: EditDiff.from(tool: name, input: input)))
+            case "thinking":
+                // Empty when Claude Code keeps only its signature (redacted or summarised away).
+                let text = (block["thinking"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { add(.thinking(text: TranscriptText.truncate(text, Self.resultLimit))) }
             default:
-                continue  // thinking, redacted thinking, server tools' blocks
+                continue  // redacted thinking, server tools' blocks
             }
         }
     }
@@ -166,6 +198,7 @@ public struct ChatTranscript: Equatable, Sendable {
         guard let blocks = content as? [[String: Any]] else { return }
         var texts: [String] = []
         var images = 0
+        var pictures: [Data] = []
         for block in blocks {
             switch block["type"] as? String {
             case "tool_result":
@@ -176,12 +209,24 @@ public struct ChatTranscript: Equatable, Sendable {
             case "text":
                 texts.append(block["text"] as? String ?? "")
             case "image":
-                images += 1
+                if let data = picture(block) { pictures.append(data) } else { images += 1 }
             default:
                 continue
             }
         }
         if !texts.isEmpty || images > 0 { appendPrompt(texts, images: images) }
+        if !pictures.isEmpty { add(.images(pictures)) }
+    }
+
+    /// An image block's bytes (`source` base64 of an image type), within the limits; nil to count it instead.
+    private mutating func picture(_ block: [String: Any]) -> Data? {
+        guard let source = block["source"] as? [String: Any], source["type"] as? String == "base64",
+              let media = source["media_type"] as? String,
+              ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(media),
+              let base64 = source["data"] as? String, base64.utf8.count / 4 * 3 <= Self.imageLimit,
+              let data = Data(base64Encoded: base64), imageBytes + data.count <= Self.imageBudget else { return nil }
+        imageBytes += data.count
+        return data
     }
 
     /// A user line's text blocks: reminders go first (they may quote anything), then the rest is told apart by how

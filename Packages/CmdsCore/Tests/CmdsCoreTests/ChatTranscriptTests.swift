@@ -23,6 +23,7 @@ final class ChatTranscriptTests: XCTestCase {
         ])
         XCTAssertEqual(transcript.items, [
             .prompt(text: "fix the tests", images: 0),
+            .thinking(text: "hmm"),
             .reply(text: "Running them."),
             .tool(.init(id: "t1", name: "Bash", summary: "swift test", result: "1 failure", failed: true)),
             .reply(text: "Fixed."),
@@ -137,5 +138,19 @@ final class ChatTranscriptTests: XCTestCase {
         try Data((user(#""new""#) + "\n").utf8).write(to: URL(fileURLWithPath: path))
         XCTAssertTrue(reader.read())
         XCTAssertEqual(reader.transcript.items, [.prompt(text: "new", images: 0)])
+    }
+
+    func testImagesThinkingAndTimes() {
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]).base64EncodedString()
+        let lines = [
+            #"{"type":"user","uuid":"u1","timestamp":"2026-12-15T01:02:03.456Z","message":{"role":"user","content":[{"type":"text","text":"look"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"\#(png)"}},{"type":"image","source":{"type":"base64","media_type":"image/tiff","data":"AAAA"}}]}}"#,
+            #"{"type":"assistant","uuid":"a1","timestamp":"2026-12-15T01:02:05Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"  Let me look.  ","signature":"x"},{"type":"thinking","thinking":"","signature":"y"},{"type":"text","text":"Done."}]}}"#,
+        ]
+        let transcript = ChatTranscript(lines: lines)
+        XCTAssertEqual(transcript.items, [.prompt(text: "look", images: 1), .images([Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3])]),
+                                          .thinking(text: "Let me look."), .reply(text: "Done.")])
+        XCTAssertEqual(transcript.times.count, 4)
+        XCTAssertEqual(transcript.times[0].map { $0.timeIntervalSince1970 }, 1_797_296_523.456)
+        XCTAssertEqual(transcript.times[3].map { $0.timeIntervalSince1970 }, 1_797_296_525)
     }
 }
