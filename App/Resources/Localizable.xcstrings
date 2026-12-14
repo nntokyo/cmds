@@ -11756,6 +11756,17 @@
         }
       }
     },
+    "Show All %lld Lines": {
+      "comment": "chat view (#685): shows a tool's whole output",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて表示（%lld 行）"
+          }
+        }
+      }
+    },
     "Show Earlier": {
       "comment": "chat view (#593): show older messages",
       "localizations": {

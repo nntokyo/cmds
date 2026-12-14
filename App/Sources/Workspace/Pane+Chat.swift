@@ -307,7 +307,8 @@ extension AppController {
     /// transcript. `snapshot`: a copy of the view drawn off screen (700×900, `dark`: in the dark appearance) as PNG.
     func debugChat(paneID: String?, show: Bool?, clickTool: String?, earlier: Bool, type: String?, send: Bool,
                    pick: Int?, stop: Bool, snapshot: Bool, dark: Bool,
-                   pasteFiles: [String]? = nil, pastePNG: String? = nil) async throws -> JSONValue {
+                   pasteFiles: [String]? = nil, pastePNG: String? = nil,
+                   width: Int? = nil, top: Bool = false, copyTexts: Bool = false, showAll: Bool = false) async throws -> JSONValue {
         let pane = try resolvePane(paneID)
         if let show { try setChatShown(pane, show) }
         // The session check of the view's timer (which waits while the window is not on screen, as in tests).
@@ -367,14 +368,16 @@ extension AppController {
             copy.composerState = view.composerState
             copy.openTools = view.openTools
             copy.composer.draft = view.composer.draft
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 900), styleMask: [.borderless],
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: CGFloat(width ?? 700), height: 900), styleMask: [.borderless],
                                   backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
             window.contentView = copy
             await withCheckedContinuation { continuation in copy.refresh { continuation.resume() } }
             if let clickTool { _ = copy.debugToggleTool(clickTool) }
-            copy.debugScrollToBottom()
+            if showAll { state["pressed_show_all"] = .number(Double(copy.debugPressShowAll())) }
+            if top { copy.debugScrollToTop() } else { copy.debugScrollToBottom() }
             if let png = OffscreenSnapshot.png(of: copy, dark: dark) { state["png_base64"] = .string(png.base64EncodedString()) }
+            if copyTexts { state["copied"] = .array(copy.debugCopyAll().map(JSONValue.string)) }
             window.contentView = nil
         }
         return .object(state)

@@ -384,7 +384,8 @@ final class ChatTranscriptView: NSView {
             }
             return bubble(ChatStyledText.plain(body))
         case .reply(let text):
-            return fullWidth(label(Self.markdown(text), selectable: true))
+            let field = ChatReplyField(markdown: text)
+            return fullWidth(field)
         case .tool(let call):
             return ToolCallRow(call: call, open: openTools.contains(call.id)) { [weak self] id, open in
                 if open { self?.openTools.insert(id) } else { self?.openTools.remove(id) }
@@ -392,12 +393,15 @@ final class ChatTranscriptView: NSView {
         case .command(let name, let output):
             let text = NSMutableAttributedString(string: "› " + ChatStyledText.plain(name), attributes: [
                 .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.secondaryLabelColor])
-            if !output.isEmpty {
-                text.append(ChatOutputText.attributed("\n" + TranscriptPreview.cut(output),
-                                                      font: .monospacedSystemFont(ofSize: 11, weight: .regular),
-                                                      color: .secondaryLabelColor))
-            }
-            return fullWidth(label(text, selectable: true))
+            let field = label(text, selectable: true)
+            guard !output.isEmpty else { return fullWidth(field) }
+            let stack = NSStackView()
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.spacing = 2
+            stack.addArrangedSubview(field)
+            stack.addArrangedSubview(OutputView(output: output, color: .secondaryLabelColor))
+            return fullWidth(stack)
         case .compacted:
             return note(String(localized: "Conversation compacted", comment: "chat view (#593): the agent compacted the conversation"))
         case .interrupted:
@@ -408,7 +412,8 @@ final class ChatTranscriptView: NSView {
     }
 
     private func label(_ text: NSAttributedString, selectable: Bool) -> NSTextField {
-        let field = NSTextField(labelWithAttributedString: text)
+        let field = ChatReplyField(labelWithAttributedString: text)
+        field.configure()
         field.isSelectable = selectable
         field.allowsEditingTextAttributes = true  // keeps link and code styling while selected
         field.lineBreakMode = .byWordWrapping
@@ -473,7 +478,8 @@ final class ChatTranscriptView: NSView {
     /// A reply's Markdown: fenced code blocks in a monospaced font on a tinted background, headings in bold (larger
     /// for levels 1 and 2), tables lined up, list items with bullets and a hanging indent, and the rest with its
     /// inline Markdown (`inlineMarkdown`); quotes with a bar.
-    static func markdown(_ text: String) -> NSAttributedString {
+    /// `width`: what the text has to fit in (tables lined up only when they fit; nil before the first layout).
+    static func markdown(_ text: String, width: CGFloat? = nil) -> NSAttributedString {
         let blocks = ChatMarkdownBlocks.split(text)
         if blocks.count == 1, case .text(let only) = blocks[0] { return inlineMarkdown(only) }
         let result = NSMutableAttributedString()
@@ -504,18 +510,34 @@ final class ChatTranscriptView: NSView {
             case .quote(let level, let text):
                 result.append(quote(level: level, text: text))
             case .table(let header, let alignments, let rows, let source):
-                result.append(table(header: header, alignments: alignments, rows: rows, source: source))
-            case .code(_, let code):
-                let style = NSMutableParagraphStyle()
-                style.headIndent = 8
-                style.firstLineHeadIndent = 8
-                result.append(NSAttributedString(string: code.isEmpty ? " " : code, attributes: [
-                    .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.labelColor,
-                    .backgroundColor: NSColor.quaternaryLabelColor, .paragraphStyle: style,
-                ]))
+                result.append(table(header: header, alignments: alignments, rows: rows, source: source, width: width))
+            case .code(_, let code, let inset):
+                result.append(codeBlock(code, inset: inset))
             }
         }
         return result
+    }
+
+    /// The attribute that says what a run copies as (ChatReplyField's field editor, VoiceOver): the Markdown a bullet,
+    /// number, box, quote bar or table tab stands for ("- ", "> "), "" to leave it out.
+    static let copyAs = NSAttributedString.Key("cmdsChatCopyAs")
+
+    /// A fenced code block: monospaced on a tinted background, under the list item or quote it is in (`inset`); the
+    /// colours of ANSI codes in it as in tool output (#682).
+    static func codeBlock(_ code: String, inset: Int) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.headIndent = 8 + CGFloat(min(inset, 6)) * 24
+        style.firstLineHeadIndent = style.headIndent
+        let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        let block = NSMutableAttributedString(attributedString: ChatOutputText.attributed(code.isEmpty ? " " : code, font: font,
+                                                                                         color: .labelColor))
+        let whole = NSRange(location: 0, length: block.length)
+        block.addAttribute(.paragraphStyle, value: style, range: whole)
+        // The tint where the output did not set a background of its own.
+        block.enumerateAttribute(.backgroundColor, in: whole) { value, range, _ in
+            if value == nil { block.addAttribute(.backgroundColor, value: NSColor.quaternaryLabelColor, range: range) }
+        }
+        return block
     }
 
     /// A list item with a hanging indent (wrapped lines line up under its text): a bullet per level (•, ◦, ▪), the
@@ -535,17 +557,29 @@ final class ChatTranscriptView: NSView {
         style.tabStops = [NSTextTab(textAlignment: .left, location: textStart)]
         style.defaultTabInterval = 0
         let markerColor: NSColor = item.marker != nil ? .labelColor : item.checked == true ? .systemGreen : .secondaryLabelColor
+        // Copied as Markdown: "  - [x] " for a checked box one level in.
+        let nesting = String(repeating: "  ", count: item.level)
+        let typed = item.continuation ? nesting + "  "
+            : nesting + (item.marker ?? "-") + " " + (item.marker == nil ? item.checked.map { $0 ? "[x] " : "[ ] " } ?? "" : "")
         let line = NSMutableAttributedString(string: item.continuation ? "\t" : marker + "\t",
-                                             attributes: [.font: body, .foregroundColor: markerColor])
+                                             attributes: [.font: body, .foregroundColor: markerColor, copyAs: typed])
         if item.marker != nil, let checked = item.checked { // "1. [x] …": the box after the number
             line.append(NSAttributedString(string: checked ? "☑ " : "☐ ", attributes: [
                 .font: body, .foregroundColor: checked ? NSColor.systemGreen : NSColor.secondaryLabelColor,
             ]))
         }
+        let start = line.length
         line.append(inlineMarkdown(item.text))
-        // Continuation lines as line separators: one paragraph, so they line up under the text (the hanging indent).
-        line.mutableString.replaceOccurrences(of: "\n", with: "\u{2028}", range: NSRange(location: 0, length: line.length))
         line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
+        // The item's further lines (own paragraphs, so they copy as line breaks) start where its text does.
+        let breakAt = (line.string as NSString).range(of: "\n", range: NSRange(location: start, length: line.length - start))
+        if breakAt.location != NSNotFound {
+            let more = NSMutableParagraphStyle()
+            more.firstLineHeadIndent = textStart
+            more.headIndent = textStart
+            line.addAttribute(.paragraphStyle, value: more, range: NSRange(location: breakAt.location + 1,
+                                                                           length: line.length - breakAt.location - 1))
+        }
         return line
     }
 
@@ -554,7 +588,8 @@ final class ChatTranscriptView: NSView {
     static func quote(level: Int, text: String) -> NSAttributedString {
         let body = NSFont.systemFont(ofSize: 13)
         let bars = Array(repeating: "▎", count: min(level, 4)).joined(separator: " ")
-        let barAttributes: [NSAttributedString.Key: Any] = [.font: body, .foregroundColor: NSColor.tertiaryLabelColor]
+        let barAttributes: [NSAttributedString.Key: Any] = [.font: body, .foregroundColor: NSColor.tertiaryLabelColor,
+                                                            copyAs: String(repeating: "> ", count: level)]
         let textStart = ceil((bars as NSString).size(withAttributes: barAttributes).width) + 6
         let style = NSMutableParagraphStyle()
         style.headIndent = textStart
@@ -578,7 +613,7 @@ final class ChatTranscriptView: NSView {
     /// A pipe table as rows of tab-separated cells on tab stops sized to each column's widest cell (inline Markdown
     /// kept, so a proportional font and Japanese still line up); the header in bold with a faint underline.
     static func table(header: [String], alignments: [ChatMarkdownBlocks.Alignment], rows: [[String]],
-                      source: String) -> NSAttributedString {
+                      source: String, width: CGFloat? = nil) -> NSAttributedString {
         let gap: CGFloat = 16
         func rendered(_ cell: String, bold: Bool) -> NSAttributedString {
             let text = NSMutableAttributedString(attributedString: inlineMarkdown(cell))
@@ -600,8 +635,8 @@ final class ChatTranscriptView: NSView {
             for (column, cell) in row.enumerated() { widths[column] = max(widths[column], ceil(cell.size().width)) }
         }
         let total = widths.reduce(0, +) + gap * CGFloat(widths.count)
-        guard total <= maxTableWidth else {
-            return inlineMarkdown(source) // too wide to line up: as typed
+        guard total + 8 <= (width ?? maxTableWidth) else {
+            return records(header: header, rows: rows) // too wide to line up (#681)
         }
         var stops: [NSTextTab] = []
         var x: CGFloat = 8
@@ -621,8 +656,11 @@ final class ChatTranscriptView: NSView {
         for (index, row) in cells.enumerated() {
             if index > 0 { result.append(NSAttributedString(string: "\n", attributes: body)) }
             let line = NSMutableAttributedString()
-            for cell in row {
-                line.append(NSAttributedString(string: "\t", attributes: body))
+            for (column, cell) in row.enumerated() {
+                // Copied as tab-separated cells (a spreadsheet takes them), without the tab before the first.
+                var tab = body
+                if column == 0 { tab[copyAs] = "" }
+                line.append(NSAttributedString(string: "\t", attributes: tab))
                 line.append(cell)
             }
             line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
@@ -636,8 +674,40 @@ final class ChatTranscriptView: NSView {
         return result
     }
 
-    /// Inline Markdown (bold, italic, code, links) with the text's line breaks.
-    static func inlineMarkdown(_ text: String) -> NSAttributedString {
+    /// A table too wide to line up, one record per row: its first cell in bold, then "header: value" lines under it.
+    static func records(header: [String], rows: [[String]]) -> NSAttributedString {
+        let body = NSFont.systemFont(ofSize: 13)
+        let first = NSMutableParagraphStyle()
+        first.paragraphSpacingBefore = 4
+        let detail = NSMutableParagraphStyle()
+        detail.firstLineHeadIndent = 16
+        detail.headIndent = 16
+        let result = NSMutableAttributedString()
+        for (index, row) in rows.enumerated() {
+            if index > 0 { result.append(NSAttributedString(string: "\n", attributes: [.font: body])) }
+            let title = NSMutableAttributedString(attributedString: inlineMarkdown(row.first ?? ""))
+            let whole = NSRange(location: 0, length: title.length)
+            title.enumerateAttribute(.font, in: whole) { value, range, _ in
+                let mono = (value as? NSFont)?.fontDescriptor.symbolicTraits.contains(.monoSpace) ?? false
+                title.addAttribute(.font, value: mono ? NSFont.monospacedSystemFont(ofSize: 12, weight: .bold)
+                                                      : NSFont.boldSystemFont(ofSize: 13), range: range)
+            }
+            title.addAttribute(.paragraphStyle, value: first, range: whole)
+            result.append(title)
+            for (column, cell) in row.enumerated().dropFirst() where !cell.isEmpty {
+                let line = NSMutableAttributedString(string: "\n" + header[column] + ": ", attributes: [
+                    .font: body, .foregroundColor: NSColor.secondaryLabelColor])
+                line.append(inlineMarkdown(cell))
+                line.addAttribute(.paragraphStyle, value: detail, range: NSRange(location: 1, length: line.length - 1))
+                result.append(line)
+            }
+        }
+        return result
+    }
+
+    /// Inline Markdown (bold, italic, code, links) with the text's line breaks; ANSI codes left out (#682).
+    static func inlineMarkdown(_ raw: String) -> NSAttributedString {
+        let text = ChatStyledText.needsParsing(raw) ? ChatStyledText.plain(raw) : raw
         let body = NSFont.systemFont(ofSize: 13)
         guard let parsed = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace,
                                                                               failurePolicy: .returnPartiallyParsedIfPossible)) else {
@@ -710,13 +780,56 @@ final class ChatTranscriptView: NSView {
     func debugShowEarlier() { showEarlier() }
 
     func debugScrollToBottom() { scrollToBottom() }
+
+    /// Presses every "Show All" of the transcript's outputs; how many there were.
+    func debugPressShowAll() -> Int {
+        var pressed = 0
+        func visit(_ view: NSView) {
+            if let output = view as? OutputView, output.debugPressShowAll() { pressed += 1 }
+            view.subviews.forEach(visit)
+        }
+        visit(stack)
+        return pressed
+    }
+
+    func debugScrollToTop() {
+        layoutSubtreeIfNeeded()
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    /// Every selectable text of the transcript as ⌘C copies it whole: its text in the chat's field editor
+    /// (ChatCopyEditor), all selected, written to a private pasteboard (the clipboard stays as it is).
+    func debugCopyAll() -> [String] {
+        var texts: [String] = []
+        let board = NSPasteboard(name: .init("cmds.debug.copy.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let editor = ChatCopyEditor()
+        editor.isFieldEditor = true
+        func collect(_ view: NSView) {
+            if let field = view as? NSTextField, field.isSelectable {
+                editor.textStorage?.setAttributedString(field.attributedStringValue)
+                editor.selectAll(nil)
+                board.clearContents()
+                _ = editor.writeSelection(to: board, types: editor.writablePasteboardTypes) // as ⌘C asks
+                texts.append(board.string(forType: .string) ?? "")
+            }
+            view.subviews.forEach(collect)
+        }
+        collect(stack)
+        return texts
+    }
     #endif
 }
 
 /// Shortening long outputs for the chat view.
 enum TranscriptPreview {
+    /// Lines of output shown before "Show All"; the most shown after it (a huge output would stall the view).
+    static let shownLines = 40
+    static let maxShownLines = 5000
+
     /// At most `lines` lines of `text` (and "…" when cut).
-    static func cut(_ text: String, lines: Int = 40) -> String {
+    static func cut(_ text: String, lines: Int = shownLines) -> String {
         let all = text.split(separator: "\n", omittingEmptySubsequences: false)
         guard all.count > lines else { return text }
         return all.prefix(lines).joined(separator: "\n") + "\n…"
@@ -750,7 +863,7 @@ private final class BubbleView: NSView {
 final class ToolCallRow: NSStackView {
     let call: ChatTranscript.ToolCall
     private let button = NSButton()
-    private var result: NSTextField?
+    private var result: NSView?
     private let onToggle: (String, Bool) -> Void
     private(set) var isOpen = false
 
@@ -796,16 +909,11 @@ final class ToolCallRow: NSStackView {
     func toggle(notify: Bool = true) {
         isOpen.toggle()
         if isOpen {
-            let text = call.result.map { $0.isEmpty ? String(localized: "(no output)", comment: "chat view (#593): a tool call that printed nothing") : TranscriptPreview.cut($0) }
+            let text = call.result.map { $0.isEmpty ? String(localized: "(no output)", comment: "chat view (#593): a tool call that printed nothing") : $0 }
                 ?? String(localized: "Running…", comment: "chat view (#593): a tool call without its result yet")
-            let field = NSTextField(wrappingLabelWithString: "")
-            field.attributedStringValue = ChatOutputText.attributed(text, font: .monospacedSystemFont(ofSize: 11, weight: .regular),
-                                                                    color: call.failed ? .systemRed : .secondaryLabelColor)
-            field.isSelectable = true
-            field.allowsEditingTextAttributes = true  // keeps the output's colours while selected
-            field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            addArrangedSubview(field)
-            result = field
+            let output = OutputView(output: text, color: call.failed ? .systemRed : .secondaryLabelColor)
+            addArrangedSubview(output)
+            result = output
         } else {
             result?.removeFromSuperview()
             result = nil
