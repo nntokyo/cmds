@@ -176,7 +176,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   when it opens; in an instance that is not the active app, those that need a key window are missing.
   `terminals {query, run?}` runs Find in All Terminals (⇧⌘F) without showing the panel: its hits (title, detail,
   positions) for `query`, and with `run` (an index) that hit's action (the pane is focused, its find bar opens).
-- `debug.chat {pane, show?, click_tool?, earlier?, type?, send?, pick?, stop?, snapshot?, dark?, width?, top?, show_all?, copy?, text_size?, find?, find_next?, keys?, copy_buttons?, hover?}` (DEBUG builds, #593): a
+- `debug.chat {pane, show?, click_tool?, earlier?, type?, send?, pick?, stop?, snapshot?, dark?, width?, top?, show_all?, copy?, text_size?, find?, find_next?, keys?, copy_buttons?, hover?, export?}` (DEBUG builds, #593): a
   Claude Code pane's chat view (Codex only with `ChatSource.codexEnabled` on): `show` true/false (as View › Show as Chat / Show CLI), `paste_files` (paths) or `paste_png` (base64) pasted as ⌘V does but from a private pasteboard (the clipboard is never touched), `click_tool` opens or closes a
   tool call by id as a click does (`thinking`: the first thinking shown; the state's `kinds` has `images N` and
   `thinking`), `earlier` as Show Earlier, `type` sets the message box's text, `send` presses Return
@@ -196,7 +196,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `scrollY`, `atBottom`, `composer.stopShown` and `composer.commands` (the slash command list, `> ` before the
   selected one), `jump` (`hidden`, `shown`, `new`); `copy_buttons` presses every copy button (messages, then each
   reply's code blocks) into a private pasteboard and returns what each copied as `copy_buttons`; `hover` draws the
-  snapshot with every message's copy buttons shown
+  snapshot with every message's copy buttons shown; `export` writes the conversation's Markdown to that path as Export Chat does
   (700×900, `dark`). Fake session: an account whose `configDir` holds `projects/<any>/<id>.jsonl`, a workspace created
   with that account, a stub `claude` in the pane, and `agent.claude_status` with that `session_id`; lines appended to
   the file show within a second; `agent.claude_status` with another `session_id` whose file exists switches the chat to it. To see what

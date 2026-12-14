@@ -143,9 +143,16 @@ final class ChatTranscriptView: NSView {
                            target: self, action: #selector(showCLI))
         cli.bezelStyle = .accessoryBarAction
         cli.controlSize = .small
+        // Export the conversation as Markdown (#702).
+        let export = NSButton(image: NSImage(systemSymbolName: "square.and.arrow.up",
+                                             accessibilityDescription: String(localized: "Export Chat…", comment: "chat view (#702): save the conversation as Markdown"))!,
+                              target: self, action: #selector(exportChat))
+        export.bezelStyle = .accessoryBarAction
+        export.controlSize = .small
+        export.toolTip = String(localized: "Export Chat as Markdown…", comment: "chat view (#702): tooltip of the export button")
         let line = NSBox()
         line.boxType = .separator
-        for view in [title, cli, line] {
+        for view in [title, cli, export, line] {
             view.translatesAutoresizingMaskIntoConstraints = false
             header.addSubview(view)
         }
@@ -159,11 +166,42 @@ final class ChatTranscriptView: NSView {
             title.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             cli.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -10),
             cli.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: cli.leadingAnchor, constant: -8),
+            export.trailingAnchor.constraint(equalTo: cli.leadingAnchor, constant: -6),
+            export.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: export.leadingAnchor, constant: -8),
             line.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             line.trailingAnchor.constraint(equalTo: header.trailingAnchor),
             line.bottomAnchor.constraint(equalTo: header.bottomAnchor),
         ])
+    }
+
+    // MARK: Export (#702)
+
+    /// The whole conversation (all items, not only those shown) as Markdown.
+    func exportMarkdown() -> String {
+        ChatExport.markdown(items: items, times: times, agent: composer.agentName)
+    }
+
+    @objc private func exportChat() {
+        guard let window else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
+        // Today where the person is (the ISO style's default zone is UTC).
+        let day = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        panel.nameFieldStringValue = "\(composer.agentName) chat \(day).md"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url, let self else { return }
+            // Built and written off the main thread (a long session is many MB).
+            let items = self.items, times = self.times, agent = self.composer.agentName
+            DispatchQueue.global(qos: .userInitiated).async {
+                let markdown = ChatExport.markdown(items: items, times: times, agent: agent)
+                do {
+                    try Data(markdown.utf8).write(to: url, options: .atomic)
+                } catch {
+                    DispatchQueue.main.async { MainActor.assumeIsolated { NSAlert(error: error).beginSheetModal(for: window) } }
+                }
+            }
+        }
     }
 
     // MARK: Jump to the newest (#698)
