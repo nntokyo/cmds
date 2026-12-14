@@ -269,7 +269,23 @@ final class BrowserPane: NSView {
     /// `userInfo` key of the message of a JavaScript exception in WebKit errors ("Error: …").
     static let javaScriptExceptionMessageKey = "WKJavaScriptExceptionMessage"
     /// Script ending of both evaluation paths: `value` as JSON text, null for undefined.
-    private static let returnValueAsJSON = "return value === undefined ? null : JSON.stringify(value);"
+    /// A page may replace `JSON.stringify` (some large apps do): when its answer is not text, the value is converted
+    /// again with the JSON of a new, empty frame, which the page has not touched (#748).
+    private static let returnValueAsJSON = """
+        if (value === undefined) return null;
+        let json = JSON.stringify(value);
+        if (json !== undefined && typeof json !== "string") {
+          const frame = document.createElementNS("http://www.w3.org/1999/xhtml", "iframe");
+          frame.style.display = "none";
+          try {
+            (document.body || document.documentElement).appendChild(frame);
+            json = frame.contentWindow.JSON.stringify(value);
+          } catch (e) {
+            throw new Error("the page replaced JSON.stringify, and converting the result without it failed: " + e);
+          } finally { frame.remove(); }
+        }
+        return json === undefined ? null : json;
+        """
 
     /// Runs `script` in the page and returns its JSON form (promises are awaited).
     /// An expression may use `await` (`await fetch("/api").then(r => r.json())`); a statement list keeps
@@ -808,7 +824,20 @@ extension WKWebView {
         return try await withCheckedThrowingContinuation { continuation in
             answer.continuation = continuation
             callAsyncJavaScript(body, arguments: arguments, in: nil, in: world) { result in
-                MainActor.assumeIsolated { answer.finish(result.map { $0 as Any? }) }
+                MainActor.assumeIsolated {
+                    // A script whose document was torn down by a navigation may answer "result type unsupported"
+                    // before the commit is seen: look again a moment later (#748).
+                    if case .failure(let error as NSError) = result, let abandonWhen, error.domain == WKError.errorDomain,
+                       error.code == WKError.javaScriptResultTypeIsUnsupported.rawValue {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                            MainActor.assumeIsolated {
+                                answer.finish(abandonWhen() ? .failure(PageScriptCutOff()) : .failure(error))
+                            }
+                        }
+                        return
+                    }
+                    answer.finish(result.map { $0 as Any? })
+                }
             }
             if let abandonWhen {
                 func check() {
