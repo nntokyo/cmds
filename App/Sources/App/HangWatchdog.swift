@@ -21,6 +21,22 @@ final class HangWatchdog: @unchecked Sendable {
     private var recordedThisHang = false
     private var lastRecordAt: Date?
     private var lastReport: String?
+    /// cmds itself waits on the main thread for a person (macOS's administrator password dialog): not a hang.
+    private var waitingForPerson = 0
+
+    /// Runs `body` (on the main thread) while the watchdog records no hang: it shows a dialog that waits for a
+    /// person, such as the administrator password dialog of `NSAppleScript … with administrator privileges`.
+    func whileWaitingForPerson<T>(_ body: () throws -> T) rethrows -> T {
+        lock.withLock { waitingForPerson += 1 }
+        defer {
+            lock.withLock {
+                waitingForPerson -= 1
+                // The time spent in the dialog is not a hang: a block that goes on is timed from its end.
+                if waitingForPerson == 0, pendingSince != nil { pendingSince = Date() }
+            }
+        }
+        return try body()
+    }
 
     /// Starts watching; samples go to `supportDirectory/hangs`.
     func start(supportDirectory: URL) {
@@ -38,6 +54,9 @@ final class HangWatchdog: @unchecked Sendable {
         lock.withLock { pendingSince.map { Date().timeIntervalSince($0) } ?? 0 }
     }
 
+    /// A dialog of cmds' own is waiting for a person (`whileWaitingForPerson`).
+    var isWaitingForPerson: Bool { lock.withLock { waitingForPerson > 0 } }
+
     /// The latest sample's path (nil before the first hang).
     var latestReport: String? { lock.withLock { lastReport } }
 
@@ -49,7 +68,7 @@ final class HangWatchdog: @unchecked Sendable {
                 return (nil, false)
             }
             let blocked = now.timeIntervalSince(since)
-            let record = HangWatchdogPolicy.shouldRecord(blockedFor: blocked, recordedThisHang: recordedThisHang,
+            let record = waitingForPerson == 0 && HangWatchdogPolicy.shouldRecord(blockedFor: blocked, recordedThisHang: recordedThisHang,
                                                          lastRecordAt: lastRecordAt, now: now)
             if record {
                 recordedThisHang = true

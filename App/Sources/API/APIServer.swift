@@ -28,6 +28,8 @@ final class APIServer {
                 if blocked >= HangWatchdogPolicy.busyAfter {
                     connection.reply(id: request.id, result: [
                         "pong": true, "busy": true, "mainBlockedSeconds": .number(blocked.rounded()),
+                        // An administrator password dialog of cmds' own, not a hang.
+                        "waitingForPerson": .bool(HangWatchdog.shared.isWaitingForPerson),
                         "hangReport": HangWatchdog.shared.latestReport.map(JSONValue.string) ?? .null,
                     ])
                     return
