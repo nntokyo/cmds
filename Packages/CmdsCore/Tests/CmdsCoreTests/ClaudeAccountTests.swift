@@ -769,6 +769,10 @@ private final class NoLinksFileManager: FileManager, @unchecked Sendable {
         throw CocoaError(.fileWriteNoPermission)
     }
 
+}
+
+/// #689: the usage-limit scan's quick check.
+extension ClaudeAccountTests {
     /// The quick check (#689) never hides a message the full match finds: every pattern needs "limit" or "429".
     func testQuickCheckKeepsEveryLimitMessage() {
         let lines = ["⎿  You've hit your limit · resets 3pm (Asia/Tokyo)", "Claude AI usage limit reached|1797296523",
