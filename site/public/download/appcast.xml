@@ -7,28 +7,34 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.81.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.81.0</link>
-      <sparkle:version>105</sparkle:version>
-      <sparkle:shortVersionString>0.81.0</sparkle:shortVersionString>
+      <title>cmds 0.82.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.82.0</link>
+      <sparkle:version>106</sparkle:version>
+      <sparkle:shortVersionString>0.82.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Mon, 14 Dec 2026 22:28:12 GMT</pubDate>
+      <pubDate>Mon, 14 Dec 2026 23:31:29 GMT</pubDate>
       <description><![CDATA[
+<h3>新機能</h3>
+<ul>
+<li>スケジュールに終了日を付けられるようになりました（<code>cmds schedule add … --until 2026-12-16</code>）。その日まで実行し、過ぎると自動でオフになって一覧に残ります。<code>--until none</code> で外せます。スケジュールの画面にも「〜まで」と出ます（#750）。</li>
+</ul>
 <h3>修正</h3>
 <ul>
-<li>エージェントがブラウザのペインでページを開くとき（<code>browser_navigate</code>）、読み込みが終わるまで（最長 20 秒）待ってから返るようになりました。読み込みに失敗したときは、その理由を返します。開いた直後のスクリプトが古いページで動いて「Completion handler … is no longer reachable」で失敗することがなくなります。スクリプト自身がページを移動したときは、すぐにその旨のエラーを返します（#743）。</li>
-<li>ゲームの画面など、圧縮しにくいページのスクリーンショットが「line exceeds 8388608 bytes」や接続切れで失敗しなくなりました。エージェントに渡す画像が大きすぎるときは、JPEG にして必要なら縮小します（#745）。</li>
+<li>エージェントの <code>browser_eval</code> で、待っているあいだにページが移動したとき（ログインや転送）、「JSON にできない値」ではなく、ページが変わったことを伝えるようになりました。JSON の関数を置き換えているページでも値を返せます。<code>terminal_send</code> で空の文字を送ったときは、Return だけを押す方法（<code>enter: true</code>）を伝えます（#748）。</li>
+</ul>
+<h3>Added</h3>
+<ul>
+<li>Schedules: an end date (<code>--until YYYY-MM-DD</code>); the schedule turns itself off after that day and stays in the list (#750).</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Browser panes for agents: <code>browser_navigate</code> answers once the page has loaded or failed (at most 20 s), so the next script no longer runs on the page being replaced; a script whose page is replaced while it runs stops at once with an error that says so (#743).</li>
-<li>Browser panes for agents: snapshots of a busy page no longer fail with "line exceeds 8388608 bytes" or a closed connection; an image too large for an agent is sent as a JPEG, scaled down if needed (#745).</li>
+<li>Agents: <code>browser_eval</code> says when a navigation replaced the page while the script waited, and works on pages that replace <code>JSON.stringify</code>; <code>terminal_send</code> with an empty text says to pass <code>enter: true</code> (#748).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.81.0/cmds-0.81.0.dmg" length="20990007" type="application/octet-stream" sparkle:edSignature="W1CLI3xCaFybCsdbROkU/FJzVyKiMrdEdHFJbeQHEXK+5ZqTK+Nfo13brZUyVh3iFayc+FJaZ6HNQ6G8BF4nDg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.82.0/cmds-0.82.0.dmg" length="21012699" type="application/octet-stream" sparkle:edSignature="LPiniHCq1ymkuKugBmw4uucWpFxg+riAfeOHCB3E2zb//sxdHT60sRJZRCN6G4+gIOrZcuoT6f6XwKFB3L34BA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Vllf5hq8uC9O3iWTZJAYo6BXEDAuf2oTa+TJnv5JX9Dm+J5Bz3hdzNlbMgzkRrrbDHXzQ53BaR3H8ufFPu/PCQ==
-length: 2662
+edSignature: 54rRTKgV3CCVpNUYfEeYji2+4s7/oxpd6IPpTPNxaxnAcCtNE5FSg/9c23pazsum+3nGehJZ9dQCQWAUuRf7Dg==
+length: 2608
 -->
