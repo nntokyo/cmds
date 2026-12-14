@@ -132,7 +132,7 @@ final class OutputView: NSStackView {
             let button = NSButton(title: title, target: self, action: #selector(showAll))
             button.isBordered = false
             button.contentTintColor = .linkColor
-            button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            button.font = .systemFont(ofSize: ChatTranscriptView.scaled(NSFont.smallSystemFontSize))
             addArrangedSubview(button)
             more = button
         }
@@ -142,7 +142,7 @@ final class OutputView: NSStackView {
     required init?(coder: NSCoder) { fatalError() }
 
     private func show(_ text: String) {
-        field.attributedStringValue = ChatOutputText.attributed(text, font: .monospacedSystemFont(ofSize: 11, weight: .regular),
+        field.attributedStringValue = ChatOutputText.attributed(text, font: .monospacedSystemFont(ofSize: ChatTranscriptView.scaled(11), weight: .regular),
                                                                 color: color)
     }
 

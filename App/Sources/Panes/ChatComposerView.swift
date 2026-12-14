@@ -66,7 +66,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = true
-        textView.font = .systemFont(ofSize: 13)
+        textView.font = .systemFont(ofSize: ChatTranscriptView.scaled(13))
         textView.textContainerInset = NSSize(width: 4, height: 5)
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
@@ -85,7 +85,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         let field = FieldBackground()
         placeholder.stringValue = String(localized: "Message \(agentName)", comment: "chat view (#593): placeholder of the message box; %@ is the agent (Claude Code, Codex)")
         placeholder.textColor = .placeholderTextColor
-        placeholder.font = .systemFont(ofSize: 13)
+        placeholder.font = .systemFont(ofSize: ChatTranscriptView.scaled(13))
         sendButton.image = NSImage(systemSymbolName: "arrow.up.circle.fill",
                                    accessibilityDescription: String(localized: "Send", comment: "chat view (#593): send the message"))
         sendButton.toolTip = String(localized: "Send", comment: "chat view (#593): send the message")
@@ -254,6 +254,15 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     /// Shown under the box until the next send.
     private var unsentNote: String?
+
+    /// The message box at the chat's text size (#687), with the typed text kept.
+    func applyTextSize() {
+        let font = NSFont.systemFont(ofSize: ChatTranscriptView.scaled(13))
+        textView.font = font
+        textView.typingAttributes[.font] = font
+        placeholder.font = font
+        textDidChange(Notification(name: NSText.didChangeNotification, object: textView))
+    }
 
     func textDidChange(_ notification: Notification) {
         placeholder.isHidden = !textView.string.isEmpty

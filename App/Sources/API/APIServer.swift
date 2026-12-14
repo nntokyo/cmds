@@ -619,6 +619,9 @@ final class APIServer {
                 // (each text's selection copied through its field editor, as ⌘C does, onto a private pasteboard).
                 let width = try params.int("width"), top = try params.bool("top") ?? false
                 let copyTexts = try params.bool("copy") ?? false, showAll = try params.bool("show_all") ?? false
+                let textSize = try params.string("text_size") // "bigger" / "smaller" / "actual", as ⌘+ / ⌘− / ⌘0
+                // `find`: text typed into the chat's find bar (opened as ⌘F does); `find_next`: ⌘G presses (negative: ⇧⌘G).
+                let findText = try params.string("find"), findNext = try params.int("find_next") ?? 0
                 // `paste_files` (paths) or `paste_png` (base64): pasted from a private pasteboard, never the clipboard.
                 let pasteFiles = try params.stringArray("paste_files"), pastePNG = try params.string("paste_png")
                 Task { @MainActor in
@@ -627,7 +630,8 @@ final class APIServer {
                                                             type: type, send: send, pick: pick, stop: stop,
                                                             snapshot: snapshot, dark: dark,
                                                             pasteFiles: pasteFiles, pastePNG: pastePNG,
-                                                            width: width, top: top, copyTexts: copyTexts, showAll: showAll)
+                                                            width: width, top: top, copyTexts: copyTexts, showAll: showAll, textSize: textSize,
+                                                            findText: findText, findNext: findNext)
                     }
                 }
             case "debug.menubar_animation":

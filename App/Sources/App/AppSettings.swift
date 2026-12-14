@@ -128,12 +128,13 @@ final class AppSettings: NSObject {
     static let passwordAuthKey = "BrowserPasswordFillNeedsAuth"
     static let passwordNeverKey = "BrowserPasswordNeverSites"
     static let scheduleKeepAwakeKey = "ScheduleKeepAwake"
+    static let chatZoomKey = "ChatTextZoom"
     private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey,
                                showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey,
                                browserOpensTabsKey, chromeBookmarksKey, chromeProfileKey, suspendTabsKey,
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
                                customShortcutsKey, workspaceProfilesKey, treeExcludedKey,
-                               passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey] + MenuBarOption.allCases.map(\.rawValue)
+                               passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey, chatZoomKey] + MenuBarOption.allCases.map(\.rawValue)
         + SidebarItem.allCases.map(\.rawValue) + assistantKeys + [SkillCatalog.choicesKey]
 
     static let fontSizeRange: ClosedRange<Double> = 6...72
@@ -207,6 +208,16 @@ final class AppSettings: NSObject {
     var browserZoom: Double {
         get { zoom(forKey: Self.browserZoomKey) }
         set { set(newValue == 1 ? nil : newValue, forKey: Self.browserZoomKey) }
+    }
+
+    /// Text size of chat views (View › Bigger / Smaller / Actual Size while a chat view has the keyboard, #687;
+    /// 1 = 100 %), for all of them.
+    var chatZoom: Double {
+        get { zoom(forKey: Self.chatZoomKey) }
+        set {
+            set(newValue == 1 ? nil : newValue, forKey: Self.chatZoomKey)
+            NotificationCenter.default.post(name: .chatZoomChanged, object: nil)
+        }
     }
 
     /// Default zoom of rendered previews (Markdown, diffs, text).
@@ -417,4 +428,9 @@ enum PageZoomSteps {
 
     static func bigger(_ zoom: Double) -> Double { steps.first { $0 > zoom + 0.001 } ?? steps.last! }
     static func smaller(_ zoom: Double) -> Double { steps.last { $0 < zoom - 0.001 } ?? steps.first! }
+}
+
+extension Notification.Name {
+    /// AppSettings.chatZoom changed: chat views draw their texts again.
+    static let chatZoomChanged = Notification.Name("cmdsChatZoomChanged")
 }
