@@ -7,46 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.75.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.75.0</link>
-      <sparkle:version>98</sparkle:version>
-      <sparkle:shortVersionString>0.75.0</sparkle:shortVersionString>
+      <title>cmds 0.75.1</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.75.1</link>
+      <sparkle:version>99</sparkle:version>
+      <sparkle:shortVersionString>0.75.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Mon, 14 Dec 2026 16:13:23 GMT</pubDate>
+      <pubDate>Mon, 14 Dec 2026 17:39:14 GMT</pubDate>
       <description><![CDATA[
-<h3>新機能</h3>
+<h3>改善</h3>
 <ul>
-<li>チャット表示で、エージェントの作業中に Esc を押すと止まります（CLI の Esc と同じ）。作業していないときは CLI 表示に戻ります（#692）。</li>
-<li>メッセージ欄で ↑ / ↓ を押すと、このセッションで前に送ったメッセージを呼び出せます（#693）。</li>
-<li>「CLI を表示」からチャットに戻ると、読んでいた位置と開いていたツールの結果がそのまま残ります（#695）。</li>
-<li>メッセージ欄の先頭で「/」を打つと、Claude Code のコマンド（組み込み、自分やプロジェクトのカスタムコマンドとスキル）を説明つきで一覧します。↑ / ↓ で選び、Tab か Return で入ります（#694）。</li>
-<li>メッセージにポインタを置くとコピーボタンが出ます。返答は Markdown のまま、コードブロックはそのコードだけをコピーします（#696）。</li>
-<li>上にスクロールしているときは、右下の矢印で最新のメッセージへ戻れます。読んでいる間に新しいメッセージが来ると色が変わります（#698）。</li>
-<li>Edit・MultiEdit・Write のファイル変更を、追加・削除した行数（+N −M）と色つきの差分で表示します（#697）。</li>
-<li>プロンプトに貼り付けた画像を縮小表示します。クリックで大きく見られます（#699）。</li>
-<li>エージェントの考えた内容を「思考」として折りたたんで表示します（#700）。</li>
-<li>メッセージにポインタを置くと、書かれた時刻が出ます（#701）。</li>
-<li>ヘッダーの共有ボタンで、会話全体を Markdown ファイルに書き出せます（#702）。</li>
+<li>Claude Code のペインが多いときの動作を軽くしました。使用上限のメッセージを探す処理（2 秒ごと）が、30 ペインで 1 秒あたり 14 ms から 2.5 ms に減り、画面が一瞬止まることが少なくなります（#689）。</li>
 </ul>
-<h3>Added</h3>
+<h3>Changed</h3>
 <ul>
-<li>Chat view: Esc stops the agent's turn while it works (as in the CLI), and shows the CLI otherwise (#692).</li>
-<li>Chat view: Up / Down in the message box recall this session's earlier messages (#693).</li>
-<li>Chat view: showing the chat again after Show CLI keeps the reading position and open tool output (#695).</li>
-<li>Chat view: typing "/" lists Claude Code's commands (built-in, custom commands and skills of the account and the project) with descriptions; Up / Down pick, Tab or Return complete (#694).</li>
-<li>Chat view: copy buttons on messages (replies as Markdown) and on each code block (#696).</li>
-<li>Chat view: a jump-to-newest arrow while scrolled up, coloured when new messages came (#698).</li>
-<li>Chat view: Edit, MultiEdit and Write show +N −M and a coloured line diff (#697).</li>
-<li>Chat view: images pasted into a prompt show as thumbnails; a click opens one larger (#699).</li>
-<li>Chat view: the agent's thinking, folded as Thought Process (#700).</li>
-<li>Chat view: the time a message was written, shown on hover (#701).</li>
-<li>Chat view: export the whole conversation as Markdown from the header's share button (#702).</li>
+<li>Lighter with many Claude Code panes: the 2-second scan for usage-limit messages takes 2.5 ms per second instead of 14 ms at 30 panes, so the window stutters less (#689).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.75.0/cmds-0.75.0.dmg" length="20918377" type="application/octet-stream" sparkle:edSignature="BmrkZ7/TcVxZ9fHPotZWPQpGzWrR0EUi7fK0XsSHcoXv/wRgV0pHJCh2w05U3Wz9h6rCjlucPjiYHi6P0gLTDg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.75.1/cmds-0.75.1.dmg" length="20778050" type="application/octet-stream" sparkle:edSignature="SvgjK3ZP/D4SFuAr2lp45RdW+dptX5aG850IMW8ZZvF7CSawgDITttN4vAFZfHavcgFG6eLxXpuW3+jdgpwuCA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: cM7AC1KHY41UiCt2IAY17RldInJmc2Yt/AVQ23/uA+N12xmABgszG6cDUxioovO9G5OIMZRN7lfe/RtdW3iuBQ==
-length: 4268
+edSignature: 3DpLtK6Vkt/JBtmLk/THS771WbZCPKvk4uL4Mhz6dXX6zYvN0VX1LCX31/kjy/UvGnxsIc/CfqtcwI21dlSICg==
+length: 1767
 -->
