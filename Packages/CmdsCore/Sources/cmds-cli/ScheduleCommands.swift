@@ -310,7 +310,6 @@ extension CLI {
         var warn: Bool?
     }
 
-    /// The options as typed now, in the Mac's zone and the current directory.
     /// `schedule edit ID --pane P` (or `--workspace TITLE`) with no other option: the schedule's --send action with
     /// that target; nil when other options are given (the usual rules apply).
     private static func retargetedAction(_ ctx: Context) throws -> JSONValue? {
@@ -334,6 +333,7 @@ extension CLI {
         return try .from(ScheduleAction.sendText(send))
     }
 
+    /// The options as typed now, in the Mac's zone and the current directory.
     private static func parseScheduleOptions(_ ctx: Context) throws -> ScheduleOptions {
         try parseScheduleOptions(ctx.args, now: Date(), timeZone: .current, cwd: FileManager.default.currentDirectoryPath,
                                  readStandardInput: readStandardInput)

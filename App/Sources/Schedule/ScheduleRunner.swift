@@ -399,7 +399,9 @@ final class ScheduleRunner {
         case .continueSession(let action):
             return missing(action.account)
         case .sendText(let action):
-            // Skipped at every due time until pointed at another pane (#717): say so in every list.
+            // A tagged pane that is gone stays gone: skipped at every due time until pointed at another pane (#717).
+            // A workspace title may name a workspace that is opened later (a startWorkspace schedule): not a problem.
+            guard case .tag = action.target else { return nil }
             return controller.resolveScheduleTarget(action.target) == .notFound ? .paneGone : nil
         }
     }
