@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-15
+
 ### Fixed
 
 - Browser panes for agents: a snapshot of a busy page (a game, photos) no longer fails with "line exceeds 8388608 bytes" or a closed connection: clients take answers of up to 64 MB, the app sends one large answer however big, several images are not sent twice (`browser.snapshot` has no top-level `png_base64` then: read `images`), and the MCP `browser_snapshot` sends an image over 3.5 MB or 8000 pixels as a JPEG (scaled down if needed) so the agent can take it in (#745).

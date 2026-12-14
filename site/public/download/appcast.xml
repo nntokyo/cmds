@@ -7,36 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.80.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.80.0</link>
-      <sparkle:version>104</sparkle:version>
-      <sparkle:shortVersionString>0.80.0</sparkle:shortVersionString>
+      <title>cmds 0.81.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.81.0</link>
+      <sparkle:version>105</sparkle:version>
+      <sparkle:shortVersionString>0.81.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Mon, 14 Dec 2026 21:56:27 GMT</pubDate>
+      <pubDate>Mon, 14 Dec 2026 22:28:12 GMT</pubDate>
       <description><![CDATA[
-<h3>改善</h3>
-<ul>
-<li>エージェントに指示を送るスケジュールで、Claude Code や Codex が 30 分たっても作業中のときは、指示をそのペインに預けるようになりました（<code>cmds queue</code>）。手が空いたら入力されるので、毎日の指示が失われません。預けるのはスケジュールごとに 1 つで、次の実行やスケジュールの変更・削除で取り消されます（#738）。</li>
-<li>スケジュールの上限 50 個は、オンのものだけを数えるようになりました。実行の済んだ 1 回だけのスケジュールなど、オフのものが枠をふさぎません。保存できるのは全部で 200 個です（#740）。</li>
-</ul>
 <h3>修正</h3>
 <ul>
-<li>ワークスペースのタイトルで送り先を決めるスケジュールで、合うペインが複数あるときは、一覧に理由が出て、通知は続いているあいだ 1 回だけになりました。スケジュールの画面では、送り先のペインがない場合と同じく「飛ばし」と表示します（#736）。</li>
-</ul>
-<h3>Changed</h3>
-<ul>
-<li>Schedules: a prompt for a Claude Code or Codex that stays busy for 30 minutes is kept for its pane (<code>cmds queue</code>) and typed once the agent is free; one per schedule (#738).</li>
-<li>Schedules: the limit of 50 counts schedules that are on; up to 200 are kept in all (#740).</li>
+<li>エージェントがブラウザのペインでページを開くとき（<code>browser_navigate</code>）、読み込みが終わるまで（最長 20 秒）待ってから返るようになりました。読み込みに失敗したときは、その理由を返します。開いた直後のスクリプトが古いページで動いて「Completion handler … is no longer reachable」で失敗することがなくなります。スクリプト自身がページを移動したときは、すぐにその旨のエラーを返します（#743）。</li>
+<li>ゲームの画面など、圧縮しにくいページのスクリーンショットが「line exceeds 8388608 bytes」や接続切れで失敗しなくなりました。エージェントに渡す画像が大きすぎるときは、JPEG にして必要なら縮小します（#745）。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Schedules: a workspace title that several panes match is shown in the list and notified once per streak (#736).</li>
+<li>Browser panes for agents: <code>browser_navigate</code> answers once the page has loaded or failed (at most 20 s), so the next script no longer runs on the page being replaced; a script whose page is replaced while it runs stops at once with an error that says so (#743).</li>
+<li>Browser panes for agents: snapshots of a busy page no longer fail with "line exceeds 8388608 bytes" or a closed connection; an image too large for an agent is sent as a JPEG, scaled down if needed (#745).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.80.0/cmds-0.80.0.dmg" length="20963635" type="application/octet-stream" sparkle:edSignature="qwcu5DQq8Uv9PSfQnq9h7QMuZNKEpUQU/iHVs+tgWCMEsEBVIWazlJ9bm/F4ZRaKYrdEkXy9/dPftA1IdB0sDA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.81.0/cmds-0.81.0.dmg" length="20990007" type="application/octet-stream" sparkle:edSignature="W1CLI3xCaFybCsdbROkU/FJzVyKiMrdEdHFJbeQHEXK+5ZqTK+Nfo13brZUyVh3iFayc+FJaZ6HNQ6G8BF4nDg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: /o/v9xIijwLbQdf0grz1X3QXypgzlupaRubIRXhF1AkC3k7x7WmTfL6BmycuojAfzpK2IKAkc1KsEfTUlQqiBw==
-length: 2860
+edSignature: Vllf5hq8uC9O3iWTZJAYo6BXEDAuf2oTa+TJnv5JX9Dm+J5Bz3hdzNlbMgzkRrrbDHXzQ53BaR3H8ufFPu/PCQ==
+length: 2662
 -->
