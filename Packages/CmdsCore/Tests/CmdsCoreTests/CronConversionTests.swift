@@ -23,6 +23,10 @@ final class CronConversionTests: XCTestCase {
         XCTAssertEqual(convert("0 * * * *"), .interval(every: 3600, from: midnight))
         XCTAssertEqual(convert("30 */2 * * *"), .interval(every: 7200, from: midnight.addingTimeInterval(1800)))
         XCTAssertEqual(convert("15 1/6 * * *"), .interval(every: 21600, from: midnight.addingTimeInterval(3600 + 900)))
+        // Minutes listed evenly around the hour are an interval too (a session's "7,37 * * * *" loop).
+        XCTAssertEqual(convert("7,37 * * * *"), .interval(every: 1800, from: midnight.addingTimeInterval(420)))
+        XCTAssertEqual(convert("0,15,30,45 * * * *"), .interval(every: 900, from: midnight))
+        XCTAssertEqual(convert("37,7 * * * *"), .interval(every: 1800, from: midnight.addingTimeInterval(420)))
     }
 
     func testWeekly() {
@@ -44,5 +48,9 @@ final class CronConversionTests: XCTestCase {
         XCTAssertEqual(why("0 9 * *"), "expected 5 fields")
         XCTAssertEqual(why("3-30/5 * * * *"), "minutes must be fixed (or */N with every hour)", "a range that stops early skips firings")
         XCTAssertEqual(why("0 9 * * funday"), "unknown day of week funday")
+        // A list that is not evenly spaced, or too often, stays refused.
+        XCTAssertEqual(why("0,10 * * * *"), "more than 24 times a day")
+        XCTAssertEqual(why("0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58 * * * *"),
+                       "more often than every 5 minutes")
     }
 }

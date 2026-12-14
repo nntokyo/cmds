@@ -67,6 +67,7 @@ once the agent is idle (**Type into a pane** as an agent prompt, **Run when the 
 | Cron | Becomes |
 |---|---|
 | `*/5 * * * *`, `3-58/5 * * * *`, `7/15 * * * *` (every N minutes, N divides an hour, at least 5) | Every N minutes, keeping the offset (`3-58/5`: :03, :08 …) |
+| `7,37 * * * *`, `0,15,30,45 * * * *` (minutes listed evenly around the hour) | Every N minutes the same way (`7,37`: every 30 minutes at :07 and :37) |
 | `0 * * * *`, `30 */2 * * *` (every N hours at one minute, N divides a day) | Every N hours |
 | `0 9 * * 1-5`, `0,30 9,13 * * *` (fixed minutes and hours, any weekdays) | Weekly at those times |
 | Anything with a day of month or a month, more often than every 5 minutes, or uneven steps | Not moved; the reason is shown |
