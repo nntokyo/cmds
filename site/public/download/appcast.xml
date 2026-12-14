@@ -7,34 +7,36 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.79.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.79.0</link>
-      <sparkle:version>103</sparkle:version>
-      <sparkle:shortVersionString>0.79.0</sparkle:shortVersionString>
+      <title>cmds 0.80.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.80.0</link>
+      <sparkle:version>104</sparkle:version>
+      <sparkle:shortVersionString>0.80.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Mon, 14 Dec 2026 20:56:39 GMT</pubDate>
+      <pubDate>Mon, 14 Dec 2026 21:56:27 GMT</pubDate>
       <description><![CDATA[
-<h3>新機能</h3>
+<h3>改善</h3>
 <ul>
-<li>ペインのタグ：<code>cmds tag</code> で、ターミナルのペインに再起動しても変わらない名前（t1a2b3c4d など）が付きます。<code>--pane</code> など、ペインを指定するところならどこでも番号の代わりに使えます。<code>cmds ls</code> にも出ます（#733）。</li>
+<li>エージェントに指示を送るスケジュールで、Claude Code や Codex が 30 分たっても作業中のときは、指示をそのペインに預けるようになりました（<code>cmds queue</code>）。手が空いたら入力されるので、毎日の指示が失われません。預けるのはスケジュールごとに 1 つで、次の実行やスケジュールの変更・削除で取り消されます（#738）。</li>
+<li>スケジュールの上限 50 個は、オンのものだけを数えるようになりました。実行の済んだ 1 回だけのスケジュールなど、オフのものが枠をふさぎません。保存できるのは全部で 200 個です（#740）。</li>
 </ul>
 <h3>修正</h3>
 <ul>
-<li>アカウントの切り替えが続いて「続けて」が同じペインで重なったとき、まだ入力していない古い方を新しい方に置き換えるようになりました。「前の実行がまだ続いている」という通知は出なくなります（#731）。</li>
+<li>ワークスペースのタイトルで送り先を決めるスケジュールで、合うペインが複数あるときは、一覧に理由が出て、通知は続いているあいだ 1 回だけになりました。スケジュールの画面では、送り先のペインがない場合と同じく「飛ばし」と表示します（#736）。</li>
 </ul>
-<h3>Added</h3>
+<h3>Changed</h3>
 <ul>
-<li>Panes: <code>cmds tag</code> gives a terminal pane a name that stays the same across restarts; every <code>--pane</code> takes it, and <code>cmds ls</code> shows it (#733).</li>
+<li>Schedules: a prompt for a Claude Code or Codex that stays busy for 30 minutes is kept for its pane (<code>cmds queue</code>) and typed once the agent is free; one per schedule (#738).</li>
+<li>Schedules: the limit of 50 counts schedules that are on; up to 200 are kept in all (#740).</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>A second "continue" for a pane replaces an earlier one that has not typed yet, instead of being refused and notified (#731).</li>
+<li>Schedules: a workspace title that several panes match is shown in the list and notified once per streak (#736).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.79.0/cmds-0.79.0.dmg" length="20959127" type="application/octet-stream" sparkle:edSignature="q3vT2XAF4Xs8JSJlEYOE2FvYcmWDpvE9VhUYCBRSp8k+w7no6PiVEr/dvDkgY2c4Ny+SAZDgCzFEt44WuUeECw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.80.0/cmds-0.80.0.dmg" length="20963635" type="application/octet-stream" sparkle:edSignature="qwcu5DQq8Uv9PSfQnq9h7QMuZNKEpUQU/iHVs+tgWCMEsEBVIWazlJ9bm/F4ZRaKYrdEkXy9/dPftA1IdB0sDA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: swwllKFxNdr+zujR5XGrhGeF0q8qkxoekP0fmtfQfKBld1JrEcV8uPOcShtwid7iAEQtObbZJD8NF0/DG/2kBw==
-length: 2311
+edSignature: /o/v9xIijwLbQdf0grz1X3QXypgzlupaRubIRXhF1AkC3k7x7WmTfL6BmycuojAfzpK2IKAkc1KsEfTUlQqiBw==
+length: 2860
 -->
