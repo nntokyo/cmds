@@ -36,9 +36,42 @@ public enum ChatStyledText {
     }
 
     static func lines(_ text: String, overwrite: Bool) -> [StyledRow] {
-        guard needsParsing(text) else { return text.components(separatedBy: "\n").map { (cut($0), []) } }
+        segments(text, overwrite: overwrite).map { line in
+            var row: StyledRow = ("", [])
+            var column = 0
+            for segment in line {
+                let width = TerminalCells.width(of: segment.text)
+                if !segment.style.isPlain, width > 0 {
+                    row.runs.append(StyleRun(column: column, length: width, style: segment.style))
+                }
+                row.text += segment.text
+                column += width
+            }
+            return row
+        }
+    }
+
+    /// A stretch of a line in one style.
+    public struct Segment: Equatable, Sendable {
+        public var text: String
+        public var style: TerminalStyle
+    }
+
+    /// Program output as lines of styled segments (the chat view draws these: no cell columns to map back onto
+    /// characters, so a style that starts between a letter and its combining mark cannot shift the rest of the line).
+    public static func segments(_ text: String) -> [[Segment]] {
+        segments(text, overwrite: true)
+    }
+
+    static func segments(_ text: String, overwrite: Bool) -> [[Segment]] {
+        guard needsParsing(text) else {
+            return text.components(separatedBy: "\n").map { line in
+                let cut = cut(line)
+                return cut.isEmpty ? [] : [Segment(text: cut, style: .plain)]
+            }
+        }
         var style = TerminalStyle.plain
-        var rows: [StyledRow] = []
+        var result: [[Segment]] = []
         for raw in text.components(separatedBy: "\n") {
             var line = Substring(raw)
             if line.hasSuffix("\r") { line = line.dropLast() }
@@ -47,19 +80,57 @@ public enum ChatStyledText {
                 if overwrite {
                     // The text after the last carriage return is what stays; the styles set before it still apply.
                     let last = line.lastIndex(of: "\r")!
-                    style = TerminalStyledText.parse(escapesOnly(line[..<last]), from: style).style
+                    style = styles(escapesOnly(line[..<last]), from: style)
                     pieces = [line[line.index(after: last)...]]
                 } else {
                     pieces = line.split(separator: "\r", omittingEmptySubsequences: false)
                 }
             }
             for piece in pieces {
-                let parsed = TerminalStyledText.parse(expandTabs(cut(String(piece))), from: style)
-                style = parsed.style
-                rows.append(parsed.row)
+                result.append(scan(expandTabs(cut(String(piece))), style: &style))
             }
         }
-        return rows
+        return result
+    }
+
+    /// One line's segments; `style` carries in and out (SGR); other sequences and control characters are dropped.
+    private static func scan(_ line: String, style: inout TerminalStyle) -> [Segment] {
+        let scalars = Array(line.unicodeScalars)
+        var segments: [Segment] = []
+        var current = String.UnicodeScalarView()
+        func flush() {
+            guard !current.isEmpty else { return }
+            if let last = segments.last, last.style == style {
+                segments[segments.count - 1].text.unicodeScalars.append(contentsOf: current)
+            } else {
+                segments.append(Segment(text: String(current), style: style))
+            }
+            current.removeAll()
+        }
+        var i = 0
+        while i < scalars.count {
+            let scalar = scalars[i]
+            if scalar.value == 0x1B {
+                let end = escapeEnd(scalars, at: i)
+                if i + 1 < scalars.count, scalars[i + 1] == "[", scalars[end - 1] == "m" {
+                    flush()
+                    var sequence = String.UnicodeScalarView()
+                    sequence.append(contentsOf: scalars[i..<end])
+                    style = styles(String(sequence), from: style)
+                }
+                i = end
+                continue
+            }
+            if scalar.value >= 0x20, scalar.value != 0x7F { current.append(scalar) }
+            i += 1
+        }
+        flush()
+        return segments
+    }
+
+    /// The style after the SGR sequences in `escapes`.
+    private static func styles(_ escapes: String, from style: TerminalStyle) -> TerminalStyle {
+        escapes.isEmpty ? style : TerminalStyledText.parse(escapes, from: style).style
     }
 
     private static func cut(_ line: String) -> String {

@@ -62,4 +62,13 @@ final class ChatStyledTextTests: XCTestCase {
         let link = ChatStyledText.lines("\(esc)]8;;https://example.com/abcdefgh\(esc)\\ab\(esc)]8;;\(esc)\\\tc")
         XCTAssertEqual(link[0].text, "ab      c")
     }
+
+    /// A style that starts between a letter and its combining mark keeps the rest of the line in place (segments, not
+    /// cell columns).
+    func testCombiningMarkSplitBySGR() {
+        let lines = ChatStyledText.segments("e\(esc)[31m\u{301}x\(esc)[0m y")
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertEqual(lines[0].map(\.text), ["e", "\u{301}x", " y"])
+        XCTAssertEqual(lines[0].map(\.style), [.plain, TerminalStyle(foreground: .palette(1)), .plain])
+    }
 }
