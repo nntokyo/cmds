@@ -69,12 +69,14 @@ public enum AgentInputBox {
     /// one (`─ Worked for 1m ─`, `──── Summary ────` above a dialog) is narrower or indented.
     static func spansLikeRule(_ titled: String, _ bottom: String) -> Bool {
         // A name too long for its leading rule character starts at the first column with one space (#719).
-        guard let first = titled.first,
-              ruleCharacters.contains(first) || (first == " " && titled.dropFirst().first.map { $0 != " " } == true)
-        else { return false }
+        // Its next character is the name: not a space, not a rule character (an indented rule is not this).
+        let spaceLed = titled.first == " "
+            && titled.dropFirst().first.map { $0 != " " && !ruleCharacters.contains($0) } == true
+        guard let first = titled.first, ruleCharacters.contains(first) || spaceLed else { return false }
         let width = { (row: String) in SEOAudit.displayWidth(String(row.drop { $0 == " " }.reversed().drop { $0 == " " }.reversed())) }
         let bottomIndent = bottom.prefix { $0 == " " }.count
-        return bottomIndent == 0 && abs(width(titled) - width(bottom)) <= 2
+        // The leading space is a column of the rule's width too.
+        return bottomIndent == 0 && abs(width(titled) + (spaceLed ? 1 : 0) - width(bottom)) <= 2
     }
 
     /// Claude Code's rule above the input box with the session's name in it (`─── my session ───`; a long name is

@@ -44,6 +44,10 @@ final class AgentInputBoxTests: XCTestCase {
         // Output lines like it are not the box: indented further, or not above a prompt mark.
         XCTAssertEqual(AgentInputBox.state(rows: ["  some output line ─", "❯\u{a0}", wide]), .missing)
         XCTAssertEqual(AgentInputBox.state(rows: [" short ─", "❯\u{a0}", wide]), .missing)
+        XCTAssertEqual(AgentInputBox.state(rows: [" ──── Summary " + String(repeating: "─", count: 51), "❯\u{a0}", wide]), .missing)
+        // 75 terminal columns (each emoji takes 2; the width table counts 1): still within the tolerance.
+        let emoji = " 🚀🚀 deploy the app to production and check the logs afterwards (Branch) ─"
+        XCTAssertEqual(AgentInputBox.state(rows: [emoji, "❯\u{a0}", String(repeating: "─", count: 75)]), .empty)
         XCTAssertEqual(AgentInputBox.state(rows: [" 審査状況を確認して、Android が承認されていたら公開して (Branch) ─",
                                                   " Do you trust this folder?", wide]), .missing)
         // Not rules: output that merely starts and ends with a line character, or a plain rule's scroll note.
