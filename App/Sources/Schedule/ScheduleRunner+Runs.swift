@@ -26,6 +26,8 @@ final class ActiveScheduleRun {
     var turnSince: Date?
     /// When the agent last showed a dialog in place of its input box while the run waited for it.
     var startDialogAt: Date?
+    /// When the agent last showed a numbered choice while the run waited for it (#726).
+    var choiceAt: Date?
 
     init(record: ScheduleRun, schedule: Schedule, now: Date) {
         self.record = record
@@ -166,6 +168,7 @@ extension ScheduleRunner {
         run.stateSince = now
         run.screen.reset()
         run.startDialogAt = nil
+        run.choiceAt = nil
         log(run.record)
         emit(.run(run.record))
     }
@@ -189,8 +192,10 @@ extension ScheduleRunner {
         o.otherInputInProgress = controller.paneQueue.isTyping(in: pane)
         if run.record.state == .waitingForAgent, o.foreground == .agent, o.choiceOnScreen || o.inputBoxMissing {
             run.startDialogAt = now
+            if o.choiceOnScreen { run.choiceAt = now }
         }
         o.sinceStartDialog = run.startDialogAt.map { now.timeIntervalSince($0) }
+        o.sinceChoice = run.choiceAt.map { now.timeIntervalSince($0) }
         return o
     }
 
