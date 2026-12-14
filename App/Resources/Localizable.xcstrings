@@ -7570,6 +7570,17 @@
         }
       }
     },
+    "Its pane is gone, so it is skipped. Choose another pane." : {
+      "comment" : "schedule problem (#717)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "送り先のペインがないため、飛ばしています。別のペインを選んでください。"
+          }
+        }
+      }
+    },
     "Its shell is idle.": {
       "comment": "assistant: a workspace without an agent; its shell waits for a command",
       "localizations": {

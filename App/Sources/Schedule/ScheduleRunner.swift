@@ -398,8 +398,11 @@ final class ScheduleRunner {
             return missing(action.account)
         case .continueSession(let action):
             return missing(action.account)
-        case .sendText:
-            return nil
+        case .sendText(let action):
+            // A tagged pane that is gone stays gone: skipped at every due time until pointed at another pane (#717).
+            // A workspace title may name a workspace that is opened later (a startWorkspace schedule): not a problem.
+            guard case .tag = action.target else { return nil }
+            return controller.resolveScheduleTarget(action.target) == .notFound ? .paneGone : nil
         }
     }
 
@@ -602,6 +605,9 @@ final class ScheduleRunner {
         guard policy != .never else { return }
         // An interval comes round again soon: a skipped (agent busy) or missed run is only in the history.
         if case .interval? = schedule?.trigger, run.state == .skipped || run.state == .missed { return }
+        // A pane that is gone stays gone: told once, then only in the list (its problem) and the history (#717).
+        if run.reason == .paneNotFound,
+           history.first(where: { $0.scheduleID == run.scheduleID && $0.id != run.id })?.reason == .paneNotFound { return }
         let title = String(localized: "Schedule “\(run.scheduleName)”")
         if run.state.isProblem {
             let body = ScheduleText.outcome(run)

@@ -56,6 +56,7 @@ enum ScheduleText {
         case .accountWithCodex: return String(localized: "A Codex session has no account.")
         case .codexNotLimited: return String(localized: "Codex has no limit now.")
         case .targetInvalid: return String(localized: "Choose a terminal pane or give a workspace title.")
+        case .paneGone: return String(localized: "Its pane is gone, so it is skipped. Choose another pane.", comment: "schedule problem (#717)")
         }
     }
 

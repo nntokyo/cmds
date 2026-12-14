@@ -34,6 +34,8 @@ public enum ScheduleProblem: Equatable, Sendable {
     case codexNotLimited
     /// `sendText`: a stored target that is not a tag or a workspace title, or a pane that cannot be targeted.
     case targetInvalid
+    /// `sendText`: no pane has its tag (closed, or not restored), or no workspace has its title (#717).
+    case paneGone
 
     public var english: String {
         switch self {
@@ -64,6 +66,7 @@ public enum ScheduleProblem: Equatable, Sendable {
         case .accountWithCodex: return "a Codex session has no account"
         case .codexNotLimited: return "Codex has no limit now"
         case .targetInvalid: return "the target must be a local terminal pane or a workspace title"
+        case .paneGone: return "its pane is gone: it is skipped until it types into another one (cmds schedule edit ID --pane P)"
         }
     }
 }
