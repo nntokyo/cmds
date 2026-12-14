@@ -239,8 +239,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     /// Esc while the agent works (#692): Stop, as the button does. False when there is nothing to stop.
     func stopIfWorking() -> Bool {
-        guard state.working, !stopButton.isHidden else { return false }
-        stop()
+        guard state.working else { return false }
+        // Already stopped this turn (the screen still says it works for a moment): a second Esc stays in the chat.
+        if !stopButton.isHidden { stop() }
         return true
     }
 
@@ -276,8 +277,6 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     func textDidChange(_ notification: Notification) {
-        // Typed or pasted (not recalled): the text is the draft now.
-        if !settingHistory { historyIndex = nil }
         placeholder.isHidden = !textView.string.isEmpty
         updateSendEnabled()
         guard let layout = textView.layoutManager, let container = textView.textContainer else { return }
@@ -296,17 +295,26 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private var historyDraft = ""
     private var settingHistory = false
 
+    /// The cursor is on the box's first (`top`) or last line as drawn (a long line wraps into several).
+    private func onEdgeLine(top: Bool, at location: Int) -> Bool {
+        guard let layout = textView.layoutManager, let container = textView.textContainer else { return true }
+        layout.ensureLayout(for: container)
+        let glyphs = layout.numberOfGlyphs
+        guard glyphs > 0 else { return true }
+        let length = (textView.string as NSString).length
+        // At the very end the cursor sits after the last glyph: on the last line (or a new empty one after "\n").
+        if location >= length { return top ? layout.lineFragmentRect(forGlyphAt: glyphs - 1, effectiveRange: nil).minY == 0
+            && !textView.string.hasSuffix("\n") : true }
+        let glyph = layout.glyphIndexForCharacter(at: location)
+        let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let edge = layout.lineFragmentRect(forGlyphAt: top ? 0 : glyphs - 1, effectiveRange: nil)
+        return line.minY == edge.minY && (top || !textView.string.hasSuffix("\n"))
+    }
+
     /// Up on the first line: the previous message; Down on the last line: the next one, then the draft again.
     private func recall(older: Bool) -> Bool {
-        let text = textView.string as NSString
         let cursor = textView.selectedRange()
-        guard cursor.length == 0, !textView.hasMarkedText() else { return false }
-        if older {
-            guard text.range(of: "\n", range: NSRange(location: 0, length: cursor.location)).location == NSNotFound else { return false }
-        } else {
-            guard text.range(of: "\n", range: NSRange(location: cursor.location, length: text.length - cursor.location)).location == NSNotFound
-            else { return false }
-        }
+        guard cursor.length == 0, !textView.hasMarkedText(), onEdgeLine(top: older, at: cursor.location) else { return false }
         let prompts = history?() ?? []
         var index = historyIndex
         if older {
@@ -320,10 +328,15 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         }
         historyIndex = index
         settingHistory = true
-        textView.string = index.map { prompts[$0] } ?? historyDraft
+        // As an edit, so Undo takes it back.
+        let new = index.map { prompts[$0] } ?? historyDraft
+        let whole = NSRange(location: 0, length: (textView.string as NSString).length)
+        if textView.shouldChangeText(in: whole, replacementString: new) {
+            textView.replaceCharacters(in: whole, with: new)
+            textView.didChangeText()
+        }
         // Up leaves the cursor at the start (another Up goes further back), Down at the end.
         textView.setSelectedRange(NSRange(location: older ? 0 : (textView.string as NSString).length, length: 0))
-        textDidChange(Notification(name: NSText.didChangeNotification, object: textView))
         settingHistory = false
         return true
     }

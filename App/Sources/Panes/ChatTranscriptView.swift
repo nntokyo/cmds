@@ -53,7 +53,9 @@ final class ChatTranscriptView: NSView {
     struct Position {
         var firstShown: Int?
         var atBottom: Bool
-        var offset: CGFloat
+        /// The item at the top of the view (index in the transcript) and how far down it the view starts (a share
+        /// of its height): right after another width or text size too.
+        var anchor: (item: Int, share: CGFloat)?
         var openTools: Set<String>
         var expandedTools: Set<String>
     }
@@ -70,7 +72,7 @@ final class ChatTranscriptView: NSView {
     }
 
     var position: Position {
-        Position(firstShown: firstShown, atBottom: isScrolledToBottom, offset: scroll.contentView.bounds.minY,
+        Position(firstShown: firstShown, atBottom: isScrolledToBottom, anchor: topAnchor(),
                  openTools: openTools, expandedTools: expandedTools)
     }
 
@@ -344,11 +346,33 @@ final class ChatTranscriptView: NSView {
     }
 
     /// Shows `newItems`: views of unchanged items stay, changed ones are rebuilt, new ones are added.
+    /// The item at the top of the view and the share of it above the view's top.
+    private func topAnchor() -> (item: Int, share: CGFloat)? {
+        guard let first = firstShown else { return nil }
+        layoutSubtreeIfNeeded()
+        let top = scroll.contentView.bounds.minY
+        guard let index = itemViews.firstIndex(where: { $0.frame.maxY > top }) else { return nil }
+        let view = itemViews[index]
+        return (first + index, view.frame.height > 0 ? (top - view.frame.minY) / view.frame.height : 0)
+    }
+
+    private func scroll(toAnchor anchor: (item: Int, share: CGFloat)) {
+        guard let first = firstShown, anchor.item >= first, anchor.item - first < itemViews.count else { return }
+        layoutSubtreeIfNeeded()
+        let view = itemViews[anchor.item - first]
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, view.frame.minY + anchor.share * view.frame.height)))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
     private func show(_ newItems: [ChatTranscript.Item]) {
-        if !wasShown, let restoring, let first = restoring.firstShown, first <= newItems.count, firstShown == nil {
-            firstShown = first
+        let restoringNow = wasShown ? nil : restoring
+        if let restoringNow, firstShown == nil {
+            // The same first item as before, and at least the anchor's (more items may have come meanwhile).
+            let wanted = [restoringNow.firstShown, restoringNow.anchor?.item].compactMap { $0 }.min()
+            if let wanted, wanted < newItems.count { firstShown = wanted }
         }
-        let atBottom = isScrolledToBottom
+        // First read with a position to restore: not "at the bottom" (an empty document is), so nothing is trimmed.
+        let atBottom = restoringNow.map(\.atBottom) ?? isScrolledToBottom
         let first = firstShown ?? max(0, newItems.count - Self.pageSize)
         // An empty first read does not fix where the shown items start.
         firstShown = newItems.isEmpty ? nil : first
@@ -393,10 +417,8 @@ final class ChatTranscriptView: NSView {
         updateChrome()
         loaded = true
         if find.isOpen { find.search(keepPosition: true) }
-        if !wasShown, let restoring, !restoring.atBottom {
-            layoutSubtreeIfNeeded()
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, restoring.offset)))
-            scroll.reflectScrolledClipView(scroll.contentView)
+        if let restoringNow, !restoringNow.atBottom, let anchor = restoringNow.anchor {
+            scroll(toAnchor: anchor)
         } else if atBottom || !wasShown {
             scrollToBottom()
         }
@@ -951,23 +973,14 @@ extension ChatTranscriptView: TextSizeActions {
     /// Every shown item drawn again at the new size; a chat at its bottom stays there, else the item at the top of
     /// the view stays at the top (at the same share of its height).
     @objc func zoomChanged() {
-        layoutSubtreeIfNeeded()
-        let top = scroll.contentView.bounds.minY
-        let anchor = isScrolledToBottom ? nil : itemViews.firstIndex { $0.frame.maxY > top }.map { index in
-            (index, itemViews[index].frame.height > 0 ? (top - itemViews[index].frame.minY) / itemViews[index].frame.height : 0)
-        }
+        let anchor = isScrolledToBottom ? nil : topAnchor()
         let all = items
         itemViews.forEach { $0.removeFromSuperview() }
         itemViews = []
         items = Array(all.prefix(firstShown ?? 0))
         show(all)
         composer.applyTextSize()
-        if let (index, share) = anchor, index < itemViews.count {
-            layoutSubtreeIfNeeded()
-            let view = itemViews[index]
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, view.frame.minY + share * view.frame.height)))
-            scroll.reflectScrolledClipView(scroll.contentView)
-        }
+        if let anchor { scroll(toAnchor: anchor) }
     }
 
     /// A text changed in place (a table at a new width, Show All): an open find searches again.
