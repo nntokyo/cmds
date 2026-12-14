@@ -26,5 +26,13 @@ final class ChatExportTests: XCTestCase {
         XCTAssertTrue(text.contains("\nDone.\n"))
         XCTAssertTrue(text.hasSuffix("_Interrupted._\n"))
         XCTAssertFalse(text.contains("\u{1b}"))
+        XCTAssertTrue(text.contains("<summary>Thinking</summary>\n\n```\nhmm\n```"))
+    }
+
+    func testOpenFencesAreClosed() {
+        XCTAssertEqual(ChatExport.closingFences("a\n```swift\nlet x"), "a\n```swift\nlet x\n```")
+        XCTAssertEqual(ChatExport.closingFences("```\nx\n```"), "```\nx\n```")
+        XCTAssertEqual(ChatExport.closingFences("~~~~\nx\n~~~"), "~~~~\nx\n~~~\n~~~~")
+        XCTAssertEqual(ChatExport.closingFences("inline ```code``` here"), "inline ```code``` here")
     }
 }

@@ -18,17 +18,18 @@ public enum ChatExport {
             switch item {
             case .prompt(let text, let images):
                 heading("You", index)
-                out.append(clean(text))
+                out.append(closingFences(clean(text)))
                 if images > 0 { out += ["", "_(\(images) pasted image\(images == 1 ? "" : "s"))_"] }
             case .images(let pictures):
                 // After the prompt they belong to (same heading).
                 out += ["", "_(\(pictures.count) pasted image\(pictures.count == 1 ? "" : "s"))_"]
             case .reply(let text):
                 if !lastIsAgent(items, before: index) { heading(agent, index) } else { out.append("") }
-                out.append(clean(text))
+                out.append(closingFences(clean(text)))
             case .thinking(let text):
                 if !lastIsAgent(items, before: index) { heading(agent, index) } else { out.append("") }
-                out += details("Thinking", clean(text), fence: false)
+                // Fenced: text in a fold must not end the fold or run on (an unclosed fence, "</details>").
+                out += details("Thinking", clean(text), fence: true)
             case .tool(let call):
                 if !lastIsAgent(items, before: index) { heading(agent, index) } else { out.append("") }
                 // In <summary> Markdown does not render: HTML there, Markdown for a call without a result.
@@ -66,10 +67,28 @@ public enum ChatExport {
         }
     }
 
-    static func stamp(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.string(from: date)
+    static func stamp(_ date: Date) -> String { formatter.string(from: date) }
+
+    // ISO8601DateFormatter is thread-safe.
+    nonisolated(unsafe) private static let formatter = ISO8601DateFormatter()
+
+    /// Text as written, with a closing fence added when a code fence is left open (it would swallow the rest).
+    static func closingFences(_ text: String) -> String {
+        var open: String?
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.drop { $0 == " " }
+            guard line.count - trimmed.count < 4, let mark = trimmed.first, mark == "`" || mark == "~" else { continue }
+            let run = trimmed.prefix { $0 == mark }
+            guard run.count >= 3 else { continue }
+            if let fence = open {
+                // Closes with at least as many of the same mark and nothing after it.
+                if run.first == fence.first, run.count >= fence.count,
+                   trimmed.dropFirst(run.count).allSatisfy({ $0 == " " }) { open = nil }
+            } else if mark == "~" || !trimmed.dropFirst(run.count).contains("`") {
+                open = String(run)
+            }
+        }
+        return open.map { text + "\n" + $0 } ?? text
     }
 
     static func clean(_ text: String) -> String {

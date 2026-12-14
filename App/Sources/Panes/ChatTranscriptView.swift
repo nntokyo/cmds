@@ -186,14 +186,20 @@ final class ChatTranscriptView: NSView {
         guard let window else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
-        let day = Date().formatted(.iso8601.year().month().day())
+        // Today where the person is (the ISO style's default zone is UTC).
+        let day = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         panel.nameFieldStringValue = "\(composer.agentName) chat \(day).md"
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
-            do {
-                try Data(self.exportMarkdown().utf8).write(to: url, options: .atomic)
-            } catch {
-                NSAlert(error: error).beginSheetModal(for: window)
+            // Built and written off the main thread (a long session is many MB).
+            let items = self.items, times = self.times, agent = self.composer.agentName
+            DispatchQueue.global(qos: .userInitiated).async {
+                let markdown = ChatExport.markdown(items: items, times: times, agent: agent)
+                do {
+                    try Data(markdown.utf8).write(to: url, options: .atomic)
+                } catch {
+                    DispatchQueue.main.async { MainActor.assumeIsolated { NSAlert(error: error).beginSheetModal(for: window) } }
+                }
             }
         }
     }
