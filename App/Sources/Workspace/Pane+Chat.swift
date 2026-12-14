@@ -365,6 +365,7 @@ extension AppController {
             // In a window that is never shown, so the copy has a fixed size as in a pane.
             let copy = ChatTranscriptView(path: view.path, format: view.format)
             copy.composerState = view.composerState
+            copy.openTools = view.openTools
             copy.composer.draft = view.composer.draft
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 900), styleMask: [.borderless],
                                   backing: .buffered, defer: true)

@@ -103,7 +103,10 @@ Codex has no subagents in its session files (checked with codex-cli 0.165), so t
 **View › Show as Chat** shows the focused Claude Code pane's conversation as a chat over the terminal: your prompts on
 the right, the agent's replies (with bold, italic, code and links), each tool call on one line (click it for its
 result; a red ✕ when it failed, … while it runs), local commands such as `/model` or `! git status` with their output,
-and notes (a compacted conversation, an interruption, a background task that finished). It follows the conversation as
+and notes (a compacted conversation, an interruption, a background task that finished). Tool results and command
+output keep the colours the programs printed (ANSI: the 16 colours, 256 colours and true colour, bold, faint, italic,
+underline, strikethrough, inverse and backgrounds), adjusted to stay readable in Light and Dark; other terminal codes
+are left out, and a redrawn progress line shows its last state. It follows the conversation as
 the agent works. Thinking, subagents' work and the reminders Claude Code adds for the agent are left out. Long
 conversations show their last 200 items; **Show Earlier** adds older ones. Only web and mail links in the chat open;
 others (files, other apps' links) stay plain text. A new session can be shown before its first message: the chat is
