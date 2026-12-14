@@ -75,65 +75,84 @@ public enum SlashCommands {
     }
 
     static func commands(in folder: URL, source: Command.Source) -> [Command] {
-        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil,
-                                                          options: [.skipsHiddenFiles]) else { return [] }
+        // The folder itself may be a symlink (dotfiles): the enumerator does not follow it, so walk its real path.
+        // Paths relative to it, as the enumerator gives them (a real path may or may not start with /private).
+        let base = folder.resolvingSymlinksInPath()
+        guard let walker = FileManager.default.enumerator(atPath: base.path) else { return [] }
         var result: [Command] = []
-        // Real paths on both sides (a temporary folder under /var is /private/var to the enumerator).
-        let base = folder.resolvingSymlinksInPath().path
-        for case let url as URL in walker where url.pathExtension == "md" {
-            let path = url.resolvingSymlinksInPath().path
-            guard path.hasPrefix(base + "/") else { continue }
-            let relative = path.dropFirst(base.count + 1)
+        var visited = 0
+        while let relative = walker.nextObject() as? String {
+            visited += 1
+            if visited > 5000 || result.count >= 500 { break } // a huge tree is not walked whole
             let parts = relative.split(separator: "/").map(String.init)
-            guard let last = parts.last else { continue }
-            let name = (parts.dropLast() + [(last as NSString).deletingPathExtension]).joined(separator: ":")
-            result.append(Command(name: name, description: description(of: url), source: source))
-            if result.count >= 500 { break }
+            if parts.contains(where: { $0.hasPrefix(".") }) { continue } // hidden files and folders
+            guard (relative as NSString).pathExtension == "md" else { continue }
+            let url = base.appendingPathComponent(relative)
+            let name = (parts.last! as NSString).deletingPathExtension
+            // A name with blanks cannot be typed as a command.
+            guard !name.isEmpty, !name.contains(where: { $0.isWhitespace }) else { continue }
+            // Subfolders only label the command in Claude Code ("(project:team)"): the name is the file's.
+            var description = Self.description(file(url))
+            if parts.count > 1 { description += (description.isEmpty ? "" : " ") + "(\(parts.dropLast().joined(separator: "/")))" }
+            result.append(Command(name: name, description: description, source: source))
         }
         return result
     }
 
     static func skills(in folder: URL) -> [Command] {
-        guard let entries = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
+        guard let entries = try? FileManager.default.contentsOfDirectory(at: folder.resolvingSymlinksInPath(),
+                                                                         includingPropertiesForKeys: nil,
                                                                          options: [.skipsHiddenFiles]) else { return [] }
         return entries.prefix(500).compactMap { entry in
-            let file = entry.appendingPathComponent("SKILL.md")
-            guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-            let name = frontMatter(of: file)["name"] ?? entry.lastPathComponent
-            return Command(name: name, description: description(of: file), source: .skill)
+            let path = entry.appendingPathComponent("SKILL.md")
+            guard FileManager.default.fileExists(atPath: path.path) else { return nil }
+            let parsed = file(path)
+            let name = parsed.front["name"].flatMap { $0.isEmpty ? nil : $0 } ?? entry.lastPathComponent
+            guard !name.contains(where: { $0.isWhitespace }) else { return nil }
+            return Command(name: name, description: description(parsed), source: .skill)
         }
+    }
+
+    /// A file's front matter (`key: value` lines between the first two `---` lines; quotes taken off; `>` and `|`
+    /// values are the indented lines after them, joined) and the text after it. CRLF and a byte order mark are fine.
+    static func file(_ url: URL) -> (front: [String: String], body: [String]) {
+        guard var text = head(of: url) else { return ([:], []) }
+        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let lines = text.components(separatedBy: "\n")
+        guard lines.first?.trimmingCharacters(in: .whitespaces) == "---",
+              let end = lines.dropFirst().firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) else {
+            return ([:], lines)
+        }
+        var front: [String: String] = [:]
+        var index = 1
+        while index < end {
+            let line = lines[index]
+            index += 1
+            guard let colon = line.firstIndex(of: ":"), !line.hasPrefix(" "), !line.hasPrefix("\t") else { continue }
+            let key = line[..<colon].trimmingCharacters(in: .whitespaces)
+            var value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            if [">", "|", ">-", "|-", ">+", "|+"].contains(value) {
+                var block: [String] = []
+                while index < end, lines[index].hasPrefix(" ") || lines[index].hasPrefix("\t") || lines[index].isEmpty {
+                    let piece = lines[index].trimmingCharacters(in: .whitespaces)
+                    if !piece.isEmpty { block.append(piece) }
+                    index += 1
+                }
+                value = block.joined(separator: " ")
+            } else if value.count >= 2, let first = value.first, first == value.last, first == "\"" || first == "'" {
+                value = String(value.dropFirst().dropLast())
+            }
+            front[key] = value
+        }
+        return (front, Array(lines[(end + 1)...]))
     }
 
     /// `description` of the front matter, else the first line of text (headings without their #), at most 120 characters.
-    static func description(of file: URL) -> String {
-        if let text = frontMatter(of: file)["description"], !text.isEmpty { return String(text.prefix(120)) }
-        guard let body = head(of: file) else { return "" }
-        var lines = body.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        if lines.first?.trimmingCharacters(in: .whitespaces) == "---",
-           let end = lines.dropFirst().firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) {
-            lines = Array(lines[(end + 1)...])
-        }
-        let first = lines.lazy.map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
+    static func description(_ parsed: (front: [String: String], body: [String])) -> String {
+        if let text = parsed.front["description"], !text.isEmpty { return String(text.prefix(120)) }
+        let first = parsed.body.lazy.map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
         return String(first.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces).prefix(120))
-    }
-
-    /// The `key: value` lines between the first two `---` lines (quotes taken off).
-    static func frontMatter(of file: URL) -> [String: String] {
-        guard let body = head(of: file) else { return [:] }
-        let lines = body.split(separator: "\n", omittingEmptySubsequences: false)
-        guard lines.first?.trimmingCharacters(in: .whitespaces) == "---" else { return [:] }
-        var result: [String: String] = [:]
-        for line in lines.dropFirst() {
-            if line.trimmingCharacters(in: .whitespaces) == "---" { break }
-            guard let colon = line.firstIndex(of: ":"), !line.hasPrefix(" ") else { continue }
-            let key = line[..<colon].trimmingCharacters(in: .whitespaces)
-            var value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            if value.count >= 2, let first = value.first, first == value.last, first == "\"" || first == "'" {
-                value = String(value.dropFirst().dropLast())
-            }
-            result[key] = value
-        }
-        return result
     }
 
     /// The file's first 8 KB as text.

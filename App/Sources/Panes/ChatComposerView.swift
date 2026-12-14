@@ -292,7 +292,11 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         layout.ensureLayout(for: container)
         let lines = max(Self.minLines, min(Self.maxLines, ceil(layout.usedRect(for: container).height / lineHeight)))
         let height = lines * lineHeight + 10
-        if textHeight.constant != height { textHeight.constant = height }
+        if textHeight.constant != height {
+            let pinned = willResize?() ?? false
+            textHeight.constant = height
+            didResize?(pinned)
+        }
     }
 
     // MARK: Slash commands (#694)
@@ -309,19 +313,26 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     /// The list for the text typed so far: shown while the box holds `/` and part of a name.
     private func updateCommands() {
-        guard let typed = SlashCommands.typedName(in: textView.string), !textView.hasMarkedText() else {
+        // A message recalled with Up / Down is not a completion (Up goes on through the history).
+        guard !settingHistory, let typed = SlashCommands.typedName(in: textView.string), !textView.hasMarkedText() else {
             slashAll = nil
             return showCommands([])
         }
         if slashAll == nil { slashAll = commands?() ?? [] }
         let found = SlashCommands.matching(typed, in: slashAll ?? [])
-        // Nothing more to offer once the name is typed whole.
-        if found.count == 1, found[0].name == typed { return showCommands([]) }
+        // Nothing more to offer once a name is typed whole (Return sends it; `/status` is not `/statusline`).
+        if (slashAll ?? []).contains(where: { $0.name.lowercased() == typed.lowercased() }) { return showCommands([]) }
         showCommands(Array(found.prefix(Self.slashRows)))
     }
 
+    /// Before the composer grows or shrinks: whether the chat above follows its bottom; after it: keep it there.
+    var willResize: (() -> Bool)?
+    var didResize: ((Bool) -> Void)?
+
     private func showCommands(_ list: [SlashCommands.Command]) {
         guard list != slashShown || slashList.arrangedSubviews.count != list.count else { return }
+        let pinned = willResize?() ?? false
+        defer { didResize?(pinned) }
         let keep = slashShown.indices.contains(slashSelected) ? slashShown[slashSelected].name : nil
         slashShown = list
         slashSelected = list.firstIndex { $0.name == keep } ?? 0
@@ -365,6 +376,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             slashSelected = (slashSelected - 1 + slashShown.count) % slashShown.count
         case #selector(NSResponder.moveDown(_:)):
             slashSelected = (slashSelected + 1) % slashShown.count
+        case #selector(NSResponder.insertNewline(_:))
+            where !(NSApp.currentEvent?.modifierFlags.intersection([.shift, .option, .control]).isEmpty ?? true):
+            return false // a new line, as without the list
         case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertNewline(_:)):
             completeCommand()
             return true

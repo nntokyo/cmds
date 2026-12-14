@@ -29,11 +29,25 @@ final class SlashCommandsTests: XCTestCase {
         let byName = Dictionary(all.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         XCTAssertEqual(byName["deploy"]?.source, .project) // the project's wins
         XCTAssertEqual(byName["deploy"]?.description, "Project deploy")
-        XCTAssertEqual(byName["team:review"]?.description, "Review the branch")
+        XCTAssertEqual(byName["review"]?.description, "Review the branch (team)") // subfolders only label it
         XCTAssertEqual(byName["pdf-tools"]?.source, .skill)
         XCTAssertEqual(byName["pdf-tools"]?.description, "Work with PDFs")
         XCTAssertEqual(byName["compact"]?.source, .builtIn)
         XCTAssertEqual(all.map(\.name), all.map(\.name).sorted())
+    }
+
+    func testCRLFBOMBlockScalarsAndSymlinkedFolder() throws {
+        try write("real/commands/a.md", "\u{FEFF}---\r\ndescription: Windows file\r\n---\r\nBody\r\n")
+        try write("real/commands/b.md", "---\ndescription: >\n  Folded text\n  on two lines\nother: x\n---\n")
+        try write("real/commands/with space.md", "Not typeable")
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("config"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("config/commands"),
+                                                   withDestinationURL: root.appendingPathComponent("real/commands"))
+        let all = SlashCommands.claude(configDir: root.appendingPathComponent("config").path, cwd: nil, home: root.path)
+        let byName = Dictionary(all.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        XCTAssertEqual(byName["a"]?.description, "Windows file")
+        XCTAssertEqual(byName["b"]?.description, "Folded text on two lines")
+        XCTAssertNil(byName["with space"])
     }
 
     func testMissingFoldersGiveBuiltIns() {

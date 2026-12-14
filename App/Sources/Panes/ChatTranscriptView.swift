@@ -109,6 +109,9 @@ final class ChatTranscriptView: NSView {
         case .claude: "Claude Code"
         }
         wantsLayer = true
+        // A taller message box (more lines, the command list) keeps the chat at its bottom.
+        composer.willResize = { [weak self] in self?.isScrolledToBottom ?? false }
+        composer.didResize = { [weak self] pinned in if pinned { self?.scrollToBottom() } }
         buildHeader()
         buildScroll()
     }
