@@ -2221,6 +2221,17 @@
         }
       }
     },
+    "A schedule that runs once cannot have an end date.": {
+      "comment": "schedule problem (#750)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 回だけのスケジュールには終了日を付けられません。"
+          }
+        }
+      }
+    },
     "A small orb at the bottom right while it waits for its name: dim while paused, orange when a workspace needs you. It grows into the HUD when you speak to it. Click it for the last answer; drag it anywhere.": {
       "comment": "Settings › Assistant: under Show while waiting",
       "localizations": {
@@ -7548,6 +7559,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を使っていますが、そのsettings.jsonにcmdsのステータスラインがありません（フォルダが作り直されたとみられます）。このままではcmdsにはセッション・上限・アカウントが見えず、セッションを別のアカウントに移せません。設定しますか？ settings.jsonにステータスラインとフックを追加します（元のファイルのコピーを残します）。動いているClaude Codeもそのまま読み込みます。"
+          }
+        }
+      }
+    },
+    "It would not run before its end date.": {
+      "comment": "schedule problem (#750)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了日までに実行される時刻がありません。"
           }
         }
       }
@@ -14427,6 +14449,17 @@
         }
       }
     },
+    "The end date has already passed. Change or remove it with cmds schedule edit.": {
+      "comment": "schedule problem (#750)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了日がすでに過ぎています。cmds schedule edit で変えるか外してください。"
+          }
+        }
+      }
+    },
     "The existing %@ will be replaced.": {
       "localizations": {
         "ja": {
@@ -17897,6 +17930,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "名称未設定フォルダ"
+          }
+        }
+      }
+    },
+    "until %@": {
+      "comment": "a schedule's last day to run, e.g. “until Dec 31, 2026” (#750)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ まで"
           }
         }
       }

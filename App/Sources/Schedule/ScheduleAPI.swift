@@ -10,7 +10,12 @@ enum ScheduleAPI {
         case "schedule.list":
             return try .from(runner.list())
         case "schedule.add":
-            let draft = try decode(ScheduleDraft.self, from: try params.json("schedule"), what: "schedule")
+            let json = try params.json("schedule")
+            let draft = try decode(ScheduleDraft.self, from: json, what: "schedule")
+            // The file reads `until` leniently; one given here must be a time (#750).
+            if draft.until == nil, case .object(let fields) = json, let raw = fields["until"], raw != .null {
+                _ = try until(raw)
+            }
             let schedule = try runner.add(draft, origin: .api(pane: try params.string("pane")))
             return try .from(runner.entry(schedule))
         case "schedule.propose":
@@ -32,6 +37,9 @@ enum ScheduleAPI {
             let late = try optional("late", params, as: ScheduleLatePolicy.self)
             let notify = try params.value("notify", as: ScheduleNotify.self, invalid: "notify must be failures, always or never")
             let warn = try params.bool("warn")
+            // `until` (#750): a time sets the end date, null clears it, absent keeps it.
+            var until: Date??
+            if let raw = params.value?["until"] { until = raw == .null ? .some(nil) : .some(try Self.until(raw)) }
             let schedule = try runner.update(id: id) { draft in
                 if let name { draft.name = name }
                 if let enabled { draft.enabled = enabled }
@@ -40,6 +48,7 @@ enum ScheduleAPI {
                 if let late { draft.late = late }
                 if let notify { draft.notify = notify }
                 if let warn { draft.warn = warn }
+                if let until { draft.until = until }
             }
             return try .from(runner.entry(schedule))
         case "schedule.remove":
@@ -67,6 +76,14 @@ enum ScheduleAPI {
         default:
             throw RPCError.methodNotFound(method)
         }
+    }
+
+    /// An end date (#750): epoch seconds or an ISO 8601 date-time.
+    private static func until(_ value: JSONValue) throws -> Date {
+        guard let date = FlexibleDate.date(from: value) else {
+            throw RPCError.invalidParams("until must be an ISO 8601 date-time or epoch seconds, or null to clear it")
+        }
+        return date
     }
 
     private static func optional<T: Decodable>(_ key: String, _ params: Params, as type: T.Type) throws -> T? {

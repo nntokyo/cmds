@@ -235,6 +235,18 @@ final class ScheduleRunner {
         let now = now()
         var changed = false
         for index in schedules.indices where schedules[index].enabled {
+            // Its end date passed (also while cmds was not running): turned off, no run at or after it (#750).
+            let before = schedules[index]
+            if endIfOver(&schedules[index], now: now) {
+                // A firing due before the end but handled after it (the Mac slept across the end) is a missed run.
+                if let pending = before.nextFireAt, let until = before.until, pending < until, pending <= now {
+                    recordMissed(before, dueAt: pending)
+                    schedules[index].lastDueAt = pending
+                }
+                withdrawNotice(of: schedules[index].id)
+                changed = true
+                continue
+            }
             let schedule = schedules[index]
             guard var due = schedule.nextFireAt else { continue }
             // "Until the next time" (weekly): the latest time that passed is the one to catch up, and its next one
@@ -263,7 +275,8 @@ final class ScheduleRunner {
     }
 
     /// The firing due at `due` was handled (run, missed or skipped): a one-shot is disabled; a weekly schedule moves to
-    /// its next time; a repeating limit trigger waits for a reset after `due`.
+    /// its next time; a repeating limit trigger waits for a reset after `due`. One whose end date (#750) leaves no
+    /// next time is disabled too.
     func advance(_ schedule: inout Schedule, due: Date, now: Date) {
         schedule.lastDueAt = due
         if schedule.trigger.isOneShot {
@@ -276,15 +289,33 @@ final class ScheduleRunner {
         } else {
             schedule.nextFireAt = nextFire(schedule, after: max(now, due.addingTimeInterval(1)))
         }
+        endIfOver(&schedule, now: now)
     }
 
+    /// The next firing after `date`, nil at or after the schedule's end date (#750).
     func nextFire(_ schedule: Schedule, after date: Date) -> Date? {
-        ScheduleCalendar.nextFire(schedule.trigger, after: date, accounts: controller.claudeAccounts.accounts,
-                                  codex: codexLimits, timeZone: .current)
+        ScheduleCalendar.clamped(ScheduleCalendar.nextFire(schedule.trigger, after: date, accounts: controller.claudeAccounts.accounts,
+                                                           codex: codexLimits, timeZone: .current),
+                                 until: schedule.until)
     }
 
     private func recomputed(_ schedule: Schedule, now: Date) -> Date? {
-        ScheduleCalendar.recomputed(schedule, now: now, accounts: controller.claudeAccounts.accounts, codex: codexLimits)
+        ScheduleCalendar.clamped(ScheduleCalendar.recomputed(schedule, now: now, accounts: controller.claudeAccounts.accounts,
+                                                             codex: codexLimits),
+                                 until: schedule.until)
+    }
+
+    /// A schedule whose end date (#750) has come, or that has no time left before it, is turned off and kept, like a
+    /// one-shot that ran (`Schedule.isOver`). Its `nextFireAt` is clamped to the end date first. True when it ended.
+    @discardableResult
+    func endIfOver(_ schedule: inout Schedule, now: Date) -> Bool {
+        schedule.nextFireAt = ScheduleCalendar.clamped(schedule.nextFireAt, until: schedule.until)
+        guard schedule.isOver(now: now) else { return false }
+        let id = schedule.id
+        scheduleLog.info("schedule \(id, privacy: .public) reached its end date")
+        schedule.enabled = false
+        schedule.nextFireAt = nil
+        return true
     }
 
     /// Codex's limits as last seen in a Codex session file (nil: none seen since cmds started).
@@ -325,6 +356,7 @@ final class ScheduleRunner {
         let now = now()
         for index in schedules.indices where schedules[index].enabled {
             if case .weekly = schedules[index].trigger { schedules[index].nextFireAt = nextFire(schedules[index], after: now) }
+            endIfOver(&schedules[index], now: now)
         }
         save()
         emit(.schedules(id: nil))
@@ -465,7 +497,7 @@ final class ScheduleRunner {
 
     private static func dependsOnNow(_ problem: ScheduleProblem) -> Bool {
         switch problem {
-        case .onceInPast, .accountNotLimited, .codexNotLimited: return true
+        case .onceInPast, .untilInPast, .noRunBeforeUntil, .accountNotLimited, .codexNotLimited: return true
         default: return false
         }
     }
@@ -525,8 +557,8 @@ final class ScheduleRunner {
         var draft = old.draft
         change(&draft)
         draft = try storingPaneTags(draft)
-        let rearm = ScheduleValidation.needsFullCheck(old: old.draft, new: draft)
-        try validate(draft, excluding: id, full: rearm)
+        let rearm = ScheduleValidation.rearms(old: old.draft, new: draft)
+        try validate(draft, excluding: id, full: ScheduleValidation.needsFullCheck(old: old.draft, new: draft))
         schedules[index].draft = draft
         dropKeptPrompt(of: id)  // a prompt kept for its pane is the old text, maybe for a schedule now off (#738)
         if !draft.enabled {
@@ -538,6 +570,7 @@ final class ScheduleRunner {
         } else if rearm || schedules[index].nextFireAt == nil {
             schedules[index].nextFireAt = nextFire(schedules[index], after: now())
         }
+        endIfOver(&schedules[index], now: now())  // a new end date before its next run (#750)
         scheduleLog.info("changed schedule \(id, privacy: .public)")
         save()
         emit(.schedules(id: id))

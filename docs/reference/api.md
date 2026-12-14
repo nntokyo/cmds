@@ -89,7 +89,7 @@ One JSON object per line, in both directions. Lines are capped at 8 MB.
 | `schedule.add` | `schedule` (a `Schedule` without `id`, `origin`, `createdAt`, `nextFireAt`, `lastDueAt`; `enabled` and `warn` default true, `late` and `notify` default as below; a `sendText` target may be `{"pane": "p3"}`, stored as that pane's tag), `pane?` (the caller's pane, recorded as the origin) | the new entry as in `schedule.list`; `invalidParams` listing every problem (`; `-separated) |
 | `schedule.propose` | `schedule` (as for `schedule.add`), `pane?` | `{"proposal"}`: nothing is added. The schedule is checked as `schedule.add` does (`invalidParams` listing the problems) and kept as a proposal (at most 5, 24 h, in memory); the user is notified and reviews it in the schedule editor, where Save adds it with the pane as origin. MCP `propose_schedule` (#551) |
 | `schedule.request_run` | `id`, `pane?` | –: a notification asking the user to run the schedule now, with Run Now; nothing runs until it is clicked. MCP `request_schedule_run` (#551) |
-| `schedule.update` | `id`, and any of `name`, `enabled`, `trigger`, `action`, `late`, `notify`, `warn` to replace | the entry; a new trigger or turning it on recomputes `nextFireAt` from now |
+| `schedule.update` | `id`, and any of `name`, `enabled`, `trigger`, `action`, `late`, `notify`, `warn`, `until` (`null` removes the end date) to replace | the entry; a new trigger or turning it on recomputes `nextFireAt` from now |
 | `schedule.remove` | `id`, `pane?` (the caller's pane, recorded as who removed it) | – (an active run is cancelled; its history is kept; the schedule is kept in Recently Deleted for 30 days) |
 | `schedule.session_jobs` | `pane` | `{"pane", "sessionID", "jobs": [{"id"?, "cron", "prompt"}]}`: the live recurring session-only `CronCreate` jobs of the pane's local Claude Code session, from its transcript (prompts in full); `invalidParams` when the pane has none remembered. Read only |
 | `schedule.deleted` | – | `{"deleted": [DeletedSchedule]}` newest first: `schedule` (as it was stored, also when it no longer decodes), `deletedAt`, `reason` (`removed` / `dropped`), `problem?` (why it was dropped), `removedBy?` (an origin) |
@@ -261,7 +261,10 @@ The Swift definitions are in `Packages/CmdsCore/Sources/CmdsCore` (`Models.swift
 - `UsageLimit` = `id` (`five_hour`, `seven_day`, `spend`, …), `usedPercent`, optional `resetsAt`, `windowMinutes`,
   `usedUSD`, `limitUSD`, `period`. `AgentLimits` = `agent`, `limits`, `plan?`, `updatedAt`.
 - `Schedule` = `id` (`s` + 8 hex digits), `name`, `enabled`, `trigger`, `action`, `late`, `notify`, `warn` (the
-  "starts in 1 minute" notice; absent = true), `origin`, `createdAt`, `nextFireAt?`, `lastDueAt?` (the last firing
+  "starts in 1 minute" notice; absent = true), `until?` (the end date of a repeating schedule, #750: the exclusive end
+  instant, the start of the day after the last day it runs; epoch seconds when stored, an ISO 8601 date-time or epoch
+  seconds as input; no firing at or after it, and the schedule then turns off and is kept; `untilInPast` /
+  `untilOnOneShot` when it has passed or the trigger fires once; older builds ignore it), `origin`, `createdAt`, `nextFireAt?`, `lastDueAt?` (the last firing
   handled; a repeating limit trigger never fires the same reset twice). `trigger`: `{"type": "once", "at"}`,
   `{"type": "weekly", "weekdays": ["mon"…"sun"], "times": ["09:00"], "timeZone"?}` (no zone: the Mac's),
   `{"type": "limitReset", "account", "delay", "repeats"?}` (seconds, 0–3600; `repeats`: every time a limit of the

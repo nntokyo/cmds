@@ -555,9 +555,14 @@ public struct ScheduleDraft: Codable, Equatable, Sendable {
     public var notify: ScheduleNotify
     /// A notification "starts in 1 minute" with Skip before each scheduled firing (phase 2; on when absent).
     public var warn: Bool
+    /// A repeating schedule's end (#750): the exclusive end instant, the start of the day after the last day it runs
+    /// (in the time zone it was chosen in). No firing at or after it; the schedule then turns off and is kept, like a
+    /// one-shot that ran. nil: no end. Not allowed on one-shot triggers. Older builds ignore it (and keep running).
+    public var until: Date?
 
     public init(name: String, enabled: Bool = true, trigger: ScheduleTrigger, action: ScheduleAction,
-                late: ScheduleLatePolicy? = nil, notify: ScheduleNotify = .failures, warn: Bool = true) {
+                late: ScheduleLatePolicy? = nil, notify: ScheduleNotify = .failures, warn: Bool = true,
+                until: Date? = nil) {
         self.name = name
         self.enabled = enabled
         self.trigger = trigger
@@ -565,9 +570,10 @@ public struct ScheduleDraft: Codable, Equatable, Sendable {
         self.late = late ?? .defaultPolicy(for: trigger)
         self.notify = notify
         self.warn = warn
+        self.until = until
     }
 
-    private enum CodingKeys: String, CodingKey { case name, enabled, trigger, action, late, notify, warn }
+    private enum CodingKeys: String, CodingKey { case name, enabled, trigger, action, late, notify, warn, until }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -578,6 +584,19 @@ public struct ScheduleDraft: Codable, Equatable, Sendable {
         late = (try? c.decodeIfPresent(ScheduleLatePolicy.self, forKey: .late)) ?? .defaultPolicy(for: trigger)
         notify = (try? c.decodeIfPresent(ScheduleNotify.self, forKey: .notify)) ?? .failures
         warn = c.lenientBool(.warn) ?? true
+        until = c.lenientDate(.until)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(enabled, forKey: .enabled)
+        try c.encode(trigger, forKey: .trigger)
+        try c.encode(action, forKey: .action)
+        try c.encode(late, forKey: .late)
+        try c.encode(notify, forKey: .notify)
+        try c.encode(warn, forKey: .warn)
+        try c.encodeIfPresent(until?.timeIntervalSince1970, forKey: .until)
     }
 }
 
@@ -592,6 +611,8 @@ public struct Schedule: Codable, Equatable, Sendable {
     public var late: ScheduleLatePolicy
     public var notify: ScheduleNotify
     public var warn: Bool
+    /// `ScheduleDraft.until` (#750).
+    public var until: Date?
     public var origin: ScheduleOrigin
     public var createdAt: Date
     /// nil = no further firing (a one-shot that is done, a disabled schedule, a repeating limit trigger waiting for
@@ -610,6 +631,7 @@ public struct Schedule: Codable, Equatable, Sendable {
         late = draft.late
         notify = draft.notify
         warn = draft.warn
+        until = draft.until
         self.origin = origin
         self.createdAt = createdAt
         self.nextFireAt = nextFireAt
@@ -618,7 +640,8 @@ public struct Schedule: Codable, Equatable, Sendable {
     /// The parts the user chose.
     public var draft: ScheduleDraft {
         get {
-            ScheduleDraft(name: name, enabled: enabled, trigger: trigger, action: action, late: late, notify: notify, warn: warn)
+            ScheduleDraft(name: name, enabled: enabled, trigger: trigger, action: action, late: late, notify: notify, warn: warn,
+                          until: until)
         }
         set {
             name = newValue.name
@@ -628,15 +651,16 @@ public struct Schedule: Codable, Equatable, Sendable {
             late = newValue.late
             notify = newValue.notify
             warn = newValue.warn
+            until = newValue.until
         }
     }
 
     /// The lowest `schedules.json` version whose builds run this schedule as meant (`ScheduleFile`): 2 for the phase-2
-    /// actions and triggers. Fields older builds can ignore (`warn`, `lastDueAt`) do not count.
+    /// actions and triggers. Fields older builds can ignore (`warn`, `lastDueAt`, `until`) do not count.
     public var requiredVersion: Int { max(trigger.requiredVersion, action.requiredVersion) }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, enabled, trigger, action, late, notify, warn, origin, createdAt, nextFireAt, lastDueAt
+        case id, name, enabled, trigger, action, late, notify, warn, until, origin, createdAt, nextFireAt, lastDueAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -653,6 +677,7 @@ public struct Schedule: Codable, Equatable, Sendable {
         late = draft.late
         notify = draft.notify
         warn = draft.warn
+        until = draft.until
         origin = (try? c.decodeIfPresent(ScheduleOrigin.self, forKey: .origin)) ?? .app
         createdAt = c.lenientDate(.createdAt) ?? Date(timeIntervalSince1970: 0)
         nextFireAt = c.lenientDate(.nextFireAt)
@@ -669,6 +694,7 @@ public struct Schedule: Codable, Equatable, Sendable {
         try c.encode(late, forKey: .late)
         try c.encode(notify, forKey: .notify)
         try c.encode(warn, forKey: .warn)
+        try c.encodeIfPresent(until?.timeIntervalSince1970, forKey: .until)
         try c.encode(origin, forKey: .origin)
         try c.encode(createdAt.timeIntervalSince1970, forKey: .createdAt)
         try c.encodeIfPresent(nextFireAt?.timeIntervalSince1970, forKey: .nextFireAt)
@@ -685,6 +711,14 @@ extension Schedule {
         var schedule = self
         schedule.action = .continueSession(action)
         return schedule
+    }
+
+    /// Its end (`until`, #750) has come for a schedule that is on: `now` is at or after it, or one with fixed times
+    /// (weekly, interval) has no time left before it (`nextFireAt` nil after `ScheduleCalendar.clamped`). The runner
+    /// then turns it off and keeps it, like a one-shot that ran; a repeating limit trigger ends once `until` passes.
+    public func isOver(now: Date) -> Bool {
+        guard enabled, let until else { return false }
+        return now >= until || (trigger.hasFixedTimes && nextFireAt == nil)
     }
 
     /// Already continues `sessionID` when `account`'s limit resets, and will run (the limit bar's "Continue at" makes

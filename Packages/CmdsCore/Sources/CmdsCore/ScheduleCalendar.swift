@@ -72,9 +72,45 @@ public enum ScheduleCalendar {
         return next
     }
 
+    /// `next` when it is before a schedule's end (`ScheduleDraft.until`, #750), else nil (it does not fire at or after
+    /// its end).
+    public static func clamped(_ next: Date?, until: Date?) -> Date? {
+        guard let next, let until else { return next }
+        return next < until ? next : nil
+    }
+
+    /// The exclusive end for a last day to run (`--until YYYY-MM-DD`, the editor): the start of the following day in
+    /// `timeZone`; nil for a text that is not a date.
+    public static func until(lastDay text: String, timeZone: TimeZone = .current) -> Date? {
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              parts.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let components = DateComponents(year: year, month: month, day: day)
+        // `2026-02-30` is not a day (Calendar would roll it over to March).
+        guard components.isValidDate(in: calendar), let start = calendar.date(from: components) else { return nil }
+        return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: start))
+    }
+
+    /// The last day a schedule ending at `until` runs, as `YYYY-MM-DD` in `timeZone` (the day before the end instant).
+    public static func lastDay(until: Date, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let day = calendar.dateComponents([.year, .month, .day], from: until.addingTimeInterval(-1))
+        return String(format: "%04d-%02d-%02d", day.year ?? 0, day.month ?? 0, day.day ?? 0)
+    }
+
     /// The zone a weekly rule runs in: its own, else `fallback` (the Mac's).
     public static func zone(of rule: WeeklyRule, fallback: TimeZone = .current) -> TimeZone {
         rule.timeZone.flatMap(TimeZone.init(identifier:)) ?? fallback
+    }
+
+    /// The zone a trigger's days are counted in (its end date, #750): a weekly rule's own, else `fallback`.
+    public static func zone(of trigger: ScheduleTrigger, fallback: TimeZone = .current) -> TimeZone {
+        if case .weekly(let rule) = trigger { return zone(of: rule, fallback: fallback) }
+        return fallback
     }
 
     public static func nextWeekly(_ rule: WeeklyRule, after date: Date, timeZone: TimeZone = .current) -> Date? {

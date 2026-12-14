@@ -19,6 +19,15 @@ A schedule has a **trigger** and an **action**.
 | Repeatedly | Every N minutes or hours, 5 minutes to 7 days (`--every 5m`, `--every 2h`; **Repeatedly** in the editor). An interval that divides a day counts from midnight, so `5m` runs at :00, :05, :10 …, as cron would. Unlike a Claude Code `CronCreate` job, which ends with its session, it outlives restarts of Claude Code and cmds. A time missed while the Mac slept runs once when it is back (not once per missed time); a run skipped because the agent was busy, or missed, is only noted in the history (no notification), and there is no "starts in 1 minute" notice under an hour |
 | Every time it resets | Either limit trigger with `--repeat` (**Every time it resets** in the editor): it stays on and runs once for each new reset; a reset it has run (or skipped) never runs again, and a limit cleared early does not run it |
 
+A repeating schedule (weekly, every N minutes, every time a limit resets) can have an **end date**: the last day it
+runs, `--until 2026-12-31` (in `--tz` or the Mac's zone). It does not run after that day; it then turns off and stays
+in the list, like a one-time schedule that has run. If the end date passed while cmds was not running, there is no
+catch-up run after it. `cmds schedule edit <id> --until none` removes it; `cmds schedule` shows it as
+`… until 2026-12-31`, and the Schedules window under the list. An end date that leaves no run (a Monday schedule
+ending on a Tuesday, or today after today's time) is refused. One-time schedules have none. The editor keeps a
+schedule's end date when you change it there. (A Mac with an older cmds ignores the end date and keeps running the
+schedule, and drops the end date when it saves the schedules.)
+
 | Action | What happens |
 |---|---|
 | Start a workspace | A new workspace opens in a folder, in the background: it is not selected and does not take the keyboard. Optionally under an account (or `auto`, the first account without a limit), with a title, in a sidebar **group** (an existing one from the list, or a new name; `--group G`), a **command** typed at its shell prompt (e.g. `claude`), and a **first prompt** pasted into the Claude Code that command starts, once it is idle. A weekly schedule opens a new workspace each time. (A Mac with cmds older than 0.54 keeps the schedule but drops its group when it saves the schedules.) |
