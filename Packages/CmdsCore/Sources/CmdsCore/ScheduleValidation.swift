@@ -53,7 +53,7 @@ public enum ScheduleProblem: Equatable, Sendable {
         case .tooManyStoredSchedules:
             return "at most \(ScheduleLimits.maxStoredSchedules) schedules kept: delete one that is off"
         case .onceInPast: return "the time has already passed"
-        case .untilInPast: return "the end date has already passed"
+        case .untilInPast: return "the end date has already passed: give a later one (cmds schedule edit ID --until YYYY-MM-DD) or none (--until none)"
         case .untilOnOneShot: return "a schedule that runs once cannot have an end date"
         case .noWeekdays: return "choose at least one weekday"
         case .timesCount: return "give 1 to \(ScheduleLimits.maxTimesPerDay) times of day"

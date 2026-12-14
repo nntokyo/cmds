@@ -124,6 +124,6 @@ final class ScheduleUntilTests: XCTestCase {
         var renamed = new
         renamed.name = "Other"
         XCTAssertFalse(ScheduleValidation.needsFullCheck(old: new, new: renamed))
-        XCTAssertEqual(ScheduleProblem.untilInPast.english, "the end date has already passed")
+        XCTAssertTrue(ScheduleProblem.untilInPast.english.hasPrefix("the end date has already passed"))
     }
 }
