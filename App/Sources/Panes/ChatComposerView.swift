@@ -206,7 +206,10 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             return
         }
         unsentNote = nil
-        if onSend?(textView.string) == true { draft = "" }
+        if onSend?(textView.string) == true {
+            draft = ""
+            historyIndex = nil
+        }
         apply(state, force: true)
     }
 
@@ -232,6 +235,13 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             self?.attach(panel.urls.map(\.path))
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: done) } else { done(panel.runModal()) }
+    }
+
+    /// Esc while the agent works (#692): Stop, as the button does. False when there is nothing to stop.
+    func stopIfWorking() -> Bool {
+        guard state.working, !stopButton.isHidden else { return false }
+        stop()
+        return true
     }
 
     @objc private func stop() {
@@ -266,6 +276,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     func textDidChange(_ notification: Notification) {
+        // Typed or pasted (not recalled): the text is the draft now.
+        if !settingHistory { historyIndex = nil }
         placeholder.isHidden = !textView.string.isEmpty
         updateSendEnabled()
         guard let layout = textView.layoutManager, let container = textView.textContainer else { return }
@@ -275,8 +287,52 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         if textHeight.constant != height { textHeight.constant = height }
     }
 
-    /// Return sends; Option-, Shift- or Control-Return start a new line.
+    // MARK: Earlier messages (#693)
+
+    /// This session's prompts, oldest first (Up / Down go through them, as in Claude Code's prompt).
+    var history: (() -> [String])?
+    /// Where Up / Down are in `history` (nil: the draft), and the draft kept meanwhile.
+    private var historyIndex: Int?
+    private var historyDraft = ""
+    private var settingHistory = false
+
+    /// Up on the first line: the previous message; Down on the last line: the next one, then the draft again.
+    private func recall(older: Bool) -> Bool {
+        let text = textView.string as NSString
+        let cursor = textView.selectedRange()
+        guard cursor.length == 0, !textView.hasMarkedText() else { return false }
+        if older {
+            guard text.range(of: "\n", range: NSRange(location: 0, length: cursor.location)).location == NSNotFound else { return false }
+        } else {
+            guard text.range(of: "\n", range: NSRange(location: cursor.location, length: text.length - cursor.location)).location == NSNotFound
+            else { return false }
+        }
+        let prompts = history?() ?? []
+        var index = historyIndex
+        if older {
+            guard !prompts.isEmpty else { return false }
+            if index == nil { historyDraft = textView.string }
+            index = max(0, (index ?? prompts.count) - 1)
+            if index == historyIndex { return true } // the oldest: stay
+        } else {
+            guard let current = index else { return false }
+            index = current + 1 < prompts.count ? current + 1 : nil
+        }
+        historyIndex = index
+        settingHistory = true
+        textView.string = index.map { prompts[$0] } ?? historyDraft
+        // Up leaves the cursor at the start (another Up goes further back), Down at the end.
+        textView.setSelectedRange(NSRange(location: older ? 0 : (textView.string as NSString).length, length: 0))
+        textDidChange(Notification(name: NSText.didChangeNotification, object: textView))
+        settingHistory = false
+        return true
+    }
+
+    /// Return sends; Option-, Shift- or Control-Return start a new line; Up / Down at the first / last line recall
+    /// earlier messages.
     func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if selector == #selector(NSResponder.moveUp(_:)) { return recall(older: true) }
+        if selector == #selector(NSResponder.moveDown(_:)) { return recall(older: false) }
         guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
         let flags = NSApp.currentEvent?.modifierFlags.intersection([.shift, .option, .control]) ?? []
         if !flags.isEmpty {

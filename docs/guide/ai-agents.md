@@ -121,11 +121,13 @@ others (files, other apps' links) stay plain text. A new session can be shown be
 empty until Claude Code writes the conversation. After `/clear` or a new `claude` in the pane, the chat switches to the
 new conversation (empty until its first message).
 
-Write below the chat and press Return to send (Option-Return for a new line). The message goes to Claude Code in the
+Write below the chat and press Return to send (Option-, Shift- or Control-Return for a new line). Up on the box's
+first line brings back the messages you sent in this conversation, newest first; Down goes forward again and back to
+what you were writing. The message goes to Claude Code in the
 terminal below as if you had typed it there, so it works the same: while the agent works, Claude Code queues it. When
 Claude Code asks a numbered question (a permission, a choice), the options show as buttons above the box and sending
-waits for the answer. **Stop** ends its turn as Esc does in the CLI; it shows only while Claude Code's screen says it
-is working ("esc to interrupt"), since Esc at rest would open its rewind menu.
+waits for the answer. **Stop** (or Esc) ends its turn as Esc does in the CLI; it shows only while Claude Code's screen says
+it is working ("esc to interrupt"), since Esc at rest would open its rewind menu.
 
 To attach files, drop them on the box, paste them (⌘V after copying them in Finder) or pick them with the paper clip:
 their paths go into the message (in double quotes when they have blanks, and always the first one of an empty
@@ -141,7 +143,8 @@ when it is not running in the pane, nor when the CLI is scrolled up. The line un
 deal with it. If a dialog comes up just as you send, the message stays in Claude Code's input unsent, and the chat says
 so.
 
-**Show CLI** (or Esc, or View › Show CLI) goes back to the terminal, where the agent kept running. A pane shown as a
+**Show CLI** (or Esc while the agent is not working, or View › Show CLI) goes back to the terminal, where the agent
+kept running. Showing the chat again returns to where you were reading, with the same tool calls open. A pane shown as a
 chat when cmds quits shows the chat again after the relaunch once that same session runs there again (resumed) and waits
 at its empty prompt; until then the terminal shows, with its Resume button. Another session in the pane drops it. Claude
 Code in a local pane only (not over SSH).

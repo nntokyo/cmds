@@ -622,6 +622,9 @@ final class APIServer {
                 let textSize = try params.string("text_size") // "bigger" / "smaller" / "actual", as ⌘+ / ⌘− / ⌘0
                 // `find`: text typed into the chat's find bar (opened as ⌘F does); `find_next`: ⌘G presses (negative: ⇧⌘G).
                 let findText = try params.string("find"), findNext = try params.int("find_next") ?? 0
+                // `keys`: "esc" / "up" / "down" pressed in the chat's window, through NSApp.sendEvent (monitors, the
+                // first responder's key handling), one after another.
+                let keys = try params.string("keys")
                 // `paste_files` (paths) or `paste_png` (base64): pasted from a private pasteboard, never the clipboard.
                 let pasteFiles = try params.stringArray("paste_files"), pastePNG = try params.string("paste_png")
                 Task { @MainActor in
@@ -631,7 +634,7 @@ final class APIServer {
                                                             snapshot: snapshot, dark: dark,
                                                             pasteFiles: pasteFiles, pastePNG: pastePNG,
                                                             width: width, top: top, copyTexts: copyTexts, showAll: showAll, textSize: textSize,
-                                                            findText: findText, findNext: findNext)
+                                                            findText: findText, findNext: findNext, keys: keys)
                     }
                 }
             case "debug.menubar_animation":

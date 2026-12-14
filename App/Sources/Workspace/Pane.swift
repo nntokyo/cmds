@@ -40,6 +40,8 @@ final class Pane {
     /// agent session remembered with it, whose chat comes back once that session runs here again
     /// (`AppController.restoreChatIfWanted`). Cleared when shown, by Show CLI, or when another session runs here.
     var chatWanted: String?
+    /// The chat's reading position when its CLI was shown (#695), for the same session's next chat view.
+    var chatPosition: (key: String, position: ChatTranscriptView.Position)?
     /// Hook events, title glyphs and reports of the agent here; `agentActivity` is derived from them
     /// (`AppController.updateAgentActivity`).
     var agentSignals = AgentSignals()
