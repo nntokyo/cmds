@@ -1038,7 +1038,8 @@ most the screen, with the settings centred in a wider window. No full screen. A 
   layered over your Ghostty config (`~/.config/ghostty/config`): left at **Ghostty Default** / unchecked, the config
   (or Ghostty's default) decides. Changing them also re-reads that config.
 - **Bigger / Smaller / Actual Size** (View menu, ⌘+ / ⌘− / ⌘0) change only the focused pane: a terminal's font size
-  (Ghostty's own font-size keys), a browser or preview pane's page zoom. A terminal zoomed this way keeps its size
+  (Ghostty's own font-size keys), a browser or preview pane's page zoom; in a pane shown as a chat, the text size of
+  all chats (kept across launches). A terminal zoomed this way keeps its size
   when you change the setting; ⌘0 returns it to the Settings size.
 - **Sidebar text size**: Small, Medium (default) or Large. Rows, footer and the compact rail scale together.
 - **Show in each workspace** (Sidebar): Git branch, directory, listening ports, the agent's model, context and cost,

@@ -55,6 +55,7 @@ final class ChatReplyField: NSTextField {
             self.attributedStringValue = rendered
             self.invalidateIntrinsicContentSize()
             self.didRedraw?(atBottom)
+            NotificationCenter.default.post(name: .chatTextChanged, object: self)
         }
     }
 }
@@ -79,6 +80,18 @@ final class ChatCopyEditor: NSTextView {
 
     override func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
         guard super.writeSelection(to: pboard, types: types) else { return false }
+        // Find tints (ChatFind) stay out of the copy: RTF from the text before them (same characters).
+        if let field = delegate as? NSTextField, let original = ChatFind.originals.object(forKey: field),
+           original.string == textStorage?.string, pboard.availableType(from: [.rtf]) != nil {
+            let pieces = NSMutableAttributedString()
+            for (number, range) in selectedRanges.map(\.rangeValue).enumerated() {
+                if number > 0 { pieces.append(NSAttributedString(string: "\n")) }
+                pieces.append(original.attributedSubstring(from: range))
+            }
+            if let rtf = pieces.rtf(from: NSRange(location: 0, length: pieces.length), documentAttributes: [:]) {
+                pboard.setData(rtf, forType: .rtf)
+            }
+        }
         // ⌘C asks for the text view's own types (RTF, NSStringPboardType); the plain text is replaced either way.
         if pboard.availableType(from: [.string]) != nil, let storage = textStorage {
             let pieces = selectedRanges.map { storage.attributedSubstring(from: $0.rangeValue) }
@@ -109,6 +122,8 @@ final class OutputView: NSStackView {
     private let color: NSColor
     private let field = ChatReplyField(labelWithAttributedString: NSAttributedString())
     private var more: NSButton?
+    /// Show All was pressed (the chat keeps it across a text size change).
+    var onShowAll: (() -> Void)?
 
     init(output: String, color: NSColor) {
         self.output = output
@@ -132,7 +147,7 @@ final class OutputView: NSStackView {
             let button = NSButton(title: title, target: self, action: #selector(showAll))
             button.isBordered = false
             button.contentTintColor = .linkColor
-            button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            button.font = .systemFont(ofSize: ChatTranscriptView.scaled(NSFont.smallSystemFontSize))
             addArrangedSubview(button)
             more = button
         }
@@ -142,7 +157,7 @@ final class OutputView: NSStackView {
     required init?(coder: NSCoder) { fatalError() }
 
     private func show(_ text: String) {
-        field.attributedStringValue = ChatOutputText.attributed(text, font: .monospacedSystemFont(ofSize: 11, weight: .regular),
+        field.attributedStringValue = ChatOutputText.attributed(text, font: .monospacedSystemFont(ofSize: ChatTranscriptView.scaled(11), weight: .regular),
                                                                 color: color)
     }
 
@@ -152,6 +167,8 @@ final class OutputView: NSStackView {
         show(text)
         more?.removeFromSuperview()
         more = nil
+        onShowAll?()
+        NotificationCenter.default.post(name: .chatTextChanged, object: self)
     }
 
     var isCut: Bool { more != nil }
@@ -164,4 +181,9 @@ final class OutputView: NSStackView {
         return true
     }
     #endif
+}
+
+extension Notification.Name {
+    /// A chat text changed in place (a table drawn for a new width, Show All): an open find searches again.
+    static let chatTextChanged = Notification.Name("cmdsChatTextChanged")
 }

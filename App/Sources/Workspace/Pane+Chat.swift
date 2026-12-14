@@ -308,7 +308,8 @@ extension AppController {
     func debugChat(paneID: String?, show: Bool?, clickTool: String?, earlier: Bool, type: String?, send: Bool,
                    pick: Int?, stop: Bool, snapshot: Bool, dark: Bool,
                    pasteFiles: [String]? = nil, pastePNG: String? = nil,
-                   width: Int? = nil, top: Bool = false, copyTexts: Bool = false, showAll: Bool = false) async throws -> JSONValue {
+                   width: Int? = nil, top: Bool = false, copyTexts: Bool = false, showAll: Bool = false, textSize: String? = nil,
+                   findText: String? = nil, findNext: Int = 0) async throws -> JSONValue {
         let pane = try resolvePane(paneID)
         if let show { try setChatShown(pane, show) }
         // The session check of the view's timer (which waits while the window is not on screen, as in tests).
@@ -345,9 +346,28 @@ extension AppController {
         if stop { view.composer.debugStop() }
         await withCheckedContinuation { continuation in view.refresh { continuation.resume() } }
         if earlier { view.debugShowEarlier() }
+        let textSizeTaken = textSize.map { view.debugTextSize($0) }
+        // Without a snapshot, Show All is pressed in the live view.
+        let pressedLive = showAll && !snapshot ? view.debugPressShowAll() : nil
+        if let findText {
+            view.find.open()
+            view.find.bar?.field.stringValue = findText
+            view.find.bar?.onChange?()
+        }
+        for _ in 0..<abs(findNext) { view.find.navigate(next: findNext > 0) }
         if let clickTool, !view.debugToggleTool(clickTool) { throw RPCError.notFound("no tool call \(clickTool) shown") }
         guard case .object(var state) = view.debugState() else { return .null }
+        if let textSizeTaken { state["text_size_taken"] = .bool(textSizeTaken) }
+        if let pressedLive { state["pressed_show_all"] = .number(Double(pressedLive)) }
         state["shown"] = .bool(true)
+        state["text_zoom"] = .number(AppSettings.shared.chatZoom)
+        // The live view's sizes (not the snapshot's copy): the first text and the message box.
+        state["font_sizes"] = .array([(view.findableFields().first?.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize, view.composer.textView.font?.pointSize]
+            .map { .number(Double($0 ?? 0)) })
+        if view.find.isOpen {
+            let found = view.find.debugState
+            state["find"] = .object(["count": .string(found.count), "selected": found.selected.map(JSONValue.string) ?? .null])
+        }
         state["path"] = .string(view.path)
         let format: String = switch view.format {
         case .codex: "codex"
@@ -374,9 +394,18 @@ extension AppController {
             window.contentView = copy
             await withCheckedContinuation { continuation in copy.refresh { continuation.resume() } }
             if let clickTool { _ = copy.debugToggleTool(clickTool) }
+            if view.find.isOpen, let text = view.find.bar?.field.stringValue {
+                // The same search in the copy, so the bar and its tints are drawn.
+                copy.layoutSubtreeIfNeeded()
+                copy.find.open(focus: false)
+                copy.find.bar?.field.stringValue = text
+                copy.find.bar?.onChange?()
+                for _ in 0..<abs(findNext) { copy.find.navigate(next: findNext > 0) }
+            }
             if showAll { state["pressed_show_all"] = .number(Double(copy.debugPressShowAll())) }
             if top { copy.debugScrollToTop() } else { copy.debugScrollToBottom() }
             if let png = OffscreenSnapshot.png(of: copy, dark: dark) { state["png_base64"] = .string(png.base64EncodedString()) }
+            else { state["png_error"] = .string("no image (bounds \(copy.bounds))") }
             if copyTexts { state["copied"] = .array(copy.debugCopyAll().map(JSONValue.string)) }
             window.contentView = nil
         }

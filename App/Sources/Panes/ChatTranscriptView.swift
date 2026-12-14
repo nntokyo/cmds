@@ -46,11 +46,15 @@ final class ChatTranscriptView: NSView {
     /// Tool calls opened by the person (by id), kept open when the call's view is rebuilt.
     /// Tool calls shown open (kept across refreshes; copied into `debug.chat`'s snapshot).
     var openTools: Set<String> = []
+    /// Tool calls whose output was shown whole (Show All), kept when the views are made again (text size).
+    var expandedTools: Set<String> = []
     private var timer: Timer?
     private var reading = false
     /// A refresh was asked for while a read ran (it may have started before the file grew): one more follows.
     private var readAgain = false
     private var escMonitor: Any?
+    /// ⌘F in the chat (#686).
+    private(set) lazy var find = ChatFind(view: self)
     /// Called after the read in progress.
     private var waiting: [() -> Void] = []
     /// Done loading at least once (`debugState`).
@@ -61,6 +65,8 @@ final class ChatTranscriptView: NSView {
         self.format = format
         reader = ChatTranscriptReader(path: path, format: format)
         super.init(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
+        NotificationCenter.default.addObserver(self, selector: #selector(zoomChanged), name: .chatZoomChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(textChanged(_:)), name: .chatTextChanged, object: nil)
         composer.agentName = switch format {
         case .codex: "Codex"
         case .antigravity: "Antigravity"
@@ -86,6 +92,7 @@ final class ChatTranscriptView: NSView {
     private func buildHeader() {
         header.translatesAutoresizingMaskIntoConstraints = false
         let title = NSTextField(labelWithString: String(localized: "Chat", comment: "chat view (#593): header of an agent session (Claude Code, Codex) shown as a chat"))
+        // Chrome, like the Show CLI button: not scaled with the chat's text (#687).
         title.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
         title.textColor = .secondaryLabelColor
         title.lineBreakMode = .byTruncatingTail
@@ -195,6 +202,17 @@ final class ChatTranscriptView: NSView {
         super.mouseDown(with: event)
     }
 
+    /// The shown texts in reading order (ChatFind): replies, prompts, notes, commands, opened tool output.
+    func findableFields() -> [NSTextField] {
+        var fields: [NSTextField] = []
+        func collect(_ view: NSView) {
+            if let field = view as? NSTextField, field.isSelectable, !field.isEditable { fields.append(field) }
+            view.subviews.forEach(collect)
+        }
+        itemViews.forEach(collect)
+        return fields
+    }
+
     /// The message box takes the keys (when the chat is shown in the focused pane, and on a click in the chat).
     func focusMessageBox() {
         window?.makeFirstResponder(composer.textView)
@@ -223,6 +241,8 @@ final class ChatTranscriptView: NSView {
         // Local monitors run on the main thread, like the main window's mouse monitor.
         escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard event.keyCode == 53, let self, event.window === self.window, self.hasKeyFocus else { return event }
+            // Esc in the find bar closes it (the bar's own handling), not the chat.
+            if self.find.bar?.fieldHasKeyboard == true { return event }
             // Esc in the message box cancels an input method's composition, and leaves typed text alone.
             if self.window?.firstResponder === self.composer.textView,
                self.composer.textView.hasMarkedText() || !self.composer.textView.string.isEmpty { return event }
@@ -326,6 +346,7 @@ final class ChatTranscriptView: NSView {
         }
         updateChrome()
         loaded = true
+        if find.isOpen { find.search(keepPosition: true) }
         if atBottom || !wasShown { scrollToBottom() }
         wasShown = true
     }
@@ -356,6 +377,7 @@ final class ChatTranscriptView: NSView {
         layoutSubtreeIfNeeded()
         let grown = (scroll.documentView?.frame.height ?? 0) - before
         scroll.contentView.scroll(to: NSPoint(x: 0, y: offset + grown))
+        if find.isOpen { find.search(keepPosition: true) }
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
@@ -391,12 +413,14 @@ final class ChatTranscriptView: NSView {
             field.didRedraw = { [weak self] wasAtBottom in if wasAtBottom { self?.scrollToBottom() } }
             return fullWidth(field)
         case .tool(let call):
-            return ToolCallRow(call: call, open: openTools.contains(call.id)) { [weak self] id, open in
-                if open { self?.openTools.insert(id) } else { self?.openTools.remove(id) }
+            return ToolCallRow(call: call, open: openTools.contains(call.id), expanded: expandedTools.contains(call.id),
+                               onExpand: { [weak self] id in self?.expandedTools.insert(id) }) { [weak self] id, open in
+                if open { self?.openTools.insert(id) } else { self?.openTools.remove(id); self?.expandedTools.remove(id) }
+                if self?.find.isOpen == true { self?.find.search(keepPosition: true) }
             }
         case .command(let name, let output):
             let text = NSMutableAttributedString(string: "› " + ChatStyledText.plain(name), attributes: [
-                .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.secondaryLabelColor])
+                .font: NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(12), weight: .medium), .foregroundColor: NSColor.secondaryLabelColor])
             let field = label(text, selectable: true)
             guard !output.isEmpty else { return fullWidth(field) }
             let stack = NSStackView()
@@ -447,7 +471,7 @@ final class ChatTranscriptView: NSView {
         row.translatesAutoresizingMaskIntoConstraints = false
         let box = BubbleView()
         box.translatesAutoresizingMaskIntoConstraints = false
-        let field = label(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor]),
+        let field = label(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: ChatTranscriptView.scaled(13)), .foregroundColor: NSColor.labelColor]),
                           selectable: true)
         box.addSubview(field)
         // As wide as the text needs (a short prompt is a small bubble); a long one wraps within the row, 48 pt kept
@@ -474,7 +498,7 @@ final class ChatTranscriptView: NSView {
 
     private func note(_ text: String) -> NSView {
         let field = label(NSAttributedString(string: text, attributes: [
-            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor]), selectable: true)
+            .font: NSFont.systemFont(ofSize: ChatTranscriptView.scaled(NSFont.smallSystemFontSize)), .foregroundColor: NSColor.secondaryLabelColor]), selectable: true)
         field.alignment = .center
         return fullWidth(field)
     }
@@ -488,7 +512,7 @@ final class ChatTranscriptView: NSView {
         if blocks.count == 1, case .text(let only) = blocks[0] { return inlineMarkdown(only) }
         let result = NSMutableAttributedString()
         for (index, block) in blocks.enumerated() {
-            if index > 0 { result.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 13)])) }
+            if index > 0 { result.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: ChatTranscriptView.scaled(13))])) }
             switch block {
             case .text(let body):
                 result.append(inlineMarkdown(body))
@@ -503,8 +527,8 @@ final class ChatTranscriptView: NSView {
                 heading.enumerateAttribute(.font, in: whole) { value, range, _ in
                     let old = value as? NSFont
                     let traits = old?.fontDescriptor.symbolicTraits ?? []
-                    var font = traits.contains(.monoSpace) ? NSFont.monospacedSystemFont(ofSize: size - 1, weight: .bold)
-                                                           : NSFont.boldSystemFont(ofSize: size)
+                    var font = traits.contains(.monoSpace) ? NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(size - 1), weight: .bold)
+                                                           : NSFont.boldSystemFont(ofSize: ChatTranscriptView.scaled(size))
                     if traits.contains(.italic) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
                     heading.addAttribute(.font, value: font, range: range)
                 }
@@ -522,6 +546,12 @@ final class ChatTranscriptView: NSView {
         return result
     }
 
+    /// The chat's text size (AppSettings.chatZoom, #687).
+    static var scale: CGFloat { CGFloat(AppSettings.shared.chatZoom) }
+
+    /// `points` at the chat's text size, rounded to half points.
+    static func scaled(_ points: CGFloat) -> CGFloat { (points * scale * 2).rounded() / 2 }
+
     /// The attribute that says what a run copies as (ChatReplyField's field editor, VoiceOver): the Markdown a bullet,
     /// number, box, quote bar or table tab stands for ("- ", "> "), "" to leave it out.
     static let copyAs = NSAttributedString.Key("cmdsChatCopyAs")
@@ -532,7 +562,7 @@ final class ChatTranscriptView: NSView {
         let style = NSMutableParagraphStyle()
         style.headIndent = 8 + CGFloat(min(inset, 6)) * 24
         style.firstLineHeadIndent = style.headIndent
-        let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        let font = NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(12), weight: .regular)
         let block = NSMutableAttributedString(attributedString: ChatOutputText.attributed(code.isEmpty ? " " : code, font: font,
                                                                                          color: .labelColor))
         let whole = NSRange(location: 0, length: block.length)
@@ -547,7 +577,7 @@ final class ChatTranscriptView: NSView {
     /// A list item with a hanging indent (wrapped lines line up under its text): a bullet per level (•, ◦, ▪), the
     /// number as typed for an ordered item, ☐/☑ in the bullet's place for a task item.
     static func listItem(_ item: ChatMarkdownBlocks.ListItem) -> NSAttributedString {
-        let body = NSFont.systemFont(ofSize: 13)
+        let body = NSFont.systemFont(ofSize: ChatTranscriptView.scaled(13))
         let indent = CGFloat(min(item.level, 6)) * 24
         let box = item.checked.map { $0 ? "☑" : "☐" }
         let marker = item.marker ?? box ?? ["•", "◦", "▪"][item.level % 3]
@@ -592,7 +622,7 @@ final class ChatTranscriptView: NSView {
     /// A block quote's line: a bar per level in the separator colour, the text in the secondary colour, wrapped
     /// lines under the text.
     static func quote(level: Int, text: String) -> NSAttributedString {
-        let body = NSFont.systemFont(ofSize: 13)
+        let body = NSFont.systemFont(ofSize: ChatTranscriptView.scaled(13))
         let bars = Array(repeating: "▎", count: min(level, 4)).joined(separator: " ")
         let barAttributes: [NSAttributedString.Key: Any] = [.font: body, .foregroundColor: NSColor.tertiaryLabelColor,
                                                             copyAs: String(repeating: "> ", count: level)]
@@ -627,8 +657,8 @@ final class ChatTranscriptView: NSView {
                 let whole = NSRange(location: 0, length: text.length)
                 text.enumerateAttribute(.font, in: whole) { value, range, _ in
                     let traits = (value as? NSFont)?.fontDescriptor.symbolicTraits ?? []
-                    var font = traits.contains(.monoSpace) ? NSFont.monospacedSystemFont(ofSize: 12, weight: .bold)
-                                                           : NSFont.boldSystemFont(ofSize: 13)
+                    var font = traits.contains(.monoSpace) ? NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(12), weight: .bold)
+                                                           : NSFont.boldSystemFont(ofSize: ChatTranscriptView.scaled(13))
                     if traits.contains(.italic) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
                     text.addAttribute(.font, value: font, range: range)
                 }
@@ -658,7 +688,7 @@ final class ChatTranscriptView: NSView {
         style.tabStops = stops
         style.defaultTabInterval = 0
         let result = NSMutableAttributedString()
-        let body: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .paragraphStyle: style]
+        let body: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: ChatTranscriptView.scaled(13)), .paragraphStyle: style]
         for (index, row) in cells.enumerated() {
             if index > 0 { result.append(NSAttributedString(string: "\n", attributes: body)) }
             let line = NSMutableAttributedString()
@@ -682,7 +712,7 @@ final class ChatTranscriptView: NSView {
 
     /// A table too wide to line up, one record per row: its first cell in bold, then "header: value" lines under it.
     static func records(header: [String], rows: [[String]]) -> NSAttributedString {
-        let body = NSFont.systemFont(ofSize: 13)
+        let body = NSFont.systemFont(ofSize: ChatTranscriptView.scaled(13))
         let first = NSMutableParagraphStyle()
         first.paragraphSpacingBefore = 4
         let detail = NSMutableParagraphStyle()
@@ -695,8 +725,8 @@ final class ChatTranscriptView: NSView {
             let whole = NSRange(location: 0, length: title.length)
             title.enumerateAttribute(.font, in: whole) { value, range, _ in
                 let mono = (value as? NSFont)?.fontDescriptor.symbolicTraits.contains(.monoSpace) ?? false
-                title.addAttribute(.font, value: mono ? NSFont.monospacedSystemFont(ofSize: 12, weight: .bold)
-                                                      : NSFont.boldSystemFont(ofSize: 13), range: range)
+                title.addAttribute(.font, value: mono ? NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(12), weight: .bold)
+                                                      : NSFont.boldSystemFont(ofSize: ChatTranscriptView.scaled(13)), range: range)
             }
             title.addAttribute(.paragraphStyle, value: first, range: whole)
             result.append(title)
@@ -714,7 +744,7 @@ final class ChatTranscriptView: NSView {
     /// Inline Markdown (bold, italic, code, links) with the text's line breaks; ANSI codes left out (#682).
     static func inlineMarkdown(_ raw: String) -> NSAttributedString {
         let text = ChatStyledText.withoutEscapes(raw)
-        let body = NSFont.systemFont(ofSize: 13)
+        let body = NSFont.systemFont(ofSize: ChatTranscriptView.scaled(13))
         guard let parsed = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace,
                                                                               failurePolicy: .returnPartiallyParsedIfPossible)) else {
             return NSAttributedString(string: text, attributes: [.font: body, .foregroundColor: NSColor.labelColor])
@@ -724,7 +754,7 @@ final class ChatTranscriptView: NSView {
             let piece = String(parsed[run.range].characters)
             var font = body
             if let intent = run.inlinePresentationIntent {
-                if intent.contains(.code) { font = .monospacedSystemFont(ofSize: 12, weight: .regular) }
+                if intent.contains(.code) { font = .monospacedSystemFont(ofSize: ChatTranscriptView.scaled(12), weight: .regular) }
                 if intent.contains(.stronglyEmphasized) { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
                 if intent.contains(.emphasized) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
             }
@@ -761,6 +791,7 @@ final class ChatTranscriptView: NSView {
                         "firstShown": .number(Double(firstShown ?? 0)), "kinds": .array(kinds),
                         "views": .number(Double(itemViews.count)), "earlier": .bool(earlier.superview != nil),
                         "openTools": .array(openTools.sorted().map(JSONValue.string)),
+                        "expandedTools": .array(expandedTools.sorted().map(JSONValue.string)),
                         "links": .array(debugLinks().map(JSONValue.string))])
     }
 
@@ -784,6 +815,17 @@ final class ChatTranscriptView: NSView {
     }
 
     func debugShowEarlier() { showEarlier() }
+
+    /// ⌘+ / ⌘− / ⌘0 as the menu items send them: up the responder chain from the window's first responder (the
+    /// message box, the find field…), as in a key window. Whether something took it.
+    func debugTextSize(_ step: String) -> Bool {
+        let action = switch step {
+        case "bigger": #selector(TextSizeActions.cmdsTextBigger(_:))
+        case "smaller": #selector(TextSizeActions.cmdsTextSmaller(_:))
+        default: #selector(TextSizeActions.cmdsTextActualSize(_:))
+        }
+        return window?.firstResponder?.tryToPerform(action, with: nil) == true
+    }
 
     func debugScrollToBottom() { scrollToBottom() }
 
@@ -826,6 +868,42 @@ final class ChatTranscriptView: NSView {
         return texts
     }
     #endif
+}
+
+/// View › Bigger / Smaller / Actual Size while the chat view (its message box or a selected text) has the keyboard:
+/// the chat's text size, in the browser's zoom steps, for all chat views (#687).
+extension ChatTranscriptView: TextSizeActions {
+    @objc func cmdsTextBigger(_ sender: Any?) { AppSettings.shared.chatZoom = PageZoomSteps.bigger(AppSettings.shared.chatZoom) }
+    @objc func cmdsTextSmaller(_ sender: Any?) { AppSettings.shared.chatZoom = PageZoomSteps.smaller(AppSettings.shared.chatZoom) }
+    @objc func cmdsTextActualSize(_ sender: Any?) { AppSettings.shared.chatZoom = 1 }
+
+    /// Every shown item drawn again at the new size; a chat at its bottom stays there, else the item at the top of
+    /// the view stays at the top (at the same share of its height).
+    @objc func zoomChanged() {
+        layoutSubtreeIfNeeded()
+        let top = scroll.contentView.bounds.minY
+        let anchor = isScrolledToBottom ? nil : itemViews.firstIndex { $0.frame.maxY > top }.map { index in
+            (index, itemViews[index].frame.height > 0 ? (top - itemViews[index].frame.minY) / itemViews[index].frame.height : 0)
+        }
+        let all = items
+        itemViews.forEach { $0.removeFromSuperview() }
+        itemViews = []
+        items = Array(all.prefix(firstShown ?? 0))
+        show(all)
+        composer.applyTextSize()
+        if let (index, share) = anchor, index < itemViews.count {
+            layoutSubtreeIfNeeded()
+            let view = itemViews[index]
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, view.frame.minY + share * view.frame.height)))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+    }
+
+    /// A text changed in place (a table at a new width, Show All): an open find searches again.
+    @objc private func textChanged(_ note: Notification) {
+        guard find.isOpen, let changed = note.object as? NSView, changed.isDescendant(of: self) else { return }
+        find.search(keepPosition: true)
+    }
 }
 
 /// Shortening long outputs for the chat view.
@@ -874,8 +952,14 @@ final class ToolCallRow: NSStackView {
     private let onToggle: (String, Bool) -> Void
     private(set) var isOpen = false
 
-    init(call: ChatTranscript.ToolCall, open: Bool, onToggle: @escaping (String, Bool) -> Void) {
+    private let expanded: Bool
+    private let onExpand: (String) -> Void
+
+    init(call: ChatTranscript.ToolCall, open: Bool, expanded: Bool = false, onExpand: @escaping (String) -> Void = { _ in },
+         onToggle: @escaping (String, Bool) -> Void) {
         self.call = call
+        self.expanded = expanded
+        self.onExpand = onExpand
         self.onToggle = onToggle
         super.init(frame: .zero)
         orientation = .vertical
@@ -899,13 +983,13 @@ final class ToolCallRow: NSStackView {
     private func updateTitle() {
         let mark = call.result == nil ? "…" : (call.failed ? "✕" : (isOpen ? "▾" : "▸"))
         let title = NSMutableAttributedString(string: "\(mark) ", attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
+            .font: NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(11), weight: .regular),
             .foregroundColor: call.failed ? NSColor.systemRed : NSColor.tertiaryLabelColor])
         title.append(NSAttributedString(string: call.name, attributes: [
-            .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor]))
+            .font: NSFont.systemFont(ofSize: ChatTranscriptView.scaled(12), weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor]))
         if !call.summary.isEmpty {
             title.append(NSAttributedString(string: "  " + ChatStyledText.plain(call.summary), attributes: [
-                .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor]))
+                .font: NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(11), weight: .regular), .foregroundColor: NSColor.secondaryLabelColor]))
         }
         button.attributedTitle = title
         button.toolTip = call.summary.isEmpty ? call.name : call.summary
@@ -919,6 +1003,8 @@ final class ToolCallRow: NSStackView {
             let text = call.result.map { $0.isEmpty ? String(localized: "(no output)", comment: "chat view (#593): a tool call that printed nothing") : $0 }
                 ?? String(localized: "Running…", comment: "chat view (#593): a tool call without its result yet")
             let output = OutputView(output: text, color: call.failed ? .systemRed : .secondaryLabelColor)
+            if expanded, output.isCut { output.showAll() }
+            output.onShowAll = { [onExpand, id = call.id] in onExpand(id) }
             addArrangedSubview(output)
             result = output
         } else {
