@@ -470,8 +470,50 @@ final class ChatTranscriptView: NSView {
         return fullWidth(field)
     }
 
-    /// A reply's inline Markdown (bold, italic, code, links) with its line breaks; block syntax stays as typed.
+    /// A reply's Markdown: fenced code blocks in a monospaced font on a tinted background, headings in bold (larger
+    /// for levels 1 and 2), and the rest with its inline Markdown (`inlineMarkdown`). Other block syntax (lists,
+    /// quotes, tables) stays as typed.
     static func markdown(_ text: String) -> NSAttributedString {
+        let blocks = ChatMarkdownBlocks.split(text)
+        if blocks.count == 1, case .text(let only) = blocks[0] { return inlineMarkdown(only) }
+        let result = NSMutableAttributedString()
+        for (index, block) in blocks.enumerated() {
+            if index > 0 { result.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 13)])) }
+            switch block {
+            case .text(let body):
+                result.append(inlineMarkdown(body))
+            case .heading(let level, let title):
+                let size: CGFloat = level == 1 ? 17 : level == 2 ? 15 : 13
+                let heading = NSMutableAttributedString(attributedString: inlineMarkdown(title))
+                let spacing = NSMutableParagraphStyle()
+                spacing.paragraphSpacingBefore = index > 0 ? 6 : 0
+                let whole = NSRange(location: 0, length: heading.length)
+                heading.addAttribute(.paragraphStyle, value: spacing, range: whole)
+                // Bold at the heading's size, keeping inline code monospaced and emphasis italic.
+                heading.enumerateAttribute(.font, in: whole) { value, range, _ in
+                    let old = value as? NSFont
+                    let traits = old?.fontDescriptor.symbolicTraits ?? []
+                    var font = traits.contains(.monoSpace) ? NSFont.monospacedSystemFont(ofSize: size - 1, weight: .bold)
+                                                           : NSFont.boldSystemFont(ofSize: size)
+                    if traits.contains(.italic) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+                    heading.addAttribute(.font, value: font, range: range)
+                }
+                result.append(heading)
+            case .code(_, let code):
+                let style = NSMutableParagraphStyle()
+                style.headIndent = 8
+                style.firstLineHeadIndent = 8
+                result.append(NSAttributedString(string: code.isEmpty ? " " : code, attributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.labelColor,
+                    .backgroundColor: NSColor.quaternaryLabelColor, .paragraphStyle: style,
+                ]))
+            }
+        }
+        return result
+    }
+
+    /// Inline Markdown (bold, italic, code, links) with the text's line breaks.
+    static func inlineMarkdown(_ text: String) -> NSAttributedString {
         let body = NSFont.systemFont(ofSize: 13)
         guard let parsed = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace,
                                                                               failurePolicy: .returnPartiallyParsedIfPossible)) else {
