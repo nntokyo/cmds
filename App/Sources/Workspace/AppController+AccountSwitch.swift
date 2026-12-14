@@ -230,6 +230,10 @@ extension AppController {
         }
         guard let name = change.to, let target = claudeAccounts.account(named: name) else { return fail(.noOtherAccount) }
         guard var session = change.session else { return fail(.noSession) }
+        // Checked again now (#724): a first prompt sent while the switch waited wrote the transcript under the old
+        // account; starting anew under an account that cannot reach it would leave the conversation behind.
+        guard ClaudeSessionSharing.transcriptReachable(sessionID: session.sessionID, configDir: target.configDir)
+                || !AgentResume.hasConversation(session) else { return fail(.notShared(account: target.name)) }
         session.account = target.name
         session.configDir = ClaudeAccounts.expandedPath(target.configDir)
         session.lastSeen = now
