@@ -146,6 +146,8 @@ final class AntigravityChatStepsTests: XCTestCase {
             case .compacted: "compacted"
             case .interrupted: "interrupted"
             case .notice: "notice"
+            case .images: "images"
+            case .thinking: "thinking"
             }
             counts[key, default: 0] += 1
         }

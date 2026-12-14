@@ -146,6 +146,10 @@ when it is not running in the pane, nor when the CLI is scrolled up. The line un
 deal with it. If a dialog comes up just as you send, the message stays in Claude Code's input unsent, and the chat says
 so.
 
+Images pasted into a prompt show under it (a click opens one larger); the agent's thinking shows folded as Thought
+Process (click to read it); with the pointer over a message, the time it was written shows beside its copy button
+(the full date in its tooltip).
+
 A file change (Edit, MultiEdit, Write) says how many lines it adds and removes; opened, it shows them as a diff: removed
 lines red with `-`, added lines green with `+`, two unchanged lines around each change (`⋯` for the rest). The tool's
 result shows under the diff only when the change failed.
