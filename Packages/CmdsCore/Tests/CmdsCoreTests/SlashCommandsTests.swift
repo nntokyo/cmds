@@ -88,11 +88,44 @@ final class SlashCommandsTests: XCTestCase {
         XCTAssertTrue(outside.contains { $0.name == "devtools:lint" })
     }
 
+    /// Review of #712: nested names, manifest paths, root skill, defaultEnabled, non-Bool entries.
+    func testPluginLayouts() throws {
+        let cache = root.appendingPathComponent("config/plugins/cache")
+        try write("config/plugins/cache/a/commands/db/migrate.md", "Migrate")
+        try write("config/plugins/cache/a/commands/x.md", "Top")
+        try write("config/plugins/cache/b/.claude-plugin/plugin.json",
+                  #"{"name": "b", "commands": ["./extra/go.md", "./more", "../a/commands/x.md"], "skills": "./kits"}"#)
+        try write("config/plugins/cache/b/commands/ghost.md", "Replaced by the manifest")
+        try write("config/plugins/cache/b/extra/go.md", "Go")
+        try write("config/plugins/cache/b/more/sub/deep.md", "Deep")
+        try write("config/plugins/cache/b/kits/k1/SKILL.md", "---\nname: kit-one\n---\nKit")
+        try write("config/plugins/cache/c/.claude-plugin/plugin.json",
+                  #"{"name": "c", "commands": {"hello": {"description": "Say hello"}}}"#)
+        try write("config/plugins/cache/c/SKILL.md", "---\nname: solo\ndescription: Root skill\n---\n")
+        try write("config/plugins/cache/d/.claude-plugin/plugin.json", #"{"name": "d", "defaultEnabled": false}"#)
+        try write("config/plugins/cache/d/commands/off.md", "Off by default")
+        try write("config/plugins/cache/e/commands/listed.md", "Version list entry")
+        let plugins = ["a", "b", "c", "d", "e"].reduce(into: [String: Any]()) {
+            $0[$1 + "@m"] = [["scope": "user", "installPath": cache.appendingPathComponent($1).path]]
+        }
+        try write("config/plugins/installed_plugins.json",
+                  String(decoding: try JSONSerialization.data(withJSONObject: ["version": 2, "plugins": plugins]), as: UTF8.self))
+        try write("config/settings.json", #"{"enabledPlugins": {"e@m": ["1.0.0"]}}"#)
+        let names = Set(SlashCommands.claude(configDir: root.appendingPathComponent("config").path, cwd: nil, home: root.path).map(\.name))
+        XCTAssertTrue(names.isSuperset(of: ["a:db:migrate", "a:x", "b:go", "b:sub:deep", "b:kit-one", "c:hello", "c:solo"]), "\(names)")
+        XCTAssertFalse(names.contains("b:ghost")) // the manifest's commands replace commands/
+        XCTAssertFalse(names.contains("b:x")) // a path outside the plugin
+        XCTAssertFalse(names.contains("d:off")) // defaultEnabled: false
+        XCTAssertFalse(names.contains("e:listed")) // only true enables
+    }
+
     func testFullWidthSlash() {
         XCTAssertEqual(SlashCommands.typedName(in: "\u{FF0F}"), "")
         XCTAssertEqual(SlashCommands.typedName(in: "\u{FF0F}comp"), "comp")
         XCTAssertEqual(SlashCommands.typedName(in: "\u{FF0F}\u{FF43}\u{FF4F}"), "co") // full-width letters
         XCTAssertNil(SlashCommands.typedName(in: "\u{FF0F}comp\u{3000}x")) // an ideographic space ends the name
+        XCTAssertEqual(SlashCommands.typedName(in: "/レビュー"), "レビュー") // katakana stays full width
+        XCTAssertEqual(SlashCommands.typedName(in: "\u{FF0F}レビュー"), "レビュー")
         let known = SlashCommands.claudeBuiltIns
         XCTAssertEqual(SlashCommands.asciiCommand("\u{FF0F}compact", known: known), "/compact")
         XCTAssertEqual(SlashCommands.asciiCommand("\u{FF0F}\u{FF43}ompact keep the API\nnotes", known: known), "/compact keep the API\nnotes")
