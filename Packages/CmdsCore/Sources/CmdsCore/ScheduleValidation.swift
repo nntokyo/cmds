@@ -36,6 +36,8 @@ public enum ScheduleProblem: Equatable, Sendable {
     case targetInvalid
     /// `sendText`: no pane has its tag (closed, or not restored), or no workspace has its title (#717).
     case paneGone
+    /// `sendText` to a workspace title that several workspaces have, or whose workspace has several terminal panes.
+    case targetAmbiguous
 
     public var english: String {
         switch self {
@@ -67,6 +69,9 @@ public enum ScheduleProblem: Equatable, Sendable {
         case .codexNotLimited: return "Codex has no limit now"
         case .targetInvalid: return "the target must be a local terminal pane or a workspace title"
         case .paneGone: return "its pane is gone: it is skipped until it types into another one (cmds schedule edit ID --pane P)"
+        case .targetAmbiguous:
+            return "several workspaces have its title, or its workspace has several terminal panes: it is skipped until "
+                + "one pane is given (cmds schedule edit ID --pane P)"
         }
     }
 }

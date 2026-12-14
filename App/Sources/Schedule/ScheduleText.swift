@@ -57,6 +57,8 @@ enum ScheduleText {
         case .codexNotLimited: return String(localized: "Codex has no limit now.")
         case .targetInvalid: return String(localized: "Choose a terminal pane or give a workspace title.")
         case .paneGone: return String(localized: "Its pane is gone, so it is skipped. Choose another pane.", comment: "schedule problem (#717)")
+        case .targetAmbiguous:
+            return String(localized: "Several panes match its workspace title, so it is skipped. Choose one pane.", comment: "schedule problem (#736)")
         }
     }
 

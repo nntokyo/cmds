@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Schedules: a `--send` schedule whose workspace title several panes match is marked in the list ("several workspaces have its title …") and notified once per streak instead of at every due time, as a schedule whose pane is gone (#736).
+
 ## [0.79.0] - 2026-12-15
 
 ### Added
