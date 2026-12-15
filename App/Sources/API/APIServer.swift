@@ -499,7 +499,11 @@ final class APIServer {
                 case "save":
                     let proposalID = try params.required("id")
                     guard let proposal = proposals.proposal(id: proposalID) else { throw RPCError.notFound("no proposal \(proposalID)") }
-                    let schedule = try proposals.accept(proposal, draft: proposal.draft, runner: controller.scheduleRunner)
+                    // As the editor's Save: at the limit of schedules on, Save Off (#782).
+                    var draft = proposal.draft
+                    let problems = controller.scheduleRunner.problems(draft, excluding: nil, full: true)
+                    if draft.enabled, !problems.isEmpty, problems.allSatisfy({ $0 == .tooManySchedules }) { draft.enabled = false }
+                    let schedule = try proposals.accept(proposal, draft: draft, runner: controller.scheduleRunner)
                     connection.reply(id: id, result: ["schedule": .string(schedule.id)])
                 case "cancel":
                     proposals.finish(try params.required("id"))

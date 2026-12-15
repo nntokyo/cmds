@@ -95,7 +95,7 @@ final class ScheduleProposals {
              title: String(localized: "An agent proposes a schedule", comment: "notification title (#551)"),
              body: String(localized: "“\(Self.label(draft.name))” from \(proposal.workspace): \(ScheduleText.action(stored.action)). Review it before it is added.",
                           comment: "notification body: a schedule an agent proposed (#551)")
-                + (atLimit ? " " + String(localized: "50 schedules are already on: it is saved off unless you turn one off first.",
+                + (atLimit ? "\n" + String(localized: "50 schedules are already on: it is saved off unless you turn one off first.",
                                           comment: "notification body addition: a proposal at the limit of schedules on (#782)") : ""),
              userInfo: [Self.proposalKey: proposal.id])
         return proposal
