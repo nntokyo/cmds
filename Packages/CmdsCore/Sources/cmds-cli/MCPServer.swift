@@ -432,9 +432,9 @@ final class MCPServer {
              description: "Type text into a terminal pane opened from your terminal (terminal_split or `cmds split`), e.g. a command, an answer to a prompt, or \"\\u0003\" for Ctrl-C. Other panes, and your own, are refused.",
              properties: [
                 "pane": string("Pane id returned by terminal_split or `cmds split`."),
-                "text": string("Text to type. Control characters are typed as is."),
+                "text": string("Text to type. Control characters are typed as is. Leave it out with enter: true to press Return alone."),
                 "enter": .object(["type": "boolean", "description": "Press Return after the text (run it). Default: false."]),
-             ], required: ["pane", "text"]),
+             ], required: ["pane"]),
         Tool(name: "terminal_wait",
              description: "Wait until the command you typed with terminal_send (or terminal_split's command) finishes in a terminal pane opened from your terminal, instead of reading it over and over: returns its exit code, how long it ran and the last lines. Needs the shell integration in that pane (zsh, bash and fish in cmds have it). After the timeout it says the command is still running; call it again to keep waiting.",
              properties: [
@@ -979,7 +979,8 @@ final class MCPServer {
             if !enter, arguments["text"]?.stringValue == "" {
                 throw ToolError(message: "text is empty, so nothing would be typed; to press Return alone, pass enter: true")
             }
-            var text = try argument(arguments, "text", allowEmpty: enter)
+            // With enter, no text presses Return alone.
+            var text = enter && arguments["text"] == nil ? "" : try argument(arguments, "text", allowEmpty: enter)
             if enter { text += "\n" }
             let sent = try call("pane.send_text", ["pane": .string(pane), "text": .string(text), "openedBy": envPane.json],
                                 Self.requestTimeout)

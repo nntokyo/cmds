@@ -247,7 +247,7 @@ propose schedules:
 | `video_info` / `video_frames` / `video_edit` / `video_status` | [Video editing](video.md): a file's length, size and codecs; a contact sheet of its frames for the agent to look at; render an edit (cut, join, text, subtitles, size, format, sound, silence cuts, music) and show the result; a render's progress or `cancel` |
 | `terminal_split` | Open a terminal pane split off the agent's terminal (`direction` `right` / `down`, `cwd`), without taking the focus, and type `command` into its shell (a dev server, a watcher); the pane stays when the command exits. Returns the pane id |
 | `terminal_read` | The visible screen of a terminal pane opened from the agent's terminal, or its last `lines` lines including scrollback (at most 2000) |
-| `terminal_send` | Type `text` into such a pane (`enter: true` presses Return; `"\u0003"` is Ctrl-C) |
+| `terminal_send` | Type `text` into such a pane (`enter: true` presses Return, alone when `text` is left out; `"\u0003"` is Ctrl-C) |
 | `terminal_wait` | Wait until the command typed with `terminal_send` (or `terminal_split`'s) finishes in such a pane: its exit code, how long it ran and the last `lines` lines (default 30). `timeout` 120 s by default, at most 600; then it says the command is still running. Needs the shell integration in that pane |
 | `list_panes` | The panes of the agent's workspace, marking its own and those opened from it |
 | `list_ports` | Ports the workspaces' processes listen on, with their workspace (open one with `browser_open`) |
