@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-15
+
 ### Added
 
 - Schedules: the Schedules window's editor can set, change and remove a repeating schedule's end date (**Ends: Last day to run**), in the schedule's time zone; it is hidden for schedules that run once (#753).
