@@ -233,7 +233,7 @@ final class ScheduleRunner {
         // Schedules of a newer cmds (or an unreadable file) are shown, never run.
         guard !readOnly else { return }
         let now = now()
-        var changed = false
+        var changed = clearFinished(now: now)
         for index in schedules.indices where schedules[index].enabled {
             // Its end date passed (also while cmds was not running): turned off, no run at or after it (#750).
             let before = schedules[index]
@@ -619,6 +619,9 @@ final class ScheduleRunner {
 
     /// A schedule put back from Recently Deleted (`restore(id:)`), already checked and given a free id.
     func appendRestored(_ schedule: Schedule) { schedules.append(schedule) }
+
+    /// Schedules moved to Recently Deleted as finished (`clearFinished`, #780).
+    func dropCleared(_ ids: Set<String>) { schedules.removeAll { ids.contains($0.id) } }
 
     /// Run Now: a manual run, also of a schedule that is off. Its `nextFireAt` stays.
     @discardableResult

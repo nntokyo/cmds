@@ -761,6 +761,27 @@ extension Schedule {
         return now >= until || (trigger.hasFixedTimes && nextFireAt == nil)
     }
 
+    /// When the schedule finished, if it is off and can never run again on its own (#780): a one-shot that fired
+    /// (its last handled time), a one-time schedule whose time passed, or one past its end date (#750); never before
+    /// `createdAt` (a restored one counts from then). nil for anything that can still run when turned on.
+    public func finishedAt(now: Date) -> Date? {
+        guard !enabled else { return nil }
+        var ends: [Date] = []
+        if trigger.isOneShot, let lastDueAt { ends.append(lastDueAt) }
+        if case .once(let at) = trigger, at <= now { ends.append(at) }
+        if let until, until <= now { ends.append(until) }
+        guard let end = ends.min() else { return nil }
+        return max(end, createdAt)
+    }
+
+    /// How long a finished schedule stays in the list before it moves to Recently Deleted (#780).
+    public static let finishedKeep: TimeInterval = 30 * 86400
+
+    /// Finished `finishedKeep` or longer ago (`finishedAt`).
+    public func finishedLongAgo(now: Date) -> Bool {
+        finishedAt(now: now).map { now.timeIntervalSince($0) >= Self.finishedKeep } ?? false
+    }
+
     /// Already continues `sessionID` when `account`'s limit resets, and will run (the limit bar's "Continue at" makes
     /// one such schedule per session and account). One without a next firing does not count.
     public func continuesAtReset(sessionID: String, account: String) -> Bool {

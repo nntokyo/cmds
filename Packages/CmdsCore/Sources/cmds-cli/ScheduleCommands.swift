@@ -727,7 +727,11 @@ extension Format {
         guard !list.deleted.isEmpty else { return "no deleted schedules\n" }
         return list.deleted.map { entry in
             var line = "\(entry.id ?? "?")  \(oneLine(entry.name ?? "(no name)"))  "
-            line += entry.reason == .removed ? "removed" : "dropped"
+            switch entry.reason {
+            case .removed: line += "removed"
+            case .dropped: line += "dropped"
+            case .finished: line += "cleared 30 days after it finished"
+            }
             line += " " + scheduleTime(entry.deletedAt, timeZone: timeZone)
             switch entry.removedBy {
             case .api(let pane?)?: line += " by \(pane)"

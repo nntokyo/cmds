@@ -8,6 +8,8 @@ public struct DeletedSchedule: Codable, Equatable, Sendable {
         case removed
         /// Dropped while `schedules.json` was read; `problem` says why.
         case dropped
+        /// Moved by cmds 30 days after it finished (#780). Older versions read it as `removed`.
+        case finished
     }
 
     /// The schedule as it was stored (`Schedule` JSON, or whatever the element was).
@@ -101,12 +103,16 @@ public struct ScheduleTrash: Codable, Equatable, Sendable {
         trim(now: now)
     }
 
-    /// Newest first, none older than `retention`, at most `maxEntries`.
+    /// Newest first, none older than `retention`, at most `maxEntries`: beyond that the oldest finished schedules go
+    /// first, so cmds' own clearing never pushes out a schedule someone removed (#780).
     public mutating func trim(now: Date = Date()) {
-        deleted = Array(deleted
+        deleted = deleted
             .filter { now.timeIntervalSince($0.deletedAt) <= Self.retention }
             .sorted { $0.deletedAt > $1.deletedAt }
-            .prefix(Self.maxEntries))
+        while deleted.count > Self.maxEntries {
+            let index = deleted.lastIndex { $0.reason == .finished } ?? deleted.count - 1
+            deleted.remove(at: index)
+        }
     }
 
     /// The newest entry for schedule `id`.
