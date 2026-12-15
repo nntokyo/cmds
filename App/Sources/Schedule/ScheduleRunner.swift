@@ -451,8 +451,27 @@ final class ScheduleRunner {
         }
         return ScheduleListEntry(schedule: schedule, nextFireAt: schedule.enabled ? schedule.nextFireAt : nil,
                                  activeRun: active.first { $0.record.scheduleID == schedule.id }?.record,
-                                 lastRun: history.first { $0.scheduleID == schedule.id }, problem: problem(of: schedule)?.english,
+                                 lastRun: history.first { $0.scheduleID == schedule.id }, problem: problemText(of: schedule),
                                  targetPane: targetPane)
+    }
+
+    /// The list's note (CLI, API): a schedule turned off because its pane was gone says so and since when (#770).
+    func problemText(of schedule: Schedule) -> String? {
+        guard let problem = problem(of: schedule) else { return nil }
+        if let since = turnedOffPaneGoneSince(schedule, problem) {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd HH:mm"
+            return "turned off: its pane has been gone since \(formatter.string(from: since)); choose another pane "
+                + "(cmds schedule edit ID --pane P), then turn it on"
+        }
+        return problem.english
+    }
+
+    /// When the schedule was turned off because its pane was gone (`turnOffIfPaneGone`), the time the pane went.
+    func turnedOffPaneGoneSince(_ schedule: Schedule, _ problem: ScheduleProblem?) -> Date? {
+        guard problem == .paneGone, !schedule.enabled else { return nil }
+        return schedule.paneGoneLongEnough(now: now())
     }
 
     func list() -> ScheduleList {
