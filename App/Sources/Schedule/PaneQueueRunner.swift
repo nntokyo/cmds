@@ -201,8 +201,8 @@ final class PaneQueueRunner {
         case .paste:
             guard let terminal else { return }
             holds[tag] = nil
-            // A paste (bracketed when the agent asks for it), so line breaks stay in the text; Return follows.
-            terminal.sendText(item.text)
+            // One paste (bracketed when the agent asks for it), so line breaks stay in the text; Return follows (#762).
+            terminal.pastePrompt(item.text)
             move(&delivery, to: .typing, now: now)
         case .enter:
             guard let terminal else { return end(item, .failed, now: now) }

@@ -334,8 +334,9 @@ extension ScheduleRunner {
             return finish(run, .failed, .paneClosed)
         }
         run.stages.removeFirst()
-        // A paste (bracketed when Claude Code asks for it), so line breaks stay in the prompt; Return follows.
-        terminal.sendText(prompt)
+        // One paste (bracketed when Claude Code asks for it), so line breaks stay in the prompt; Return follows.
+        // `sendText` would turn each line break into Return and send the prompt in pieces (#762).
+        terminal.pastePrompt(prompt)
         move(run, to: .typing, now: now)
     }
 
