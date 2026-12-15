@@ -129,7 +129,8 @@ extension AppController {
     /// (it hit its limit meanwhile, sessions are not shared…), the offer is worked out again and shown instead.
     func continueAccountSwitch(_ pane: Pane) {
         guard let change = pane.accountSwitch else { return }
-        if let name = change.to, claudeAccounts.account(named: name)?.isLimited() == true {
+        if let name = change.to, let target = claudeAccounts.account(named: name),
+           target.isLimited() || target.signInFailed() {
             return offerAccountSwitch(pane, from: change.from, notify: false)
         }
         do {

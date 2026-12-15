@@ -66,3 +66,30 @@ final class ClaudeSessionOwnerTests: XCTestCase {
         XCTAssertEqual(pick("owner-b", nil, [a, b]), "b")
     }
 }
+
+/// An account whose sign-in failed is not picked by switches for 12 hours (#797).
+final class ClaudeAccountSignInTests: XCTestCase {
+    func testSignInFailureKeepsAnAccountOutOfSwitches() {
+        let now = Date()
+        var a = ClaudeAccount(name: "a", configDir: "/a"), b = ClaudeAccount(name: "b", configDir: "/b")
+        a.signInFailedAt = now.addingTimeInterval(-60)
+        XCTAssertTrue(a.signInFailed(at: now))
+        // From b, the only other account failed its sign-in: no switch. From a, b.
+        XCTAssertNil(ClaudeAccounts.next(after: "b", in: [a, b], now: now, usable: { _ in true }))
+        XCTAssertEqual(ClaudeAccounts.next(after: "a", in: [a, b], now: now, usable: { _ in true })?.name, "b")
+        XCTAssertEqual(ClaudeAccounts.firstAvailable(in: [a, b], now: now, usable: { _ in true })?.name, "b")
+        // Only a failed one left: still chosen (last), not taken for every account limited.
+        XCTAssertEqual(ClaudeAccounts.firstAvailable(in: [a], now: now, usable: { _ in true })?.name, "a")
+        // After 12 hours it is tried again.
+        let later = now.addingTimeInterval(ClaudeAccount.signInFailureKeep)
+        XCTAssertFalse(a.signInFailed(at: later))
+        XCTAssertEqual(ClaudeAccounts.firstAvailable(in: [a, b], now: later, usable: { _ in true })?.name, "a")
+        b.signInFailedAt = nil
+        XCTAssertFalse(b.signInFailed(at: now))
+    }
+
+    func testOlderFilesDecode() throws {
+        let account = try JSONDecoder().decode(ClaudeAccount.self, from: Data(#"{"name":"a","configDir":"/a"}"#.utf8))
+        XCTAssertNil(account.signInFailedAt)
+    }
+}

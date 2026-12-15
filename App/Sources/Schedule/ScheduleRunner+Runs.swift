@@ -431,6 +431,11 @@ extension ScheduleRunner {
         addToHistory(run.record)
         emit(.run(run.record))
         emit(.schedules(id: run.record.scheduleID))
+        // What the prompt showed of the account's sign-in (#797).
+        if let pane = run.record.pane.flatMap(controller.pane(id:)), pane.agentUsage?.agent == .claude || reason == .claudeLoginExpired {
+            if reason == .claudeLoginExpired { controller.noteSignIn(failed: true, in: pane) }
+            if reason == .confirmed { controller.noteSignIn(failed: false, in: pane) }
+        }
         if turnOffIfPaneGone(run.record) { return }  // told as turned off, not as one more skip (#770)
         if shouldNotify { notify(run.record, schedule: schedule(id: run.schedule.id) ?? run.schedule) }
     }
