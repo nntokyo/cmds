@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Phone: a multi-line message from the phone (the line field, or text pasted into the terminal view) is pasted on the Mac as one piece instead of line by line; key bar keys are typed as before (#767).
 - Menu bar replies and the assistant's replies to an agent are pasted whole and sent once; a multi-line reply used to be sent line by line (#765).
 
 ## [0.84.0] - 2026-12-15

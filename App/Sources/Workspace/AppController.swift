@@ -446,6 +446,11 @@ final class AppController {
         try terminal(for: paneID).pastePrompt(text)
     }
 
+    /// Text as one paste, as given (the phone's multi-line input, `PhoneInputText`).
+    func pasteText(paneID: String?, text: String) throws {
+        try terminal(for: paneID).pasteText(text)
+    }
+
     /// `pane.wait_command`: the next command to finish in a terminal pane after the `after`-th (default: the last one
     /// finished so far, so a command running now), as `FinishedCommand` JSON, or `{timedOut: true}` after `timeout`.
     /// With `openedBy` (MCP terminal_wait) only a pane opened from that terminal.
