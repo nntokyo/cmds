@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.89.0] - 2026-12-16
+
 ### Changed
 
 - Schedules: when Claude Code asks what to do with a session of another account (a session resumed under a different login), a run fails at once with that reason, and you are notified; it no longer waits up to 30 minutes on a screen only you can answer while the next firings are skipped (#787).
