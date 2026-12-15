@@ -108,4 +108,19 @@ final class AgentSessionHistoryTests: XCTestCase {
         XCTAssertFalse(damaged.saveBlocked)
         XCTAssertTrue(damaged.history.sessions.isEmpty)
     }
+
+    /// A continue run for a session no pane holds takes its folder and account from here (#777): local only.
+    func testLocalLookup() {
+        var history = AgentSessionHistory()
+        history.record(AgentSession(agent: .claude, sessionID: id(1), cwd: "/a", lastSeen: at(10), account: "work",
+                                    configDir: "/cfg/work"))
+        var remote = AgentSession(agent: .claude, sessionID: id(2), cwd: "/r", lastSeen: at(20))
+        remote.host = "server"
+        history.record(remote)
+        XCTAssertEqual(history.local(.claude, id: id(1))?.cwd, "/a")
+        XCTAssertEqual(history.local(.claude, id: id(1))?.configDir, "/cfg/work")
+        XCTAssertNil(history.local(.codex, id: id(1)))
+        XCTAssertNil(history.local(.claude, id: id(2)))
+        XCTAssertNil(history.local(.claude, id: id(3)))
+    }
 }

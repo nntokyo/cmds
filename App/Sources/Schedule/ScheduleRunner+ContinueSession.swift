@@ -14,10 +14,12 @@ extension ScheduleRunner {
             // Several panes hold it and the schedule's own pane is not one of them: never guess.
             return finish(run, .skipped, .ambiguousSession)
         case .none:
-            // (c) No pane holds it: resume it in a new background workspace.
-            guard let folder = action.cwd else { return finish(run, .failed, .sessionNotFound) }
+            // (c) No pane holds it: resume it in a new background workspace, in its folder (the schedule's, else the
+            // one Recent Sessions remembers, with the session's account, #777).
+            let known = controller.agentHistory.local(action.agent, id: id)
+            guard let folder = action.cwd ?? known?.cwd else { return finish(run, .failed, .sessionNotFound) }
             guard let cwd = existingFolder(folder) else { return finish(run, .failed, .folderMissing) }
-            let session = resumeSession(action, cwd: cwd, account: account, remembered: nil, now: now)
+            let session = resumeSession(action, cwd: cwd, account: account, remembered: known, now: now)
             guard let command = AgentResume.command(for: session) else { return finish(run, .failed, .resumeNotPossible) }
             openWorkspace(for: run, title: run.schedule.name, cwd: cwd, account: account)
             return plan(run, [.shell(command: command, resume: session), .agent(prompt: action.prompt)],
