@@ -7,28 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.87.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.87.0</link>
-      <sparkle:version>111</sparkle:version>
-      <sparkle:shortVersionString>0.87.0</sparkle:shortVersionString>
+      <title>cmds 0.88.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.88.0</link>
+      <sparkle:version>112</sparkle:version>
+      <sparkle:shortVersionString>0.88.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 15 Dec 2026 16:48:53 GMT</pubDate>
+      <pubDate>Tue, 15 Dec 2026 18:02:35 GMT</pubDate>
       <description><![CDATA[
-<h3>修正</h3>
+<h3>変更</h3>
 <ul>
-<li>別の Claude アカウントに移したセッションが、Claude Code の「このフォルダを信頼しますか」で止まらなくなりました。ほかのアカウントで信頼済みのフォルダなら、cmds が 1 回だけ「はい」と答えます。どのアカウントでも信頼していないフォルダは、これまでどおりあなたの答えを待ちます（#775）。</li>
-<li>スケジュール：最近のセッションにだけ残っているセッションを続けるとき、覚えているフォルダとアカウントで再開します。「フォルダが分からない」で失敗していました（#777）。</li>
+<li>スケジュール：オンのスケジュールが 50 個あるときも、エージェントの提案は黙って拒まれず、あなたに届きます。通知で上限に達していることを知らせ、編集画面の「オフで保存」でオフのまま追加できます。エージェントにもそう伝わります（#782）。</li>
+<li>スケジュール：終わってから 30 日たったスケジュール（時刻が過ぎた 1 回きりのもの、終了日を過ぎたもの。オフで、その後に編集や復元をしていないもの）は、一覧から「最近削除した項目」に移ります。そこからさらに 30 日は戻せます。毎日作る 1 回きりの予定が上限の 200 個へたまっていきません（#780）。</li>
 </ul>
-<h3>Fixed</h3>
+<h3>Changed</h3>
 <ul>
-<li>Claude accounts: a session moved to another account no longer stops at the folder trust question when you trusted the folder under another of your accounts; cmds answers it once (#775).</li>
-<li>Schedules: continuing a session known only from Recent Sessions resumes it in the folder and under the account cmds remembers (#777).</li>
+<li>Schedules: with 50 schedules on, an agent's proposal reaches you with a note that the limit is reached, and the editor saves it turned off with Save Off; the agent is told so (#782).</li>
+<li>Schedules: a schedule that finished 30 days ago moves from the list to Recently Deleted, where it can be restored for 30 more days (#780).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.87.0/cmds-0.87.0.dmg" length="21068399" type="application/octet-stream" sparkle:edSignature="Oa4K+B5TTzFpPodNI53V11eX+W3CHWxOzePpbpvgC2DhEa8OfE4SeiTJyzFap6jwuoYIpqv/zI6y37aKJGsiBQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.88.0/cmds-0.88.0.dmg" length="21101752" type="application/octet-stream" sparkle:edSignature="D2DSEjt7yStfbmMGqFzZ9wFQF8ouocHy8tJVriRF7D5956l/ntTtJEs/XqimButLKMrWf65yuoE1rfXnCLbPBw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: fbBXz2bgOgtpdeOJ0efYBMFDTr5l92CyMD++1vap/FUH4J7ZFCDoN8PnVXYAnau7bBqZY5Mr07b6G1Q4rcizDg==
-length: 2316
+edSignature: u9CSpVEynnwF56asBWLlYcq17YyoZ1l6Ma1Fps1AfBRLR7pYShx8weIdv0VM/nbhzJYfVwl21ZjBmAM5/xjWAA==
+length: 2435
 -->
