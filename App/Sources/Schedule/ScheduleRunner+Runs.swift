@@ -22,6 +22,8 @@ final class ActiveScheduleRun {
     /// The pane's screen and since when it has looked like that (reset on every state change).
     var screen = ScreenStability()
     var enterAt: Date?
+    /// Claude Code's expired sign-in lines on screen when Return was pressed (#790).
+    var loginLinesAtEnter = 0
     /// Since when the run waits for another run to finish with its pane (`ScheduleRunner.claim`).
     var turnSince: Date?
     /// When the agent last showed a dialog in place of its input box while the run waited for it.
@@ -211,6 +213,9 @@ extension ScheduleRunner {
             if o.choiceOnScreen { run.choiceAt = now }
         }
         o.trustQuestionAnswerable = o.choiceOnScreen && trustQuestionAnswerable(run, pane: pane, terminal: terminal, now: now)
+        if run.record.state == .confirming {
+            o.loginExpiredSinceEnter = ScheduleRunTiming.loginExpiredLines(screen: terminal.visibleText()) > run.loginLinesAtEnter
+        }
         // Not a numbered choice: told by its text (#787).
         o.otherAccountQuestion = waitsToType && o.foreground == .agent
             && ClaudeFolderTrust.otherAccountQuestion(screen: terminal.visibleText())
@@ -361,6 +366,7 @@ extension ScheduleRunner {
 
     private func pressReturn(_ run: ActiveScheduleRun, now: Date) {
         guard let terminal = terminal(of: run) else { return finish(run, .failed, .paneClosed) }
+        run.loginLinesAtEnter = ScheduleRunTiming.loginExpiredLines(screen: terminal.visibleText())
         terminal.sendText("\r")
         run.enterAt = now
         move(run, to: .confirming, now: now)

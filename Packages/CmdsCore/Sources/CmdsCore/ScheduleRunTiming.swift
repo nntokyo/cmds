@@ -38,6 +38,9 @@ public enum ScheduleRunTiming {
     public static let shellSettleTime: TimeInterval = PaneReadiness.promptSettleTime
     /// Between pasting a prompt and pressing Return.
     public static let enterDelay: TimeInterval = 0.4
+    /// After Return, how long a prompt the agent took is watched for Claude Code's expired sign-in answer before the
+    /// run counts as confirmed (it answers within a second or two, #790).
+    public static let loginCheckDelay: TimeInterval = 3
     /// A pane the run did not create that runs another program this long is left alone (skipped).
     public static let otherProgramGrace: TimeInterval = 3
 
@@ -72,6 +75,8 @@ public enum ScheduleRunTiming {
         public var trustQuestionAnswerable = false
         /// Claude Code asks what to do with a session of another account (#787).
         public var otherAccountQuestion = false
+        /// Claude Code answered the prompt with its expired sign-in line (`loginExpiredLines` rose since Return, #790).
+        public var loginExpiredSinceEnter = false
         /// The agent's working line is on screen (`PaneReadiness.showsWorking`).
         public var workingOnScreen = false
         /// After Return: Claude Code was seen working (busy, or its `UserPromptSubmit` hook).
@@ -164,7 +169,9 @@ public enum ScheduleRunTiming {
             guard o.foreground == .agent else { return .fail(.agentNotRunning) }
             return elapsed >= enterDelay ? .enter : .wait
         case .confirming:
-            if o.promptSubmitted { return .succeed(.confirmed) }
+            // The prompt went in, but Claude Code cannot work on it: its sign-in expired (#790).
+            if o.loginExpiredSinceEnter { return .fail(.claudeLoginExpired) }
+            if o.promptSubmitted { return elapsed >= loginCheckDelay ? .succeed(.confirmed) : .wait }
             return elapsed >= confirmTimeout || !o.paneExists ? .succeed(.unconfirmed) : .wait
         case .succeeded, .failed, .skipped, .missed, .cancelled:
             return .wait
@@ -317,5 +324,11 @@ public enum ScheduleRunTiming {
         guard let earliest = resets.min() else { return nil }
         let wait = max(0, earliest.timeIntervalSince(now))
         return wait <= accountWait ? wait : nil
+    }
+
+    /// Lines of Claude Code's answer to a prompt when its sign-in expired (`Login reached its time limit · Please run
+    /// /login`); counted, so a new one is told from those of earlier prompts still on screen (#790).
+    public static func loginExpiredLines(screen: String) -> Int {
+        screen.split(separator: "\n").filter { $0.contains("Please run /login") }.count
     }
 }

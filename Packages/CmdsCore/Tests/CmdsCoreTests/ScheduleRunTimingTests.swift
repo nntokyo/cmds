@@ -267,6 +267,17 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: codex, elapsed: 1, expect: session), .skip(.notClaude))
     }
 
+    /// A prompt Claude Code answered with its expired sign-in line: failed, not confirmed (#790).
+    func testFailsWhenTheSignInExpired() {
+        var o = agent()
+        o.promptSubmitted = true
+        o.loginExpiredSinceEnter = true
+        XCTAssertEqual(T.step(state: .confirming, observation: o, elapsed: 1), .fail(.claudeLoginExpired))
+        let screen = "❯ hi\n∷ Login reached its time limit · Please run /login\n❯ again\n∷ Login reached its time limit · Please run /login\n"
+        XCTAssertEqual(T.loginExpiredLines(screen: screen), 2)
+        XCTAssertEqual(T.loginExpiredLines(screen: "❯ hi\n⏺ Done.\n"), 0)
+    }
+
     /// Claude Code asking what to do with a session of another account: the run fails at once (notified), instead of
     /// holding the pane for hours while every firing in between is skipped (#787).
     func testFailsAtTheOtherAccountQuestion() {
@@ -415,7 +426,8 @@ final class ScheduleRunTimingTests: XCTestCase {
         var o = agent()
         XCTAssertEqual(T.step(state: .confirming, observation: o, elapsed: 1), .wait)
         o.promptSubmitted = true
-        XCTAssertEqual(T.step(state: .confirming, observation: o, elapsed: 1), .succeed(.confirmed))
+        XCTAssertEqual(T.step(state: .confirming, observation: o, elapsed: 1), .wait)
+        XCTAssertEqual(T.step(state: .confirming, observation: o, elapsed: T.loginCheckDelay), .succeed(.confirmed))
         XCTAssertEqual(T.step(state: .confirming, observation: agent(), elapsed: 20), .succeed(.unconfirmed))
         var closed = agent()
         closed.paneExists = false

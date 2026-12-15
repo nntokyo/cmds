@@ -194,7 +194,7 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertEqual(T.step(phase: .confirming, observation: idle(), elapsed: 1), .wait)
         var started = idle()
         started.promptSubmitted = true
-        XCTAssertEqual(T.step(phase: .confirming, observation: started, elapsed: 1), .end(.delivered))
+        XCTAssertEqual(T.step(phase: .confirming, observation: started, elapsed: ScheduleRunTiming.loginCheckDelay), .end(.delivered))
         XCTAssertEqual(T.step(phase: .confirming, observation: idle(), elapsed: ScheduleRunTiming.confirmTimeout), .end(.unconfirmed))
     }
 

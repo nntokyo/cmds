@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Schedules: a prompt Claude Code answers with "Login reached its time limit · Please run /login" (its sign-in expired) fails the run with that reason, and you are notified; it was reported as started while nothing was done (#790).
+
 ## [0.89.0] - 2026-12-16
 
 ### Changed
