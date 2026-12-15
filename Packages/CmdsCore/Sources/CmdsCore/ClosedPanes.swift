@@ -6,7 +6,7 @@ import Foundation
 public struct ClosedPanes: Sendable {
     public struct Entry: Sendable, Equatable {
         public let kind: PaneKind
-        /// A browser page's host, a preview's file name; nil when there is nothing to say.
+        /// A browser page's host, else the last component of the pane's working folder; nil when there is nothing to say.
         public let detail: String?
         public let at: Date
     }
