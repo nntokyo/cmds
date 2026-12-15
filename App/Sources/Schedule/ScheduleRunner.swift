@@ -685,9 +685,17 @@ final class ScheduleRunner {
         // An interval comes round again soon: a skipped (agent busy) or missed run is only in the history.
         if case .interval? = schedule?.trigger, run.state == .skipped || run.state == .missed { return }
         // A pane that is gone stays gone: told once, then only in the list (its problem) and the history (#717).
-        // So is a target several panes match (#736).
-        if let reason = run.reason, reason == .paneNotFound || reason == .ambiguousTarget,
-           history.first(where: { $0.scheduleID == run.scheduleID && $0.id != run.id })?.reason == reason { return }
+        // So is a target several panes match (#736), and what only a person can answer in the pane (#801).
+        // What only a person can answer is told again after 12 hours (they may have fixed it and it came back), and
+        // every time for a restart's continue (`resume-<pane>`: each restart is its own event, #801).
+        if let reason = run.reason, reason.notifiedOnce {
+            let earlier = history.filter { $0.scheduleID == run.scheduleID && $0.id != run.id }
+            let streak = Array(earlier.prefix { $0.reason == reason })
+            if !streak.isEmpty, reason == .paneNotFound || reason == .ambiguousTarget
+                || (!run.scheduleID.hasPrefix("resume-")
+                    && !ScheduleRunTiming.repeatsNotice(run: run.startedAt, previous: streak[0].startedAt,
+                                                   streakStart: streak[streak.count - 1].startedAt)) { return }
+        }
         let title = String(localized: "Schedule “\(run.scheduleName)”")
         if run.state.isProblem {
             let body = ScheduleText.outcome(run)

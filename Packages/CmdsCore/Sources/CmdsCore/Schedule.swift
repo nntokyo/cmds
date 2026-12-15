@@ -981,6 +981,16 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
     /// A code this cmds does not know (from a newer version).
     case other
 
+    /// A problem that stays until a person acts (a pane gone, a target several panes match, Claude Code's question
+    /// about another account's session, a failed sign-in): notified once, not again while the next runs end the same
+    /// way (#717, #736, #801).
+    public var notifiedOnce: Bool {
+        switch self {
+        case .paneNotFound, .ambiguousTarget, .sessionOfOtherAccount, .claudeLoginExpired: return true
+        default: return false
+        }
+    }
+
     public var english: String {
         switch self {
         case .confirmed: return "the agent started working on the prompt"

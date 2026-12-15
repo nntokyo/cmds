@@ -267,6 +267,27 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: codex, elapsed: 1, expect: session), .skip(.notClaude))
     }
 
+    /// Problems only a person can fix are notified once per streak (#801); others every time.
+    func testNotifiedOnce() {
+        for reason in [ScheduleReason.paneNotFound, .ambiguousTarget, .sessionOfOtherAccount, .claudeLoginExpired] {
+            XCTAssertTrue(reason.notifiedOnce, "\(reason)")
+        }
+        for reason in [ScheduleReason.inputBoxNotFound, .agentBusy, .agentDidNotStart, .previousRunActive] {
+            XCTAssertFalse(reason.notifiedOnce, "\(reason)")
+        }
+    }
+
+    /// A streak of the same failure is told again each time 12 more hours have passed since it began (#801).
+    func testRepeatsNoticeEvery12Hours() {
+        let start = Date(timeIntervalSince1970: 0), h: TimeInterval = 3600
+        XCTAssertFalse(T.repeatsNotice(run: start.addingTimeInterval(0.5 * h), previous: start, streakStart: start))
+        XCTAssertFalse(T.repeatsNotice(run: start.addingTimeInterval(11.5 * h), previous: start.addingTimeInterval(11 * h), streakStart: start))
+        XCTAssertTrue(T.repeatsNotice(run: start.addingTimeInterval(12 * h), previous: start.addingTimeInterval(11.5 * h), streakStart: start))
+        XCTAssertFalse(T.repeatsNotice(run: start.addingTimeInterval(12.5 * h), previous: start.addingTimeInterval(12 * h), streakStart: start))
+        // A daily run: every day.
+        XCTAssertTrue(T.repeatsNotice(run: start.addingTimeInterval(24 * h), previous: start, streakStart: start))
+    }
+
     /// A prompt Claude Code answered with its expired sign-in line: failed, not confirmed (#790).
     func testFailsWhenTheSignInExpired() {
         var o = agent()

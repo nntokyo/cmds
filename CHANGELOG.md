@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Schedules: a failure only you can fix (Claude Code's question about another account's session, a failed sign-in) is notified once, like a missing pane; the next runs that end the same way are only in the history until the reason changes, and told again each 12 hours it lasts (#801).
+
 ## [0.92.0] - 2026-12-16
 
 ## [0.91.0] - 2026-12-16
