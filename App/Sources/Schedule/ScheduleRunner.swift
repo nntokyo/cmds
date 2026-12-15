@@ -290,6 +290,8 @@ final class ScheduleRunner {
             schedule.nextFireAt = nextFire(schedule, after: max(now, due.addingTimeInterval(1)))
         }
         endIfOver(&schedule, now: now)
+        // Turned off by its run (its pane gone for a day, #770): no next time until it is turned on again.
+        if !schedule.enabled { schedule.nextFireAt = nil }
     }
 
     /// The next firing after `date`, nil at or after the schedule's end date (#750).
@@ -667,6 +669,27 @@ final class ScheduleRunner {
                 postNotification(title: title, body: ScheduleText.outcome(run))
             }
         }
+    }
+
+    /// A schedule whose pane has been gone for a day (`ScheduleHistory.paneGoneSince`) is turned off and kept, and the
+    /// user told once; turning it on again without another pane turns it off at its next skip (#770). True when it
+    /// was turned off (`run` is then not notified as a skip).
+    func turnOffIfPaneGone(_ run: ScheduleRun) -> Bool {
+        guard !readOnly, run.state == .skipped, run.reason == .paneNotFound,
+              let index = schedules.firstIndex(where: { $0.id == run.scheduleID }), schedules[index].enabled,
+              let since = ScheduleHistory.paneGoneSince(history, scheduleID: run.scheduleID, now: now()) else { return false }
+        let id = run.scheduleID
+        scheduleLog.info("schedule \(id, privacy: .public) turned off: its pane has been gone since \(since.timeIntervalSince1970)")
+        schedules[index].enabled = false
+        schedules[index].nextFireAt = nil
+        withdrawNotice(of: id)
+        save()
+        emit(.schedules(id: id))
+        arm()
+        if schedules[index].notify != .never {
+            postNotification(title: String(localized: "Schedule “\(run.scheduleName)”"), body: ScheduleText.turnedOffPaneGone(since: since))
+        }
+        return true
     }
 
     private func postNotification(title: String, body: String, missed scheduleID: String? = nil) {

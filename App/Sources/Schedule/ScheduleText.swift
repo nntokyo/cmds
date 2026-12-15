@@ -22,6 +22,13 @@ enum ScheduleText {
         return "\(ScheduleStrings.state(run.state)) — \(ScheduleStrings.reason(reason))"
     }
 
+    /// The notification of a schedule turned off because its pane has been gone for a day (#770).
+    static func turnedOffPaneGone(since: Date) -> String {
+        let date = since.formatted(date: .numeric, time: .shortened)
+        return String(localized: "Turned off: its pane has been gone since \(date). Choose a pane in the Schedules window, then turn it on.",
+                      comment: "schedule notification (#770)")
+    }
+
     /// A refused change: the runner's message (English, as for the API), else the error itself.
     static func error(_ error: Error) -> String {
         (error as? RPCError)?.message ?? "\(error)"
