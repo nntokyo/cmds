@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Agents: MCP `terminal_send` takes `enter: true` without `text` to press Return alone (#760).
+
 ## [0.83.0] - 2026-12-15
 
 ### Added
