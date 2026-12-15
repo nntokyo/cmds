@@ -611,6 +611,9 @@ gone. cmds remembers per terminal pane the agent session that ran there and offe
   - *Always*: resumes every remembered session by itself once the pane's shell prompt is ready. A local Claude Code
     session is then told, once, what it needs to go on (see [What a resumed session is told](#what-a-resumed-session-is-told)).
   - *Never*: forgets them.
+  - A Claude Code session saved under an account signed in with a different Claude login than the one that owns it
+    (Claude Code records its owner in the transcript) is offered under the account signed in as the owner; under
+    another login Claude Code would only ask "This session belongs to another account" (#790).
 - **What is typed**, into the pane's own shell and only once: `cd '<dir>' && claude --resume <id>`,
   `cd '<dir>' && codex resume <id>` or `cd '<dir>' && agy --resume <id>` (Return included). Only ids made of letters, digits, `-`, `_`, `.` are accepted;
   a directory that cannot be quoted the same way in sh/zsh/fish/tcsh is left out of the command. A local Claude Code
