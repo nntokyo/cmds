@@ -3,11 +3,16 @@ import XCTest
 
 final class PhoneInputTextTests: XCTestCase {
     func testMultiLineTextIsOnePaste() {
-        XCTAssertEqual(PhoneInputText.multiLinePaste("1. one\n2. two\r\n3.\tthree\r"), "1. one\n2. two\n3.\tthree\n")
+        let split = PhoneInputText.multiLinePaste("1. one\n2. two\r\n3.\tthree\r")
+        XCTAssertEqual(split?.paste, "1. one\n2. two\n3.\tthree")
+        XCTAssertEqual(split?.keys, "\r")
+        XCTAssertEqual(PhoneInputText.multiLinePaste("a\nb")?.keys, "")
     }
 
     func testSingleLineIsTyped() {
         XCTAssertNil(PhoneInputText.multiLinePaste("ls -la"))
+        XCTAssertNil(PhoneInputText.multiLinePaste("\n"))  // the keyboard's Return stays Return
+        XCTAssertNil(PhoneInputText.multiLinePaste("ls\r\n"))
     }
 
     func testKeysStayKeys() {

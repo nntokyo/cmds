@@ -686,8 +686,16 @@ final class SyncServer {
         // into the terminal view) is one paste, line breaks inside it, as on the Mac: `sendText` would take each line
         // break as Return and send it to an agent line by line (#767). Text with other control characters (keys from
         // the key bar) keeps `sendText`, which turns them into keys.
-        if let pasted = PhoneInputText.multiLinePaste(input.text) {
-            perform(client) { try AppController.shared.pasteText(paneID: input.paneID, text: pasted) }
+        if let split = PhoneInputText.multiLinePaste(input.text) {
+            perform(client) {
+                try AppController.shared.pasteText(paneID: input.paneID, text: split.paste)
+                // Return right after the paste would land in it (an agent's input): a moment later, as a schedule's.
+                guard !split.keys.isEmpty else { return }
+                let paneID = input.paneID
+                DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) {
+                    try? AppController.shared.sendText(paneID: paneID, text: split.keys)
+                }
+            }
         } else if input.text.contains(where: \.isNewline) {
             perform(client) { try AppController.shared.sendText(paneID: input.paneID, text: input.text) }
         } else {
