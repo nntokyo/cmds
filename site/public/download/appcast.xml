@@ -7,28 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.86.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.86.0</link>
-      <sparkle:version>110</sparkle:version>
-      <sparkle:shortVersionString>0.86.0</sparkle:shortVersionString>
+      <title>cmds 0.87.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.87.0</link>
+      <sparkle:version>111</sparkle:version>
+      <sparkle:shortVersionString>0.87.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 15 Dec 2026 09:22:54 GMT</pubDate>
+      <pubDate>Tue, 15 Dec 2026 16:48:53 GMT</pubDate>
       <description><![CDATA[
-<h3>変更</h3>
+<h3>修正</h3>
 <ul>
-<li>送り先のペインが 1 日以上見つからないスケジュール（3 回続けて飛ばし、最初が 24 時間以上前）は、自動でオフになり、一覧に残ります。通知は 1 回だけです。スケジュールの画面でペインを選んでから、オンにしてください（#770）。</li>
-<li>ペインが見つからずにオフになったスケジュールは、<code>cmds schedule list</code> とスケジュールの画面に、そのことといつからかを表示します（#772）。</li>
+<li>別の Claude アカウントに移したセッションが、Claude Code の「このフォルダを信頼しますか」で止まらなくなりました。ほかのアカウントで信頼済みのフォルダなら、cmds が 1 回だけ「はい」と答えます。どのアカウントでも信頼していないフォルダは、これまでどおりあなたの答えを待ちます（#775）。</li>
+<li>スケジュール：最近のセッションにだけ残っているセッションを続けるとき、覚えているフォルダとアカウントで再開します。「フォルダが分からない」で失敗していました（#777）。</li>
 </ul>
-<h3>Changed</h3>
+<h3>Fixed</h3>
 <ul>
-<li>Schedules: a schedule whose pane has been gone for a day (skipped 3 times in a row, the first 24 hours or more ago) is turned off and kept, with one notification (#770).</li>
-<li>Schedules: a schedule turned off because its pane was gone says so, with since when, in <code>cmds schedule list</code> and the Schedules window (#772).</li>
+<li>Claude accounts: a session moved to another account no longer stops at the folder trust question when you trusted the folder under another of your accounts; cmds answers it once (#775).</li>
+<li>Schedules: continuing a session known only from Recent Sessions resumes it in the folder and under the account cmds remembers (#777).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.86.0/cmds-0.86.0.dmg" length="21045621" type="application/octet-stream" sparkle:edSignature="k2cZdbVC/WA4NpNrl4nfsr+cjtMrr8Zpe1fQaDLldMFI+CrVfQvrdmK47BlLYDfla0dB0Jj6mQoPPm9pkAi/DQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.87.0/cmds-0.87.0.dmg" length="21068399" type="application/octet-stream" sparkle:edSignature="Oa4K+B5TTzFpPodNI53V11eX+W3CHWxOzePpbpvgC2DhEa8OfE4SeiTJyzFap6jwuoYIpqv/zI6y37aKJGsiBQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ixQRELu+UwBT1jN/8B5ELmAaah8o9BkT5SyYk1ecOAxVp82puraazG8mCzCMdtJ7OfKec2r/+Bmut0JaRUECBg==
-length: 2190
+edSignature: fbBXz2bgOgtpdeOJ0efYBMFDTr5l92CyMD++1vap/FUH4J7ZFCDoN8PnVXYAnau7bBqZY5Mr07b6G1Q4rcizDg==
+length: 2316
 -->
