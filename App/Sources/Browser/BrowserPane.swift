@@ -384,6 +384,9 @@ final class BrowserPane: NSView {
     /// Also how a suspended tab frees its page's memory (`suspend`).
     func replaceWebView(dataStore: WKWebsiteDataStore? = nil) {
         let old = webView
+        // An agent's rendering moves to the new view, so the old one is not hosted again when its call ends (#755).
+        let agentWasRendering = agentRendering.until != nil
+        agentRendering.end()
         let responsiveSettings = responsive
         if responsiveSettings != nil { setResponsive(nil) }
         pageDelegate.tearDown()  // pop-ups share the stuck process
@@ -406,6 +409,7 @@ final class BrowserPane: NSView {
         layoutWebView()
         if let responsiveSettings { setResponsive(responsiveSettings) }
         clearLoadFailure()
+        if agentWasRendering { agentRendering.begin(webView) }
     }
 
     /// For pages whose Content Security Policy refuses eval and the Function constructors (no 'unsafe-eval', #88):
