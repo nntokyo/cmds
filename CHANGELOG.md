@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Agents: a call on a pane that is not open says why: a pane closed in this run gives its kind, page or folder and when it closed, with what to do next; an unknown id notes that pane ids change when cmds restarts (#757).
 - Browser panes: a page an agent works on keeps rendering off screen until its script or wait returns, not only for 20 s, so a long `browser_eval` or `browser_wait_for` no longer finds the page hidden partway through (#755).
 
 ## [0.82.0] - 2026-12-15
