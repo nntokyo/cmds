@@ -15523,6 +15523,17 @@
         }
       }
     },
+    "Turned off: its pane has been gone since %@. Choose a pane in the Schedules window, then turn it on." : {
+      "comment" : "schedule notification (#770)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペインが %@ から見つからないため、オフにしました。スケジュールの画面でペインを選んでから、オンにしてください。"
+          }
+        }
+      }
+    },
     "Type a URL or search term (⌘L)": {
       "localizations": {
         "ja": {

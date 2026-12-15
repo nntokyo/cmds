@@ -621,6 +621,39 @@ public struct Schedule: Codable, Equatable, Sendable {
     /// The last firing time that was handled (run, missed or skipped): a repeating limit trigger never fires the same
     /// reset twice (`ScheduleCalendar.recomputed`).
     public var lastDueAt: Date?
+    /// Its runs have been skipped because its pane was not found since this time, `paneGoneSkips` times in a row
+    /// (`notePaneGone`, #770). Kept with the schedule, not read from the history, which is trimmed.
+    public var paneGoneSince: Date?
+    public var paneGoneSkips = 0
+
+    /// A schedule skipped this many times in a row because its pane was gone (#770)…
+    public static let paneGoneMinSkips = 3
+    /// …the first of them at least this long ago, is turned off.
+    public static let paneGoneMinSpan: TimeInterval = 24 * 3600
+
+    /// Counts a finished run: a `paneNotFound` skip adds to the row, anything else ends it. A missed run (the Mac
+    /// asleep, cmds not running) says nothing about the pane and is not passed here.
+    public mutating func notePaneGone(_ run: ScheduleRun) {
+        if run.state == .skipped, run.reason == .paneNotFound {
+            if paneGoneSince == nil { paneGoneSince = run.startedAt; paneGoneSkips = 0 }
+            paneGoneSkips += 1
+        } else {
+            forgetPaneGone()
+        }
+    }
+
+    public mutating func forgetPaneGone() {
+        paneGoneSince = nil
+        paneGoneSkips = 0
+    }
+
+    /// Since when its pane has been gone, when that is long enough to turn it off: `paneGoneMinSkips` skips in a row,
+    /// the first `paneGoneMinSpan` or more before `now`.
+    public func paneGoneLongEnough(now: Date) -> Date? {
+        guard let since = paneGoneSince, paneGoneSkips >= Self.paneGoneMinSkips,
+              now.timeIntervalSince(since) >= Self.paneGoneMinSpan else { return nil }
+        return since
+    }
 
     public init(id: String, draft: ScheduleDraft, origin: ScheduleOrigin, createdAt: Date, nextFireAt: Date? = nil) {
         self.id = id
@@ -661,6 +694,7 @@ public struct Schedule: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, enabled, trigger, action, late, notify, warn, until, origin, createdAt, nextFireAt, lastDueAt
+        case paneGoneSince, paneGoneSkips
     }
 
     public init(from decoder: Decoder) throws {
@@ -682,6 +716,8 @@ public struct Schedule: Codable, Equatable, Sendable {
         createdAt = c.lenientDate(.createdAt) ?? Date(timeIntervalSince1970: 0)
         nextFireAt = c.lenientDate(.nextFireAt)
         lastDueAt = c.lenientDate(.lastDueAt)
+        paneGoneSince = c.lenientDate(.paneGoneSince)
+        paneGoneSkips = paneGoneSince == nil ? 0 : max(0, c.lenientInt(.paneGoneSkips) ?? 0)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -699,6 +735,10 @@ public struct Schedule: Codable, Equatable, Sendable {
         try c.encode(createdAt.timeIntervalSince1970, forKey: .createdAt)
         try c.encodeIfPresent(nextFireAt?.timeIntervalSince1970, forKey: .nextFireAt)
         try c.encodeIfPresent(lastDueAt?.timeIntervalSince1970, forKey: .lastDueAt)
+        if let paneGoneSince {
+            try c.encode(paneGoneSince.timeIntervalSince1970, forKey: .paneGoneSince)
+            try c.encode(paneGoneSkips, forKey: .paneGoneSkips)
+        }
     }
 }
 

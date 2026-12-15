@@ -357,6 +357,7 @@ extension ScheduleRunner {
         addToHistory(run.record)
         emit(.run(run.record))
         emit(.schedules(id: run.record.scheduleID))
+        if turnOffIfPaneGone(run.record) { return }  // told as turned off, not as one more skip (#770)
         if shouldNotify { notify(run.record, schedule: schedule(id: run.schedule.id) ?? run.schedule) }
     }
 

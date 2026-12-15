@@ -159,6 +159,7 @@ public enum ScheduleHistory {
         }
         return kept
     }
+
 }
 
 // MARK: - API results
