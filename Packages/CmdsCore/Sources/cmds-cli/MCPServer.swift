@@ -980,7 +980,7 @@ final class MCPServer {
                 throw ToolError(message: "text is empty, so nothing would be typed; to press Return alone, pass enter: true")
             }
             // With enter, no text presses Return alone.
-            var text = enter && arguments["text"] == nil ? "" : try argument(arguments, "text", allowEmpty: enter)
+            var text = enter && (arguments["text"] ?? .null) == .null ? "" : try argument(arguments, "text", allowEmpty: enter)
             if enter { text += "\n" }
             let sent = try call("pane.send_text", ["pane": .string(pane), "text": .string(text), "openedBy": envPane.json],
                                 Self.requestTimeout)

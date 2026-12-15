@@ -586,6 +586,9 @@ final class MCPServerTests: XCTestCase {
         _ = callTool(server, "terminal_send", #"{"pane":"p9","enter":true}"#)  // no text: just Return (#760)
         XCTAssertEqual(requests.last?.params["text"] ?? nil, .string("\n"))
         XCTAssertEqual(callTool(server, "terminal_send", #"{"pane":"p9"}"#)?["isError"], .bool(true))  // nothing to type
+        requests.removeAll()
+        _ = callTool(server, "terminal_send", #"{"pane":"p9","text":null,"enter":true}"#)
+        XCTAssertEqual(requests.last?.params["text"] ?? nil, .string("\n"))
     }
 
     func testTerminalWaitWaitsForTheCommandTypedLast() throws {
