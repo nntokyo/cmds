@@ -265,7 +265,10 @@ public enum ClaudeAccounts {
     /// `--account auto`: the first account in order without an active limit whose config directory exists (`usable`).
     public static func firstAvailable(in accounts: [ClaudeAccount], now: Date = Date(),
                                       usable: (ClaudeAccount) -> Bool = { configDirExists($0) }) -> ClaudeAccount? {
+        // One whose sign-in failed comes last, not never: the run then still starts (and is told), instead of being
+        // taken for "every account limited" (#797).
         accounts.first { !$0.isLimited(at: now) && !$0.signInFailed(at: now) && usable($0) }
+            ?? accounts.first { !$0.isLimited(at: now) && usable($0) }
     }
 
     /// The limit to keep when a new one is seen: a later reset wins; an estimate never replaces a known time

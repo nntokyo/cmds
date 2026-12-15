@@ -78,6 +78,8 @@ final class ClaudeAccountSignInTests: XCTestCase {
         XCTAssertNil(ClaudeAccounts.next(after: "b", in: [a, b], now: now, usable: { _ in true }))
         XCTAssertEqual(ClaudeAccounts.next(after: "a", in: [a, b], now: now, usable: { _ in true })?.name, "b")
         XCTAssertEqual(ClaudeAccounts.firstAvailable(in: [a, b], now: now, usable: { _ in true })?.name, "b")
+        // Only a failed one left: still chosen (last), not taken for every account limited.
+        XCTAssertEqual(ClaudeAccounts.firstAvailable(in: [a], now: now, usable: { _ in true })?.name, "a")
         // After 12 hours it is tried again.
         let later = now.addingTimeInterval(ClaudeAccount.signInFailureKeep)
         XCTAssertFalse(a.signInFailed(at: later))

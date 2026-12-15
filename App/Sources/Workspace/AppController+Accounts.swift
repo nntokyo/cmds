@@ -276,9 +276,12 @@ extension AppController {
 
     /// A prompt in `pane` was answered with a failed sign-in (true) or seen working (false): notes it on the pane's
     /// account, so switches skip it until it works again.
+    /// The account is the one of the session's config directory (the transcript the failure was read from), not the
+    /// pane's (stale during a switch); nothing when none matches.
     func noteSignIn(failed: Bool, in pane: Pane, now: Date = Date()) {
-        guard pane.ssh == nil, let name = currentAccount(of: pane),
-              let index = claudeAccounts.accounts.firstIndex(where: { $0.hasName(name) }) else { return }
+        guard pane.ssh == nil, let dir = pane.agentSession?.configDir,
+              let account = ClaudeAccounts.account(forConfigDir: dir, in: claudeAccounts.accounts),
+              let index = claudeAccounts.accounts.firstIndex(where: { $0.hasName(account.name) }) else { return }
         // A prompt that worked clears it; one that worked while nothing was noted changes nothing (no save).
         guard failed || claudeAccounts.accounts[index].signInFailedAt != nil else { return }
         claudeAccounts.accounts[index].signInFailedAt = failed ? now : nil
