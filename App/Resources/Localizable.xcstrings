@@ -7669,6 +7669,17 @@
         }
       }
     },
+    "Claude Code’s sign-in has expired: run /login in the pane." : {
+      "comment" : "schedule run reason (#790)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code のサインインの期限が切れています。ペインで /login を実行してください。"
+          }
+        }
+      }
+    },
     "Its pane is gone, so it is skipped. Choose another pane." : {
       "comment" : "schedule problem (#717)",
       "localizations" : {

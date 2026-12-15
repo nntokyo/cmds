@@ -230,6 +230,7 @@ public enum PaneQueueTiming {
         case .confirming:
             switch ScheduleRunTiming.step(state: .confirming, observation: o, elapsed: elapsed) {
             case .succeed(let reason): return .end(reason == .confirmed ? .delivered : .unconfirmed)
+            case .fail: return .end(.failed)
             default: return .wait
             }
         }

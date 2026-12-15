@@ -267,6 +267,24 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: codex, elapsed: 1, expect: session), .skip(.notClaude))
     }
 
+    /// A prompt Claude Code answered with its expired sign-in line: failed, not confirmed (#790).
+    func testFailsWhenTheSignInExpired() {
+        var o = agent()
+        o.promptSubmitted = true
+        o.loginExpiredSinceEnter = true
+        XCTAssertEqual(T.step(state: .confirming, observation: o, elapsed: 1), .fail(.claudeLoginExpired))
+        let line = { (stamp: String, extra: String) in
+            #"{"type":"assistant","timestamp":"\#(stamp)","isApiErrorMessage":true\#(extra)}"#
+        }
+        let tail = Data(("cut-off line\n" + line("2026-12-15T17:30:03.292Z", #","error":"authentication_failed""#) + "\n").utf8)
+        let since = ISO8601DateFormatter().date(from: "2026-12-15T17:30:01Z")!
+        XCTAssertTrue(ClaudeTurnState.authenticationFailed(transcriptTail: tail, since: since))
+        // An older failure (an earlier firing) or another error does not count.
+        XCTAssertFalse(ClaudeTurnState.authenticationFailed(transcriptTail: tail, since: since.addingTimeInterval(10)))
+        let other = Data((line("2026-12-15T17:30:03.292Z", #","error":"rate_limit""#) + "\n").utf8)
+        XCTAssertFalse(ClaudeTurnState.authenticationFailed(transcriptTail: other, since: since))
+    }
+
     /// Claude Code asking what to do with a session of another account: the run fails at once (notified), instead of
     /// holding the pane for hours while every firing in between is skipped (#787).
     func testFailsAtTheOtherAccountQuestion() {
@@ -415,7 +433,8 @@ final class ScheduleRunTimingTests: XCTestCase {
         var o = agent()
         XCTAssertEqual(T.step(state: .confirming, observation: o, elapsed: 1), .wait)
         o.promptSubmitted = true
-        XCTAssertEqual(T.step(state: .confirming, observation: o, elapsed: 1), .succeed(.confirmed))
+        XCTAssertEqual(T.step(state: .confirming, observation: o, elapsed: 1), .wait)
+        XCTAssertEqual(T.step(state: .confirming, observation: o, elapsed: T.loginCheckDelay), .succeed(.confirmed))
         XCTAssertEqual(T.step(state: .confirming, observation: agent(), elapsed: 20), .succeed(.unconfirmed))
         var closed = agent()
         closed.paneExists = false

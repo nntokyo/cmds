@@ -38,6 +38,9 @@ public enum ScheduleRunTiming {
     public static let shellSettleTime: TimeInterval = PaneReadiness.promptSettleTime
     /// Between pasting a prompt and pressing Return.
     public static let enterDelay: TimeInterval = 0.4
+    /// After Return, how long a prompt the agent took is watched for Claude Code's failed sign-in answer (in its
+    /// transcript) before the run counts as confirmed; seen within about two seconds (#790).
+    public static let loginCheckDelay: TimeInterval = 5
     /// A pane the run did not create that runs another program this long is left alone (skipped).
     public static let otherProgramGrace: TimeInterval = 3
 
@@ -72,6 +75,8 @@ public enum ScheduleRunTiming {
         public var trustQuestionAnswerable = false
         /// Claude Code asks what to do with a session of another account (#787).
         public var otherAccountQuestion = false
+        /// Claude Code answered the prompt that its sign-in failed (its transcript, since Return, #790).
+        public var loginExpiredSinceEnter = false
         /// The agent's working line is on screen (`PaneReadiness.showsWorking`).
         public var workingOnScreen = false
         /// After Return: Claude Code was seen working (busy, or its `UserPromptSubmit` hook).
@@ -164,7 +169,9 @@ public enum ScheduleRunTiming {
             guard o.foreground == .agent else { return .fail(.agentNotRunning) }
             return elapsed >= enterDelay ? .enter : .wait
         case .confirming:
-            if o.promptSubmitted { return .succeed(.confirmed) }
+            // The prompt went in, but Claude Code cannot work on it: its sign-in expired (#790).
+            if o.loginExpiredSinceEnter { return .fail(.claudeLoginExpired) }
+            if o.promptSubmitted { return elapsed >= loginCheckDelay || !o.paneExists ? .succeed(.confirmed) : .wait }
             return elapsed >= confirmTimeout || !o.paneExists ? .succeed(.unconfirmed) : .wait
         case .succeeded, .failed, .skipped, .missed, .cancelled:
             return .wait
