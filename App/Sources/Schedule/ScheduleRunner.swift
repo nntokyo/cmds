@@ -510,7 +510,7 @@ final class ScheduleRunner {
         switch draft.action {
         case .sendText(var action):
             guard case .pane(let id) = action.target else { return draft }
-            guard (try? controller.resolvePane(id)) != nil else { throw RPCError.notFound("pane not found: \(id)") }
+            _ = try controller.resolvePane(id)  // its error says why the pane is not there (#757)
             guard let pane = targetablePane(id) else { throw RPCError.invalidParams(ScheduleProblem.targetInvalid.english) }
             action.target = .tag(controller.scheduleTag(for: pane))
             stored.action = .sendText(action)

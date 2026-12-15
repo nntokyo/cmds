@@ -54,6 +54,8 @@ final class AppController {
     static let shared = AppController()
 
     private(set) var workspaces: [Workspace] = []
+    /// Panes closed in this run: "pane not found" says what happened to an id (#757).
+    private(set) var closedPanes = ClosedPanes()
     private(set) var selectedWorkspaceID: String?
     /// Sidebar groups that are collapsed (#525; AppController+Groups). Saved with the session.
     var collapsedGroups: Set<String> = []
@@ -260,7 +262,7 @@ final class AppController {
     func closeWorkspace(id: String?) throws {
         let workspace = try resolveWorkspace(id)
         guard let index = workspaces.firstIndex(where: { $0 === workspace }) else { return }
-        workspace.panes.values.forEach { $0.tearDown() }
+        workspace.panes.values.forEach { noteClosed($0); $0.tearDown() }
         workspace.panes.removeAll()
         let tiled = tiledWorkspaceIDs
         workspaces.remove(at: index)
@@ -417,6 +419,7 @@ final class AppController {
         }
         guard let workspace = workspace(id: pane.workspaceID), let root = workspace.root else { return }
         let next = nextFocus(afterRemoving: pane.id, from: workspace)
+        noteClosed(pane)
         pane.tearDown()
         workspace.panes[pane.id] = nil
         workspace.root = SplitNode.removing(pane.id, from: root)
@@ -1643,10 +1646,15 @@ final class AppController {
                let pane = pane(id: paneID) {
                 return pane
             }
-            throw RPCError.notFound("pane not found: \(id)")
+            throw RPCError.notFound(closedPanes.notFound(id))
         }
         guard let pane = focusedPane else { throw RPCError.notFound("no focused pane") }
         return pane
+    }
+
+    private func noteClosed(_ pane: Pane) {
+        let detail = pane.browser?.currentURL?.host ?? pane.workingDirectory.map { ($0 as NSString).lastPathComponent }
+        closedPanes.record(id: pane.id, kind: pane.kind, detail: detail)
     }
 
     private func terminal(for paneID: String?) throws -> TerminalSurface {
