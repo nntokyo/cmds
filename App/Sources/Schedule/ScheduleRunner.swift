@@ -451,8 +451,27 @@ final class ScheduleRunner {
         }
         return ScheduleListEntry(schedule: schedule, nextFireAt: schedule.enabled ? schedule.nextFireAt : nil,
                                  activeRun: active.first { $0.record.scheduleID == schedule.id }?.record,
-                                 lastRun: history.first { $0.scheduleID == schedule.id }, problem: problem(of: schedule)?.english,
+                                 lastRun: history.first { $0.scheduleID == schedule.id }, problem: problemText(of: schedule),
                                  targetPane: targetPane)
+    }
+
+    /// The list's note (CLI, API): a schedule turned off because its pane was gone says so and since when (#770).
+    func problemText(of schedule: Schedule) -> String? {
+        guard let problem = problem(of: schedule) else { return nil }
+        if let since = turnedOffPaneGoneSince(schedule, problem) {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd HH:mm"
+            return "turned off: its pane has been gone since \(formatter.string(from: since)); choose another pane "
+                + "(cmds schedule edit ID --pane P), then turn it on"
+        }
+        return problem.english
+    }
+
+    /// When the schedule was turned off because its pane was gone (`turnOffIfPaneGone`), the time the pane went.
+    func turnedOffPaneGoneSince(_ schedule: Schedule, _ problem: ScheduleProblem?) -> Date? {
+        guard problem == .paneGone, !schedule.enabled else { return nil }
+        return schedule.paneGoneLongEnough(now: now())
     }
 
     func list() -> ScheduleList {
@@ -562,8 +581,9 @@ final class ScheduleRunner {
         let rearm = ScheduleValidation.rearms(old: old.draft, new: draft)
         try validate(draft, excluding: id, full: ScheduleValidation.needsFullCheck(old: old.draft, new: draft))
         schedules[index].draft = draft
-        // Another target, or turned on again: the pane is looked for afresh (#770).
-        if draft.action != old.draft.action || (draft.enabled && !old.enabled) { schedules[index].forgetPaneGone() }
+        // Another target, or turned on or off by hand: the pane is looked for afresh, and a schedule turned off by
+        // hand is not said to be off because of its pane (#770, #772).
+        if draft.action != old.draft.action || draft.enabled != old.enabled { schedules[index].forgetPaneGone() }
         dropKeptPrompt(of: id)  // a prompt kept for its pane is the old text, maybe for a schedule now off (#738)
         if !draft.enabled {
             schedules[index].nextFireAt = nil

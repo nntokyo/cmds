@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Schedules: a schedule turned off because its pane was gone says so in `cmds schedule list` and the Schedules window, with since when, instead of the note for a schedule that is still skipping (#772).
 - Schedules: a schedule whose pane has been gone for a day (skipped 3 times in a row, the first 24 hours or more ago) is turned off and kept in the list, with one notification; choose a pane in the Schedules window, then turn it on (#770).
 
 ## [0.85.0] - 2026-12-15

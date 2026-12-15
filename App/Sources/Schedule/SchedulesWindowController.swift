@@ -261,7 +261,14 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         if let entry {
             var parts = [ScheduleText.origin(entry.schedule.origin)]
             if let until = ScheduleText.until(entry.schedule) { parts.append(until) }
-            if let problem = runner.problem(of: entry.schedule) { parts.append(ScheduleText.problem(problem)) }
+            if let problem = runner.problem(of: entry.schedule) {
+                // Turned off because its pane was gone (#770): say so, with since when.
+                if let since = runner.turnedOffPaneGoneSince(entry.schedule, problem) {
+                    parts.append(ScheduleText.turnedOffPaneGone(since: since))
+                } else {
+                    parts.append(ScheduleText.problem(problem))
+                }
+            }
             if let run = entry.activeRun { parts.append(String(localized: "Running: \(ScheduleStrings.state(run.state))")) }
             detail.stringValue = parts.joined(separator: " · ")
         } else {
