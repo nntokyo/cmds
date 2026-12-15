@@ -267,6 +267,16 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: codex, elapsed: 1, expect: session), .skip(.notClaude))
     }
 
+    /// Problems only a person can fix are notified once per streak (#801); others every time.
+    func testNotifiedOnce() {
+        for reason in [ScheduleReason.paneNotFound, .ambiguousTarget, .sessionOfOtherAccount, .claudeLoginExpired] {
+            XCTAssertTrue(reason.notifiedOnce, "\(reason)")
+        }
+        for reason in [ScheduleReason.inputBoxNotFound, .agentBusy, .agentDidNotStart, .previousRunActive] {
+            XCTAssertFalse(reason.notifiedOnce, "\(reason)")
+        }
+    }
+
     /// A prompt Claude Code answered with its expired sign-in line: failed, not confirmed (#790).
     func testFailsWhenTheSignInExpired() {
         var o = agent()

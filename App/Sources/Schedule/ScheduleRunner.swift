@@ -685,8 +685,8 @@ final class ScheduleRunner {
         // An interval comes round again soon: a skipped (agent busy) or missed run is only in the history.
         if case .interval? = schedule?.trigger, run.state == .skipped || run.state == .missed { return }
         // A pane that is gone stays gone: told once, then only in the list (its problem) and the history (#717).
-        // So is a target several panes match (#736).
-        if let reason = run.reason, reason == .paneNotFound || reason == .ambiguousTarget,
+        // So is a target several panes match (#736), and what only a person can answer in the pane (#801).
+        if let reason = run.reason, reason.notifiedOnce,
            history.first(where: { $0.scheduleID == run.scheduleID && $0.id != run.id })?.reason == reason { return }
         let title = String(localized: "Schedule “\(run.scheduleName)”")
         if run.state.isProblem {
