@@ -40,6 +40,7 @@ enum ScheduleStrings {
         case .folderMissing: return String(localized: "The folder does not exist.")
         case .invalidSchedule: return String(localized: "The schedule is not valid any more.")
         case .resumeNotPossible: return String(localized: "The session cannot be resumed.")
+        case .sessionOfOtherAccount: return String(localized: "Claude Code asks what to do with a session of another account: choose in the pane.")
         case .missed: return String(localized: "The Mac was asleep or cmds was not running.")
         case .macAsleep: return String(localized: "The Mac was asleep.")
         case .cmdsNotRunning: return String(localized: "cmds was not running.")

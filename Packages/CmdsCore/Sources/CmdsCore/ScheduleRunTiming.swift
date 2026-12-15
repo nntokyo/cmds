@@ -70,6 +70,8 @@ public enum ScheduleRunTiming {
         /// The agent the run started asks whether to trust its folder, which another of the person's Claude accounts
         /// trusts (`ClaudeFolderTrust`), and the run has not answered it yet (#775).
         public var trustQuestionAnswerable = false
+        /// Claude Code asks what to do with a session of another account (#787).
+        public var otherAccountQuestion = false
         /// The agent's working line is on screen (`PaneReadiness.showsWorking`).
         public var workingOnScreen = false
         /// After Return: Claude Code was seen working (busy, or its `UserPromptSubmit` hook).
@@ -215,6 +217,9 @@ public enum ScheduleRunTiming {
             if expect.awaitsResume, elapsed < resumeWait { return .wait }
             return o.foreground == .shell && !o.agentOnTerminal ? .skip(.agentNotRunning) : .skip(.otherProgram)
         }
+        // Only a person can choose there; waiting hours for it skipped every firing in between unnoticed (#787).
+        // Told apart from the same words shown as output by the missing input box (#787, review).
+        if o.otherAccountQuestion, o.inputBoxMissing, o.agent == .claude || o.agent == nil { return .fail(.sessionOfOtherAccount) }
         if let expected = expect.sessionID {
             if let seen = o.sessionID ?? o.rememberedSessionID {
                 if seen != expected { return .skip(.differentSession) }

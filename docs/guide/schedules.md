@@ -125,7 +125,9 @@ A schedule types only where it may, and only once:
   itself (#775). Once you have
   answered and the session is there, the prompt goes in ("continue" after an account switch or a restart included).
   A screen with neither a question nor an input box cmds can read is waited for 30 minutes only, then the run fails
-  ("the agent's input box was not found"), so it does not hold the pane for hours.
+  ("the agent's input box was not found"), so it does not hold the pane for hours. Claude Code's question about a
+  session of another account (resumed under a different login: exit, change login or copy it) fails the run at once,
+  with that reason, so you are told and choose in the pane (#787).
 - **Once.** Nothing is retried. A failed run is reported; Run Now tries again when you choose.
 - **Limits.** At most 50 schedules on at once (schedules that are off, such as one-time schedules that have run,
   do not count; 200 kept in all), one active run per schedule, five runs at work at once (more wait for a slot, up

@@ -78,4 +78,19 @@ public enum ClaudeFolderTrust {
     private static func contains(_ outer: String, _ inner: String) -> Bool {
         inner == outer || inner.hasPrefix(outer == "/" ? "/" : outer + "/")
     }
+
+    /// Claude Code asks what to do with a session another account started (resumed under a different login): exit,
+    /// change login, or copy it. Only a person can choose; a schedule run stops at it (#787).
+    /// The title, then within the next rows a selected option of this question (not the words quoted elsewhere).
+    public static func otherAccountQuestion(screen: String) -> Bool {
+        let lines = screen.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let title = lines.lastIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "This session belongs to another account" })
+        else { return false }
+        return lines[(title + 1)...].prefix(10).contains { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("❯") else { return false }
+            let option = trimmed.dropFirst().trimmingCharacters(in: .whitespaces)
+            return option == "Exit Claude Code" || option == "Change login" || option.hasPrefix("Copy to ")
+        }
+    }
 }

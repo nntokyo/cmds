@@ -962,6 +962,8 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
     case folderMissing
     case invalidSchedule
     case resumeNotPossible
+    /// Claude Code asks what to do with a session of another account (only a person can choose, #787).
+    case sessionOfOtherAccount
     // Missed / cancelled
     /// Not known which (older runs, or neither seen).
     case missed
@@ -1010,6 +1012,7 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
         case .folderMissing: return "the folder does not exist"
         case .invalidSchedule: return "the schedule is not valid any more"
         case .resumeNotPossible: return "the session cannot be resumed"
+        case .sessionOfOtherAccount: return "Claude Code asks what to do with a session of another account: choose in the pane"
         case .missed: return "the Mac was asleep or cmds was not running"
         case .macAsleep: return "the Mac was asleep"
         case .cmdsNotRunning: return "cmds was not running"
