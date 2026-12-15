@@ -50,7 +50,7 @@ extension AssistantController {
             case .choose:
                 try controller.typeText(paneID: paneID, text: action.text)
             case .reply:
-                try controller.sendText(paneID: paneID, text: action.text)
+                try controller.pastePrompt(paneID: paneID, text: action.text)
                 DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [controller] in
                     try? controller.typeText(paneID: paneID, text: "\r")
                 }

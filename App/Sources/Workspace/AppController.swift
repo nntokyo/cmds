@@ -440,6 +440,12 @@ final class AppController {
         try terminal(for: paneID).sendText(text)
     }
 
+    /// An instruction or reply for an agent as one paste, line breaks inside it (`TerminalSurface.pastePrompt`); the
+    /// caller presses Return after it. `sendText` would take each line break as Return (#765).
+    func pastePrompt(paneID: String?, text: String) throws {
+        try terminal(for: paneID).pastePrompt(text)
+    }
+
     /// `pane.wait_command`: the next command to finish in a terminal pane after the `after`-th (default: the last one
     /// finished so far, so a command running now), as `FinishedCommand` JSON, or `{timedOut: true}` after `timeout`.
     /// With `openedBy` (MCP terminal_wait) only a pane opened from that terminal.
