@@ -10,7 +10,7 @@ final class SchedulePaneGoneTests: XCTestCase {
                      reason: ScheduleReason? = .paneNotFound, schedule: String = "s1") -> ScheduleRun {
         let at = now.addingTimeInterval(-hoursAgo * hour)
         return ScheduleRun(id: id, scheduleID: schedule, scheduleName: "Report", cause: .scheduled, dueAt: at,
-                           startedAt: at, endedAt: at, state: state, reason: reason)
+                           startedAt: at, endedAt: at, state: state, reason: reason, pane: "p1")
     }
 
     /// The runs as the runner hands them over: its own, oldest first, missed ones not passed.
@@ -88,5 +88,33 @@ final class SchedulePaneGoneTests: XCTestCase {
         schedule.forgetPaneGone()
         let cleared = String(decoding: try JSONEncoder().encode(schedule), as: UTF8.self)
         XCTAssertFalse(cleared.contains("paneGone"))
+    }
+}
+
+/// A schedule whose last run ended on what only a person can fix shows it in the list until a run ends otherwise (#804).
+final class ScheduleWaitsForYouTests: XCTestCase {
+    private func run(_ state: ScheduleRunState, _ reason: ScheduleReason?) -> ScheduleRun {
+        let at = Date(timeIntervalSince1970: 1_000_000)
+        return ScheduleRun(id: "r", scheduleID: "s", scheduleName: "Report", cause: .scheduled, dueAt: at, startedAt: at,
+                           endedAt: at, state: state, reason: reason, pane: "p1")
+    }
+
+    func testWaiting() {
+        func waiting(_ runs: [ScheduleRun], enabled: Bool = true, pane: String? = "p1") -> ScheduleProblem? {
+            ScheduleProblem.waiting(runs: runs, enabled: enabled, targetPane: pane)
+        }
+        XCTAssertEqual(waiting([run(.failed, .sessionOfOtherAccount)]), .waitsForYou(.sessionOfOtherAccount))
+        XCTAssertEqual(waiting([run(.failed, .claudeLoginExpired)]), .waitsForYou(.claudeLoginExpired))
+        XCTAssertNil(waiting([run(.succeeded, .confirmed), run(.failed, .claudeLoginExpired)]))
+        XCTAssertNil(waiting([run(.failed, .inputBoxNotFound)]))
+        XCTAssertNil(waiting([]))
+        // A skipped or missed run says nothing about the pane: the failure before it still waits.
+        XCTAssertEqual(waiting([run(.skipped, .previousRunActive), run(.failed, .claudeLoginExpired)]), .waitsForYou(.claudeLoginExpired))
+        // Off, or pointed at another pane: nothing waits.
+        XCTAssertNil(waiting([run(.failed, .claudeLoginExpired)], enabled: false))
+        XCTAssertNil(waiting([run(.failed, .claudeLoginExpired)], pane: "p2"))
+        XCTAssertTrue(ScheduleProblem.waitsForYou(.claudeLoginExpired).waits)
+        XCTAssertFalse(ScheduleProblem.paneGone.waits)
+        XCTAssertTrue(ScheduleProblem.waitsForYou(.claudeLoginExpired).english.hasPrefix("its last run needs you: "))
     }
 }

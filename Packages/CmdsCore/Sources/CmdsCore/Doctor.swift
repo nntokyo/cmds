@@ -59,8 +59,10 @@ public struct DoctorSnapshot: Equatable, Sendable {
     public var loginItem: LoginItemState
     public var schedulesReadOnly: String?
     public var schedulesMovedAside: [String]
-    /// `name: problem` per schedule that cannot run as it is.
+    /// `name: problem` per schedule that cannot run as it is (not `waitsForYou`: `schedulesWaiting`).
     public var scheduleProblems: [String]
+    /// `name: problem` per schedule whose last run waits for a person in the pane (#804): it runs, but fails again.
+    public var schedulesWaiting: [String] = []
     /// Dropped from `schedules.json` in the last 7 days (Recently Deleted).
     public var schedulesDropped: Int
     /// Hang samples in the last 24 h, newest first (file names).
@@ -162,6 +164,10 @@ public enum Doctor {
         if !s.scheduleProblems.isEmpty {
             problems.append("cannot run as they are: " + s.scheduleProblems.joined(separator: "; "))
             fixes.append("cmds schedule")
+        }
+        if !s.schedulesWaiting.isEmpty {
+            problems.append("wait for you in their pane: " + s.schedulesWaiting.joined(separator: "; "))
+            if !fixes.contains("cmds schedule") { fixes.append("cmds schedule") }
         }
         if s.schedulesDropped > 0 {
             problems.append("\(s.schedulesDropped) dropped from schedules.json in the last 7 days")

@@ -334,7 +334,9 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
                 field.stringValue = "–"
                 field.textColor = .secondaryLabelColor
             }
-            if let problem = runner.problem(of: entry.schedule) {
+            if let problem = runner.problem(of: entry.schedule), problem.waits {
+                field.toolTip = ScheduleText.problem(problem)
+            } else if let problem = runner.problem(of: entry.schedule) {
                 // A target that cannot be reached now (#717, #736) is a valid schedule that is skipped, not invalid.
                 let skipped = problem == .paneGone || problem == .targetAmbiguous
                 field.stringValue = skipped ? ScheduleStrings.state(.skipped) : String(localized: "Invalid")

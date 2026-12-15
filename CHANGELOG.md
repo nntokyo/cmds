@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Schedules: a schedule whose last run ended on what only you can fix shows "Its last run needs you" in the Schedules window, `cmds schedule list` and `cmds doctor`, until a run ends another way (#804).
+
 ## [0.93.0] - 2026-12-16
 
 ### Changed
