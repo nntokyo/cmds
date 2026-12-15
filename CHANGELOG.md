@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Schedules: the error at the limit of 50 schedules on also says the schedule can be added turned off (`--disabled`, or `enabled: false`) and turned on later (#785).
+
 ## [0.88.0] - 2026-12-16
 
 ### Changed
