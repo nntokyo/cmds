@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.91.0] - 2026-12-16
+
 ### Changed
 
 - Agents: a restored session is moved to its owner's account only when its owner record was made through a sign-in (`via: login`), the case seen to stop at "This session belongs to another account"; other sessions resumed fine under another login and keep the account they had (#794).
