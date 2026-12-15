@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.88.0] - 2026-12-16
+
 ### Changed
 
 - Schedules: with 50 schedules on, an agent's proposal is no longer refused out of your sight: it reaches you with a note that the limit is reached, and the editor saves it (or a new schedule) turned off with **Save Off**; the agent is told so (#782).
