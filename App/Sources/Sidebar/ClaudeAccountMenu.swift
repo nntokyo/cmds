@@ -166,6 +166,16 @@ enum ClaudeAccountMenu {
 
     /// Why an account cannot take a session as it is: not signed in, not set up for cmds, the same sign-in as another
     /// account.
+    /// Claude Code's sign-in failed under the account (#797).
+    static var signInFailedNote: String {
+        String(localized: "sign-in failed: run /login", comment: "account menu: Claude Code's sign-in failed under this account (#797)")
+    }
+
+    /// The longer explanation (tooltips).
+    static var signInFailedHelp: String {
+        String(localized: "Claude Code answered a prompt under this account that its sign-in failed. Run /login in one of its panes; until a prompt works again, automatic switches skip it.")
+    }
+
     static func note(_ account: ClaudeAccountStatus) -> String? {
         if !account.exists { return String(localized: "not signed in", comment: "account menu: the config folder does not exist") }
         var notes: [String] = []
@@ -175,9 +185,7 @@ enum ClaudeAccountMenu {
         if let other = account.sameSignInAs {
             notes.append(String(localized: "same sign-in as \(other)", comment: "account menu: two accounts are one Claude account"))
         }
-        if account.signInFailedAt != nil {
-            notes.append(String(localized: "sign-in failed: run /login", comment: "account menu: Claude Code's sign-in failed under this account (#797)"))
-        }
+        if account.signInFailedAt != nil { notes.append(signInFailedNote) }
         return notes.isEmpty ? nil : notes.joined(separator: ", ")
     }
 
@@ -230,7 +238,13 @@ enum ClaudeAccountMenu {
         let notes = Dictionary(uniqueKeysWithValues: list.accounts.map { ($0.name, note($0)) })
         for account in controller.claudeAccounts.accounts {
             var title = account.name
-            if let note = notes[account.name] ?? nil, current.map(account.hasName) != true { title += " — " + note }
+            if let note = notes[account.name] ?? nil, current.map(account.hasName) != true {
+                title += " — " + note
+            } else if current.map(account.hasName) == true,
+                      list.accounts.first(where: { account.hasName($0.name) })?.signInFailedAt != nil {
+                // The pane's own account: its other notes are moot, a failed sign-in is not (#797).
+                title += " — " + signInFailedNote
+            }
             if let limit = account.limit, limit.isActive(at: now) {
                 title += " — " + String(localized: "Limit — \(AppController.localizedReset(limit))")
             }

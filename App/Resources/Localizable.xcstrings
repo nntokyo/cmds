@@ -7658,6 +7658,17 @@
         }
       }
     },
+    "Claude Code answered a prompt under this account that its sign-in failed. Run /login in one of its panes; until a prompt works again, automatic switches skip it." : {
+      "comment" : "Accounts window tooltip (#797)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントで、Claude Code がプロンプトに「サインインに失敗した」と答えました。このアカウントのペインで /login を実行してください。プロンプトがまた動くまで、自動の切り替えはこのアカウントを使いません。"
+          }
+        }
+      }
+    },
     "Claude Code asks what to do with a session of another account: choose in the pane." : {
       "comment" : "schedule run reason (#787)",
       "localizations" : {
