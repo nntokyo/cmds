@@ -7691,6 +7691,17 @@
         }
       }
     },
+    "Its last run needs you: %@" : {
+      "comment" : "schedule problem (#801)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前回の実行はあなたの操作を待っています：%@"
+          }
+        }
+      }
+    },
     "Its pane is gone, so it is skipped. Choose another pane." : {
       "comment" : "schedule problem (#717)",
       "localizations" : {

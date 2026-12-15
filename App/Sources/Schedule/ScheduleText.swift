@@ -82,6 +82,8 @@ enum ScheduleText {
         case .paneGone: return String(localized: "Its pane is gone, so it is skipped. Choose another pane.", comment: "schedule problem (#717)")
         case .targetAmbiguous:
             return String(localized: "Several panes match its workspace title, so it is skipped. Choose one pane.", comment: "schedule problem (#736)")
+        case .waitsForYou(let reason):
+            return String(localized: "Its last run needs you: \(ScheduleStrings.reason(reason))", comment: "schedule problem (#801)")
         }
     }
 

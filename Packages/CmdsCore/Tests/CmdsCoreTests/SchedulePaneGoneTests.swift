@@ -90,3 +90,22 @@ final class SchedulePaneGoneTests: XCTestCase {
         XCTAssertFalse(cleared.contains("paneGone"))
     }
 }
+
+/// A schedule whose last run ended on what only a person can fix shows it in the list until a run ends otherwise (#804).
+final class ScheduleWaitsForYouTests: XCTestCase {
+    private func run(_ state: ScheduleRunState, _ reason: ScheduleReason?) -> ScheduleRun {
+        let at = Date(timeIntervalSince1970: 1_000_000)
+        return ScheduleRun(id: "r", scheduleID: "s", scheduleName: "Report", cause: .scheduled, dueAt: at, startedAt: at,
+                           endedAt: at, state: state, reason: reason)
+    }
+
+    func testWaiting() {
+        XCTAssertEqual(ScheduleProblem.waiting(lastRun: run(.failed, .sessionOfOtherAccount)), .waitsForYou(.sessionOfOtherAccount))
+        XCTAssertEqual(ScheduleProblem.waiting(lastRun: run(.failed, .claudeLoginExpired)), .waitsForYou(.claudeLoginExpired))
+        XCTAssertNil(ScheduleProblem.waiting(lastRun: run(.succeeded, .confirmed)))
+        XCTAssertNil(ScheduleProblem.waiting(lastRun: run(.failed, .inputBoxNotFound)))
+        XCTAssertNil(ScheduleProblem.waiting(lastRun: run(.skipped, .paneNotFound)))
+        XCTAssertNil(ScheduleProblem.waiting(lastRun: nil))
+        XCTAssertTrue(ScheduleProblem.waitsForYou(.claudeLoginExpired).english.hasPrefix("its last run needs you: "))
+    }
+}

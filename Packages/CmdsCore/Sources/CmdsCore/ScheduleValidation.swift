@@ -46,6 +46,16 @@ public enum ScheduleProblem: Equatable, Sendable {
     case paneGone
     /// `sendText` to a workspace title that several workspaces have, or whose workspace has several terminal panes.
     case targetAmbiguous
+    /// Its last run ended on something only a person can fix in the pane (`ScheduleReason.notifiedOnce`: Claude Code's
+    /// question about another account's session, a failed sign-in), so its next runs end the same way (#801).
+    case waitsForYou(ScheduleReason)
+
+    /// `waitsForYou` when the schedule's last run (newest first in `history`) ended on what only a person can fix in
+    /// the pane; nil once a later run ends any other way. A pane gone or several matching panes are told by the target.
+    public static func waiting(lastRun: ScheduleRun?) -> ScheduleProblem? {
+        guard let reason = lastRun?.reason, reason == .sessionOfOtherAccount || reason == .claudeLoginExpired else { return nil }
+        return .waitsForYou(reason)
+    }
 
     public var english: String {
         switch self {
@@ -87,6 +97,7 @@ public enum ScheduleProblem: Equatable, Sendable {
         case .targetAmbiguous:
             return "several workspaces have its title, or its workspace has several terminal panes: it is skipped until "
                 + "one pane is given (cmds schedule edit ID --pane P)"
+        case .waitsForYou(let reason): return "its last run needs you: \(reason.english)"
         }
     }
 }

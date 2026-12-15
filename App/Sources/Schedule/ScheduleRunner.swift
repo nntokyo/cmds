@@ -426,6 +426,8 @@ final class ScheduleRunner {
             return .accountUnknown(name)
         }
         if case .limitReset(let account, _, _) = schedule.trigger, let problem = missing(account) { return problem }
+        // Its last run ended on what only a person can fix in the pane (#801); a pane gone is told below.
+        if let waiting = ScheduleProblem.waiting(lastRun: history.first(where: { $0.scheduleID == schedule.id })) { return waiting }
         switch schedule.action {
         case .startWorkspace(let action):
             if action.account?.lowercased() == ClaudeAccounts.automatic, accounts.isEmpty { return .noAccounts }
