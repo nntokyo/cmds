@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-12-16
+
 ### Fixed
 
 - Schedules: continuing a session known only from Recent Sessions (`--continue --session ID` after its pane was closed or cmds restarted) resumes it in the folder and under the account cmds remembers, instead of failing with "its folder is not known" (#777).
