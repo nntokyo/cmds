@@ -7,28 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.89.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.89.0</link>
-      <sparkle:version>113</sparkle:version>
-      <sparkle:shortVersionString>0.89.0</sparkle:shortVersionString>
+      <title>cmds 0.90.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.90.0</link>
+      <sparkle:version>114</sparkle:version>
+      <sparkle:shortVersionString>0.90.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 15 Dec 2026 19:05:45 GMT</pubDate>
+      <pubDate>Tue, 15 Dec 2026 20:26:12 GMT</pubDate>
       <description><![CDATA[
 <h3>変更</h3>
 <ul>
-<li>スケジュール：Claude Code が「別のアカウントのセッションをどうするか」を尋ねる画面（別のログインで再開したセッション）で、実行はすぐに失敗し、その理由を通知します。これまでは、あなたにしか答えられない画面で 30 分待ち、その間の実行が知らせなく見送られていました（#787）。</li>
-<li>スケジュール：オンのスケジュールが 50 個あるときに追加しようとすると、エラーが「オフのまま追加して（--disabled）、あとでオンにできる」ことも伝えます（#785）。</li>
+<li>エージェント：再起動のあと、Claude Code のセッションが持ち主とは別のログインのアカウントで保存されていたとき、持ち主のアカウントで再開します。「This session belongs to another account」で止まらなくなります（持ち主のアカウントがそのセッションを読めて、上限に達していないとき）（#790）。</li>
+<li>スケジュール：Claude Code がサインインの期限切れ（「Login reached its time limit · Please run /login」）で答えたプロンプトは、「始まった」ではなく失敗として通知します。これまでは何も行われないまま成功と記録されていました（#790）。</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>Schedules: when Claude Code asks what to do with a session of another account, a run fails at once with that reason and you are notified, instead of waiting 30 minutes while the next firings are skipped (#787).</li>
-<li>Schedules: the error at the limit of 50 schedules on also says the schedule can be added turned off and turned on later (#785).</li>
+<li>Agents: after a restart, a Claude Code session saved under an account of another login than its owner resumes under the owner's account, instead of stopping at "This session belongs to another account" (#790).</li>
+<li>Schedules: a prompt Claude Code answers with its expired sign-in line fails the run and you are notified, instead of being recorded as started (#790).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.89.0/cmds-0.89.0.dmg" length="21108450" type="application/octet-stream" sparkle:edSignature="eHejPPQAInjONZtscfqeuNTAWyKE4OKZyFHGUspyXborYThuaC6BTNN7G3J3dfR63Mza/cj3H5nqPRgBcB0PBA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.90.0/cmds-0.90.0.dmg" length="21119086" type="application/octet-stream" sparkle:edSignature="b1B4S/cwVfo40Yxy5l+HQksbswzHW8428kLycYcdpfYnRS1nBRtnApA2qJy3evnAto9ujgCXsdrXjrg+iMN3CA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: o+noY0AqjGTxNStoltx5KdrD6p3pn2ifTcNUTHtxVSEgcdzEQCVqkiEO5TswBIUfzmRMQZZFKhZ3jIiHSUbNDA==
-length: 2309
+edSignature: 8ffKUp2Xm3sxva3gGJG03g+9WgzGRGTlfhNru4jrncIaZV3fwb4/eimL3gsUNJXVeCpQSUZB9t8tOqg2esT3Bw==
+length: 2422
 -->
