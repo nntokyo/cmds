@@ -19,6 +19,9 @@ final class AgentRendering {
     private var host: OffscreenRenderHost?
     private var endTimer: Timer?
     private(set) var until: Date?
+    /// Agent calls still running on the page (`whileAgentWorks`): a script waiting longer than `linger` keeps the page
+    /// rendering until it returns, and `linger` counts from then.
+    private var running = 0
 
     var isActive: Bool { until.map { Date() < $0 } ?? false }
 
@@ -37,9 +40,19 @@ final class AgentRendering {
         until = Date().addingTimeInterval(Self.linger)
         endTimer?.invalidate()
         endTimer = Timer.scheduledTimer(withTimeInterval: Self.linger, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.end() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.running > 0, let webView = self.webView { self.begin(webView) } else { self.end() }
+            }
         }
         return hosted
+    }
+
+    func callStarted() { running += 1 }
+
+    func callEnded() {
+        running = max(0, running - 1)
+        if running == 0, until != nil, let webView { begin(webView) }
     }
 
     func end() {
@@ -68,5 +81,12 @@ extension BrowserPane {
     func keepRenderingForAgent() async {
         noteAgentAction()
         if agentRendering.begin(webView) { try? await Task.sleep(for: OffscreenRenderHost.paintDelay) }
+    }
+
+    /// Runs an agent's call on the page (a script, a wait), keeping the page rendering until it returns, however long.
+    func whileAgentWorks<T>(_ body: () async throws -> T) async rethrows -> T {
+        agentRendering.callStarted()
+        defer { agentRendering.callEnded() }
+        return try await body()
     }
 }

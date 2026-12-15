@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Schedules: the Schedules window's editor can set, change and remove a repeating schedule's end date (**Ends: Last day to run**), in the schedule's time zone; it is hidden for schedules that run once (#753).
 
+### Fixed
+
+- Browser panes: a page an agent works on keeps rendering off screen until its script or wait returns, not only for 20 s, so a long `browser_eval` or `browser_wait_for` no longer finds the page hidden partway through (#755).
+
 ## [0.82.0] - 2026-12-15
 
 ### Added

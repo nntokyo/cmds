@@ -747,7 +747,8 @@ final class AppController {
 
     func browserEvaluate(paneID: String, script: String, timeout: TimeInterval = BrowserEval.defaultTimeout)
         async throws -> JSONValue {
-        try await readyBrowser(paneID: paneID).evaluateJavaScript(script, timeout: timeout)
+        let browser = try await readyBrowser(paneID: paneID)
+        return try await browser.whileAgentWorks { try await browser.evaluateJavaScript(script, timeout: timeout) }
     }
 
     func browserSnapshot(paneID: String, request: BrowserSnapshotRequest = BrowserSnapshotRequest()) async throws
@@ -758,7 +759,7 @@ final class AppController {
     /// `browser.snapshot_tree` / `click` / `fill` / `wait_for` (#167).
     func browserPageAction(paneID: String, _ action: BrowserPageAction) async throws -> JSONValue {
         let browser = try await readyBrowser(paneID: paneID)
-        let result = try await performPageAction(browser, action)
+        let result = try await browser.whileAgentWorks { try await performPageAction(browser, action) }
         // An agent acting on a page signed in through the shared data is told (`SharedSignIn`).
         if let warning = browser.sharedSignInWarning, case .object(var object) = result {
             object["warning"] = .string(warning)
