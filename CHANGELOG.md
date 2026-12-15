@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-15
+
 ### Fixed
 
 - Schedules: a multi-line instruction sent to Claude Code or Codex (`--send … --to agent`, or kept for a busy pane) is pasted whole and sent once; each line break used to act as Return, so it arrived in pieces (#762).
