@@ -19166,6 +19166,17 @@
         }
       }
     },
+    "sign-in failed: run /login" : {
+      "comment" : "account menu: Claude Code's sign-in failed under this account (#797)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインインに失敗：/login を実行"
+          }
+        }
+      }
+    },
     "“%@” is in use." : {
       "comment" : "Login Profiles",
       "localizations" : {

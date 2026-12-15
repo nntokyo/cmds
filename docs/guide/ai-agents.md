@@ -702,7 +702,7 @@ signs in for you. The one thing it looks at in a folder is which Claude account 
 its `.claude.json`, only compared, never kept or shown): two folders signed in to the same Claude account share one
 limit, so they show **same sign-in as …**, hit their limit together and a session never moves between them.
 When a scheduled prompt shows that Claude Code's sign-in failed under an account ("Please run /login", #790), the
-account shows **sign-in failed** in `cmds accounts`; automatic switches skip it and `--account auto` takes it only
+account shows **sign-in failed** in `cmds accounts`, the sidebar's account menu and the Accounts window; automatic switches skip it and `--account auto` takes it only
 when no other account is free, until a prompt works under it again or for 12 hours (#797).
 
 1. Add the accounts in **Settings › Agents › Claude accounts › Manage…** (+, a name and a folder such as

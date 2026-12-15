@@ -175,6 +175,9 @@ enum ClaudeAccountMenu {
         if let other = account.sameSignInAs {
             notes.append(String(localized: "same sign-in as \(other)", comment: "account menu: two accounts are one Claude account"))
         }
+        if account.signInFailedAt != nil {
+            notes.append(String(localized: "sign-in failed: run /login", comment: "account menu: Claude Code's sign-in failed under this account (#797)"))
+        }
         return notes.isEmpty ? nil : notes.joined(separator: ", ")
     }
 
