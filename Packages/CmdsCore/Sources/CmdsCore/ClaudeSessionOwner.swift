@@ -44,12 +44,17 @@ public enum ClaudeSessionOwner {
         return id
     }
 
-    /// The account to resume a session of `owner` under, when `current` (its config directory; nil = the default) is
-    /// signed in with another login: the first account signed in as the owner. nil: keep the current one.
-    public static func accountToResume(owner: String, current: String?, accounts: [ClaudeAccount],
-                                       home: String = NSHomeDirectory()) -> ClaudeAccount? {
-        let currentLogin = login(configDir: current ?? ClaudeAccounts.defaultConfigDir, home: home)
-        guard currentLogin != owner else { return nil }
-        return accounts.first { login(configDir: $0.configDir, home: home) == owner }
+    /// The account to resume `sessionID` (owned by `owner`) under, when `current` (its config directory; nil = the
+    /// default) is signed in with another login: the first account signed in as the owner that can reach the
+    /// transcript (else `--resume` would find nothing and start anew) and is not at its limit (a switch away from it
+    /// stays). nil: keep the current one. `login` reads an account's login (cached by the caller).
+    public static func accountToResume(sessionID: String, owner: String, current: String?, accounts: [ClaudeAccount],
+                                       now: Date = Date(), home: String = NSHomeDirectory(),
+                                       login: (String) -> String?) -> ClaudeAccount? {
+        guard login(current ?? ClaudeAccounts.defaultConfigDir) != owner else { return nil }
+        return accounts.first {
+            login($0.configDir) == owner && !($0.limit?.isActive(at: now) ?? false)
+                && ClaudeSessionSharing.transcriptReachable(sessionID: sessionID, configDir: $0.configDir, home: home)
+        }
     }
 }

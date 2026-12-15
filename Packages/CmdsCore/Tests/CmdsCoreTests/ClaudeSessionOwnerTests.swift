@@ -4,14 +4,24 @@ import XCTest
 /// The login a session belongs to, and the account to resume it under (#790).
 final class ClaudeSessionOwnerTests: XCTestCase {
     private var home = ""
+    private let sid = "11111111-2222-3333-4444-555555555555"
+
+    private func pick(_ owner: String, _ current: String?, _ accounts: [ClaudeAccount]) -> String? {
+        ClaudeSessionOwner.accountToResume(sessionID: sid, owner: owner, current: current, accounts: accounts, home: home,
+                                           login: { ClaudeSessionOwner.login(configDir: $0, home: self.home) })?.name
+    }
 
     override func setUpWithError() throws {
         home = NSTemporaryDirectory() + "owner-\(UUID().uuidString)"
-        for (dir, id) in [(".claude-a", "owner-a"), (".claude-b", "owner-b")] {
-            try FileManager.default.createDirectory(atPath: "\(home)/\(dir)", withIntermediateDirectories: true)
+        for (dir, id) in [(".claude-a", "owner-a"), (".claude-b", "owner-b"), (".claude-c", "owner-a")] {
+            try FileManager.default.createDirectory(atPath: "\(home)/\(dir)/projects/-tmp", withIntermediateDirectories: true)
             try Data(#"{"oauthAccount":{"accountUuid":"\#(id)"}}"#.utf8).write(to: URL(fileURLWithPath: "\(home)/\(dir)/.claude.json"))
         }
         try Data(#"{"oauthAccount":{"accountUuid":"owner-default"}}"#.utf8).write(to: URL(fileURLWithPath: "\(home)/.claude.json"))
+        // The transcript only a and b can reach (c is signed in as a's owner too, but does not share it).
+        for dir in [".claude-a", ".claude-b"] {
+            try Data("{}\n".utf8).write(to: URL(fileURLWithPath: "\(home)/\(dir)/projects/-tmp/\(sid).jsonl"))
+        }
     }
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(atPath: home) }
@@ -35,15 +45,22 @@ final class ClaudeSessionOwnerTests: XCTestCase {
     }
 
     func testAccountToResume() {
-        let accounts = [ClaudeAccount(name: "a", configDir: "\(home)/.claude-a"), ClaudeAccount(name: "b", configDir: "\(home)/.claude-b")]
+        let a = ClaudeAccount(name: "a", configDir: "\(home)/.claude-a"), b = ClaudeAccount(name: "b", configDir: "\(home)/.claude-b")
+        let c = ClaudeAccount(name: "c", configDir: "\(home)/.claude-c")
         // Saved under b, owned by a: back to a.
-        XCTAssertEqual(ClaudeSessionOwner.accountToResume(owner: "owner-a", current: "\(home)/.claude-b", accounts: accounts, home: home)?.name, "a")
-        // Already under the owner's login: kept.
-        XCTAssertNil(ClaudeSessionOwner.accountToResume(owner: "owner-a", current: "\(home)/.claude-a", accounts: accounts, home: home))
-        // No account signed in as the owner: kept.
-        XCTAssertNil(ClaudeSessionOwner.accountToResume(owner: "owner-x", current: "\(home)/.claude-a", accounts: accounts, home: home))
+        XCTAssertEqual(pick("owner-a", "\(home)/.claude-b", [a, b]), "a")
+        // Already under the owner's login, or no account signed in as the owner: kept.
+        XCTAssertNil(pick("owner-a", "\(home)/.claude-a", [a, b]))
+        XCTAssertNil(pick("owner-x", "\(home)/.claude-a", [a, b]))
+        // An account of the owner that cannot reach the transcript is passed over.
+        XCTAssertEqual(pick("owner-a", "\(home)/.claude-b", [c, a, b]), "a")
+        XCTAssertNil(pick("owner-a", "\(home)/.claude-b", [c, b]))
+        // The owner's account at its limit: the session stays where it was switched to.
+        var limited = a
+        limited.limit = ClaudeAccountLimit(kind: .usageLimit, resetsAt: Date().addingTimeInterval(3600))
+        XCTAssertNil(pick("owner-a", "\(home)/.claude-b", [limited, b]))
         // The default config directory (a plain claude) reads ~/.claude.json.
-        XCTAssertNil(ClaudeSessionOwner.accountToResume(owner: "owner-default", current: nil, accounts: accounts, home: home))
-        XCTAssertEqual(ClaudeSessionOwner.accountToResume(owner: "owner-b", current: nil, accounts: accounts, home: home)?.name, "b")
+        XCTAssertNil(pick("owner-default", nil, [a, b]))
+        XCTAssertEqual(pick("owner-b", nil, [a, b]), "b")
     }
 }

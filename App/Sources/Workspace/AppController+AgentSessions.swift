@@ -101,11 +101,13 @@ extension AppController {
         guard let saved, !saved.isEmpty else { return }
         let mode = mode ?? AgentResumeSettings.mode
         let panes = workspace.orderedPanes
+        var logins: [String: String?] = [:]
         for entry in saved {
             guard let pane = panes[safe: entry.paneIndex], pane.kind == .terminal, pane.preview == nil,
                   entry.session.host == pane.ssh?.launch.host, AgentResume.command(for: entry.session) != nil else { continue }
             guard mode != .never else { continue }
-            let session = sessionUnderOwner(entry.session)
+            let session = sessionUnderOwner(entry.session, logins: &logins)
+            if session.account != entry.session.account, session.account != nil { pane.claudeAccount = session.account }
             // Sessions saved before the history existed show up in it too.
             if agentHistory.record(session) { agentHistoryDirty = true }
             pane.agentSession = session
@@ -127,12 +129,23 @@ extension AppController {
 
     /// A restored Claude Code session under the account signed in as its owner, when it was saved under another login:
     /// resumed there, Claude Code would stop at "This session belongs to another account" (#790, #787).
-    private func sessionUnderOwner(_ session: AgentSession) -> AgentSession {
-        guard session.agent == .claude, session.host == nil,
+    /// `logins`: each config directory's login, read once per restore.
+    private func sessionUnderOwner(_ session: AgentSession, logins: inout [String: String?]) -> AgentSession {
+        guard session.agent == .claude, session.host == nil, claudeAccounts.accounts.count > 1,
               let path = ClaudeTurnState.transcriptPath(sessionID: session.sessionID, configDir: session.configDir),
-              let owner = ClaudeSessionOwner.owner(transcriptAt: path),
-              let account = ClaudeSessionOwner.accountToResume(owner: owner, current: session.configDir,
-                                                               accounts: claudeAccounts.accounts) else { return session }
+              let owner = ClaudeSessionOwner.owner(transcriptAt: path) else { return session }
+        var cache = logins
+        defer { logins = cache }
+        let login: (String) -> String? = { dir in
+            if let known = cache[dir] { return known }
+            let read = ClaudeSessionOwner.login(configDir: dir)
+            cache[dir] = read
+            return read
+        }
+        guard let account = ClaudeSessionOwner.accountToResume(sessionID: session.sessionID, owner: owner,
+                                                               current: session.configDir,
+                                                               accounts: claudeAccounts.accounts, login: login)
+        else { return session }
         var moved = session
         moved.account = account.name
         moved.configDir = ClaudeAccounts.expandedPath(account.configDir)
