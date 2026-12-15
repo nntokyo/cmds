@@ -28,17 +28,19 @@ final class ClaudeSessionOwnerTests: XCTestCase {
 
     func testOwnerFromTheTranscript() {
         let transcript = Data(("""
-            {"type":"session-owner","accountUuid":"owner-a","sessionId":"s"}
+            {"type":"session-owner","accountUuid":"owner-a","via":"login","sessionId":"s"}
             {"type":"user","message":"mentions \\"type\\":\\"session-owner\\" in text"}
             {"type":"assistant"}
             """).utf8)
         XCTAssertEqual(ClaudeSessionOwner.owner(transcript: transcript), "owner-a")
         XCTAssertNil(ClaudeSessionOwner.owner(transcript: Data(#"{"type":"user"}"#.utf8)))
+        // A record without "via":"login": Claude Code was seen resuming those under another login (#794).
+        XCTAssertNil(ClaudeSessionOwner.owner(transcript: Data(#"{"type":"session-owner","accountUuid":"owner-a","sessionId":"s"}"#.utf8)))
     }
 
     func testOwnerFromTheStartOfALongFile() throws {
         let path = "\(home)/t.jsonl"
-        var text = #"{"type":"session-owner","accountUuid":"owner-b"}"# + "\n"
+        var text = #"{"type":"session-owner","accountUuid":"owner-b","via":"login"}"# + "\n"
         text += String(repeating: #"{"type":"assistant","x":"0123456789"}"# + "\n", count: 400)
         try Data(text.utf8).write(to: URL(fileURLWithPath: path))
         XCTAssertEqual(ClaudeSessionOwner.owner(transcriptAt: path, window: 1024), "owner-b")

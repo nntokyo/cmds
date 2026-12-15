@@ -4,7 +4,9 @@ import Foundation
 /// `accountUuid`) and, resumed under another login, stops at "This session belongs to another account" (#787).
 /// Each account's login is in its `.claude.json` (`oauthAccount.accountUuid`).
 public enum ClaudeSessionOwner {
-    /// The owner's account id in a transcript, nil when none is recorded.
+    /// The owner's account id in a transcript, nil when none is recorded. Only records made through a sign-in
+    /// (`"via":"login"`) count: those are the ones seen to stop a resume under another login; sessions whose records
+    /// lack it resumed under another login without a question (#794).
     public static func owner(transcript data: Data) -> String? {
         let marker = Data(#""type":"session-owner""#.utf8)
         var owner: String?
@@ -14,7 +16,7 @@ public enum ClaudeSessionOwner {
             let lineStart = data[..<found.lowerBound].lastIndex(of: UInt8(ascii: "\n")).map { $0 + 1 } ?? data.startIndex
             let lineEnd = data[found.upperBound...].firstIndex(of: UInt8(ascii: "\n")) ?? data.endIndex
             if let entry = try? JSONSerialization.jsonObject(with: data[lineStart..<lineEnd]) as? [String: Any],
-               let id = entry["accountUuid"] as? String, !id.isEmpty {
+               entry["via"] as? String == "login", let id = entry["accountUuid"] as? String, !id.isEmpty {
                 owner = id
             }
             start = lineEnd
