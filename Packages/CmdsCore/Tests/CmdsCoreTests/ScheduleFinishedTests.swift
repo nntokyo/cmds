@@ -93,10 +93,4 @@ final class ScheduleFinishedTests: XCTestCase {
         let finished = Data(#"{"schedule":{"id":"s00000001"},"deletedAt":1793000000,"reason":"finished"}"#.utf8)
         XCTAssertEqual(try JSONDecoder().decode(DeletedSchedule.self, from: finished).reason, .finished)
     }
-
-    /// The limit of schedules on tells how to add one anyway: turned off (#785).
-    func testLimitMessageOffersAddingOff() {
-        XCTAssertTrue(ScheduleProblem.tooManySchedules.english.contains("--disabled"))
-        XCTAssertTrue(ScheduleProblem.tooManySchedules.english.contains("enabled: false"))
-    }
 }

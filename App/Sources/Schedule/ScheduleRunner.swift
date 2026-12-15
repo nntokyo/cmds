@@ -511,9 +511,16 @@ final class ScheduleRunner {
         return problems
     }
 
-    private func validate(_ draft: ScheduleDraft, excluding id: String?, full: Bool) throws {
+    private func validate(_ draft: ScheduleDraft, excluding id: String?, full: Bool, adding: Bool = false) throws {
         let problems = problems(draft, excluding: id, full: full)
-        guard problems.isEmpty else { throw RPCError.invalidParams(problems.map(\.english).joined(separator: "; ")) }
+        guard problems.isEmpty else {
+            var text = problems.map(\.english).joined(separator: "; ")
+            // A new schedule can still be added off, which does not count; agents stopped here (#785).
+            if adding, problems.contains(.tooManySchedules) {
+                text += "; or add this one turned off (`--disabled`, or enabled: false) and turn it on later"
+            }
+            throw RPCError.invalidParams(text)
+        }
     }
 
     private static func dependsOnNow(_ problem: ScheduleProblem) -> Bool {
@@ -556,7 +563,7 @@ final class ScheduleRunner {
     func add(_ draft: ScheduleDraft, origin: ScheduleOrigin) throws -> Schedule {
         try requireWritable()
         let draft = try storingPaneTags(draft)
-        try validate(draft, excluding: nil, full: true)
+        try validate(draft, excluding: nil, full: true, adding: true)
         let now = now()
         var schedule = Schedule(id: ScheduleIDs.make(prefix: ScheduleIDs.schedulePrefix, taken: Set(schedules.map(\.id))),
                                 draft: draft, origin: origin, createdAt: now)

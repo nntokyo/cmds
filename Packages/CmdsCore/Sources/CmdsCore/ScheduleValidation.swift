@@ -51,9 +51,7 @@ public enum ScheduleProblem: Equatable, Sendable {
         switch self {
         case .nameInvalid: return "the name must be 1 to \(ScheduleLimits.maxNameLength) characters without control characters"
         case .tooManySchedules:
-            // Agents stopped here although a schedule added off does not count (#785).
-            return "at most \(ScheduleLimits.maxSchedules) schedules on at once: turn one off or delete one, or add this one "
-                + "turned off (`--disabled`, or enabled: false) and turn it on later (schedules that are off do not count)"
+            return "at most \(ScheduleLimits.maxSchedules) schedules on at once: turn one off or delete one (schedules that are off do not count)"
         case .tooManyStoredSchedules:
             return "at most \(ScheduleLimits.maxStoredSchedules) schedules kept: delete one that is off"
         case .onceInPast: return "the time has already passed"
