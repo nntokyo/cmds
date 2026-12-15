@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-12-16
+
 ### Changed
 
 - Agents: after a restart, a Claude Code session saved under an account signed in with another Claude login than its owner is resumed under the account of its owner, instead of stopping at "This session belongs to another account" (#790).
