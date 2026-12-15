@@ -92,8 +92,15 @@ extension ScheduleRunner {
             if let account = action.account { return account }
             // "When work resets": the session continues under work (if it moved to another account, it is skipped).
             if let triggerAccount { return triggerAccount }
-            guard case .pane(let pane) = sessionPane(action) else { return nil }
-            return pane.claudeAccount ?? sessionRecord(action.sessionID, agent: .claude, in: pane)?.account
+            switch sessionPane(action) {
+            case .pane(let pane):
+                return pane.claudeAccount ?? sessionRecord(action.sessionID, agent: .claude, in: pane)?.account
+            case .none:
+                // Resumed in a new workspace under the account Recent Sessions remembers (#777): waited for, checked.
+                return controller.agentHistory.local(.claude, id: action.sessionID)?.account
+            case .ambiguous:
+                return nil
+            }
         case .sendText:
             // "When work resets": waits until it has.
             return triggerAccount
