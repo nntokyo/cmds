@@ -682,8 +682,13 @@ final class SyncServer {
             return
         }
         guard spendInput(size, from: client) else { return }
-        // Keystrokes from the phone are typed (no bracketed paste); multi-line text keeps the paste path.
-        if input.text.contains(where: \.isNewline) {
+        // Keystrokes from the phone are typed (no bracketed paste). Multi-line text from the line field (or pasted
+        // into the terminal view) is one paste, line breaks inside it, as on the Mac: `sendText` would take each line
+        // break as Return and send it to an agent line by line (#767). Text with other control characters (keys from
+        // the key bar) keeps `sendText`, which turns them into keys.
+        if let pasted = PhoneInputText.multiLinePaste(input.text) {
+            perform(client) { try AppController.shared.pasteText(paneID: input.paneID, text: pasted) }
+        } else if input.text.contains(where: \.isNewline) {
             perform(client) { try AppController.shared.sendText(paneID: input.paneID, text: input.text) }
         } else {
             perform(client) { try AppController.shared.typeText(paneID: input.paneID, text: input.text) }
