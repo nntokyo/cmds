@@ -133,3 +133,12 @@ protocol TerminalSurface: AnyObject {
 protocol TerminalEngine: AnyObject {
     func makeSurface(config: TerminalLaunchConfig) -> TerminalSurface
 }
+
+extension TerminalSurface {
+    /// An instruction for an agent (a schedule's prompt, a queued instruction) as one paste, line breaks kept inside
+    /// it; control characters that would act as keys are dropped (`ChatMessageText.pasteable`). Not Return (#762).
+    func pastePrompt(_ text: String) {
+        guard let message = ChatMessageText.pasteable(text) else { return }
+        pasteText(message)
+    }
+}
