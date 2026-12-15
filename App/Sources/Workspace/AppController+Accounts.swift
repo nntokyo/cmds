@@ -93,7 +93,8 @@ extension AppController {
                                        sameSignInAs: signIns[account.name].flatMap { id in
                                            accounts.first { !$0.hasName(account.name) && signIns[$0.name] == id }?.name
                                        },
-                                       needsSetup: ClaudeAccountSetup.state(of: account).map { !$0.isComplete })
+                                       needsSetup: ClaudeAccountSetup.state(of: account).map { !$0.isComplete },
+                                       signInFailedAt: account.signInFailed(at: now) ? account.signInFailedAt : nil)
         }
         let missing = chromeHostMissing()
         return ClaudeAccountList(accounts: statuses, autoSwitch: claudeAccounts.autoSwitch,
@@ -269,6 +270,19 @@ extension AppController {
             session.account = nil
             session.configDir = nil
         }
+    }
+
+    // MARK: Failed sign-ins (#797)
+
+    /// A prompt in `pane` was answered with a failed sign-in (true) or seen working (false): notes it on the pane's
+    /// account, so switches skip it until it works again.
+    func noteSignIn(failed: Bool, in pane: Pane, now: Date = Date()) {
+        guard pane.ssh == nil, let name = currentAccount(of: pane),
+              let index = claudeAccounts.accounts.firstIndex(where: { $0.hasName(name) }) else { return }
+        // A prompt that worked clears it; one that worked while nothing was noted changes nothing (no save).
+        guard failed || claudeAccounts.accounts[index].signInFailedAt != nil else { return }
+        claudeAccounts.accounts[index].signInFailedAt = failed ? now : nil
+        saveClaudeAccounts()
     }
 
     // MARK: Detecting limits

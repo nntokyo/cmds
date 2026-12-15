@@ -275,6 +275,9 @@ enum Format {
             }
             if let other = account.sameSignInAs { line += "  same sign-in as \(other)" }
             if account.needsSetup == true { line += "  not set up (cmds accounts setup \(account.name))" }
+            if let failed = account.signInFailedAt {
+                line += "  sign-in failed \(AgentFormat.resetTime(failed, now: now)) (run /login in a pane of it)"
+            }
             switch account.sessions {
             case .shared: line += "  sessions shared"
             case .missing, .separate: line += "  sessions not shared"

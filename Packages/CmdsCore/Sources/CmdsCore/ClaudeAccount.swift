@@ -14,6 +14,12 @@ public struct ClaudeAccount: Codable, Equatable, Sendable {
     public var configDir: String
     /// The last usage / rate limit seen for this account; kept after it has reset (`ClaudeAccountLimit.isActive`).
     public var limit: ClaudeAccountLimit?
+    /// When Claude Code last answered a prompt under this account that its sign-in failed (#797); cleared once a prompt
+    /// works under it again.
+    public var signInFailedAt: Date?
+
+    /// How long a failed sign-in keeps the account out of switches without a prompt seen working (#797).
+    public static let signInFailureKeep: TimeInterval = 12 * 3600
 
     public init(name: String, configDir: String, limit: ClaudeAccountLimit? = nil) {
         self.name = name
@@ -22,6 +28,11 @@ public struct ClaudeAccount: Codable, Equatable, Sendable {
     }
 
     public func isLimited(at now: Date = Date()) -> Bool { limit?.isActive(at: now) ?? false }
+
+    /// Its sign-in was seen failing in the last 12 hours, and no prompt worked under it since (#797).
+    public func signInFailed(at now: Date = Date()) -> Bool {
+        signInFailedAt.map { now.timeIntervalSince($0) < Self.signInFailureKeep } ?? false
+    }
 
     /// Account names are unique ignoring case (`ClaudeAccountSettings`), so they are matched that way.
     public func hasName(_ other: String) -> Bool { name.caseInsensitiveCompare(other) == .orderedSame }
@@ -248,13 +259,13 @@ public enum ClaudeAccounts {
                             usable: (ClaudeAccount) -> Bool = { configDirExists($0) }) -> ClaudeAccount? {
         let start = current.flatMap { name in accounts.firstIndex { $0.hasName(name) } }
         let ordered = start.map { Array(accounts[($0 + 1)...] + accounts[..<$0]) } ?? accounts
-        return ordered.first { !$0.isLimited(at: now) && usable($0) }
+        return ordered.first { !$0.isLimited(at: now) && !$0.signInFailed(at: now) && usable($0) }
     }
 
     /// `--account auto`: the first account in order without an active limit whose config directory exists (`usable`).
     public static func firstAvailable(in accounts: [ClaudeAccount], now: Date = Date(),
                                       usable: (ClaudeAccount) -> Bool = { configDirExists($0) }) -> ClaudeAccount? {
-        accounts.first { !$0.isLimited(at: now) && usable($0) }
+        accounts.first { !$0.isLimited(at: now) && !$0.signInFailed(at: now) && usable($0) }
     }
 
     /// The limit to keep when a new one is seen: a later reset wins; an estimate never replaces a known time
@@ -329,9 +340,12 @@ public struct ClaudeAccountStatus: Codable, Equatable, Sendable {
     /// The account's `settings.json` lacks cmds's status line or hooks (`ClaudeAccountSetup`): its panes show no
     /// account button and cannot be switched. nil when the config directory does not exist.
     public var needsSetup: Bool?
+    /// Claude Code's sign-in under this account was seen failing (`ClaudeAccount.signInFailed`, #797); nil otherwise.
+    public var signInFailedAt: Date?
 
     public init(name: String, configDir: String, exists: Bool, limit: ClaudeAccountLimit?, sessions: ClaudeProjectsLink,
-                panes: [String], sameSignInAs: String? = nil, needsSetup: Bool? = nil) {
+                panes: [String], sameSignInAs: String? = nil, needsSetup: Bool? = nil, signInFailedAt: Date? = nil) {
+        self.signInFailedAt = signInFailedAt
         self.sameSignInAs = sameSignInAs
         self.needsSetup = needsSetup
         self.name = name
