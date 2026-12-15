@@ -581,8 +581,9 @@ final class ScheduleRunner {
         let rearm = ScheduleValidation.rearms(old: old.draft, new: draft)
         try validate(draft, excluding: id, full: ScheduleValidation.needsFullCheck(old: old.draft, new: draft))
         schedules[index].draft = draft
-        // Another target, or turned on again: the pane is looked for afresh (#770).
-        if draft.action != old.draft.action || (draft.enabled && !old.enabled) { schedules[index].forgetPaneGone() }
+        // Another target, or turned on or off by hand: the pane is looked for afresh, and a schedule turned off by
+        // hand is not said to be off because of its pane (#770, #772).
+        if draft.action != old.draft.action || draft.enabled != old.enabled { schedules[index].forgetPaneGone() }
         dropKeptPrompt(of: id)  // a prompt kept for its pane is the old text, maybe for a schedule now off (#738)
         if !draft.enabled {
             schedules[index].nextFireAt = nil
