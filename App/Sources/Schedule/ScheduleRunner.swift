@@ -562,6 +562,8 @@ final class ScheduleRunner {
         let rearm = ScheduleValidation.rearms(old: old.draft, new: draft)
         try validate(draft, excluding: id, full: ScheduleValidation.needsFullCheck(old: old.draft, new: draft))
         schedules[index].draft = draft
+        // Another target, or turned on again: the pane is looked for afresh (#770).
+        if draft.action != old.draft.action || (draft.enabled && !old.enabled) { schedules[index].forgetPaneGone() }
         dropKeptPrompt(of: id)  // a prompt kept for its pane is the old text, maybe for a schedule now off (#738)
         if !draft.enabled {
             schedules[index].nextFireAt = nil
@@ -671,13 +673,18 @@ final class ScheduleRunner {
         }
     }
 
-    /// A schedule whose pane has been gone for a day (`ScheduleHistory.paneGoneSince`) is turned off and kept, and the
-    /// user told once; turning it on again without another pane turns it off at its next skip (#770). True when it
-    /// was turned off (`run` is then not notified as a skip).
+    /// Counts the run in the schedule's row of "pane not found" skips (`Schedule.notePaneGone`); a schedule whose pane
+    /// has been gone for a day is turned off and kept, and the user told once. Turning it on again or giving it another
+    /// target starts the row again (`update`) (#770). True when it was turned off (`run` is then not notified as a skip).
     func turnOffIfPaneGone(_ run: ScheduleRun) -> Bool {
-        guard !readOnly, run.state == .skipped, run.reason == .paneNotFound,
-              let index = schedules.firstIndex(where: { $0.id == run.scheduleID }), schedules[index].enabled,
-              let since = ScheduleHistory.paneGoneSince(history, scheduleID: run.scheduleID, now: now()) else { return false }
+        guard !readOnly, run.state != .missed, let index = schedules.firstIndex(where: { $0.id == run.scheduleID }) else { return false }
+        let before = (schedules[index].paneGoneSince, schedules[index].paneGoneSkips)
+        schedules[index].notePaneGone(run)
+        let changed = before != (schedules[index].paneGoneSince, schedules[index].paneGoneSkips)
+        guard schedules[index].enabled, let since = schedules[index].paneGoneLongEnough(now: now()) else {
+            if changed { save() }
+            return false
+        }
         let id = run.scheduleID
         scheduleLog.info("schedule \(id, privacy: .public) turned off: its pane has been gone since \(since.timeIntervalSince1970)")
         schedules[index].enabled = false

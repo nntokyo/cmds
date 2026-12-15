@@ -160,30 +160,6 @@ public enum ScheduleHistory {
         return kept
     }
 
-    /// A schedule skipped this many times in a row because its pane was gone (#770)…
-    public static let paneGoneMinSkips = 3
-    /// …the first of them at least this long ago, is turned off.
-    public static let paneGoneMinSpan: TimeInterval = 24 * 3600
-
-    /// When the schedule's pane went missing, if it has been gone long enough to turn the schedule off (#770): its
-    /// latest runs are at least `paneGoneMinSkips` `paneNotFound` skips in a row, the first of them `paneGoneMinSpan`
-    /// or more before `now`. A missed run (the Mac asleep, cmds not running) says nothing about the pane and neither
-    /// counts nor breaks the row; any other outcome breaks it. A row that fills the schedule's whole history
-    /// (`maxRunsPerSchedule`, a short interval) counts as long enough: its start is no longer known. Nil otherwise.
-    public static func paneGoneSince(_ runs: [ScheduleRun], scheduleID: String, now: Date) -> Date? {
-        let own = runs.filter { $0.scheduleID == scheduleID && $0.state != .missed }
-            .sorted { $0.lastActivityAt > $1.lastActivityAt }
-        var first: Date?
-        var count = 0
-        for run in own {
-            guard run.state == .skipped, run.reason == .paneNotFound else { break }
-            first = run.startedAt
-            count += 1
-        }
-        guard let first, count >= paneGoneMinSkips else { return nil }
-        if now.timeIntervalSince(first) >= paneGoneMinSpan { return first }
-        return count >= ScheduleLimits.maxRunsPerSchedule ? first : nil
-    }
 }
 
 // MARK: - API results
