@@ -267,6 +267,25 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: codex, elapsed: 1, expect: session), .skip(.notClaude))
     }
 
+    /// The folder trust question for a folder another account trusts: answered (Return) when the run started the
+    /// agent; never into an agent the run found running, nor for any other question (#775).
+    func testAnswersTheTrustQuestionOfAFolderTrustedElsewhere() {
+        let resumed = T.Expectation(sessionID: "abc", startsAgent: true, ownsPane: false)
+        var question = agent(nil)
+        question.choiceOnScreen = true
+        question.inputBoxMissing = true
+        question.trustQuestionAnswerable = true
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: question, elapsed: 2, expect: resumed), .answerTrust)
+        let running = T.Expectation(sessionID: "abc", startsAgent: false, ownsPane: false)
+        XCTAssertNotEqual(T.step(state: .waitingForAgent, observation: question, elapsed: 2, expect: running), .answerTrust)
+        question.trustQuestionAnswerable = false
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: question, elapsed: 2, expect: resumed), .wait)
+        // Once the session reports, there is no question to answer.
+        var reported = agent("abc")
+        reported.trustQuestionAnswerable = true
+        XCTAssertNotEqual(T.step(state: .waitingForAgent, observation: reported, elapsed: 2, expect: resumed), .answerTrust)
+    }
+
     /// Claude Code asks something before the session starts (the folder trust question under a new account): the run
     /// waits for a person's answer, then for the session, and types nothing into the question.
     func testWaitsForTheAnswerToAStartDialog() {

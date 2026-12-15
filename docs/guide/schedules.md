@@ -120,7 +120,9 @@ A schedule types only where it may, and only once:
   in the order they came due (a run waits up to 30 minutes for the pane, then it is skipped).
 - **A question before the session starts is yours to answer.** When a resumed Claude Code asks something before its
   session begins (the folder trust question under an account that has not opened the folder, as after an account
-  switch), the run waits for your answer, for up to 12 hours, and types nothing into the question. Once you have
+  switch), the run waits for your answer, for up to 12 hours, and types nothing into the question. The one exception
+  is the folder trust question for a folder you trusted under another of your Claude accounts: the run answers "Yes"
+  itself (#775). Once you have
   answered and the session is there, the prompt goes in ("continue" after an account switch or a restart included).
   A screen with neither a question nor an input box cmds can read is waited for 30 minutes only, then the run fails
   ("the agent's input box was not found"), so it does not hold the pane for hours.
