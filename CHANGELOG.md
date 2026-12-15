@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-15
+
 ### Changed
 
 - Schedules: a schedule turned off because its pane was gone says so in `cmds schedule list` and the Schedules window, with since when, instead of the note for a schedule that is still skipping (#772).
