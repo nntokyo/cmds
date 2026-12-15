@@ -1965,6 +1965,17 @@
         }
       }
     },
+    "50 schedules are already on, so this one is saved off. Turn another off, then turn this one on in the list." : {
+      "comment" : "schedule editor note (#782)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンのスケジュールがすでに50個あるため、これはオフで保存されます。ほかのものをオフにしてから、一覧でこれをオンにしてください。"
+          }
+        }
+      }
+    },
     "50 schedules are already on. Turn one off or delete one." : {
       "comment" : "schedule problem (#740)",
       "localizations" : {
@@ -2176,6 +2187,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "このアカウント（CLAUDE_CONFIG_DIR）を使うシェルで新しいワークスペースを開きます。そこでclaudeを起動し、初回は/loginしてください"
+          }
+        }
+      }
+    },
+    "50 schedules are already on: it is saved off unless you turn one off first." : {
+      "comment" : "notification body addition: a proposal at the limit of schedules on (#782)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンのスケジュールがすでに50個あります。先にどれかをオフにしない限り、オフで保存されます。"
           }
         }
       }
@@ -12600,6 +12622,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "複数のペインがこのセッションを持っています。"
+          }
+        }
+      }
+    },
+    "Save Off" : {
+      "comment" : "schedule editor: Save when the schedule is saved turned off (#782)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフで保存"
           }
         }
       }

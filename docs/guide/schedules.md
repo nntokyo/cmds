@@ -139,6 +139,9 @@ A schedule types only where it may, and only once:
   agent's proposal, with what it types or starts shown in full; only your **Save** adds it (with the agent's pane as
   its origin; Return does not save a proposal) and **Cancel** drops it. Proposals you have not reviewed open when you
   next open the Schedules window (at most 5, two per agent, one a minute, kept 24 hours, forgotten on a relaunch).
+  With 50 schedules already on, a proposal still reaches you, and the notification says so; the editor's button is
+  then **Save Off** (a new schedule you make there too): it is added turned off, and you turn it on in the list once
+  another is off (#782). The agent is told it will be saved off.
   `request_schedule_run` asks with a notification whose **Run Now** runs it (unlocked Mac, within an hour, only if the
   schedule is unchanged) ([MCP server](ai-agents.md#mcp-server), #551). This holds for the MCP tools only: an agent
   allowed to run shell commands can still run `cmds schedule add` or `cmds schedule run` itself, which needs no click,
