@@ -54,6 +54,11 @@ public struct AgentSessionHistory: Codable, Equatable, Sendable {
         return true
     }
 
+    /// The remembered local session `id` of `agent` (no SSH host): where it ran and under which account (#777).
+    public func local(_ agent: AgentKind, id: String) -> AgentSession? {
+        sessions.first { $0.agent == agent && $0.sessionID == id && $0.host == nil }
+    }
+
     /// The `count` newest sessions.
     public func recent(_ count: Int = AgentSessionHistory.shown) -> [AgentSession] {
         Array(sessions.prefix(max(0, count)))
