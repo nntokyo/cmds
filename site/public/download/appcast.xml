@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.92.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.92.0</link>
-      <sparkle:version>116</sparkle:version>
-      <sparkle:shortVersionString>0.92.0</sparkle:shortVersionString>
+      <title>cmds 0.93.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.93.0</link>
+      <sparkle:version>117</sparkle:version>
+      <sparkle:shortVersionString>0.93.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 15 Dec 2026 22:09:32 GMT</pubDate>
+      <pubDate>Tue, 15 Dec 2026 22:57:13 GMT</pubDate>
       <description><![CDATA[
 <h3>変更</h3>
 <ul>
-<li>アカウント：スケジュールのプロンプトで Claude Code のサインインに失敗したアカウントは、「サインインに失敗」と表示します（cmds accounts、アカウントメニュー、アカウントのウィンドウ）。自動の切り替えはそのアカウントを使わず、--account auto はほかに空きがないときだけ使います。プロンプトがまた動くか、12 時間たつと元に戻ります（#797）。</li>
+<li>スケジュール：あなたにしか直せない失敗（別のアカウントのセッションについての Claude Code の質問、サインインの失敗）は、ペインが見つからないときと同じく 1 回だけ通知します。同じ理由で続く失敗は履歴にだけ残り、続いているあいだは 12 時間ごとにもう一度知らせます。再起動のあとの続行は毎回知らせます（#801）。</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>Accounts: an account whose Claude Code sign-in was seen failing shows "sign-in failed" (cmds accounts, the account menu, the Accounts window); automatic switches skip it and --account auto takes it only when no other is free, until a prompt works under it again or for 12 hours (#797).</li>
+<li>Schedules: a failure only you can fix (Claude Code's question about another account's session, a failed sign-in) is notified once; the next runs that end the same way are only in the history, and told again each 12 hours it lasts (#801).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.92.0/cmds-0.92.0.dmg" length="21120694" type="application/octet-stream" sparkle:edSignature="9JiV4dTSy8bpQsboB8T3WhoYARg4I5Sq/kmuJ+l2p3vjOFgx/lzkkXWdN88AzWs1QIj/FdwI0PlyEScZpkoUAw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.93.0/cmds-0.93.0.dmg" length="21122415" type="application/octet-stream" sparkle:edSignature="bNq0twU09gwYGpV65Z5R8MG74N8/bmL+S5dTGY12Xxs86/hOZbr4k3ezm0YqyX5lpN1pq0sSVkUOAfC7TyMvAQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 1gKSG46cB8WZFmFXQjgDuZ1uckJjAkLG5VCp3VOjIdBN4rmBIIWmCj1Gzj2xg2toNsSUeReL/uxt8z8SCR6yBQ==
-length: 2088
+edSignature: 1T4TkUwfAKpSuf9aKg9Z8H3CzBRLGXXox2Ax4tPmA+W7RwdiZPpOHneY8DT9YdNQ6joTOw5FuniPWWEHMNL6DA==
+length: 2010
 -->
