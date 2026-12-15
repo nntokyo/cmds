@@ -262,6 +262,10 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
                 field.stringValue = String(localized: "Limit — \(AppController.localizedReset(limit))")
                 field.textColor = .systemOrange
                 field.toolTip = limit.message
+                if account.signInFailedAt != nil {
+                    field.stringValue += " · " + ClaudeAccountMenu.signInFailedNote
+                    field.toolTip = ClaudeAccountMenu.signInFailedHelp
+                }
             } else if let note = ClaudeAccountMenu.note(account) {
                 // Not signed in, or one Claude account under two names: nothing to switch to.
                 field.stringValue = note
@@ -269,6 +273,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
                 field.toolTip = account.needsSetup == true
                     ? String(localized: "This account’s settings.json lacks cmds’s status line or hooks: click Set Up for cmds….")
                     : account.sameSignInAs.map { AccountSwitchProblem.sameSignIn(account: $0).localized }
+                        ?? (account.signInFailedAt != nil ? ClaudeAccountMenu.signInFailedHelp : nil)
             } else {
                 field.stringValue = String(localized: "Available")
             }
