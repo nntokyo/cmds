@@ -78,4 +78,11 @@ public enum ClaudeFolderTrust {
     private static func contains(_ outer: String, _ inner: String) -> Bool {
         inner == outer || inner.hasPrefix(outer == "/" ? "/" : outer + "/")
     }
+
+    /// Claude Code asks what to do with a session another account started (resumed under a different login): exit,
+    /// change login, or copy it. Only a person can choose; a schedule run stops at it (#787).
+    public static func otherAccountQuestion(screen: String) -> Bool {
+        screen.contains("This session belongs to another account")
+            && screen.range(of: #"❯\s*(Exit Claude Code|Change login|Copy to )"#, options: .regularExpression) != nil
+    }
 }

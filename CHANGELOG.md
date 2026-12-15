@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Schedules: when Claude Code asks what to do with a session of another account (a session resumed under a different login), a run fails at once with that reason, and you are notified; it no longer waits up to 30 minutes on a screen only you can answer while the next firings are skipped (#787).
 - Schedules: the error at the limit of 50 schedules on also says the schedule can be added turned off (`--disabled`, or `enabled: false`) and turned on later (#785).
 
 ## [0.88.0] - 2026-12-16

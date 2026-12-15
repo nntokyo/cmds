@@ -7658,6 +7658,17 @@
         }
       }
     },
+    "Claude Code asks what to do with a session of another account: choose in the pane." : {
+      "comment" : "schedule run reason (#787)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code が別のアカウントのセッションをどうするか尋ねています。ペインで選んでください。"
+          }
+        }
+      }
+    },
     "Its pane is gone, so it is skipped. Choose another pane." : {
       "comment" : "schedule problem (#717)",
       "localizations" : {

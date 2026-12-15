@@ -91,4 +91,27 @@ final class ClaudeFolderTrustTests: XCTestCase {
         XCTAssertFalse(ClaudeFolderTrust.trustedElsewhere(folder: home + "/Plain", configDirs: ["~/.claude", home + "/.claude"],
                                                           except: "~/.claude", home: home))
     }
+
+    /// The screen Claude Code shows when it resumes a session another account started (#787).
+    func testOtherAccountQuestion() {
+        let screen = """
+            ▔▔▔▔▔▔▔▔▔▔
+              This session belongs to another account
+
+              Started as    another account
+              Logged in as  someone@example.com (Team)
+
+              ❯ Exit Claude Code
+                Change login
+                Copy to someone@example.com (Team) and continue
+
+              enter to confirm · esc to exit
+            """
+        XCTAssertTrue(ClaudeFolderTrust.otherAccountQuestion(screen: screen))
+        XCTAssertTrue(ClaudeFolderTrust.otherAccountQuestion(screen: screen.replacingOccurrences(of: "❯ Exit", with: "  Exit")
+            .replacingOccurrences(of: "  Change login", with: "❯ Change login")))
+        // Only the question, not the words in a conversation or a finished choice.
+        XCTAssertFalse(ClaudeFolderTrust.otherAccountQuestion(screen: "> why does it say This session belongs to another account?"))
+        XCTAssertFalse(ClaudeFolderTrust.otherAccountQuestion(screen: screen.replacingOccurrences(of: "❯ ", with: "  ")))
+    }
 }

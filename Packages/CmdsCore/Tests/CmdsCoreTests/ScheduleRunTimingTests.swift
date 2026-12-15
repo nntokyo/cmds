@@ -267,6 +267,23 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: codex, elapsed: 1, expect: session), .skip(.notClaude))
     }
 
+    /// Claude Code asking what to do with a session of another account: the run fails at once (notified), instead of
+    /// holding the pane for hours while every firing in between is skipped (#787).
+    func testFailsAtTheOtherAccountQuestion() {
+        // Not a numbered choice: no box either.
+        var question = agent(nil)
+        question.inputBoxMissing = true
+        question.otherAccountQuestion = true
+        for expect in [T.Expectation(sessionID: "abc", startsAgent: true, ownsPane: false),
+                       T.Expectation(sessionID: nil, startsAgent: false, ownsPane: false)] {
+            XCTAssertEqual(T.step(state: .waitingForAgent, observation: question, elapsed: 2, expect: expect),
+                           .fail(.sessionOfOtherAccount))
+        }
+        question.otherAccountQuestion = false
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: question, elapsed: 2,
+                              expect: T.Expectation(sessionID: "abc", startsAgent: true, ownsPane: false)), .wait)
+    }
+
     /// The folder trust question for a folder another account trusts: answered (Return) when the run started the
     /// agent; never into an agent the run found running, nor for any other question (#775).
     func testAnswersTheTrustQuestionOfAFolderTrustedElsewhere() {

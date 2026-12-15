@@ -211,6 +211,9 @@ extension ScheduleRunner {
             if o.choiceOnScreen { run.choiceAt = now }
         }
         o.trustQuestionAnswerable = o.choiceOnScreen && trustQuestionAnswerable(run, pane: pane, terminal: terminal, now: now)
+        // Not a numbered choice: told by its text (#787).
+        o.otherAccountQuestion = waitsToType && o.foreground == .agent
+            && ClaudeFolderTrust.otherAccountQuestion(screen: terminal.visibleText())
         o.sinceStartDialog = run.startDialogAt.map { now.timeIntervalSince($0) }
         o.sinceChoice = run.choiceAt.map { now.timeIntervalSince($0) }
         o.untilNextRun = schedules.first { $0.id == run.schedule.id && $0.enabled }?.nextFireAt
