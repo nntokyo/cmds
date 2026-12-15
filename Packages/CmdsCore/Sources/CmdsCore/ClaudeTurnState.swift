@@ -60,4 +60,28 @@ public enum ClaudeTurnState {
         try? handle.seek(toOffset: size > UInt64(tailBytes) ? size - UInt64(tailBytes) : 0)
         return cutOff(transcriptTail: handle.readDataToEndOfFile())
     }
+
+    /// Claude Code wrote an answer for a failed sign-in (an assistant entry with `"error":"authentication_failed"`,
+    /// shown as "Login reached its time limit · Please run /login") at or after `since` (#790).
+    public static func authenticationFailed(transcriptTail data: Data, since: Date) -> Bool {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        // The first line of a tail may be cut: it simply does not decode.
+        for line in data.split(separator: UInt8(ascii: "\n")).reversed() {
+            guard let entry = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+                  let stamp = (entry["timestamp"] as? String).flatMap(iso.date(from:)) else { continue }
+            if stamp < since { return false }
+            if entry["type"] as? String == "assistant", entry["error"] as? String == "authentication_failed" { return true }
+        }
+        return false
+    }
+
+    /// `authenticationFailed(transcriptTail:since:)` for the transcript at `path`.
+    public static func authenticationFailed(path: String, since: Date) -> Bool {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return false }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        try? handle.seek(toOffset: size > UInt64(tailBytes) ? size - UInt64(tailBytes) : 0)
+        return authenticationFailed(transcriptTail: handle.readDataToEndOfFile(), since: since)
+    }
 }

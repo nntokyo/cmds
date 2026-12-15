@@ -22,8 +22,8 @@ final class ActiveScheduleRun {
     /// The pane's screen and since when it has looked like that (reset on every state change).
     var screen = ScreenStability()
     var enterAt: Date?
-    /// Claude Code's expired sign-in lines on screen when Return was pressed (#790).
-    var loginLinesAtEnter = 0
+    /// The transcript of the Claude Code session the prompt went to, once found (#790).
+    var transcriptPath: String?
     /// Since when the run waits for another run to finish with its pane (`ScheduleRunner.claim`).
     var turnSince: Date?
     /// When the agent last showed a dialog in place of its input box while the run waited for it.
@@ -213,8 +213,14 @@ extension ScheduleRunner {
             if o.choiceOnScreen { run.choiceAt = now }
         }
         o.trustQuestionAnswerable = o.choiceOnScreen && trustQuestionAnswerable(run, pane: pane, terminal: terminal, now: now)
-        if run.record.state == .confirming {
-            o.loginExpiredSinceEnter = ScheduleRunTiming.loginExpiredLines(screen: terminal.visibleText()) > run.loginLinesAtEnter
+        // A failed sign-in is told by the transcript, not the screen (wrapped, scrolled or quoted lines, #790).
+        if run.record.state == .confirming, o.agent == .claude, let enterAt = run.enterAt, let session = pane.agentSession {
+            if run.transcriptPath == nil {
+                run.transcriptPath = ClaudeTurnState.transcriptPath(sessionID: session.sessionID, configDir: session.configDir)
+            }
+            o.loginExpiredSinceEnter = run.transcriptPath.map {
+                ClaudeTurnState.authenticationFailed(path: $0, since: enterAt.addingTimeInterval(-1))
+            } ?? false
         }
         // Not a numbered choice: told by its text (#787).
         o.otherAccountQuestion = waitsToType && o.foreground == .agent
@@ -366,7 +372,6 @@ extension ScheduleRunner {
 
     private func pressReturn(_ run: ActiveScheduleRun, now: Date) {
         guard let terminal = terminal(of: run) else { return finish(run, .failed, .paneClosed) }
-        run.loginLinesAtEnter = ScheduleRunTiming.loginExpiredLines(screen: terminal.visibleText())
         terminal.sendText("\r")
         run.enterAt = now
         move(run, to: .confirming, now: now)
