@@ -39,19 +39,30 @@ extension ScheduleRunner {
     /// can be restored for `ScheduleTrash.retention`. Never one with a run at work. True when any moved.
     @discardableResult
     func clearFinished(now: Date) -> Bool {
+        // Only where they can be kept: never dropped when Recently Deleted cannot be written.
+        guard !trashLocked else { return false }
         let busy = Set(active.map(\.record.scheduleID))
         let finished = schedules.filter { !busy.contains($0.id) && $0.finishedLongAgo(now: now) }
         guard !finished.isEmpty else { return false }
+        let before = trash
+        var ids: Set<String> = []
         for schedule in finished {
             guard let json = try? JSONValue.from(schedule) else { continue }
             trash.add(DeletedSchedule(schedule: json, deletedAt: now, reason: .finished), now: now)
-            dropKeptPrompt(of: schedule.id)
+            ids.insert(schedule.id)
         }
-        let ids = Set(finished.map(\.id))
+        // Kept first: a schedule leaves the list only once Recently Deleted holds it on disk.
+        do {
+            try ScheduleStore.save(trash, to: trashURL)
+        } catch {
+            trash = before
+            scheduleLog.error("could not keep finished schedules, left in the list: \(String(describing: error), privacy: .public)")
+            return false
+        }
+        ids.forEach(dropKeptPrompt(of:))
         dropCleared(ids)
-        scheduleLog.info("moved \(finished.count) finished schedules to Recently Deleted")
-        saveTrash()
-        return true
+        scheduleLog.info("moved \(ids.count) finished schedules to Recently Deleted")
+        return !ids.isEmpty
     }
 
     func keepDropped(_ dropped: [(json: JSONValue, problem: String)]) {
