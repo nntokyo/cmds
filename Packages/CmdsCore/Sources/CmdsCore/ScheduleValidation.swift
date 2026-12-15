@@ -50,11 +50,20 @@ public enum ScheduleProblem: Equatable, Sendable {
     /// question about another account's session, a failed sign-in), so its next runs end the same way (#801).
     case waitsForYou(ScheduleReason)
 
-    /// `waitsForYou` when the schedule's last run (newest first in `history`) ended on what only a person can fix in
-    /// the pane; nil once a later run ends any other way. A pane gone or several matching panes are told by the target.
-    public static func waiting(lastRun: ScheduleRun?) -> ScheduleProblem? {
-        guard let reason = lastRun?.reason, reason == .sessionOfOtherAccount || reason == .claudeLoginExpired else { return nil }
+    /// `waitsForYou` when the schedule's last run that reached its pane (`runs`: its runs, newest first; skipped,
+    /// missed and cancelled ones are passed over) ended on what only a person can fix there. Nil once a later run ends
+    /// another way, while the schedule is off, or when it now types into another pane than that run's (#804).
+    public static func waiting(runs: [ScheduleRun], enabled: Bool, targetPane: String?) -> ScheduleProblem? {
+        guard enabled, let last = runs.first(where: { $0.state == .failed || $0.state == .succeeded }),
+              let reason = last.reason, reason == .sessionOfOtherAccount || reason == .claudeLoginExpired,
+              targetPane == nil || last.pane == nil || last.pane == targetPane else { return nil }
         return .waitsForYou(reason)
+    }
+
+    /// The schedule runs, but its runs fail until a person acts in the pane: not "cannot run" (#804).
+    public var waits: Bool {
+        if case .waitsForYou = self { return true }
+        return false
     }
 
     public var english: String {

@@ -426,8 +426,6 @@ final class ScheduleRunner {
             return .accountUnknown(name)
         }
         if case .limitReset(let account, _, _) = schedule.trigger, let problem = missing(account) { return problem }
-        // Its last run ended on what only a person can fix in the pane (#801); a pane gone is told below.
-        if let waiting = ScheduleProblem.waiting(lastRun: history.first(where: { $0.scheduleID == schedule.id })) { return waiting }
         switch schedule.action {
         case .startWorkspace(let action):
             if action.account?.lowercased() == ClaudeAccounts.automatic, accounts.isEmpty { return .noAccounts }
@@ -438,10 +436,16 @@ final class ScheduleRunner {
             // A tagged pane that is gone stays gone: skipped at every due time until pointed at another pane (#717).
             // A workspace title may name a workspace that is opened later (a startWorkspace schedule): not a problem
             // while there is none; several matching panes are one (#736).
-            switch (action.target, controller.resolveScheduleTarget(action.target)) {
+            let resolved = controller.resolveScheduleTarget(action.target)
+            switch (action.target, resolved) {
             case (.tag, .notFound): return .paneGone
             case (_, .ambiguous): return .targetAmbiguous
-            default: return nil
+            default:
+                // Its last run ended on what only a person can fix in the pane (#801, #804).
+                var pane: String?
+                if case .pane(let id) = resolved { pane = id }
+                return ScheduleProblem.waiting(runs: history.filter { $0.scheduleID == schedule.id },
+                                               enabled: schedule.enabled, targetPane: pane)
             }
         }
     }

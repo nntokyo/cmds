@@ -47,9 +47,10 @@ final class DoctorTests: XCTestCase {
         var s = snapshot()
         s.schedulesDropped = 2
         s.scheduleProblems = ["report: account work was removed"]
+        s.schedulesWaiting = ["digest: its last run needs you"]
         let found = finding("schedules", s)
         XCTAssertEqual(found?.level, .warn)
-        XCTAssertEqual(found?.text, "cannot run as they are: report: account work was removed; 2 dropped from schedules.json in the last 7 days")
+        XCTAssertEqual(found?.text, "cannot run as they are: report: account work was removed; wait for you in their pane: digest: its last run needs you; 2 dropped from schedules.json in the last 7 days")
         XCTAssertEqual(found?.fix, "cmds schedule, cmds schedule deleted")
         s = snapshot()
         s.schedulesReadOnly = "the file was made by a newer cmds"
