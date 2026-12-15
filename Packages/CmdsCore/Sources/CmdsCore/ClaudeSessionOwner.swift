@@ -1,0 +1,60 @@
+import Foundation
+
+/// The Claude login a session belongs to (#790). Claude Code records it in the transcript (`"type":"session-owner"`,
+/// `accountUuid`) and, resumed under another login, stops at "This session belongs to another account" (#787).
+/// Each account's login is in its `.claude.json` (`oauthAccount.accountUuid`).
+public enum ClaudeSessionOwner {
+    /// The owner's account id in a transcript, nil when none is recorded.
+    public static func owner(transcript data: Data) -> String? {
+        let marker = Data(#""type":"session-owner""#.utf8)
+        var owner: String?
+        var start = data.startIndex
+        // The last record wins; transcripts are read once per restored session.
+        while let found = data.range(of: marker, in: start..<data.endIndex) {
+            let lineStart = data[..<found.lowerBound].lastIndex(of: UInt8(ascii: "\n")).map { $0 + 1 } ?? data.startIndex
+            let lineEnd = data[found.upperBound...].firstIndex(of: UInt8(ascii: "\n")) ?? data.endIndex
+            if let entry = try? JSONSerialization.jsonObject(with: data[lineStart..<lineEnd]) as? [String: Any],
+               let id = entry["accountUuid"] as? String, !id.isEmpty {
+                owner = id
+            }
+            start = lineEnd
+        }
+        return owner
+    }
+
+    /// `owner(transcript:)` of the file at `path`: Claude Code writes the record first and again on every resume, so its
+    /// end is read, else its start (transcripts run to megabytes; this runs for every restored pane).
+    public static func owner(transcriptAt path: String, window: Int = 256 * 1024) -> String? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        try? handle.seek(toOffset: size > UInt64(window) ? size - UInt64(window) : 0)
+        if let owner = owner(transcript: handle.readDataToEndOfFile()) { return owner }
+        guard size > UInt64(window) else { return nil }
+        try? handle.seek(toOffset: 0)
+        return (try? handle.read(upToCount: window)).flatMap(owner(transcript:))
+    }
+
+    /// The account id `configDir` is signed in with (nil: not signed in, or not readable).
+    public static func login(configDir: String, home: String = NSHomeDirectory()) -> String? {
+        guard let data = FileManager.default.contents(atPath: ClaudeFolderTrust.configFile(configDir: configDir, home: home)),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let account = json["oauthAccount"] as? [String: Any], let id = account["accountUuid"] as? String,
+              !id.isEmpty else { return nil }
+        return id
+    }
+
+    /// The account to resume `sessionID` (owned by `owner`) under, when `current` (its config directory; nil = the
+    /// default) is signed in with another login: the first account signed in as the owner that can reach the
+    /// transcript (else `--resume` would find nothing and start anew) and is not at its limit (a switch away from it
+    /// stays). nil: keep the current one. `login` reads an account's login (cached by the caller).
+    public static func accountToResume(sessionID: String, owner: String, current: String?, accounts: [ClaudeAccount],
+                                       now: Date = Date(), home: String = NSHomeDirectory(),
+                                       login: (String) -> String?) -> ClaudeAccount? {
+        guard login(current ?? ClaudeAccounts.defaultConfigDir) != owner else { return nil }
+        return accounts.first {
+            login($0.configDir) == owner && !($0.limit?.isActive(at: now) ?? false)
+                && ClaudeSessionSharing.transcriptReachable(sessionID: sessionID, configDir: $0.configDir, home: home)
+        }
+    }
+}

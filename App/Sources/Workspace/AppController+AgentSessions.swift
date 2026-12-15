@@ -101,27 +101,55 @@ extension AppController {
         guard let saved, !saved.isEmpty else { return }
         let mode = mode ?? AgentResumeSettings.mode
         let panes = workspace.orderedPanes
+        var logins: [String: String?] = [:]
         for entry in saved {
             guard let pane = panes[safe: entry.paneIndex], pane.kind == .terminal, pane.preview == nil,
                   entry.session.host == pane.ssh?.launch.host, AgentResume.command(for: entry.session) != nil else { continue }
             guard mode != .never else { continue }
+            let session = sessionUnderOwner(entry.session, logins: &logins)
+            if session.account != entry.session.account, session.account != nil { pane.claudeAccount = session.account }
             // Sessions saved before the history existed show up in it too.
-            if agentHistory.record(entry.session) { agentHistoryDirty = true }
-            pane.agentSession = entry.session
-            pane.agentSessionSavedAt = entry.session.lastSeen
-            pane.resumeOffer = entry.session
+            if agentHistory.record(session) { agentHistoryDirty = true }
+            pane.agentSession = session
+            pane.agentSessionSavedAt = session.lastSeen
+            pane.resumeOffer = session
             if mode == .always { pane.resumeRequestedAt = Date() }
             // As saved; from an older cmds (no mark), as the transcript's last turn says (a local Claude Code session).
-            let cutOff = entry.interrupted ?? (entry.session.agent == .claude && entry.session.host == nil
-                ? ClaudeTurnState.cutOff(sessionID: entry.session.sessionID, configDir: entry.session.configDir) ?? false : false)
+            let cutOff = entry.interrupted ?? (session.agent == .claude && session.host == nil
+                ? ClaudeTurnState.cutOff(sessionID: session.sessionID, configDir: session.configDir) ?? false : false)
             if cutOff { pane.resumeInterrupted = true }
             // Resume Always: nobody may be there to say "continue" (cmds updated while agents worked), nor to create
             // again the jobs the session had scheduled (they died with the old process).
-            if mode == .always { prepareResumeNote(pane, session: entry.session, reason: .restart, cutOff: cutOff) }
+            if mode == .always { prepareResumeNote(pane, session: session, reason: .restart, cutOff: cutOff) }
         }
         // After all offers exist, so each banner counts the others (Resume All).
         panes.filter { $0.resumeOffer != nil }.forEach(updateResumeBanner)
         startResumeTimerIfNeeded()
+    }
+
+    /// A restored Claude Code session under the account signed in as its owner, when it was saved under another login:
+    /// resumed there, Claude Code would stop at "This session belongs to another account" (#790, #787).
+    /// `logins`: each config directory's login, read once per restore.
+    private func sessionUnderOwner(_ session: AgentSession, logins: inout [String: String?]) -> AgentSession {
+        guard session.agent == .claude, session.host == nil, claudeAccounts.accounts.count > 1,
+              let path = ClaudeTurnState.transcriptPath(sessionID: session.sessionID, configDir: session.configDir),
+              let owner = ClaudeSessionOwner.owner(transcriptAt: path) else { return session }
+        var cache = logins
+        defer { logins = cache }
+        let login: (String) -> String? = { dir in
+            if let known = cache[dir] { return known }
+            let read = ClaudeSessionOwner.login(configDir: dir)
+            cache[dir] = read
+            return read
+        }
+        guard let account = ClaudeSessionOwner.accountToResume(sessionID: session.sessionID, owner: owner,
+                                                               current: session.configDir,
+                                                               accounts: claudeAccounts.accounts, login: login)
+        else { return session }
+        var moved = session
+        moved.account = account.name
+        moved.configDir = ClaudeAccounts.expandedPath(account.configDir)
+        return moved
     }
 
     /// The session to save for a pane: a pending offer (not resumed yet) or the session seen this run.

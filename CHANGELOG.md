@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Agents: after a restart, a Claude Code session saved under an account signed in with another Claude login than its owner is resumed under the account of its owner, instead of stopping at "This session belongs to another account" (#790).
 - Schedules: a prompt Claude Code answers with "Login reached its time limit · Please run /login" (its sign-in expired) fails the run with that reason, and you are notified; it was reported as started while nothing was done (#790).
 
 ## [0.89.0] - 2026-12-16
