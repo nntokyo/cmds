@@ -338,15 +338,19 @@ extension AppController {
         clearResumeOffer(pane)
         pane.agentSession = offer
         pane.resumedSessionID = offer.sessionID
-        var line = command
+        terminal.typeText(Self.testClaudeLine(command) + "\r")
+        scheduleSave()
+    }
+
+    /// Tests of an isolated instance (DEBUG): `CMDS_TEST_CLAUDE` stands in for Claude Code in a typed resume or start
+    /// (never the real one). Unchanged otherwise.
+    static func testClaudeLine(_ line: String) -> String {
         #if DEBUG
-        // Tests of an isolated instance: a stand-in for Claude Code (never the real one).
         if CmdsEnv.supportDirectoryOverride() != nil, let fake = ProcessInfo.processInfo.environment["CMDS_TEST_CLAUDE"] {
-            line = line.replacingOccurrences(of: #"(?<=^|\s)claude(?=\s|$)"#, with: fake, options: .regularExpression)
+            return line.replacingOccurrences(of: #"(?<=^|\s)claude(?=\s|$)"#, with: fake, options: .regularExpression)
         }
         #endif
-        terminal.typeText(line + "\r")
-        scheduleSave()
+        return line
     }
 }
 

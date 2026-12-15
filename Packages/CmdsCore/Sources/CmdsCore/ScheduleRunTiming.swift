@@ -67,6 +67,9 @@ public enum ScheduleRunTiming {
         public var resumeQueued = false
         /// The agent shows a choice (a permission prompt, the folder trust question): `showsChoice(screen:)`.
         public var choiceOnScreen = false
+        /// The agent the run started asks whether to trust its folder, which another of the person's Claude accounts
+        /// trusts (`ClaudeFolderTrust`), and the run has not answered it yet (#775).
+        public var trustQuestionAnswerable = false
         /// The agent's working line is on screen (`PaneReadiness.showsWorking`).
         public var workingOnScreen = false
         /// After Return: Claude Code was seen working (busy, or its `UserPromptSubmit` hook).
@@ -134,6 +137,8 @@ public enum ScheduleRunTiming {
         case useRunningAgent
         /// Press Return now.
         case enter
+        /// Press Return on the folder trust question ("Yes, I trust this folder"), once (#775).
+        case answerTrust
         case succeed(ScheduleReason)
         case fail(ScheduleReason)
         case skip(ScheduleReason)
@@ -217,6 +222,9 @@ public enum ScheduleRunTiming {
                 // Typing only into the session the run is for: wait for Claude Code to report it. It reports nothing
                 // while it asks something first (the folder trust question under a new account): a person answers
                 // that, and the start is timed from then.
+                // The folder trust question under another account, for a folder the person trusted under one of
+                // theirs: answered, the start is timed again from the next screen (#775).
+                if o.trustQuestionAnswerable, expect.startsAgent { return .answerTrust }
                 if o.choiceOnScreen { return elapsed >= startDialogWait ? .fail(.agentDidNotStart) : .wait }
                 // No box and no question: most likely a screen cmds cannot read, not one for a person. Waited as long
                 // as an idle agent without a box, not hours: the run holds the pane meanwhile (#726).

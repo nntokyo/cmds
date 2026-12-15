@@ -817,7 +817,9 @@ folder: **Share Sessions…** (or `cmds accounts share`, then `--yes`) shows wha
 Before switching, cmds checks that the session's file is reachable from the next account (it lists folder names; it
 does not read transcripts). A session never given a prompt has no file yet: it switches too, and Claude Code starts
 anew under the next account in the same folder. The first time an account opens a project, Claude Code may ask whether you trust the
-folder.
+folder. When you already trusted that folder (or a folder it is in) under another of your accounts, cmds answers "Yes, I
+trust this folder" for you, once, so a switch at night does not stop there (#775); a folder no account trusts waits for
+your answer. cmds only reads each account's `.claude.json` for this and never writes it.
 
 ### Claude in Chrome with several accounts
 

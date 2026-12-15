@@ -28,6 +28,12 @@ final class ActiveScheduleRun {
     var startDialogAt: Date?
     /// When the agent last showed a numbered choice while the run waited for it (#726).
     var choiceAt: Date?
+    /// Whether the folder trust question on screen is one to answer (#775), worked out when it first shows, so the
+    /// accounts' `.claude.json` files are read once per run.
+    var trustAnswerable: Bool?
+    /// Returns pressed on it, and when last: a Return lost while Claude Code was not reading yet is tried once more.
+    var trustAnswers = 0
+    var trustAnsweredAt: Date?
 
     init(record: ScheduleRun, schedule: Schedule, now: Date) {
         self.record = record
@@ -138,6 +144,8 @@ extension ScheduleRunner {
             move(run, to: .waitingForAgent, now: now)
         case .enter:
             pressReturn(run, now: now)
+        case .answerTrust:
+            answerTrust(run, now: now)
         case .succeed(let reason):
             finish(run, .succeeded, reason)
         case .fail(let reason):
@@ -195,6 +203,7 @@ extension ScheduleRunner {
             run.startDialogAt = now
             if o.choiceOnScreen { run.choiceAt = now }
         }
+        o.trustQuestionAnswerable = o.choiceOnScreen && trustQuestionAnswerable(run, pane: pane, terminal: terminal, now: now)
         o.sinceStartDialog = run.startDialogAt.map { now.timeIntervalSince($0) }
         o.sinceChoice = run.choiceAt.map { now.timeIntervalSince($0) }
         o.untilNextRun = schedules.first { $0.id == run.schedule.id && $0.enabled }?.nextFireAt
@@ -324,7 +333,7 @@ extension ScheduleRunner {
             if let name = resume.account { pane.claudeAccount = name }
             controller.scheduleSave()
         }
-        terminal.typeText(command + "\r")
+        terminal.typeText(AppController.testClaudeLine(command) + "\r")
         guard !run.stages.isEmpty else { return finish(run, .succeeded, .commandTyped) }
         move(run, to: .waitingForAgent, now: now)
     }
@@ -345,6 +354,50 @@ extension ScheduleRunner {
         terminal.sendText("\r")
         run.enterAt = now
         move(run, to: .confirming, now: now)
+    }
+
+    /// The folder trust question of an agent the run started under an account, for a folder another of the
+    /// person's accounts trusts (#775): Return on "Yes, I trust this folder", the option shown selected. Once per run;
+    /// the start is timed again from now.
+    private func answerTrust(_ run: ActiveScheduleRun, now: Date) {
+        guard let terminal = terminal(of: run) else { return finish(run, .failed, .paneClosed) }
+        terminal.sendText("\r")
+        run.trustAnswers += 1
+        run.trustAnsweredAt = now
+        scheduleLog.info("run \(run.record.id, privacy: .public): answered the folder trust question (trusted under another account)")
+        // The start is timed again from the answer (no new state: the history keeps one record).
+        run.stateSince = now
+        run.startDialogAt = nil
+        run.choiceAt = nil
+        run.screen.reset()
+    }
+
+    /// Whether the run may answer the trust question on the pane's screen: it started the agent of the run's session,
+    /// the question names the session's folder, the agent's account does not trust it and another account does. At
+    /// most twice, 5 s apart. Reads the accounts' `.claude.json` once, when the question first shows.
+    private func trustQuestionAnswerable(_ run: ActiveScheduleRun, pane: Pane, terminal: TerminalSurface, now: Date) -> Bool {
+        guard run.record.state == .waitingForAgent, run.expect.startsAgent, run.expect.agent == .claude,
+              run.trustAnswerable != false, run.trustAnswers < 2,
+              run.trustAnsweredAt.map({ now.timeIntervalSince($0) >= 5 }) ?? true,
+              let shown = ClaudeFolderTrust.question(screen: terminal.visibleText()),
+              let session = pane.resumeOffer ?? pane.agentSession, let folder = session.cwd,
+              ClaudeFolderTrust.names(shown, folder: folder) else { return false }
+        if let known = run.trustAnswerable { return known }
+        let answerable = folderTrustedElsewhere(session, folder: folder, pane: pane, expected: run.expect.sessionID)
+        run.trustAnswerable = answerable
+        return answerable
+    }
+
+    private func folderTrustedElsewhere(_ session: AgentSession, folder: String, pane: Pane, expected: String?) -> Bool {
+        guard expected == nil || session.sessionID == expected else { return false }
+        let accounts = controller.claudeAccounts.accounts
+        // The account the agent runs under: the session's config directory (set by the switch), else the pane's.
+        let own = session.configDir
+            ?? pane.claudeAccount.flatMap { name in accounts.first { $0.hasName(name) } }?.configDir
+            ?? ClaudeAccounts.defaultConfigDir
+        guard !ClaudeFolderTrust.trusts(folder: folder, configDir: own) else { return false }
+        return ClaudeFolderTrust.trustedElsewhere(folder: folder, configDirs: [ClaudeAccounts.defaultConfigDir] + accounts.map(\.configDir),
+                                                  except: own)
     }
 
     func finish(_ run: ActiveScheduleRun, _ state: ScheduleRunState, _ reason: ScheduleReason, notify shouldNotify: Bool = true) {

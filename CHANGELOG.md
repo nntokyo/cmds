@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Claude accounts: a session moved to another account no longer stops at Claude Code's folder trust question when you trusted the folder under another of your accounts; cmds answers it once (a folder no account trusts still waits for you). Two switched sessions had waited 12 hours at night (#775).
+
 ## [0.86.0] - 2026-12-15
 
 ### Changed
