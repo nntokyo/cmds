@@ -130,7 +130,7 @@ A schedule types only where it may, and only once:
   with that reason, so you are told and choose in the pane (#787). A prompt Claude Code answers with its expired
   sign-in line ("Please run /login"; read from the session's transcript within 5 seconds of Return) fails the run
   too, instead of counting as started (#790). Both wait for you, so like a missing pane they are notified once: the
-  next runs that end the same way are only in the history until the reason changes (#801).
+  next runs that end the same way are only in the history until the reason changes, and told again each 12 hours it lasts; a restart's continue is told every time (#801).
 - **Once.** Nothing is retried. A failed run is reported; Run Now tries again when you choose.
 - **Limits.** At most 50 schedules on at once (schedules that are off, such as one-time schedules that have run,
   do not count; 200 kept in all), one active run per schedule, five runs at work at once (more wait for a slot, up

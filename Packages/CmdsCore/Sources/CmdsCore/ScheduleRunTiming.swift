@@ -325,4 +325,10 @@ public enum ScheduleRunTiming {
         let wait = max(0, earliest.timeIntervalSince(now))
         return wait <= accountWait ? wait : nil
     }
+
+    /// A failure only a person can fix, still the same: told again each time 12 hours more have passed since the
+    /// streak began (#801).
+    public static func repeatsNotice(run: Date, previous: Date, streakStart: Date, every: TimeInterval = 12 * 3600) -> Bool {
+        floor(run.timeIntervalSince(streakStart) / every) > floor(previous.timeIntervalSince(streakStart) / every)
+    }
 }
