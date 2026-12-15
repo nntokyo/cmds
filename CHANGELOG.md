@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-15
+
 ### Fixed
 
 - Phone: a multi-line message from the phone (the line field, or text pasted into the terminal view) is pasted on the Mac as one piece instead of line by line; key bar keys are typed as before (#767).
