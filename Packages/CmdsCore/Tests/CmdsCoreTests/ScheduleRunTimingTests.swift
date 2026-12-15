@@ -279,6 +279,11 @@ final class ScheduleRunTimingTests: XCTestCase {
             XCTAssertEqual(T.step(state: .waitingForAgent, observation: question, elapsed: 2, expect: expect),
                            .fail(.sessionOfOtherAccount))
         }
+        // With the input box there, the words are output, not the question.
+        var shown = question
+        shown.inputBoxMissing = false
+        XCTAssertNotEqual(T.step(state: .waitingForAgent, observation: shown, elapsed: 2,
+                                 expect: T.Expectation(sessionID: nil, startsAgent: false, ownsPane: false)), .fail(.sessionOfOtherAccount))
         question.otherAccountQuestion = false
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: question, elapsed: 2,
                               expect: T.Expectation(sessionID: "abc", startsAgent: true, ownsPane: false)), .wait)

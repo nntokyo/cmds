@@ -218,7 +218,8 @@ public enum ScheduleRunTiming {
             return o.foreground == .shell && !o.agentOnTerminal ? .skip(.agentNotRunning) : .skip(.otherProgram)
         }
         // Only a person can choose there; waiting hours for it skipped every firing in between unnoticed (#787).
-        if o.otherAccountQuestion { return .fail(.sessionOfOtherAccount) }
+        // Told apart from the same words shown as output by the missing input box (#787, review).
+        if o.otherAccountQuestion, o.inputBoxMissing, o.agent == .claude || o.agent == nil { return .fail(.sessionOfOtherAccount) }
         if let expected = expect.sessionID {
             if let seen = o.sessionID ?? o.rememberedSessionID {
                 if seen != expected { return .skip(.differentSession) }

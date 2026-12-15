@@ -113,5 +113,7 @@ final class ClaudeFolderTrustTests: XCTestCase {
         // Only the question, not the words in a conversation or a finished choice.
         XCTAssertFalse(ClaudeFolderTrust.otherAccountQuestion(screen: "> why does it say This session belongs to another account?"))
         XCTAssertFalse(ClaudeFolderTrust.otherAccountQuestion(screen: screen.replacingOccurrences(of: "❯ ", with: "  ")))
+        // The title in a quoted sentence with the option further away, as in a diff or a reply.
+        XCTAssertFalse(ClaudeFolderTrust.otherAccountQuestion(screen: "+ \"This session belongs to another account\"\n" + String(repeating: "x\n", count: 12) + "❯ Exit Claude Code"))
     }
 }
