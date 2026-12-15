@@ -233,7 +233,7 @@ final class ScheduleRunner {
         // Schedules of a newer cmds (or an unreadable file) are shown, never run.
         guard !readOnly else { return }
         let now = now()
-        var changed = false
+        var changed = clearFinished(now: now)
         for index in schedules.indices where schedules[index].enabled {
             // Its end date passed (also while cmds was not running): turned off, no run at or after it (#750).
             let before = schedules[index]
@@ -581,6 +581,8 @@ final class ScheduleRunner {
         let rearm = ScheduleValidation.rearms(old: old.draft, new: draft)
         try validate(draft, excluding: id, full: ScheduleValidation.needsFullCheck(old: old.draft, new: draft))
         schedules[index].draft = draft
+        // Looked at and changed by someone: a finished one stays another 30 days (#780).
+        schedules[index].keptSince = now()
         // Another target, or turned on or off by hand: the pane is looked for afresh, and a schedule turned off by
         // hand is not said to be off because of its pane (#770, #772).
         if draft.action != old.draft.action || draft.enabled != old.enabled { schedules[index].forgetPaneGone() }
@@ -598,8 +600,10 @@ final class ScheduleRunner {
         scheduleLog.info("changed schedule \(id, privacy: .public)")
         save()
         emit(.schedules(id: id))
+        let edited = schedules[index]
         checkDue()
-        return schedules[index]
+        // Looked up again: `checkDue` may have moved others to Recently Deleted (#780); this one it keeps (`keptSince`).
+        return schedule(id: id) ?? edited
     }
 
     /// Removes a schedule; its active run is cancelled, its history kept, and the schedule kept in Recently Deleted
@@ -619,6 +623,9 @@ final class ScheduleRunner {
 
     /// A schedule put back from Recently Deleted (`restore(id:)`), already checked and given a free id.
     func appendRestored(_ schedule: Schedule) { schedules.append(schedule) }
+
+    /// Schedules moved to Recently Deleted as finished (`clearFinished`, #780).
+    func dropCleared(_ ids: Set<String>) { schedules.removeAll { ids.contains($0.id) } }
 
     /// Run Now: a manual run, also of a schedule that is off. Its `nextFireAt` stays.
     @discardableResult

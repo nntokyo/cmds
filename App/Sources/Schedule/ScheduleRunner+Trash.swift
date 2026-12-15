@@ -35,6 +35,41 @@ extension ScheduleRunner {
         saveTrash()
     }
 
+    /// Schedules finished `Schedule.finishedKeep` or longer ago (#780) leave the list for Recently Deleted, where they
+    /// can be restored for `ScheduleTrash.retention`. Never one with a run at work. True when any moved.
+    @discardableResult
+    func clearFinished(now: Date) -> Bool {
+        // Only where they can be kept: never dropped when Recently Deleted cannot be written.
+        guard !trashLocked else { return false }
+        let busy = Set(active.map(\.record.scheduleID))
+        let finished = schedules.filter { !busy.contains($0.id) && $0.finishedLongAgo(now: now) }
+        guard !finished.isEmpty else { return false }
+        let before = trash
+        for schedule in finished {
+            guard let json = try? JSONValue.from(schedule) else { continue }
+            trash.add(DeletedSchedule(schedule: json, deletedAt: now, reason: .finished), now: now)
+        }
+        // Only those Recently Deleted kept (a full one may have no room): the others stay in the list.
+        let kept = Set(trash.deleted.filter { $0.reason == .finished && $0.deletedAt == now }.compactMap(\.id))
+        let ids = Set(finished.map(\.id)).intersection(kept)
+        guard !ids.isEmpty else {
+            trash = before
+            return false
+        }
+        // Kept first: a schedule leaves the list only once Recently Deleted holds it on disk.
+        do {
+            try ScheduleStore.save(trash, to: trashURL)
+        } catch {
+            trash = before
+            scheduleLog.error("could not keep finished schedules, left in the list: \(String(describing: error), privacy: .public)")
+            return false
+        }
+        ids.forEach(dropKeptPrompt(of:))
+        dropCleared(ids)
+        scheduleLog.info("moved \(ids.count) finished schedules to Recently Deleted")
+        return !ids.isEmpty
+    }
+
     func keepDropped(_ dropped: [(json: JSONValue, problem: String)]) {
         for element in dropped {
             trash.add(DeletedSchedule(schedule: element.json, deletedAt: now(), reason: .dropped, problem: element.problem),
@@ -69,6 +104,8 @@ extension ScheduleRunner {
             schedule.id = ScheduleIDs.make(prefix: ScheduleIDs.schedulePrefix, taken: taken)
         }
         schedule.nextFireAt = schedule.enabled ? nextFire(schedule, after: now()) : nil
+        // Restored by someone: kept another `Schedule.finishedKeep` from now, not cleared again at once (#780).
+        schedule.keptSince = now()
         appendRestored(schedule)
         trash.deleted.remove(at: index)
         scheduleLog.info("restored schedule \(id, privacy: .public) as \(schedule.id, privacy: .public)")

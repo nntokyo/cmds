@@ -625,6 +625,8 @@ public struct Schedule: Codable, Equatable, Sendable {
     /// (`notePaneGone`, #770). Kept with the schedule, not read from the history, which is trimmed.
     public var paneGoneSince: Date?
     public var paneGoneSkips = 0
+    /// Last restored from Recently Deleted or edited (#780): a finished schedule stays `finishedKeep` from then.
+    public var keptSince: Date?
 
     /// A schedule skipped this many times in a row because its pane was gone (#770)…
     public static let paneGoneMinSkips = 3
@@ -694,7 +696,7 @@ public struct Schedule: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, enabled, trigger, action, late, notify, warn, until, origin, createdAt, nextFireAt, lastDueAt
-        case paneGoneSince, paneGoneSkips
+        case paneGoneSince, paneGoneSkips, keptSince
     }
 
     public init(from decoder: Decoder) throws {
@@ -718,6 +720,7 @@ public struct Schedule: Codable, Equatable, Sendable {
         lastDueAt = c.lenientDate(.lastDueAt)
         paneGoneSince = c.lenientDate(.paneGoneSince)
         paneGoneSkips = paneGoneSince == nil ? 0 : max(0, c.lenientInt(.paneGoneSkips) ?? 0)
+        keptSince = c.lenientDate(.keptSince)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -739,6 +742,7 @@ public struct Schedule: Codable, Equatable, Sendable {
             try c.encode(paneGoneSince.timeIntervalSince1970, forKey: .paneGoneSince)
             try c.encode(paneGoneSkips, forKey: .paneGoneSkips)
         }
+        try c.encodeIfPresent(keptSince?.timeIntervalSince1970, forKey: .keptSince)
     }
 }
 
@@ -759,6 +763,27 @@ extension Schedule {
     public func isOver(now: Date) -> Bool {
         guard enabled, let until else { return false }
         return now >= until || (trigger.hasFixedTimes && nextFireAt == nil)
+    }
+
+    /// When the schedule finished, if it is off and its time is over (#780): a one-time schedule whose time passed
+    /// (it ran, or nobody turned it on), or one past its end date (#750); never before `createdAt` or `keptSince` (a
+    /// restored or edited one counts from then). nil for anything else, limit triggers included (their time is not
+    /// fixed). Only the times on the schedule count, never `lastDueAt`, which an edit to a later time leaves behind.
+    public func finishedAt(now: Date) -> Date? {
+        guard !enabled else { return nil }
+        var ends: [Date] = []
+        if case .once(let at) = trigger, at <= now { ends.append(at) }
+        if let until, until <= now { ends.append(until) }
+        guard let end = ends.min() else { return nil }
+        return [end, createdAt, keptSince ?? .distantPast].max()
+    }
+
+    /// How long a finished schedule stays in the list before it moves to Recently Deleted (#780).
+    public static let finishedKeep: TimeInterval = 30 * 86400
+
+    /// Finished `finishedKeep` or longer ago (`finishedAt`).
+    public func finishedLongAgo(now: Date) -> Bool {
+        finishedAt(now: now).map { now.timeIntervalSince($0) >= Self.finishedKeep } ?? false
     }
 
     /// Already continues `sessionID` when `account`'s limit resets, and will run (the limit bar's "Continue at" makes
