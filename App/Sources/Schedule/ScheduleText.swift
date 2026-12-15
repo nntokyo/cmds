@@ -34,6 +34,12 @@ enum ScheduleText {
         (error as? RPCError)?.message ?? "\(error)"
     }
 
+    /// The editor at the limit of schedules on (#782).
+    static var savedOffAtLimit: String {
+        String(localized: "50 schedules are already on, so this one is saved off. Turn another off, then turn this one on in the list.",
+               comment: "schedule editor note (#782)")
+    }
+
     static func problem(_ problem: ScheduleProblem) -> String {
         switch problem {
         case .nameInvalid: return String(localized: "Give a name of up to 64 characters.")

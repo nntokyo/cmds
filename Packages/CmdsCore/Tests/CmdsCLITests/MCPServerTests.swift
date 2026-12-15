@@ -1106,4 +1106,11 @@ final class MCPImageTests: XCTestCase {
         XCTAssertNil(BrowserSnapshotImage.result([one, one])["png_base64"])
         XCTAssertEqual(BrowserSnapshotImage.images(from: BrowserSnapshotImage.result([one, one]))?.count, 2)
     }
+
+    /// propose_schedule at the limit of schedules on tells the agent it is saved off unless the user makes room (#782).
+    func testProposeReplyAtLimit() {
+        XCTAssertFalse(MCPServer.proposeReply(atLimit: false).contains("50"))
+        XCTAssertTrue(MCPServer.proposeReply(atLimit: true).contains("saved turned off"))
+        XCTAssertTrue(MCPServer.proposeReply(atLimit: true).hasPrefix(MCPServer.proposeReply(atLimit: false)))
+    }
 }

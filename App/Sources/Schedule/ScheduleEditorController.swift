@@ -65,6 +65,8 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
     private let notifyPopup = NSPopUpButton()
     private let problemsLabel = NSTextField(wrappingLabelWithString: "")
     private let saveButton = NSButton(title: String(localized: "Save"), target: nil, action: nil)
+    /// At the limit of schedules on, a new schedule is saved off (#782).
+    private var savesOff = false
     private var onceRows: [NSGridRow] = []
     private var weeklyRows: [NSGridRow] = []
     private var limitRows: [NSGridRow] = []
@@ -723,11 +725,18 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
             let full = ScheduleValidation.needsFullCheck(old: original?.draft, new: draft)
             problems += runner.problems(draft, excluding: original?.id, full: full)
         }
+        // A new schedule (or an agent's proposal) with only the limit of schedules on against it is saved off: it
+        // does not count then, and is turned on once another is off (#782).
+        savesOff = original == nil && draft?.enabled == true && !problems.isEmpty && problems.allSatisfy { $0 == .tooManySchedules }
         var seen: [String] = []
-        for text in problems.map(ScheduleText.problem) where !seen.contains(text) { seen.append(text) }
+        let texts = savesOff ? [ScheduleText.savedOffAtLimit] : problems.map(ScheduleText.problem)
+        for text in texts where !seen.contains(text) { seen.append(text) }
         problemsLabel.stringValue = seen.joined(separator: "\n")
         problemsLabel.isHidden = seen.isEmpty
-        saveButton.isEnabled = seen.isEmpty && !runner.readOnly
+        saveButton.title = savesOff
+            ? String(localized: "Save Off", comment: "schedule editor: Save when the schedule is saved turned off (#782)")
+            : String(localized: "Save")
+        saveButton.isEnabled = (seen.isEmpty || savesOff) && !runner.readOnly
     }
 
     // MARK: - Actions
@@ -757,7 +766,8 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
 
     @objc private func save() {
         update()
-        guard saveButton.isEnabled, case (let draft?, _) = draft() else { return }
+        guard saveButton.isEnabled, case (var draft?, _) = draft() else { return }
+        if savesOff { draft.enabled = false }
         do {
             if let original {
                 try runner.update(id: original.id) { $0 = draft }

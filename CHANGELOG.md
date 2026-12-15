@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Schedules: with 50 schedules on, an agent's proposal is no longer refused out of your sight: it reaches you with a note that the limit is reached, and the editor saves it (or a new schedule) turned off with **Save Off**; the agent is told so (#782).
 - Schedules: a schedule that finished 30 days ago (a one-time schedule whose time passed, one past its end date; off, and not edited or restored since) moves from the list to Recently Deleted, where it can be restored for 30 more days; schedules made for one day no longer pile up toward the limit of 200 (#780).
 
 ## [0.87.0] - 2026-12-16

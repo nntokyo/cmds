@@ -63,6 +63,19 @@ final class MCPServer {
         group workspaces. To run something later or regularly, propose_schedule: the user reviews and saves it.
         """
 
+    /// propose_schedule's answer; `atLimit`: the user already has the most schedules on (#782).
+    static func proposeReply(atLimit: Bool) -> String {
+        var text = """
+            Proposed it to the user: cmds notified them and opens it in the schedule editor; it is added only when \
+            they click Save (check later with list_schedules). Nothing runs until then.
+            """
+        if atLimit {
+            text += " The user already has the most schedules on (50): it is saved turned off unless they turn another "
+                + "off first, so tell them which of yours can go."
+        }
+        return text
+    }
+
     /// notify_user: characters of a message at most.
     static let notifyUserLimit = 1000
 
@@ -1122,13 +1135,10 @@ final class MCPServer {
                 return word
             }
             let draft = try scheduleProposal(words)
-            _ = try newMethod("schedule.propose") {
+            let reply = try newMethod("schedule.propose") {
                 try call("schedule.propose", ["schedule": draft, "pane": envPane.json], Self.requestTimeout)
             }
-            return [Self.text("""
-                Proposed it to the user: cmds notified them and opens it in the schedule editor; it is added only when \
-                they click Save (check later with list_schedules). Nothing runs until then.
-                """)]
+            return [Self.text(Self.proposeReply(atLimit: reply["atLimit"]?.boolValue == true))]
         case "request_schedule_run":
             let id = try argument(arguments, "id")
             _ = try newMethod("schedule.request_run") {

@@ -39,6 +39,8 @@ final class ScheduleProposals {
         /// Its workspace's title then, for the editor's note and the notification.
         let workspace: String
         let createdAt: Date
+        /// Proposed while the limit of schedules on was reached: saved off unless the user makes room (#782).
+        var atLimit = false
     }
 
     /// A run an agent asked for: Run Now works while the schedule is as it was then, for `runRequestLifetime`.
@@ -75,13 +77,16 @@ final class ScheduleProposals {
         }
         if let blank = Self.blankRunProblem(stored) { throw RPCError.invalidParams(blank) }
         let problems = runner.problems(stored, excluding: nil, full: true)
-        if !problems.isEmpty {
+        // The limit of schedules on alone is the user's to sort out: the proposal reaches them, saved off unless they
+        // make room (#782).
+        let atLimit = !problems.isEmpty && problems.allSatisfy { $0 == .tooManySchedules }
+        if !problems.isEmpty, !atLimit {
             throw RPCError.invalidParams(problems.map(\.english).joined(separator: "; "))
         }
         let workspace = pane.flatMap { controller.pane(id: $0) }.flatMap { controller.workspace(id: $0.workspaceID) }
         let proposal = Proposal(id: "proposal-" + UUID().uuidString, draft: stored, pane: pane,
                                 workspace: workspace.map { Self.label($0.displayTitle) } ?? String(localized: "another app", comment: "who proposed a schedule when no workspace is known"),
-                                createdAt: Date())
+                                createdAt: Date(), atLimit: atLimit)
         lastProposal[key] = Date()
         pending.append(proposal)
         while pending.count > Self.maxPending { finish(pending[0].id) }
@@ -89,7 +94,9 @@ final class ScheduleProposals {
         post(identifier: proposal.id, category: Self.proposalCategory,
              title: String(localized: "An agent proposes a schedule", comment: "notification title (#551)"),
              body: String(localized: "“\(Self.label(draft.name))” from \(proposal.workspace): \(ScheduleText.action(stored.action)). Review it before it is added.",
-                          comment: "notification body: a schedule an agent proposed (#551)"),
+                          comment: "notification body: a schedule an agent proposed (#551)")
+                + (atLimit ? " " + String(localized: "50 schedules are already on: it is saved off unless you turn one off first.",
+                                          comment: "notification body addition: a proposal at the limit of schedules on (#782)") : ""),
              userInfo: [Self.proposalKey: proposal.id])
         return proposal
     }
