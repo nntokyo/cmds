@@ -581,6 +581,8 @@ final class ScheduleRunner {
         let rearm = ScheduleValidation.rearms(old: old.draft, new: draft)
         try validate(draft, excluding: id, full: ScheduleValidation.needsFullCheck(old: old.draft, new: draft))
         schedules[index].draft = draft
+        // Looked at and changed by someone: a finished one stays another 30 days (#780).
+        schedules[index].keptSince = now()
         // Another target, or turned on or off by hand: the pane is looked for afresh, and a schedule turned off by
         // hand is not said to be off because of its pane (#770, #772).
         if draft.action != old.draft.action || draft.enabled != old.enabled { schedules[index].forgetPaneGone() }
@@ -598,8 +600,10 @@ final class ScheduleRunner {
         scheduleLog.info("changed schedule \(id, privacy: .public)")
         save()
         emit(.schedules(id: id))
+        let edited = schedules[index]
         checkDue()
-        return schedules[index]
+        // Looked up again: `checkDue` may have moved others to Recently Deleted (#780); this one it keeps (`keptSince`).
+        return schedule(id: id) ?? edited
     }
 
     /// Removes a schedule; its active run is cancelled, its history kept, and the schedule kept in Recently Deleted

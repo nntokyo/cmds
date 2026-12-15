@@ -22,6 +22,10 @@ final class ScheduleFinishedTests: XCTestCase {
         let ran = schedule(.once(at: now.addingTimeInterval(-31 * day)), lastDueDaysAgo: 31)
         XCTAssertEqual(ran.finishedAt(now: now), now.addingTimeInterval(-31 * day))
         XCTAssertTrue(ran.finishedLongAgo(now: now))
+        // Moved to a later time and left off: not finished, whatever ran before.
+        var moved = ran
+        moved.trigger = .once(at: now.addingTimeInterval(20 * day))
+        XCTAssertNil(moved.finishedAt(now: now))
         // 29 days: still listed.
         XCTAssertFalse(schedule(.once(at: now.addingTimeInterval(-29 * day)), lastDueDaysAgo: 29).finishedLongAgo(now: now))
         // Turned off by hand before its time, which passed long ago: finished too (only Run Now could run it).
@@ -34,14 +38,14 @@ final class ScheduleFinishedTests: XCTestCase {
         XCTAssertNil(schedule(.once(at: now.addingTimeInterval(5 * day))).finishedAt(now: now))
         XCTAssertNil(schedule(.interval(every: 600, from: now)).finishedAt(now: now))
         XCTAssertNil(schedule(.interval(every: 600, from: now), lastDueDaysAgo: 60).finishedAt(now: now))
-        // A one-shot limit trigger turned off before it fired can still be turned on.
+        // Limit triggers have no fixed time: never cleared, fired or not.
         XCTAssertNil(schedule(.limitReset(account: "work", delay: 60)).finishedAt(now: now))
+        XCTAssertNil(schedule(.limitReset(account: "work", delay: 60), lastDueDaysAgo: 35).finishedAt(now: now))
         // A repeating one is never finished by firing.
         XCTAssertNil(schedule(.limitReset(account: "work", delay: 60, repeats: true), lastDueDaysAgo: 60).finishedAt(now: now))
     }
 
     func testFiredLimitTriggerAndEndedSchedule() {
-        XCTAssertTrue(schedule(.limitReset(account: "work", delay: 60), lastDueDaysAgo: 35).finishedLongAgo(now: now))
         let ended = schedule(.interval(every: 600, from: now.addingTimeInterval(-90 * day)), until: now.addingTimeInterval(-31 * day))
         XCTAssertTrue(ended.finishedLongAgo(now: now))
         let endsLater = schedule(.interval(every: 600, from: now), until: now.addingTimeInterval(3 * day))
@@ -50,9 +54,15 @@ final class ScheduleFinishedTests: XCTestCase {
 
     /// A schedule restored from Recently Deleted counts from its restore (its `createdAt`), not cleared again at once.
     func testCountsFromCreation() {
-        let restored = schedule(.once(at: now.addingTimeInterval(-40 * day)), createdDaysAgo: 1, lastDueDaysAgo: 40)
-        XCTAssertEqual(restored.finishedAt(now: now), now.addingTimeInterval(-1 * day))
+        let created = schedule(.once(at: now.addingTimeInterval(-40 * day)), createdDaysAgo: 1, lastDueDaysAgo: 40)
+        XCTAssertEqual(created.finishedAt(now: now), now.addingTimeInterval(-1 * day))
+        XCTAssertFalse(created.finishedLongAgo(now: now))
+        var restored = schedule(.once(at: now.addingTimeInterval(-40 * day)), lastDueDaysAgo: 40)
+        restored.keptSince = now.addingTimeInterval(-2 * day)
         XCTAssertFalse(restored.finishedLongAgo(now: now))
+        // Kept with the schedule.
+        let data = try! JSONEncoder().encode(restored)
+        XCTAssertEqual(try! JSONDecoder().decode(Schedule.self, from: data).keptSince, restored.keptSince)
     }
 
     /// Recently Deleted full: cmds' own clearing goes first, never a schedule someone removed.
@@ -67,6 +77,13 @@ final class ScheduleFinishedTests: XCTestCase {
         XCTAssertTrue(trash.deleted.contains { $0.reason == .removed })
         // Newest first still.
         XCTAssertEqual(trash.deleted.last?.reason, .removed)
+        // Full of removed ones: a finished one gets no room (it stays in the list).
+        var full = ScheduleTrash()
+        for i in 0..<ScheduleTrash.maxEntries {
+            full.add(DeletedSchedule(schedule: json, deletedAt: now.addingTimeInterval(-Double(i + 1) * 60), reason: .removed), now: now)
+        }
+        full.add(DeletedSchedule(schedule: json, deletedAt: now, reason: .finished), now: now)
+        XCTAssertFalse(full.deleted.contains { $0.reason == .finished })
     }
 
     /// Read by an older cmds, `finished` is an entry removed (not a dropped one).

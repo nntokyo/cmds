@@ -228,10 +228,10 @@ there in plain text; they are never logged and never sent to the iPhone (it gets
 A removed schedule is not gone at once: `schedules-deleted.json` keeps it for 30 days (at most 100), as it was, with
 when and by whom it was removed (the window, or the pane whose agent ran `cmds schedule remove`). So does a schedule
 that cmds had to drop while reading `schedules.json` (it was invalid or could not be read), with the reason.
-So does a schedule that **finished 30 days ago** (#780): a one-time schedule that ran or whose time passed, a one-shot
-limit trigger that fired, or a schedule past its end date, while it is off. They leave the list then, so schedules made
-for one day do not pile up; when Recently Deleted is full these go first, never a schedule someone removed. A restored
-one stays another 30 days.
+So does a schedule that **finished 30 days ago** (#780): a one-time schedule whose time passed (it ran, or it stayed
+off) or a schedule past its end date, while it is off (limit triggers stay). They leave the list then, so schedules
+made for one day do not pile up. When Recently Deleted is full these go first, never a schedule someone removed, and a
+finished schedule with no room there stays in the list. One you restore or edit stays another 30 days.
 
 ```sh
 cmds schedule deleted          # id, name, removed/dropped/cleared when and by whom, what it did

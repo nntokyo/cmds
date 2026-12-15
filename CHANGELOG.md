@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Schedules: a schedule that finished 30 days ago (a one-time schedule that ran or whose time passed, a fired one-shot limit trigger, one past its end date) moves from the list to Recently Deleted, where it can be restored for 30 more days; schedules made for one day no longer pile up toward the limit of 200 (#780).
+- Schedules: a schedule that finished 30 days ago (a one-time schedule whose time passed, one past its end date; off, and not edited or restored since) moves from the list to Recently Deleted, where it can be restored for 30 more days; schedules made for one day no longer pile up toward the limit of 200 (#780).
 
 ## [0.87.0] - 2026-12-16
 
