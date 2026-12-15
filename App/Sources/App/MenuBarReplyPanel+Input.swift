@@ -72,7 +72,7 @@ extension MenuBarReplyPanel {
     func reply(_ text: String) {
         guard let paneID else { return }
         if text.isEmpty { return type("\r") }
-        try? controller.sendText(paneID: paneID, text: text)
+        try? controller.pastePrompt(paneID: paneID, text: text)
         DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [controller] in
             try? controller.typeText(paneID: paneID, text: "\r")
         }

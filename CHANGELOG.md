@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Menu bar replies and the assistant's replies to an agent are pasted whole and sent once; a multi-line reply used to be sent line by line (#765).
+
 ## [0.84.0] - 2026-12-15
 
 ### Fixed
