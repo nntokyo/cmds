@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Settings › Skills › Manage other agents (the `orchestrate` skill, off by default): a guide for a manager agent to keep other agent panes moving with the team board, `cmds team send --check` and the stall notice, leaving every prompt in other panes to you (#838).
+
 ## [0.118.0] - 2026-12-17
 
 ### Added
