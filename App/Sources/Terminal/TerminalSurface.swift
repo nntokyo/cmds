@@ -42,6 +42,9 @@ protocol TerminalSurfaceDelegate: AnyObject {
     /// The shell integration reported the end of a command (OSC 133;D): its exit code (nil: none given) and how long
     /// it ran.
     func terminalSurface(_ surface: TerminalSurface, commandFinishedWithExitCode exitCode: Int?, duration: TimeInterval)
+    /// The shell (the pane's program) ended, just before the surface closes (#835). The code is the process's that
+    /// libghostty started: /usr/bin/login for a shell, which gives 0 whatever the shell's was.
+    func terminalSurface(_ surface: TerminalSurface, shellExitedWithCode exitCode: Int)
     /// The program reported its progress (OSC 9;4); nil: the report was removed.
     func terminalSurface(_ surface: TerminalSurface, didReportProgress progress: TerminalProgress?)
 }
@@ -54,6 +57,7 @@ extension TerminalSurfaceDelegate {
     func terminalSurface(_ surface: TerminalSurface, searchDidUpdate total: Int?, selected: Int?) {}
     func terminalSurface(_ surface: TerminalSurface, didReportProgress progress: TerminalProgress?) {}
     func terminalSurface(_ surface: TerminalSurface, commandFinishedWithExitCode exitCode: Int?, duration: TimeInterval) {}
+    func terminalSurface(_ surface: TerminalSurface, shellExitedWithCode exitCode: Int) {}
 }
 
 @MainActor

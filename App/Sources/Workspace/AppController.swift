@@ -455,6 +455,11 @@ final class AppController {
     /// finished so far, so a command running now), as `FinishedCommand` JSON, or `{timedOut: true}` after `timeout`.
     /// With `openedBy` (MCP terminal_wait) only a pane opened from that terminal.
     func waitForCommand(paneID: String?, after: Int?, timeout: TimeInterval, openedBy: String?) async throws -> JSONValue {
+        // `exit 3` closes the pane before the wait arrives: answer with the shell's code, not "pane not found" (#835).
+        if let paneID, pane(id: paneID) == nil,
+           let ended = closedPanes.shellExit(paneID, after: after, openedBy: openedBy) {
+            return try JSONValue.from(ended)
+        }
         try checkOpener(paneID, openedBy)
         let pane = try resolvePane(paneID)
         guard pane.terminal != nil else { throw RPCError.invalidParams("pane \(pane.id) is not a terminal") }
@@ -1672,7 +1677,8 @@ final class AppController {
 
     private func noteClosed(_ pane: Pane) {
         let detail = pane.browser?.currentURL?.host ?? pane.workingDirectory.map { ($0 as NSString).lastPathComponent }
-        closedPanes.record(id: pane.id, kind: pane.kind, detail: detail)
+        closedPanes.record(id: pane.id, kind: pane.kind, detail: detail,
+                           shellExit: pane.lastCommand?.shellExited == true ? pane.lastCommand : nil, openedBy: pane.openedBy)
     }
 
     private func terminal(for paneID: String?) throws -> TerminalSurface {

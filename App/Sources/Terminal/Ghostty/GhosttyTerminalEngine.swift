@@ -372,6 +372,17 @@ final class GhosttyTerminalSurface: TerminalSurface {
         }
     }
 
+    /// libghostty's child-exited report, sent before it asks to close the surface (two main-queue hops later), so
+    /// this arrives first.
+    func handleShellExited(exitCode: Int) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.closed else { return }
+                self.delegate?.terminalSurface(self, shellExitedWithCode: exitCode)
+            }
+        }
+    }
+
     func handleProgress(_ progress: TerminalProgress?) {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {

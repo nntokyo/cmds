@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `cmds wait` and `terminal_wait` on a pane whose shell ends (`exit`) said "pane not found"; they now say the shell ended (`cmds wait` exits 1), also when the wait starts just after the pane closed (#835).
+
 ## [0.103.0] - 2026-12-16
 
 ### Added

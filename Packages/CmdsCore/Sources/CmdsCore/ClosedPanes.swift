@@ -9,6 +9,10 @@ public struct ClosedPanes: Sendable {
         /// A browser page's host, else the last component of the pane's working folder; nil when there is nothing to say.
         public let detail: String?
         public let at: Date
+        /// The terminal pane's shell ended by itself, with this code (#835): `pane.wait_command` still answers with it.
+        public var shellExit: FinishedCommand? = nil
+        /// The pane it was opened from, for the same opener check as when it was open.
+        public var openedBy: String? = nil
     }
 
     /// The most recent closings kept.
@@ -19,13 +23,23 @@ public struct ClosedPanes: Sendable {
 
     public init() {}
 
-    public mutating func record(id: String, kind: PaneKind, detail: String?, at: Date = Date()) {
+    public mutating func record(id: String, kind: PaneKind, detail: String?, at: Date = Date(),
+                                shellExit: FinishedCommand? = nil, openedBy: String? = nil) {
         if entries[id] == nil { order.append(id) }
-        entries[id] = Entry(kind: kind, detail: detail, at: at)
+        entries[id] = Entry(kind: kind, detail: detail, at: at, shellExit: shellExit, openedBy: openedBy)
         while order.count > Self.capacity { entries[order.removeFirst()] = nil }
     }
 
     public func entry(_ id: String) -> Entry? { entries[id] }
+
+    /// The answer to a wait on a closed pane whose shell exited: the exit when it came after command `after` (nil: any),
+    /// and only to the pane that opened it when `openedBy` is given.
+    public func shellExit(_ id: String, after: Int?, openedBy: String?) -> FinishedCommand? {
+        guard let entry = entries[id], let exit = entry.shellExit else { return nil }
+        if let openedBy, entry.openedBy != openedBy { return nil }
+        if let after, exit.seq <= after { return nil }
+        return exit
+    }
 
     /// The error text for a call on `id`, which is not open now.
     public func notFound(_ id: String, now: Date = Date()) -> String {

@@ -32,4 +32,18 @@ final class ClosedPanesTests: XCTestCase {
         XCTAssertNotNil(closed.entry("p5"))
         XCTAssertNotNil(closed.entry("p\(ClosedPanes.capacity + 4)"))
     }
+
+    // #835: `exit 3` closes the pane before `cmds wait` arrives; the wait still learns that the shell ended.
+    func testShellExitOfAClosedPane() {
+        var closed = ClosedPanes()
+        let exit = FinishedCommand(seq: 4, exitCode: nil, seconds: 0, finishedAt: Date(), shellExited: true)
+        closed.record(id: "p5", kind: .terminal, detail: nil, shellExit: exit, openedBy: "p1")
+        XCTAssertEqual(closed.shellExit("p5", after: 3, openedBy: "p1"), exit)
+        XCTAssertEqual(closed.shellExit("p5", after: nil, openedBy: nil), exit)
+        XCTAssertNil(closed.shellExit("p5", after: 4, openedBy: nil), "not after the command waited past")
+        XCTAssertNil(closed.shellExit("p5", after: 3, openedBy: "p2"), "only to the pane that opened it")
+        closed.record(id: "p6", kind: .terminal, detail: nil)
+        XCTAssertNil(closed.shellExit("p6", after: nil, openedBy: nil), "closed by the user: no exit to tell")
+        XCTAssertEqual(exit.summary, "the shell ended (its exit code is not known)")
+    }
 }
