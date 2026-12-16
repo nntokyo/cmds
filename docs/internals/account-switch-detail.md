@@ -176,18 +176,26 @@ progress. It holds queue items and team orders, with state `waiting(.accountLimi
 deferred to after the reset when no switch can happen (`ContinueAtReset` exists for that).
 
 **As built (third release, part 2):**
-- `AppController.moveOtherPanes(on:with:)` runs after `handleLimitHit` started the limited pane's automatic switch. It
-  takes local terminal panes whose current account is the limited one or shares its sign-in, with Claude Code on the
-  terminal (`agentOnTerminal`) and a Claude session or a silent Claude Code, and not already switching. Each gets the
-  limited pane's target (one destination for all). A pane with a `switchProblem` gets `.offered(problem:)`.
+- `AppController.moveOtherPanes(on:with:)` runs after `handleLimitHit` started the limited pane's automatic switch, and
+  only for a limit of the whole account (`ClaudeAccountLimit.coversWholeAccount`: a usage limit, not an API rate limit
+  and not one model's window such as "Opus weekly limit reached"). It takes local terminal panes whose reported
+  account (`Pane.claudeAccount`, never the default-folder guess) is the limited one or shares its sign-in, with Claude
+  Code's own process on the terminal (`claudePID(onTerminalOf:)`), and not already switching. Each gets the limited
+  pane's target (one destination for all) and `together`. A pane with a `switchProblem` gets `.offered(problem:)`.
+- A `together` switch is not quit while the pane's input box holds typed text or it shows a numbered choice
+  (`holdsPersonsInput`): the person may not have seen that pane stop. The limited pane itself keeps the old rule.
+- The config-difference notice is read for each account the moved panes come from.
 - SSH panes are left out: their Claude Code runs under the remote Mac's accounts, not a local one.
 - One notification on the limited pane replaces its own ("“work” hit its limit. 4 panes move to “spare” once idle.
   1 cannot move (p12: …)."); with no other pane, the usual one. `offerAccountSwitch(announceAuto: false)` skips it.
 - Holding: `ScheduleRunTiming.Observation.paneAccountLimited` (set by `PaneQueueRunner` from
-  `isOnLimitedAccount`, Claude Code panes only), separate from a run's `accountLimited`. `PaneQueueTiming.step` holds
+  `isOnLimitedAccount`: Claude Code panes, the reported account, a whole-account limit, and not once the pane's Claude
+  Code has worked since the limit was seen), separate from a run's `accountLimited`. `PaneQueueTiming.step` holds
   with `PaneQueueHold.accountLimited` unless a switch is in progress (then `otherInput`). The stall notice reports it
   as `limit`.
 - `cmds accounts` already lists the panes per account. Not yet: deferring schedule runs into a limited pane.
+- A `cmds` older than the app cannot decode `queue.list` while an item shows `accountLimited` (the bundled CLI is the
+  app's own version).
 
 ## 8. Orchestration (third release)
 

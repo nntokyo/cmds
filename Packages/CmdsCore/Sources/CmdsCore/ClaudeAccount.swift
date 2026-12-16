@@ -59,6 +59,15 @@ public struct ClaudeAccountLimit: Codable, Equatable, Sendable {
 
     public static let maxMessageLength = 200
 
+    /// A usage limit of the whole account: not an API rate limit (minutes), nor a window of one model ("Opus weekly
+    /// limit reached"), which leave the account's other sessions working. Only these move every pane on the account
+    /// and hold queued work for them (#858).
+    public var coversWholeAccount: Bool {
+        guard kind == .usageLimit else { return false }
+        let text = (message ?? "").lowercased()
+        return !["opus", "sonnet", "haiku"].contains { text.contains($0) }
+    }
+
     public init(kind: ClaudeLimitKind, resetsAt: Date, estimated: Bool = false, detectedAt: Date = Date(), message: String? = nil) {
         self.kind = kind
         self.resetsAt = resetsAt

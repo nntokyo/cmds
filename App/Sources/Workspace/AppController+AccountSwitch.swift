@@ -51,6 +51,15 @@ extension AppController {
         raiseAttention(pane: pane, title: Self.accountLimitTitle, body: body, category: category, level: .warning)
     }
 
+    /// The input box holds typed text, or a numbered choice is on screen.
+    static func holdsPersonsInput(_ terminal: TerminalSurface) -> Bool {
+        let screen = terminal.visibleText()
+        if ScheduleRunTiming.showsChoice(screen: screen) { return true }
+        let box = terminal.visibleStyledRows().map { AgentInputBox.state(rows: $0.map(\.text), runs: $0.map(\.runs)) }
+            ?? AgentInputBox.state(rows: screen.components(separatedBy: "\n"))
+        return box == .typed
+    }
+
     private func announceAutoSwitch(_ pane: Pane, from: String?, to target: String) {
         raiseAttention(pane: pane, title: Self.accountLimitTitle,
                        body: String(localized: "“\(AccountSwitch.displayName(from))” hit its limit. Continuing with “\(target)” once Claude Code is idle."))
@@ -64,12 +73,14 @@ extension AppController {
         let limited = Set(([from] + accountsSharingSignIn(with: from).map(\.name)).map { $0.lowercased() })
         var moving: [Pane] = []
         var stuck: [(pane: Pane, problem: AccountSwitchProblem)] = []
+        var readFrom: Set<String> = []
         for other in workspaces.flatMap(\.orderedPanes) where other !== pane {
+            // The account its Claude Code reported (not the default-folder guess), and Claude Code itself running on
+            // the terminal (not Codex or another program in a pane that once ran Claude Code).
             guard other.kind == .terminal, other.ssh == nil, !other.isClosing, other.accountSwitch?.isBusy != true,
-                  let account = currentAccount(of: other), limited.contains(account.lowercased()),
+                  let account = other.claudeAccount, limited.contains(account.lowercased()),
                   let terminal = other.terminal, let group = terminal.foregroundProcessGroupID,
-                  PaneProcessProbe.agentOnTerminal(of: group),
-                  other.agentSession?.agent == .claude || silentClaude(in: other) != nil else { continue }
+                  PaneProcessProbe.claudePID(onTerminalOf: group) != nil else { continue }
             let session = switchableSession(other)
             // The limited pane's account: free, and not signed in to the same Claude account as any of `limited`.
             let target = pane.accountSwitch?.to.flatMap { claudeAccounts.account(named: $0) }
@@ -79,6 +90,12 @@ extension AppController {
             } else if let target {
                 var change = AccountSwitch(from: account, to: target.name, session: session, phase: .waitingForIdle)
                 change.automatic = true
+                change.together = true
+                // The notice after the switch names instructions that differ between the two folders: read once
+                // per account the panes come from (the limited pane's own pair is read already).
+                if account.lowercased() != from.lowercased(), readFrom.insert(account.lowercased()).inserted {
+                    readConfigDifferences(from: account, to: target)
+                }
                 other.accountSwitch = change
                 moving.append(other)
             }
@@ -320,6 +337,12 @@ extension AppController {
         let observation = pane.inputObservation(terminal, screen: terminal.visibleText(), foreground: foreground,
                                                 stability: &change.screen, now: now)
         guard PaneReadiness.isAgentIdle(observation) else {
+            pane.accountSwitch = change
+            return
+        }
+        // Moved with another pane (#858): the person may not have seen this one stop, so a draft in its input box or
+        // a choice on screen (a permission prompt, a question) is never cleared by the Ctrl-C; it waits.
+        if change.together, Self.holdsPersonsInput(terminal) {
             pane.accountSwitch = change
             return
         }

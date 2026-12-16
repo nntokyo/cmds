@@ -347,10 +347,13 @@ extension AppController {
 
     /// A local pane whose Claude account is at its limit, with no switch moving it: queued instructions and team orders
     /// wait (`PaneQueueHold.accountLimited`, #858).
+    /// Only the account the pane's Claude Code reported (never the default-folder guess), only a limit of the whole
+    /// account, and not once the pane's Claude Code has worked since the limit was seen (it is not limited after all).
     func isOnLimitedAccount(_ pane: Pane, now: Date = Date()) -> Bool {
-        guard pane.ssh == nil, pane.accountSwitch?.isBusy != true, let name = currentAccount(of: pane),
-              let account = claudeAccounts.account(named: name) else { return false }
-        return account.isLimited(at: now)
+        guard pane.ssh == nil, pane.accountSwitch?.isBusy != true, let name = pane.claudeAccount,
+              let account = claudeAccounts.account(named: name), account.isLimited(at: now),
+              let limit = account.limit, limit.coversWholeAccount else { return false }
+        return !pane.agentSignals.workedSince(limit.detectedAt)
     }
 
     private func handleLimitHit(_ pane: Pane, _ hit: ClaudeLimitHit, key: String, now: Date) {
@@ -378,7 +381,7 @@ extension AppController {
             refreshOffers(to: from, except: pane, now: now)
         }
         // With automatic switching, the other panes on the account move too, told in one notification (#858).
-        let together = claudeAccounts.autoSwitch && from != nil
+        let together = claudeAccounts.autoSwitch && from != nil && limit.coversWholeAccount
         offerAccountSwitch(pane, from: from, announceAuto: !together, now: now)
         if together, pane.accountSwitch?.phase == .waitingForIdle, let from {
             moveOtherPanes(on: from, with: pane, now: now)
