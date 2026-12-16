@@ -546,16 +546,21 @@ extension APIServer {
                 (manager as? BrowserProfilesWindowController)?.reload()
                 let dark = try params.bool("dark") ?? false
                 png = manager.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
-            case "claude_accounts", "share_config":
-                // Settings › Claude Accounts' window, or its Share Configuration sheet (#858), drawn off screen.
+            case "claude_accounts", "share_config", "copy_settings":
+                // Settings › Claude Accounts' window, or its Share Configuration or Copy Settings sheet (#858), drawn
+                // off screen.
                 let shots = ClaudeAccountsWindowController.shared.debugSnapshots(dark: try params.bool("dark") ?? false)
-                png = try params.string("what") == "share_config" ? shots.sheet : shots.window
+                switch try params.string("what") {
+                case "share_config": png = shots.sheet
+                case "copy_settings": png = shots.copySettings
+                default: png = shots.window
+                }
             case "sidebar":
                 // The sidebar's rows (#525: group headers), drawn off screen (`dark`: in the dark appearance).
                 let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
                 png = sidebar?.debugRowsSnapshot(dark: try params.bool("dark") ?? false)
             default:
-                throw RPCError.invalidParams("what must be settings, schedule_editor, passwords, profiles, claude_accounts, share_config or sidebar")
+                throw RPCError.invalidParams("what must be settings, schedule_editor, passwords, profiles, claude_accounts, share_config, copy_settings or sidebar")
             }
             guard let png else { throw RPCError.invalidParams("nothing to draw") }
             // `windowsShown`: windows of this instance on screen besides the main one (should stay 0).

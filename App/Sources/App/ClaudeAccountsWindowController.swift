@@ -21,6 +21,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
     private let setUpButton = NSButton(title: String(localized: "Set Up for cmds…"), target: nil, action: nil)
     private let shareButton = NSButton(title: String(localized: "Share Sessions…"), target: nil, action: nil)
     private let shareConfigButton = NSButton(title: String(localized: "Share Configuration…"), target: nil, action: nil)
+    private let copySettingsButton = NSButton(title: String(localized: "Copy Settings…"), target: nil, action: nil)
     private let autoSwitchCheckbox = NSButton(checkboxWithTitle: String(localized: "Switch automatically when an account hits its limit"),
                                               target: nil, action: nil)
     private let sharingNote = NSTextField(wrappingLabelWithString: "")
@@ -31,6 +32,8 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
     private var sharingConfig = false
     /// Turns the sheet's Share on with the import checkbox when that is all there is to do.
     private var shareCheckboxTarget: CheckboxEnabler?
+    /// The Copy Settings sheet while it is shown or its copy runs (the button stays off).
+    private var settingsCopy: SettingsCopySheet?
     /// While the window is open: reset times count down and limits expire.
     private static let refreshInterval: TimeInterval = 30
 
@@ -159,10 +162,13 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
         shareConfigButton.target = self
         shareConfigButton.action = #selector(shareConfiguration)
         shareConfigButton.toolTip = String(localized: "Give every account the home account’s CLAUDE.md, agents, skills, commands and output styles (shows the plan first)")
+        copySettingsButton.target = self
+        copySettingsButton.action = #selector(copySettings)
+        copySettingsButton.toolTip = String(localized: "Copy settings.json keys you tick from one account to another (nothing is ticked at first)")
         setUpButton.target = self
         setUpButton.action = #selector(setUp)
         setUpButton.toolTip = String(localized: "Add cmds’s status line and hooks to this account’s settings.json (needed for the account button and switching)")
-        for button in [clearLimitButton, openButton, signInButton, setUpButton, shareButton, shareConfigButton] { button.bezelStyle = .rounded }
+        for button in [clearLimitButton, openButton, signInButton, setUpButton, shareButton, shareConfigButton, copySettingsButton] { button.bezelStyle = .rounded }
         let buttons = NSStackView(views: [addRemove, upButton, downButton, NSView(), signInButton, setUpButton, openButton, clearLimitButton])
         buttons.spacing = 6
         buttons.setHuggingPriority(.defaultLow, for: .horizontal)
@@ -177,7 +183,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
         autoNote.textColor = .secondaryLabelColor
         sharingNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         sharingNote.textColor = .secondaryLabelColor
-        let shareRow = NSStackView(views: [sharingNote, shareButton, shareConfigButton])
+        let shareRow = NSStackView(views: [sharingNote, shareButton, shareConfigButton, copySettingsButton])
         shareRow.alignment = .firstBaseline
         shareRow.spacing = 8
         sharingNote.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -218,6 +224,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
         let unshared = list.accounts.filter { $0.sessions == .missing || $0.sessions == .separate }
         shareButton.isEnabled = !unshared.isEmpty
         shareConfigButton.isEnabled = list.accounts.count >= 2 && !sharingConfig
+        copySettingsButton.isEnabled = list.accounts.count >= 2 && settingsCopy == nil
         if list.accounts.count < 2 {
             sharingNote.stringValue = String(localized: "Add at least two accounts to continue sessions across them.")
         } else if unshared.isEmpty {
@@ -542,6 +549,56 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
         }
     }
 
+    /// Copy Settings… (#858): the sheet with two accounts and the differing settings.json keys, none ticked. To is the
+    /// selected account (else the first not at ~/.claude), From the account at ~/.claude (else the first other).
+    @objc private func copySettings() {
+        guard settingsCopy == nil, let window else { return }
+        let sheet = makeSettingsCopySheet()
+        guard let sheet else { return }
+        settingsCopy = sheet
+        copySettingsButton.isEnabled = false
+        sheet.reload()
+        sheet.alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self else { return }
+            let keys = sheet.selectedKeys
+            guard response == .alertFirstButtonReturn, !keys.isEmpty, let source = sheet.source, let target = sheet.target else {
+                return self.finishSettingsCopy()
+            }
+            Task { @MainActor [weak self] in
+                let result = await Task.detached(priority: .userInitiated) {
+                    Result { try SettingsKeyCopy.copy(keys: keys, source: source.folder, target: target.folder) }
+                }.value
+                guard let self else { return }
+                self.finishSettingsCopy()
+                switch result {
+                case .failure(let error):
+                    self.showError(ConfigSharing.SharingError(String(localized: "Nothing was copied: \((error as? SettingsKeyCopy.SettingsError)?.description ?? "\(error)")")))
+                case .success(let copied):
+                    var text = String(localized: "Copied to “\(target.name)”: \(ListFormatter.localizedString(byJoining: copied.copied))")
+                    if let backup = copied.backup { text += "\n" + String(localized: "The previous file was saved as \(backup).") }
+                    self.showError(ConfigSharing.SharingError(text))
+                }
+            }
+        }
+    }
+
+    private func makeSettingsCopySheet() -> SettingsCopySheet? {
+        let accounts: [SettingsCopySheet.Account] = controller.claudeAccounts.accounts.map { ($0.name, ClaudeAccounts.expandedPath($0.configDir)) }
+        guard accounts.count >= 2 else { return nil }
+        let plain = ClaudeAccounts.expandedPath("~/.claude")
+        // The selected row by name (the table's list may lag the accounts by one refresh); else the first that is
+        // not the plain ~/.claude account.
+        let selected = selectedAccount.flatMap { status in accounts.firstIndex { $0.name == status.name } }
+        let to = selected ?? accounts.indices.first { accounts[$0].folder != plain } ?? 1
+        let from = accounts.indices.first { $0 != to && accounts[$0].folder == plain } ?? accounts.indices.first { $0 != to } ?? 0
+        return SettingsCopySheet(accounts: accounts, from: from, to: to)
+    }
+
+    private func finishSettingsCopy() {
+        settingsCopy = nil
+        refresh()
+    }
+
     /// The steps as account, item and action, to tell whether a new plan does what the sheet showed.
     nonisolated static func signature(_ steps: [ConfigSharing.Step]) -> [String] {
         steps.map { "\($0.account)\u{0}\($0.item)\u{0}\($0.action.rawValue)" }
@@ -572,14 +629,20 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
 
     #if DEBUG
     /// Tests only: the window's content and the Share Configuration sheet for the current accounts, drawn off screen.
-    func debugSnapshots(dark: Bool) -> (window: Data?, sheet: Data?) {
+    func debugSnapshots(dark: Bool) -> (window: Data?, sheet: Data?, copySettings: Data?) {
         refresh()
+        var copyPNG: Data?
+        if let sheet = makeSettingsCopySheet(), let source = sheet.source, let target = sheet.target {
+            sheet.show(Result { try SettingsKeyCopy.differences(source: source.folder, target: target.folder) })
+            sheet.alert.layout()
+            copyPNG = sheet.alert.window.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+        }
         let windowPNG = window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
         let accounts: [(name: String, folder: String)] = controller.claudeAccounts.accounts.map { ($0.name, ClaudeAccounts.expandedPath($0.configDir)) }
-        guard let home = (try? ConfigSharing.home(accounts: accounts)) ?? nil else { return (windowPNG, nil) }
+        guard let home = (try? ConfigSharing.home(accounts: accounts)) ?? nil else { return (windowPNG, nil, copyPNG) }
         let (alert, _, _) = Self.shareConfigurationAlert(ConfigSharing.plan(accounts: accounts, home: home))
         alert.layout()
-        return (windowPNG, alert.window.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) })
+        return (windowPNG, alert.window.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }, copyPNG)
     }
     #endif
 

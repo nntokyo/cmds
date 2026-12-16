@@ -333,7 +333,11 @@ the sheet (`share_config`).
 Settings keys (`copySettingsKeys`) as built: `SettingsKeyCopy` with `differences(source:target:)` (names, `inSource`,
 `inTarget`, `sensitive`) and `copy(keys:source:target:)`, API `account.copy_settings`, CLI
 `cmds accounts copy-settings --from A --to B [KEY…] [--yes]`. `statusLine` is refused; a linked or non-object target is
-left alone; the target is rewritten in place only over what was read. A Settings sheet with ticks is still to come.
+left alone; the target is rewritten in place only over what was read. Settings › Claude Accounts › Copy Settings…
+(`SettingsCopySheet`) lists `differences` off the main thread (again when From or To changes; a late, older read is
+dropped) with one checkbox per key, none ticked; keys only in the target are disabled and sensitive ones say "check
+first". Copy runs `copy` off the main thread and reports the keys and the backup name. `debug.offscreen_snapshot`
+draws it as `copy_settings`.
 
 ## 11. Tests
 
