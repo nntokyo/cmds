@@ -329,7 +329,11 @@ over what was read and backed up; a home path with white space gets no import li
 Settings › Claude Accounts › Share Configuration… (stage 2, first part) shows the same plan in a sheet (home: the
 default) with a checkbox for `addImport` when an account has its own CLAUDE.md; Share plans again and applies off the
 main thread, and a failure lists the steps done. `debug.offscreen_snapshot` draws the window (`claude_accounts`) and
-the sheet (`share_config`). Choosing `settings.json` keys is still to come.
+the sheet (`share_config`).
+Settings keys (`copySettingsKeys`) as built: `SettingsKeyCopy` with `differences(source:target:)` (names, `inSource`,
+`inTarget`, `sensitive`) and `copy(keys:source:target:)`, API `account.copy_settings`, CLI
+`cmds accounts copy-settings --from A --to B [KEY…] [--yes]`. `statusLine` is refused; a linked or non-object target is
+left alone; the target is rewritten in place only over what was read. A Settings sheet with ticks is still to come.
 
 ## 11. Tests
 
