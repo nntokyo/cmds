@@ -30,7 +30,9 @@ struct Roadmap: Equatable {
     private static let tags: Set<String> = ["done", "active", "crit", "milestone"]
     private static let weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
 
-    static func parse(_ lines: [MermaidMap.Line]) -> Result<Roadmap, MermaidMap.Failure> {
+    /// `limit`: the items the document has left; parsing stops past it.
+    static func parse(_ lines: [MermaidMap.Line], limit: Int = MermaidMap.maxItemsPerDocument)
+        -> Result<Roadmap, MermaidMap.Failure> {
         var map = Roadmap()
         var section: String?
         var inclusive = false
@@ -40,26 +42,35 @@ struct Roadmap: Equatable {
         var ids: [String: DayNumber] = [:]
         var previousEnd: DayNumber?
         var pending: [(line: Int, label: String, tags: Set<String>, values: [String])] = []
-        var inDescription = false
+        var description: (line: Int, lines: [String])?
         for line in lines {
-            let text = Self.uncommented(line.text).trimmingCharacters(in: .whitespaces)
-            if inDescription {
-                if text.contains("}") { inDescription = false }
+            if var open = description {
+                let raw = line.text.trimmingCharacters(in: .whitespaces)
+                if let close = raw.firstIndex(of: "}") {
+                    open.lines.append(String(raw[..<close]))
+                    map.accDescr = MermaidMap.cleanLabel(open.lines.joined(separator: " ").trimmingCharacters(in: .whitespaces))
+                    description = nil
+                } else {
+                    open.lines.append(raw)
+                    description = open
+                }
                 continue
             }
+            let trimmedRaw = line.text.trimmingCharacters(in: .whitespaces)
+            if let accessibility = MermaidMap.accessibilityLine(trimmedRaw) {
+                switch accessibility {
+                case .title(let text): map.accTitle = text
+                case .description(let text): map.accDescr = text
+                case .openDescription(let first): description = (line.number, [first])
+                }
+                continue
+            }
+            let text = Self.uncommented(line.text).trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { continue }
             let lower = text.lowercased()
             let word = lower.split(separator: " ").first.map(String.init) ?? ""
             if word == "title" {
                 map.title = MermaidMap.cleanLabel(String(text.dropFirst(5)).trimmingCharacters(in: .whitespaces))
-            } else if lower.hasPrefix("acctitle") && text.contains(":") {
-                map.accTitle = MermaidMap.cleanLabel(String(text[text.index(after: text.firstIndex(of: ":")!)...]).trimmingCharacters(in: .whitespaces))
-            } else if lower.hasPrefix("accdescr") {
-                if let colon = text.firstIndex(of: ":") {
-                    map.accDescr = MermaidMap.cleanLabel(String(text[text.index(after: colon)...]).trimmingCharacters(in: .whitespaces))
-                } else if text.contains("{") {
-                    inDescription = !text.contains("}")
-                }
             } else if word == "dateformat" {
                 guard text.dropFirst(10).trimmingCharacters(in: .whitespaces) == "YYYY-MM-DD" else {
                     return .failure(.unsupported(line: line.number, "a dateFormat other than YYYY-MM-DD"))
@@ -70,17 +81,21 @@ struct Roadmap: Equatable {
                 if lower.split(separator: " ").dropFirst().first == "off" { map.showsToday = false }
             } else if lower == "inclusiveenddates" {
                 inclusive = true
-            } else if word == "excludes" {
-                excludes += Self.list(String(lower.dropFirst(8)))
-            } else if word == "includes" {
-                includes += Self.list(String(lower.dropFirst(8)))
+            } else if word == "excludes" || word == "includes" {
+                let items = Self.list(String(lower.dropFirst(8)))
+                // Checked here, so a bad item names its own line.
+                if case .failure(let problem) = Self.exclusion(word == "excludes" ? items : [], includes: word == "includes" ? items : [],
+                                                                weekendStartsFriday: false) {
+                    return .failure(.unsupported(line: line.number, problem.what))
+                }
+                if word == "excludes" { excludes += items } else { includes += items }
             } else if word == "weekend" {
                 let day = lower.dropFirst(7).trimmingCharacters(in: .whitespaces)
                 guard day == "friday" || day == "saturday" else {
                     return .failure(.unsupported(line: line.number, "a weekend other than friday or saturday"))
                 }
                 weekendStartsFriday = day == "friday"
-            } else if word == "click" || word == "call" {
+            } else if Self.isInteraction(lower) {
                 continue
             } else if word == "section" {
                 section = MermaidMap.cleanLabel(String(text.dropFirst(7)).trimmingCharacters(in: .whitespaces))
@@ -90,26 +105,27 @@ struct Roadmap: Equatable {
                 if let stop = data.firstIndex(where: { $0 == ";" || $0 == "#" }) { data = String(data[..<stop]) }
                 var values = data.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 var tags = Set<String>()
-                while let first = values.first, Self.tags.contains(first.lowercased()) {
-                    tags.insert(first.lowercased())
+                // Tags are matched as written, as Mermaid matches them: `Done` is an id, not a tag.
+                while let first = values.first, Self.tags.contains(first) {
+                    tags.insert(first)
                     values.removeFirst()
                 }
                 if let unknown = values.first(where: { ["vert"].contains($0.lowercased()) || $0.lowercased().hasPrefix("until ") }) {
                     return .failure(.unsupported(line: line.number, "“\(MermaidMap.cut(unknown, 30))” in a task"))
                 }
                 pending.append((line.number, label, tags, values))
+                guard pending.count <= limit else { return .failure(.tooLarge) }
                 // Resolved below, once every keyword (excludes, inclusiveEndDates) is known.
                 map.tasks.append(Task(id: nil, label: label, section: section, start: DayNumber(0), end: DayNumber(0)))
             } else {
                 return .failure(.unsupported(line: line.number, "“\(MermaidMap.cut(word, 30))”"))
             }
         }
+        if let open = description { return .failure(.unsupported(line: open.line, "an accDescr { without its }")) }
         guard !pending.isEmpty else { return .failure(.noContent(line: lines.first?.number ?? 1)) }
-        guard pending.count <= MermaidMap.maxItemsPerDocument else { return .failure(.tooLarge) }
 
-        let isExcluded = Self.exclusion(excludes, includes: includes, weekendStartsFriday: weekendStartsFriday)
-        if case .failure(let failure) = isExcluded { return .failure(failure.at(lines.first?.number ?? 1)) }
-        guard case .success(let excluded) = isExcluded else { return .failure(.noContent(line: 1)) }
+        guard case .success(let excluded) = Self.exclusion(excludes, includes: includes, weekendStartsFriday: weekendStartsFriday)
+        else { return .failure(.noContent(line: lines.first?.number ?? 1)) }  // each line was checked above
 
         for (index, task) in pending.enumerated() {
             let fail = { (what: String) -> Result<Roadmap, MermaidMap.Failure> in .failure(.badDate(line: task.line, what)) }
@@ -146,12 +162,8 @@ struct Roadmap: Equatable {
             if let date = DayNumber(iso: endText) {
                 end = inclusive ? date + 1 : date
             } else if let days = Self.duration(endText) {
-                var e = start + days
-                var day = start
-                while day < e {
-                    if excluded(day) { e = e + 1 }
-                    day = day + 1
-                    if e.value - start.value > maxSpanDays { return .failure(.spanTooLong(line: task.line)) }
+                guard let e = excluded.end(from: start, workingDays: days, maxSpan: maxSpanDays) else {
+                    return .failure(.spanTooLong(line: task.line))
                 }
                 end = e
             } else {
@@ -198,14 +210,62 @@ struct Roadmap: Equatable {
         text.split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init).filter { !$0.isEmpty }
     }
 
-    private struct ExcludeFailure: Error {
-        var what: String
-        func at(_ line: Int) -> MermaidMap.Failure { .unsupported(line: line, what) }
+    /// `click ID href …` / `click ID call …` / `call …` (links and callbacks cmds does not follow). A task whose
+    /// name starts with "click" has a different shape and is drawn (or refused) as a task.
+    static func isInteraction(_ lower: String) -> Bool {
+        let words = lower.split(separator: " ", omittingEmptySubsequences: true)
+        guard words.first == "click" else { return false }
+        return words.count >= 3 && (words[2] == "href" || words[2].hasPrefix("call"))
     }
 
-    /// Whether a day is skipped by durations: `excludes` (weekday names, `weekends`, dates), less `includes`.
-    private static func exclusion(_ excludes: [String], includes: [String], weekendStartsFriday: Bool)
-        -> Result<(DayNumber) -> Bool, ExcludeFailure> {
+    struct ExcludeFailure: Error {
+        var what: String
+    }
+
+    /// The days durations skip: `excludes` (weekday names, `weekends`, dates), less `includes`.
+    struct Exclusion {
+        var weekdays: Set<Int>
+        var dates: Set<DayNumber>
+        var included: Set<DayNumber>
+        /// Excluded dates and included dates, sorted: the only days where a week differs from the weekday rule.
+        var exceptions: [Int]
+
+        func callAsFunction(_ day: DayNumber) -> Bool {
+            !included.contains(day) && (dates.contains(day) || weekdays.contains(day.weekday))
+        }
+
+        /// The exclusive end after `workingDays` days that are not excluded, counted from `start`; nil past `maxSpan`.
+        /// Whole weeks with no dated exception are skipped at once, so a long duration costs little.
+        func end(from start: DayNumber, workingDays: Int, maxSpan: Int) -> DayNumber? {
+            let perWeek = 7 - weekdays.count
+            var day = start
+            var remaining = workingDays
+            var next = exceptions.firstIndex { $0 >= day.value } ?? exceptions.count
+            while remaining > 0 {
+                if day.value - start.value > maxSpan { return nil }
+                while next < exceptions.count, exceptions[next] < day.value { next += 1 }
+                let clearDays = next < exceptions.count ? exceptions[next] - day.value : Int.max
+                if perWeek == 0, clearDays > 0 {
+                    // Every weekday excluded: only an included date counts; jump to the next exception, if any.
+                    guard clearDays != Int.max, day.value - start.value + clearDays <= maxSpan else { return nil }
+                    day = day + clearDays
+                    continue
+                }
+                if perWeek > 0, remaining > perWeek, clearDays >= 7 {
+                    let weeks = min((remaining - 1) / perWeek, clearDays / 7, maxSpan / 7 + 1)
+                    day = day + weeks * 7
+                    remaining -= weeks * perWeek
+                    continue
+                }
+                if !self(day) { remaining -= 1 }
+                day = day + 1
+            }
+            return day.value - start.value > maxSpan ? nil : day
+        }
+    }
+
+    static func exclusion(_ excludes: [String], includes: [String], weekendStartsFriday: Bool)
+        -> Result<Exclusion, ExcludeFailure> {
         var days = Set<Int>()
         var dates = Set<DayNumber>()
         for item in excludes {
@@ -224,7 +284,8 @@ struct Roadmap: Equatable {
             guard let date = DayNumber(iso: item) else { return .failure(ExcludeFailure(what: "“\(MermaidMap.cut(item, 30))” in includes")) }
             included.insert(date)
         }
-        return .success { day in !included.contains(day) && (dates.contains(day) || days.contains(day.weekday)) }
+        let exceptions = Set(dates.map(\.value)).union(included.map(\.value)).sorted()
+        return .success(Exclusion(weekdays: days, dates: dates, included: included, exceptions: exceptions))
     }
 }
 
@@ -289,7 +350,10 @@ enum RoadmapDrawing {
         for row in rows {
             let task = map.tasks[row.index]
             if row.kind == "section" {
-                svg += "<text class=\"section\" x=\"0\" y=\"\(n(row.y + 17))\">\(MermaidMap.escape(MermaidMap.cut(task.section ?? "")))</text>"
+                let section = (task.section ?? "").replacingOccurrences(of: "\n", with: " ")
+                let shown = MermaidMap.cut(section)
+                let tip = shown == section ? "" : "<title>\(MermaidMap.escape(section))</title>"
+                svg += "<text class=\"section\" x=\"0\" y=\"\(n(row.y + 17))\">\(tip)\(MermaidMap.escape(shown))</text>"
                 continue
             }
             let barY = row.y + 5, barH = rowHeight - 10

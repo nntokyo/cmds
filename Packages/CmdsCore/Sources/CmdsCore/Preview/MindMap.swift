@@ -24,18 +24,47 @@ struct MindMap: Equatable {
         (")", "(", .cloud), ("(", ")", .rounded), ("[", "]", .square),
     ]
 
-    static func parse(_ lines: [MermaidMap.Line]) -> Result<MindMap, MermaidMap.Failure> {
+    /// Accessibility title and description (`accTitle: …`, `accDescr: …` or `accDescr { … }`).
+    var accTitle: String?
+    var accDescr: String?
+
+    /// `limit`: the items the document has left; parsing stops past it.
+    static func parse(_ lines: [MermaidMap.Line], limit: Int = MermaidMap.maxItemsPerDocument)
+        -> Result<MindMap, MermaidMap.Failure> {
         var nodes: [Node] = []
+        var accTitle: String?
+        var accDescr: String?
+        var description: (line: Int, lines: [String])?
         var stack: [(indent: Int, index: Int)] = []
         var indentKinds = Set<Character>()
         var rootIndent = 0
         for line in lines {
             let text = line.text
             let trimmed = text.trimmingCharacters(in: .whitespaces)
+            if var open = description {
+                if let close = trimmed.firstIndex(of: "}") {
+                    open.lines.append(String(trimmed[..<close]))
+                    accDescr = MermaidMap.cleanLabel(open.lines.joined(separator: " ").trimmingCharacters(in: .whitespaces))
+                    description = nil
+                } else {
+                    open.lines.append(trimmed)
+                    description = open
+                }
+                continue
+            }
             guard !trimmed.isEmpty else { continue }
             if trimmed.hasPrefix("::icon(") || trimmed.hasPrefix(":::") { continue }
-            let leading = text.prefix { $0 == " " || $0 == "\t" }
-            indentKinds.formUnion(leading)
+            if let accessibility = MermaidMap.accessibilityLine(trimmed) {
+                switch accessibility {
+                case .title(let text): accTitle = text
+                case .description(let text): accDescr = text
+                case .openDescription(let first): description = (line.number, [first])
+                }
+                continue
+            }
+            // Mermaid counts any white space (`\s`: also U+3000 and no-break spaces); tabs are one kind, the rest another.
+            let leading = text.prefix { $0.isWhitespace && !$0.isNewline }
+            indentKinds.formUnion(leading.map { $0 == "\t" ? "\t" : " " })
             if indentKinds.count > 1 {
                 return .failure(.unsupported(line: line.number, "mixed tabs and spaces in the indentation"))
             }
@@ -60,10 +89,11 @@ struct MindMap: Equatable {
             }
             stack.append((indent, nodes.count))
             nodes.append(entry)
-            guard nodes.count <= MermaidMap.maxItemsPerDocument else { return .failure(.tooLarge) }
+            guard nodes.count <= limit else { return .failure(.tooLarge) }
         }
+        if let open = description { return .failure(.unsupported(line: open.line, "an accDescr { without its }")) }
         guard !nodes.isEmpty else { return .failure(.noContent(line: lines.first?.number ?? 1)) }
-        return .success(MindMap(nodes: nodes))
+        return .success(MindMap(nodes: nodes, accTitle: accTitle, accDescr: accDescr))
     }
 
     /// A node's label and shape: `id(text)` and the other brackets, or bare text.
@@ -86,13 +116,14 @@ struct MindMap: Equatable {
         return .failure(NodeProblem(reason: "a node shape cmds does not draw"))
     }
 
-    /// Quotes and markdown-string backticks taken off; `**`/`*` marks removed (drawn as plain text).
+    /// Quotes and markdown-string backticks taken off; in a markdown string, `**`/`*` marks removed (drawn plain).
     static func unquote(_ text: String) -> String {
         var t = text.trimmingCharacters(in: .whitespaces)
         if t.hasPrefix("\"`"), t.hasSuffix("`\""), t.count >= 4 {
             t = String(t.dropFirst(2).dropLast(2))
-        } else if t.hasPrefix("\""), t.hasSuffix("\""), t.count >= 2 {
-            t = String(t.dropFirst().dropLast())
+        } else {
+            if t.hasPrefix("\""), t.hasSuffix("\""), t.count >= 2 { t = String(t.dropFirst().dropLast()) }
+            return t
         }
         return t.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: #"(?<!\w)\*(\S[^*]*)\*(?!\w)"#,
                                                                                with: "$1", options: .regularExpression)
@@ -145,9 +176,10 @@ enum MindMapDrawing {
         for depth in 1...max(1, maxDepth) where depth <= maxDepth {
             columnX[depth] = columnX[depth - 1] + columnWidth[depth - 1] + columnGap
         }
-        // Rows: leaves stacked, parents in the middle of their children (iteratively, children before parents).
+        // Rows: every subtree gets a band as tall as the larger of its root's box and its children's bands; a node sits
+        // in the middle of its band, its children's bands stacked in the middle of it (iteratively; no recursion).
         var centerY = [Double](repeating: 0, count: nodes.count)
-        var nextTop = 0.0
+        var band = [Double](repeating: 0, count: nodes.count)
         var order: [Int] = []
         var pending: [(Int, Bool)] = [(0, false)]
         while let (index, expanded) = pending.popLast() {
@@ -159,16 +191,21 @@ enum MindMapDrawing {
             for child in nodes[index].children.reversed() { pending.append((child, false)) }
         }
         for index in order {
-            let node = nodes[index]
-            if node.children.isEmpty {
-                centerY[index] = nextTop + sizes[index].h / 2
-                nextTop += sizes[index].h + rowGap
-            } else {
-                let first = centerY[node.children.first!], last = centerY[node.children.last!]
-                centerY[index] = (first + last) / 2
+            let children = nodes[index].children
+            let stacked = children.reduce(0) { $0 + band[$1] } + Double(max(0, children.count - 1)) * rowGap
+            band[index] = max(sizes[index].h, stacked)
+        }
+        var bandTop = [Double](repeating: 0, count: nodes.count)
+        for index in order.reversed() {
+            centerY[index] = bandTop[index] + band[index] / 2
+            let children = nodes[index].children
+            let stacked = children.reduce(0) { $0 + band[$1] } + Double(max(0, children.count - 1)) * rowGap
+            var next = bandTop[index] + (band[index] - stacked) / 2
+            for child in children {
+                bandTop[child] = next
+                next += band[child] + rowGap
             }
         }
-        // Parents taller than their children's span push nothing: keep every box on the canvas.
         let top = zip(centerY, sizes).map { $0 - $1.h / 2 }.min() ?? 0
         let offsetY = 8 - top
         let width = (columnX.last ?? 0) + (columnWidth.last ?? 0) + 16
@@ -208,7 +245,8 @@ enum MindMapDrawing {
             }
             text += "</text>"
             let full = node.label.count > MermaidMap.labelLimit || lines[index].last?.hasSuffix("…") == true
-            let tip = full ? "<title>\(MermaidMap.escape(node.label))</title>" : (node.url.map { "<title>\(MermaidMap.escape($0.absoluteString))</title>" } ?? "")
+            let tips = (full ? [node.label] : []) + (node.url.map { [$0.absoluteString] } ?? [])
+            let tip = tips.isEmpty ? "" : "<title>\(MermaidMap.escape(tips.joined(separator: "\n")))</title>"
             let group = "<g class=\"node l\(node.depth % 6)\(index == 0 ? " root" : "") \(String(describing: node.shape))\">\(tip)\(shape)\(text)</g>"
             if let href = node.url?.absoluteString ?? MermaidMap.issueURL(node.issue, context: context) {
                 svg += "<a href=\"\(MermaidMap.escape(href))\">\(group)</a>"
@@ -216,18 +254,20 @@ enum MindMapDrawing {
                 svg += group
             }
         }
-        let name = title ?? nodes.first.map { "Mind map: " + MermaidMap.cut($0.label, 60) } ?? "Mind map"
+        let name = map.accTitle ?? title ?? nodes.first.map { "Mind map: " + MermaidMap.cut($0.label, 60) } ?? "Mind map"
+        let desc = map.accDescr.map { "<desc>\(MermaidMap.escape($0))</desc>" } ?? ""
         return "<figure class=\"cmds-map mindmap\">"
             + "<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" viewBox=\"0 0 \(n(width)) \(n(height))\" width=\"\(n(width))\" height=\"\(n(height))\">"
-            + "<title>\(MermaidMap.escape(name))</title>\(svg)</svg>"
+            + "<title>\(MermaidMap.escape(name))</title>\(desc)\(svg)</svg>"
             + "<div class=\"cmds-map-text\">\(twin(map, index: 0, context: context))</div></figure>\n"
     }
 
     /// What the box shows: the label, with a URL shown as itself (punycode host) in the middle-cut form.
+    /// Only the first URL (the linked one) is replaced; Foundation's `absoluteString` writes an IDN host in punycode.
     static func displayText(_ node: MindMap.Node) -> String {
-        guard let url = node.url, let host = url.host else { return node.label }
-        let shown = MermaidMap.cut(url.absoluteString.replacingOccurrences(of: url.host ?? "", with: host), 48)
-        return node.label.replacingOccurrences(of: #"https?://[^\s<>"]+"#, with: shown, options: .regularExpression)
+        guard let url = node.url,
+              let match = node.label.range(of: #"https?://[^\s<>"]+"#, options: .regularExpression) else { return node.label }
+        return node.label.replacingCharacters(in: match, with: MermaidMap.cut(url.absoluteString, 48))
     }
 
     /// The hidden text twin: a nested list holding every label in full.

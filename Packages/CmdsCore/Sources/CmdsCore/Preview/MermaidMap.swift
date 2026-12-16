@@ -24,8 +24,12 @@ public enum MermaidMap {
         case badDate(line: Int, String)
         case spanTooLong(line: Int)
 
-        /// The note under the code block (plain text; escaped by the caller).
+        /// The note under the code block (plain text, controls and bidi overrides removed; escaped by the caller).
         public var note: String {
+            String(String.UnicodeScalarView(rawNote.unicodeScalars.filter { !MermaidMap.removed($0) && $0 != "\n" }))
+        }
+
+        private var rawNote: String {
             switch self {
             case .tooLarge: return "Not drawn: too large to draw (cmds draws up to \(MermaidMap.maxItemsPerDocument) items per file)"
             case .unsupported(let line, let what): return "Not drawn: \(what) (line \(line))"
@@ -67,7 +71,8 @@ public enum MermaidMap {
             for line in lines[(first + 1)..<end] {
                 let text = line.text.trimmingCharacters(in: .whitespaces)
                 if text.hasPrefix("title:") {
-                    title = String(text.dropFirst(6)).trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\"'")))
+                    title = cleanLabel(String(text.dropFirst(6)).trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\"'"))))
+                        .replacingOccurrences(of: "\n", with: " ")
                 }
             }
             lines.removeSubrange(first...end)
@@ -97,12 +102,16 @@ public enum MermaidMap {
     /// cmds draws. `firstLine`: the block's first line in the file.
     public static func render(_ raw: [String], firstLine: Int, context: Context, budget: inout Budget)
         -> Result<String, Failure>? {
-        guard let (kind, lines, title) = prepare(raw, firstLine: firstLine) else { return nil }
+        // A render whose result is no longer wanted (the file changed again) leaves the rest of the blocks as code.
+        guard !Task.isCancelled, let (kind, lines, title) = prepare(raw, firstLine: firstLine) else { return nil }
+        // Parsing stops as soon as the document's item budget is spent, so blocks over it cost no more than their lines.
+        let room = maxItemsPerDocument - budget.items
+        guard room > 0 else { return .failure(.tooLarge) }
         let measure = TextMeasure()
         let html: String
         switch kind {
         case .mindmap:
-            switch MindMap.parse(lines) {
+            switch MindMap.parse(lines, limit: room) {
             case .failure(let failure): return .failure(failure)
             case .success(let map):
                 guard budget.items + map.nodes.count <= maxItemsPerDocument else { return .failure(.tooLarge) }
@@ -110,7 +119,7 @@ public enum MermaidMap {
                 html = MindMapDrawing.figure(map, title: title, context: context, measure: measure)
             }
         case .gantt:
-            switch Roadmap.parse(lines) {
+            switch Roadmap.parse(lines, limit: room) {
             case .failure(let failure): return .failure(failure)
             case .success(let roadmap):
                 guard budget.items + roadmap.tasks.count <= maxItemsPerDocument else { return .failure(.tooLarge) }
@@ -121,6 +130,33 @@ public enum MermaidMap {
         guard budget.bytes + html.utf8.count <= maxSVGBytes else { return .failure(.tooLarge) }
         budget.bytes += html.utf8.count
         return .success(html)
+    }
+
+    enum Accessibility {
+        case title(String)
+        case description(String)
+        /// `accDescr {` opens a description that runs to the line with `}`; the text after `{` on this line.
+        case openDescription(String)
+    }
+
+    /// `accTitle: …`, `accDescr: …` or `accDescr { … }` (Mermaid's keywords for every diagram); nil for other lines.
+    static func accessibilityLine(_ trimmed: String) -> Accessibility? {
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("acctitle"), let colon = trimmed.firstIndex(of: ":"),
+           trimmed[trimmed.index(trimmed.startIndex, offsetBy: 8)..<colon].allSatisfy(\.isWhitespace) {
+            return .title(cleanLabel(String(trimmed[trimmed.index(after: colon)...]).trimmingCharacters(in: .whitespaces)))
+        }
+        guard lower.hasPrefix("accdescr") else { return nil }
+        let rest = trimmed.dropFirst(8).drop { $0.isWhitespace }
+        if rest.hasPrefix(":") {
+            return .description(cleanLabel(String(rest.dropFirst()).trimmingCharacters(in: .whitespaces)))
+        }
+        guard rest.hasPrefix("{") else { return nil }
+        let body = rest.dropFirst()
+        if let close = body.firstIndex(of: "}") {
+            return .description(cleanLabel(String(body[..<close]).trimmingCharacters(in: .whitespaces)))
+        }
+        return .openDescription(String(body).trimmingCharacters(in: .whitespaces))
     }
 
     // MARK: Text rules (maps-detail.md section 3)
@@ -164,16 +200,16 @@ public enum MermaidMap {
     }
 
     /// C0/C1 controls (not the line break), DEL, line/paragraph separators and bidi overrides.
-    private static func removed(_ scalar: Unicode.Scalar) -> Bool {
+    static func removed(_ scalar: Unicode.Scalar) -> Bool {
         let v = scalar.value
         if v == 0x0A { return false }
         return v < 0x20 || (0x7F...0x9F).contains(v) || v == 0x2028 || v == 0x2029
             || (0x202A...0x202E).contains(v) || (0x2066...0x2069).contains(v)
     }
 
-    /// The first issue number written as `#123` (a whole word).
+    /// The first issue number written as `#123` (a whole word; not `#123;`, which is an entity code).
     static func issue(in text: String) -> Int? {
-        guard let match = text.range(of: #"(?<![\w#&])#[0-9]{1,7}(?![\w])"#, options: .regularExpression) else { return nil }
+        guard let match = text.range(of: #"(?<![\w#&])#[0-9]{1,7}(?![\w;])"#, options: .regularExpression) else { return nil }
         return Int(text[match].dropFirst())
     }
 

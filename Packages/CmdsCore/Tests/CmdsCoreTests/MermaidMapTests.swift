@@ -241,6 +241,77 @@ final class MermaidMapTests: XCTestCase {
         }
     }
 
+    // MARK: Review findings
+
+    func testLongDurationsAndBudgetStayFast() {
+        let tasks = (0..<1_990).map { "  T\($0) :x\($0), 2026-01-01, 1040d" }.joined(separator: "\n")
+        let block = "```mermaid\ngantt\n  excludes monday tuesday wednesday thursday friday saturday\n\(tasks)\n```\n\n"
+        let started = Date()
+        let html = render(String(repeating: block, count: 10))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "debug build; release is far faster")
+        XCTAssertEqual(html.components(separatedBy: "<figure").count - 1, 1)
+        XCTAssertEqual(html.components(separatedBy: "too large to draw").count - 1, 9)
+    }
+
+    func testWeekSkippingMatchesDayByDay() throws {
+        let start = try XCTUnwrap(DayNumber(iso: "2026-12-18"))
+        guard case .success(let rule) = Roadmap.exclusion(["weekends", "2027-01-01", "wednesday"], includes: ["2027-01-02"],
+                                                         weekendStartsFriday: false) else { return XCTFail() }
+        for days in [0, 1, 3, 4, 5, 9, 40, 200] {
+            var day = start, left = days
+            while left > 0 { if !rule(day) { left -= 1 }; day = day + 1 }
+            XCTAssertEqual(rule.end(from: start, workingDays: days, maxSpan: 7_320), day, "\(days) days")
+        }
+        guard case .success(let none) = Roadmap.exclusion(["weekends", "monday", "tuesday", "wednesday", "thursday", "friday"],
+                                                         includes: [], weekendStartsFriday: false) else { return XCTFail() }
+        XCTAssertNil(none.end(from: start, workingDays: 1, maxSpan: 7_320), "no working day at all")
+    }
+
+    func testReviewedGanttRules() throws {
+        XCTAssertEqual(try tasks("A : Done, 2026-01-01, 3d")[0].id, "Done", "tags are case-sensitive")
+        XCTAssertEqual(gantt("A :2026-01-01, 1d\n\nexcludes holidays"), .failure(.unsupported(line: 4, "“holidays” in excludes")))
+        XCTAssertEqual(try tasks("Click tracking : 2026-01-01, 3d\nclick a href \"https://x\"").count, 1)
+        guard case .success(let map) = gantt("accTitle: Plan\naccDescr {\n  two\n  lines }\nA :2026-01-01, 1d") else { return XCTFail() }
+        XCTAssertEqual(map.accTitle, "Plan")
+        XCTAssertEqual(map.accDescr, "two lines")
+        XCTAssertEqual(gantt("accDescr {\nA :2026-01-01, 1d"), .failure(.unsupported(line: 2, "an accDescr { without its }")))
+    }
+
+    func testReviewedMindMapRules() {
+        guard case .success(let map) = MindMap.parse(lines("accTitle: Ideas\nroot 2**10 is *big*\n  a[\"`**b**`\"]\n  \u{3000}c")) else {
+            return XCTFail("not parsed")
+        }
+        XCTAssertEqual(map.accTitle, "Ideas")
+        XCTAssertEqual(map.nodes.map(\.label), ["root 2**10 is *big*", "b", "c"], "marks only removed in markdown strings")
+        XCTAssertEqual(map.nodes[2].parent, 1, "an ideographic space counts as indentation, as in Mermaid")
+        XCTAssertNil(MermaidMap.issue(in: "#9999999; x"))
+    }
+
+    func testSiblingBoxesNeverOverlap() {
+        let long = String(repeating: "words ", count: 23)
+        let html = render("```mermaid\nmindmap\nroot\n  A[\(long)]\n    a1\n  B[\(long)]\n    b1\n```\n")
+        let rects = Self.matches(#"<g class="node l1[^"]*"><title>[^<]*</title><rect x="[^"]*" y="([^"]*)" width="[^"]*" height="([^"]*)""#, in: html, group: 1)
+        let heights = Self.matches(#"<g class="node l1[^"]*"><title>[^<]*</title><rect x="[^"]*" y="[^"]*" width="[^"]*" height="([^"]*)""#, in: html, group: 1)
+        guard rects.count == 2, let y0 = Double(rects[0]), let h0 = Double(heights[0]), let y1 = Double(rects[1]) else {
+            return XCTFail("boxes not found: \(rects)")
+        }
+        XCTAssertLessThanOrEqual(y0 + h0, y1)
+    }
+
+    func testSecondURLKeepsItsText() {
+        let node = MindMap.Node(label: "https://a.example/x and https://b.example/$0", shape: .plain,
+                                url: MindMap.url(in: "https://a.example/x"), depth: 0)
+        XCTAssertEqual(MindMapDrawing.displayText(node), "https://a.example/x and https://b.example/$0")
+    }
+
+    func testTitlesAndNotesLoseControls() {
+        let html = render("```mermaid\n---\ntitle: abc\u{202E}def\u{1}x\n---\nmindmap\n  root\n```\n")
+        XCTAssertTrue(html.contains("abcdefx"))
+        XCTAssertFalse(MermaidMap.Failure.unsupported(line: 1, "a\u{202E}b").note.contains("\u{202E}"))
+        XCTAssertTrue(render("para\n\n    <!-- cmds:roadmap -->\n    code\n").contains("&lt;!-- cmds:roadmap --&gt;"),
+                      "markers stay inside indented code")
+    }
+
     // MARK: Repository address
 
     func testGitHubRemotes() {

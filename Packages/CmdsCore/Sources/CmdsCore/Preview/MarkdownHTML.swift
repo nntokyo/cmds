@@ -65,7 +65,7 @@ private struct BlockParser {
             }
             // The marker lines of generated diagrams (`<!-- cmds:roadmap -->`) are hidden, as on GitHub; any other
             // comment stays visible, so a file cannot hide text from the person reading it (#853).
-            if depth == 1, Self.isMapMarker(line) {
+            if depth == 1, Self.indent(of: line) < 4, Self.isMapMarker(line) {
                 i += 1
                 continue
             }
@@ -183,7 +183,7 @@ private struct BlockParser {
     private func startsBlock(_ line: String) -> Bool {
         Self.fenceOpening(line) != nil || Self.atxHeading(line) != nil || Self.isRule(line)
             || Self.quoteContent(line) != nil || Self.listMarker(line).map { !$0.empty } == true
-            || (depth == 1 && Self.isMapMarker(line))
+            || (depth == 1 && Self.indent(of: line) < 4 && Self.isMapMarker(line))
     }
 
     // MARK: Lists

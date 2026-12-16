@@ -260,8 +260,8 @@ final class PreviewPane: NSView {
 
     /// Renders that finished after a newer one started are dropped (#853: Markdown is rendered off the main thread).
     private var renderGeneration = 0
-    /// The repository's issue link prefix for Mermaid diagrams, read once per pane (`GitRemote`).
-    private var issueBase: URL??
+    /// The render in progress; cancelled when a newer one starts, so edits in a row do not pile up work.
+    private var renderTask: Task<String, Never>?
 
     private func renderHTML(keepScroll: Bool) {
         let mode = renderMode
@@ -273,12 +273,15 @@ final class PreviewPane: NSView {
         let generation = renderGeneration
         let notice = String(localized: "Showing the first \(PreviewFormat.maxRenderedBytes / 1024 / 1024) MB.")
         let base = PreviewSchemeHandler.baseURL(forDocumentAt: path)
-        if issueBase == nil, mode == .markdown { issueBase = .some(GitRemote.issueBase(forFileAt: path)) }
-        let context = MermaidMap.Context(issueBase: issueBase ?? nil)
-        // Reading and rendering run off the main thread: a large Markdown file with diagrams must not stall the window.
+        // Reading, the repository's issue links (per render, so a pane reused for another file never keeps the old
+        // repository's) and rendering run off the main thread: a large file or a slow volume must not stall the window.
+        renderTask?.cancel()
         let work = Task.detached(priority: .userInitiated) {
-            PreviewPane.renderPage(mode: mode, path: path, title: title, notice: notice, context: context)
+            let issueBase = mode == .markdown ? GitRemote.issueBase(forFileAt: path) : nil
+            return PreviewPane.renderPage(mode: mode, path: path, title: title, notice: notice,
+                                          context: MermaidMap.Context(issueBase: issueBase))
         }
+        renderTask = work
         Task { @MainActor [weak self] in
             let page = await work.value
             guard let self, generation == self.renderGeneration, let view = self.webView else { return }

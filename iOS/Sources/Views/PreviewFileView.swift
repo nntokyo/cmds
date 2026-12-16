@@ -1,4 +1,5 @@
 import CmdsCore
+import CryptoKit
 import PDFKit
 import SwiftUI
 import UIKit
@@ -246,11 +247,35 @@ private struct RenderedPageView: View {
         }
         .task(id: RenderKey(name: name, data: data)) {
             let name = name, data = data
-            let page = await Task.detached(priority: .userInitiated) {
+            let key = Self.cacheKey(name: name, data: data)
+            if let cached = Self.cache.object(forKey: key) {
+                html = cached as String
+                return
+            }
+            html = nil
+            let work = Task.detached(priority: .userInitiated) {
                 FilePreviewContent.renderedHTML(name: name, data: data)
-            }.value
-            html = page ?? PreviewHTML.forPhoneScreen(PreviewHTML.page(title: name, bodyClass: "markdown", body: ""))
+            }
+            // SwiftUI cancels this task when the content changes; the detached render is cancelled with it, and its
+            // late result is never shown over the newer file's.
+            let page = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard !Task.isCancelled else { return }
+            let shown = page ?? PreviewHTML.forPhoneScreen(PreviewHTML.page(title: name, bodyClass: "markdown", body: ""))
+            Self.cache.setObject(shown as NSString, forKey: key)
+            html = shown
         }
+    }
+
+    /// Rendered pages by file name and content hash (a few, for going back and forth between files).
+    private static let cache: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 8
+        return cache
+    }()
+
+    private static func cacheKey(name: String, data: Data) -> NSString {
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return "\(name)\u{0}\(digest)" as NSString
     }
 
     private struct RenderKey: Hashable {
