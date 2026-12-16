@@ -150,4 +150,27 @@ final class SlashCommandsTests: XCTestCase {
         XCTAssertNil(SlashCommands.typedName(in: "/compact now"))
         XCTAssertNil(SlashCommands.typedName(in: "hello"))
     }
+
+    func testPastedCommandProblem() {
+        let max = SlashCommands.maxPastedCommandLength
+        func problem(_ text: String) -> String? { SlashCommands.pastedCommandProblem(text, commands: { ["my-skill"] }) }
+        // Not a slash command: any length.
+        XCTAssertNil(problem(String(repeating: "a", count: 2000)))
+        // Text that starts with a path, or a word that is no command, goes as text.
+        XCTAssertNil(problem("/tmp is full " + String(repeating: "a", count: 900)))
+        XCTAssertNil(problem("/usr/bin/env is a path " + String(repeating: "a", count: 900)))
+        // At the limit it is typed; one more character and it collapses.
+        let atLimit = "/compact " + String(repeating: "k", count: max - 9)
+        XCTAssertEqual(atLimit.utf16.count, max)
+        XCTAssertNil(problem(atLimit))
+        XCTAssertEqual(problem(atLimit + "k")?.hasPrefix("/compact with its text is 801 characters"), true)
+        XCTAssertNotNil(problem("/my-skill " + String(repeating: "k", count: max)), "the user's own commands and skills")
+        // Counted in UTF-16 units, as Claude Code counts: an emoji is two.
+        XCTAssertNotNil(problem("/compact " + String(repeating: "k", count: max - 10) + "😀"))
+        XCTAssertNil(problem("/compact " + String(repeating: "あ", count: max - 9)))
+        // Leading spaces are pasted and count; line breaks are fine below the limit.
+        XCTAssertNotNil(problem("     /compact " + String(repeating: "k", count: max - 10)))
+        XCTAssertNil(problem("/compact keep\nthe task"))
+        XCTAssertNil(problem("/"))
+    }
 }

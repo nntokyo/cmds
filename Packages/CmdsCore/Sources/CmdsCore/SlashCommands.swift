@@ -306,3 +306,33 @@ public enum SlashCommands {
         return String(decoding: data, as: UTF8.self)
     }
 }
+
+// MARK: Pasted slash commands (#895)
+
+extension SlashCommands {
+    /// Claude Code shows a paste longer than this many characters (UTF-16 units, as JavaScript counts) collapsed as
+    /// `[Pasted text #1]`, and a line that starts with such a token is sent as a message: the command does not run.
+    /// Measured with Claude Code 2.1.349: 800 characters stay typed, 801 collapse.
+    public static let maxPastedCommandLength = 800
+
+    /// Why an instruction cmds pastes into an agent (a queued instruction, `team send`) would not run as the slash
+    /// command it starts with; nil when it runs, or is not a command Claude Code has. Only a paste longer than
+    /// `maxPastedCommandLength` is refused, and only when its first word is a built-in command or one of the user's
+    /// commands or skills (`commands`): text that merely starts with a path (`/tmp is full…`) goes as text, as before.
+    public static func pastedCommandProblem(_ text: String, commands: () -> [String] = { userCommandNames() }) -> String? {
+        guard let pasted = ChatMessageText.pasteable(text) else { return nil }
+        let length = pasted.utf16.count
+        guard length > maxPastedCommandLength else { return nil }
+        let line = pasted.drop { $0 == " " || $0 == "\t" }
+        guard line.hasPrefix("/") else { return nil }
+        let name = String(line.dropFirst().prefix { !$0.isWhitespace })
+        guard !name.isEmpty, claudeBuiltIns.contains(where: { $0.name == name }) || commands().contains(name) else { return nil }
+        return "/\(name) with its text is \(length) characters: Claude Code takes more than \(maxPastedCommandLength) pasted characters as pasted text and sends them as a message, so the command does not run; shorten it"
+    }
+
+    /// The names of the user's own commands, skills and plugin commands (`~/.claude`; `CLAUDE_CONFIG_DIR` when set).
+    public static func userCommandNames() -> [String] {
+        let configDir = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+        return claude(configDir: configDir, cwd: nil).map(\.name)
+    }
+}

@@ -49,6 +49,13 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertThrowsError(try queue.add(text: String(repeating: "x", count: ScheduleLimits.maxPromptBytes + 1),
                                            paneTag: "t0000000a", now: now)) { XCTAssertEqual($0 as? PaneQueue.Problem, .textTooLong) }
         XCTAssertNil(PaneQueue.problem(of: "line one\nline two\tend"))
+        // A slash command that would arrive as pasted text does not run (#895).
+        let long = "/compact Keep: " + String(repeating: "a", count: 1600)
+        XCTAssertThrowsError(try queue.add(text: long, paneTag: "t0000000a", now: now)) {
+            XCTAssertEqual($0 as? PaneQueue.Problem, .pastedCommand(SlashCommands.pastedCommandProblem(long)!))
+        }
+        XCTAssertNil(PaneQueue.problem(of: "/compact Keep the current task"))
+        XCTAssertNil(PaneQueue.problem(of: "/compact keep\nthe task"), "line breaks are fine below the limit")
         XCTAssertTrue(queue.items.isEmpty)
     }
 

@@ -67,6 +67,8 @@ public struct PaneQueue: Codable, Equatable, Sendable {
         case emptyText
         case textTooLong
         case controlCharacters
+        /// A slash command an agent would take as pasted text (#895): the reason from `SlashCommands`.
+        case pastedCommand(String)
         case paneFull
         case queueFull
 
@@ -75,6 +77,7 @@ public struct PaneQueue: Codable, Equatable, Sendable {
             case .emptyText: return "the text is empty"
             case .textTooLong: return "the text is longer than \(ScheduleLimits.maxPromptBytes) bytes"
             case .controlCharacters: return "the text has control characters (only line breaks and tabs are allowed)"
+            case .pastedCommand(let reason): return reason
             case .paneFull: return "\(PaneQueue.maxPerPane) instructions already wait for this pane"
             case .queueFull: return "\(PaneQueue.maxItems) instructions already wait"
             }
@@ -101,6 +104,7 @@ public struct PaneQueue: Codable, Equatable, Sendable {
         if text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control && !allowed.contains($0) }) {
             return .controlCharacters
         }
+        if let reason = SlashCommands.pastedCommandProblem(text) { return .pastedCommand(reason) }
         return nil
     }
 

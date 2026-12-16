@@ -20,6 +20,10 @@ instructions are in `pane-queue.json` in the support folder (readable by you onl
 
 The pane is `--pane P` (an id from `cmds ls`) or `--workspace TITLE`. Words are joined with spaces; `-` reads the text
 from stdin, with its line breaks. At most 20 instructions wait per pane, each up to 8 KiB.
+An instruction that starts with one of Claude Code's slash commands, or one of your commands or skills
+(`/compact Keep …`), is at most 800 characters: Claude Code shows a longer paste as `[Pasted text #1]` and sends it as
+a message, so the command would not run; cmds refuses it and says why (#895). Text that starts with a path
+(`/tmp is full…`) goes as text at any length.
 
 ### When it is typed
 
