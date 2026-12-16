@@ -7,26 +7,34 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.113.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.113.0</link>
-      <sparkle:version>137</sparkle:version>
-      <sparkle:shortVersionString>0.113.0</sparkle:shortVersionString>
+      <title>cmds 0.114.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.114.0</link>
+      <sparkle:version>138</sparkle:version>
+      <sparkle:shortVersionString>0.114.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 15:31:44 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 16:37:05 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>Markdown のプレビューで Mermaid の <code>erDiagram</code>（ER 図）を描けるようになりました。テーブルとその列（型・名前・PK/FK/UK・コメント）、カラスの足の記号による関係、実線と破線、ラベルを、上から下、または <code>direction LR</code> で左から右に描きます。VoiceOver 向けの文字版も付きます。描けない書き方のブロックは、行番号を添えてコードのまま表示します（#854）。</li>
+<li>Markdown のプレビューの ER 図を操作できるようになりました。拡大・縮小・全体表示と、背景のドラッグでの移動（⌘スクロールで拡大縮小）。テーブルをクリックすると、その関係と相手のテーブルを強調し、列と関係をすべて下に表示します。テーブルはドラッグ（または⌥矢印キー）で並べ替えられ、配置はファイルと図ごとに覚えます（Markdown は変えません。「配置を戻す」で元に戻ります）。「編集…」と「テーブルを追加…」では、名前・表示名・列・関係をシートで編集でき、その図の変わった行だけを書き換えます。改行コードやリンクはそのまま、⌘Zで取り消せます（#878）。</li>
+</ul>
+<h3>変更</h3>
+<ul>
+<li>アカウントの切り替えで、Claude Code がバックグラウンドで動かしているコマンドがあるときは、終わるのを最長30分待ってから Claude Code を終了します。バナーの「今すぐ切り替える」で待たずに切り替えられ、止まった可能性のあるコマンドは切り替え後のメモで伝えます（#858）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>The Markdown preview draws Mermaid <code>erDiagram</code> blocks: entities with their attributes (type, name, PK/FK/UK, comment), crow's-foot relationships with solid or dashed lines and labels, top to bottom or <code>direction LR</code>, with a text version for VoiceOver. Blocks outside the subset stay code with a note naming the line (#854).</li>
+<li>ER diagrams in the Markdown preview can be worked with: zoom, fit and pan (drag the background, ⌘-scroll to zoom). Click a table to highlight its relationships and see its attributes and relationships in full. Drag tables (or ⌥ arrow keys) to arrange them, remembered per file and diagram without changing the Markdown, with Reset Layout. Edit… and Add Table… edit a table's name, shown name, attributes and relationships in a sheet that rewrites only the changed lines of that diagram, keeping line endings and links; ⌘Z undoes (#878).</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>An account switch waits up to 30 minutes for the commands Claude Code left running in the background before quitting it. Switch Now on the banner goes ahead at once, and the note after the switch names commands that may have been stopped (#858).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.113.0/cmds-0.113.0.dmg" length="21904327" type="application/octet-stream" sparkle:edSignature="+YJGheixwDABqnfgcxXc+9O1jylC5kncrIK9IYj4Q6UvZRQJ273stw89Lunx8N5xVOYz10+0/hS/z6YMaCORDA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.114.0/cmds-0.114.0.dmg" length="22088602" type="application/octet-stream" sparkle:edSignature="A2ljJPZHUSamzs+bazq9c46JMeDaErisw8YdRlo/uZ/IePe9KJTBYvwZdfIxrT9HpyB+pDL1t8Pbt9uz5k3+BA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: hwi+u3yJyxQS6WhoMTjmMR7kXNVt4UaYaDhtef/NbDgacgSnxT4PIcbXL62wcP1IWrN+I60eSfP0De9YEeZcCg==
-length: 2178
+edSignature: JBmR6Qmft3qgcolSmFHNjV8OP/ZupW76JiQfH4egT1uPdKdqQI2rVLIuze7ouHpdvcqNisbk0ANcF20dC2lGDQ==
+length: 3378
 -->
