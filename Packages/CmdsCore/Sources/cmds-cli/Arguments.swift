@@ -41,6 +41,7 @@ struct Arguments {
     ///   - flagNames: long names without a value.
     init(_ args: [String], options valueOptions: Set<String> = [], flags flagNames: Set<String> = [],
          aliases: [Character: String] = [:]) throws {
+        let ownNames = valueOptions.union(flagNames)
         let valueOptions = valueOptions.union(Self.globalOptions)
         let flagNames = flagNames.union(Self.globalFlags)
         let aliases = aliases.merging(["h": "help"]) { current, _ in current }
@@ -80,9 +81,44 @@ struct Arguments {
                 guard inlineValue == nil else { throw CLIError.usage("option --\(name) takes no value") }
                 flags.insert(name)
             } else {
-                throw CLIError.usage("unknown option: --\(name)")
+                throw CLIError.usage(Self.unknownOption(name, known: ownNames))
             }
         }
+    }
+
+    /// "unknown option: --x", with the nearest of the command's own options (a typo or a prefix: "did you mean"),
+    /// else the list of them when it is short (#821).
+    static func unknownOption(_ name: String, known: Set<String>) -> String {
+        let message = "unknown option: --\(name)"
+        let names = known.sorted()
+        guard !names.isEmpty else { return message }
+        let lowered = name.lowercased()
+        let scored = names.map { ($0, editDistance(lowered, $0)) }
+        let near = scored.filter { candidate, distance in
+            distance <= max(1, min(2, candidate.count / 3)) || (lowered.count >= 3 && candidate.hasPrefix(lowered))
+        }
+        if let best = near.min(by: { $0.1 < $1.1 || ($0.1 == $1.1 && $0.0 < $1.0) }) {
+            return message + " (did you mean --\(best.0)?)"
+        }
+        guard names.count <= 8 else { return message + " (see --help)" }
+        return message + " (options: " + names.map { "--" + $0 }.joined(separator: ", ") + ")"
+    }
+
+    /// Edit distance where swapping two neighbouring letters is one edit (optimal string alignment).
+    static func editDistance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        guard !a.isEmpty else { return b.count }
+        guard !b.isEmpty else { return a.count }
+        var d = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in 0...a.count { d[i][0] = i }
+        for j in 0...b.count { d[0][j] = j }
+        for i in 1...a.count {
+            for j in 1...b.count {
+                d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] { d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1) }
+            }
+        }
+        return d[a.count][b.count]
     }
 
     subscript(option name: String) -> String? { options[name] }
