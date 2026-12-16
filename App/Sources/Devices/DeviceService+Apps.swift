@@ -101,9 +101,16 @@ extension DeviceService {
     func screenshotData(_ device: DeviceInfo) async throws -> Data {
         switch device.platform {
         case .ios:
-            let out = await Self.run(Self.xcrun, ["simctl", "io", device.id, "screenshot", "--type=png", "-"], timeout: 30, limit: 64 << 20)
-            _ = try checked(Output(status: out.status, stdout: Data(), stderr: out.stderr, timedOut: out.timedOut), "simctl screenshot")
-            return out.stdout
+            // simctl takes "-" as a file name (in its working folder), not as standard output: write a private
+            // temporary file and read it back.
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cmds-device-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let file = folder.appendingPathComponent("screen.png")
+            _ = try checked(await Self.run(Self.xcrun, ["simctl", "io", device.id, "screenshot", "--type=png", file.path], timeout: 30),
+                            "simctl screenshot")
+            return try Data(contentsOf: file)
         case .android:
             let (adb, s) = try adbArgs(device)
             let out = await Self.run(adb, s + ["exec-out", "screencap", "-p"], timeout: 30, limit: 64 << 20)
