@@ -3540,6 +3540,16 @@
         }
       }
     },
+    "Its instructions differ (%@): cmds accounts check-config shows them.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示の設定が違います（%@）。cmds accounts check-config で確認できます。"
+          }
+        }
+      }
+    },
     "Jump to Newest": {
       "comment": "chat view (#698): jump button",
       "localizations": {

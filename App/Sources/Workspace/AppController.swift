@@ -126,6 +126,9 @@ final class AppController {
     var elementPointFollows: [String: ElementPointFollow] = [:]
     /// Drives account switches in progress (AppController+Accounts).
     var accountSwitchTimer: Timer?
+    /// "from→to": the instruction items that differ between two accounts' config folders, read when a switch is
+    /// offered and named when it happens (#858).
+    var accountConfigWarnings: [String: [String]] = [:]
     /// Schedules (App/Sources/Schedule): started by the app delegate after session restore.
     private(set) lazy var scheduleRunner = ScheduleRunner(controller: self)
     /// Instructions kept for busy panes (`cmds queue`).

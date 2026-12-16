@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `cmds accounts check-config` compares the Claude accounts' instructions (CLAUDE.md, agents, skills, commands, output styles, settings key names, plugins) with the first account's, read only; the notice after an account switch names up to three items that differ (#858).
+
 ## [0.109.0] - 2026-12-16
 
 ### Added

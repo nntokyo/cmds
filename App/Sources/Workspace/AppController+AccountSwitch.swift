@@ -20,6 +20,7 @@ extension AppController {
         let target = nextAccount(after: from, now: now)
         let session = switchableSession(pane)
         let problem = switchProblem(pane, session: session, from: from, target: target)
+        if let target { readConfigDifferences(from: from, to: target) }
         var change = AccountSwitch(from: from, to: target?.name, session: session, phase: .offered(problem: problem))
         let fromName = AccountSwitch.displayName(from)
         if problem == nil, notify, claudeAccounts.autoSwitch, let target {
@@ -48,6 +49,26 @@ extension AppController {
             category = continueAtResetTime(pane) != nil ? Self.accountLimitLaterCategory : nil
         }
         raiseAttention(pane: pane, title: Self.accountLimitTitle, body: body, category: category, level: .warning)
+    }
+
+    /// Reads, off the main thread, which instruction items (CLAUDE.md, agents, skills, commands, output styles) differ
+    /// between the two accounts' folders; kept for the switch's notice. Read only.
+    func readConfigDifferences(from: String?, to target: ClaudeAccount) {
+        let key = "\(from ?? "")→\(target.name)"
+        let source = from.flatMap { name in claudeAccounts.accounts.first { $0.hasName(name) } }
+            ?? ClaudeAccount(name: "claude", configDir: "~/.claude")
+        let accounts: [(name: String, folder: String)] = [(source.name, ClaudeAccounts.expandedPath(source.configDir)),
+                                                          (target.name, ClaudeAccounts.expandedPath(target.configDir))]
+        Task { @MainActor [weak self] in
+            let items = await Task.detached(priority: .utility) {
+                // A folder too large to compare is not known to differ: left to the command.
+                ConfigCheck.compare(accounts: accounts).filter { $0.state != .tooLarge }.filter { finding in
+                    // Instructions only: settings and plugins (installed paths differ per folder) are left to the command.
+                    ConfigCheck.claudeItems.first { $0.path == finding.item }.map { $0.kind != .settings && $0.path != "plugins" } ?? false
+                }.map(\.item)
+            }.value
+            self?.accountConfigWarnings[key] = items
+        }
     }
 
     /// The title of the notifications about a limit.
@@ -284,8 +305,13 @@ extension AppController {
         let from = AccountSwitch.displayName(change.from)
         // The resumed Claude Code waits at its prompt: tell it to go on (and to create its scheduled jobs again).
         prepareResumeNote(pane, session: session, reason: .accountSwitch(from: from, to: target.name), cutOff: true)
-        raiseAttention(pane: pane, title: String(localized: "Claude account switched"),
-                       body: String(localized: "Continuing the session with “\(target.name)” (was “\(from)”)."))
+        var body = String(localized: "Continuing the session with “\(target.name)” (was “\(from)”).")
+        // Used once: a later switch between the same accounts reads the folders again when it is offered.
+        if let items = accountConfigWarnings.removeValue(forKey: "\(change.from ?? "")→\(target.name)"), !items.isEmpty {
+            let named = items.prefix(3).joined(separator: ", ")
+            body += " " + String(localized: "Its instructions differ (\(named)): cmds accounts check-config shows them.")
+        }
+        raiseAttention(pane: pane, title: String(localized: "Claude account switched"), body: body)
         if change.automatic {
             NotificationCenter.default.post(name: Self.agentAccountSwitched, object: nil,
                                             userInfo: ["pane": pane.id, "account": target.name])

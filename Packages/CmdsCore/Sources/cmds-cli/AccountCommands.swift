@@ -62,6 +62,28 @@ extension CLI {
             print(Format.shareSteps(steps, applied: apply), terminator: "")
             if !apply { print("(nothing changed; run with --yes to do this)") }
         },
+        Command(name: "accounts check-config", usage: "accounts check-config [--all] [--json]",
+                summary: "Compare each account's CLAUDE.md, agents, skills, commands, settings and plugins with the first account's (read only).",
+                details: """
+                    Claude Code reads its instructions from the config folder of the account it runs under, so a switch to an
+                    account whose CLAUDE.md or agents differ changes what the agent is told. States: shared (a link to the
+                    first account's), same, ownLines (imports the first account's CLAUDE.md and adds lines), differs, missing,
+                    extra (only this account has it), tooLarge. settings.json is compared by top-level key (statusLine and
+                    hooks are left out); only key names are shown. --all lists items that are alike too. Nothing is changed.
+                    """,
+                flags: ["all"]) { ctx in
+            try ctx.args.expectPositionals(0...0, usage: "cmds accounts check-config [--all]")
+            let result = try callNewMethod(ctx, "account.config_check", ["all": .bool(ctx.args.has("all"))], timeout: 60)
+            if ctx.json { return ctx.printJSON(result) }
+            let findings = try perform { try (result["findings"] ?? .array([])).decode([ConfigCheck.Finding].self) }
+            let home = result["home"]?.stringValue ?? ""
+            guard !findings.isEmpty else { return print(home.isEmpty ? "No account folders." : "Every account's configuration is like \(home)'s.") }
+            print("Compared with \(home):")
+            for finding in findings {
+                let keys = finding.keys.map { " (" + $0.joined(separator: ", ") + ")" } ?? ""
+                print("  \(finding.account)  \(finding.item)  \(finding.state.rawValue)\(keys)")
+            }
+        },
         Command(name: "accounts login", usage: "accounts login <name>",
                 summary: "Open a workspace under a Claude account and run `claude auth login` there (sign in, or sign in as another account).",
                 details: """
