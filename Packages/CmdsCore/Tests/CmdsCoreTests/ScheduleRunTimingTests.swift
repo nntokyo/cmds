@@ -45,6 +45,49 @@ final class ScheduleRunTimingTests: XCTestCase {
     /// `sendText` to an agent: Claude Code or Codex, the user's pane.
     private let anyAgent = T.Expectation(agent: nil, startsAgent: false, ownsPane: false)
 
+    // MARK: A limited pane (#858)
+
+    func testWaitsWhileThePanesAccountIsLimited() {
+        var limited = agent()
+        limited.paneAccountLimited = true
+        limited.accountFreeIn = 3600
+        // Idle and ready, but the prompt would only get the limit error: it waits for the switch or the reset.
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: limited, elapsed: 1, expect: session), .holdForPaneLimit)
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: limited, elapsed: T.idleWait, expect: session), .holdForPaneLimit)
+        // Not up in the foreground (a crashed Claude Code whose usage remains): the usual rules, nothing held or kept.
+        var gone = limited
+        gone.foreground = .shell
+        gone.agentOnTerminal = false
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: gone, elapsed: 1, expect: anyAgent), .skip(.agentNotRunning))
+        // A reset too late for `accountWait`, or not known: the run fails as a limited account does.
+        limited.accountFreeIn = T.accountWait
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: limited, elapsed: 60, expect: session),
+                       .fail(.accountStillLimited))
+        limited.accountFreeIn = nil
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: limited, elapsed: 1, expect: session),
+                       .fail(.accountStillLimited))
+        // The schedule comes round again first: the next run takes over.
+        limited.accountFreeIn = 3600
+        limited.untilNextRun = T.handOverLead
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: limited, elapsed: 600, expect: session),
+                       .skip(.accountStillLimited))
+        // A switch moving the pane: the usual wait for it (no limit rule).
+        var switching = limited
+        switching.untilNextRun = nil
+        switching.accountSwitchInProgress = true
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: switching, elapsed: 1, expect: session), .wait)
+        // Another session in the pane is still skipped as before; Codex is not held by a Claude account.
+        var other = limited
+        other.untilNextRun = nil
+        other.sessionID = "zzz"
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: other, elapsed: 1, expect: session), .skip(.differentSession))
+        var codexPane = codex()
+        codexPane.paneAccountLimited = true
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: codexPane, elapsed: 1, expect: anyAgent), .paste)
+        // Not limited: the prompt goes in.
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: agent(), elapsed: 1, expect: session), .paste)
+    }
+
     // MARK: Codex (phase 2)
 
     func testCodexIdleNeedsEveryCondition() {

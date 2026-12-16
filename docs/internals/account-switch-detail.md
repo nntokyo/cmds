@@ -193,7 +193,15 @@ deferred to after the reset when no switch can happen (`ContinueAtReset` exists 
   Code has worked since the limit was seen), separate from a run's `accountLimited`. `PaneQueueTiming.step` holds
   with `PaneQueueHold.accountLimited` unless a switch is in progress (then `otherInput`). The stall notice reports it
   as `limit`.
-- `cmds accounts` already lists the panes per account. Not yet: deferring schedule runs into a limited pane.
+- `cmds accounts` already lists the panes per account.
+- Schedule runs into a limited pane (`ScheduleRunner.observe` sets `paneAccountLimited` and `accountFreeIn` from
+  `AppController.paneAccountLimit` while `waitingForAgent` with Claude Code): a `sendText` to the agent is kept for
+  the pane (`keepForPane`, tried once; the queue holds it); other runs wait. `ScheduleRunTiming.agentStep` returns
+  `holdForPaneLimit` only after its other checks pass (the agent in the foreground, the session, no account question),
+  within `accountWait`; it hands over to the schedule's next run like a busy agent (`skip(.accountStillLimited)`),
+  else `fail(.accountStillLimited)` (not turned into `allAccountsLimited` for `auto` runs: that is the account stage
+  only). When a hold ends, the run's waits are timed again from then (`heldByPaneLimit`).
+  `ContinueAtReset` was not needed: the run itself waits.
 - A `cmds` older than the app cannot decode `queue.list` while an item shows `accountLimited` (the bundled CLI is the
   app's own version).
 
