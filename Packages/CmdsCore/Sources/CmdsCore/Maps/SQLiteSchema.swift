@@ -137,16 +137,18 @@ public enum SQLiteSchema {
             guard item.hasPrefix("virtual table "), let count = storage[String(item.dropFirst(14))] else { return item }
             return item + " (and its \(count) storage \(count == 1 ? "table" : "tables"))"
         }
-        if skipped > 0 { schema.notRead.append("\(skipped) more tables (cmds reads up to \(maxTables))") }
-        if tooMany { schema.notRead.append("the objects after the first \(maxObjects) (cmds lists up to \(maxObjects))") }
+        // The limits first, so the comment's cut never hides them.
+        var limits: [String] = []
+        if tooMany { limits.append("the objects after the first \(maxObjects) (cmds lists up to \(maxObjects))") }
+        if skipped > 0 { limits.append("\(skipped) more tables (cmds reads up to \(maxTables))") }
+        schema.notRead = limits + schema.notRead
 
         // SQLite matches table names without regard to ASCII case, and a key names its parent as the REFERENCES
         // clause wrote it: the parent is the table's real name.
-        let real = Dictionary(schema.tables.map { ($0.name.lowercased(), $0.name) }, uniquingKeysWith: { a, _ in a })
+        let named = schema
         for t in schema.tables.indices {
             for k in schema.tables[t].foreignKeys.indices {
-                let parent = schema.tables[t].foreignKeys[k].parent
-                if let name = real[parent.lowercased()] { schema.tables[t].foreignKeys[k].parent = name }
+                if let name = named.realName(schema.tables[t].foreignKeys[k].parent) { schema.tables[t].foreignKeys[k].parent = name }
             }
         }
         return .success(schema)

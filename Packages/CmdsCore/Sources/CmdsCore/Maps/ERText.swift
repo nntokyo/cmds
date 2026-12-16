@@ -218,6 +218,6 @@ public enum ERText {
         }
         // GitHub's lexer reads any line holding "direction LR" (TB, BT, RL) as a direction: the space is written as
         // a code.
-        return out.replacingOccurrences(of: #"(?i)(direction)\s+(lr|tb|bt|rl)"#, with: "$1#32;$2", options: .regularExpression)
+        return out.replacingOccurrences(of: #"(?i)(direction)\s(\s*(?:lr|tb|bt|rl))"#, with: "$1#32;$2", options: .regularExpression)
     }
 }

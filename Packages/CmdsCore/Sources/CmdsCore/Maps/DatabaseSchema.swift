@@ -51,11 +51,9 @@ public struct DatabaseSchema: Equatable, Sendable {
 
     /// Only the named tables (and the keys between them); a failure when a name is not a table here.
     public func only(_ names: [String]) -> Result<DatabaseSchema, ERText.Failure> {
-        // Names as SQLite matches them: without regard to ASCII case.
-        let known = Dictionary(tables.map { ($0.name.lowercased(), $0.name) }, uniquingKeysWith: { a, _ in a })
         var wanted: Set<String> = []
         for name in names {
-            guard let real = known[name.lowercased()] else { return .failure(ERText.Failure("no table named “\(name)”")) }
+            guard let real = realName(name) else { return .failure(ERText.Failure("no table named “\(name)”")) }
             wanted.insert(real)
         }
         var copy = self
@@ -65,6 +63,18 @@ public struct DatabaseSchema: Equatable, Sendable {
             return table
         }
         return .success(copy)
+    }
+
+    /// A table's real name as SQLite matches names: the exact name, else the one equal without regard to ASCII case
+    /// (SQLite folds only A–Z, so `Ä` and `ä` are two tables).
+    public func realName(_ name: String) -> String? {
+        if tables.contains(where: { $0.name == name }) { return name }
+        let folded = DatabaseSchema.asciiFolded(name)
+        return tables.first { DatabaseSchema.asciiFolded($0.name) == folded }?.name
+    }
+
+    static func asciiFolded(_ name: String) -> String {
+        String(String.UnicodeScalarView(name.unicodeScalars.map { ("A"..."Z").contains($0) ? Unicode.Scalar($0.value + 32)! : $0 }))
     }
 
     /// Only the key columns: primary, unique and foreign-key columns.

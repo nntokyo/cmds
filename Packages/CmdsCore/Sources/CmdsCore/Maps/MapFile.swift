@@ -104,7 +104,8 @@ public enum MapFile {
         for (i, raw) in lines.enumerated() {
             let line = raw.hasSuffix("\r") ? String(raw.dropLast()) : raw
             let indent = line.prefix { $0 == " " }.count
-            guard indent <= 3 else { continue }
+            // A tab within the indent counts as 4 spaces: an indented code block.
+            guard indent <= 3, line.dropFirst(indent).first != "\t" else { continue }
             let rest = line.dropFirst(indent)
             if let open = fence {
                 let run = rest.prefix { $0 == open.character }.count

@@ -115,7 +115,7 @@ final class ERTextTests: XCTestCase {
         let read = diagram(written)
         XCTAssertEqual(read?.entities.count, 7, "\(written)")
         XCTAssertEqual(read?.entities.last?.shown, "log direction lr")
-        XCTAssertEqual(read?.relationships.first?.label, "sort direction TB")
+        XCTAssertEqual(read?.relationships.first?.label, "sort direction  TB")
     }
 
     func testLongNotReadListIsCut() {
@@ -256,6 +256,17 @@ final class SQLiteSchemaTests: XCTestCase {
         XCTAssertTrue(written.contains(#"  posts }o..|| users : "uid""#), "\(written)")
     }
 
+    /// SQLite folds only ASCII letters: `Ä` and `ä` are two tables, and an exact name wins.
+    func testNonASCIICaseStaysApart() throws {
+        let path = try makeDatabase("umlaut.db", """
+            CREATE TABLE "Ä"(id INTEGER PRIMARY KEY); CREATE TABLE "ä"(id INTEGER PRIMARY KEY);
+            CREATE TABLE c(a INT REFERENCES "ä", b INT REFERENCES "Ä");
+            """)
+        let schema = try SQLiteSchema.read(path: path).get()
+        XCTAssertEqual(schema.tables[2].foreignKeys.map(\.parent).sorted(), ["Ä", "ä"])
+        XCTAssertEqual(try schema.only(["ä"]).get().tables.map(\.name), ["ä"])
+    }
+
     func testWALFileWarns() throws {
         let path = try makeDatabase("wal.db", "CREATE TABLE a(id INTEGER PRIMARY KEY);")
         try Data("not a real log".utf8).write(to: URL(fileURLWithPath: path + "-wal"))
@@ -360,6 +371,8 @@ final class MapFileTests: XCTestCase {
         guard case .failure(let failure) = MapFile.replaceBlock(path: open, marker: "er", with: ["x"]) else { return XCTFail() }
         XCTAssertTrue(failure.message.contains("line 2"), failure.message)
         XCTAssertEqual(read(open), "text\n~~~~\ncode\n~~~\n")
+        let tabbed = try file("tab.md", "\t<!-- cmds:er -->\n\t<!-- /cmds:er -->\n")
+        XCTAssertEqual(MapFile.replaceBlock(path: tabbed, marker: "er", with: ["x"]), .success(.appended))
         let closed = try file("closed.md", "````\n<!-- cmds:er -->\n```\n````\n")
         XCTAssertEqual(MapFile.replaceBlock(path: closed, marker: "er", with: ["x"]), .success(.appended))
     }
