@@ -27,6 +27,10 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
     private var list = ClaudeAccountList(accounts: [], autoSwitch: false)
     private var observer: NSObjectProtocol?
     private var refreshTimer: Timer?
+    /// From Share Configuration… until its sheet is dismissed or its apply has finished: the button stays off.
+    private var sharingConfig = false
+    /// Turns the sheet's Share on with the import checkbox when that is all there is to do.
+    private var shareCheckboxTarget: CheckboxEnabler?
     /// While the window is open: reset times count down and limits expire.
     private static let refreshInterval: TimeInterval = 30
 
@@ -213,7 +217,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
         autoSwitchCheckbox.state = list.autoSwitch ? .on : .off
         let unshared = list.accounts.filter { $0.sessions == .missing || $0.sessions == .separate }
         shareButton.isEnabled = !unshared.isEmpty
-        shareConfigButton.isEnabled = list.accounts.count >= 2
+        shareConfigButton.isEnabled = list.accounts.count >= 2 && !sharingConfig
         if list.accounts.count < 2 {
             sharingNote.stringValue = String(localized: "Add at least two accounts to continue sessions across them.")
         } else if unshared.isEmpty {
@@ -467,7 +471,9 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
     /// Share Configuration… (#858): works out the plan off the main thread, shows it, and applies it (again worked out
     /// against the disk) only when the person chooses Share. Never deletes; settings are not touched.
     @objc private func shareConfiguration() {
+        guard !sharingConfig else { return }
         let accounts: [(name: String, folder: String)] = controller.claudeAccounts.accounts.map { ($0.name, ClaudeAccounts.expandedPath($0.configDir)) }
+        sharingConfig = true
         shareConfigButton.isEnabled = false
         Task { @MainActor [weak self] in
             let result = await Task.detached(priority: .userInitiated) { () -> Result<ConfigSharing.Plan?, Error> in
@@ -477,46 +483,80 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
                 }
             }.value
             guard let self else { return }
-            self.shareConfigButton.isEnabled = self.list.accounts.count >= 2
             switch result {
-            case .failure(let error): self.showError(error)
-            case .success(nil): self.showError(ConfigSharing.SharingError(String(localized: "No account folder exists yet: sign in first.")))
+            case .failure(let error): self.finishSharingConfig(); self.showError(error)
+            case .success(nil):
+                self.finishSharingConfig()
+                self.showError(ConfigSharing.SharingError(String(localized: "No account folder exists yet: sign in first.")))
             case .success(let plan?): self.confirmShareConfiguration(plan, accounts: accounts)
             }
         }
     }
 
+    private func finishSharingConfig() {
+        sharingConfig = false
+        shareCheckboxTarget = nil
+        refresh()
+    }
+
     private func confirmShareConfiguration(_ plan: ConfigSharing.Plan, accounts: [(name: String, folder: String)]) {
-        guard let window else { return }
+        // Closed while the plan was worked out: no sheet on a window that is not shown.
+        guard let window, window.isVisible else { return finishSharingConfig() }
         let (alert, addImport, ownFiles) = Self.shareConfigurationAlert(plan)
+        if let share = alert.buttons.first, !share.isEnabled, ownFiles {
+            let enabler = CheckboxEnabler(button: share)
+            addImport.target = enabler
+            addImport.action = #selector(CheckboxEnabler.toggled(_:))
+            shareCheckboxTarget = enabler
+        }
         alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn, let self else { return }
+            guard let self else { return }
+            guard response == .alertFirstButtonReturn else { return self.finishSharingConfig() }
             let withImport = ownFiles && addImport.state == .on
             let home = (name: plan.home, folder: plan.homeFolder)
+            // What Share may do: the steps shown, with own CLAUDE.md files changed when the box was ticked.
+            let expected = Self.signature(plan.steps.map { step in
+                var step = step
+                if withImport, step.action == .keep { step.action = .addImportLine }
+                return step
+            })
             Task { @MainActor [weak self] in
-                let outcome = await Task.detached(priority: .userInitiated) {
-                    ConfigSharing.apply(ConfigSharing.plan(accounts: accounts, home: home, addImport: withImport))
+                let outcome = await Task.detached(priority: .userInitiated) { () -> ConfigSharing.Outcome? in
+                    let fresh = ConfigSharing.plan(accounts: accounts, home: home, addImport: withImport)
+                    // The folders changed since the sheet was shown: nothing is done the person has not seen.
+                    guard Self.signature(fresh.steps) == expected else { return nil }
+                    return ConfigSharing.apply(fresh)
                 }.value
                 guard let self else { return }
-                if let failure = outcome.failure {
-                    let done = outcome.done.filter { $0.action != .none && $0.action != .keep && $0.action != .skip }.map(Self.describe)
-                    self.showError(ConfigSharing.SharingError(String(localized: "Sharing stopped: \(failure)") + (done.isEmpty ? "" : "\n\n" + String(localized: "Done before it stopped:") + "\n" + done.joined(separator: "\n"))))
+                self.finishSharingConfig()
+                guard let outcome else {
+                    return self.showError(ConfigSharing.SharingError(String(localized: "The account folders changed after the plan was shown, so nothing was done. Choose Share Configuration… again to see the new plan.")))
                 }
-                self.refresh()
+                let done = outcome.done.filter { ![.none, .keep, .skip].contains($0.action) }.map(Self.describe)
+                if let failure = outcome.failure {
+                    self.showError(ConfigSharing.SharingError(String(localized: "Sharing stopped: \(failure)") + (done.isEmpty ? "" : "\n\n" + String(localized: "Done before it stopped:") + "\n" + done.joined(separator: "\n"))))
+                } else if !done.isEmpty {
+                    self.showError(ConfigSharing.SharingError(String(localized: "Configuration shared:") + "\n" + done.joined(separator: "\n")))
+                }
             }
         }
+    }
+
+    /// The steps as account, item and action, to tell whether a new plan does what the sheet showed.
+    nonisolated static func signature(_ steps: [ConfigSharing.Step]) -> [String] {
+        steps.map { "\($0.account)\u{0}\($0.item)\u{0}\($0.action.rawValue)" }
     }
 
     /// The confirmation sheet for `plan`, its "add import" checkbox, and whether that is shown (own CLAUDE.md files).
     static func shareConfigurationAlert(_ plan: ConfigSharing.Plan) -> (NSAlert, NSButton, Bool) {
         let alert = NSAlert()
         alert.messageText = String(localized: "Share configuration with “\(plan.home)”?")
-        let pending = plan.steps.filter { ![.none, .skip].contains($0.action) }
+        let pending = plan.steps.filter { ![.none, .skip, .keep].contains($0.action) }
         let lines = plan.steps.map(Self.describe)
         alert.informativeText = String(localized: """
             Each account gets the home account’s instructions: its agents, skills, commands and output-styles folders \
             become links to the home’s, and a CLAUDE.md imports the home’s. A folder of its own is renamed with a date \
-            and kept, and what the home lacks is copied there; files that differ are listed, not copied. Settings, \
+            and kept, and what the home lacks is copied into the home; files that differ are listed, not copied. Settings, \
             plugins and sign-ins are not touched. Nothing is deleted.
             """) + "\n\n" + (lines.isEmpty ? String(localized: "No other account has these items yet.") : lines.joined(separator: "\n"))
         let addImport = NSButton(checkboxWithTitle: String(localized: "Also put the import at the top of CLAUDE.md files of their own (a copy is saved first)"),
@@ -525,7 +565,8 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
         if ownFiles { alert.accessoryView = addImport }
         alert.addButton(withTitle: String(localized: "Share"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.buttons.first?.isEnabled = !pending.isEmpty || ownFiles
+        // Only own CLAUDE.md files: Share comes on with the checkbox (`CheckboxEnabler`).
+        alert.buttons.first?.isEnabled = !pending.isEmpty
         return (alert, addImport, ownFiles)
     }
 
@@ -551,6 +592,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
             if let copies = step.copies, !copies.isEmpty { line += String(localized: "; \(copies.count) copied into the home") }
             if let conflicts = step.conflicts, !conflicts.isEmpty {
                 line += String(localized: "; differ, not copied: \(conflicts.prefix(5).joined(separator: ", "))")
+                if conflicts.count > 5 { line += String(localized: " and \(conflicts.count - 5) more") }
             }
             return line
         case .addImportFile: return String(localized: "\(item): a new one that imports the home’s")
@@ -585,4 +627,12 @@ private final class FolderChooser: NSObject {
         let home = NSHomeDirectory()
         field.stringValue = url.path.hasPrefix(home + "/") ? "~" + url.path.dropFirst(home.count) : url.path
     }
+}
+
+/// Turns a button on while a checkbox is ticked (the Share Configuration sheet's Share, when the import is all it does).
+@MainActor
+final class CheckboxEnabler: NSObject {
+    private weak var button: NSButton?
+    init(button: NSButton) { self.button = button }
+    @objc func toggled(_ sender: NSButton) { button?.isEnabled = sender.state == .on }
 }

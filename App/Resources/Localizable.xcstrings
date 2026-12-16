@@ -15432,7 +15432,7 @@
         }
       }
     },
-    "Each account gets the home account’s instructions: its agents, skills, commands and output-styles folders become links to the home’s, and a CLAUDE.md imports the home’s. A folder of its own is renamed with a date and kept, and what the home lacks is copied there; files that differ are listed, not copied. Settings, plugins and sign-ins are not touched. Nothing is deleted.": {
+    "Each account gets the home account’s instructions: its agents, skills, commands and output-styles folders become links to the home’s, and a CLAUDE.md imports the home’s. A folder of its own is renamed with a date and kept, and what the home lacks is copied into the home; files that differ are listed, not copied. Settings, plugins and sign-ins are not touched. Nothing is deleted.": {
       "localizations": {
         "ja": {
           "stringUnit": {
@@ -15558,6 +15558,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@: 独自のものなので、そのままにします"
+          }
+        }
+      }
+    },
+    "The account folders changed after the plan was shown, so nothing was done. Choose Share Configuration… again to see the new plan.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計画を表示したあとでアカウントのフォルダが変わったため、何もしませんでした。もう一度「設定を共有…」を選んで、新しい計画を確認してください。"
+          }
+        }
+      }
+    },
+    "Configuration shared:": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を共有しました:"
+          }
+        }
+      }
+    },
+    " and %lld more": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " ほか %lld 個"
           }
         }
       }
