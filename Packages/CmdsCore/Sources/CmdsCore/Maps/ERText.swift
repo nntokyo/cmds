@@ -17,6 +17,9 @@ public enum ERText {
         public var items: Int
         /// The preview draws up to this many items per file.
         public var tooLargeToPreview: Bool { items > MermaidMap.maxItemsPerDocument }
+        /// Mermaid refuses a diagram longer than this many characters by default (GitHub too).
+        public static let mermaidTextLimit = 50_000
+        public var tooLongForMermaid: Bool { lines.reduce(0) { $0 + $1.count + 1 } > Output.mermaidTextLimit }
     }
 
     public static func write(_ schema: DatabaseSchema) -> Result<Output, Failure> {
@@ -73,7 +76,9 @@ public enum ERText {
         var lines = ["```mermaid", "erDiagram"]
         lines += body
         if !schema.notRead.isEmpty {
-            lines.append("  %% not read: " + text(schema.notRead.joined(separator: ", ")))
+            var listed = Array(schema.notRead.prefix(notReadShown))
+            if schema.notRead.count > notReadShown { listed.append("and \(schema.notRead.count - notReadShown) more") }
+            lines.append("  %% not read: " + text(listed.joined(separator: ", ")))
         }
         lines.append("```")
         // What was written must read back as written.
@@ -92,6 +97,9 @@ public enum ERText {
         }
         return .success(Output(lines: lines, items: items))
     }
+
+    /// Names in the closing comment; the rest are counted.
+    static let notReadShown = 50
 
     /// A foreign key as a relationship from the child (maps-detail.md Phase 2): `}o` or `|o` on the child (unique
     /// key), `||` or `o|` on the parent (required or nullable key), `--` only when the key is inside the child's
@@ -123,7 +131,11 @@ public enum ERText {
         static func plain(_ name: String) -> Bool {
             guard let first = name.first, first.isASCII, first.isLetter || first == "_" else { return false }
             return name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") } && !ERDiagram.keywordName(name)
+                && !lineWords.contains { ERDiagram.startsWithKeyword(name, $0) }
         }
+
+        /// Words that open a line of another kind when a line starts with them.
+        static let lineWords = ["subgraph", "acctitle", "accdescr", "end"]
 
         mutating func id(_ name: String) -> String {
             if let known = ids[name] { return known }
@@ -144,7 +156,9 @@ public enum ERText {
         /// The name as declared once: the id, with the real name as its alias when they differ.
         mutating func declaration(_ name: String) -> String {
             let id = id(name)
-            return id == name ? id : "\(id)[\"\(ERText.text(name))\"]"
+            if id == name { return id }
+            let shown = ERText.text(name)
+            return "\(id)[\"\(shown.trimmingCharacters(in: .whitespaces).isEmpty ? "(unnamed)" : shown)\"]"
         }
     }
 
@@ -202,6 +216,8 @@ public enum ERText {
             default: out.unicodeScalars.append(scalar)
             }
         }
-        return out
+        // GitHub's lexer reads any line holding "direction LR" (TB, BT, RL) as a direction: the space is written as
+        // a code.
+        return out.replacingOccurrences(of: #"(?i)(direction)\s+(lr|tb|bt|rl)"#, with: "$1#32;$2", options: .regularExpression)
     }
 }

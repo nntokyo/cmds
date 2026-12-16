@@ -100,6 +100,30 @@ final class ERTextTests: XCTestCase {
         XCTAssertNotNil(diagram(written))
     }
 
+    /// Names that open another kind of line, empty names and "direction LR" inside text are written so the block
+    /// still reads back.
+    func testNamesThatWouldChangeTheLine() {
+        let schema = DatabaseSchema(tables: [
+            T(name: "subgraph", columns: [C(name: "id", type: "int")]), T(name: "accDescr", columns: [C(name: "id", type: "int")]),
+            T(name: "AccTitle"), T(name: "end"), T(name: ""), T(name: "\u{7}"),
+            T(name: "log direction lr", columns: [C(name: "sort direction  TB", type: "int")],
+              foreignKeys: [.init(columns: ["sort direction  TB"], parent: "subgraph")]),
+        ])
+        let written = lines(schema)
+        XCTAssertTrue(written.contains(#"  T5["(unnamed)"]"#), "\(written)")
+        XCTAssertFalse(written.contains { $0.range(of: #"direction\s+(lr|tb)"#, options: [.regularExpression, .caseInsensitive]) != nil }, "\(written)")
+        let read = diagram(written)
+        XCTAssertEqual(read?.entities.count, 7, "\(written)")
+        XCTAssertEqual(read?.entities.last?.shown, "log direction lr")
+        XCTAssertEqual(read?.relationships.first?.label, "sort direction TB")
+    }
+
+    func testLongNotReadListIsCut() {
+        let schema = DatabaseSchema(tables: [T(name: "a")], notRead: (1...200).map { "view v\($0)" })
+        let comment = lines(schema).first { $0.contains("not read") } ?? ""
+        XCTAssertTrue(comment.hasSuffix("view v50, and 150 more"), comment)
+    }
+
     func testSelfReferenceAndMissingParent() {
         let tree = T(name: "nodes", columns: [C(name: "id", type: "int", notNull: true), C(name: "parent_id", type: "int")], primaryKey: ["id"],
                      foreignKeys: [.init(columns: ["parent_id"], parent: "nodes"), .init(columns: ["parent_id"], parent: "other schema.nodes")])
@@ -212,6 +236,26 @@ final class SQLiteSchemaTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), listed.sorted())
     }
 
+    /// Only a virtual table's own storage tables are hidden; parents named in another case are the real table.
+    func testStorageTablesAndParentCase() throws {
+        let path = try makeDatabase("case.db", """
+            CREATE VIRTUAL TABLE search USING fts5(body);
+            CREATE TABLE search_history(id INTEGER PRIMARY KEY, q TEXT);
+            CREATE TABLE users(id INTEGER PRIMARY KEY);
+            CREATE TABLE posts(id INTEGER PRIMARY KEY, uid INTEGER NOT NULL REFERENCES Users(id));
+            """)
+        let schema = try SQLiteSchema.read(path: path).get()
+        XCTAssertEqual(schema.tables.map(\.name), ["search_history", "users", "posts"])
+        XCTAssertEqual(schema.notRead, ["virtual table search (and its 5 storage tables)"])
+        XCTAssertEqual(schema.tables[2].foreignKeys.first?.parent, "users")
+        let only = try schema.only(["Users", "POSTS"]).get()
+        XCTAssertEqual(only.tables.map(\.name), ["users", "posts"])
+        XCTAssertEqual(only.tables[1].foreignKeys.count, 1)
+        let written = try ERText.write(schema).get().lines
+        XCTAssertEqual(written.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("Users") }, [])
+        XCTAssertTrue(written.contains(#"  posts }o..|| users : "uid""#), "\(written)")
+    }
+
     func testWALFileWarns() throws {
         let path = try makeDatabase("wal.db", "CREATE TABLE a(id INTEGER PRIMARY KEY);")
         try Data("not a real log".utf8).write(to: URL(fileURLWithPath: path + "-wal"))
@@ -282,6 +326,9 @@ final class MapFileTests: XCTestCase {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         XCTAssertTrue(data.starts(with: [0xEF, 0xBB, 0xBF]))
         XCTAssertEqual(String(decoding: data.dropFirst(3), as: UTF8.self), "a\r\n<!-- cmds:er -->\r\nnew\r\nlines\r\n<!-- /cmds:er -->\r\nb\r\n")
+        let ended = try file("crlf3.md", "a\r\nb\r\n")
+        XCTAssertEqual(MapFile.replaceBlock(path: ended, marker: "er", with: ["x"]), .success(.appended))
+        XCTAssertEqual(read(ended), "a\r\nb\r\n\r\n<!-- cmds:er -->\r\nx\r\n<!-- /cmds:er -->\r\n")
         let appended = try file("crlf2.md", "a\r\nb")
         XCTAssertEqual(MapFile.replaceBlock(path: appended, marker: "er", with: ["x"]), .success(.appended))
         XCTAssertEqual(read(appended), "a\r\nb\r\n\r\n<!-- cmds:er -->\r\nx\r\n<!-- /cmds:er -->\r\n")
@@ -299,6 +346,22 @@ final class MapFileTests: XCTestCase {
         XCTAssertEqual(MapFile.replaceBlock(path: fenced, marker: "er", with: ["x"]), .success(.appended))
         XCTAssertTrue(read(fenced).hasPrefix("```\n<!-- cmds:er -->\n```\n<!-- cmds:roadmap -->\nr\n<!-- /cmds:roadmap -->\n\n<!-- cmds:er -->\nx\n"))
         guard case .failure = MapFile.replaceBlock(path: fenced, marker: "bad name", with: ["x"]) else { return XCTFail() }
+    }
+
+    /// Inline code at a line start is not a fence; indented markers are code; an open fence at the end is refused.
+    func testFencesAndIndentedMarkers() throws {
+        let inline = try file("inline.md", "```js``` is inline code\ntext\n")
+        XCTAssertEqual(MapFile.replaceBlock(path: inline, marker: "er", with: ["x"]), .success(.appended))
+        XCTAssertEqual(MapFile.replaceBlock(path: inline, marker: "er", with: ["y"]), .success(.replaced))
+        let indented = try file("indented.md", "Example:\n\n    <!-- cmds:er -->\n    keep\n    <!-- /cmds:er -->\n")
+        XCTAssertEqual(MapFile.replaceBlock(path: indented, marker: "er", with: ["x"]), .success(.appended))
+        XCTAssertTrue(read(indented).hasPrefix("Example:\n\n    <!-- cmds:er -->\n    keep\n    <!-- /cmds:er -->\n\n<!-- cmds:er -->\nx\n"))
+        let open = try file("open.md", "text\n~~~~\ncode\n~~~\n")
+        guard case .failure(let failure) = MapFile.replaceBlock(path: open, marker: "er", with: ["x"]) else { return XCTFail() }
+        XCTAssertTrue(failure.message.contains("line 2"), failure.message)
+        XCTAssertEqual(read(open), "text\n~~~~\ncode\n~~~\n")
+        let closed = try file("closed.md", "````\n<!-- cmds:er -->\n```\n````\n")
+        XCTAssertEqual(MapFile.replaceBlock(path: closed, marker: "er", with: ["x"]), .success(.appended))
     }
 
     func testWritesThroughASymlink() throws {

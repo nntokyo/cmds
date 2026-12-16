@@ -14,6 +14,8 @@ public enum SQLiteSchema {
 
     public static let maxTables = 1_000
     public static let maxSchemaBytes = 64 << 20
+    /// Tables, views and virtual tables listed at most.
+    public static let maxObjects = 4 * maxTables
 
     /// The first 16 bytes of a SQLite file.
     public static func isSQLite(_ head: Data) -> Bool {
@@ -76,27 +78,35 @@ public enum SQLiteSchema {
             schema.warnings.append("a -wal file is next to the database: changes not yet written into the file may be missing")
         }
 
+        // SQLite has parsed the whole schema by the first statement, so this bounds what cmds goes through, not what
+        // SQLite loads (each stored statement is bounded by SQLITE_LIMIT_SQL_LENGTH above).
         var size: Int64 = 0
-        if let error = rows("SELECT total(length(sql)) FROM sqlite_schema", nil, { size = Int64(sqlite3_column_double($0, 0)) }) {
+        if let error = rows("SELECT total(length(CAST(sql AS BLOB))) FROM sqlite_schema", nil, { size = Int64(sqlite3_column_double($0, 0)) }) {
             return .failure(Failure("\(path): \(error)"))
         }
         guard size <= Int64(maxSchemaBytes) else { return .failure(Failure("\(path): the schema is larger than 64 MB")) }
 
         var objects: [(type: String, name: String, sql: String)] = []
-        let listed = rows("SELECT type, name, sql FROM sqlite_schema WHERE type IN ('table', 'view') ORDER BY rowid") { s in
+        let listed = rows("SELECT type, name, sql FROM sqlite_schema WHERE type IN ('table', 'view') ORDER BY rowid LIMIT \(maxObjects + 1)") { s in
             guard let type = string(s, 0), let name = string(s, 1) else { return }
             objects.append((type, name, string(s, 2) ?? ""))
         }
         if let listed { return .failure(Failure("\(path): \(listed)")) }
+        let tooMany = objects.count > maxObjects
+        if tooMany { objects.removeLast() }
 
-        // A virtual table keeps its data in ordinary tables named after it (`docs_data`, `docs_content` for FTS5;
-        // `places_node` for R-Tree). They are its storage, not the schema, so they are counted with it.
-        let virtual = objects.filter { $0.type == "table" && leadingStatement($0.sql).hasPrefix("CREATE VIRTUAL TABLE") }.map(\.name)
+        // A virtual table keeps its data in ordinary tables named after it with a suffix its module fixes
+        // (`docs_data`, `docs_content` for FTS5; `places_node` for R-Tree). They are its storage, not the schema, so
+        // they are counted with it. Other tables that only start with its name are ordinary tables.
+        var owners: [String: String] = [:]
+        for object in objects where object.type == "table" && leadingStatement(object.sql).hasPrefix("CREATE VIRTUAL TABLE") {
+            for suffix in storageSuffixes(module: module(object.sql)) { owners[object.name + suffix] = object.name }
+        }
         var storage: [String: Int] = [:]
-        var tables = 0
+        var tables = 0, skipped = 0
         for object in objects {
             if object.name.hasPrefix("sqlite_") { continue }
-            if object.type == "table", let owner = virtual.first(where: { $0 != object.name && object.name.hasPrefix($0 + "_") }) {
+            if object.type == "table", let owner = owners[object.name] {
                 storage[owner, default: 0] += 1
                 continue
             }
@@ -115,8 +125,8 @@ public enum SQLiteSchema {
             }
             tables += 1
             guard tables <= maxTables else {
-                schema.notRead.append("\(objects.count - maxTables)+ more tables (cmds reads up to \(maxTables))")
-                break
+                skipped += 1
+                continue
             }
             switch table(object.name, rows: rows) {
             case .success(let read): schema.tables.append(read)
@@ -126,6 +136,18 @@ public enum SQLiteSchema {
         schema.notRead = schema.notRead.map { item in
             guard item.hasPrefix("virtual table "), let count = storage[String(item.dropFirst(14))] else { return item }
             return item + " (and its \(count) storage \(count == 1 ? "table" : "tables"))"
+        }
+        if skipped > 0 { schema.notRead.append("\(skipped) more tables (cmds reads up to \(maxTables))") }
+        if tooMany { schema.notRead.append("the objects after the first \(maxObjects) (cmds lists up to \(maxObjects))") }
+
+        // SQLite matches table names without regard to ASCII case, and a key names its parent as the REFERENCES
+        // clause wrote it: the parent is the table's real name.
+        let real = Dictionary(schema.tables.map { ($0.name.lowercased(), $0.name) }, uniquingKeysWith: { a, _ in a })
+        for t in schema.tables.indices {
+            for k in schema.tables[t].foreignKeys.indices {
+                let parent = schema.tables[t].foreignKeys[k].parent
+                if let name = real[parent.lowercased()] { schema.tables[t].foreignKeys[k].parent = name }
+            }
         }
         return .success(schema)
     }
@@ -188,6 +210,22 @@ public enum SQLiteSchema {
             return key
         }
         return .success(table)
+    }
+
+    /// The module a `CREATE VIRTUAL TABLE … USING module(…)` names, lower-cased.
+    static func module(_ sql: String) -> String {
+        guard let range = sql.range(of: #"\bUSING\s+([A-Za-z0-9_]+)"#, options: [.regularExpression, .caseInsensitive]) else { return "" }
+        return sql[range].split(whereSeparator: { $0.isWhitespace }).last.map { $0.lowercased() } ?? ""
+    }
+
+    /// The storage tables SQLite's own modules make for a virtual table, by suffix.
+    static func storageSuffixes(module: String) -> [String] {
+        switch module {
+        case "fts5": return ["_data", "_idx", "_content", "_docsize", "_config"]
+        case "fts3", "fts4": return ["_content", "_segments", "_segdir", "_docsize", "_stat"]
+        case "rtree", "rtree_i32", "geopoly": return ["_node", "_rowid", "_parent"]
+        default: return []
+        }
     }
 
     /// The statement's first words, upper-cased, after leading spaces and comments, with runs of spaces as one.

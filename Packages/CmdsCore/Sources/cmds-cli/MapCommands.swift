@@ -25,6 +25,7 @@ extension CLI {
             try ctx.args.expectPositionals(1...1, usage: erUsage)
             let source = ctx.args.positionals[0]
             let marker = ctx.args[option: "marker"] ?? "er"
+            if ctx.args[option: "marker"] != nil, ctx.args[option: "out"] == nil { throw CLIError.usage("--marker needs --out FILE") }
             guard MapFile.isValidMarker(marker) else { throw CLIError.usage("--marker: letters, digits, - and _ (up to 64)") }
             let path = absolutePath(source)
             var isFolder: ObjCBool = false
@@ -60,6 +61,9 @@ extension CLI {
             case .success(let written): output = written
             }
             for warning in schema.warnings { printError("warning: \(warning)") }
+            if output.tooLongForMermaid {
+                printError("warning: longer than the \(ERText.Output.mermaidTextLimit) characters Mermaid draws by default (GitHub too); try --keys-only or --tables")
+            }
             if output.tooLargeToPreview {
                 printError("warning: \(output.items) items; cmds' preview draws up to \(MermaidMap.maxItemsPerDocument) per file (try --keys-only or --tables)")
             }

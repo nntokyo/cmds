@@ -61,6 +61,12 @@ public enum MapFile {
         }
         let output = (bom ? Data([0xEF, 0xBB, 0xBF]) : Data()) + Data(result.text.utf8)
         beforeWrite()
+        // Written in place (links stay), so a write cut short by a full disk would damage the file: room is checked
+        // first.
+        if let room = try? target.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
+           room < output.count + (1 << 20) {
+            return .failure(Failure("\(path): not enough free space to write it safely"))
+        }
         guard stamp(target) == before else { return .failure(Failure("\(path): the file changed meanwhile; nothing was written")) }
         do {
             let handle = try FileHandle(forWritingTo: target)
@@ -91,17 +97,28 @@ public enum MapFile {
         if endsWithBreak { lines.removeLast() }
         let open = "<!-- cmds:\(marker) -->", close = "<!-- /cmds:\(marker) -->"
         var starts: [Int] = [], ends: [Int] = []
-        var fence: String?
-        for (i, line) in lines.enumerated() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\r")))
+        // Code fences as CommonMark reads them: up to 3 spaces, then 3 or more ` or ~ (a ` fence's info has no `);
+        // closed by the same character, at least as many, and nothing else. Markers count only outside fences and
+        // indented by at most 3 spaces (4 make an indented code block).
+        var fence: (character: Character, count: Int, line: Int)?
+        for (i, raw) in lines.enumerated() {
+            let line = raw.hasSuffix("\r") ? String(raw.dropLast()) : raw
+            let indent = line.prefix { $0 == " " }.count
+            guard indent <= 3 else { continue }
+            let rest = line.dropFirst(indent)
             if let open = fence {
-                if trimmed.hasPrefix(open), trimmed.drop(while: { $0 == open.first }).isEmpty { fence = nil }
+                let run = rest.prefix { $0 == open.character }.count
+                if run >= open.count, rest.dropFirst(run).allSatisfy({ $0 == " " || $0 == "\t" }) { fence = nil }
                 continue
             }
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                fence = String(trimmed.prefix { $0 == trimmed.first })
-                continue
+            if let first = rest.first, first == "`" || first == "~" {
+                let run = rest.prefix { $0 == first }.count
+                if run >= 3, first == "~" || !rest.dropFirst(run).contains("`") {
+                    fence = (first, run, i)
+                    continue
+                }
             }
+            let trimmed = rest.trimmingCharacters(in: .whitespaces)
             if trimmed == open { starts.append(i) }
             if trimmed == close { ends.append(i) }
         }
@@ -110,9 +127,13 @@ public enum MapFile {
         let outcome: Outcome
         switch (starts.count, ends.count) {
         case (0, 0):
-            // Appended after a blank line, in the file's line endings.
+            // Appended after the last fence closes, so a file ending in an open code fence is refused.
+            if let open = fence {
+                return .failure(Failure("the code fence on line \(open.line + 1) is never closed, so a block added at the end would be inside it"))
+            }
+            // Appended after a blank line, in the file's line endings (`\r\n` is one Character, so bytes are checked).
             var base = text
-            if !base.isEmpty, !base.hasSuffix("\n") { base += eol }
+            if !base.isEmpty, base.unicodeScalars.last != "\n" { base += eol }
             if !base.isEmpty, lines.last.map({ !$0.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\r"))).isEmpty }) == true {
                 base += eol
             }

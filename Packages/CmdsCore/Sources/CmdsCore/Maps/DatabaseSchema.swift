@@ -49,13 +49,15 @@ public struct DatabaseSchema: Equatable, Sendable {
         self.tables = tables; self.notRead = notRead; self.warnings = warnings
     }
 
-    /// Only the named tables (and the keys between them); nil when a name is not a table here.
+    /// Only the named tables (and the keys between them); a failure when a name is not a table here.
     public func only(_ names: [String]) -> Result<DatabaseSchema, ERText.Failure> {
-        let known = Set(tables.map(\.name))
-        if let missing = names.first(where: { !known.contains($0) }) {
-            return .failure(ERText.Failure("no table named “\(missing)”"))
+        // Names as SQLite matches them: without regard to ASCII case.
+        let known = Dictionary(tables.map { ($0.name.lowercased(), $0.name) }, uniquingKeysWith: { a, _ in a })
+        var wanted: Set<String> = []
+        for name in names {
+            guard let real = known[name.lowercased()] else { return .failure(ERText.Failure("no table named “\(name)”")) }
+            wanted.insert(real)
         }
-        let wanted = Set(names)
         var copy = self
         copy.tables = tables.filter { wanted.contains($0.name) }.map { table in
             var table = table
