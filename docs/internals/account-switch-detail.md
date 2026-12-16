@@ -139,7 +139,53 @@ deferred to after the reset when no switch can happen (`ContinueAtReset` exists 
 - The pane's `signIn` is shown on the team board as "account changed" for 10 minutes after it changes. No identifier is
   shown.
 
-## 9. Tests
+## 9. Configuration check and sharing (check: first release; sharing: second)
+
+**Model:** `AgentConfigLayout` (CmdsCore) lists each agent's items:
+- each item has a relative path, a kind (`.instructionFile`, `.instructionFolder`, `.settings`, `.perSignIn`,
+  `.shared`) and whether it is a file or a folder;
+- Claude Code: `CLAUDE.md` (instruction file); `agents/`, `skills/`, `commands/`, `output-styles/` (instruction
+  folders); `settings.json`, `plugins/` (settings); `projects/` (shared); everything else is unlisted and not read.
+- Codex: `AGENTS.md`; `prompts/`, `skills/`; `config.toml`.
+- agy: `GEMINI.md`; `settings.json`.
+
+**Check:** `ConfigCheck.compare(accounts:home:)` → per item and account, a state.
+
+| State | Means |
+|---|---|
+| `shared` | A link resolving to the home item. |
+| `same` | The same content: SHA-256 over sorted relative paths and file contents, folders at most 2,000 files / 20 MB, past that `tooLarge`. |
+| `ownLines` | A CLAUDE.md whose first non-empty line imports the home one, plus other lines. |
+| `differs` | Anything else. |
+| `missing` | No item. |
+| `tooLarge` | Over the folder limits. |
+
+- It reads with the GitRemote rules: lstat; regular files and folders only; symlinks are resolved only to say
+  `shared`, not followed for content outside the account folder; non-blocking; 1 MB per file.
+- `settings.json` is parsed as JSON and compared by top-level key. The cmds status line and hooks entries are ignored,
+  since each account has them by design. Values are never shown or sent, only key names and whether they differ.
+- It runs off the main thread when Settings opens, on `cmds accounts`, and before a switch. The switch uses a cached
+  result younger than 5 minutes.
+- The switch's warning: one line in the banner and the notification, naming up to three items.
+
+**Share plan:** like `ClaudeSessionSharing.plan`. Steps:
+- `linkFolder`;
+- `moveAsideAndLinkFolder(backup:)`, then copy what the home lacks (never replacing; same-name conflicts listed);
+- `createImport` (a CLAUDE.md with `@<home>/CLAUDE.md`);
+- `addImportLine(backup:)`, only when the person picks it;
+- `copySettingsKeys([key], backup:)`, only for ticked keys;
+- `skip(reason:)` for an item that is a link elsewhere, or an account folder that does not exist.
+
+Apply never deletes. A rename whose target exists fails that step. A link where something appeared meanwhile fails it.
+A failed link after a rename moves the folder back.
+
+**API:**
+- `account.config_check` (read only, local socket);
+- `account.share_config` with `plan` or `apply`, `home`, `items`, `settingsKeys`;
+- CLI `cmds accounts check-config`, `cmds accounts share-config [--home NAME] [--yes]`.
+- `settingsKeys` must be named one by one; there is no "all".
+
+## 10. Tests
 
 - **Lineage:** the copy is recognized from transcript fixtures, and not for an unrelated session. Matching finds the
   pane through the lineage. A switch continue run with no pane is skipped and never opens a workspace.
@@ -156,6 +202,13 @@ deferred to after the reset when no switch can happen (`ContinueAtReset` exists 
   - delays grow to 300 s with jitter bounds;
   - a network change gives one early try without resetting the count;
   - "Reconnect" resets it.
+- **Configuration:**
+  - states for links, copies, own lines, differing and missing items, over temp folders, with a FIFO and a symlink out
+    of the account folder that is not followed;
+  - settings compared by key without values in the output;
+  - the plan and apply never delete or overwrite, and move back on a failed link;
+  - `settingsKeys` refuses "all";
+  - the switch warning lists the missing items.
 - **Second and third releases:** background wait and timeout, the summary notification, held items, the team board
   `switching` state, interrupted orders, per-sign-in limits and old-file decoding.
 - **Live check (isolated instance):** two fake accounts, and a fake `claude` that copies the session on resume. Check
