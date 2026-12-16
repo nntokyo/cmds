@@ -15392,6 +15392,206 @@
         }
       }
     },
+    "Share Configuration…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を共有…"
+          }
+        }
+      }
+    },
+    "Give every account the home account’s CLAUDE.md, agents, skills, commands and output styles (shows the plan first)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのアカウントに、ホームアカウントの CLAUDE.md・agents・skills・commands・output styles を渡します（先に計画を表示します）"
+          }
+        }
+      }
+    },
+    "No account folder exists yet: sign in first.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントのフォルダがまだありません。先にサインインしてください。"
+          }
+        }
+      }
+    },
+    "Share configuration with “%@”?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」の設定を共有しますか？"
+          }
+        }
+      }
+    },
+    "Each account gets the home account’s instructions: its agents, skills, commands and output-styles folders become links to the home’s, and a CLAUDE.md imports the home’s. A folder of its own is renamed with a date and kept, and what the home lacks is copied into the home; files that differ are listed, not copied. Settings, plugins and sign-ins are not touched. Nothing is deleted.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各アカウントにホームアカウントの指示を渡します。agents・skills・commands・output-styles の各フォルダはホームのものへのリンクになり、CLAUDE.md はホームのものを取り込みます。アカウント独自のフォルダは日付付きの名前に変えて残し、ホームにないものはホームへコピーします。内容が違うファイルはコピーせず一覧に出します。設定・プラグイン・サインインには触れません。何も削除しません。"
+          }
+        }
+      }
+    },
+    "No other account has these items yet.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかのアカウントにはまだこれらの項目がありません。"
+          }
+        }
+      }
+    },
+    "Also put the import at the top of CLAUDE.md files of their own (a copy is saved first)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独自の CLAUDE.md の先頭にも取り込み行を入れる（先にコピーを保存します）"
+          }
+        }
+      }
+    },
+    "Sharing stopped: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有を途中で止めました: %@"
+          }
+        }
+      }
+    },
+    "Done before it stopped:": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "止まる前に済んだこと:"
+          }
+        }
+      }
+    },
+    "%@: shared already": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: 共有済み"
+          }
+        }
+      }
+    },
+    "%@: becomes a link to the home’s": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: ホームのものへのリンクにします"
+          }
+        }
+      }
+    },
+    "%@: renamed to %@ (kept), then linked": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ に名前を変えて残し、リンクにします"
+          }
+        }
+      }
+    },
+    "; %lld copied into the home": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "、%lld 個をホームへコピー"
+          }
+        }
+      }
+    },
+    "; differ, not copied: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "、内容が違うためコピーしないもの: %@"
+          }
+        }
+      }
+    },
+    "%@: a new one that imports the home’s": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: ホームのものを取り込むファイルを作ります"
+          }
+        }
+      }
+    },
+    "%@: import put at its top after a copy is saved": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: コピーを保存してから先頭に取り込み行を入れます"
+          }
+        }
+      }
+    },
+    "%@: its own, left as it is": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: 独自のものなので、そのままにします"
+          }
+        }
+      }
+    },
+    "The account folders changed after the plan was shown, so nothing was done. Choose Share Configuration… again to see the new plan.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計画を表示したあとでアカウントのフォルダが変わったため、何もしませんでした。もう一度「設定を共有…」を選んで、新しい計画を確認してください。"
+          }
+        }
+      }
+    },
+    "Configuration shared:": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を共有しました:"
+          }
+        }
+      }
+    },
+    " and %lld more": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " ほか %lld 個"
+          }
+        }
+      }
+    },
     "The prompt must be at most 8 KB.": {
       "localizations": {
         "ja": {
