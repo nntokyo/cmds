@@ -44,15 +44,15 @@ struct Roadmap: Equatable {
         var pending: [(line: Int, label: String, tags: Set<String>, values: [String])] = []
         var description: (line: Int, lines: [String])?
         for line in lines {
-            if var open = description {
+            if description != nil {
                 let raw = line.text.trimmingCharacters(in: .whitespaces)
+                // Appended in place: a copy per line would make a long open description quadratic.
                 if let close = raw.firstIndex(of: "}") {
-                    open.lines.append(String(raw[..<close]))
-                    map.accDescr = MermaidMap.cleanLabel(open.lines.joined(separator: " ").trimmingCharacters(in: .whitespaces))
+                    description!.lines.append(String(raw[..<close]))
+                    map.accDescr = MermaidMap.cleanLabel(description!.lines.joined(separator: " ").trimmingCharacters(in: .whitespaces))
                     description = nil
                 } else {
-                    open.lines.append(raw)
-                    description = open
+                    description!.lines.append(raw)
                 }
                 continue
             }

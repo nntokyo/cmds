@@ -145,6 +145,18 @@ public enum PreviewHTML {
         .cmds-map .task.done rect, .cmds-map .task.done path { fill: var(--muted); stroke: var(--muted); opacity: .55; }
         .cmds-map .task.crit rect, .cmds-map .task.crit path { stroke: #cf222e; }
         .cmds-map .task.crit rect.edge { fill: #cf222e; stroke: none; opacity: 1; }
+        .cmds-map .entity rect { fill: var(--code-bg); stroke: var(--muted); stroke-width: 1.2; }
+        .cmds-map .entity rect.head { fill: var(--border); }
+        .cmds-map .entity .name { font-weight: 600; }
+        .cmds-map .entity .row { stroke: var(--border); stroke-width: 1; }
+        .cmds-map .entity .type, .cmds-map .entity .keys, .cmds-map .entity .comment { fill: var(--muted); font-size: 12px; }
+        .cmds-map .entity .attr { font-size: 12px; }
+        .cmds-map .rel { fill: none; stroke: var(--fg); stroke-width: 1.3; opacity: .75; }
+        .cmds-map .rel.dashed { stroke-dasharray: 6 4; }
+        .cmds-map .mark path { fill: none; stroke: var(--fg); stroke-width: 1.3; }
+        .cmds-map .mark circle { fill: var(--bg); stroke: var(--fg); stroke-width: 1.3; }
+        .cmds-map .rel-label rect { fill: var(--bg); }
+        .cmds-map .rel-label text { font-size: 12px; }
         .cmds-map-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
         .cmds-map-note { color: var(--muted); font-size: 12px; margin-top: -10px; }
         @media print { figure.cmds-map { overflow: visible; } figure.cmds-map svg { max-width: 100%; height: auto; } }

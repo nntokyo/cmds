@@ -41,14 +41,14 @@ struct MindMap: Equatable {
         for line in lines {
             let text = line.text
             let trimmed = text.trimmingCharacters(in: .whitespaces)
-            if var open = description {
+            if description != nil {
+                // Appended in place: a copy per line would make a long open description quadratic.
                 if let close = trimmed.firstIndex(of: "}") {
-                    open.lines.append(String(trimmed[..<close]))
-                    accDescr = MermaidMap.cleanLabel(open.lines.joined(separator: " ").trimmingCharacters(in: .whitespaces))
+                    description!.lines.append(String(trimmed[..<close]))
+                    accDescr = MermaidMap.cleanLabel(description!.lines.joined(separator: " ").trimmingCharacters(in: .whitespaces))
                     description = nil
                 } else {
-                    open.lines.append(trimmed)
-                    description = open
+                    description!.lines.append(trimmed)
                 }
                 continue
             }

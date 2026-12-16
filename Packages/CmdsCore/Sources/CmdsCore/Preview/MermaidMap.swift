@@ -1,7 +1,7 @@
 import CoreText
 import Foundation
 
-/// Mermaid `mindmap` and `gantt` blocks drawn by cmds as static SVG in the Markdown preview (#852, #853;
+/// Mermaid `mindmap`, `gantt` and `erDiagram` blocks drawn by cmds as static SVG in the Markdown preview (#852, #853;
 /// docs/internals/maps-detail.md). cmds draws the subset it can draw exactly as Mermaid does; anything else stays a
 /// code block with a note that names the line. No JavaScript, no element ids, every label escaped, and links only to
 /// http(s) and to the repository's issues. Each figure has a hidden text twin (VoiceOver, copy, find, print).
@@ -58,18 +58,21 @@ public enum MermaidMap {
         var number: Int
     }
 
-    enum Kind: String { case mindmap, gantt }
+    enum Kind: String { case mindmap, gantt, erDiagram }
 
     /// The block's lines after Mermaid's own cleaning (front matter, `%%{…}%%` directives and `%%` comment lines
-    /// removed), its kind and the front matter's title. nil: not a diagram cmds draws (the block stays code, no note).
-    static func prepare(_ raw: [String], firstLine: Int) -> (kind: Kind, lines: [Line], title: String?)? {
+    /// removed), its kind, the front matter's title, and the line of a front-matter `config:` or a directive (settings
+    /// that can change Mermaid's drawing). nil: not a diagram cmds draws (the block stays code, no note).
+    static func prepare(_ raw: [String], firstLine: Int) -> (kind: Kind, lines: [Line], title: String?, configLine: Int?)? {
         var lines = raw.enumerated().map { Line(text: $0.element, number: firstLine + $0.offset) }
         var title: String?
+        var configLine: Int?
         if let first = lines.firstIndex(where: { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }),
            lines[first].text.trimmingCharacters(in: .whitespaces) == "---",
            let end = lines[(first + 1)...].firstIndex(where: { $0.text.trimmingCharacters(in: .whitespaces) == "---" }) {
             for line in lines[(first + 1)..<end] {
                 let text = line.text.trimmingCharacters(in: .whitespaces)
+                if text.hasPrefix("config:"), configLine == nil { configLine = line.number }
                 if text.hasPrefix("title:") {
                     title = cleanLabel(String(text.dropFirst(6)).trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\"'"))))
                         .replacingOccurrences(of: "\n", with: " ")
@@ -86,6 +89,7 @@ public enum MermaidMap {
                 continue
             }
             if text.hasPrefix("%%{") {
+                if configLine == nil { configLine = line.number }
                 inDirective = !text.contains("}%%")
                 continue
             }
@@ -95,7 +99,7 @@ public enum MermaidMap {
         guard let head = cleaned.firstIndex(where: { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }) else { return nil }
         let word = cleaned[head].text.trimmingCharacters(in: .whitespaces).split(separator: " ").first.map(String.init) ?? ""
         guard let kind = Kind(rawValue: word) else { return nil }
-        return (kind, Array(cleaned[(head + 1)...]), title)
+        return (kind, Array(cleaned[(head + 1)...]), title, configLine)
     }
 
     /// The SVG figure and its text twin for a block, or why it is not drawn; nil when the block is not a diagram
@@ -103,7 +107,7 @@ public enum MermaidMap {
     public static func render(_ raw: [String], firstLine: Int, context: Context, budget: inout Budget)
         -> Result<String, Failure>? {
         // A render whose result is no longer wanted (the file changed again) leaves the rest of the blocks as code.
-        guard !Task.isCancelled, let (kind, lines, title) = prepare(raw, firstLine: firstLine) else { return nil }
+        guard !Task.isCancelled, let (kind, lines, title, configLine) = prepare(raw, firstLine: firstLine) else { return nil }
         // Parsing stops as soon as the document's item budget is spent, so blocks over it cost no more than their lines.
         let room = maxItemsPerDocument - budget.items
         guard room > 0 else { return .failure(.tooLarge) }
@@ -125,6 +129,17 @@ public enum MermaidMap {
                 guard budget.items + roadmap.tasks.count <= maxItemsPerDocument else { return .failure(.tooLarge) }
                 budget.items += roadmap.tasks.count
                 html = RoadmapDrawing.figure(roadmap, title: title, context: context, measure: measure)
+            }
+        case .erDiagram:
+            // Mermaid 11 settings (layout, direction, themes) can change an ER diagram's drawing on GitHub.
+            if let configLine { return .failure(.unsupported(line: configLine, "Mermaid settings (config or %%{init}%%)")) }
+            switch ERDiagram.parse(lines, limit: room) {
+            case .failure(let failure): return .failure(failure)
+            case .success(let diagram):
+                let count = diagram.entities.count + diagram.relationships.count + diagram.entities.reduce(0) { $0 + $1.attributes.count }
+                guard budget.items + count <= maxItemsPerDocument else { return .failure(.tooLarge) }
+                budget.items += count
+                html = ERDrawing.figure(diagram, title: title, context: context, measure: measure)
             }
         }
         guard budget.bytes + html.utf8.count <= maxSVGBytes else { return .failure(.tooLarge) }
@@ -199,11 +214,12 @@ public enum MermaidMap {
         }
     }
 
-    /// C0/C1 controls (not the line break), DEL, line/paragraph separators and bidi overrides.
+    /// C0/C1 controls (not the line break), DEL, line/paragraph separators, bidi overrides and the two noncharacters
+    /// XML forbids (U+FFFE, U+FFFF).
     static func removed(_ scalar: Unicode.Scalar) -> Bool {
         let v = scalar.value
         if v == 0x0A { return false }
-        return v < 0x20 || (0x7F...0x9F).contains(v) || v == 0x2028 || v == 0x2029
+        return v < 0x20 || (0x7F...0x9F).contains(v) || v == 0x2028 || v == 0x2029 || v == 0xFFFE || v == 0xFFFF
             || (0x202A...0x202E).contains(v) || (0x2066...0x2069).contains(v)
     }
 
