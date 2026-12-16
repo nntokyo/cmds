@@ -63,7 +63,7 @@ A POSIX sh client (`CmdsCore/RemoteHelperScript.swift`; `cmds remote-helper` pri
 `socat`, else `nc -U` (OpenBSD nc gets `-N`). Commands: `notify [--title T] <text|->`, `status <text>`,
 `hook claude`, `hook claude-status` (stdin JSON wrapped as `{"input": …}`; silent, always exit 0, no-op outside an SSH
 pane), `prompt` (reports `$PWD` and the git branch), `ls`, `panes`, `send [--enter] <text|->`,
-`read [--scrollback N]`, `ping`, `identify`, `rpc <method> [json]`. Exit codes as `cmds`: 0, 1 refused/failed, 2 usage,
+`read [--scrollback N | --lines N]`, `ping`, `identify`, `rpc <method> [json]`. Exit codes as `cmds`: 0, 1 refused/failed, 2 usage,
 3 unreachable.
 
 **Install Remote Helper…** (Pane menu, focused SSH pane, after a confirmation) types one line into the remote shell:

@@ -46,7 +46,7 @@ usage: cmds-remote.sh <command> [args]
   prompt                           report $PWD and git branch (for PROMPT_COMMAND)
   ls | panes                       this pane's workspace (JSON)
   send [--enter] <text...|->       type into this pane
-  read [--scrollback N]            print this pane's screen / scrollback
+  read [--scrollback N|--lines N]  print this pane's screen / scrollback
   ping | identify | version
   rpc <method> [json-params]       raw call (only this pane's methods are allowed)
 EOF
@@ -234,7 +234,7 @@ send)
     call pane.send_text "{\"text\":$(json_str "$text")}" >/dev/null ;;
 read)
     params=""
-    if [ "$1" = "--scrollback" ] || [ "$1" = "-n" ]; then
+    if [ "$1" = "--scrollback" ] || [ "$1" = "--lines" ] || [ "$1" = "-n" ]; then
         case "$2" in ''|*[!0-9]*) usage ;; esac
         params="{\"scrollback\":$2}"
     fi
