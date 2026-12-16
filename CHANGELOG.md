@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.102.0] - 2026-12-16
+
 ### Changed
 
 - Bluetooth sync: after about an hour of failed tries in a row it tries every 30 minutes instead of every 5; turning Bluetooth off and on still starts over at once (#830).

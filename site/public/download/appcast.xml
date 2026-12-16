@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.101.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.101.0</link>
-      <sparkle:version>125</sparkle:version>
-      <sparkle:shortVersionString>0.101.0</sparkle:shortVersionString>
+      <title>cmds 0.102.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.102.0</link>
+      <sparkle:version>126</sparkle:version>
+      <sparkle:shortVersionString>0.102.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 03:39:23 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 04:09:59 GMT</pubDate>
       <description><![CDATA[
 <h3>変更</h3>
 <ul>
-<li>CLI：cmds read が --lines N も受け付けます（MCP の terminal_read と同じ名前。--scrollback N と同じ働きです）。SSH の cmds-remote read も同じです（#827）。</li>
+<li>Bluetooth の同期：続けて失敗して 1 時間ほどたつと、5 分ごとではなく 30 分ごとに試します。Bluetooth を切って入れ直すと、今までどおりすぐやり直します（#830）。</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>CLI: cmds read takes --lines N, the name the MCP tool terminal_read uses, as well as --scrollback N; so does cmds-remote read over SSH (#827).</li>
+<li>Bluetooth sync: after about an hour of failed tries in a row it tries every 30 minutes instead of every 5; turning Bluetooth off and on still starts over at once (#830).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.101.0/cmds-0.101.0.dmg" length="21134223" type="application/octet-stream" sparkle:edSignature="VQz6mlqzbxz5BHlYWFAQLMGJZLuNqqpDOk/RJkPap4sDnlSo4MbYLCif5+fNJKvvrYxqsqb7xYrimtJOboYqDg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.102.0/cmds-0.102.0.dmg" length="21133960" type="application/octet-stream" sparkle:edSignature="UlRflElWEZ+xeaUimacKvtuoEj6d6g9FyGhyuCdUjuJxNX+Aq06qON1jQNPKanjR4KtSu+P/oolP7RE/l5PgDQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: QJVmZrPG7u2AIK/cYtkzzDKNj8/9A+q2Wxw+U0ti0RI4+UCVi7YPYSWYwgqTDkWbneQS1iVZ60Y2rcwp8FZFAA==
-length: 1665
+edSignature: SeXdKTIoRwEBYRMiyGKoFbFazhx3JkyVE62z+T/WgakHKWbGMNUI3asTS4HgiW1lSQBys0gSvBlfGz+CDRdNDg==
+length: 1722
 -->
