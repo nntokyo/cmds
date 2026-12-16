@@ -1,0 +1,98 @@
+import CmdsCore
+import Foundation
+
+// `cmds device …` (#861): iOS simulators and Android emulators, docs/guide/devices.md. Simulators only: physical
+// devices are never listed or used.
+extension CLI {
+    static func deviceLine(_ device: DeviceInfo) -> String {
+        let state = device.state == .booted ? "running" : device.state.rawValue
+        let mine = device.startedByCmds ? "  (started by cmds)" : ""
+        return "\(device.platform == .ios ? "iOS    " : "Android")  \(device.name)  \(device.runtime ?? "-")  \(state)  \(device.id)\(mine)"
+    }
+
+    static let deviceCommands: [Command] = [
+        Command(name: "device list", usage: "device list [--json]",
+                summary: "List iOS simulators and Android emulators (never physical devices).") { ctx in
+            try ctx.args.expectPositionals(0...0, usage: "cmds device list [--json]")
+            let result = try callNewMethod(ctx, "device.list", [:], timeout: 60)
+            if ctx.json { return ctx.printJSON(result) }
+            struct List: Decodable { var devices: [DeviceInfo] }
+            let devices = try perform { try result.decode(List.self) }.devices
+            if devices.isEmpty { return print("No simulators or emulators (install Xcode's iOS simulators or the Android SDK's emulator).") }
+            devices.forEach { print(deviceLine($0)) }
+        },
+        Command(name: "device boot", usage: "device boot <device> [--force]",
+                summary: "Start a simulator or emulator without its own window (checks free memory first).",
+                details: "<device> is an id or a name from `cmds device list`. --force starts it even when memory is short or two devices cmds started are running.",
+                flags: ["force"]) { ctx in
+            try ctx.args.expectPositionals(1...1, usage: "cmds device boot <device> [--force]")
+            let result = try callNewMethod(ctx, "device.boot", ["device": .string(ctx.args.positionals[0]),
+                                                                "force": .bool(ctx.args.has("force"))], timeout: 420)
+            if ctx.json { return ctx.printJSON(result) }
+            print(deviceLine(try perform { try result.decode(DeviceInfo.self) }))
+        },
+        Command(name: "device shutdown", usage: "device shutdown <device>", summary: "Stop a simulator or emulator.") { ctx in
+            try ctx.args.expectPositionals(1...1, usage: "cmds device shutdown <device>")
+            let result = try callNewMethod(ctx, "device.shutdown", ["device": .string(ctx.args.positionals[0])], timeout: 90)
+            if ctx.json { return ctx.printJSON(result) }
+            print(deviceLine(try perform { try result.decode(DeviceInfo.self) }))
+        },
+        Command(name: "device install", usage: "device install <device> <app.app|app.apk>",
+                summary: "Install an app from a file: an .app bundle (iOS Simulator) or an .apk (Android).") { ctx in
+            try ctx.args.expectPositionals(2...2, usage: "cmds device install <device> <app.app|app.apk>")
+            let result = try callNewMethod(ctx, "device.install", ["device": .string(ctx.args.positionals[0]),
+                                                                   "path": .string(absolutePath(ctx.args.positionals[1]))], timeout: 360)
+            if ctx.json { return ctx.printJSON(result) }
+            print("installed")
+        },
+        Command(name: "device launch", usage: "device launch <device> <bundle-id|package> [arguments…]",
+                summary: "Start an app (iOS: restarted if running; arguments for iOS apps only).") { ctx in
+            guard ctx.args.positionals.count >= 2 else { throw CLIError.usage("usage: cmds device launch <device> <bundle-id|package> [arguments…]") }
+            let result = try callNewMethod(ctx, "device.launch", ["device": .string(ctx.args.positionals[0]),
+                                                                  "app": .string(ctx.args.positionals[1]),
+                                                                  "arguments": .array(ctx.args.positionals.dropFirst(2).map { .string($0) })],
+                                           timeout: 90)
+            if ctx.json { return ctx.printJSON(result) }
+            print(result["result"]?.stringValue ?? "started")
+        },
+        Command(name: "device terminate", usage: "device terminate <device> <bundle-id|package>", summary: "Stop an app.") { ctx in
+            try ctx.args.expectPositionals(2...2, usage: "cmds device terminate <device> <bundle-id|package>")
+            let result = try callNewMethod(ctx, "device.terminate", ["device": .string(ctx.args.positionals[0]),
+                                                                     "app": .string(ctx.args.positionals[1])], timeout: 60)
+            if ctx.json { return ctx.printJSON(result) }
+            print("stopped")
+        },
+        Command(name: "device open-url", usage: "device open-url <device> <url>",
+                summary: "Open a URL on the device (web pages and apps' own schemes; not file: URLs).") { ctx in
+            try ctx.args.expectPositionals(2...2, usage: "cmds device open-url <device> <url>")
+            let result = try callNewMethod(ctx, "device.open_url", ["device": .string(ctx.args.positionals[0]),
+                                                                    "url": .string(ctx.args.positionals[1])], timeout: 60)
+            if ctx.json { return ctx.printJSON(result) }
+            print("opened")
+        },
+        Command(name: "device screenshot", usage: "device screenshot <device> [--out file.png] [--open]",
+                summary: "Save the device's screen as PNG and print its path (--open shows it in a preview pane).",
+                options: ["out"], flags: ["open"]) { ctx in
+            try ctx.args.expectPositionals(1...1, usage: "cmds device screenshot <device> [--out file.png] [--open]")
+            var params: [String: JSONValue] = ["device": .string(ctx.args.positionals[0])]
+            if let out = ctx.args[option: "out"] { params["out"] = .string(absolutePath(out)) }
+            let result = try callNewMethod(ctx, "device.screenshot", params, timeout: 60)
+            let path = result["path"]?.stringValue ?? ""
+            if ctx.json { ctx.printJSON(result) } else { print(path) }
+            if ctx.args.has("open"), !path.isEmpty {
+                _ = try ctx.call("pane.open_file", ["pane": ctx.envPane.map { .string($0) }, "path": .string(path), "focus": .bool(false)])
+            }
+        },
+        Command(name: "device logs", usage: "device logs <device> [--app bundle-id|package] [--lines N]",
+                summary: "Print the device's recent log (at most 500 lines; only the app's with --app).",
+                options: ["app", "lines"]) { ctx in
+            try ctx.args.expectPositionals(1...1, usage: "cmds device logs <device> [--app X] [--lines N]")
+            var params: [String: JSONValue] = ["device": .string(ctx.args.positionals[0])]
+            if let app = ctx.args[option: "app"] { params["app"] = .string(app) }
+            if let lines = try ctx.args.int("lines") { params["lines"] = .number(Double(lines)) }
+            let result = try callNewMethod(ctx, "device.logs", params, timeout: 120)
+            if ctx.json { return ctx.printJSON(result) }
+            print(result["text"]?.stringValue ?? "")
+        },
+    ]
+}

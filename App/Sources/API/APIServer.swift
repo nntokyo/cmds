@@ -90,6 +90,11 @@ final class APIServer {
                         return ["value": value]
                     }
                 }
+            case let method where DeviceAPI.methods.contains(method):
+                // Simulators and emulators (#861): the tools run off the main thread.
+                Task { @MainActor in
+                    await respond(id, to: connection) { try await DeviceAPI.perform(method, params) }
+                }
             case let method where VideoAPI.methods.contains(method):
                 // Video editing (#562): renders run one at a time off the main thread (VideoJobs).
                 Task { @MainActor in

@@ -1,0 +1,50 @@
+import Foundation
+import CmdsCore
+
+/// `device.*` API methods (#861): the CLI's `cmds device` and the MCP `device_*` tools. Off the main thread while the
+/// tools run. Not for SSH-pane sockets (not in `RemoteAPIPolicy.allowedMethods`).
+@MainActor
+enum DeviceAPI {
+    static let methods: Set<String> = ["device.list", "device.boot", "device.shutdown", "device.install", "device.launch",
+                                       "device.terminate", "device.open_url", "device.screenshot", "device.logs"]
+
+    static func perform(_ method: String, _ params: Params) async throws -> JSONValue {
+        let service = DeviceService.shared
+        do {
+            switch method {
+            case "device.list":
+                return try JSONValue.from(["devices": await service.list()])
+            case "device.boot":
+                return try JSONValue.from(await service.boot(try params.required("device"), force: try params.bool("force") ?? false))
+            case "device.shutdown":
+                return try JSONValue.from(await service.shutdown(try params.required("device")))
+            case "device.install":
+                let path = try params.required("path")
+                guard path.hasPrefix("/") || path.hasPrefix("~") else { throw RPCError.invalidParams("path must be absolute") }
+                return try JSONValue.from(await service.install(try params.required("device"), path: path))
+            case "device.launch":
+                let result = try await service.launch(try params.required("device"), app: try params.required("app"),
+                                                      arguments: try params.stringArray("arguments") ?? [])
+                return ["result": .string(result)]
+            case "device.terminate":
+                try await service.terminate(try params.required("device"), app: try params.required("app"))
+                return ["ok": .bool(true)]
+            case "device.open_url":
+                try await service.openURL(try params.required("device"), url: try params.required("url"))
+                return ["ok": .bool(true)]
+            case "device.screenshot":
+                let out = try params.string("out")
+                if let out, !(out.hasPrefix("/") || out.hasPrefix("~")) { throw RPCError.invalidParams("out must be absolute") }
+                return ["path": .string(try await service.screenshot(try params.required("device"), out: out))]
+            case "device.logs":
+                let text = try await service.logs(try params.required("device"), app: try params.string("app"),
+                                                  lines: try params.int("lines") ?? 200)
+                return ["text": .string(text)]
+            default:
+                throw RPCError.methodNotFound(method)
+            }
+        } catch let failure as DeviceService.Failure {
+            throw RPCError.invalidParams(failure.description)
+        }
+    }
+}
