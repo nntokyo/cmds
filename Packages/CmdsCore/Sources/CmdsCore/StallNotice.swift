@@ -266,7 +266,7 @@ public enum StallNotice {
                                key: accountQuestionKey(panes), panes: panes))
         }
         for w in waiting where w.seconds >= settings.queueMinutes * 60 {
-            guard w.from != queueSource, w.from != ContextWatch.queueSource, w.tag != settings.toTag, w.pane == nil || w.pane != toPane,
+            guard w.from != queueSource, w.from != ContextWatch.queueSource, w.from != Recovery.queueSource, w.tag != settings.toTag, w.pane == nil || w.pane != toPane,
                   !(w.pane.map(erring.contains) ?? false) else { continue }
             if let pane = w.pane, askingPanes.contains(pane), Reason(hold: w.hold) == .needsInput { continue }
             found.append(Stall(pane: w.pane, kind: .undelivered, minutes: w.seconds / 60, reason: Reason(hold: w.hold),

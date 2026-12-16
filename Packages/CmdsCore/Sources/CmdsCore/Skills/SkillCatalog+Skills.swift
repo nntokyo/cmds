@@ -407,7 +407,8 @@ extension SkillCatalog {
             4. Act on each state:
                - `idle`: give the next task, or leave it be when there is none.
                - `error/api`, `error/network` (`api-error`, `network-error`) for some minutes: send a short "Please \
-            carry on from where you stopped." with `cmds team send` (it waits until the pane is free).
+            carry on from where you stopped." with `cmds team send` (it waits until the pane is free), unless the \
+            user lets cmds do it (Claude Code: it then comes after 3 minutes; check the board before sending another).
                - `error/login`, `error/limit` (`login`, `limit`): leave them to the user's automatic account \
             switching, or tell the user. Don't change account settings yourself.
                - `error/exit N` (a terminal): read it (`cmds read --pane P`) and decide; never re-run commands you \

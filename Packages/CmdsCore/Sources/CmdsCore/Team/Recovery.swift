@@ -1,0 +1,101 @@
+import Foundation
+
+/// Recovery rule (#838 phase 3, #904; docs/internals/orchestration.md "Phase 3"): an agent stopped on an API or network
+/// error is asked to carry on, once per error, when Settings › Agents › Orchestration › "Carry on after API and network
+/// errors" is on (off by default, in the app only). Pure rules; the app's `RecoveryRunner` reads the team board and
+/// queues the line through `PaneQueue`, so it is typed only at an idle, empty input box and never over a prompt.
+public enum Recovery {
+    public static let enabledKey = "orchestration.recovery"
+    /// The error must have lasted this long (a moment's blip is often retried by the agent itself).
+    public static let afterError: TimeInterval = 3 * 60
+    public static let line = "Please carry on from where you stopped."
+    /// At most this many lines per pane in `window`: a long outage is not answered again and again.
+    public static let maxPerWindow = 3
+    public static let window: TimeInterval = 60 * 60
+    /// A line still waiting in the queue this long is taken back.
+    public static let holdLimit: TimeInterval = 10 * 60
+    /// No line while a person typed into the pane this recently.
+    public static let noTypingFor: TimeInterval = 3 * 60
+    /// `PaneQueue.Item.from` of the lines this rule queues.
+    public static let queueSource = "cmds:recover"
+
+    /// An error counts only while the agent's input box is on screen: a pane scrolled back into its history shows old
+    /// rows, which may hold an error that is over.
+    public static func errorOnScreen(_ error: TurnError.Kind?, inputBox: AgentInputBox.State) -> TurnError.Kind? {
+        inputBox == .missing ? nil : error
+    }
+
+    /// The error kinds the rule answers: the others are a sign-in (the person's) or a limit (account switching).
+    public static func answers(_ kind: TurnError.Kind) -> Bool { kind == .api || kind == .network }
+
+    /// One pane's record between checks.
+    public struct Track: Equatable, Sendable {
+        /// When the current error was first seen (nil: no error now).
+        public var errorSince: Date?
+        /// A line was queued for the current error.
+        public var answered = false
+        /// When lines were queued (for `maxPerWindow`).
+        public var sent: [Date] = []
+        /// The agent process the current error was seen in: another process is another error.
+        public var process: Int32?
+
+        public init(errorSince: Date? = nil, answered: Bool = false, sent: [Date] = [], process: Int32? = nil) {
+            self.errorSince = errorSince
+            self.answered = answered
+            self.sent = sent
+            self.process = process
+        }
+    }
+
+    /// Moves the record on with what the board reads now (nil: no error, or one the rule does not answer) and the
+    /// process in front of the pane.
+    public static func observe(_ track: inout Track, error: TurnError.Kind?, process: Int32? = nil, now: Date) {
+        track.sent = track.sent.filter { now.timeIntervalSince($0) < window }
+        guard let error, answers(error) else {
+            track.errorSince = nil
+            track.answered = false
+            track.process = nil
+            return
+        }
+        if track.errorSince == nil || track.process != process {
+            track.process = process
+            track.errorSince = now
+            track.answered = false
+        }
+    }
+
+    /// What the decision needs to know about the pane now.
+    public struct Pane: Equatable, Sendable {
+        public var kind: MemberKind
+        public var local: Bool
+        /// Items waiting in the pane's queue.
+        public var queued: Int
+        /// How long ago a person last typed into the pane (nil: not since cmds started).
+        public var sinceTyping: TimeInterval?
+        /// The agent process in front was seen working since it started: the error came from one of its turns, not
+        /// from an earlier session's screen left above a new one.
+        public var workedSinceStart: Bool
+
+        public init(kind: MemberKind, local: Bool, queued: Int, sinceTyping: TimeInterval?, workedSinceStart: Bool = true) {
+            self.kind = kind
+            self.local = local
+            self.queued = queued
+            self.sinceTyping = sinceTyping
+            self.workedSinceStart = workedSinceStart
+        }
+    }
+
+    /// Whether to queue the line now (the setting is on).
+    public static func shouldAnswer(_ track: Track, pane: Pane, now: Date) -> Bool {
+        guard pane.kind == .claude, pane.local, pane.workedSinceStart, pane.queued == 0, let since = track.errorSince, !track.answered,
+              now.timeIntervalSince(since) >= afterError,
+              (pane.sinceTyping ?? .infinity) >= noTypingFor else { return false }
+        return track.sent.filter { now.timeIntervalSince($0) < window }.count < maxPerWindow
+    }
+
+    /// The line was queued for the current error.
+    public static func answered(_ track: inout Track, at now: Date) {
+        track.answered = true
+        track.sent.append(now)
+    }
+}

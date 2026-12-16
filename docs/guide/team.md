@@ -102,6 +102,10 @@ Rules for when the note is delivered:
 - The sender and the target are found by their tags, so a check still reaches them after cmds restarts.
 - A check due while cmds was closed runs when cmds opens again.
 
+### Carrying on after an error
+
+Settings › Agents › Orchestration › **Carry on after API and network errors** (off by default; in the app only): a Claude Code agent that the board has shown as `error/api` or `error/network` for 3 minutes (checked once a minute, so 3 to 4) gets "Please carry on from where you stopped." through its queue, once per error and at most 3 times an hour per pane. Only an error of the agent running now counts (it must have worked since it started), and only while its input box is on screen (not while the pane is scrolled back). Like every queued line it goes in only at an empty input box, never over a prompt, and not when you have typed in the pane in the 3 minutes before; just before it is typed it is checked again, and dropped when the error is gone, you typed or the agent worked meanwhile. With the stall notice on, these errors are told to its pane only if they last 14 minutes, after the rule has had its turn. `error/login` and `error/limit` are left to you and to [account switching](ai-agents.md#when-an-account-hits-its-limit).
+
 ## A manager agent
 
 Turn on **Settings › Skills › Manage other agents** (the `orchestrate` skill) for an agent you want to keep the others moving. It reads the board, hands out work with `cmds team send --check`, acts on the stall notice's lines (turn the notice on for its pane: `cmds stall notice on --to P`) sends `/compact` to an agent whose context is marked (unless cmds compacts automatically) and restates its task afterwards. It never answers a prompt in another pane or types into one: permission prompts stay yours.

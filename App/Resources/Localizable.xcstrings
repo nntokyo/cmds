@@ -15784,6 +15784,28 @@
         }
       }
     },
+    "Carry on after API and network errors": {
+      "comment" : "Settings › Agents › Orchestration (#904)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API とネットワークのエラーのあと続けさせる"
+          }
+        }
+      }
+    },
+    "A Claude Code agent stopped on an API or network error for 3 minutes gets “Please carry on from where you stopped.” typed in, once per error and at most 3 times an hour: only at an empty input box, never over a prompt or while you type. Sign-in errors and limits are left to you and to account switching.": {
+      "comment" : "Settings › Agents › Orchestration (#904)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API またはネットワークのエラーで 3 分止まっている Claude Code のエージェントに、「Please carry on from where you stopped.」を入力します。1 つのエラーにつき 1 回、1 時間に 3 回までです。入力欄が空のときだけで、確認が出ているときや、あなたが入力しているときには入れません。サインインのエラーと上限は、あなたとアカウントの切り替えに任せます。"
+          }
+        }
+      }
+    },
     "The prompt must be at most 8 KB.": {
       "localizations": {
         "ja": {

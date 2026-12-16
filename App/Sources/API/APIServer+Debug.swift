@@ -291,6 +291,9 @@ extension APIServer {
                 controller.powerNotice.simulated = PowerNotice.Power(onBattery: onBattery, percent: try params.int("percent"))
             }
             connection.reply(id: id, result: try .from(controller.powerNotice.status()))
+        case "debug.recovery":
+            // The recovery rule's view (#904): whether it is on, each pane's error record, the lines it queued.
+            connection.reply(id: id, result: .object(controller.recovery.debugState()))
         case "debug.stall":
             // Tests only: the stall notice looks at the panes now instead of at its next minute.
             controller.stallNotice.check()
