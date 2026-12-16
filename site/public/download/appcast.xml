@@ -7,26 +7,34 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.103.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.103.0</link>
-      <sparkle:version>127</sparkle:version>
-      <sparkle:shortVersionString>0.103.0</sparkle:shortVersionString>
+      <title>cmds 0.104.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.104.0</link>
+      <sparkle:version>128</sparkle:version>
+      <sparkle:shortVersionString>0.104.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 04:41:12 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 05:51:16 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>CLI：cmds wait --lines N で、結果のあとにペインの最後の N 行を出します（時間切れのときも）。MCP の terminal_wait と同じです（#833）。</li>
+<li>チームボード：cmds team と MCP のツール team_status で、エージェントのペインごとに状態（作業中、許可の確認、エラー、待機、終了など）とその長さ、コンテキスト、費用、上限、待っている指示、最後の返事の 1 行目を 1 行で見られます。Claude Code、Codex、Antigravity CLI、Gemini CLI などのエージェントが対象で、--all でふつうのターミナルも加わります。許可の確認に答えるのはあなただけです。ほかのペインの文字をエージェントに見せるかは、設定 › エージェント › オーケストレーションで選べます（#839, #841）。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>exit でシェルが終わったペインを cmds wait / terminal_wait で待つと「pane not found」になっていました。シェルが終わったと伝えます（#835）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>CLI: cmds wait --lines N prints the pane's last N lines after the result (also on a timeout), as the MCP tool terminal_wait does (#833).</li>
+<li>Team board: cmds team and the MCP tool team_status show one line per agent pane: its state (working, asks for permission, error, idle, stopped…) and for how long, context, cost, limits, waiting instructions and the start of its last reply. They cover Claude Code, Codex, the Antigravity CLI, Gemini CLI and other agent CLIs; --all adds plain terminals. Only you answer permission prompts. Settings › Agents › Orchestration chooses whether agents see other panes' text (#839, #841).</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>cmds wait and terminal_wait on a pane whose shell ended (exit) said "pane not found"; they now say the shell ended (#835).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.103.0/cmds-0.103.0.dmg" length="21134883" type="application/octet-stream" sparkle:edSignature="Xr+3MpfoUy79lpaIUxUDipRAbtoKALeCZzb2kb3SSJ65jh2Gmkv/OljzkftyhNK3oRoNdzU+UQc/MeeT+HyFAw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.104.0/cmds-0.104.0.dmg" length="21260957" type="application/octet-stream" sparkle:edSignature="VXN+C3bZV+ixHEacLa1nO2LjPLfL3VN5YpIm/gaGvXS0MXF8M49Kqua2DeYqrssFzGl0kaUG9Jz/Et16IjUJBQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: FBxxZ9WK57puZTKcc8MH4XRkTFpqFpBRpXtXrLYIlmKtKrRnnvfCKgvjaAZqoqCwV9SUgFXqxVqxg2JLq6PwDA==
-length: 1643
+edSignature: iRP/hAz+F74i5ZZSwzhu+1K6v6ULdU3Ip60RzJW47Pe4/4DC31csLJHpqWn5dK3kx/yUy8IF93d3uqbk+e49DQ==
+length: 2892
 -->

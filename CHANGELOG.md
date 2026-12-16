@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.104.0] - 2026-12-16
+
 ### Added
 
 - Team board: `cmds team` and the MCP tool `team_status` show one line per agent pane with its state and for how long, context, cost, limits, kept instructions and the start of its last reply, for you or an agent that coordinates the others.
