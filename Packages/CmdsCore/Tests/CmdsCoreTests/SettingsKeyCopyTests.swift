@@ -76,4 +76,16 @@ final class SettingsKeyCopyTests: XCTestCase {
         XCTAssertThrowsError(try SettingsKeyCopy.copy(keys: ["model"], source: root + "/a", target: root + "/b"))
         XCTAssertEqual(try String(contentsOfFile: root + "/dot.json", encoding: .utf8), #"{"model":"sonnet"}"#)
     }
+
+    func testRepeatedKeysAndTypesAreTold() throws {
+        try write("a/settings.json", #"{"model":"opus","flag":true}"#)
+        try write("b/settings.json", #"{"flag":1,"x":{"model":1,"model":2}}"#)
+        XCTAssertEqual(try SettingsKeyCopy.differences(source: root + "/a", target: root + "/b").map(\.key), ["flag", "model", "x"],
+                       "true is not 1; a repeated key inside a value is fine")
+        try write("b/settings.json", #"{"model":"a", "theme":"x", "model":"b"}"#)
+        XCTAssertThrowsError(try SettingsKeyCopy.copy(keys: ["flag"], source: root + "/a", target: root + "/b"))
+        XCTAssertEqual(SettingsKeyCopy.repeatedTopLevelKey(Data(#"{"a\"b":1,"a\u0022b":2}"#.utf8)), "a\"b")
+        XCTAssertNil(SettingsKeyCopy.repeatedTopLevelKey(Data(#"{"a":"model","model":[{"a":1}]}"#.utf8)))
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: root + "/b").sorted(), ["settings.json"], "nothing written")
+    }
 }

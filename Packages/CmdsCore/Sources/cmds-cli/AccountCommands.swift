@@ -120,9 +120,11 @@ extension CLI {
                 details: """
                     Without keys, lists the top-level settings.json keys whose values differ between the two accounts (names
                     only, never values; statusLine is left out, since Set Up for cmds writes each account's own). Keys that
-                    change what runs or is allowed (permissions, hooks, mcpServers, env) are marked. With keys and --yes,
-                    a copy of the target's settings.json is saved as settings.json.before-cmds-<date>, then those keys are
-                    set to the source's values; nothing else changes. Without --yes only says what would be copied.
+                    change what runs, what is allowed or which sign-in is used (permissions, hooks, mcpServers, env, helpers
+                    such as apiKeyHelper, plugins…) are marked. With keys and --yes, a copy of the target's settings.json is
+                    saved as settings.json.before-cmds-<date>, then those keys are set to the source's values. The file is
+                    written anew (keys sorted, JSON's own spacing); the other keys keep their values. Without --yes only
+                    says what would be copied.
                     """,
                 options: ["from", "to"], flags: ["yes"]) { ctx in
             guard let from = ctx.args[option: "from"], let to = ctx.args[option: "to"] else {
@@ -144,9 +146,14 @@ extension CLI {
             let diffs = try perform { try (result["differences"] ?? .array([])).decode([SettingsKeyCopy.KeyDifference].self) }
             guard !diffs.isEmpty else { return print("\(from) and \(to) have the same settings.json keys and values (statusLine aside).") }
             if !keys.isEmpty {
-                let unknown = keys.filter { key in !diffs.contains { $0.key == key && $0.inSource } }
-                if !unknown.isEmpty { print("Not copyable (same already, or not in \(from)): \(unknown.joined(separator: ", "))") }
-                print("Would copy from \(from) to \(to): \(keys.filter { !unknown.contains($0) }.joined(separator: ", "))")
+                let refused = keys.filter { $0 == "statusLine" }
+                if !refused.isEmpty { print("Not copied: statusLine (Set Up for cmds writes each account's own)") }
+                let unknown = keys.filter { key in !refused.contains(key) && !diffs.contains { $0.key == key && $0.inSource } }
+                if !unknown.isEmpty { print("Nothing to copy (the same already, or not in \(from)): \(unknown.joined(separator: ", "))") }
+                let copies = keys.filter { !unknown.contains($0) && !refused.contains($0) }.map { key in
+                    key + (SettingsKeyCopy.sensitiveKeys.contains(key) ? " [changes what runs or is allowed]" : "")
+                }
+                print("Would copy from \(from) to \(to): \(copies.isEmpty ? "nothing" : copies.joined(separator: ", "))")
                 return print("(nothing changed; run with --yes to do this)")
             }
             print("settings.json keys that differ (\(from) → \(to)):")

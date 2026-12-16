@@ -893,9 +893,12 @@ plan again and carries it out. Nothing is deleted, and the only file changed in 
 
 Settings are copied one key at a time, only the keys you name: `cmds accounts copy-settings --from A --to B` lists the
 top-level `settings.json` keys that differ (names only, never values; `statusLine` is left out, since Set Up for cmds
-writes each account's own), and marks `permissions`, `hooks`, `mcpServers` and `env`, which change what runs or is
-allowed. `cmds accounts copy-settings --from A --to B model --yes` saves a copy of B's file as
-`settings.json.before-cmds-<date>`, then sets those keys to A's values; nothing else changes, and there is no "all".
+writes each account's own), and marks the keys that change what runs, what is allowed or which sign-in is used
+(`permissions`, `hooks`, `mcpServers`, `env`, helpers such as `apiKeyHelper`, plugins and others).
+`cmds accounts copy-settings --from A --to B model --yes` saves a copy of B's file as
+`settings.json.before-cmds-<date>`, then sets those keys to A's values; there is no "all". B's file is written anew
+(keys sorted, JSON's own spacing), with the other keys' values unchanged; a file that repeats a key, is a link or is
+not a JSON object is left alone.
 
 Each step is checked again just before it is done: something that appeared meanwhile where a link was to go stops the
 run there, the steps before it stay done, and the command lists them. A home item that is itself a link into another
