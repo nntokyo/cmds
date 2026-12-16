@@ -46,18 +46,22 @@ Nothing in orchestration assumes Claude Code. Every member is described the same
 
 | Kind | How cmds knows | working / asks / idle | error | usage |
 |---|---|---|---|---|
-| Claude Code | hooks, status line, title spinner, screen | hooks, title, screen | screen patterns (`AgentTurnError`, Claude rules) | context, cost, 5h/7d limits, account |
-| Codex | session file, title spinner, screen | title spinner and screen (no hooks); asks from its approval screen | screen patterns (Codex rules: stream or API errors after the turn) | context, usage windows (primary, secondary) |
-| Antigravity CLI (`agy`) | its status line, title, screen | title and screen | screen patterns (agy rules) | per-model quota windows (`gemini-5h`, …) |
-| Another agent CLI (Gemini CLI, Aider, …) | the title's spinner glyph (`AgentTitle`) and the foreground process name | title spinner; asks when a numbered choice or a y/n prompt is on screen | none: left empty | none |
-| Plain terminal | shell integration (OSC 133: a command runs, it finished with an exit code), foreground process, progress reports (OSC 9;4) | `working` = a command runs; `idle` = at the prompt | the last command's non-zero exit code (`failed`) | none |
+| Claude Code | hooks, status line, title spinner, screen | hooks, title, screen | screen rules (`AgentTurnError`, Claude) | context, cost, 5h/7d limits, account |
+| Codex | hooks, session file, title spinner, screen | hooks and title spinner; asks from its approval screen | screen rules (Codex, next release) | context, usage windows (primary, secondary) |
+| Antigravity CLI (`agy`) | status line, title, screen | title and screen | screen rules (agy, when real failures are captured) | per-model quota windows (`gemini-5h`, …) |
+| Another agent CLI (Gemini CLI, Aider, …) | the foreground process name (a table of known CLIs), the title spinner | title spinner if it draws one, else a changing screen (as Codex is watched without hooks); asks when a numbered choice is on screen | none: left empty | none |
+| Plain terminal | shell integration (OSC 133: a command finished, with its exit code), the foreground process | `working` = a program other than the shell runs, shown by its name; `idle` = the shell is in front | the last command's non-zero exit code | none |
 
 The kind decides the rules, while the board's fields and states stay the same for all:
-- **State names.** `working`, `asks`, `error`, `idle` and `stopped` apply to every kind. `background` applies only where a kind reports background work: Claude subagents, background shell jobs counted by the shell integration.
+- **State names.** `working`, `asks`, `error`, `idle` and `stopped` apply to every agent kind. `background` applies only where a kind reports background work: today, Claude Code subagents. A terminal is `working`, `error` or `idle`.
+- **Kind is remembered.** A pane where an agent ran keeps that kind after the agent exits, so it shows as `stopped` instead of turning into a terminal. A new agent in the pane replaces it.
 - **`kind` field.** It names the evidence (`claude`, `codex`, `antigravity`, `agent`, `terminal`), so a manager can tell "no error seen" from "errors cannot be seen for this kind".
-- **`last`.** For an agent, the start of its last reply. For a terminal, the last command line and its result (`npm test → exit 1 after 42 s`).
+- **`last`.** For an agent, the start of its last reply where the kind's screen is understood (Claude Code, Codex), else its title's topic. For a terminal, the program that runs, or the last command's result (`exit 1 after 42 s`) with the title when the shell sets one. cmds does not know a finished command's text.
 - **Error rules** are per kind, in CmdsCore, with unit tests built from real screens. A new agent CLI gets rules by adding a detector, not by changing the board.
-- **Sending** uses the queue for every kind. For an agent: typed in when it is idle, nothing is typed in its box and no choice is on screen (`PaneQueueHold`). For a terminal: typed in only at an empty, settled prompt (`PaneReadiness`), never while a command runs. A terminal order can be followed by a wait for its result (`cmds wait`) instead of a check time.
+- **Sending** (phase 2) goes through the queue. Today the queue types only into Claude Code and Codex and refuses SSH panes. Phase 2 extends its rules:
+  - another agent CLI is typed into once its screen has settled and no choice is on screen;
+  - a terminal only at an empty, settled prompt (`PaneReadiness`), never while a program runs.
+  - SSH panes stay out until their state can be read.
 - **Recovery rules** (phase 3) are per kind and off unless that kind has one. A terminal has none: the app never re-runs a failed command by itself.
 
 Panes cmds does not host are not members: an editor's own agent window, or a desktop app. Their agents can still take part by running in a cmds pane, or by calling the cmds CLI.
@@ -66,30 +70,32 @@ Panes cmds does not host are not members: an editor's own agent window, or a des
 
 ### Phase 1: team board (#839)
 
-`cmds team [--group G] [--all] [--json]` and the MCP tool `team_status` (no arguments) return one entry per agent pane in every workspace. With `--all`, every terminal pane is included as well, plain shells too:
+`cmds team [--group G] [--all] [--json]` and the MCP tool `team_status` (arguments `all`, `group`) return one entry per agent pane in every workspace. With `--all`, every terminal pane is included as well, plain shells too:
 
 | Field | Source |
 |---|---|
 | pane, tag, workspace, group | the pane and its workspace |
 | kind, agent, account | the evidence used (see above), the agent's name, its account where the agent has one |
-| state | `working` (a turn runs), `background` (turn over, a subagent or background task runs), `asks` (a question, permission or choice on screen), `error` (the last turn ended in an error), `idle`, `stopped` (no agent runs) |
+| state | `working` (a turn or a program runs), `background` (turn over, a subagent runs), `asks` (a question, permission or choice on screen), `error` (the last turn ended in an error), `idle`, `stopped` (no agent runs) |
 | since | when the pane entered that state (minutes in the CLI table) |
 | context, cost, limits | the status line report (`cmds agents`) |
 | queued | instructions waiting for the pane (`cmds queue list`) |
-| last | the first line of the agent's last message, or a terminal's last command and its result, at most 100 characters |
+| last | the start of the agent's last reply or its title topic; a terminal's program or last result (see above); at most 100 characters |
 | self | true for the pane that asked |
 
 `error` is new. A detector in CmdsCore (`AgentTurnError`), with rules per kind, reads the rows below the agent's last message; a terminal's error is its last command's exit code. The Claude rules ship first; Codex and agy rules follow with real screens to test against. It reports:
-- `api` (API Error, 5xx, overloaded);
+- `api` (API Error with a 5xx status, overloaded);
 - `network` (connection error, the "went to sleep mid-response" notice);
 - `login` (an expired token, "run /login");
-- `limit` (a usage limit; this reuses `ClaudeLimitDetector`).
+- `limit` (a usage or rate limit, 429 included; `ClaudeLimitDetector` is asked first, so a limit is never called `api`).
 
-A newer turn, or a reply after the error, clears it. The kind goes in the entry (`errorKind`).
+A newer turn, or a reply after the error, clears it. The kind goes in the entry (`error.kind`).
 
 Safety:
-- The board is read-only and served on the local socket only. It is not in `RemoteAPIPolicy.allowedMethods`, so an SSH server's agent cannot read the Mac's team.
-- `last` is one line of the agent's own reply, never the input box or the screen around it.
+- **Read-only, local only.** The board is not in `RemoteAPIPolicy.allowedMethods`, so an SSH server's agent cannot read the Mac's team.
+- **Boundary.** The local socket admits any process of the user (it checks the uid, not the pane). Any local agent can therefore already run `cmds read` on any pane. The board gives no more than that, and the design does not pretend that a pane id proves who is asking.
+- **Screen text to agents.** The MCP tool `team_status` returns states and figures, but no text taken from other panes (`last`, error lines, terminal titles, which may hold whole command lines) unless the user turns on Settings › Orchestration › "Show agents the panes' last lines". When it is on, that text is marked as quoted pane content, not instructions, so a manager agent is not steered by what another pane printed.
+- **Usage figures.** The board shows more than `list_agents` does (accounts, cost, context, limits, queue). These are usage figures, not pane content.
 
 The board replaces the manager's snapshot script. Reading a pane in full stays `cmds read`.
 
@@ -100,7 +106,7 @@ The board replaces the manager's snapshot script. Reading a pane in full stays `
 - first line, queued at, typed in at;
 - check time.
 
-`cmds team orders` lists them. At the check time, if the target has not worked since the order went in, the sender is told once, through the stall-notice path. The queue's safety stays as it is: an instruction never goes in while the agent works, asks, or has typed text in its box.
+`cmds team orders` lists them. At the check time, if the target has not worked since the order went in, the sender is told once, through the stall-notice path (no pane text in the notice). The queue's safety stays as it is: an instruction never goes in while the agent works, asks, or has typed text in its box.
 
 ### Phase 3: recovery rules (opt-in, off by default)
 
@@ -112,14 +118,14 @@ These live under Settings › Orchestration, with `cmds team recover on|off`:
 
 ### Phase 4: events and a skill
 
-- Stall notice gains `error` and "idle with nothing queued", so the manager is told rather than polling.
+- Stall notice, which already reports panes stuck on a question, undelivered instructions and idle panes to the pane its `toTag` names, gains `error`. Its notices stay free of pane text, so the manager is told rather than polling, without a new injection path.
 - A built-in skill, `orchestrate`, describes a manager loop with these tools: read the board, recover, decide (the manager's own consultations), send with a check time, follow up.
 
 ## Out of scope
 
 The app does not:
 - make decisions, or consult other agents for the manager (its own subagents do that);
-- type into panes that run no agent;
+- type into a terminal except at an empty, settled prompt, or into an SSH pane;
 - approve permission prompts.
 
 ## First release

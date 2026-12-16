@@ -16,7 +16,13 @@ public enum MemberKind: String, Codable, Sendable {
 }
 ```
 
-The kind is taken from the pane's agent usage (`AgentKind`) when the agent reports one. Otherwise it comes from the foreground process (`AgentProcessClassifier`, extended below). Failing both, it comes from the title: an agent spinner glyph (`AgentTitle.parse`) means `agent`, and anything else means `terminal`.
+The kind is taken, in this order, from:
+1. the pane's agent usage (`AgentKind`: claude, codex, antigravity; `other` maps to `agent`);
+2. the foreground process (`AgentProcessClassifier`, extended below);
+3. the kind remembered for the pane (`TeamTracker`, 2.5): an agent that ran here and exited keeps its kind, so the pane can be `stopped`;
+4. otherwise `terminal`.
+
+A spinner glyph left in the title under a shell is not evidence: a title alone never makes a pane an agent.
 
 `AgentProcessClassifier.agent` keeps returning `AgentKind` for Claude Code, Codex and agy. A new `otherAgentName(executablePath:arguments:) -> String?` recognises further agent CLIs by executable or script name:
 - `gemini` (Gemini CLI)
@@ -28,6 +34,8 @@ The kind is taken from the pane's agent usage (`AgentKind`) when the agent repor
 - `qwen`
 
 The list is a table with a unit test for each entry. Adding an agent CLI means adding a row. A pane running one of them is an `agent` member named after it ("Gemini CLI").
+
+`PaneProcessProbe.classify` returns `.agent` for these too (today they are `.other`). That way the screen checks that run only for agents (`choiceOnScreen`, `inputBoxMissing` in `PaneQueueRunner`) also run for them.
 
 ### 1.2 `MemberState`
 
@@ -73,8 +81,9 @@ public struct TeamMember: Codable, Equatable, Sendable {
     public var costUSD: Double?
     public var limits: [UsageLimit]?
     public var queued: Int              // instructions waiting (PaneQueue)
-    public var last: String?            // see 2.3
-    public var lastCommand: FinishedCommand?  // terminals: the last finished command
+    public var last: String?            // see 2.3; left out for MCP callers unless allowed (3.3)
+    public var program: String?         // terminals: the foreground program while one runs ("vim", "npm")
+    public var lastCommand: FinishedCommand?  // terminals: the last finished command (no command text: cmds has none)
     public var isSelf: Bool             // the pane that asked
 }
 
@@ -91,14 +100,15 @@ A field that a kind cannot give stays nil. It is never filled with a guess.
 ### 2.1 Input per pane
 
 `TeamBoard.Observation` holds:
-- kind and agent name;
+- kind and agent name (1.1);
 - `AgentActivity` (none, idle, busy, needsInput);
 - `subagentRunning`;
-- `foreground` (`PaneForeground`: shell, agent, other, unknown);
+- `foreground` (`PaneForeground`: shell, agent, other, unknown) and the foreground program's name;
 - `choiceOnScreen` and `inputBoxMissing` (as `PaneQueueHold` uses them);
-- the turn error (2.2);
-- `lastCommand`;
-- `agentExited` (the agent process was seen leaving).
+- `limit` (`ClaudeLimitDetector` on the visible screen, Claude Code only);
+- the turn error (2.4);
+- `lastCommand`, and whether a command finished since the one that failed;
+- `screenUnchangedFor` (`ScreenStability`), for agents that draw no spinner.
 
 The app builds this from the pane, as `PaneQueueRunner` does for `PaneQueueHold`.
 
@@ -106,21 +116,28 @@ The app builds this from the pane, as `PaneQueueRunner` does for `PaneQueueHold`
 
 | # | Condition | State |
 |---|---|---|
-| 1 | agent kind, activity `needsInput`, or a numbered choice on screen | `asks` |
-| 2 | agent kind, activity `busy` | `working` |
-| 3 | agent kind, a turn error detected below the last reply | `error` |
-| 4 | agent kind, a subagent runs | `background` |
-| 5 | agent kind, agent exited and a shell is in the foreground | `stopped` |
-| 6 | agent kind | `idle` |
-| 7 | terminal, foreground `other` (a program runs) | `working` |
-| 8 | terminal, at the prompt, last command exit code ≠ 0 and nothing typed since | `error` (`exit`, code) |
-| 9 | terminal | `idle` |
+| 1 | agent kind, a usage or rate limit on screen (`ClaudeLimitDetector`) | `error` (`limit`) |
+| 2 | agent kind, activity `needsInput`, or a numbered choice on screen | `asks` |
+| 3 | agent kind, activity `busy` | `working` |
+| 4 | agent kind without a title spinner or hooks, screen changed within `PaneReadiness.codexIdleTime` | `working` |
+| 5 | agent kind, a turn error detected below the last reply | `error` |
+| 6 | agent kind, a Claude Code subagent runs | `background` |
+| 7 | remembered agent kind, the agent process is gone and a shell is in front | `stopped` |
+| 8 | agent kind | `idle` |
+| 9 | terminal, foreground `other` | `working`, with `program` set (vim, a dev server or `tail -f` stay `working`: `since` and `program` tell the manager what it is) |
+| 10 | terminal, shell in front, the last finished command failed | `error` (`exit`, code), until another command finishes |
+| 11 | terminal | `idle` |
 
-For agent kinds, `busy` and `needsInput` come from the evidence each kind already has: hooks for Claude Code, and the title spinner and screen for Codex, agy and other agent CLIs (`AgentSignals`). No new busy detection is added.
+Row 1 comes first because Claude Code's limit screen is also a numbered choice. Without it, `asks` would hide the limit.
 
-Row 3 needs the turn error rules (2.4). For a kind without rules, row 3 never matches, and `TeamMember.error` stays nil.
+For agent kinds, `busy` and `needsInput` come from the evidence each kind already has: hooks for Claude Code and Codex, and the title spinner for agy (`AgentSignals`). Row 4 is the only new busy rule. It covers agent CLIs that draw no spinner, watched the way the queue already watches Codex's screen.
 
-An SSH pane's foreground is `unknown`. Rows 5 and 7 cannot match there, so a remote terminal is `idle` unless its shell integration reports a command.
+For a kind without turn error rules, row 5 never matches and `TeamMember.error` stays nil.
+
+An SSH pane's foreground is `unknown`:
+- rows 7 and 9 cannot match;
+- a remote agent's state comes from its hooks or title;
+- a remote terminal is `idle` unless its shell integration reports a failed command.
 
 ### 2.3 `last`
 
@@ -128,37 +145,43 @@ An SSH pane's foreground is `unknown`. Rows 5 and 7 cannot match there, so a rem
 |---|---|
 | Claude Code | the first line of the last reply (the last row starting `⏺ `, excluding tool-call rows such as `⏺ Bash(`) |
 | Codex | the first line of the last reply (the last row starting `• ` that is not a tool row) |
-| agy, other agents | the title's topic (`AgentTitle.parse(...).topic`) |
-| terminal | the title (the shell sets it to the running or last command), plus the last command's result: `npm test · exit 1 after 42 s` |
+| agy, other agents | the title's topic (`AgentTitle.parse(...).topic`), nil when there is none |
+| terminal | while a program runs: its name; else the last command's result (`exit 1 after 42 s`), after the title when the shell sets one |
 
-`last` is cut to 100 characters, from the visible screen only (no scrollback). It never includes the input box.
+`last` is cut to 100 characters, from the visible screen only (no scrollback). It never includes the input box. When the reply marker has scrolled off the visible screen, `last` is nil: a long reply is still being shown, and nothing is guessed.
 
 ### 2.4 `AgentTurnError`
 
-`AgentTurnError.detect(kind:screen:) -> TurnError?` looks only at the rows between the last reply marker (2.3) and the input box (`AgentInputBox`). A turn that started after the error therefore clears it: the new reply is below it.
+`AgentTurnError.detect(kind:screen:) -> TurnError?` looks at the rows between the last reply marker (2.3) and the input box (`AgentInputBox`). When no marker is on the visible screen, it looks at the 12 rows above the input box. A turn that started after the error clears it, because the new reply is below it.
+
+`ClaudeLimitDetector` is asked first (row 1 of 2.2). A line it calls a limit (429, "usage limit", "limit reached") is never an `api` error. That matters for phase 3, which must not type "carry on" into a rate limit.
 
 | Kind | Matches (case-insensitive) | TurnError.Kind |
 |---|---|---|
-| Claude Code | `API Error`, `Overloaded`, `5\d\d` status in an API error line | `api` |
-| | `Connection error`, `Network`, `went to sleep mid-response`, `Resend your message` | `network` |
+| Claude Code | `API Error` with a 5xx status, `Overloaded` | `api` |
+| | `Connection error`, `went to sleep mid-response`, `Resend your message` | `network` |
 | | `token has expired`, `run /login`, `Invalid API key` | `login` |
-| | `ClaudeLimitDetector.kind(of:) != nil` | `limit` |
-| Codex | `stream error`, `error sending request`, `Reconnecting` (still failing) | `network` |
+| Codex (next release) | `stream error`, `error sending request` | `network` |
 | | `unexpected status 5\d\d`, `Internal server error` | `api` |
-| | `Your access token could not be refreshed`, `log in again` | `login` |
-| | `usage limit` | `limit` |
-| agy | added with screens captured from a failing agy turn | |
-| other agents, terminal | none (terminal errors are exit codes, 2.2 row 8) | |
+| | `could not be refreshed`, `log in again` | `login` |
+| agy | added once screens of a failing agy turn are captured | |
+| other agents, terminal | none (terminal errors are exit codes, 2.2 row 10) | |
 
-Codex and agy rules ship in the release after phase 1, each with test screens taken from real failures.
+### 2.5 `TeamTracker`: kind, `since` and history
 
-### 2.5 `since`
+`TeamTracker` is a pure value. For each pane it keeps:
+- the remembered agent kind (1.1);
+- the current state and since when;
+- the last 32 state changes with their times, which phase 2's `worked` check reads.
 
-`TeamStateClock`, a pure value, keeps the last state per pane and when it changed:
-- `update(pane:state:now:) -> Date`
-- `forget(pane:)` when the pane closes
+Its methods are `update(pane:kind:state:now:)` and `forget(pane:)` (when the pane closes).
 
-The app updates it on the queue runner's existing tick (every 2 s), so a state seen only between two board requests still counts. Before the first tick for a pane, `since` is the time cmds began watching it (`IdlePanes`' `watchedSince`).
+The app updates it on its own 3-second timer (`TeamBoardSource`). The queue runner's timer runs only while instructions wait, so it cannot be reused. The timer runs only while it is needed:
+- a board was asked for in the last 15 minutes;
+- an order is open (phase 2);
+- recovery or error notices are on (phases 3 and 4).
+
+When the timer was off, `since` counts from when cmds began watching the pane (`IdlePanes`' `watchedSince`), and the history has a gap. A request for the board starts the timer again.
 
 ## 3. API
 
@@ -182,9 +205,9 @@ cmds team [--all] [--group G] [--json]
 ```
 pane   workspace  kind    state       for   ctx  cost  limits   queue  last
 p12    api        claude  working     3m    41%  $2    30/12%   0      Adding the login check
-p14    web        codex   error/api   12m   18%  -     45/20%   1      stream error: …
-p15    docs       agent   idle        40m   -    -     -        0      Gemini CLI · Translate the guide
-p16    build      term    error/exit  2m    -    -     -        0      npm test · exit 1 after 42 s
+p14    web        claude  error/net   12m   18%  $1    45/20%   1      API Error: Connection error
+p15    docs       agent   idle        40m   -    -     -        0      Translate the guide
+p16    build      term    error/exit  2m    -    -     -        0      exit 1 after 42 s
 p11    manager    claude  self        -     55%  $9    30/12%   0
 ```
 
@@ -194,12 +217,12 @@ p11    manager    claude  self        -     55%  $9    30/12%   0
 
 The arguments are `all` and `group`. It returns the table above as text, plus a short legend for the states.
 
-Privacy: `last` shows a line of another pane's work. The CLI is the user's own shell, so it always shows it. The MCP tool shows it only to a **manager pane**:
-- the user names one with `cmds team manager P`, or in Settings › Orchestration;
-- the name is stored by tag, so it survives a restart;
-- for any other caller, `last` is left out.
-
-Every other field is no more than `list_agents` already gives an agent.
+Who may see what:
+- **Boundary.** The socket admits any process of the user. It checks the uid (`SocketServer`), not the pane, so a `pane` parameter proves nothing. Any local process can already read any pane with `cmds read`, and the board is no wider than that. No per-pane gate (such as a "manager pane") is offered, because an agent could claim to be that pane.
+- **CLI.** `cmds team` shows everything, `last` included: it runs in the user's shell, like `cmds read`.
+- **MCP.** `team_status` leaves out every field taken from pane text (`last`, `error.line`, a terminal's title in `last`) unless Settings › Orchestration › "Show agents the panes' last lines" is on. The default is off. It is a user setting in the app, not a socket method.
+- **Quoting.** When that text is shown, the MCP answer puts it in a block marked as quoted pane content, with the note that it is data, not instructions. That limits a pane's output steering the manager.
+- **Other fields.** States, kinds, accounts, context, cost, limits and queue counts are usage figures. They are more than `list_agents` gives (which has no account, cost or limits), and are shown to MCP callers.
 
 ## 4. Files
 
@@ -208,11 +231,12 @@ Every other field is no more than `list_agents` already gives an agent.
 | `Packages/CmdsCore/Sources/CmdsCore/Team/TeamMember.swift` | 1.1 to 1.4 |
 | `…/Team/TeamBoard.swift` | `Observation`, `state(_:)`, `last(kind:screen:title:lastCommand:)` |
 | `…/Team/AgentTurnError.swift` | 2.4 |
-| `…/Team/TeamStateClock.swift` | 2.5 |
+| `…/Team/TeamTracker.swift` | 2.5 |
 | `…/CodexRollout.swift` | `AgentProcessClassifier.otherAgentName` |
-| `App/Sources/Team/TeamBoardSource.swift` | builds the observations from panes, runs the clock on the queue tick, answers `team.status` |
+| `App/Sources/Team/TeamBoardSource.swift` | builds the observations from panes, runs the tracker on its own timer (2.5), answers `team.status` |
+| `App/Sources/Workspace/PaneInput.swift` | `PaneProcessProbe.classify`: the other agent CLIs are `.agent` |
 | `App/Sources/API/APIServer.swift` | `team.status` |
-| `Packages/CmdsCore/Sources/cmds-cli/TeamCommands.swift` | `cmds team`, `cmds team manager` |
+| `Packages/CmdsCore/Sources/cmds-cli/TeamCommands.swift` | `cmds team` |
 | `…/cmds-cli/MCPServer.swift` | `team_status` |
 | a new user guide page for the team board, and `docs/reference/cli.md` | written when phase 1 ships |
 
@@ -220,13 +244,14 @@ Every other field is no more than `list_agents` already gives an agent.
 
 | Test | Covers |
 |---|---|
-| `TeamBoardTests` | every row of 2.2 for every kind; SSH (`unknown` foreground); `stopped` |
-| `AgentTurnErrorTests` | Claude screens: API 500/529, overloaded, connection error, sleep notice, expired login, usage limit; an error above a newer reply is not reported; the input box is ignored |
+| `TeamBoardTests` | every row of 2.2 for every kind; the limit screen (a numbered choice) is `error/limit`, not `asks`; SSH (`unknown` foreground); `stopped` after an agent exits, with a stale spinner title |
+| `AgentTurnErrorTests` | Claude screens: API 500/529, overloaded, connection error, sleep notice, expired login; 429 is a limit, not `api`; an error above a newer reply is not reported; no reply marker on screen; the input box is ignored |
 | `TeamLastLineTests` | Claude and Codex replies vs. tool rows; title topic; terminal title plus result; 100-character cut |
-| `TeamStateClockTests` | `since` kept while the state holds, reset on change, `forget` |
+| `TeamTrackerTests` | `since` kept while the state holds, reset on change; the remembered kind; the 32-change history; `forget` |
 | `AgentProcessClassifierTests` | each new agent CLI name, through a launcher and as a script |
 | `TeamCommandTests` (CLI) | table layout, `--all`, `--group`, the `self` row |
-| isolated instance | a Claude pane, a shell running `sleep`, a shell after `false`, a pane running a fake `gemini` script with a spinner title: the board shows `working`, `working`, `error/exit`, `agent working` |
+| `MCPServerTests` | `team_status` leaves out pane text with the setting off; quotes it with the setting on |
+| isolated instance | a Claude pane, a shell running `sleep`, a shell after `false`, and a pane running a fake `gemini` script that prints a changing line. The board shows `working`, `working (sleep)`, `error/exit 1`, and `agent working`; once the script stops printing, `agent idle`; after it exits, `stopped`. |
 
 ## 6. Later phases (types kept stable)
 
@@ -238,10 +263,14 @@ Every other field is no more than `list_agents` already gives an agent.
 - `queuedAt`, `typedAt`, `checkAt`;
 - `outcome`: `waiting`, `typed`, `worked`, `noWork`, `cancelled`.
 
-`team.send` adds a queue item and an order. The queue's typing rules decide when the text goes in, for every kind. A terminal takes text only at an empty, settled prompt (`PaneReadiness`).
+`team.send` adds a queue item and an order. The queue's typing rules decide when the text goes in. Today `PaneQueueHold` holds every kind except Claude Code and Codex as `otherProgram`, and a shell as `agentNotRunning`. Phase 2 adds two rules:
+- an `agent` or `antigravity` member is typed into when its screen has not changed for `PaneReadiness.codexIdleTime`, no choice is on screen and its input box is empty;
+- a `terminal` member is typed into only when `PaneReadiness` finds an empty, settled prompt, and only for orders sent with `--terminal`, so text meant for an agent never runs as a shell command.
+
+SSH panes stay refused (`PaneTags`), as today.
 
 At `checkAt` the outcome is decided:
-- `worked`: the target was `working` at some point after `typedAt` (`TeamStateClock` history);
+- `worked`: the target was `working` at some point after `typedAt` (`TeamTracker` history);
 - `noWork`: otherwise. The sender is told once through the stall-notice path.
 
 For a terminal order, `--wait` waits for the command's end instead (`pane.wait_command`, with the queue's `commandSeq`).
@@ -262,5 +291,5 @@ The settings key is `orchestration.recovery`:
 
 ### Phase 4: events and the skill
 
-- `StallNotice.Kind` gains `error` and `idleEmpty` (idle, nothing queued, for N minutes). Their texts go to the manager pane.
+- `StallNotice.Kind` gains `error`. The existing `idle` kind and `toTag` destination are reused, with no second "manager" setting. Like every stall notice, it names panes, states and minutes and carries no pane text.
 - A built-in skill, `orchestrate`, describes a manager loop with `team_status`, `team_send` and the notices.
