@@ -11,8 +11,10 @@ final class UnknownOptionTests: XCTestCase {
         XCTAssertEqual(Arguments.unknownOption("scroll", known: ["pane", "scrollback"]),
                        "unknown option: --scroll (did you mean --scrollback?)")
         XCTAssertEqual(Arguments.unknownOption("lines", known: ["pane", "scrollback"]),
-                       "unknown option: --lines (options: --pane, --scrollback)")
-        XCTAssertEqual(Arguments.unknownOption("x", known: []), "unknown option: --x")
+                       "unknown option: --lines (options: --pane, --scrollback, and --json, --help)")
+        XCTAssertEqual(Arguments.unknownOption("x", known: []), "unknown option: --x (this command takes only --json and --help)")
+        // A typo of a global option (#821, review).
+        XCTAssertEqual(Arguments.unknownOption("jsn", known: ["remove-worktree"]), "unknown option: --jsn (did you mean --json?)")
         let many: Set<String> = Set((1...12).map { "option\($0)" })
         XCTAssertEqual(Arguments.unknownOption("zzzzzzzz", known: many), "unknown option: --zzzzzzzz (see --help)")
     }

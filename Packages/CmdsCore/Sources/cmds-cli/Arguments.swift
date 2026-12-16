@@ -91,17 +91,18 @@ struct Arguments {
     static func unknownOption(_ name: String, known: Set<String>) -> String {
         let message = "unknown option: --\(name)"
         let names = known.sorted()
-        guard !names.isEmpty else { return message }
         let lowered = name.lowercased()
-        let scored = names.map { ($0, editDistance(lowered, $0)) }
+        // Every command also takes --json and --help: matched too (`--jsn`), and named after a command's own list.
+        let scored = (names + ["help", "json"]).map { ($0, editDistance(lowered, $0)) }
         let near = scored.filter { candidate, distance in
             distance <= max(1, min(2, candidate.count / 3)) || (lowered.count >= 3 && candidate.hasPrefix(lowered))
         }
         if let best = near.min(by: { $0.1 < $1.1 || ($0.1 == $1.1 && $0.0 < $1.0) }) {
             return message + " (did you mean --\(best.0)?)"
         }
+        guard !names.isEmpty else { return message + " (this command takes only --json and --help)" }
         guard names.count <= 8 else { return message + " (see --help)" }
-        return message + " (options: " + names.map { "--" + $0 }.joined(separator: ", ") + ")"
+        return message + " (options: " + names.map { "--" + $0 }.joined(separator: ", ") + ", and --json, --help)"
     }
 
     /// Edit distance where swapping two neighbouring letters is one edit (optimal string alignment).
