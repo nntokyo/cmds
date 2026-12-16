@@ -2,69 +2,50 @@
 
 Design and reasons: [account-switch.md](account-switch.md). Issue #858.
 
-## 1. Lineage (first release)
+## 1. A switch's continue run stays in its pane (first release)
 
-**Where:** `Pane.sessionLineage: [String]` holds session ids, oldest first, at most 8. It is saved with the pane in
-session.json, so it survives a restart.
+`ContinueSession` gets `ownPaneOnly: Bool`.
+- It is decoded with `decodeIfPresent` (default false), so older schedules decode. It is written only when true.
+- The switch's and the restart's continue runs (`prepareResumeNote`, `continueAfterRestart`) set it.
 
-**When an id is added:**
-- When cmds types a resume (`resumeOffer` → `resumedSessionID`), the resumed id is added.
-- When the pane then reports another session id for the same agent within 10 minutes of the resume, cmds checks the new
-  transcript (`ClaudeSessionCopy.originalID(transcript:)`, CmdsCore):
-  - it reads the first 64 KB, off the main thread;
-  - it takes the first record whose `sessionId` differs from the file's own id;
-  - that id must equal the resumed id.
-  
-  Only then is the new id added. A pane that starts an unrelated session (`/clear`, a new `claude`) does not match, and
-  its lineage starts again with the new id.
-- The account switch adds the new id once the copy is seen.
+For a run with `ownPaneOnly`, `beginContinue` resolves only the tagged pane:
+- **The tag resolves to no pane:** the run is skipped with the new reason `.paneGone`.
+- **The pane holds the session** (running, remembered or offered): cases (a) and (b) as now.
+- **The pane holds another session:** skipped `.sessionMovedOn` ("the pane went on with another session"). Until
+  lineage ships (section 5), this is also the outcome for a copy. The copy's agent then gets no note. That is safer
+  than a second agent; the person is told once, by a notification naming the pane.
+- **Other panes are never searched, and no workspace is opened.**
 
-**Matching:** `AppController.panes(holding id:)` returns a pane when `id` is its running session, or a remembered or
-offered session, or **any id in its lineage**. The following call it, replacing their exact-id comparisons:
-- `ScheduleRunner.sessionPane`;
-- `beginContinue` (a), (b);
-- `ContinueAtReset`;
-- `TeamBoardSource` (orders);
-- the resume offer.
+Stored schedules made by people keep the current search, including the new-workspace fallback.
 
-For a run, the id it acts on becomes the pane's current id: the copy, never the original.
+## 2. The input box, read again before Return (first release)
 
-**No new workspace for switch runs:** `ContinueSession` gets `ownsNoPane: Bool` (Codable, default false, so older
-schedules decode). The switch's and the restart's continue runs set it.
-- In `beginContinue`, case `.none` with `ownsNoPane` finishes the run as `.skipped` with a new reason
-  `.sessionMovedOn` ("the session's pane no longer holds it").
-- The person is notified once.
-- Stored schedules made by people keep the current behaviour.
+`AgentInputBox` stays the one reader (box between the rules, scrolled case, Codex `›` row; placeholders by style; no
+styles means typed). It gains `text(rows:runs:) -> Snapshot?`, where `Snapshot` has `text` (the box's own text, lines
+joined) and `complete` (false when scrolled, a "more" marker shows, or a collapsed paste `[Pasted text #N …]` is in it).
 
-**The account question:** `AgentScreen.accountQuestion(screen:)` (CmdsCore) matches Claude Code's "Continue this
-session as" dialog. The match uses the screen's last 30 lines and needs both the dialog's title line and its option
-lines, so ordinary output quoting the phrase does not trigger it.
-- While it shows, `PaneReadiness` reports `.asking(kind: .account)`.
-- The switch moves to `.offered(problem: .accountQuestion)`, whose text is: "Claude Code asks which account to continue
-  as. Answer it in the pane."
-- The queue, team send, schedule runs and the stall notice treat `.account` like a permission prompt: nothing is
-  typed, and the stall notice says "asking (account)".
-- No API answers it. `team.send` refuses with "the pane shows a question only the user answers".
+Every path that pastes and then presses Return (`ScheduleRunTiming` runs, the pane queue, `team.send`, the continue
+note, the menu bar reply, the assistant's actions) goes through one function, `PasteDelivery`:
+1. Before pasting: `state == .empty`, else hold as today (`.typed` → `inputHasText`; `.missing` → do not type). For
+   Codex, `.missing` now also holds; it was typed as unknown before.
+2. Paste. cmds records `pendingDelivery = (itemID, text, pastedAt)` on the pane.
+3. After `enterDelay`, read the box again. Press Return only when the snapshot is `complete` and its text, with spaces
+   at line ends trimmed and nothing else changed, equals the pasted text. A paste that Claude Code collapsed is checked
+   by length and the visible first line, since cmds made it, and only within 10 s of `pastedAt`.
+4. Otherwise: no Return. The item gets state `blocked(.unsentText)`. One notification per pane per hour: "Pane P has
+   text in its input that cmds did not send; it waits." Nothing is cleared.
 
-## 2. Input line rule (first release)
+**Retry after a lost Return:** only when `pendingDelivery` names the same item, is younger than 60 s and the box equals
+its text exactly. Equal text with no pending delivery is other text.
 
-`PaneInputLine.pending(screen:agent:)` (CmdsCore) returns the text after the agent's input prompt on the last screen
-lines:
-- Claude Code: the `>` box;
-- Codex: the `›` line;
-- agy: `>`;
-- a shell: the text after the last prompt, read through OSC 133 marks when present. Without marks, nil (unknown).
+**Raw sends:** `pane.send` / `cmds send` / `terminal_send` are refused with "the pane shows a question only the user
+answers" when all of these hold:
+- the caller is an agent: the request comes from a pane's own CLI (`CMDS_PANE_ID` set) or from MCP;
+- the target shows `choiceOnScreen`, a permission prompt or an account question.
 
-Rules:
-- Placeholder text Claude Code shows in grey (for example `Try "…"`) is not text: cmds compares against the screen's
-  dim attribute where it has one, and against a list of Claude Code's placeholder prefixes where it does not.
-- Before typing, the queue, team send, schedule runs and the continue note call it:
-  - **empty** → type;
-  - **text equal to what cmds itself is about to type** → press Return only (a retry after a lost Return);
-  - **other text** → do not type; the item stays waiting with state `blocked(.unsentText)`. One notification per pane
-    per hour: "Pane P has unsent text in its input; cmds waits."
-  - **nil (unknown)** → as today for agents, whose screens cmds reads. A shell without OSC 133 types as today.
-- Nothing is cleared or edited. Only the person clears the line.
+A person's `cmds send` from a terminal without an agent is unchanged.
+
+**agy** stays untyped (`hold → .otherProgram`). **Shells** keep `PaneReadiness.isShellReady`.
 
 ## 3. The note after a switch (first release)
 
@@ -74,16 +55,77 @@ switch: … Run CronList first and create only the ones that are missing (Claude
 
 ## 4. Reconnect backoff (first release)
 
-In `SyncRemote` (CmdsCore):
-- `upAfter = 60 s`: a connection counts as up only after 60 s (was 4 s, `settleTime`). The status may still say
-  "Forwarding" after 4 s; it is only the failure count that waits for 60 s.
-- `restartDelay(failures:)`: 2, 4, 8 … up to 300 s, ±20 % jitter. The jitter comes from a seeded generator that tests
-  can inject.
-- `networkChanged()`: allows one try now if the next one is more than 10 s away. It does not reset `failures`.
-- The status line gives the next try's time. "Reconnect" from the menu resets `failures` (the person's choice).
-- The connection settings are not changed or migrated.
+In `SyncRemote` (CmdsCore) and `SyncRemoteAccess`:
+- **Up time:** `upAfter = 60 s`, measured with `DispatchTime` (monotonic, stops during sleep). A run shorter than that
+  counts as a failure, even when "Forwarding" was shown after `settleTime`. The status may still say "Forwarding"
+  after 4 s; only the failure count waits for 60 s.
+- **Delay:** `restartDelay(failures:)` is `min(300, 2 · 2^failures)` × a jitter factor in [0.8, 1.0]. The jitter only
+  shortens the delay, so the cap holds. The factor comes from an injectable generator, so tests can fix it.
+- **Early try:** `networkChanged()` (NWPathMonitor updates, wake) allows one try now only when all of these hold:
+  - no ssh is running or connecting;
+  - the next try is more than 10 s away;
+  - no early try happened in the current backoff period.
+  
+  It never resets `failures`. Repeated path updates within the same period do nothing.
+- **An ssh still running on the old interface** is left to its ServerAlive timeout (about 45 s). Its exit then counts
+  by the rules above.
+- **Status:** the status line gives the next try's time. "Reconnect" from the menu resets `failures` (the person's
+  choice).
+- **Settings:** the connection settings are not changed or migrated.
 
-## 5. Background commands before quitting (second release)
+## 5. Resuming, lineage and the account question (second release)
+
+**Resuming phase:** `AccountSwitch.Phase.resuming(since:)`.
+- It is set by `finishAccountSwitch` instead of clearing `pane.accountSwitch`. It is saved with the pane, with `from`,
+  `to` and the session.
+- It ends when one of these happens:
+  - the pane reports the resumed session or a lineage copy (done);
+  - the account question is answered with Exit or Change login (back to `.offered(problem: .resumeDeclined)`, with the
+    resume offered again);
+  - 24 hours pass (offered again, with "the resume did not come back").
+- While resuming:
+  - the banner shows "Waiting for Claude Code" or "Answer Claude Code's question in the pane", and has no button that
+    sends keys;
+  - nothing is typed into the pane (queue, orders and runs hold with `.switching`);
+  - `quitWhenIdle` never runs.
+- **After a restart in this phase:** the restore resumes the newest lineage id under `to`, never the original under its
+  owner (`accountToResume` is skipped for a pane in `resuming`).
+
+**Lineage:** `Pane.sessionLineage: [String]`, oldest first, saved.
+- **Up to 8 ids.** The first, the root, is kept when trimming, so a stored schedule naming it keeps working.
+- **Started** when cmds types a resume, with the resumed id.
+- **Extended** when the pane reports another id for the same agent while `resuming`, or within 10 minutes after the
+  account question disappeared. The new transcript is checked by `ClaudeSessionCopy.sourceIDs(path:)`:
+  - it parses each JSON line's top-level `sessionId` (never a text search);
+  - it reads up to 2 MB and 400 records, off the main thread;
+  - it collects the ids that differ from the file's own.
+  
+  The new id is added when any collected id is in the lineage. A file still being written is read again after 1, 2 and
+  4 s.
+- **A run waits while a check is pending:** the run's step sees `.lineagePending` and waits; it does not skip as
+  `.differentSession`.
+- **Cleared** by `forgetAgentSession`, a dismissed offer, the pane closing, and a new session that does not match.
+
+**Matching:** `ScheduleRunTiming.Expectation.sessionIDs: Set<String>` replaces the single id for `ownPaneOnly` runs. It
+is the pane's lineage when the run is planned and is refreshed each step. Search across panes (stored schedules):
+- exact ids beat lineage ids in every tier;
+- a lineage id found in more than one pane is `.ambiguous`;
+- `switchableSession` takes the newest lineage id, so a second switch never resumes the original again.
+
+**The account question:** `ClaudeSessionOwner.accountQuestion(screen:) -> Kind?` (one detector).
+- Kinds:
+  - `.belongsToAnother`: today's `otherAccountQuestion` wording;
+  - `.continueAs`: "Continue this session as …", with its own option lines taken from the 2.1.3xx screens.
+- Fixtures cover both wordings. A quote of either in output does not count.
+- It feeds the existing gates: `choiceOnScreen`, the run's `.sessionOfOtherAccount`, the queue hold, `team.send`'s
+  refusal, the stall notice ("asking (account)"), and the raw-send guard.
+- The folder-trust answer (`.answerTrust`, #775) requires `accountQuestion == nil` on the same screen read.
+- **A run waits instead of failing:** during `resuming`, a continue run that sees the question waits, its record showing
+  "waiting for the person to answer Claude Code", for up to 24 hours. Outside `resuming`, it fails as now (#787).
+- **Privacy:** the dialog's text (it shows an e-mail address) is never copied into run records, logs or the team board.
+  Those record the kind only.
+
+## 6. Background commands before quitting (third release)
 
 `PaneProcessProbe.backgroundCommands(agentPID:)` lists the agent's descendant processes that are not MCP servers.
 - MCP servers are the children started within 15 s of the agent, plus those whose command line matches its MCP
@@ -96,7 +138,7 @@ The switch's `waitingForIdle` waits while the list is not empty, up to `backgrou
 - On a timeout or "Switch Now", the note names the cut-off commands (command name and first argument, cut to 60
   characters).
 
-## 6. Moving every pane of a limited account (second release)
+## 7. Moving every pane of a limited account (third release)
 
 `handleLimitHit` → `offerAccountSwitch` for the pane that hit the limit (as now). With `autoSwitch`, it also covers
 every other local pane whose current account is the limited one:
@@ -111,35 +153,46 @@ One summary notification: "“work” hit its limit: 11 panes move to “spare�
 progress. It holds queue items and team orders, with state `waiting(.accountLimited)`. Schedule runs into the pane are
 deferred to after the reset when no switch can happen (`ContinueAtReset` exists for that).
 
-## 7. Orchestration (second release)
+## 8. Orchestration (third release)
 
 - **TeamBoard:**
-  - `state` is `switching` while `accountSwitch.isInProgress` or `resumeRequestedAt` is within 2 minutes;
-  - `account` is shown per pane;
-  - the CLI column shows "→ spare" during a switch.
-- **TeamOrders:**
-  - an order whose pane's switch began after `typedAt` and before the turn ended gets `outcome .interrupted(by:
-    .accountSwitch)`;
-  - its check is rescheduled for 10 minutes after the continue note is answered;
-  - `worked` reads the lineage (the copy's activity counts).
+  - `state` is `switching` while the pane's switch is `waitingForIdle`, `quitting` or `resuming`. It never uses
+    `resumeRequestedAt`, which ordinary restart resumes also set.
+  - `account` is shown per pane.
+  - The CLI column shows "→ spare" during a switch.
+- **TeamOrders and queue items stay tied to the pane tag.** No session id is added.
+  - The switch never interrupts a turn: it quits only when idle, and the queue holds during a switch.
+  - An order whose turn ended on the limit error gets `outcome .stoppedAtLimit`. Its check is rescheduled for 10
+    minutes after the continue note is answered.
 - **StallNotice:**
   - panes in `switching` are excluded from idle, asking and error;
-  - the limit carried by `carryLimitLines` is not told again (existing key, now also for the lineage).
+  - panes in `resuming` that show the account question are told in one summary line per notice ("3 panes wait for you
+    to answer Claude Code's account question");
+  - the limit carried by `carryLimitLines` is not told again.
 - **Recovery (phase 3):** these rules are inputs to the recovery design. A pane in `switching` is never recovered.
 
-## 8. Codex and agy per sign-in (third release)
+## 9. Codex and agy per sign-in (any release)
 
-`AgentLimitsStore` keys records by `(agent, signIn)`.
-- `signIn` is the first 16 hex characters of SHA-256 over the agent's account id:
-  - Codex: `tokens.account_id` in `$CODEX_HOME/auth.json`, read with the GitRemote file rules (regular file, 64 KB,
-    O_NONBLOCK). Only that field is decoded; the rest of the file is never kept.
-  - agy: the account id field of the plan it already reports.
-- An unknown sign-in keys as `nil` and behaves as now.
-- Files written before this decode as `signIn nil`. They apply only until a known sign-in is seen.
-- The pane's `signIn` is shown on the team board as "account changed" for 10 minutes after it changes. No identifier is
-  shown.
+**Store format:** `AgentLimitsStore` keeps one file per agent. Its format changes from one `AgentLimits` object to:
 
-## 9. Configuration check and sharing (check: first release; sharing: second)
+```
+{ "version": 2, "agent": "codex", "signIns": { "<key>": AgentLimits, ... }, "current": "<key>" }
+```
+
+- A file without `version` is read as the record for an unknown sign-in. It applies until a known sign-in is seen.
+- An older cmds reading the new file decodes nothing and starts empty. Nothing breaks; it relearns limits from the
+  running sessions.
+
+**The key** is `HMAC-SHA256(installKey, agent + ":" + accountID)`, the first 16 hex characters.
+- `installKey` is 32 random bytes in `sign-in-key` (0600, support folder), made on first use.
+- **Codex:** `tokens.account_id` from the `auth.json` in the `CODEX_HOME` of the pane's Codex process. That comes from
+  the process's environment, else `~/.codex`. It is read when that process starts, with the GitRemote file rules
+  (regular file, 64 KB, O_NONBLOCK). A streaming decoder keeps only that string; tokens are never held in a model.
+- **agy:** to be confirmed from its plan report before this ships. If the field is an e-mail address, the HMAC above
+  still keeps it from being guessed.
+- **Display:** the pane's key is never shown. The team board says "account changed" for 10 minutes after it changes.
+
+## 10. Configuration check and sharing (check: first release; sharing: third)
 
 **Model:** `AgentConfigLayout` (CmdsCore) lists each agent's items:
 - each item has a relative path, a kind (`.instructionFile`, `.instructionFolder`, `.settings`, `.perSignIn`,
@@ -185,23 +238,42 @@ A failed link after a rename moves the folder back.
 - CLI `cmds accounts check-config`, `cmds accounts share-config [--home NAME] [--yes]`.
 - `settingsKeys` must be named one by one; there is no "all".
 
-## 10. Tests
+## 11. Tests
 
-- **Lineage:** the copy is recognized from transcript fixtures, and not for an unrelated session. Matching finds the
-  pane through the lineage. A switch continue run with no pane is skipped and never opens a workspace.
-  `ContinueSession` decodes without `ownsNoPane`.
-- **Account question:** detected from screen fixtures (the dialog; a quote of it in output does not count). The queue,
-  `team.send` and the stall notice each treat it as a question only the user answers.
-- **Input line:**
-  - Claude Code, Codex and agy fixtures for empty, placeholder, the same text and other text;
-  - the queue blocks and notifies once;
-  - nothing is cleared.
+- **Continue runs (first release):**
+  - an `ownPaneOnly` run with a gone pane, a pane holding another session, and a pane holding the session;
+  - another pane running the exact id is never used;
+  - no workspace is opened;
+  - `ContinueSession` decodes without `ownPaneOnly`.
+- **Input box (first release):**
+  - snapshots for empty, typed, placeholder, grey suggestion, scrolled, "more" marker and a collapsed paste, for Claude
+    Code and Codex;
+  - Return only when the second read equals the pasted text exactly;
+  - text arriving between paste and Return blocks the item;
+  - equal text without a pending delivery is other text;
+  - a prefix of the pasted text, or a box whose last line matches, does not count;
+  - Codex `.missing` holds;
+  - nothing is cleared;
+  - the raw-send guard refuses agent callers at a choice, a permission prompt and an account question, and lets a
+    person's send through.
 - **Note:** the switch wording asks for CronList first; the restart wording is unchanged.
 - **Backoff:**
   - a 5 s run counts as a failure;
-  - delays grow to 300 s with jitter bounds;
-  - a network change gives one early try without resetting the count;
-  - "Reconnect" resets it.
+  - delays grow to 300 s and never exceed it with jitter;
+  - five path updates in one period give one early try, none while ssh is connecting, and none reset the count;
+  - "Reconnect" resets it;
+  - up time does not count sleep (an injected clock).
+- **Resuming and lineage (second release):**
+  - the phase survives a restart and resumes the newest lineage id under the target, not the original under its owner;
+  - copies are recognized over two and three switches, with the first record over 64 KB, and from a file written late;
+  - an id quoted in message content does not count;
+  - a run waits while a check is pending;
+  - the lineage is cleared on exit, dismiss and close;
+  - exact ids beat lineage ids, and a lineage id in two panes is ambiguous;
+  - both question wordings are detected, and quotes are not;
+  - trust is not answered while an account question shows;
+  - a run waits through the question during `resuming`;
+  - Exit / Change login offers the resume again.
 - **Configuration:**
   - states for links, copies, own lines, differing and missing items, over temp folders, with a FIFO and a symlink out
     of the account folder that is not followed;
@@ -209,11 +281,16 @@ A failed link after a rename moves the folder back.
   - the plan and apply never delete or overwrite, and move back on a failed link;
   - `settingsKeys` refuses "all";
   - the switch warning lists the missing items.
-- **Second and third releases:** background wait and timeout, the summary notification, held items, the team board
-  `switching` state, interrupted orders, per-sign-in limits and old-file decoding.
-- **Live check (isolated instance):** two fake accounts, and a fake `claude` that copies the session on resume. Check
-  that:
+- **Third and later releases:**
+  - background wait and timeout;
+  - the summary notification;
+  - held items;
+  - the team board `switching` state;
+  - stopped-at-limit orders;
+  - per-sign-in limits, old-file decoding, and HMAC keys that differ per installation.
+- **Live check (isolated instance):** two fake accounts, and a fake `claude` that copies the session on resume and can
+  show either question wording. Check that:
   - one pane holds the conversation;
   - no new workspace opens;
-  - typed text is not sent;
+  - text put in the box after the paste is not sent;
   - the note waits for the question.
