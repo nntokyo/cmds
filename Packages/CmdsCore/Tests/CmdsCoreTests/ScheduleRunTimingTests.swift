@@ -52,8 +52,13 @@ final class ScheduleRunTimingTests: XCTestCase {
         limited.paneAccountLimited = true
         limited.accountFreeIn = 3600
         // Idle and ready, but the prompt would only get the limit error: it waits for the switch or the reset.
-        XCTAssertEqual(T.step(state: .waitingForAgent, observation: limited, elapsed: 1, expect: session), .wait)
-        XCTAssertEqual(T.step(state: .waitingForAgent, observation: limited, elapsed: T.idleWait, expect: session), .wait)
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: limited, elapsed: 1, expect: session), .holdForPaneLimit)
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: limited, elapsed: T.idleWait, expect: session), .holdForPaneLimit)
+        // Not up in the foreground (a crashed Claude Code whose usage remains): the usual rules, nothing held or kept.
+        var gone = limited
+        gone.foreground = .shell
+        gone.agentOnTerminal = false
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: gone, elapsed: 1, expect: anyAgent), .skip(.agentNotRunning))
         // A reset too late for `accountWait`, or not known: the run fails as a limited account does.
         limited.accountFreeIn = T.accountWait
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: limited, elapsed: 60, expect: session),

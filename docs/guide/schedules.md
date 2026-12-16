@@ -108,9 +108,10 @@ A schedule types only where it may, and only once:
   limit (the whole account, not one model's) and no [account switch](ai-agents.md#several-claude-accounts) is moving
   it, the prompt would only get the limit error. A prompt for the agent (`--send … --to agent`) is kept for the pane
   at once ([`cmds queue`](queue.md) holds it until a switch moves the pane or the limit resets); the run succeeds as
-  "kept for its pane". A session to continue waits in the run for the switch or the reset, up to 8 hours ("the
-  account was still limited" after that, or at once when the reset is later or unknown); when the schedule comes
-  round again first, the new run takes its place.
+  "kept for its pane" (if the queue is full, the run waits as below). Any other run (a session to continue, a
+  workspace's first prompt) waits for the switch or the reset, up to 8 hours ("the account was still limited" after
+  that, or at once when the reset is later or unknown); when the schedule comes round again first, the new run takes
+  its place (not for a run that opened its own workspace).
 - **Codex, more carefully.** Codex tells cmds less (no hooks), so a prompt goes into Codex only when all of these
   hold: Codex is the foreground process; cmds has matched its session file to the pane and the file has not been
   written for 90 seconds (Codex writes to it while it works); the screen has not changed for 5 seconds (its working

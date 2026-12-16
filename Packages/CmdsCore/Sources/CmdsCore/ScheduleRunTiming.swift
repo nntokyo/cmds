@@ -169,6 +169,9 @@ public enum ScheduleRunTiming {
         case enter
         /// Press Return on the folder trust question ("Yes, I trust this folder"), once (#775).
         case answerTrust
+        /// The agent is ready, but the pane's Claude account is at its limit and no switch moves it (#858): nothing is
+        /// typed. A message for the agent may be kept for the pane (its queue holds it); otherwise the run waits.
+        case holdForPaneLimit
         case succeed(ScheduleReason)
         case fail(ScheduleReason)
         case skip(ScheduleReason)
@@ -284,7 +287,7 @@ public enum ScheduleRunTiming {
                 return .skip(.accountStillLimited)
             }
             guard let freeIn = o.accountFreeIn, elapsed + freeIn <= accountWait else { return .fail(.accountStillLimited) }
-            return .wait
+            return .holdForPaneLimit
         }
         let idle: Bool
         switch o.agent {

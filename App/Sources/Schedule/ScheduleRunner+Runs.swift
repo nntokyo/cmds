@@ -40,6 +40,8 @@ final class ActiveScheduleRun {
     var trustAnswers = 0
     /// The run waited because its pane's Claude account was limited (#858).
     var heldByPaneLimit = false
+    /// The run offered its message to the pane's queue because of that limit (once).
+    var triedKeepForPaneLimit = false
     var trustAnsweredAt: Date?
 
     init(record: ScheduleRun, schedule: Schedule, now: Date) {
@@ -142,18 +144,27 @@ extension ScheduleRunner {
         guard active.contains(where: { $0 === run }) else { return }
         yieldToQueuedResume(run, now: now)
         let observation = observe(run, now: now)
-        if observation.paneAccountLimited {
-            // A message for the agent waits in the pane's queue, which holds it until a switch or the reset (#858).
-            if keepForPane(run) { return }
-            run.heldByPaneLimit = true
-        } else if run.heldByPaneLimit {
-            // The switch moved the pane, or the limit reset: the waits for the agent are timed from now.
-            run.heldByPaneLimit = false
-            run.stateSince = now
-        }
         let decision = ScheduleRunTiming.step(state: run.record.state, observation: observation,
                                               elapsed: now.timeIntervalSince(run.stateSince), expect: run.expect)
+        // The pane's account is at its limit (held, too long to wait, or handed over): a message for the agent waits in
+        // the pane's queue instead, which holds it until a switch or the reset, however long (#858). Tried once (a full
+        // queue leaves the run to its own rules).
+        let stoppedByPaneLimit = decision == .holdForPaneLimit || (observation.paneAccountLimited
+            && (decision == .fail(.accountStillLimited) || decision == .skip(.accountStillLimited)))
+        if stoppedByPaneLimit, !run.triedKeepForPaneLimit {
+            run.triedKeepForPaneLimit = true
+            if keepForPane(run) { return }
+        }
+        if decision != .holdForPaneLimit, run.heldByPaneLimit {
+            // The switch moved the pane, or the limit reset: the waits for the agent are timed from now, and the next
+            // tick decides with them (this decision used the time held, #858).
+            run.heldByPaneLimit = false
+            run.stateSince = now
+            return
+        }
         switch decision {
+        case .holdForPaneLimit:
+            run.heldByPaneLimit = true
         case .wait:
             return
         case .proceed:
@@ -176,7 +187,10 @@ extension ScheduleRunner {
             finish(run, .succeeded, reason)
         case .fail(let reason):
             // `auto`: no account frees up in time.
-            if reason == .accountStillLimited, run.automaticAccount { return finish(run, .skipped, .allAccountsLimited) }
+            // (Not when only the pane's account is limited, #858.)
+            if reason == .accountStillLimited, run.automaticAccount, run.record.state == .waitingForAccount {
+                return finish(run, .skipped, .allAccountsLimited)
+            }
             if reason == .agentBusy, keepForPane(run) { return }
             finish(run, .failed, reason)
         case .skip(let reason):
