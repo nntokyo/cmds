@@ -41,7 +41,8 @@ the network; only the bytes travel over an L2CAP channel. Code: `CmdsCore/Sync/S
   holds `SyncBluetooth.Info`: `version(1)=1 | PSM (UInt16 LE) | first 8 bytes of the certificate
   fingerprint | Mac name (UTF-8, ≤ 64 bytes)`. Like the Bonjour TXT record these are hints only.
   When publishing the channel, adding the service or advertising fails (macOS answered "No resources available for
-  L2CAP" once), it tries again after 5 s, 15 s, 1 min, then every 5 min (`SyncBluetoothPeripheral.retryDelays`, #343);
+  L2CAP" once), it tries again after 5 s, 15 s, 1 min, then every 5 min (`SyncBluetoothPeripheral.retryDelays`, #343),
+  and after 12 failures in a row (about an hour) every 30 min (#830);
   from the 2nd failure in a row each try starts over with a new `CBPeripheralManager`, because publishing again on
   the same one kept failing for a day (#453). A Bluetooth reset forgets the published channel like power off does.
   `cmds sync` shows the failure, when the next try is, and how many failed in a row since when.
