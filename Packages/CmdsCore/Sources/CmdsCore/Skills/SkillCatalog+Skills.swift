@@ -287,7 +287,7 @@ extension SkillCatalog {
 
             1. Check: every REQ has an F and every F a REQ; every SC appears in the transitions; all six \
             non-functional categories are answered (or marked not applicable); every TBD is listed in section 10.
-            2. Show it with `open_file` (cmds' preview shows Mermaid blocks as code; GitHub draws them), and tell the \
+            2. Show it with `open_file` (cmds' preview draws Mermaid `mindmap` and `gantt` blocks and shows other Mermaid blocks as code; GitHub draws them all), and tell the \
             user the open questions and what you inferred.
             3. Commit it only when the user asks.
             """)

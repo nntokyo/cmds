@@ -258,26 +258,54 @@ final class PreviewPane: NSView {
         }
     }
 
+    /// Renders that finished after a newer one started are dropped (#853: Markdown is rendered off the main thread).
+    private var renderGeneration = 0
+    /// The render in progress; cancelled when a newer one starts, so edits in a row do not pile up work.
+    private var renderTask: Task<String, Never>?
+
     private func renderHTML(keepScroll: Bool) {
         let mode = renderMode
         let view = webView ?? makeWebView()
         if content !== view { setContent(view) }
         let title = fileName
-        let source = Self.readText(path)
+        let path = path
+        renderGeneration += 1
+        let generation = renderGeneration
+        let notice = String(localized: "Showing the first \(PreviewFormat.maxRenderedBytes / 1024 / 1024) MB.")
+        let base = PreviewSchemeHandler.baseURL(forDocumentAt: path)
+        // Reading, the repository's issue links (per render, so a pane reused for another file never keeps the old
+        // repository's) and rendering run off the main thread: a large file or a slow volume must not stall the window.
+        renderTask?.cancel()
+        let work = Task.detached(priority: .userInitiated) {
+            let issueBase = mode == .markdown ? GitRemote.issueBase(forFileAt: path) : nil
+            return PreviewPane.renderPage(mode: mode, path: path, title: title, notice: notice,
+                                          context: MermaidMap.Context(issueBase: issueBase))
+        }
+        renderTask = work
+        Task { @MainActor [weak self] in
+            let page = await work.value
+            guard let self, generation == self.renderGeneration, let view = self.webView else { return }
+            self.show(page, in: view, base: base, keepScroll: keepScroll)
+        }
+    }
+
+    private nonisolated static func renderPage(mode: RenderMode, path: String, title: String, notice: String,
+                                               context: MermaidMap.Context) -> String {
+        let source = readText(path)
         let html: String
         switch mode {
-        case .markdown: html = MarkdownHTML.page(source.text, title: title)
+        case .markdown: html = MarkdownHTML.page(source.text, title: title, context: context)
         case .diff: html = DiffHTML.page(source.text, title: title)
         case .source: html = SourceHTML.page(source.text, title: title)
         default:
             html = PreviewHTML.page(title: title, bodyClass: "markdown",
                                     body: "<pre><code>" + PreviewHTML.escape(source.text) + "</code></pre>")
         }
-        let notice = source.truncated
-            ? "<p style=\"padding:8px 16px;color:var(--muted)\">\(String(localized: "Showing the first \(PreviewFormat.maxRenderedBytes / 1024 / 1024) MB."))</p>"
-            : ""
-        let page = notice.isEmpty ? html : html.replacingOccurrences(of: "</body>", with: notice + "</body>")
-        let base = PreviewSchemeHandler.baseURL(forDocumentAt: path)
+        guard source.truncated else { return html }
+        return html.replacingOccurrences(of: "</body>", with: "<p style=\"padding:8px 16px;color:var(--muted)\">\(PreviewHTML.escape(notice))</p></body>")
+    }
+
+    private func show(_ page: String, in view: WKWebView, base: URL?, keepScroll: Bool) {
         guard keepScroll else {
             view.loadHTMLString(page, baseURL: base)
             return
@@ -299,7 +327,7 @@ final class PreviewPane: NSView {
         webView?.evaluateJavaScript("window.scrollTo(0, \(y))")
     }
 
-    private static func readText(_ path: String) -> (text: String, truncated: Bool) {
+    private nonisolated static func readText(_ path: String) -> (text: String, truncated: Bool) {
         guard let handle = FileHandle(forReadingAtPath: path) else { return ("", false) }
         defer { try? handle.close() }
         let data = (try? handle.read(upToCount: PreviewFormat.maxRenderedBytes + 1)) ?? Data()

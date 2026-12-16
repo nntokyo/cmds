@@ -1,0 +1,73 @@
+# Diagrams: roadmaps and mind maps
+
+cmds draws two kinds of Mermaid diagram in the Markdown preview (`cmds open FILE`, or the MCP tool `open_file`):
+- **roadmaps**, written as `gantt` blocks;
+- **mind maps**, written as `mindmap` blocks.
+
+A diagram is plain text in a Markdown file, so any agent (Claude Code, Codex, Gemini CLI, Antigravity…), a script, or you in an editor can write it. GitHub draws the same file in issues, pull requests, wikis and Markdown files. The preview redraws whenever the file changes, so you can watch an agent keep a plan current.
+
+Design: [internals/maps.md](../internals/maps.md). ER diagrams come next (#854).
+
+## Mind map
+
+````markdown
+```mermaid
+mindmap
+  root((Release))
+    Team board #839
+      every agent kind
+      terminals with --all
+    Orders
+      team send #846
+    Docs https://example.com/plan
+```
+````
+
+How it reads the block:
+- Each line is a node, and indentation sets the parent. Use either spaces or tabs, not both.
+- The shapes are `[square]`, `(rounded)`, `((circle))`, `)cloud(`, `))bang((`, `{{hexagon}}` and plain text.
+- `#123` links the node to that issue of the file's GitHub repository. cmds reads the repository from `.git`; no `git` command runs and nothing is fetched.
+- A `https://` address in a node links to it.
+
+## Roadmap
+
+````markdown
+```mermaid
+gantt
+  title Orchestration
+  dateFormat YYYY-MM-DD
+  excludes weekends
+  section Phase 1
+    Team board #839   :done,   p1, 2026-12-15, 2026-12-16
+  section Phase 2
+    Team send #846    :active, p2, after p1, 3d
+    Release           :milestone, after p2, 0d
+```
+````
+
+cmds follows Mermaid's rules, so the chart matches GitHub's:
+- **Task fields:** a task's fields are read by position:
+  - 1 value: the end, starting where the previous task ended;
+  - 2 values: start and end;
+  - 3 values: id, start and end.
+- **Tags:** `done`, `active`, `crit` and `milestone` may come first.
+- **End dates** are exclusive, so `2026-12-15, 2026-12-16` is one day. Add `inclusiveEndDates` to count the end date's own day too.
+- **Durations** are whole days or weeks (`3d`, `2w`). `excludes` (`weekends`, weekday names, dates), `includes` and `weekend friday` work as in Mermaid.
+- **Today** is a red line. `todayMarker off` hides it.
+- **Text after `;`, `#` or a `%`** in a task line is not part of the task, as in Mermaid. Write `:` in a label as `#58;`.
+
+## When cmds does not draw a block
+
+A block is left as a code block in three cases:
+- **It uses something cmds does not draw exactly as Mermaid does:** another `dateFormat`, hours or months as durations, `weekday`, `until`, `vert`, or a node shape cmds does not know. A note under the block gives the reason and the file's line.
+- **It is another kind of Mermaid diagram** (`flowchart`, `sequenceDiagram`…). It stays code with no note.
+- **The file is too large:** a file draws at most 2,000 nodes and tasks in all, and a chart spans at most 20 years. Larger blocks stay code with a note.
+
+Diagrams inside lists or quotes are not drawn. Put them at the top level of the file.
+
+## Safety and access
+
+- **Nothing in a diagram runs.** cmds builds the drawing from the parsed text, the page runs no scripts, and all text is escaped.
+- **Links** go only to `https`/`http` addresses (with any user name or password removed) and to the repository's issues.
+- **Each diagram has a text version** for VoiceOver, copying, find and printing: a list for a mind map, a table for a roadmap. Long labels are cut in the drawing but whole in the text version.
+- **Comment markers:** the lines `<!-- cmds:NAME -->` and `<!-- /cmds:NAME -->` (used by generated diagrams later) are hidden. Any other HTML comment is shown, so a file cannot hide text from you.

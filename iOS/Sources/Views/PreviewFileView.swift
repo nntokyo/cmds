@@ -1,4 +1,5 @@
 import CmdsCore
+import CryptoKit
 import PDFKit
 import SwiftUI
 import UIKit
@@ -83,8 +84,8 @@ struct FilePreviewContent: View {
             switch entry {
             case .loaded(_, let mime, let data)?:
                 if showsText, !PreviewFileStore.isViewable(mime: mime) {
-                    if let html = Self.renderedHTML(name: name, data: data) {
-                        WebPageView(content: .html(html))
+                    if Self.isRendered(name: name) {
+                        RenderedPageView(name: name, data: data)
                     } else {
                         FileTextView(data: data)
                     }
@@ -127,8 +128,16 @@ struct FilePreviewContent: View {
         }
     }
 
-    /// Markdown and diffs as the Mac's preview pane renders them; nil for other text.
-    static func renderedHTML(name: String, data: Data) -> String? {
+    /// Markdown and diffs are rendered as the Mac's preview pane renders them; other text is shown as text.
+    static func isRendered(name: String) -> Bool {
+        switch PreviewFormat.forFile(name) {
+        case .markdown, .diff: return true
+        case .source, .quickLook: return false
+        }
+    }
+
+    /// Markdown and diffs as the Mac's preview pane renders them; nil for other text. Pure: runs off the main thread.
+    nonisolated static func renderedHTML(name: String, data: Data) -> String? {
         let text = String(decoding: data.prefix(PreviewFormat.maxRenderedBytes), as: UTF8.self)
         let page: String
         switch PreviewFormat.forFile(name) {
@@ -218,5 +227,59 @@ private struct PDFDocumentView: UIViewRepresentable {
         guard context.coordinator.data != data else { return }
         context.coordinator.data = data
         view.document = PDFDocument(data: data)
+    }
+}
+
+/// A rendered page (Markdown, diff), rendered once per content off the main thread: diagrams in a large file must not
+/// stall the phone (#853).
+private struct RenderedPageView: View {
+    let name: String
+    let data: Data
+    @State private var html: String?
+
+    var body: some View {
+        Group {
+            if let html {
+                WebPageView(content: .html(html))
+            } else {
+                ProgressView()
+            }
+        }
+        .task(id: RenderKey(name: name, data: data)) {
+            let name = name, data = data
+            let key = Self.cacheKey(name: name, data: data)
+            if let cached = Self.cache.object(forKey: key) {
+                html = cached as String
+                return
+            }
+            html = nil
+            let work = Task.detached(priority: .userInitiated) {
+                FilePreviewContent.renderedHTML(name: name, data: data)
+            }
+            // SwiftUI cancels this task when the content changes; the detached render is cancelled with it, and its
+            // late result is never shown over the newer file's.
+            let page = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard !Task.isCancelled else { return }
+            let shown = page ?? PreviewHTML.forPhoneScreen(PreviewHTML.page(title: name, bodyClass: "markdown", body: ""))
+            Self.cache.setObject(shown as NSString, forKey: key)
+            html = shown
+        }
+    }
+
+    /// Rendered pages by file name and content hash (a few, for going back and forth between files).
+    private static let cache: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 8
+        return cache
+    }()
+
+    private static func cacheKey(name: String, data: Data) -> NSString {
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return "\(name)\u{0}\(digest)" as NSString
+    }
+
+    private struct RenderKey: Hashable {
+        var name: String
+        var data: Data
     }
 }

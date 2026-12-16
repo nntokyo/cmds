@@ -7,16 +7,21 @@ import Foundation
 /// or script (the web view also runs with JavaScript off).
 public enum MarkdownHTML {
     /// A complete HTML page (with `PreviewHTML.css`).
-    public static func page(_ markdown: String, title: String) -> String {
-        PreviewHTML.page(title: title, bodyClass: "markdown", body: render(markdown))
+    /// `context`: for Mermaid diagrams (#853), the repository's issue links and today; nil: no issue links, today
+    /// from the clock.
+    public static func page(_ markdown: String, title: String, context: MermaidMap.Context? = nil) -> String {
+        PreviewHTML.page(title: title, bodyClass: "markdown", body: render(markdown, context: context))
     }
 
     /// The HTML body fragment for `markdown`.
-    public static func render(_ markdown: String) -> String {
+    public static func render(_ markdown: String, context: MermaidMap.Context? = nil) -> String {
         let normalized = markdown.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false).map { expandTabs(String($0)) }
+        let raw = normalized.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         var parser = BlockParser()
-        return parser.blocks(lines, tight: false)
+        // Mermaid fences at the top level keep their raw lines (tabs counted as Mermaid counts them).
+        parser.raw = raw
+        parser.context = context ?? MermaidMap.Context()
+        return parser.blocks(raw.map(expandTabs), tight: false)
     }
 
     private static func expandTabs(_ line: String) -> String {
@@ -41,6 +46,10 @@ public enum MarkdownHTML {
 
 private struct BlockParser {
     var depth = 0
+    /// The document's lines before tab expansion; used for Mermaid fences at the top level only.
+    var raw: [String] = []
+    var context = MermaidMap.Context()
+    var budget = MermaidMap.Budget()
 
     mutating func blocks(_ lines: [String], tight: Bool) -> String {
         depth += 1
@@ -54,15 +63,37 @@ private struct BlockParser {
                 i += 1
                 continue
             }
+            // The marker lines of generated diagrams (`<!-- cmds:roadmap -->`) are hidden, as on GitHub; any other
+            // comment stays visible, so a file cannot hide text from the person reading it (#853).
+            if depth == 1, Self.indent(of: line) < 4, Self.isMapMarker(line) {
+                i += 1
+                continue
+            }
             if let fence = Self.fenceOpening(line) {
                 var code: [String] = []
+                let open = i
                 i += 1
                 while i < lines.count, !Self.closesFence(lines[i], fence: fence) {
                     code.append(Self.strip(lines[i], upTo: fence.indent))
                     i += 1
                 }
+                let close = i
                 i += 1
                 let info = fence.info.split(separator: " ").first.map(String.init) ?? ""
+                if depth == 1, info.lowercased() == "mermaid", close <= raw.count {
+                    let rawCode = raw[(open + 1)..<close].map { Self.stripSpaces($0, upTo: fence.indent) }
+                    switch MermaidMap.render(rawCode, firstLine: open + 2, context: context, budget: &budget) {
+                    case .success(let figure)?:
+                        html += figure
+                        continue
+                    case .failure(let failure)?:
+                        html += "<pre><code class=\"language-mermaid\">" + PreviewHTML.escape(code.joined(separator: "\n"))
+                            + "\n</code></pre>\n<p class=\"cmds-map-note\">" + PreviewHTML.escape(failure.note) + "</p>\n"
+                        continue
+                    case nil:
+                        break
+                    }
+                }
                 let langClass = info.isEmpty ? "" : " class=\"language-\(PreviewHTML.escape(info))\""
                 html += "<pre><code\(langClass)>" + PreviewHTML.escape(code.joined(separator: "\n")) + "\n</code></pre>\n"
                 continue
@@ -152,6 +183,7 @@ private struct BlockParser {
     private func startsBlock(_ line: String) -> Bool {
         Self.fenceOpening(line) != nil || Self.atxHeading(line) != nil || Self.isRule(line)
             || Self.quoteContent(line) != nil || Self.listMarker(line).map { !$0.empty } == true
+            || (depth == 1 && Self.indent(of: line) < 4 && Self.isMapMarker(line))
     }
 
     // MARK: Lists
@@ -360,6 +392,17 @@ private struct BlockParser {
         var length: Int
         var indent: Int
         var info: String
+    }
+
+    /// `<!-- cmds:NAME -->` or `<!-- /cmds:NAME -->` alone on a line.
+    static func isMapMarker(_ line: String) -> Bool {
+        line.trimmingCharacters(in: .whitespaces).range(of: #"^<!-- /?cmds:[A-Za-z0-9_-]+ -->$"#, options: .regularExpression) != nil
+    }
+
+    /// Up to `spaces` leading spaces removed (not tabs: a raw Mermaid line keeps them).
+    static func stripSpaces(_ line: String, upTo spaces: Int) -> String {
+        let count = min(spaces, line.prefix { $0 == " " }.count)
+        return String(line.dropFirst(count))
     }
 
     static func fenceOpening(_ line: String) -> Fence? {

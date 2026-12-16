@@ -24,7 +24,7 @@ The first remaining non-blank word then picks the diagram:
 - Failure (`MermaidMap.Failure`): the code block as before, then `<p class="cmds-map-note">Not drawn: <reason> (line N of the file)</p>`. The reason is escaped, and the line is counted in the file, not the block.
 
 **Context.** `MarkdownHTML.page(_:title:)` gains `context: MermaidMap.Context?` (nil: no issue links, today from the clock). `PreviewPane` builds it:
-- `issueBase` (section 6): cached per repository folder, not read on every reload;
+- `issueBase` (section 6): read off the main thread on each render (a few small files), so a pane reused for another file never keeps the old repository's;
 - `today`: the local date as whole days.
 
 **Budget.** The limits apply to the whole document, not per block:
@@ -34,7 +34,7 @@ The first remaining non-blank word then picks the diagram:
 A block past the budget stays code with the note "too large to draw".
 
 **Off the main thread.** `MarkdownHTML` is a pure static `enum` with no shared state; the text-width cache (section 5) is per render. Rendering moves off the main thread:
-- **macOS:** `PreviewPane` renders a file on a background task, with a generation counter so that only the newest result is loaded. A render checks for cancellation between blocks. The existing reload coalescing (0.15 s) stays.
+- **macOS:** `PreviewPane` renders a file on a background task, with a generation counter so that only the newest result is loaded. A newer render cancels the older one, and a render checks for cancellation before each block (the rest stays code; the result is dropped anyway). The existing reload coalescing (0.15 s) stays.
 - **iOS:** the preview (`iOS/Sources/Views/PreviewFileView.swift`) calls `MarkdownHTML.page` from its SwiftUI body today. It renders once per content instead, off the main thread, cached by the content's hash, with `context: nil` (no issue links).
 
 Everything below is pure CmdsCore code with unit tests. The app only passes the context and shows the result.
@@ -116,7 +116,7 @@ They are invalid in XML, and some could change how text is shown.
 
 **`<br>`.** `<br>` in a label is a line break, and no other HTML is kept. Text between `<` and `>` stays as text.
 
-**Markdown strings.** Mermaid's markdown strings (`` "`text`" ``) lose their quotes and backticks. `**bold**` and `*italic*` are drawn bold and italic, and nothing else is styled. A markdown string that spans lines is `unsupported` with its line, since cmds reads one node per line.
+**Markdown strings.** Mermaid's markdown strings (`` "`text`" ``) lose their quotes and backticks. The `**` and `*` marks of bold and italic are removed and the text is drawn plain (styling within a label is later work); nothing else is changed. A markdown string that spans lines is `unsupported` with its line, since cmds reads one node per line.
 
 **`accTitle` and `accDescr`.** `accTitle: …` and `accDescr: …` (also `accDescr { … }`) are read in all three diagrams and used for accessibility (section 5).
 
@@ -174,7 +174,7 @@ They are invalid in XML, and some could change how text is shown.
 - In the data, `;` and anything after `#` end it, and a `%` after any character comments out the rest of the line, as in Mermaid. `%%` comment lines are removed beforehand, and `#58;`-style codes in the label are decoded.
 
 **Data, by position** (Mermaid's rule):
-1. Leading tags are taken while they are one of `done`, `active`, `crit`, `milestone`.
+1. Leading tags are taken while they are one of `done`, `active`, `crit`, `milestone`, written in lower case as Mermaid matches them (`Done` is an id).
 2. The remaining values are read by how many there are:
 
    | Values | Meaning |
@@ -188,7 +188,7 @@ They are invalid in XML, and some could change how text is shown.
    - **Start:** a `YYYY-MM-DD` date, or `after id1 id2 …` (the latest end of those).
    - **End:**
      - a date: exclusive, unless `inclusiveEndDates`;
-     - a duration `N` + `d` or `w`, with N a whole number from 1 to 3,650 days;
+     - a duration `N` + `d` or `w`, with N a whole number from 0 to 3,650 days (`0d` for milestones); whole weeks without a dated exception are counted at once, so long durations cost little;
      - `h`, `m`, `s`, `ms`, `M`, `y`, decimals and anything else are `unsupported`.
    - With 2 values, a first value that is neither a date nor `after …` is `unsupported` ("not a start date"). Mermaid would fail there, so cmds does not guess an id.
 4. Errors with their line:
@@ -350,7 +350,7 @@ Reading the config:
   - `https://[user[:password]@]github.com/OWNER/REPO(.git)`. The user and password are dropped, never shown or linked.
 - OWNER and REPO must match `[A-Za-z0-9._-]+`. Any other host or form gives no `issueBase`.
 
-The result is cached per repository folder for the pane's life, and when the preview reloads it is used again.
+It is read again on each render, off the main thread; the reads are a few small files.
 
 ## 7. Files (phase 1)
 
