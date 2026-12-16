@@ -59,7 +59,7 @@ public struct DoctorSnapshot: Equatable, Sendable {
     public var loginItem: LoginItemState
     public var schedulesReadOnly: String?
     public var schedulesMovedAside: [String]
-    /// `name: problem` per schedule that cannot run as it is (not `waitsForYou`: `schedulesWaiting`).
+    /// `name: problem` per schedule that is on and cannot run as it is (not `waitsForYou`: `schedulesWaiting`) (#807).
     public var scheduleProblems: [String]
     /// `name: problem` per schedule whose last run waits for a person in the pane (#804): it runs, but fails again.
     public var schedulesWaiting: [String] = []

@@ -49,7 +49,9 @@ extension AppController {
             loginItem: LoginItem.state,
             schedulesReadOnly: runner.readOnlyReason?.english,
             schedulesMovedAside: runner.movedAside.map(\.lastPathComponent),
-            scheduleProblems: runner.schedules.compactMap { schedule in
+            // Only schedules that are on: one that is off never runs (a past one-time schedule, one turned off when its
+            // pane was gone); the Schedules window and `cmds schedule list` still show its problem (#807).
+            scheduleProblems: runner.schedules.filter(\.enabled).compactMap { schedule in
                 runner.problem(of: schedule).flatMap { $0.waits ? nil : "\(schedule.name): \($0.english)" }
             },
             schedulesDropped: runner.trash.deleted.filter { $0.reason == .dropped && $0.deletedAt >= weekAgo }.count,
@@ -59,7 +61,7 @@ extension AppController {
             bluetoothFailures: bluetooth.consecutiveFailures,
             sessionJobs: sessionJobs)
         snapshot.agyNotReporting = agyPanesNotReporting(now: now)
-        snapshot.schedulesWaiting = runner.schedules.compactMap { schedule in
+        snapshot.schedulesWaiting = runner.schedules.filter(\.enabled).compactMap { schedule in
             runner.problem(of: schedule).flatMap { $0.waits ? "\(schedule.name): \($0.english)" : nil }
         }
         return Doctor.report(snapshot)
