@@ -15762,6 +15762,28 @@
         }
       }
     },
+    "Manage other agents": {
+      "comment" : "Settings › Skills (#838)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかのエージェントをまとめる"
+          }
+        }
+      }
+    },
+    "An agent you make the manager keeps the other agent panes moving: it reads the team board, hands out work with a check time and follows up on notices. Permission prompts in other panes stay yours to answer.": {
+      "comment" : "Settings › Skills (#838)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まとめ役にしたエージェントが、ほかのエージェントのペインを進めます。チームボードを読み、確認の時刻を付けて作業を渡し、知らせに応じて確かめます。ほかのペインの許可の確認に答えるのは、これまでどおりあなただけです。"
+          }
+        }
+      }
+    },
     "The prompt must be at most 8 KB.": {
       "localizations": {
         "ja": {

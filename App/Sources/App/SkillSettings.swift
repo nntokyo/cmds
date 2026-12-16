@@ -48,6 +48,7 @@ enum SkillSettings {
         case "basic-design": return String(localized: "Basic design", comment: "Settings › Skills (#558)")
         case "detailed-design": return String(localized: "Detailed design", comment: "Settings › Skills (#558)")
         case "video-edit": return String(localized: "Edit videos", comment: "Settings › Skills (#562)")
+        case "orchestrate": return String(localized: "Manage other agents", comment: "Settings › Skills (#838)")
         default: return skill.name
         }
     }
@@ -81,6 +82,8 @@ enum SkillSettings {
             return String(localized: "Writes the detailed design (internal design): modules, function specs, processing flows, tables, errors, logging and test points, following the basic design.", comment: "Settings › Skills (#558)")
         case "video-edit":
             return String(localized: "Cuts, joins, adds text and subtitles, changes size and format, adjusts sound and removes silences with cmds’ video tools, writing a new file and showing it in a preview pane.", comment: "Settings › Skills (#562)")
+        case "orchestrate":
+            return String(localized: "An agent you make the manager keeps the other agent panes moving: it reads the team board, hands out work with a check time and follows up on notices. Permission prompts in other panes stay yours to answer.", comment: "Settings › Skills (#838)")
         default:
             return skill.description
         }

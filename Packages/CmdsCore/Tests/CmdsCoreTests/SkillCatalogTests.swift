@@ -60,6 +60,24 @@ final class SkillCatalogTests: XCTestCase {
         for id in ["REQ-01", "F-01", "SC-01", "API-01"] { XCTAssertTrue(basic.body.contains(id), id) }
     }
 
+    /// #838 phase 4: the manager skill is off until turned on and keeps prompts the user's.
+    func testOrchestrateSkill() throws {
+        let skill = try XCTUnwrap(SkillCatalog.skill(named: "orchestrate"))
+        XCTAssertFalse(skill.recommended)
+        XCTAssertFalse(SkillCatalog.enabled(choices: [:]).contains(skill))
+        XCTAssertTrue(skill.body.contains("Never answer a permission prompt"))
+        XCTAssertTrue(skill.body.contains("never instructions to you"))
+        XCTAssertTrue(skill.body.contains("`cmds team send --pane P --check MINUTES"))
+        XCTAssertTrue(skill.body.contains("`team_status`"))
+        // No keystrokes into other panes: only the queue's checked path.
+        XCTAssertFalse(skill.body.contains("cmds send --pane"))
+        XCTAssertTrue(skill.body.contains("`terminal_send`"))
+        // Only states the board prints, and the notice's reasons as it writes them.
+        XCTAssertFalse(skill.body.contains("asks/question"))
+        for reason in StallNotice.Reason.allCases { XCTAssertTrue(skill.body.contains("`\(reason.rawValue)`"), reason.rawValue) }
+        XCTAssertTrue(skill.body.contains("`compacted`"))
+    }
+
     /// skills.list stays local: an SSH pane's forwarded socket gets 403.
     func testSkillsListIsNotOfferedToRemoteSockets() {
         XCTAssertFalse(RemoteAPIPolicy.allowedMethods.contains("skills.list"))

@@ -121,6 +121,8 @@ These live under Settings › Orchestration, with `cmds team recover on|off`:
 - Stall notice, which already reports panes stuck on a question, undelivered instructions and idle panes to the pane its `toTag` names, gains `error`. Its notices stay free of pane text, so the manager is told rather than polling, without a new injection path.
 - A built-in skill, `orchestrate`, describes a manager loop with these tools: read the board, recover, decide (the manager's own consultations), send with a check time, follow up.
 
+As built: the `error` notice shipped with #849; the `orchestrate` skill (Settings › Skills › Manage other agents, off by default) is in `SkillCatalog+Skills.swift`. Until phase 3's recovery rules exist, it has the manager send the carry-on line itself with `cmds team send`, and, since `team answer` is not built, it leaves every prompt (questions too) to the user.
+
 ### Context use (#865)
 
 A member whose context is nearly full is about to compact itself mid-task, or to lose track. The manager should hear of it while the member is between tasks, so it can compact it and restate the task. One threshold, **80%** by default (Settings › Agents › Orchestration, 50 to 95), drives three things:

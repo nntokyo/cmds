@@ -336,6 +336,7 @@ the start.
 | `basic-design` | | Basic design (#558): writes the basic design document (基本設計書, external design) as Markdown in the project (default `./docs/design/basic-design.md`): system structure, functions, screens, interfaces, data, non-functional policy by the IPA categories, open questions, with IDs (REQ, F, SC, API) traced both ways. Forward from your requirements or reverse from the code, where it cites files and marks inferences 要確認 |
 | `detailed-design` | | Detailed design (#558): the detailed design document (詳細設計書, internal design) following the basic design: modules, function and class specs, flows (Mermaid), physical data, API details, errors, logging, test points, traceability to modules and tests |
 | `video-edit` | | Edit videos (#562): `video_info` first, a new output file next to the sources (replaces a file only when asked), `video_edit`, then checks the result (`video_frames`) and shows it; see [Video editing](video.md) |
+| `orchestrate` | | Manage other agents (#838): a manager agent reads the [team board](team.md), hands out work with `cmds team send --check`, follows up on stall notices (errors, idle, context, compacted) and restates tasks after a compaction; it never answers or types into another pane's prompt |
 
 ### Issue tracking
 
