@@ -51,6 +51,17 @@ final class AccountQuestionLineageTests: XCTestCase {
         XCTAssertNil(ClaudeSessionOwner.accountQuestion(screen: continueAs.replacingOccurrences(of: "❯", with: " ")))
         XCTAssertNil(ClaudeSessionOwner.accountQuestion(screen: "> It said \"Continue this session as x?\"\n❯ 1. Continue"))
         XCTAssertNil(ClaudeSessionOwner.accountQuestion(screen: "Continue this session as x?\n" + String(repeating: "x\n", count: 16) + "❯ 1. Continue"))
+        // The title printed as output, then a line typed or echoed with the marker: one option alone is not the menu.
+        XCTAssertNil(ClaudeSessionOwner.accountQuestion(screen: "Continue this session as x?\n\n❯ Continue with the fix"))
+        // Printed above Claude Code's input box: words, not the question in place of the box.
+        let box = "\n" + String(repeating: "─", count: 40) + "\n❯ \n" + String(repeating: "─", count: 40)
+        XCTAssertFalse(ClaudeSessionOwner.accountQuestionShown(screen: continueAs + box))
+        XCTAssertTrue(ClaudeSessionOwner.accountQuestionShown(screen: continueAs))
+        // A narrow pane wraps the body over many rows.
+        let wrapped = "Continue this session as someone@example.com (Team)?\n" + String(repeating: "wrapped body\n", count: 14)
+            + "  1. Continue\n  2. Continue, and don't ask\n  again for x\n  3. Change login\n❯ 4. Exit Claude Code"
+        XCTAssertEqual(ClaudeSessionOwner.accountQuestion(screen: wrapped), .continueAs)
+        XCTAssertEqual(ClaudeSessionOwner.accountQuestion(screen: wrapped.replacingOccurrences(of: "as someone", with: "as\nsomeone")), .continueAs)
         // Another dialog's "Continue" under another title.
         XCTAssertNil(ClaudeSessionOwner.accountQuestion(screen: "Resume this conversation?\n❯ 1. Continue"))
     }

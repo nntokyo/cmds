@@ -47,7 +47,7 @@ public enum SessionLineage {
     /// After the account question disappears, a new id the pane reports is still checked for being a copy this long.
     public static let questionGrace: TimeInterval = 10 * 60
     /// A transcript still being written is read again after these delays (seconds).
-    public static let retryDelays: [TimeInterval] = [1, 2, 4]
+    public static let retryDelays: [TimeInterval] = [1, 2, 4, 8, 15]
 
     /// `lineage` with `id` added at the end (once), trimmed to `limit` keeping the root.
     public static func appending(_ id: String, to lineage: [String]) -> [String] {

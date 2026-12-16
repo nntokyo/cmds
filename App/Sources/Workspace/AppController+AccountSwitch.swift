@@ -136,6 +136,10 @@ extension AppController {
         } else {
             target = nextAccount(after: from)
         }
+        // Resuming: Claude Code (or its account question) is the person's until the session is back (#858).
+        if pane.accountSwitch?.isResuming == true {
+            throw RPCError.invalidParams("pane \(pane.id) is resuming its session under \(pane.accountSwitch?.to ?? "another account"): answer Claude Code in the pane, or cancel the switch first")
+        }
         let session = switchableSession(pane)
         if let problem = switchProblem(pane, session: session, from: from, target: target) { throw RPCError.invalidParams(problem.english) }
         guard let target else { throw RPCError.invalidParams(AccountSwitchProblem.noOtherAccount.english) }
@@ -166,6 +170,7 @@ extension AppController {
         guard pane.accountSwitch != nil else { return }
         pane.accountSwitch = nil
         updateResumeBanner(pane)
+        scheduleSave()  // a cancelled resuming phase is not restored
     }
 
     func startAccountSwitchTimer() {
@@ -230,10 +235,19 @@ extension AppController {
         if foreground == .shell, change.agentSeen, pane.resumeOffer == nil, !PaneProcessProbe.agentOnTerminal(of: group) {
             return offerAgain(.resumeDeclined)
         }
-        let question = foreground == .agent && ClaudeSessionOwner.accountQuestion(screen: terminal.visibleText()) != nil
+        let question = foreground == .agent && ClaudeSessionOwner.accountQuestionShown(screen: terminal.visibleText())
         if question {
             // A copy made once it is answered is followed for a while after (`SessionLineage.questionGrace`).
             pane.lineageWatchUntil = now.addingTimeInterval(SessionLineage.questionGrace)
+        }
+        // Claude Code runs without the question and never reports (its account has no cmds status line, or the copy
+        // was not recognized): after a while the switch is over, quietly; nothing is held for it any longer.
+        change.quietSince = foreground == .agent && !question ? (change.quietSince ?? now) : nil
+        if let quiet = change.quietSince, now.timeIntervalSince(quiet) >= ClaudeAccountSwitchTiming.resumingQuietLimit {
+            pane.accountSwitch = nil
+            updateResumeBanner(pane)
+            scheduleSave()
+            return
         }
         let changed = question != change.questionShown
         change.questionShown = question

@@ -73,7 +73,12 @@ extension AppController {
         // A live agent in the pane makes any offer moot (and must never get a resume command typed over it).
         if pane.resumeOffer != nil { clearResumeOffer(pane) }
         // Claude Code's copy of the conversation cmds resumed here, or another session (#858).
-        if isNew { followLineage(pane, reported: record, now: usage.updatedAt) } else { endResumingIfBack(pane, sessionID: id) }
+        if isNew {
+            followLineage(pane, reported: record, now: usage.updatedAt)
+        } else {
+            pane.lineageAwaitsReport = false
+            endResumingIfBack(pane, sessionID: id)
+        }
         if isNew || record.lastSeen.timeIntervalSince(pane.agentSessionSavedAt ?? .distantPast) > 60 {
             pane.agentSessionSavedAt = record.lastSeen
             scheduleSave()
@@ -340,6 +345,7 @@ extension AppController {
                 case .agentRunning:
                     // Rule: never type over a running agent; the offer is moot.
                     clearResumeOffer(pane)
+                    resumeNotTyped(pane, agentRunning: true)
                 case .ready:
                     performResume(pane)
                 }
@@ -378,10 +384,12 @@ extension AppController {
         // A Claude Code session never used (no transcript) starts anew instead of `--resume` failing.
         guard let offer = pane.resumeOffer, let command = AgentResume.typedCommand(for: offer), let terminal = pane.terminal else {
             clearResumeOffer(pane)
+            resumeNotTyped(pane, agentRunning: false)
             return
         }
         if pane.ssh == nil, let group = terminal.foregroundProcessGroupID, PaneProcessProbe.agentOnTerminal(of: group) {
             clearResumeOffer(pane)
+            resumeNotTyped(pane, agentRunning: true)
             return
         }
         // Consumed before typing: whatever happens next, this offer is never typed again.

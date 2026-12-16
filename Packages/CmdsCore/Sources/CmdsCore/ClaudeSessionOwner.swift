@@ -72,7 +72,7 @@ public enum ClaudeSessionOwner {
     }
 
     /// Rows below the title the selected option is looked for in.
-    static let questionRows = 14
+    static let questionRows = 24
 
     /// The account question on `screen` (a pane's visible rows), nil for any other screen. One detector for both
     /// wordings: the title as a line of its own (not words quoted in output), then within the next rows one of its
@@ -81,19 +81,39 @@ public enum ClaudeSessionOwner {
         let lines = screen.split(separator: "\n", omittingEmptySubsequences: false).map(unframed)
         guard let title = lines.lastIndex(where: { kind(title: $0) != nil }), let kind = kind(title: lines[title])
         else { return nil }
-        return lines[(title + 1)...].prefix(questionRows).contains { selectedOption($0, of: kind) } ? kind : nil
+        // The selected option and at least one other of its options (a line typed or echoed with `❯` is alone).
+        let rows = lines[(title + 1)...].prefix(questionRows)
+        guard rows.contains(where: { selectedOption($0, of: kind) }),
+              rows.filter({ option($0, of: kind, selected: false) }).count >= 2 else { return nil }
+        return kind
+    }
+
+    /// The question shown in place of Claude Code's input box: words that merely look like it above a box are output.
+    public static func accountQuestionShown(screen: String) -> Bool {
+        accountQuestion(screen: screen) != nil && AgentInputBox.state(rows: screen.components(separatedBy: "\n")) == .missing
     }
 
     private static func kind(title line: String) -> AccountQuestion? {
         if line == "This session belongs to another account" { return .belongsToAnother }
-        if line.hasPrefix("Continue this session as ") { return .continueAs }
+        // In a narrow pane the account wraps to the next row.
+        if line == "Continue this session as" || line.hasPrefix("Continue this session as ") { return .continueAs }
         return nil
     }
 
     /// `❯ Exit Claude Code`, `❯ 2. Change login`: an option of `kind` with the selection marker.
     private static func selectedOption(_ line: String, of kind: AccountQuestion) -> Bool {
-        guard let marker = line.first, marker == "❯" || marker == "›" else { return false }
-        var option = Substring(line.dropFirst()).drop { $0 == " " }
+        option(line, of: kind, selected: true)
+    }
+
+    /// An option line of `kind`: with the selection marker, or (`selected` false) with or without it.
+    private static func option(_ line: String, of kind: AccountQuestion, selected: Bool) -> Bool {
+        var rest = Substring(line)
+        if let marker = rest.first, marker == "❯" || marker == "›" {
+            rest = rest.dropFirst()
+        } else if selected {
+            return false
+        }
+        var option = rest.drop { $0 == " " }
         // A numbered list (`1. Continue`).
         let digits = option.prefix { $0.isNumber }
         if !digits.isEmpty, option.dropFirst(digits.count).first == "." {

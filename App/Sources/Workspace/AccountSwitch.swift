@@ -44,8 +44,13 @@ struct AccountSwitch {
     var agentSeen = false
     /// When the resuming pane was last looked at (`ClaudeAccountSwitchTiming.resumingCheckInterval`).
     var lastLookAt: Date?
+    /// Since when Claude Code has run without its account question and without reporting (nil: not so now).
+    var quietSince: Date?
 
     var isInProgress: Bool { phase == .waitingForIdle || phase == .quitting }
+
+    /// Quitting Claude Code or resuming the session: no other offer or switch may replace it.
+    var isBusy: Bool { isInProgress || isResuming }
 
     var isResuming: Bool {
         if case .resuming = phase { return true }

@@ -11,6 +11,7 @@ extension AppController {
     func startLineage(_ pane: Pane, session: AgentSession, now: Date) {
         guard session.agent == .claude, session.host == nil else { return clearLineage(pane) }
         if !pane.sessionLineage.contains(session.sessionID) { pane.sessionLineage = [session.sessionID] }
+        pane.lineageCheck = nil
         pane.lineageAwaitsReport = true
         pane.lineageWatchUntil = now.addingTimeInterval(SessionLineage.questionGrace)
     }
@@ -59,15 +60,28 @@ extension AppController {
                 pane.sessionLineage = SessionLineage.appending(id, to: pane.sessionLineage)
                 self.scheduleSave()
                 self.endResumingIfBack(pane, sessionID: id)
+            } else if pane.accountSwitch?.isResuming == true {
+                // Most likely the copy, not read in time (written late, or a first record past the read limit): the
+                // lineage is kept; the switch ends once Claude Code has run quietly a while (`watchResuming`).
+                return
             } else {
                 self.clearLineage(pane)
-                // Another conversation runs in the pane now: the switch has nothing left to wait for.
-                if pane.accountSwitch?.isResuming == true {
-                    pane.accountSwitch = nil
-                    self.updateResumeBanner(pane)
-                }
             }
         }
+    }
+
+    /// cmds did not type the resume after all (no command, or an agent already runs on the pane's terminal): a
+    /// switch resuming there is offered again, or over when another agent runs.
+    func resumeNotTyped(_ pane: Pane, agentRunning: Bool) {
+        guard var change = pane.accountSwitch, change.isResuming else { return }
+        if agentRunning {
+            pane.accountSwitch = nil
+        } else {
+            change.phase = .offered(problem: .resumeDidNotComeBack)
+            pane.accountSwitch = change
+        }
+        updateResumeBanner(pane)
+        scheduleSave()
     }
 
     /// A switch resuming in `pane` is done once the pane reports the resumed session or a copy of it, and the account
@@ -75,7 +89,7 @@ extension AppController {
     func endResumingIfBack(_ pane: Pane, sessionID: String) {
         guard let change = pane.accountSwitch, change.isResuming,
               sessionID == change.session?.sessionID || pane.sessionLineage.contains(sessionID),
-              pane.terminal.map({ ClaudeSessionOwner.accountQuestion(screen: $0.visibleText()) == nil }) ?? true
+              pane.terminal.map({ !ClaudeSessionOwner.accountQuestionShown(screen: $0.visibleText()) }) ?? true
         else { return }
         pane.accountSwitch = nil
         updateResumeBanner(pane)
