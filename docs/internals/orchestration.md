@@ -116,6 +116,8 @@ These live under Settings › Orchestration, with `cmds team recover on|off`:
 
 `login` and `limit` are left to `cmds accounts auto`. The app never answers a prompt (see "Permission prompts" below).
 
+As built (#904, first part): Settings › Agents › Orchestration › "Carry on after API and network errors", off by default and in the app only (like automatic compaction; no `cmds team recover`, so an agent cannot turn it on). `Recovery` (CmdsCore) holds the rules and `RecoveryRunner` checks once a minute: a local pane whose foreground process is Claude Code and which the board has read as `error/api` or `error/network` for 3 minutes gets the line through its queue (`from: cmds:recover`), once per error (an error is the pane, the agent process and the time it was first seen), at most 3 lines an hour per pane, not while a person typed in the last 3 minutes or anything waits in its queue. A waiting line is taken back when the error is gone, a person types, the agent works or 10 minutes pass. The stall notice does not report these lines as undelivered. The rating-survey dismissal waits until the survey's exact screen is captured.
+
 ### Phase 4: events and a skill
 
 - Stall notice, which already reports panes stuck on a question, undelivered instructions and idle panes to the pane its `toTag` names, gains `error`. Its notices stay free of pane text, so the manager is told rather than polling, without a new injection path.
