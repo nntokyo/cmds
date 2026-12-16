@@ -68,6 +68,13 @@ final class PaneMoveCLITests: XCTestCase {
         ]
         XCTAssertEqual(workspaceID(containing: "p3", in: list), "w2")
         XCTAssertNil(workspaceID(containing: "p9", in: list))
+        // A pane id or tag where a workspace was asked for says whose pane it is (#810).
+        var tagged = pane
+        tagged.tag = "t1a2b3c4d"
+        let withTag = [WorkspaceInfo(id: "w2", title: "b", selected: false, attention: false, panes: [tagged])]
+        XCTAssertTrue(WorkspaceInfo.notFound("p3", in: list).hasPrefix("p3 is a pane of workspace w2"))
+        XCTAssertTrue(WorkspaceInfo.notFound("t1a2b3c4d", in: withTag).hasPrefix("t1a2b3c4d is a pane of workspace w2"))
+        XCTAssertEqual(WorkspaceInfo.notFound("p9", in: list), "workspace not found: p9")
     }
 
     /// CMDS_WORKSPACE_ID outside a pane (no request), when the list cannot be read, or when no workspace has the pane.

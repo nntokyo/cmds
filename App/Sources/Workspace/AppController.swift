@@ -1642,7 +1642,14 @@ final class AppController {
 
     func resolveWorkspace(_ id: String?) throws -> Workspace {
         if let id {
-            guard let workspace = workspace(id: id) else { throw RPCError.notFound("workspace not found: \(id)") }
+            guard let workspace = workspace(id: id) else {
+                // A pane id where a workspace was asked for (`cmds close p12`): say whose pane it is (#810).
+                if let pane = try? resolvePane(id), let owner = workspaces.first(where: { $0.panes[pane.id] != nil }) {
+                    throw RPCError.notFound("\(id) is a pane of workspace \(owner.id), not a workspace: give \(owner.id), "
+                        + "or use the pane commands (e.g. cmds close-pane \(id))")
+                }
+                throw RPCError.notFound("workspace not found: \(id)")
+            }
             return workspace
         }
         guard let workspace = selectedWorkspace else { throw RPCError.notFound("no workspace") }

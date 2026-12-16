@@ -105,6 +105,17 @@ public indirect enum LayoutNode: Codable, Equatable, Sendable {
     case split(axis: SplitAxis, ratio: Double, first: LayoutNode, second: LayoutNode)
 }
 
+extension WorkspaceInfo {
+    /// The error for a selector that names no workspace: a pane id or tag says whose pane it is (#810).
+    public static func notFound(_ selector: String, in list: [WorkspaceInfo]) -> String {
+        if let owner = list.first(where: { $0.panes.contains { $0.id == selector || $0.tag == selector } }) {
+            return "\(selector) is a pane of workspace \(owner.id), not a workspace: give \(owner.id), "
+                + "or use the pane commands (e.g. cmds close-pane \(selector))"
+        }
+        return "workspace not found: \(selector)"
+    }
+}
+
 public struct WorkspaceInfo: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var title: String
