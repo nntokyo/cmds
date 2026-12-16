@@ -1,12 +1,13 @@
-# Diagrams: roadmaps and mind maps
+# Diagrams: roadmaps, mind maps and ER diagrams
 
-cmds draws two kinds of Mermaid diagram in the Markdown preview (`cmds open FILE`, or the MCP tool `open_file`):
+cmds draws three kinds of Mermaid diagram in the Markdown preview (`cmds open FILE`, or the MCP tool `open_file`):
 - **roadmaps**, written as `gantt` blocks;
-- **mind maps**, written as `mindmap` blocks.
+- **mind maps**, written as `mindmap` blocks;
+- **ER diagrams** (tables and how they relate), written as `erDiagram` blocks.
 
 A diagram is plain text in a Markdown file, so any agent (Claude Code, Codex, Gemini CLI, Antigravity…), a script, or you in an editor can write it. GitHub draws the same file in issues, pull requests, wikis and Markdown files. The preview redraws whenever the file changes, so you can watch an agent keep a plan current.
 
-Design: [internals/maps.md](../internals/maps.md). ER diagrams come next (#854).
+Design: [internals/maps.md](../internals/maps.md).
 
 ## Mind map
 
@@ -56,12 +57,36 @@ cmds follows Mermaid's rules, so the chart matches GitHub's:
 - **Today** is a red line. `todayMarker off` hides it.
 - **Text after `;`, `#` or a `%`** in a task line is not part of the task, as in Mermaid. Write `:` in a label as `#58;`.
 
+## ER diagram
+
+````markdown
+```mermaid
+erDiagram
+  CUSTOMER ||--o{ ORDER : places
+  ORDER ||--|{ LINE-ITEM : contains
+  PRODUCT ||--o{ LINE-ITEM : "ordered in"
+  CUSTOMER {
+    string name PK "full name"
+    string email UK
+  }
+  ORDER {
+    int orderNumber PK
+    string customer FK
+  }
+```
+````
+
+How it reads the block:
+- **Entities:** `NAME`, `NAME { … }` with attribute lines `type name [PK, FK, UK] "comment"`, and an alias with `NAME["Shown name"]`. A second block for the same entity adds to it.
+- **Relationships:** `A <end><line><end> B : label`. The ends are `||` (exactly one), `|o` (zero or one), `}|` (one or more) and `}o` (zero or more), from either side (`o{`, `|{` and `o|` too), or in words (`only one`, `zero or more`, `1+`…). `--` is a solid line (identifying), `..` a dashed one. A label is required; put one with spaces in double quotes.
+- **Layout:** top to bottom, or left to right with `direction LR`. The side marked `||` or `|o` is the parent and is drawn first; entities with no relationship come last.
+
 ## When cmds does not draw a block
 
 A block is left as a code block in three cases:
-- **It uses something cmds does not draw exactly as Mermaid does:** another `dateFormat`, hours or months as durations, `weekday`, `until`, `vert`, or a node shape cmds does not know. A note under the block gives the reason and the file's line.
+- **It uses something cmds does not draw exactly as Mermaid does:** another `dateFormat`, hours or months as durations, `weekday`, `until`, `vert`, a node shape cmds does not know, or in an ER diagram the `u` end, `direction TB`/`BT`/`RL`, styles and classes, or a comma or `?` in a type. A note under the block gives the reason and the file's line.
 - **It is another kind of Mermaid diagram** (`flowchart`, `sequenceDiagram`…). It stays code with no note.
-- **The file is too large:** a file draws at most 2,000 nodes and tasks in all, and a chart spans at most 20 years. Larger blocks stay code with a note.
+- **The file is too large:** a file draws at most 2,000 nodes, tasks, entities, attributes and relationships in all, and a chart spans at most 20 years. Larger blocks stay code with a note.
 
 Diagrams inside lists or quotes are not drawn. Put them at the top level of the file.
 
@@ -69,5 +94,5 @@ Diagrams inside lists or quotes are not drawn. Put them at the top level of the 
 
 - **Nothing in a diagram runs.** cmds builds the drawing from the parsed text, the page runs no scripts, and all text is escaped.
 - **Links** go only to `https`/`http` addresses (with any user name or password removed) and to the repository's issues.
-- **Each diagram has a text version** for VoiceOver, copying, find and printing: a list for a mind map, a table for a roadmap. Long labels are cut in the drawing but whole in the text version.
+- **Each diagram has a text version** for VoiceOver, copying, find and printing: a list for a mind map, a table for a roadmap, and a table per entity plus a list of relationships for an ER diagram. Long labels are cut in the drawing but whole in the text version.
 - **Comment markers:** the lines `<!-- cmds:NAME -->` and `<!-- /cmds:NAME -->` (used by generated diagrams later) are hidden. Any other HTML comment is shown, so a file cannot hide text from you.

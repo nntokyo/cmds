@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The Markdown preview draws Mermaid `erDiagram` blocks: entities with their attributes (type, name, PK/FK/UK, comment), crow's-foot relationships with solid or dashed lines and labels, top to bottom or `direction LR`, with a text version for VoiceOver. Blocks outside the subset stay code with a note naming the line (#854).
+
 ## [0.112.0] - 2026-12-16
 
 ### Added

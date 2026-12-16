@@ -1,7 +1,7 @@
 import CoreText
 import Foundation
 
-/// Mermaid `mindmap` and `gantt` blocks drawn by cmds as static SVG in the Markdown preview (#852, #853;
+/// Mermaid `mindmap`, `gantt` and `erDiagram` blocks drawn by cmds as static SVG in the Markdown preview (#852, #853;
 /// docs/internals/maps-detail.md). cmds draws the subset it can draw exactly as Mermaid does; anything else stays a
 /// code block with a note that names the line. No JavaScript, no element ids, every label escaped, and links only to
 /// http(s) and to the repository's issues. Each figure has a hidden text twin (VoiceOver, copy, find, print).
@@ -58,7 +58,7 @@ public enum MermaidMap {
         var number: Int
     }
 
-    enum Kind: String { case mindmap, gantt }
+    enum Kind: String { case mindmap, gantt, erDiagram }
 
     /// The block's lines after Mermaid's own cleaning (front matter, `%%{…}%%` directives and `%%` comment lines
     /// removed), its kind and the front matter's title. nil: not a diagram cmds draws (the block stays code, no note).
@@ -125,6 +125,15 @@ public enum MermaidMap {
                 guard budget.items + roadmap.tasks.count <= maxItemsPerDocument else { return .failure(.tooLarge) }
                 budget.items += roadmap.tasks.count
                 html = RoadmapDrawing.figure(roadmap, title: title, context: context, measure: measure)
+            }
+        case .erDiagram:
+            switch ERDiagram.parse(lines, limit: room) {
+            case .failure(let failure): return .failure(failure)
+            case .success(let diagram):
+                let count = diagram.entities.count + diagram.relationships.count + diagram.entities.reduce(0) { $0 + $1.attributes.count }
+                guard budget.items + count <= maxItemsPerDocument else { return .failure(.tooLarge) }
+                budget.items += count
+                html = ERDrawing.figure(diagram, title: title, context: context, measure: measure)
             }
         }
         guard budget.bytes + html.utf8.count <= maxSVGBytes else { return .failure(.tooLarge) }

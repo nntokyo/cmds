@@ -309,12 +309,12 @@ The rules follow Mermaid 11's `erDiagram` grammar. Keywords are matched case-ins
 - **Box size:** the width is the widest of the name and the attribute rows (columns: type, name, keys, comment), with the comment cut at 40 characters. The height is a 28 px header plus 22 px per attribute.
 - **Layers:** the longest-path layering of the relationship graph, from parent to child.
   - The parent is the side marked `||` or `|o`. When both or neither are, the first entity on the line is the parent.
-  - Cycles are broken by dropping the edge that closes them, for layout only.
+  - Cycles are broken by reversing the edge that closes them (a back edge of a depth-first walk in entity order), for layout only; it is still drawn, with its ends where the text puts them.
   - Entities with no relationships go in a last layer.
 - **Long edges:** an edge that spans several layers gets a dummy point in each layer between, so it runs in the gaps and never through a box.
-- **Order within a layer:** two passes of the barycentre heuristic. Layers are 80 px apart.
-- **Lines:** orthogonal, routed in the gaps between layers. Where several lines meet one side of a box, their ends are spread along that side, so each crow's foot stays readable. The label is in a small box with the page's background at the line's middle.
-- **Self relations:** a loop on the box's right side.
+- **Order within a layer:** barycentre passes by parents, by children, then by parents again, so a long line stays on its parent's side. Layers are at least 80 px apart, more when a gap holds many lines (each line gets its own 20 px track).
+- **Lines:** orthogonal, routed in the gaps between layers. Where several lines meet one side of a box, their ends are spread along that side, and the box is made long enough for 20 px between them, so each crow's foot stays readable. The label is in a small box with the page's background at the line's middle.
+- **Self relations:** a loop on the box's right side (the bottom with `direction LR`), with room kept for it and its label before the next box.
 - **Cost:** O(n log n) per pass, for n entities plus relationships plus dummy points.
 
 ## 6. Links and the repository's address
@@ -356,7 +356,7 @@ It is read again on each render, off the main thread; the reads are a few small 
 
 - `Packages/CmdsCore/Sources/CmdsCore/Preview/MermaidMap.swift`: detection, the budget, the text rules, and the SVG and text twin.
 - `Packages/CmdsCore/Sources/CmdsCore/Preview/MindMap.swift`, `Roadmap.swift`, `ERDiagram.swift`: parsers and layouts.
-- `Packages/CmdsCore/Sources/CmdsCore/Preview/ERLayout.swift`: layering and ordering (#854).
+- `ERLayout` and `ERDrawing` live in `ERDiagram.swift` with the parser (#854).
 - `Packages/CmdsCore/Sources/CmdsCore/Preview/GitRemote.swift`.
 - `Packages/CmdsCore/Sources/CmdsCore/Preview/MarkdownHTML.swift`:
   - the fence branch, raw fence lines, and `context`;
