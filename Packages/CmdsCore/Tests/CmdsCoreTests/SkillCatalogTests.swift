@@ -71,6 +71,11 @@ final class SkillCatalogTests: XCTestCase {
         XCTAssertTrue(skill.body.contains("`team_status`"))
         // No keystrokes into other panes: only the queue's checked path.
         XCTAssertFalse(skill.body.contains("cmds send --pane"))
+        XCTAssertTrue(skill.body.contains("`terminal_send`"))
+        // Only states the board prints, and the notice's reasons as it writes them.
+        XCTAssertFalse(skill.body.contains("asks/question"))
+        for reason in StallNotice.Reason.allCases { XCTAssertTrue(skill.body.contains("`\(reason.rawValue)`"), reason.rawValue) }
+        XCTAssertTrue(skill.body.contains("`compacted`"))
     }
 
     /// skills.list stays local: an SSH pane's forwarded socket gets 403.
