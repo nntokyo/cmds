@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.100.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.100.0</link>
-      <sparkle:version>124</sparkle:version>
-      <sparkle:shortVersionString>0.100.0</sparkle:shortVersionString>
+      <title>cmds 0.101.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.101.0</link>
+      <sparkle:version>125</sparkle:version>
+      <sparkle:shortVersionString>0.101.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 03:01:57 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 03:39:23 GMT</pubDate>
       <description><![CDATA[
 <h3>変更</h3>
 <ul>
-<li>cmds queue list：指示が待っている理由を分けて示します。エージェントが入力や許可を求めている、番号つきの選択肢を出している、入力欄が画面にない（ダイアログか、cmds が読めない画面）のどれかです（#824）。</li>
+<li>CLI：cmds read が --lines N も受け付けます（MCP の terminal_read と同じ名前。--scrollback N と同じ働きです）。SSH の cmds-remote read も同じです（#827）。</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>cmds queue list: an instruction held back says which it is: the agent asks for input or permission, shows a numbered choice, or its input box is not on screen (#824).</li>
+<li>CLI: cmds read takes --lines N, the name the MCP tool terminal_read uses, as well as --scrollback N; so does cmds-remote read over SSH (#827).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.100.0/cmds-0.100.0.dmg" length="21134054" type="application/octet-stream" sparkle:edSignature="9XCGTDXrudDFVX5/nxp7ouN21vaaAfoDNeeKl0xH27u42pd0+Js7p9CsyyDfgXdLX1ayCVWFJB5mkk8EDKE/BQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.101.0/cmds-0.101.0.dmg" length="21134223" type="application/octet-stream" sparkle:edSignature="VQz6mlqzbxz5BHlYWFAQLMGJZLuNqqpDOk/RJkPap4sDnlSo4MbYLCif5+fNJKvvrYxqsqb7xYrimtJOboYqDg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: rbhzwPbMY56a4o16pLLkNYw+sEGlidyhDGMh8s/ay6wGzKAaGH39O5ZDii9GGhGIrsB4x9XTMTFnfRQMDzfnCg==
-length: 1788
+edSignature: QJVmZrPG7u2AIK/cYtkzzDKNj8/9A+q2Wxw+U0ti0RI4+UCVi7YPYSWYwgqTDkWbneQS1iVZ60Y2rcwp8FZFAA==
+length: 1665
 -->
