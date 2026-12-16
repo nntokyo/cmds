@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- `cmds queue add`, `cmds team send`, the `queue.add` API and schedules refuse an instruction that starts with a slash command but has line breaks or more than 800 characters, and say why: Claude Code took such a paste as pasted text and sent it as a message, so the command (a `/compact` with a long note) did not run (#895).
+- `cmds queue add`, `cmds team send` and the `queue.add` API refuse an instruction of more than 800 characters that starts with a Claude Code slash command (or one of your commands or skills), and say why: Claude Code took such a paste as pasted text and sent it as a message, so the command (a `/compact` with a long note) did not run (#895).
 
 ## [0.116.0] - 2026-12-17
 

@@ -55,6 +55,7 @@ final class PaneQueueTests: XCTestCase {
             XCTAssertEqual($0 as? PaneQueue.Problem, .pastedCommand(SlashCommands.pastedCommandProblem(long)!))
         }
         XCTAssertNil(PaneQueue.problem(of: "/compact Keep the current task"))
+        XCTAssertNil(PaneQueue.problem(of: "/compact keep\nthe task"), "line breaks are fine below the limit")
         XCTAssertTrue(queue.items.isEmpty)
     }
 

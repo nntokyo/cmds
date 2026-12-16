@@ -315,21 +315,24 @@ extension SlashCommands {
     /// Measured with Claude Code 2.1.349: 800 characters stay typed, 801 collapse.
     public static let maxPastedCommandLength = 800
 
-    /// Why an instruction pasted into an agent (a queued instruction, `team send`, a schedule's prompt) would not run
-    /// as the slash command it starts with; nil when it is no slash command or runs as one. It must be one line of at
-    /// most `maxPastedCommandLength` characters: a longer one, or one with line breaks, can arrive as pasted text.
-    public static func pastedCommandProblem(_ text: String) -> String? {
+    /// Why an instruction cmds pastes into an agent (a queued instruction, `team send`) would not run as the slash
+    /// command it starts with; nil when it runs, or is not a command Claude Code has. Only a paste longer than
+    /// `maxPastedCommandLength` is refused, and only when its first word is a built-in command or one of the user's
+    /// commands or skills (`commands`): text that merely starts with a path (`/tmp is full…`) goes as text, as before.
+    public static func pastedCommandProblem(_ text: String, commands: () -> [String] = { userCommandNames() }) -> String? {
         guard let pasted = ChatMessageText.pasteable(text) else { return nil }
+        let length = pasted.utf16.count
+        guard length > maxPastedCommandLength else { return nil }
         let line = pasted.drop { $0 == " " || $0 == "\t" }
-        guard line.range(of: #"^/[A-Za-z][A-Za-z0-9_:.-]*(\s|$)"#, options: .regularExpression) != nil else { return nil }
-        let name = line.prefix { !$0.isWhitespace }
-        if line.contains("\n") {
-            return "\(name) has line breaks: an agent can take it as pasted text and send it as a message, so the command does not run; write it on one line"
-        }
-        let length = String(line).utf16.count
-        if length > maxPastedCommandLength {
-            return "\(name) is \(length) characters: an agent takes more than \(maxPastedCommandLength) pasted characters as pasted text and sends it as a message, so the command does not run; shorten it"
-        }
-        return nil
+        guard line.hasPrefix("/") else { return nil }
+        let name = String(line.dropFirst().prefix { !$0.isWhitespace })
+        guard !name.isEmpty, claudeBuiltIns.contains(where: { $0.name == name }) || commands().contains(name) else { return nil }
+        return "/\(name) with its text is \(length) characters: Claude Code takes more than \(maxPastedCommandLength) pasted characters as pasted text and sends them as a message, so the command does not run; shorten it"
+    }
+
+    /// The names of the user's own commands, skills and plugin commands (`~/.claude`; `CLAUDE_CONFIG_DIR` when set).
+    public static func userCommandNames() -> [String] {
+        let configDir = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+        return claude(configDir: configDir, cwd: nil).map(\.name)
     }
 }
