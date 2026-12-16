@@ -16,6 +16,8 @@ cmds already does most of the hard parts one by one. A manager still has to glue
 
 Each manager rebuilds this, and it breaks when an agent's screen changes. Orchestration moves the shared part into the app. The manager keeps the judgement: what to ask, whom to consult, what to decide.
 
+Detailed design (types, rules per kind, API, files, tests): [orchestration-detail.md](orchestration-detail.md).
+
 ## What exists
 
 | Need | Already there |
