@@ -483,7 +483,8 @@ extension CLI {
                     Waits for the next command to finish in the pane (shell integration, OSC 133;D), or, with --after N, for
                     one after its N-th finished command (N: `commandSeq` printed by `cmds send --json`), so a command that
                     already ended is not missed. Prints its exit code and duration and exits with that code (0 when the
-                    shell gave none); after --timeout (default 600 s, at most 3600) it says so and exits 124.
+                    shell gave none); after --timeout (default 600 s, at most 3600) it says so and exits 124. When the
+                    shell itself ends (`exit`) and the pane closes, it says so and exits 1 (the code is not known).
                     --lines N: then print the pane's last N lines (with scrollback, at most 2000), as the MCP tool
                     terminal_wait does; none when the command closed the pane.
                     --json: the API's answer, with those lines as "text".
@@ -520,6 +521,8 @@ extension CLI {
             let finished = try perform { try result.decode(FinishedCommand.self) }
             if !ctx.json { print(finished.summary) }
             printLines()
+            // The shell ended and the pane closed (#835): not a success to go on from; its code is not known.
+            if finished.shellExited == true { exit(1) }
             exit(Int32(truncatingIfNeeded: finished.exitCode ?? 0))
         },
         Command(name: "read", usage: "read [--pane P] [--scrollback N | --lines N]",

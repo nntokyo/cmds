@@ -289,7 +289,11 @@ final class GhosttyRuntime {
         case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
             // Surfaces that wait after their command (SSH panes) show the app's own overlay; others let libghostty
             // print its "process exited" message in the terminal.
-            guard view.waitsAfterCommand else { return false }
+            guard view.waitsAfterCommand else {
+                // The shell ended, for a `cmds wait` on the pane that is about to close (#835).
+                view.owner?.handleShellExited(exitCode: Int(action.action.child_exited.exit_code))
+                return false
+            }
             view.owner?.handleChildExited()
             return true
 

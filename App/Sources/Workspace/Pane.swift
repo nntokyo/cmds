@@ -467,6 +467,19 @@ extension Pane: TerminalSurfaceDelegate {
         if changed { controller?.paneDidChange(self) }
     }
 
+    /// The shell ended by itself (`exit 3`): a wait gets its code instead of "pane closed", also one that starts after
+    /// the pane is gone (`ClosedPanes.shellExit`, #835).
+    func terminalSurface(_ surface: TerminalSurface, shellExitedWithCode exitCode: Int) {
+        guard surface === terminal else { return }
+        // Not `exitCode`: libghostty gives /usr/bin/login's, 0 even after `exit 3` (tested).
+        let finished = FinishedCommand(seq: (lastCommand?.seq ?? 0) + 1, exitCode: nil, seconds: 0,
+                                       finishedAt: Date(), shellExited: true)
+        lastCommand = finished
+        let waiting = commandWaiters
+        commandWaiters = []
+        for waiter in waiting { waiter(finished) }
+    }
+
     func terminalSurface(_ surface: TerminalSurface, commandFinishedWithExitCode exitCode: Int?, duration: TimeInterval) {
         guard surface === terminal else { return }
         let finished = FinishedCommand(seq: (lastCommand?.seq ?? 0) + 1, exitCode: exitCode, seconds: duration,
