@@ -42,6 +42,14 @@ final class SyncBluetoothPeripheral: NSObject {
     static let recreateAfterFailures = 2
     /// Seconds before trying again after the 1st, 2nd, 3rd… failure in a row (the last one repeats).
     static let retryDelays: [Int] = [5, 15, 60, 300]
+    /// After this many failures in a row (about an hour), tries come every `slowRetryDelay` seconds: a Mac whose
+    /// bluetoothd holds no L2CAP resources stayed so for hours, and each try makes a new manager (#830).
+    static let slowRetryAfterFailures = 12
+    static let slowRetryDelay = 1800
+
+    static func retryDelay(afterFailures failures: Int) -> Int {
+        failures >= slowRetryAfterFailures ? slowRetryDelay : retryDelays[min(failures, retryDelays.count - 1)]
+    }
 
     private override init() {
         super.init()
@@ -264,7 +272,7 @@ extension SyncBluetoothPeripheral {
     /// manager kept failing for a day (#453), so from the 2nd failure in a row the next try uses a new manager, as at
     /// launch, so that bluetoothd can release what the old one held (not yet confirmed on a Mac in that state).
     private func failed(_ error: Error) {
-        let delay = Self.retryDelays[min(failures, Self.retryDelays.count - 1)]
+        let delay = Self.retryDelay(afterFailures: failures)
         if failures == 0 { failingSince = Date() }
         failures += 1
         status = LocalizedStatus("Failed: \(error.localizedDescription). Trying again in \(delay) s.")
