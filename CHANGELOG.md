@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- CLI: `cmds read` takes `--lines N`, the name the MCP tool `terminal_read` uses, as well as `--scrollback N` (#827).
+
 ## [0.100.0] - 2026-12-16
 
 ### Changed

@@ -502,14 +502,18 @@ extension CLI {
             if !ctx.json { print(finished.summary) }
             exit(Int32(truncatingIfNeeded: finished.exitCode ?? 0))
         },
-        Command(name: "read", usage: "read [--pane P] [--scrollback N]",
+        Command(name: "read", usage: "read [--pane P] [--scrollback N | --lines N]",
                 summary: "Print a terminal pane's visible text, or the last N lines including scrollback.",
-                options: ["pane", "scrollback"], aliases: ["n": "scrollback"]) { ctx in
+                details: "--lines is the same as --scrollback (the MCP tool terminal_read calls it lines).",
+                options: ["pane", "scrollback", "lines"], aliases: ["n": "scrollback"]) { ctx in
             // A pane id must come with --pane: a bare one used to be ignored, so the focused pane was read (#61).
-            try ctx.args.expectPositionals(0...0, usage: "cmds read [--pane P] [--scrollback N]")
+            try ctx.args.expectPositionals(0...0, usage: "cmds read [--pane P] [--scrollback N | --lines N]")
+            // --lines: MCP's name for it (#827).
+            let scrollback = try ctx.args.int("scrollback"), lines = try ctx.args.int("lines")
+            if scrollback != nil, lines != nil { throw CLIError.usage("give --scrollback or --lines, not both") }
             let result = try ctx.call("pane.read_text", [
                 "pane": ctx.pane.json,
-                "scrollback": try ctx.args.int("scrollback").map { .number(Double($0)) },
+                "scrollback": (scrollback ?? lines).map { .number(Double($0)) },
             ])
             if ctx.json { return ctx.printJSON(result) }
             let text = result["text"]?.stringValue ?? ""
