@@ -567,8 +567,8 @@ Issue titles from strangers, folder names and table names are text, never syntax
 **Choosing a reader.** `SOURCE` is read by:
 - `SQLite format 3\0` in its first 16 bytes: SQLite;
 - the extension `.prisma`: Prisma;
-- the name `schema.rb`: Rails;
-- a folder: a migrations folder;
+- the extension `.rb`: Rails;
+- a folder: Prisma when it holds `.prisma` files (`prisma/schema`), else a migrations folder;
 - anything else: SQL.
 
 `-` reads stdin and stops at 20 MB plus 1 byte.
@@ -644,7 +644,11 @@ Issue titles from strangers, folder names and table names are text, never syntax
 
 Tested with CRLF files, missing end markers, two blocks and a symlinked file.
 
-**As built, stage 2a (#855):** `SQLTokens` and `SQLDDL` in `CmdsCore/Maps`; `cmds er` chooses the reader as planned (Prisma and Rails are refused with a "later version" message). Beyond the plan:
+**As built, stage 2b (#855):** `PrismaSchema` and `RailsSchema` in `CmdsCore/Maps`. Each reads its own literal forms from tokens; neither runs anything. Beyond the plan:
+- Prisma: implicit many-to-many relations (two list fields with no `fields:`) get Prisma's join table, `_<relation name>` or `_<A>To<B>` with models in order. Its columns are `A` and `B`, keyed to each model's id, with a unique key on both. Enum fields are columns typed by the enum, scalar lists are typed `String[]`, and `Unsupported("…")` is kept as the type. Attribute arguments may run over several lines. A folder of `.prisma` files is read as one schema. Views are listed by name.
+- Rails: `id: :uuid` (and other types), `id: false`, `primary_key: "code"` and composite `primary_key: [...]`; `t.timestamps`, `t.references`/`t.belongs_to` (`polymorphic:`, `foreign_key: true`) and `t.column`; `array: true`; `t.unique_constraint`. Unique indexes on expressions (a string that is not a column) and partial ones (`where:`) are not keys. Heredocs (`create_view … <<-SQL`) are skipped and the view is listed. Singular forms try irregular words first, then `ies`→`y`, `es`, `s`; the column that exists wins.
+
+**As built, stage 2a (#855):** `SQLTokens` and `SQLDDL` in `CmdsCore/Maps`; `cmds er` chooses the reader as planned (Prisma and Rails came in stage 2b). Beyond the plan:
 - psql meta-command lines (`\restrict …`, which `pg_dump` 16.10 and later writes, `\connect`) are skipped at the start of a statement.
 - Also read: MySQL `ALTER TABLE … CHANGE`/`MODIFY`, `DROP FOREIGN KEY`/`DROP INDEX`/`DROP PRIMARY KEY`, `RENAME TABLE a TO b`, PostgreSQL `ALTER COLUMN … SET/DROP NOT NULL` and `TYPE`, `DROP INDEX name`. Keys dropped by name are tracked by their constraint or index names.
 - MySQL's `KEY name (columns)` lines are told apart from a column named `key` by what the parentheses hold.

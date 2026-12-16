@@ -98,6 +98,8 @@ How it reads the block:
 `cmds er app.db` prints an ER diagram of a SQLite database file as a `mermaid` block (#855). It also reads:
 - **a SQL schema file**, such as the output of `pg_dump --schema-only`, `mysqldump --no-data` or `sqlite3 app.db .schema`: `cmds er schema.sql`;
 - **a migrations folder**: its `.sql` files in name order (`2_…` before `10_…`), and Prisma's `*/migration.sql`. `*.down.sql` files are left out, and the diagram notes that a full dump is the exact source;
+- **a Prisma schema**: `cmds er prisma/schema.prisma`, or a folder of `.prisma` files (`prisma/schema`). Tables and columns get their database names (`@@map`, `@map`). Implicit many-to-many relations get the join table Prisma makes (`_CategoryToPost`, with columns `A` and `B`);
+- **a Rails `db/schema.rb`**, read as text and never run: `create_table` blocks with the `id` column Rails adds, unique indexes and `add_foreign_key`;
 - **SQL on stdin**, for a database server: `pg_dump --schema-only mydb | cmds er -`. Your own client connects to the server; cmds never asks for or keeps a password.
 
 SQL is read as text and never run. Tables, keys and unique indexes come from `CREATE TABLE`, `ALTER TABLE`, `CREATE UNIQUE INDEX` and `DROP` statements, applied in order. Other statements (functions, triggers, grants) are counted in the closing comment. `cmds er app.db --out SCHEMA.md` writes it into a Markdown file instead, between `<!-- cmds:er -->` and `<!-- /cmds:er -->`. Running it again replaces only that block, so the rest of the file stays yours.
@@ -112,7 +114,7 @@ SQL is read as text and never run. Tables, keys and unique indexes come from `CR
 - **Safety:** a SQLite database is opened read-only and as unchanging. cmds never writes to it, locks it or reads its rows, and the file's date stays the same. When a `-wal` file is next to it, recent changes may be missing and cmds says so.
 - **Writing the file:** nothing is written when the block is already up to date, or when the file changed while cmds was writing (it says so). A file reached through a link is written in its real place.
 
-Prisma schemas and Rails `schema.rb` come in a later version.
+A Rails foreign key without `column:` is matched to the column named after the parent table in the singular (`people` → `person_id`). The app's own inflections are not known, so when no such column exists, the key is drawn with the likeliest name and listed in the closing comment.
 
 ## When cmds does not draw a block
 
