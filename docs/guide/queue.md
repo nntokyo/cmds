@@ -43,7 +43,8 @@ q29eec7ff  p12  sales  place 2 · behind 1  Then tidy the folder
 Reasons: the agent is working; it asks for input or permission; it shows a numbered choice (a permission prompt or a
 question); its input box is not on screen (a dialog, or a screen cmds cannot read); its input box holds typed text; no
 agent runs in the pane (a shell is never typed into: start the agent, the instruction then goes in); another program
-runs in the pane; a schedule run, account switch or resume is using the pane; the pane is not open.
+runs in the pane; a schedule run, account switch or resume is using the pane; the pane's Claude account is at its limit
+(it waits for a switch or the reset; [accounts](ai-agents.md#when-an-account-hits-its-limit)); the pane is not open.
 
 The lines below the waiting ones are the last 50 instructions that left the queue: `delivered` (typed, and the agent
 was seen starting on it), `unconfirmed` (typed with Return, the agent was not seen starting within 20 s), `failed` (the

@@ -32,6 +32,9 @@ struct AccountSwitch {
     var phase: Phase
     /// Started by cmds itself (Switch automatically), not by the user: the assistant may tell (#623).
     var automatic = false
+    /// Moved because another pane on its account hit the limit (#858): the person may not have seen it stop, so it
+    /// is not quit while its input box holds typed text or it shows a choice.
+    var together = false
     /// Attempts to quit (a double Ctrl-C each), and when the last one was.
     var quitAttempts = 0
     var lastQuitAt: Date?

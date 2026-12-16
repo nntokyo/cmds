@@ -1,6 +1,39 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%lld cannot move (%@)." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld個は移れません（%2$@）。"
+          }
+        }
+      }
+    },
+    "%lld panes move to “%@” once idle." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld個のペインが待機状態になったら“%2$@”に移ります。"
+          }
+        }
+      }
+    },
+    "Continuing with “%@” once Claude Code is idle." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Codeが待機状態になったら“%@”で続けます。"
+          }
+        }
+      }
+    },
     "This diagram cannot be edited here: the file is not UTF-8 text, is larger than 8 MB, or its lines changed.": {
       "localizations": {
         "ja": {

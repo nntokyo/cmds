@@ -73,6 +73,9 @@ public enum ScheduleRunTiming {
         public var accountLimited = false
         public var accountFreeIn: TimeInterval?
         public var accountSwitchInProgress = false
+        /// The pane queue only: the pane's own Claude account is limited and no switch is moving it (#858). A run's
+        /// account is `accountLimited`.
+        public var paneAccountLimited = false
         public var resumeQueued = false
         /// The agent shows a choice (a permission prompt, the folder trust question): `showsChoice(screen:)`.
         public var choiceOnScreen = false

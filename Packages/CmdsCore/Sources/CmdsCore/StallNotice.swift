@@ -133,6 +133,7 @@ public enum StallNotice {
             case .agentNotRunning: self = .noAgent
             case .otherProgram: self = .otherProgram
             case .otherInput: self = .otherInput
+            case .accountLimited: self = .limit
             case .paneNotFound: self = .paneClosed
             case nil: self = .unknown
             }

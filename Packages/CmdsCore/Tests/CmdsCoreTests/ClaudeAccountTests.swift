@@ -790,4 +790,18 @@ extension ClaudeAccountTests {
         XCTAssertNil(ClaudeLimitDetector.detect(screen: "⏺ Done.\n> "))
         XCTAssertEqual(ClaudeLimitDetector.hitLines(screen: "nothing here"), [])
     }
+
+    func testOnlyAWholeAccountLimitMovesEveryPane() {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        func limit(_ kind: ClaudeLimitKind, _ message: String?) -> ClaudeAccountLimit {
+            ClaudeAccountLimit(kind: kind, resetsAt: at, message: message)
+        }
+        XCTAssertTrue(limit(.usageLimit, "You've hit your limit · resets 3pm (Asia/Tokyo)").coversWholeAccount)
+        XCTAssertTrue(limit(.usageLimit, "5-hour limit reached ∙ resets 5pm").coversWholeAccount)
+        XCTAssertTrue(limit(.usageLimit, nil).coversWholeAccount)
+        XCTAssertFalse(limit(.rateLimit, "API Error: 429 rate_limit_error").coversWholeAccount)
+        XCTAssertFalse(limit(.usageLimit, "Opus weekly limit reached ∙ resets Nov 7").coversWholeAccount)
+        XCTAssertFalse(limit(.usageLimit, "You've hit your Sonnet limit · resets 3pm").coversWholeAccount)
+    }
+
 }
