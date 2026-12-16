@@ -481,6 +481,15 @@ final class ScheduleRunTimingTests: XCTestCase {
         XCTAssertFalse(T.showsChoice(screen: "╭────╮\n│ >  │\n╰────╯\n  ? for shortcuts"))
         XCTAssertFalse(T.showsChoice(screen: "> 1+1 is 2"))
         XCTAssertFalse(T.showsChoice(screen: "user@mac ~ % "))
+        // An earlier prompt that began "1." above the input box is no question (#818).
+        let rule = String(repeating: "─", count: 40)
+        XCTAssertFalse(T.showsChoice(screen: "> 1. Check the build\n  2. Report\n\n⏺ Done.\n\(rule)\n❯ \n\(rule)\n  ? for shortcuts"))
+        XCTAssertFalse(T.showsChoice(screen: "❯ 1. Check the build\n\n⏺ Done.\n\(rule)\n❯ \n\(rule)"))
+        let titled = String(repeating: "─", count: 30) + " name " + String(repeating: "─", count: 4)
+        XCTAssertFalse(T.showsChoice(screen: "❯ 1. Check the build\n⏺ Done.\n\(titled)\n❯ \n\(rule)"))
+        // In the box (typed) or with no box (a dialog): still a choice.
+        XCTAssertTrue(T.showsChoice(screen: "⏺ Done.\n\(rule)\n❯ 1. typed\n\(rule)"))
+        XCTAssertTrue(T.showsChoice(screen: "> 1. Check the build\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No"))
     }
 
     // MARK: Which pane holds the session (#55)
