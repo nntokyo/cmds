@@ -25,6 +25,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let browserZoomPopup = NSPopUpButton()
     private let previewZoomPopup = NSPopUpButton()
     private let subagentsPopup = NSPopUpButton()
+    /// Settings › Agents › Orchestration: the context threshold (#865).
+    private let contextPopup = NSPopUpButton()
     private let menuBarCheckbox = NSButton(checkboxWithTitle: String(localized: "Show in menu bar"), target: nil, action: nil)
     private let inspectableCheckbox = NSButton(checkboxWithTitle: String(localized: "Allow Safari's Web Inspector"), target: nil, action: nil)
     private let mcpCheckbox = NSButton(checkboxWithTitle: String(localized: "Register cmds’ MCP server with your agents", comment: "Settings › Agents"), target: nil, action: nil)
@@ -225,6 +227,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         inspectableCheckbox.action = #selector(inspectableToggled)
         mcpCheckbox.target = self
         mcpCheckbox.action = #selector(mcpToggled)
+        for percent in stride(from: ContextWatch.percentRange.lowerBound, through: ContextWatch.percentRange.upperBound, by: 5) {
+            contextPopup.addItem(withTitle: String(format: String(localized: "%lld%%", comment: "Settings › Agents › Orchestration: a context threshold, e.g. 80%"), percent))
+            contextPopup.lastItem?.tag = percent
+        }
+        contextPopup.target = self
+        contextPopup.action = #selector(contextThresholdChanged)
         teamTextCheckbox.target = self
         teamTextCheckbox.action = #selector(teamTextToggled)
         memoryWarningCheckbox.target = self
@@ -349,6 +357,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "Adds `cmds mcp` to Claude Code (also each Claude account), Codex and the Antigravity CLI when missing, so agents in cmds terminals get browser panes, previews and terminal panes as tools. Once per agent: one you removed is not added again.", comment: "Settings › Agents"))],
             [Self.label(String(localized: "Orchestration:", comment: "Settings › Agents (#839)")), teamTextCheckbox],
             [NSGridCell.emptyContentView, Self.note(String(localized: "The team board (`cmds team`, the MCP tool team_status) shows every agent pane’s state to an agent that coordinates the others. With this on, team_status also shows it the first line of each pane’s last reply and error lines: text from other panes, which may include what you would not share. This chooses what agents are shown; it is not a lock (any program you run can read panes with `cmds read`). Only you answer permission prompts.", comment: "Settings › Agents › Orchestration (#839)"))],
+            [Self.label(String(localized: "Context warning at:", comment: "Settings › Agents › Orchestration (#865)")), contextPopup],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "An agent whose context reaches this is marked on the team board (`cmds team`) and, with the stall notice on, its pane is told once, so it can be compacted at its next break and its task restated.", comment: "Settings › Agents › Orchestration (#865)"))],
             [Self.label(String(localized: "Claude accounts:")), accountsButton],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Several of your own Claude Code accounts: when one hits its limit, continue the session with the next."))],
             [Self.label(String(localized: "Antigravity limits:", comment: "Settings › Agents")), agySetupButton],
@@ -797,6 +807,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         refreshChromeProblem()
         mcpCheckbox.state = MCPAutoRegistration.isEnabled ? .on : .off
         teamTextCheckbox.state = TeamBoardSource.paneTextForAgents ? .on : .off
+        contextPopup.selectItem(withTag: TeamBoardSource.contextThreshold)
         for (item, checkbox) in sidebarItemCheckboxes { checkbox.state = settings.sidebar(item) ? .on : .off }
         for (option, checkbox) in menuBarOptionCheckboxes {
             checkbox.state = settings.menuBar(option) ? .on : .off
@@ -884,8 +895,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         settings.browserInspectable = inspectableCheckbox.state == .on
     }
 
+    @objc private func contextThresholdChanged() {
+        guard let percent = contextPopup.selectedItem?.tag else { return }
+        AppSettings.shared.defaults.set(percent, forKey: ContextWatch.percentKey)
+    }
+
     @objc private func teamTextToggled() {
-        UserDefaults.standard.set(teamTextCheckbox.state == .on, forKey: TeamBoardSource.paneTextForAgentsKey)
+        AppSettings.shared.defaults.set(teamTextCheckbox.state == .on, forKey: TeamBoardSource.paneTextForAgentsKey)
     }
 
     @objc private func mcpToggled() {

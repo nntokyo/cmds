@@ -33,7 +33,9 @@ final class TeamBoardSource {
         startOrderTimerIfNeeded()
     }
 
-    static var paneTextForAgents: Bool { UserDefaults.standard.bool(forKey: paneTextForAgentsKey) }
+    static var paneTextForAgents: Bool { AppSettings.shared.defaults.bool(forKey: paneTextForAgentsKey) }
+    /// Settings › Agents › Orchestration's context threshold (#865).
+    static var contextThreshold: Int { ContextWatch.threshold(AppSettings.shared.defaults.integer(forKey: ContextWatch.percentKey)) }
 
     /// The board. `all`: terminals too. `forAgent`: the caller is an agent's MCP server, which gets pane text only when
     /// the user allowed it (the socket cannot tell who asks: this is the user's setting, not a gate).
@@ -55,6 +57,15 @@ final class TeamBoardSource {
         var found: [String: TurnError.Kind] = [:]
         for member in sample(now: now, caller: nil) where member.kind.isAgent && member.state == .error {
             if let error = member.error { found[member.pane] = error.kind }
+        }
+        return found
+    }
+
+    /// The context figure of every agent member (#865); nil where its kind reports none or none came yet.
+    func contextFigures(now: Date) -> [String: Double?] {
+        var found: [String: Double?] = [:]
+        for member in sample(now: now, caller: nil) where member.kind.isAgent && member.state != .stopped {
+            found[member.pane] = member.contextPercent
         }
         return found
     }
@@ -244,7 +255,8 @@ final class TeamBoardSource {
             pane: pane.id, tag: pane.scheduleTag, workspace: workspace.id, workspaceTitle: workspace.displayTitle,
             group: workspace.group, host: pane.ssh?.launch.host, kind: kind, agent: agentName(kind, pane: pane.id),
             account: kind == .claude ? pane.claudeAccount : nil, state: reading.state, since: since,
-            error: reading.error, ask: reading.ask, contextPercent: usage?.contextUsedPercent, costUSD: usage?.costUSD,
+            error: reading.error, ask: reading.ask, contextPercent: usage?.contextUsedPercent,
+            contextHigh: usage?.contextUsedPercent.map { ContextWatch.isHigh($0, threshold: Self.contextThreshold) }, costUSD: usage?.costUSD,
             limits: limits, queued: controller.paneQueue.waitingCount(for: pane),
             last: TeamBoard.last(observation, state: reading.state), program: observation.program,
             lastCommand: kind == .terminal ? pane.lastCommand : nil, isSelf: pane.id == caller)

@@ -28,6 +28,12 @@ Every pane that runs an agent:
 
 A field that cmds cannot know for a kind stays `-`. It is never guessed. For example, Gemini CLI reports no context or cost, and cmds cannot read errors from its screen yet. The `kind` column says which evidence a line comes from.
 
+## Context use
+
+`ctx` is the agent's context use, where its kind reports one: Claude Code and the Antigravity CLI from their status lines, Codex from its session file. At or above the threshold of Settings › Agents › Orchestration › Context warning at (80% by default) it is marked, `83%!`, and `--json` has `"contextHigh": true`. Such an agent is due for compaction at its next break (Claude Code and Codex: `/compact`), after which its task should be restated.
+
+With the [stall notice](queue.md#stalled-panes) on, its pane is also told once per crossing: 「cmds 詰まり通知: ペイン p12 / コンテキスト 83% / 理由 context-high」. It is told again only after the figure has fallen 10 points below the threshold (a compaction) and crossed it again. `cmds stall notice --context off` stops these lines.
+
 ## States
 
 | State | Agent | Terminal |

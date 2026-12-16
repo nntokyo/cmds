@@ -20,6 +20,9 @@ final class StallNoticeRunner {
     /// When this runner first saw each pane in error (#849): counted from its own checks, so an error is told
     /// `errorMinutes` after it was seen, not from an older reading of the board.
     private var errorSince: [String: Date] = [:]
+    /// The agents whose context is high (#865), with their last figure: kept between checks for the hysteresis and
+    /// for a figure that is missing for a while (after `/clear`).
+    private var contextHigh: [String: Double] = [:]
 
     init(controller: AppController, supportDirectory: URL = CmdsEnv.supportDirectoryURL()) {
         self.controller = controller
@@ -77,7 +80,16 @@ final class StallNoticeRunner {
         let errors = erring.map { pane, kind in
             StallNotice.Erring(pane: pane, seconds: Int(now.timeIntervalSince(errorSince[pane] ?? now)), kind: kind)
         }
-        return StallNotice.stalls(asking: asking, waiting: waiting, idle: idle, errors: errors, settings: settings, toPane: target?.id)
+        // Context use (#865), with hysteresis; a check of `cmds stall` reads it without moving it.
+        let figures = settings.contextNotice ? controller.teamBoard.contextFigures(now: now) : [:]
+        let high = ContextWatch.high(figures: figures, previous: Set(contextHigh.keys),
+                                     threshold: TeamBoardSource.contextThreshold)
+        var percents: [String: Double] = [:]
+        for pane in high { percents[pane] = (figures[pane] ?? nil) ?? contextHigh[pane] ?? 0 }
+        if record { contextHigh = percents }
+        let full = percents.map { StallNotice.Full(pane: $0.key, percent: $0.value) }
+        return StallNotice.stalls(asking: asking, waiting: waiting, idle: idle, errors: errors, full: full,
+                                  settings: settings, toPane: target?.id)
     }
 
     /// Keeps a line for the chosen pane for every stall that is due, and takes back the lines still waiting there
@@ -87,6 +99,7 @@ final class StallNoticeRunner {
     func check() {
         guard settings.enabled else {
             errorSince = [:]
+            contextHigh = [:]
             return
         }
         let now = Date()
@@ -123,7 +136,7 @@ final class StallNoticeRunner {
     /// Changes what is given (`to`: the id of the pane that is told; it gets a tag, so it is found after a restart)
     /// and checks at once.
     func set(enabled: Bool?, to: String?, inputMinutes: Int?, queueMinutes: Int?, idleMinutes: Int? = nil,
-             idleRepeat: Bool? = nil, errorMinutes: Int? = nil) throws -> StallNoticeStatus {
+             idleRepeat: Bool? = nil, errorMinutes: Int? = nil, context: Bool? = nil) throws -> StallNoticeStatus {
         var changed = settings
         if let to {
             let pane = try controller.resolvePane(to)
@@ -149,6 +162,7 @@ final class StallNoticeRunner {
             }
             changed.errorMinutes = errorMinutes
         }
+        if let context { changed.contextNotice = context }
         if let enabled { changed.enabled = enabled }
         if changed.enabled, changed.toTag == nil { throw RPCError.invalidParams("choose the pane that is told first (to)") }
         if changed != settings {
@@ -183,7 +197,7 @@ enum StallNoticeAPI {
             return try .from(runner.set(enabled: try params.bool("enabled"), to: try params.string("to"),
                                         inputMinutes: try params.int("input_minutes"), queueMinutes: try params.int("queue_minutes"),
                                         idleMinutes: try params.int("idle_minutes"), idleRepeat: try params.bool("idle_repeat"),
-                                        errorMinutes: try params.int("error_minutes")))
+                                        errorMinutes: try params.int("error_minutes"), context: try params.bool("context")))
         default:
             throw RPCError.methodNotFound(method)
         }

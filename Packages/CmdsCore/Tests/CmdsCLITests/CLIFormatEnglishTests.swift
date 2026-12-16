@@ -124,4 +124,19 @@ final class CLIFormatEnglishTests: XCTestCase {
 
             """)
     }
+
+    /// #865: a member at or above the context threshold is marked with "!".
+    func testTeamMarksHighContext() {
+        let at = Date(timeIntervalSince1970: 1_793_250_000)
+        let info = TeamBoardInfo(members: [
+            TeamMember(pane: "p1", workspace: "w", workspaceTitle: "api", kind: .claude, state: .idle, since: at,
+                       contextPercent: 83.4, contextHigh: true),
+            TeamMember(pane: "p2", workspace: "w", workspaceTitle: "web", kind: .codex, state: .idle, since: at,
+                       contextPercent: 41, contextHigh: false),
+        ], at: at)
+        let text = Format.team(info)
+        XCTAssertTrue(text.contains("83%!"), text)
+        XCTAssertTrue(text.contains("41% "), text)
+        XCTAssertFalse(text.contains("41%!"), text)
+    }
 }

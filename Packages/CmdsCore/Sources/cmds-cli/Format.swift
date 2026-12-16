@@ -424,7 +424,8 @@ enum Format {
         }
         out += "\nafter   \(s.inputMinutes) min asking for input, \(s.queueMinutes) min with a kept instruction not typed in, "
             + (s.idleMinutes > 0 ? "\(s.idleMinutes) min idle (\(s.idleRepeat ? "told every hour" : "told once"))" : "idle agents not told")
-            + ", " + (s.errorMinutes > 0 ? "\(s.errorMinutes) min stopped on an error" : "errors not told") + "\n"
+            + ", " + (s.errorMinutes > 0 ? "\(s.errorMinutes) min stopped on an error" : "errors not told")
+            + ", " + (s.contextNotice ? "context over the threshold (once)" : "context not told") + "\n"
         if status.stalls.isEmpty {
             out += "stalled none\n"
         } else {
@@ -435,9 +436,11 @@ enum Format {
                 case .undelivered: state = "kept instruction not typed in"
                 case .idle: state = "idle"
                 case .error: state = "stopped on an error"
+                case .context: state = "context \(stall.percent ?? 0)%"
                 }
                 out += (index == 0 ? "stalled " : "        ")
-                    + "\(stall.pane ?? "-")  \(state)  \(stall.minutes) min  \(stall.reason.rawValue)\n"
+                    + (stall.kind == .context ? "\(stall.pane ?? "-")  \(state)  \(stall.reason.rawValue)\n"
+                       : "\(stall.pane ?? "-")  \(state)  \(stall.minutes) min  \(stall.reason.rawValue)\n")
             }
         }
         if let at = status.lastSentAt {

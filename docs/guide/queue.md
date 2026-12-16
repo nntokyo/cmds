@@ -94,6 +94,7 @@ cmds stall notice --input-minutes 5 --queue-minutes 20
 cmds stall notice --idle-minutes 30          # an agent with nothing to do (default 10; 0: not told)
 cmds stall notice --idle-repeat on           # tell about an idle agent every hour, not once
 cmds stall notice --error-minutes 5          # an agent stopped on an error (default 3; 0: not told)
+cmds stall notice --context off              # stop telling about agents whose context is high
 cmds stall notice off
 ```
 
@@ -113,6 +114,10 @@ When it is on, cmds looks at the panes once a minute and keeps one line for the 
   「cmds 詰まり通知: ペイン p4 / エラーで停止 / 3 分 / 理由 network-error」. It is told as that only: not also as idle,
   asking (a usage limit's menu is a question too) or with an instruction not typed in. The minutes count from when the
   notice first saw the error. Errors are read where cmds understands the agent's screen (Claude Code today).
+- an agent whose context use crossed the threshold of Settings › Agents › Orchestration (80% by default), once per
+  crossing, whatever it is doing: 「cmds 詰まり通知: ペイン p12 / コンテキスト 83% / 理由 context-high」. It is told
+  again after its figure falls 10 points below the threshold and crosses it again. Agents that report no figure are
+  not told ([team board](team.md#context-use)). `--context off` turns only this kind off.
 
 The line always has this form: the pane, the state, the minutes and one of a fixed set of reasons
 (`permission-or-question`; `idle`; `api-error`, `network-error`, `login`, `limit` for an error; for a kept instruction `busy`, `needs-input`, `typed-input`, `no-agent`, `other-program`,

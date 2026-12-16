@@ -45,10 +45,14 @@ public enum StallNotice {
         public var idleRepeat: Bool
         /// An agent stopped on an error for this long is told; 0 = never.
         public var errorMinutes: Int
+        /// An agent whose context crossed Settings › Orchestration's threshold is told, once per crossing (#865).
+        public var contextNotice: Bool
 
         public init(enabled: Bool = false, toTag: String? = nil, inputMinutes: Int = StallNotice.defaultInputMinutes,
                     queueMinutes: Int = StallNotice.defaultQueueMinutes, idleMinutes: Int = StallNotice.defaultIdleMinutes,
-                    idleRepeat: Bool = false, errorMinutes: Int = StallNotice.defaultErrorMinutes) {
+                    idleRepeat: Bool = false, errorMinutes: Int = StallNotice.defaultErrorMinutes,
+                    contextNotice: Bool = true) {
+            self.contextNotice = contextNotice
             self.idleRepeat = idleRepeat
             self.errorMinutes = errorMinutes
             self.enabled = enabled
@@ -58,7 +62,7 @@ public enum StallNotice {
             self.idleMinutes = idleMinutes
         }
 
-        private enum CodingKeys: String, CodingKey { case enabled, toTag, inputMinutes, queueMinutes, idleMinutes, idleRepeat, errorMinutes }
+        private enum CodingKeys: String, CodingKey { case enabled, toTag, inputMinutes, queueMinutes, idleMinutes, idleRepeat, errorMinutes, contextNotice }
 
         /// Lenient: a missing or odd field takes its default.
         public init(from decoder: Decoder) throws {
@@ -74,6 +78,7 @@ public enum StallNotice {
             idleRepeat = (try? c.decodeIfPresent(Bool.self, forKey: .idleRepeat)) ?? false
             let error = (try? c.decodeIfPresent(Int.self, forKey: .errorMinutes)) ?? StallNotice.defaultErrorMinutes
             errorMinutes = StallNotice.idleMinutesRange.contains(error) ? error : StallNotice.defaultErrorMinutes
+            contextNotice = (try? c.decodeIfPresent(Bool.self, forKey: .contextNotice)) ?? true
         }
     }
 
@@ -86,6 +91,8 @@ public enum StallNotice {
         case idle
         /// The agent stopped on an error (the team board's `error`; #849).
         case error
+        /// The agent's context crossed the threshold (`ContextWatch`; #865). Told once per crossing.
+        case context
     }
 
     /// Why, as one of a fixed set of words (never text from the pane).
@@ -106,6 +113,8 @@ public enum StallNotice {
         case networkError = "network-error"
         case login
         case limit
+        /// Kind `context`.
+        case contextHigh = "context-high"
 
         public init(error: TurnError.Kind) {
             switch error {
@@ -138,8 +147,11 @@ public enum StallNotice {
         public var reason: Reason
         /// What the stall is remembered by between checks: the pane and the kind.
         public var key: String
+        /// Kind `context`: the figure, rounded.
+        public var percent: Int?
 
-        public init(pane: String?, kind: Kind, minutes: Int, reason: Reason, key: String) {
+        public init(pane: String?, kind: Kind, minutes: Int, reason: Reason, key: String, percent: Int? = nil) {
+            self.percent = percent
             self.pane = pane
             self.kind = kind
             self.minutes = minutes
@@ -173,6 +185,17 @@ public enum StallNotice {
         }
     }
 
+    /// An agent whose context is high now (`ContextWatch.high`), with its figure.
+    public struct Full: Equatable, Sendable {
+        public var pane: String
+        public var percent: Double
+
+        public init(pane: String, percent: Double) {
+            self.pane = pane
+            self.percent = percent
+        }
+    }
+
     /// The first instruction waiting for a pane.
     public struct Waiting: Equatable, Sendable {
         /// nil = the pane is not open.
@@ -197,7 +220,7 @@ public enum StallNotice {
     /// its instruction waits; an idle agent whose instruction is not typed in (text in its input box) is told as that
     /// instruction, not also as idle.
     public static func stalls(asking: [Asking], waiting: [Waiting], idle: [Asking] = [], errors: [Erring] = [],
-                              settings: Settings, toPane: String?) -> [Stall] {
+                              full: [Full] = [], settings: Settings, toPane: String?) -> [Stall] {
         var found: [Stall] = []
         var askingPanes = Set<String>()
         // A pane in error is told as that and nothing else: Claude Code's limit menu is also a question on screen, and
@@ -226,6 +249,11 @@ public enum StallNotice {
                   !errors.contains(where: { $0.pane == i.pane }) else { continue }
             found.append(Stall(pane: i.pane, kind: .idle, minutes: i.seconds / 60, reason: .idle,
                                key: "\(i.pane):\(Kind.idle.rawValue)"))
+        }
+        // Apart from the other kinds: a full context matters whether the agent works, asks or waits.
+        for f in full where settings.contextNotice && f.pane != toPane {
+            found.append(Stall(pane: f.pane, kind: .context, minutes: 0, reason: .contextHigh,
+                               key: "\(f.pane):\(Kind.context.rawValue)", percent: Int(f.percent.rounded())))
         }
         return found.sorted { ($0.minutes, $1.key) > ($1.minutes, $0.key) }
     }
@@ -284,6 +312,7 @@ public enum StallNotice {
         return stalls.filter { stall in
             guard let last = state.sentAt[stall.key] else { return true }
             if stall.kind == .idle, !repeatsIdle { return false }
+            if stall.kind == .context { return false }
             return now.timeIntervalSince(last) >= repeatInterval - repeatSlack
         }
     }
@@ -297,6 +326,8 @@ public enum StallNotice {
         case .undelivered: state = "預けた指示が未達"
         case .idle: state = "待機中"
         case .error: state = "エラーで停止"
+        case .context:
+            return "cmds 詰まり通知: ペイン \(stall.pane ?? "-") / コンテキスト \(stall.percent ?? 0)% / 理由 \(stall.reason.rawValue)"
         }
         return "cmds 詰まり通知: ペイン \(stall.pane ?? "-") / \(state) / \(stall.minutes) 分 / 理由 \(stall.reason.rawValue)"
     }
