@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.99.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.99.0</link>
-      <sparkle:version>123</sparkle:version>
-      <sparkle:shortVersionString>0.99.0</sparkle:shortVersionString>
+      <title>cmds 0.100.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.100.0</link>
+      <sparkle:version>124</sparkle:version>
+      <sparkle:shortVersionString>0.100.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 02:20:36 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 03:01:57 GMT</pubDate>
       <description><![CDATA[
 <h3>変更</h3>
 <ul>
-<li>CLI：知らないオプションを渡したとき、近いオプションを示すか（「--name のことですか？」）、そのコマンドのオプションが少なければ一覧を出します（#821）。</li>
+<li>cmds queue list：指示が待っている理由を分けて示します。エージェントが入力や許可を求めている、番号つきの選択肢を出している、入力欄が画面にない（ダイアログか、cmds が読めない画面）のどれかです（#824）。</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>CLI: an unknown option names the closest one ("did you mean --name?") or lists the command's options when there are a few, instead of only "unknown option" (#821).</li>
+<li>cmds queue list: an instruction held back says which it is: the agent asks for input or permission, shows a numbered choice, or its input box is not on screen (#824).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.99.0/cmds-0.99.0.dmg" length="21133383" type="application/octet-stream" sparkle:edSignature="LSUa9CszpHmFoqVZ+5oa0P1r7yzdfTz+dx+eQ/mz8r0WYxbGjCzzfNOK/8lzFZVePMLMZnrRDjV2x4eiWq/+CA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.100.0/cmds-0.100.0.dmg" length="21134054" type="application/octet-stream" sparkle:edSignature="9XCGTDXrudDFVX5/nxp7ouN21vaaAfoDNeeKl0xH27u42pd0+Js7p9CsyyDfgXdLX1ayCVWFJB5mkk8EDKE/BQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: WgGAwFSshFr/uhlXOXb2h51zCAQV/iMUkid8XkCvNrTei2n4dAZhGxTS1uxf8v3GUkT8M6mJQjx0e9pKtJOWCQ==
-length: 1710
+edSignature: rbhzwPbMY56a4o16pLLkNYw+sEGlidyhDGMh8s/ay6wGzKAaGH39O5ZDii9GGhGIrsB4x9XTMTFnfRQMDzfnCg==
+length: 1788
 -->
