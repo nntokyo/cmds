@@ -88,6 +88,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SyncServer.shared.startIfEnabled()
         SyncBluetoothPeripheral.shared.activate()
         SyncRemoteAccess.shared.activate()
+        // Devices a crash left running, and old screenshots (#861).
+        DeviceService.shared.cleanUpAfterCrash()
+        DispatchQueue.global(qos: .utility).async { DeviceService.removeOldScreenshots() }
         KeepAwakeManager.shared.start()
         Updater.shared.start()
         menuBarItem = MenuBarStatusItem(controller: controller) { [weak self] id, pane in self?.showWorkspace(id: id, pane: pane) }
@@ -126,6 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         VideoJobs.shared.stopAllForQuit()
         TransferCenter.shared.shutdown()
         SyncRemoteAccess.shared.shutdown()
+        // The simulators and emulators cmds started, only those (#861).
+        DeviceService.shared.shutdownForQuit()
         SyncServer.shared.stop()
         controller.saveSession()
         // Last: may show macOS's administrator dialog to restore lid-close sleep.

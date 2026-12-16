@@ -399,6 +399,52 @@ final class MCPServer {
              properties: ["path": string("Absolute path of a file or folder (relative paths are resolved against the server's working directory)."),
                           "diff": .object(["type": "boolean", "description": "Show the file as a unified diff."])],
              required: ["path"]),
+        Tool(name: "device_list",
+             description: "iOS simulators and Android emulators on this Mac (#861), with their state and ids. Physical phones are never listed or used.",
+             properties: [:], required: []),
+        Tool(name: "device_boot",
+             description: "Start a simulator or emulator without its own window (it takes 2-4 GB of memory; refused when memory is short or two devices cmds started run, unless force). Waits until it has started (up to a few minutes).",
+             properties: ["device": string("An id or a name from device_list."),
+                          "force": .object(["type": "boolean", "description": "Start even when memory is short. Ask the user first."])],
+             required: ["device"]),
+        Tool(name: "device_shutdown",
+             description: "Stop a running simulator or emulator. Stop the ones you started when you are done.",
+             properties: ["device": string("An id or a name from device_list.")], required: ["device"]),
+        Tool(name: "device_show",
+             description: "Show a running device's screen to the user in a preview pane beside your terminal, updated about once a second while it is open (view only; the user clicks in Simulator or the emulator). Returns the pane id; close it with close_pane when done.",
+             properties: ["device": string("An id or a name from device_list.")], required: ["device"]),
+        Tool(name: "device_install",
+             description: "Install an app on a running device from a file on this Mac: an .app bundle (iOS Simulator build, e.g. build/ios/iphonesimulator/Runner.app) or an .apk (Android).",
+             properties: ["device": string("An id or a name from device_list."),
+                          "path": string("Absolute path of the .app or .apk.")],
+             required: ["device", "path"]),
+        Tool(name: "device_launch",
+             description: "Start an app on a running device by its bundle identifier (iOS) or package name (Android). An iOS app already running is restarted.",
+             properties: ["device": string("An id or a name from device_list."),
+                          "app": string("Bundle identifier or package name, e.g. com.example.app."),
+                          "arguments": .object(["type": "array", "items": .object(["type": "string"]),
+                                                "description": "Launch arguments (iOS apps only)."])],
+             required: ["device", "app"]),
+        Tool(name: "device_terminate",
+             description: "Stop an app on a running device.",
+             properties: ["device": string("An id or a name from device_list."),
+                          "app": string("Bundle identifier or package name.")],
+             required: ["device", "app"]),
+        Tool(name: "device_open_url",
+             description: "Open a URL on a running device: a web page in its browser, or an app's own scheme (deep links). file: URLs are refused.",
+             properties: ["device": string("An id or a name from device_list."), "url": string("The URL.")],
+             required: ["device", "url"]),
+        Tool(name: "device_screenshot",
+             description: "See a running device's screen: returns the picture and the PNG's path; show: true also shows it in a preview pane.",
+             properties: ["device": string("An id or a name from device_list."),
+                          "show": .object(["type": "boolean", "description": "Also show it in a preview pane (default false)."])],
+             required: ["device"]),
+        Tool(name: "device_logs",
+             description: "A running device's recent log, at most 500 lines; only the app's lines when app is given (Android: the app must be running).",
+             properties: ["device": string("An id or a name from device_list."),
+                          "app": string("Bundle identifier or package name."),
+                          "lines": .object(["type": "number", "description": "Lines, 1 to 500 (default 200)."])],
+             required: ["device"]),
         Tool(name: "video_info",
              description: "A video or audio file on this Mac: length, size as shown, frame rate, codecs, whether it has sound, file size (#562).",
              properties: ["path": string("Absolute path (relative paths are resolved against the server's working directory).")],
@@ -890,6 +936,53 @@ final class MCPServer {
             ], Self.requestTimeout)
             let id = try recordOpenedPane(result)
             return [Self.text("Showing \(path) in preview pane \(id).")]
+        case "device_list":
+            struct List: Decodable { var devices: [DeviceInfo] }
+            let devices = try call("device.list", [:], 60).decode(List.self).devices
+            return [Self.text(devices.isEmpty ? "No simulators or emulators on this Mac." : devices.map(CLI.deviceLine).joined(separator: "\n"))]
+        case "device_boot":
+            let device = try call("device.boot", ["device": .string(try argument(arguments, "device")),
+                                                  "force": .bool(arguments["force"]?.boolValue == true)], 420).decode(DeviceInfo.self)
+            return [Self.text("Running: " + CLI.deviceLine(device))]
+        case "device_shutdown":
+            let device = try call("device.shutdown", ["device": .string(try argument(arguments, "device"))], 90).decode(DeviceInfo.self)
+            return [Self.text("Stopped: " + CLI.deviceLine(device))]
+        case "device_show":
+            let opened = try call("device.show", ["device": .string(try argument(arguments, "device")), "pane": envPane.json], 60)
+            let id = try recordOpenedPane(opened)
+            return [Self.text("Showing the device's screen in preview pane \(id).")]
+        case "device_install":
+            _ = try call("device.install", ["device": .string(try argument(arguments, "device")),
+                                            "path": .string(absolutePath(try argument(arguments, "path")))], 360)
+            return [Self.text("Installed.")]
+        case "device_launch":
+            var params: [String: JSONValue] = ["device": .string(try argument(arguments, "device")), "app": .string(try argument(arguments, "app"))]
+            if let raw = arguments["arguments"], raw != .null { params["arguments"] = raw }
+            let result = try call("device.launch", params, 90)
+            return [Self.text(result["result"]?.stringValue ?? "Started.")]
+        case "device_terminate":
+            _ = try call("device.terminate", ["device": .string(try argument(arguments, "device")), "app": .string(try argument(arguments, "app"))], 60)
+            return [Self.text("Stopped.")]
+        case "device_open_url":
+            _ = try call("device.open_url", ["device": .string(try argument(arguments, "device")), "url": .string(try argument(arguments, "url"))], 60)
+            return [Self.text("Opened.")]
+        case "device_screenshot":
+            let path = try call("device.screenshot", ["device": .string(try argument(arguments, "device"))], 60)["path"]?.stringValue ?? ""
+            var note = "Screenshot: \(path)"
+            if arguments["show"]?.boolValue == true,
+               let opened = try? call("pane.open_file", ["pane": envPane.json, "path": .string(path), "focus": .bool(false)], Self.requestTimeout),
+               let pane = try? recordOpenedPane(opened) {
+                note += " (showing it in preview pane \(pane))"
+            }
+            guard let png = FileManager.default.contents(atPath: path) else { return [Self.text(note)] }
+            let image = MCPImage.content(png: png)
+            return [Self.text(note + (image.note.map { " " + $0 } ?? "")), image.json]
+        case "device_logs":
+            var params: [String: JSONValue] = ["device": .string(try argument(arguments, "device"))]
+            if let app = arguments["app"]?.stringValue, !app.isEmpty { params["app"] = .string(app) }
+            if let lines = arguments["lines"]?.doubleValue { params["lines"] = .number(lines.rounded()) }
+            let text = try call("device.logs", params, 120)["text"]?.stringValue ?? ""
+            return [Self.text(text.isEmpty ? "(no log lines)" : text)]
         case "video_info":
             let path = absolutePath(try argument(arguments, "path"))
             let info = try call("video.info", ["path": .string(path)], Self.requestTimeout).decode(VideoInfo.self)

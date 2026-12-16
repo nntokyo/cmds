@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Simulators and emulators: `cmds device list|boot|shutdown|show|install|launch|terminate|open-url|screenshot|logs` and the `device_*` MCP tools let you and any agent use the iOS Simulator and the Android Emulator from cmds to check an app while it is built. Devices start without their own windows after a memory check; `show` puts a device's screen in a preview pane beside you; the devices cmds started stop when it quits. Physical phones are never listed or used (#861).
+
 ## [0.108.0] - 2026-12-16
 
 ### Fixed

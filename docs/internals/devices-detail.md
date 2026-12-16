@@ -152,6 +152,6 @@ days is removed at launch.
 1. `DeviceList` with the filters and tests.
 2. `DeviceService`: list, boot, shutdown and the memory check, with `devices-started.json`.
 3. install, launch, terminate, open-url, screenshot and logs.
-4. API, CLI and MCP, and a guide page for devices.
+4. API, CLI and MCP; [the guide](../guide/devices.md).
 5. The view-only device pane (iOS by polling; Android by `screencap`, with gRPC in the second release).
 6. Review, CHANGELOG, release.
