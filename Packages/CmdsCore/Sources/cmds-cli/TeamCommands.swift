@@ -112,7 +112,7 @@ extension Format {
         return orders.map { o in
             let check: String
             if let at = o.checkedAt { check = "checked \(clock(at))" } else if let at = o.checkAt { check = "check \(clock(at))" } else { check = "no check" }
-            let typed = o.typedAt.map { " at \(clock($0))" } ?? ""
+            let typed = (o.typedAt.map { " at \(clock($0))" } ?? "") + (o.stoppedAtLimit == true ? " (stopped at limit)" : "")
             return "\(o.id)  \(clock(o.queuedAt))  \(o.from ?? "-") → \(o.toPane) (\(o.toWorkspace))  \(o.outcome.rawValue)\(typed)  \(check)  \(o.summary)\n"
         }.joined()
     }

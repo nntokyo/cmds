@@ -212,8 +212,20 @@ deferred to after the reset when no switch can happen (`ContinueAtReset` exists 
 showing the question reads `asks`, as only the person answers it). A permission prompt, question or choice on screen
 reads `asks` too and is told by the stall notice; only idle leaves those panes out, and their errors are not read.
 Order checks count `switching` as work (a switch quits only an idle agent, so it follows the order's turn). Queue
-holds are still reported (`waiting`), with their reason. Not yet: `outcome .stoppedAtLimit` for orders, and the
-one summary line for panes waiting at the account question.
+holds are still reported (`waiting`), with their reason. Not yet: the one summary line for panes waiting at the
+account question.
+
+**As built (part 4):** not an `Outcome` case but optional `TeamOrder.stoppedAtLimit` (with `limitDeferredSince`,
+`limitSettling`), so an older cmds still decodes the orders. `Pane.limitHitAt` is set by `handleLimitHit` for a new
+usage limit of the whole account only (not a rate limit or one model's window). At a due check,
+`TeamOrderBook.limitCheckStep`: a limit hit after `typedAt`, with no end of the order's turn before it
+(`turnEnded`: the board's history shows working after `typedAt`, then idle or stopped more than a minute before the
+hit), puts the check off 10 minutes at a time while the pane is switching or `isOnLimitedAccount` (at most 6 h from
+the first put-off), then once more 10 minutes after that ends unless the pane worked since the hit
+(`limitSettling`), then checks. The line says the turn stopped at the limit, and whether the pane worked since the
+hit (`agentSignals.workedSince(limitHitAt)`; the board's `switching` is not counted there). `Pane.limitHitAt` is not
+saved: after a restart (or with the pane closed), orders already marked keep the mark and are told "not seen working
+since" rather than claiming work cmds cannot see.
 
 - **TeamBoard:**
   - `state` is `switching` while the pane's switch is `waitingForIdle`, `quitting` or `resuming`. It never uses

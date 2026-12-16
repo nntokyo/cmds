@@ -39,6 +39,13 @@ public struct TeamOrder: Codable, Equatable, Sendable, Identifiable {
     public var checkedAt: Date?
     public var checkNote: String?
     public var told: Bool?
+    /// The order's turn stopped at the account limit: the pane hit it after the order went in (#858). Optional fields,
+    /// so files written by an older cmds decode, and an older cmds reads these.
+    public var stoppedAtLimit: Bool?
+    /// The check was put off while an account switch moved the pane or its account stayed limited: since when, and
+    /// whether the last put-off was the one after the switch ended (the pane gets time to take up the turn again).
+    public var limitDeferredSince: Date?
+    public var limitSettling: Bool?
 
     public static let summaryLimit = 100
 
@@ -113,6 +120,60 @@ public struct TeamOrderBook: Codable, Sendable {
 
     public var hasOpenChecks: Bool { orders.contains(where: \.checkOpen) }
 
+    /// How long a check waits after the account switch that followed the limit, and at most in all (#858).
+    public static let limitSettle: TimeInterval = 10 * 60
+    public static let limitDeferLimit: TimeInterval = 6 * 3600
+
+    public enum LimitCheckStep: Equatable, Sendable {
+        /// Check now (the turn may have stopped at the limit: `stoppedAtLimit`).
+        case check(stoppedAtLimit: Bool)
+        /// Put the check off to `until`; `settling`: the switch is over, the pane gets time to go on.
+        case putOff(until: Date, settling: Bool)
+    }
+
+    /// A due check of an order whose turn stopped at the account limit (`limitHitAt`, after it went in, with no end of
+    /// the turn before it: `turnEnded`): put off while a switch moves the pane or its account stays limited
+    /// (`paneHeld`), for at most `limitDeferLimit` from the first put-off; once that ends, put off `limitSettle` more
+    /// unless the pane worked since the hit, so the resumed session can take the turn up again; then checked (#858).
+    public static func limitCheckStep(_ order: TeamOrder, limitHitAt: Date?, turnEnded: Bool = false,
+                                      workedSinceHit: Bool = false, paneHeld: Bool, now: Date) -> LimitCheckStep {
+        guard let typedAt = order.typedAt, let hit = limitHitAt, hit >= typedAt, !turnEnded else {
+            return .check(stoppedAtLimit: order.stoppedAtLimit ?? false)
+        }
+        let since = order.limitDeferredSince ?? now
+        guard now.timeIntervalSince(since) < limitDeferLimit else { return .check(stoppedAtLimit: true) }
+        if paneHeld { return .putOff(until: now.addingTimeInterval(limitSettle), settling: false) }
+        if order.limitSettling != true, !workedSinceHit {
+            return .putOff(until: now.addingTimeInterval(limitSettle), settling: true)
+        }
+        return .check(stoppedAtLimit: true)
+    }
+
+    /// Idle this long before the limit was seen: the turn had ended (a later turn hit the limit, not the order's).
+    public static let turnEndLead: TimeInterval = 60
+
+    /// Did the order's turn end before the limit `hit`? The board's history shows the pane working after `typedAt`, then
+    /// idle (or stopped) from more than `turnEndLead` before the hit.
+    public static func turnEnded(history: [TeamTracker.Change], typedAt: Date, before hit: Date) -> Bool {
+        let busy: Set<MemberState> = [.working, .background]
+        guard let started = history.first(where: { $0.at >= typedAt && busy.contains($0.state) })?.at else { return false }
+        return history.contains { $0.at > started && $0.at < hit.addingTimeInterval(-turnEndLead)
+            && ($0.state == .idle || $0.state == .stopped) }
+    }
+
+    public mutating func putOff(id: String, until: Date, settling: Bool, at now: Date) {
+        guard let index = orders.firstIndex(where: { $0.id == id }) else { return }
+        orders[index].stoppedAtLimit = true
+        orders[index].checkAt = until
+        if orders[index].limitDeferredSince == nil { orders[index].limitDeferredSince = now }
+        orders[index].limitSettling = settling
+    }
+
+    public mutating func markStoppedAtLimit(id: String) {
+        guard let index = orders.firstIndex(where: { $0.id == id }) else { return }
+        orders[index].stoppedAtLimit = true
+    }
+
     /// Did the pane work after the order went in? From the board's history (`TeamTracker`): a `working` or `background`
     /// state that began at or after `typedAt`, or was the state then (it started before the board saw it). The queue
     /// types only into a free agent, so work from then on is work on it (or on what it led to).
@@ -133,6 +194,10 @@ public struct TeamOrderBook: Codable, Sendable {
         switch order.outcome {
         case .waiting:
             what = member == nil ? "was not typed: the pane closed first" : "has not gone in yet: the pane was not free to take it"
+        case .delivered where order.stoppedAtLimit == true, .unconfirmed where order.stoppedAtLimit == true:
+            // `worked`: since the limit (the pane went on after the switch or the reset).
+            what = worked ? "went in, its turn stopped at the account limit, and the pane worked again after that"
+                : "went in, but its turn stopped at the account limit and the pane has not been seen working since"
         case .delivered, .unconfirmed:
             what = worked ? "went in and the pane worked on it" : "went in, but the pane has not been seen working since"
         case .cancelled:

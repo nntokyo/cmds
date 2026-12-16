@@ -86,7 +86,14 @@ It also keeps a record: who sent it (the pane you ran it in), to which pane, its
 With `--check MINUTES` (1 to 1440), the sending pane is told at that time, through its own queue, how things stand. The note says:
 - whether the instruction went in, or was taken out or not finished;
 - whether the pane was seen working since;
+- whether its turn stopped at the account limit (and whether the pane worked again after that);
 - the pane's state now.
+
+When the pane hit its Claude account's limit after the instruction went in, the check waits while an account switch
+moves the pane or the account stays limited (10 minutes at a time, at most 6 hours after it was due), then 10 minutes
+more once the switch is over unless the pane already went on, so the resumed session can take the work up again.
+Only a limit that stops a turn counts (the whole account's usage limit), and only when the instruction's turn had not
+ended before it. `cmds team orders` marks it "(stopped at limit)".
 
 The note carries ids, states and minutes, never the other pane's text or even the workspace's title (it can be a folder name the pane chose).
 

@@ -86,6 +86,8 @@ final class Pane {
     /// Limit lines already handled in this pane, per account (`<source>|<account>|…`), until the limit they recorded
     /// ends, at least 5 h: Claude Code keeps showing the line while it waits.
     var seenLimitLines: [String: Date] = [:]
+    /// When this pane last hit an account limit (a new limit line, #858): team order checks tell a turn it stopped.
+    var limitHitAt: Date?
     /// After a switch: limit lines that are not the new account's: the previous account's, and every one the resumed
     /// session shows again from its transcript (also older limits of the conversation). Ignored while on screen.
     var carriedLimitLines: Set<String> = []
