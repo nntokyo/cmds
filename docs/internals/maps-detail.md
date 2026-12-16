@@ -644,6 +644,15 @@ Issue titles from strangers, folder names and table names are text, never syntax
 
 Tested with CRLF files, missing end markers, two blocks and a symlinked file.
 
+**As built, stage 1 (#855):** `DatabaseSchema`, `ERText`, `SQLiteSchema` and `MapFile` in `CmdsCore/Maps`, and `cmds er` in the CLI (no app needed). It reads SQLite files only; SQL, Prisma, Rails and migrations folders are stage 2. Where it differs from the plan above:
+- **`SQLITE_DBCONFIG_DEFENSIVE`** is not set: `sqlite3_db_config` is a C variadic function, which Swift cannot call. What it blocks are writes, which a read-only, immutable, `query_only` connection cannot make. `PRAGMA trusted_schema = OFF` is set, and attached databases are limited to 0.
+- **Unique keys** also come from `CREATE UNIQUE INDEX` (origin `c`), but not from partial or expression indexes.
+- **Virtual tables' storage tables** (`docs_data`, `docs_content`… for FTS5) are counted with their virtual table in the closing comment, not drawn. Tables are told apart by their `CREATE` text after leading comments, never with `pragma_table_list`, which compiles views and connects virtual tables to count their columns.
+- **Attribute words** keep ASCII letters, digits, `_`, `-`, `()` and `[]`; any other run becomes one `_` (so non-ASCII column names become `column3`, with the real name in the comment). Mermaid shows a comment holding `#quot;` as empty, so a `"` there is written as `'`.
+- **Generated table names** skip any `T1`, `T2`… already used. A parent that a key names but the schema lacks is drawn as a bare table.
+- **The closing comment** has no entry for a `-wal` file: that warning goes to stderr, with the preview-budget warning.
+- **Output** is a fenced `mermaid` block, on stdout or between the markers. It is read back with `ERDiagram.parse` before it is printed or written, and was checked with Mermaid 11 in a browser (tricky names, keywords, aliases).
+
 ### Phase 3: small edits and a live map
 
 **`cmds map add FILE --under LABEL TEXT`** (mind map) inserts a node under the node whose label is exactly LABEL, at that node's indentation plus 2.

@@ -1,0 +1,81 @@
+import Foundation
+
+/// A database schema read from a file for `cmds er` (#855, maps-detail.md Phase 2): tables, columns and keys. No rows.
+public struct DatabaseSchema: Equatable, Sendable {
+    public struct Column: Equatable, Sendable {
+        public var name: String
+        public var type: String
+        public var notNull: Bool
+
+        public init(name: String, type: String, notNull: Bool = false) {
+            self.name = name; self.type = type; self.notNull = notNull
+        }
+    }
+
+    public struct ForeignKey: Equatable, Sendable {
+        /// The child's columns, in key order.
+        public var columns: [String]
+        public var parent: String
+        /// nil: the parent's primary key.
+        public var parentColumns: [String]?
+
+        public init(columns: [String], parent: String, parentColumns: [String]? = nil) {
+            self.columns = columns; self.parent = parent; self.parentColumns = parentColumns
+        }
+    }
+
+    public struct Table: Equatable, Sendable {
+        public var name: String
+        public var columns: [Column]
+        public var primaryKey: [String]
+        /// Unique keys other than the primary key (each a set of columns).
+        public var uniques: [[String]]
+        public var foreignKeys: [ForeignKey]
+
+        public init(name: String, columns: [Column] = [], primaryKey: [String] = [], uniques: [[String]] = [],
+                    foreignKeys: [ForeignKey] = []) {
+            self.name = name; self.columns = columns; self.primaryKey = primaryKey; self.uniques = uniques
+            self.foreignKeys = foreignKeys
+        }
+    }
+
+    public var tables: [Table]
+    /// What is listed by name only or could not be read ("view recent_orders"), for the diagram's closing comment.
+    public var notRead: [String]
+    /// Notes for the person running the command (printed to stderr, never into the diagram).
+    public var warnings: [String]
+
+    public init(tables: [Table] = [], notRead: [String] = [], warnings: [String] = []) {
+        self.tables = tables; self.notRead = notRead; self.warnings = warnings
+    }
+
+    /// Only the named tables (and the keys between them); nil when a name is not a table here.
+    public func only(_ names: [String]) -> Result<DatabaseSchema, ERText.Failure> {
+        let known = Set(tables.map(\.name))
+        if let missing = names.first(where: { !known.contains($0) }) {
+            return .failure(ERText.Failure("no table named “\(missing)”"))
+        }
+        let wanted = Set(names)
+        var copy = self
+        copy.tables = tables.filter { wanted.contains($0.name) }.map { table in
+            var table = table
+            table.foreignKeys = table.foreignKeys.filter { wanted.contains($0.parent) }
+            return table
+        }
+        return .success(copy)
+    }
+
+    /// Only the key columns: primary, unique and foreign-key columns.
+    public func keysOnly() -> DatabaseSchema {
+        var copy = self
+        copy.tables = tables.map { table in
+            var keys = Set(table.primaryKey)
+            for unique in table.uniques { keys.formUnion(unique) }
+            for key in table.foreignKeys { keys.formUnion(key.columns) }
+            var table = table
+            table.columns = table.columns.filter { keys.contains($0.name) }
+            return table
+        }
+        return copy
+    }
+}

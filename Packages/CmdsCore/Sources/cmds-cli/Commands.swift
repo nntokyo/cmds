@@ -154,7 +154,7 @@ extension CLI {
     ] + accountCommands + [  // AccountCommands.swift
         exportCommand,  // TransferCommands.swift
         importCommand,
-    ] + scheduleCommands + filesCommands + [  // ScheduleCommands.swift, FilesCommands.swift
+    ] + scheduleCommands + filesCommands + mapCommands + [  // ScheduleCommands.swift, FilesCommands.swift, MapCommands.swift
         mcpCommand,  // MCPServer.swift
         changesCommand,  // WorktreeCommands.swift
         Command(name: "stats", usage: "stats [--watch [seconds]]",

@@ -93,6 +93,22 @@ How it reads the block:
   - If the diagram changed since it was drawn or since you opened the sheet, or the result is something cmds would not draw, cmds says why and nothing is written.
   - ⌘Z undoes the edit.
 
+### Writing an ER diagram from a SQLite database
+
+`cmds er app.db` prints an ER diagram of a SQLite database file as a `mermaid` block (#855). `cmds er app.db --out docs/schema.md` writes it into a Markdown file instead, between `<!-- cmds:er -->` and `<!-- /cmds:er -->`. Running it again replaces only that block, so the rest of the file stays yours.
+
+- **What it shows:** each table with its columns, types and keys (PK, FK, UK). Each foreign key becomes a relationship from the table that holds it:
+  - `}o--||` for a required key and `}o--o|` for one that can be empty;
+  - `|o` instead of `}o` when the key is also unique;
+  - a solid line only when the key is part of the table's primary key, and a dashed one otherwise.
+- **Names:** a table name that is not a plain word (spaces, signs, a Mermaid keyword such as `class`) is written as `T1`, `T2`… with the real name shown. A column name or type with spaces or signs is written with `_`, and the real one goes into the attribute's comment.
+- **What it leaves out:** views and virtual tables (full-text search, R-Tree) are listed by name in a comment at the end, never opened.
+- **Smaller diagrams:** `--keys-only` keeps only the key columns, and `--tables users,orders` keeps the named tables and the keys between them. cmds warns when the diagram is larger than the preview draws.
+- **Safety:** the database is opened read-only and as unchanging. cmds never writes to it, locks it or reads its rows, and the file's date stays the same. When a `-wal` file is next to it, recent changes may be missing and cmds says so.
+- **Writing the file:** nothing is written when the block is already up to date, or when the file changed while cmds was writing (it says so). A file reached through a link is written in its real place.
+
+SQL dumps, migrations folders, Prisma schemas and Rails `schema.rb` come in a later version.
+
 ## When cmds does not draw a block
 
 A block is left as a code block in three cases:
@@ -107,4 +123,4 @@ Diagrams inside lists or quotes are not drawn. Put them at the top level of the 
 - **Nothing in a diagram runs.** cmds builds the drawing from the parsed text, the page runs no scripts, and all text is escaped. The ER diagram controls are cmds' own script, kept apart from the page. It can only tell cmds that a table moved or which table to edit; cmds checks that, and edits happen in cmds' own sheet.
 - **Links** go only to `https`/`http` addresses (with any user name or password removed) and to the repository's issues.
 - **Each diagram has a text version** for VoiceOver, copying, find and printing: a list for a mind map, a table for a roadmap, and a table per entity plus a list of relationships for an ER diagram. Long labels are cut in the drawing but whole in the text version.
-- **Comment markers:** the lines `<!-- cmds:NAME -->` and `<!-- /cmds:NAME -->` (used by generated diagrams later) are hidden. Any other HTML comment is shown, so a file cannot hide text from you.
+- **Comment markers:** the lines `<!-- cmds:NAME -->` and `<!-- /cmds:NAME -->` (used by `cmds er`) are hidden. Any other HTML comment is shown, so a file cannot hide text from you.
