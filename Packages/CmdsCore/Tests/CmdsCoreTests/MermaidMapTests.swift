@@ -334,9 +334,9 @@ final class MermaidMapTests: XCTestCase {
         let fm = FileManager.default
         let repo = root.appendingPathComponent("repo")
         try fm.createDirectory(at: repo.appendingPathComponent(".git/worktrees/wt"), withIntermediateDirectories: true)
-        try fm.createDirectory(at: repo.appendingPathComponent("docs"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: repo.appendingPathComponent("notes"), withIntermediateDirectories: true)
         try "[remote \"origin\"]\n  url = git@github.com:o/r.git\n".write(to: repo.appendingPathComponent(".git/config"), atomically: true, encoding: .utf8)
-        XCTAssertEqual(GitRemote.issueBase(forFileAt: repo.appendingPathComponent("docs/plan.md").path)?.absoluteString,
+        XCTAssertEqual(GitRemote.issueBase(forFileAt: repo.appendingPathComponent("notes/plan.md").path)?.absoluteString,
                        "https://github.com/o/r/issues/")
         // A worktree: `.git` is a file, the shared config is found through `commondir`.
         let wtData = repo.appendingPathComponent(".git/worktrees/wt")
