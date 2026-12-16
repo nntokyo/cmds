@@ -434,7 +434,7 @@ It is read again on each render, off the main thread; the reads are a few small 
 
 - `Packages/CmdsCore/Sources/CmdsCore/Preview/MermaidMap.swift`: detection, the budget, the text rules, and the SVG and text twin.
 - `Packages/CmdsCore/Sources/CmdsCore/Preview/MindMap.swift`, `Roadmap.swift`, `ERDiagram.swift`: parsers and layouts.
-- `ERLayout` and `ERDrawing` live in `ERDiagram.swift` with the parser (#854).
+- ER diagrams: `ERDiagram.swift` (parser), `ERLayout.swift` (layout and `arrange` for boxes moved by hand), `ERDrawing.swift` (SVG and text twin), `ERInteraction.swift` (the preview's own script) and `ERTextEdit.swift` (edits from the diagram, `ERFileText`) (#854, #878).
 - `Packages/CmdsCore/Sources/CmdsCore/Preview/GitRemote.swift`.
 - `Packages/CmdsCore/Sources/CmdsCore/Preview/MarkdownHTML.swift`:
   - the fence branch, raw fence lines, and `context`;
