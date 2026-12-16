@@ -291,4 +291,16 @@ final class ScheduleCLITests: XCTestCase {
         XCTAssertTrue(lines[0].hasPrefix("s1a2b3c4d  Daily report  removed 2026-11-04 10:00 by p12  daily 09:00 → start /src/app"), lines[0])
         XCTAssertEqual(lines[1], "s00000003  bot  dropped 2026-11-04 10:00 (trigger.type: unknown)  (cannot be restored; --json shows it)")
     }
+
+    /// Words outside the options are not guessed at: the error says where they belong (#813).
+    func testAddStrayWords() {
+        XCTAssertEqual(CLI.scheduleAddStrayWords(["Report"], hasName: false),
+                       "unexpected \"Report\": the name goes in --name (cmds schedule add --name \"Report\" TRIGGER ACTION; see --help)")
+        XCTAssertTrue(CLI.scheduleAddStrayWords(["world"], hasName: true).contains("put a text with spaces in quotes"))
+        XCTAssertTrue(CLI.scheduleAddStrayWords(["a", "b"], hasName: false).hasPrefix("unexpected \"a b\": put a text"))
+        // A word of an unquoted --send text, a dash word or one needing escapes: no --name suggestion.
+        XCTAssertTrue(CLI.scheduleAddStrayWords(["world"], hasName: false, hasText: true).contains("put a text with spaces in quotes"))
+        XCTAssertTrue(CLI.scheduleAddStrayWords(["-5"], hasName: false).contains("put a text with spaces in quotes"))
+        XCTAssertTrue(CLI.scheduleAddStrayWords(["a\"b"], hasName: false).contains("put a text with spaces in quotes"))
+    }
 }
