@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.100.0] - 2026-12-16
+
 ### Changed
 
 - `cmds queue list`: an instruction held back says which it is: the agent asks for input or permission, shows a numbered choice, or its input box is not on screen (#824).
