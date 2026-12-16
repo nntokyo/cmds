@@ -95,6 +95,17 @@ final class APIServer {
                 Task { @MainActor in
                     await respond(id, to: connection) { try await DeviceAPI.perform(method, params) }
                 }
+            case "account.config_check":
+                // Read only, local socket only (#858): files are read off the main thread.
+                let all = try params.bool("all") ?? false
+                let accounts: [(name: String, folder: String)] = controller.claudeAccounts.accounts.map { ($0.name, ClaudeAccounts.expandedPath($0.configDir)) }
+                Task { @MainActor in
+                    await respond(id, to: connection) {
+                        let findings = await Task.detached(priority: .utility) { ConfigCheck.compare(accounts: accounts, all: all) }.value
+                        return try JSONValue.from(["home": accounts.first { ConfigCheck.isDirectory($0.folder, .default) }?.name ?? "",
+                                                   "findings": try JSONValue.from(findings)] as [String: JSONValue])
+                    }
+                }
             case let method where VideoAPI.methods.contains(method):
                 // Video editing (#562): renders run one at a time off the main thread (VideoJobs).
                 Task { @MainActor in
