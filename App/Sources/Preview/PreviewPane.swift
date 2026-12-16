@@ -183,8 +183,8 @@ final class PreviewPane: NSView {
     var pendingERState: String?
     /// The file whose page is on screen (set when its load finishes), and the one loading: the script's messages are
     /// only taken while they are the pane's file, so a click on the old page while another file loads does nothing.
-    var shownPath: String?
-    var loadingPath: String?
+    private(set) var shownPath: String?
+    private(set) var loadingPath: String?
 
     // MARK: - Loading
 
