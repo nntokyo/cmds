@@ -90,7 +90,7 @@ final class MCPServer {
         """
 
     private let environment: [String: String]
-    private let call: Call
+    let call: Call
     /// Panes this server opened, oldest first. close_pane accepts these, and panes the app says were opened from our
     /// terminal pane (`pane.close` with `openedBy`; #165).
     private(set) var openedPanes: [String] = []
@@ -98,7 +98,7 @@ final class MCPServer {
     /// `commandSeq`), so terminal_wait waits for the one typed then, even when it already finished.
     private var commandSeqAtSend: [String: Int] = [:]
     /// The browser pane browser_* tools use when no pane is given: the last one this server opened.
-    private var lastBrowserPane: String?
+    var lastBrowserPane: String?
     /// The files pane open_file showed a folder in (#490): the next folder goes there instead of another split.
     private var lastFilesPane: String?
     /// When skills.list last failed (`enabledSkills`).
@@ -117,9 +117,9 @@ final class MCPServer {
     /// The working folder (tests); else the agent's, where it started this server.
     private let directory: String?
 
-    private func issueDirectory() -> String { directory ?? FileManager.default.currentDirectoryPath }
+    func issueDirectory() -> String { directory ?? FileManager.default.currentDirectoryPath }
 
-    private var envPane: String? { nonEmpty(environment[CmdsEnv.paneID]) }
+    var envPane: String? { nonEmpty(environment[CmdsEnv.paneID]) }
     var insideCmds: Bool { envPane != nil }
     private var envWorkspace: String? { nonEmpty(environment[CmdsEnv.workspaceID]) }
 
@@ -246,10 +246,10 @@ final class MCPServer {
         ])
     }
 
-    private struct ToolError: Error { let message: String }
+    struct ToolError: Error { let message: String }
 
     /// A render's answer: the result shown in a preview pane when done, else how to follow it.
-    private func videoResult(_ status: VideoJobStatus, show: Bool) throws -> [JSONValue] {
+    func videoResult(_ status: VideoJobStatus, show: Bool) throws -> [JSONValue] {
         switch status.state {
         case .done:
             guard show else { return [Self.text(status.summary)] }
@@ -296,7 +296,7 @@ final class MCPServer {
     }
 
     /// A string argument; `allowEmpty` accepts "" (set_status clears with it).
-    private func argument(_ arguments: JSONValue, _ key: String, allowEmpty: Bool = false) throws -> String {
+    func argument(_ arguments: JSONValue, _ key: String, allowEmpty: Bool = false) throws -> String {
         guard let value = arguments[key]?.stringValue, allowEmpty || !value.isEmpty else {
             throw ToolError(message: "missing argument: \(key)")
         }
@@ -304,12 +304,12 @@ final class MCPServer {
     }
 
     /// `body`, with a bad argument it reports (`RPCError`) as the tool's error: nothing is sent.
-    private func toolArguments<T>(_ body: () throws -> T) throws -> T {
+    func toolArguments<T>(_ body: () throws -> T) throws -> T {
         do { return try body() } catch let error as RPCError { throw ToolError(message: error.message) }
     }
 
     /// The id of the pane a request opened, remembered (also for browser_* defaults).
-    private func recordOpenedPane(_ result: JSONValue) throws -> String {
+    func recordOpenedPane(_ result: JSONValue) throws -> String {
         guard let id = result["id"]?.stringValue else { throw ToolError(message: "the app returned no pane id") }
         if !openedPanes.contains(id) { openedPanes.append(id) }
         return id
@@ -317,7 +317,7 @@ final class MCPServer {
 
     /// A browser_* request to `pane` if given, else the last browser pane we opened, else the workspace's browser pane
     /// (the app picks it). A last pane the user has meanwhile closed is forgotten and the workspace's pane used instead.
-    private func browserCall(_ method: String, _ arguments: JSONValue, _ params: [String: JSONValue?] = [:],
+    func browserCall(_ method: String, _ arguments: JSONValue, _ params: [String: JSONValue?] = [:],
                              timeout: TimeInterval) throws -> JSONValue {
         func send(_ target: [String: JSONValue?]) throws -> JSONValue {
             try call(method, params.merging(target) { $1 }, timeout)
@@ -336,7 +336,7 @@ final class MCPServer {
 
     /// A DevTools request (#167); an app without the method says to update.
     /// What browser_snapshot_tree / browser_click / browser_fill / browser_wait_for say.
-    private func pageActionContent(_ action: BrowserPageAction, _ result: JSONValue) -> [JSONValue] {
+    func pageActionContent(_ action: BrowserPageAction, _ result: JSONValue) -> [JSONValue] {
         switch action {
         case .tree:
             var text = "\(result["title"]?.stringValue ?? "") — \(result["url"]?.stringValue ?? "")\n"
@@ -356,13 +356,13 @@ final class MCPServer {
         }
     }
 
-    private func devToolsCall(_ method: String, _ arguments: JSONValue, _ params: [String: JSONValue?]) throws -> JSONValue {
+    func devToolsCall(_ method: String, _ arguments: JSONValue, _ params: [String: JSONValue?]) throws -> JSONValue {
         try newMethod(method) { try browserCall(method, arguments, params, timeout: Self.pageTimeout) }
     }
 
     /// `body`, a request to `method`; an app without it (older than the feature) is the tool's error
     /// `CLIError.olderApp(method)`.
-    private func newMethod<T>(_ method: String, _ body: () throws -> T) throws -> T {
+    func newMethod<T>(_ method: String, _ body: () throws -> T) throws -> T {
         do {
             return try body()
         } catch let error as CLIError where error.isMethodNotFound {
@@ -371,222 +371,9 @@ final class MCPServer {
     }
 
     private func run(_ name: String, _ arguments: JSONValue) throws -> [JSONValue] {
+        if let content = try runBrowserTool(name, arguments) { return content }
+        if let content = try runDeviceOrVideoTool(name, arguments) { return content }
         switch name {
-        case "browser_open":
-            var params: [String: JSONValue?] = ["pane": envPane.json, "url": .string(try argument(arguments, "url")),
-                                                "focus": .bool(false), "reuse": .bool(true)]
-            if let profile = arguments["profile"]?.stringValue {
-                params["profile"] = .string(try toolArguments { try BrowserProfile.change(profile) ?? "" })
-            }
-            let result = try call("browser.open", params, Self.requestTimeout)
-            let id = try recordOpenedPane(result)
-            lastBrowserPane = id
-            if case .string(let wanted)?? = params["profile"], !wanted.isEmpty, result["profile"]?.stringValue != wanted {
-                throw ToolError(message: "Opened browser pane \(id), but this cmds app has no login profiles (update cmds): "
-                                + "the page uses the shared data.")
-            }
-            return [Self.text("Opened browser pane \(id).")]
-        case "browser_profile":
-            guard let envPane else { throw ToolError(message: "CMDS_PANE_ID is not set") }
-            let target = nonEmpty(arguments["pane"]?.stringValue) ?? envPane
-            var params: [String: JSONValue?] = ["pane": .string(target), "openedBy": .string(envPane)]
-            if let profile = arguments["profile"]?.stringValue {
-                params["profile"] = .string(try toolArguments { try BrowserProfile.change(profile) ?? "" })
-            }
-            let result = try newMethod("browser.profile") { try call("browser.profile", params, Self.requestTimeout) }
-            let state = try decode(result, as: BrowserProfileState.self, what: "profile")
-            let whose = target == envPane ? "Pages opened from your terminal use" : "\(target) uses"
-            var lines = ["\(whose) the login profile \(BrowserProfile.label(state.profile))."]
-            lines.append(state.profiles.isEmpty ? "No named profiles yet."
-                         : "Profiles: " + state.profiles.map { "\"\($0)\"" }.joined(separator: ", "))
-            return [Self.text(lines.joined(separator: "\n"))]
-        case "browser_navigate":
-            let url = try argument(arguments, "url")
-            let result = try browserCall("browser.navigate", arguments, ["url": .string(url)], timeout: Self.requestTimeout)
-            // An older cmds answers at once, without `loaded`.
-            guard let loaded = result["loaded"]?.boolValue else { return [Self.text("Loading \(url).")] }
-            let shown = nonEmpty(result["url"]?.stringValue) ?? url
-            let title = nonEmpty(result["title"]?.stringValue).map { " — " + $0 } ?? ""
-            if loaded { return [Self.text("Loaded \(shown)\(title).")] }
-            return [Self.text("Not loaded (\(result["problem"]?.stringValue ?? "still loading")): \(shown)\(title).")]
-        case "browser_url":
-            let result = try browserCall("browser.get_url", arguments, timeout: Self.requestTimeout)
-            var lines = [result["url"]?.stringValue ?? ""]
-            if let title = nonEmpty(result["title"]?.stringValue) { lines.append(title) }
-            if let warning = result["warning"]?.stringValue { lines.append("Warning: " + warning) }
-            return [Self.text(lines.joined(separator: "\n"))]
-        case "browser_eval":
-            let script = try argument(arguments, "script")
-            let timeout = try toolArguments { try BrowserEval.timeout(params: arguments) }
-            var params: [String: JSONValue?] = ["script": .string(script)]
-            if case .number = arguments["timeout"] { params["timeout"] = .number(timeout) }
-            let result = try browserCall("browser.eval", arguments, params, timeout: timeout + BrowserEval.clientMargin)
-            let value = result["value"] ?? .null
-            if case .string(let string) = value { return [Self.text(string)] }
-            return [Self.text(encodeJSON(value, pretty: false))]
-        case "browser_snapshot":
-            let request = try toolArguments { try BrowserSnapshotRequest(params: arguments) }
-            let result = try browserCall("browser.snapshot", arguments, request.params,
-                                         timeout: request.targets.isEmpty ? Self.pageTimeout : Self.devicesTimeout)
-            guard let images = BrowserSnapshotImage.images(from: result) else {
-                guard request.isPlain else { throw ToolError(message: BrowserSnapshotImage.unsupportedMessage) }
-                guard let base64 = result["png_base64"]?.stringValue, !base64.isEmpty else {
-                    throw ToolError(message: "the snapshot returned no image")
-                }
-                guard let png = Data(base64Encoded: base64) else { throw ToolError(message: "the snapshot returned no image") }
-                return [MCPImage.content(png: png).json]  // older app
-            }
-            guard !images.isEmpty else { throw ToolError(message: "the snapshot returned no image") }
-            if request.isPlain, images.count == 1 {  // else: a responsive view's frames
-                let content = MCPImage.content(png: images[0].png)
-                return content.note.map { [Self.text($0), content.json] } ?? [content.json]
-            }
-            return images.flatMap { image -> [JSONValue] in
-                let what = request.selector.map { "element \($0)" } ?? (request.fullPage ? "full page" : "visible page")
-                let size = image.device.map { "\($0), " } ?? ""
-                let content = MCPImage.content(png: image.png)
-                let note = content.note.map { " " + $0 } ?? ""
-                return [Self.text("\(size)\(what), \(image.width)×\(image.height) CSS px\(note)"), content.json]
-            }
-        case "browser_set_viewport":
-            let change = try toolArguments { try BrowserViewportChange(params: arguments) }
-            let result = try browserCall("browser.set_viewport", arguments, change.params, timeout: Self.requestTimeout)
-            return [Self.text(BrowserEmulation(json: result).summary)]
-        case "browser_console":
-            let request = try toolArguments { try BrowserConsoleRequest(params: arguments) }
-            var params = request.params
-            if let show = arguments["show"]?.boolValue { params["show"] = .bool(show) }
-            let result = try devToolsCall("browser.console", arguments, params)
-            let entries = (try? result["entries"]?.decode([ConsoleEntry].self)) ?? []
-            var lines = entries.map { $0.line() }
-            if let dropped = result["dropped"]?.intValue, dropped > 0 { lines.insert("(\(dropped) older messages dropped)", at: 0) }
-            return [Self.text(lines.isEmpty ? "No console messages." : lines.joined(separator: "\n"))]
-        case "browser_source":
-            let rendered = arguments["rendered"]?.boolValue ?? false
-            let limit = try toolArguments { () -> Int in
-                guard let raw = arguments["maxChars"], raw != .null else { return Self.defaultSourceChars }
-                guard case .number(let value) = raw, value.isFinite, value >= 1 else {
-                    throw RPCError.invalidParams("maxChars must be a positive integer")
-                }
-                return Int(min(value.rounded(.down), Double(Self.maxSourceChars)))
-            }
-            let result = try devToolsCall("browser.source", arguments, ["rendered": rendered ? true : nil,
-                                                                        "fetch": arguments["fetch"]?.boolValue == true ? true : nil])
-            let source = result["source"]?.stringValue ?? ""
-            let cut = source.count > limit
-            let notCached = result["notCached"]?.boolValue == true
-            var header = "\(result["url"]?.stringValue ?? "") — \(rendered ? "rendered DOM" : notCached ? "DOM (the HTML is not in the cache; fetch: true asks the server)" : "HTML from the server")"
-            if let status = result["status"]?.intValue { header += ", HTTP \(status)" }
-            if cut || result["truncated"]?.boolValue == true {
-                header += " (first \(min(limit, source.count)) of \(source.count)\(result["truncated"]?.boolValue == true ? "+" : "") characters)"
-            }
-            return [Self.text(header + "\n\n" + String(source.prefix(limit)))]
-        case "browser_seo":
-            let crawl = try toolArguments { () -> Int? in
-                guard let raw = arguments["crawl"], raw != .null else { return nil }
-                guard case .number(let value) = raw, value.isFinite, value >= 1, value <= Double(SEOAudit.maxCrawl) else {
-                    throw RPCError.invalidParams("crawl must be 1 to \(SEOAudit.maxCrawl)")
-                }
-                return Int(value)
-            }
-            let result = try newMethod("browser.seo") {
-                try browserCall("browser.seo", arguments, ["open": arguments["open"]?.boolValue == true ? true : nil,
-                                                           "crawl": crawl.map { .number(Double($0)) }],
-                                timeout: crawl == nil ? Self.pageTimeout : 200)
-            }
-            return [Self.text(result["text"]?.stringValue ?? "No result.")]
-        case "browser_snapshot_tree", "browser_click", "browser_fill", "browser_wait_for":
-            let method = "browser." + name.dropFirst("browser_".count)
-            let action = try toolArguments { try BrowserPageAction(method: method, params: arguments) }
-            let result = try devToolsCall(method, arguments, action.params)
-            // The page uses the shared sign-ins of a site (`SharedSignIn`): said first, whatever the tool.
-            let warned = { (content: [JSONValue]) -> [JSONValue] in
-                guard let warning = result["warning"]?.stringValue else { return content }
-                return [Self.text("Warning: " + warning)] + content
-            }
-            return warned(pageActionContent(action, result))
-        case "browser_upload":
-            guard case .array(let rawPaths)? = arguments["paths"], !rawPaths.isEmpty else { throw ToolError(message: "paths must list files") }
-            var params = arguments
-            do {
-                let files = try rawPaths.map { value -> BrowserUpload.File in
-                    guard let path = value.stringValue else { throw BrowserUpload.Invalid(description: "paths must be strings") }
-                    return try BrowserUpload.read(path: path)
-                }
-                if case .object(var object) = params {
-                    object["files"] = BrowserUpload.json(files)
-                    object["paths"] = nil
-                    params = .object(object)
-                }
-            } catch let error as BrowserUpload.Invalid {
-                throw ToolError(message: error.description)
-            }
-            guard let envPane else { throw ToolError(message: "CMDS_PANE_ID is not set") }
-            let action = try toolArguments { try BrowserPageAction(method: "browser.upload", params: params) }
-            var uploadParams = action.params
-            uploadParams["openedBy"] = .string(envPane)  // only into a browser pane this terminal opened (the app checks)
-            let result = try devToolsCall("browser.upload", arguments, uploadParams)
-            let count = result["files"]?.intValue ?? 0, ref = result["ref"]?.stringValue ?? "the element"
-            switch result["mode"]?.stringValue {
-            case "chooser": return [Self.text("Chose \(count) file(s) in the file dialog \(ref) opened.")]
-            case "drop": return [Self.text("Dropped \(count) file(s) on \(ref).")]
-            default: return [Self.text("Put \(count) file(s) on \(ref) (no file dialog opened; the field was set directly).")]
-            }
-        case "browser_sign_in":
-            guard let envPane else { throw ToolError(message: "CMDS_PANE_ID is not set") }
-            // Only in a browser pane this terminal opened (the app checks `openedBy`); waits for the user's answer.
-            let result = try newMethod("browser.sign_in") {
-                try browserCall("browser.sign_in", arguments, ["openedBy": .string(envPane)], timeout: Self.signInTimeout)
-            }
-            let site = result["site"]?.stringValue ?? "the site"
-            return [Self.text(result["submitted"]?.boolValue == true
-                ? "Signed in at \(site): cmds filled in the saved password and sent the form. Check the page (browser_url, browser_snapshot)."
-                : "Filled in the saved password at \(site), but found no button to send the form: click the page's sign-in button.")]
-        case "browser_network":
-            let request = try toolArguments { try BrowserNetworkRequest(params: arguments) }
-            let result = try devToolsCall("browser.network", arguments, request.params)
-            let entries = (try? result["entries"]?.decode([NetworkEntry].self)) ?? []
-            if entries.isEmpty { return [Self.text(request.failed ? "No failed requests." : "No requests recorded.")] }
-            var text = entries.map { $0.line() }.joined(separator: "\n")
-            if let dropped = result["dropped"]?.intValue, dropped > 0 { text += "\n(\(dropped) older requests dropped)" }
-            return [Self.text(text)]
-        case "browser_point":
-            let request = try toolArguments { try ElementPoint.AgentRequest(params: arguments) }
-            let result = try newMethod("browser.point") {
-                try browserCall("browser.point", arguments, request.params, timeout: request.timeout + 30)
-            }
-            return [Self.text(result["text"]?.stringValue ?? "No element.")]
-        case "browser_watch":
-            var change = try toolArguments { try BrowserWatchChange(params: arguments) }
-            if !change.off { change.turnsOn = true }
-            let result = try newMethod("browser.watch") {
-                try browserCall("browser.watch", arguments, change.params, timeout: Self.requestTimeout)
-            }
-            return [Self.text(BrowserWatch.summary(result))]
-        case "browser_responsive":
-            var request = arguments
-            if case .object(var object) = arguments, let off = object["off"], off != .null {
-                guard case .bool(let isOff) = off else { throw ToolError(message: "off must be a boolean") }  // #203
-                if isOff { object["on"] = .bool(false) }
-                object["off"] = nil
-                request = .object(object)
-            }
-            let change = try toolArguments { try BrowserResponsiveChange(params: request) }
-            var params = change.params
-            if change.on == nil { params["on"] = .bool(true) }
-            if let url = nonEmpty(arguments["url"]?.stringValue) {
-                guard nonEmpty(arguments["pane"]?.stringValue) == nil else { throw ToolError(message: "give either url or pane") }
-                guard change.on != false else { throw ToolError(message: "off needs a pane, not a url") }
-                let opened = try call("browser.open", ["pane": envPane.json, "url": .string(url), "focus": .bool(false)],
-                                      Self.requestTimeout)
-                let id = try recordOpenedPane(opened)
-                lastBrowserPane = id
-                let result = try call("browser.set_responsive", params.merging(["pane": .string(id)]) { $1 },
-                                      Self.requestTimeout)
-                return [Self.text("Opened browser pane \(id): \(BrowserResponsive.summary(result)).")]
-            }
-            let result = try browserCall("browser.set_responsive", arguments, params, timeout: Self.requestTimeout)
-            return [Self.text(BrowserResponsive.summary(result))]
         case "open_file":
             let path = absolutePath(try argument(arguments, "path"))
             var isDirectory: ObjCBool = false
@@ -600,114 +387,6 @@ final class MCPServer {
             ], Self.requestTimeout)
             let id = try recordOpenedPane(result)
             return [Self.text("Showing \(path) in preview pane \(id).")]
-        case "device_list":
-            struct List: Decodable { var devices: [DeviceInfo] }
-            let devices = try call("device.list", [:], 60).decode(List.self).devices
-            return [Self.text(devices.isEmpty ? "No simulators or emulators on this Mac." : devices.map(CLI.deviceLine).joined(separator: "\n"))]
-        case "device_boot":
-            let device = try call("device.boot", ["device": .string(try argument(arguments, "device")),
-                                                  "force": .bool(arguments["force"]?.boolValue == true)], 420).decode(DeviceInfo.self)
-            return [Self.text("Running: " + CLI.deviceLine(device))]
-        case "device_shutdown":
-            let device = try call("device.shutdown", ["device": .string(try argument(arguments, "device"))], 90).decode(DeviceInfo.self)
-            return [Self.text("Stopped: " + CLI.deviceLine(device))]
-        case "device_show":
-            let opened = try call("device.show", ["device": .string(try argument(arguments, "device")), "pane": envPane.json], 60)
-            let id = try recordOpenedPane(opened)
-            return [Self.text("Showing the device's screen in preview pane \(id).")]
-        case "device_install":
-            _ = try call("device.install", ["device": .string(try argument(arguments, "device")),
-                                            "path": .string(absolutePath(try argument(arguments, "path")))], 360)
-            return [Self.text("Installed.")]
-        case "device_launch":
-            var params: [String: JSONValue] = ["device": .string(try argument(arguments, "device")), "app": .string(try argument(arguments, "app"))]
-            if let raw = arguments["arguments"], raw != .null { params["arguments"] = raw }
-            let result = try call("device.launch", params, 90)
-            return [Self.text(result["result"]?.stringValue ?? "Started.")]
-        case "device_terminate":
-            _ = try call("device.terminate", ["device": .string(try argument(arguments, "device")), "app": .string(try argument(arguments, "app"))], 60)
-            return [Self.text("Stopped.")]
-        case "device_open_url":
-            _ = try call("device.open_url", ["device": .string(try argument(arguments, "device")), "url": .string(try argument(arguments, "url"))], 60)
-            return [Self.text("Opened.")]
-        case "device_screenshot":
-            let path = try call("device.screenshot", ["device": .string(try argument(arguments, "device"))], 60)["path"]?.stringValue ?? ""
-            var note = "Screenshot: \(path)"
-            if arguments["show"]?.boolValue == true,
-               let opened = try? call("pane.open_file", ["pane": envPane.json, "path": .string(path), "focus": .bool(false)], Self.requestTimeout),
-               let pane = try? recordOpenedPane(opened) {
-                note += " (showing it in preview pane \(pane))"
-            }
-            guard let png = FileManager.default.contents(atPath: path) else { return [Self.text(note)] }
-            let image = MCPImage.content(png: png)
-            return [Self.text(note + (image.note.map { " " + $0 } ?? "")), image.json]
-        case "device_logs":
-            var params: [String: JSONValue] = ["device": .string(try argument(arguments, "device"))]
-            if let app = arguments["app"]?.stringValue, !app.isEmpty { params["app"] = .string(app) }
-            if let lines = arguments["lines"]?.doubleValue { params["lines"] = .number(lines.rounded()) }
-            let text = try call("device.logs", params, 120)["text"]?.stringValue ?? ""
-            return [Self.text(text.isEmpty ? "(no log lines)" : text)]
-        case "video_info":
-            let path = absolutePath(try argument(arguments, "path"))
-            let info = try call("video.info", ["path": .string(path)], Self.requestTimeout).decode(VideoInfo.self)
-            return [Self.text(Format.videoInfo(info) + "\n" + (path))]
-        case "video_frames":
-            let path = absolutePath(try argument(arguments, "path"))
-            var params: [String: JSONValue] = ["path": .string(path)]
-            if let raw = arguments["count"], raw != .null {
-                guard let count = raw.doubleValue else { throw ToolError(message: "count must be a number, 1 to \(VideoFrames.maxCount)") }
-                guard (1...Double(VideoFrames.maxCount)).contains(count) else {
-                    throw ToolError(message: "count 1 to \(VideoFrames.maxCount)")
-                }
-                params["count"] = .number(count.rounded())
-            }
-            if let raw = arguments["times"], raw != .null {
-                guard params["count"] == nil else { throw ToolError(message: "count or times, not both") }
-                guard case .array(let items) = raw, (1...VideoFrames.maxCount).contains(items.count),
-                      let times = Optional(items.compactMap(\.doubleValue)), times.count == items.count else {
-                    throw ToolError(message: "times: 1 to \(VideoFrames.maxCount) numbers (seconds)")
-                }
-                params["times"] = .array(times.map { .number($0) })
-            }
-            let sheet = try call("video.frames", params, 120).decode(VideoFrameSheet.self)
-            var note = "\(sheet.times.count) frames of \((path as NSString).lastPathComponent) at "
-                + sheet.times.map { String(format: "%.1f s", $0) }.joined(separator: ", ") + " (\(sheet.path))."
-            if arguments["show"]?.boolValue == true,
-               let opened = try? call("pane.open_file", ["pane": envPane.json, "path": .string(sheet.path), "focus": .bool(false)],
-                                      Self.requestTimeout),
-               let pane = try? recordOpenedPane(opened) {
-                note += " Showing it in preview pane \(pane)."
-            }
-            guard let png = FileManager.default.contents(atPath: sheet.path) else { return [Self.text(note)] }
-            return [Self.text(note), .object(["type": "image", "data": .string(png.base64EncodedString()), "mimeType": "image/jpeg"])]
-        case "video_edit":
-            guard let raw = arguments["edit"], raw != .null else { throw ToolError(message: "missing argument: edit") }
-            var editJSON = raw
-            if case .string(let text) = raw { editJSON = (try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))) ?? raw }
-            let edit: VideoEdit
-            do {
-                edit = try editJSON.decode(VideoEdit.self).resolvingPaths(against: issueDirectory())
-            } catch {
-                throw ToolError(message: "edit is not a video edit (\(error)). Format:\n\(CLI.videoEditFormat)")
-            }
-            do { try edit.validate() } catch let error as VideoEditError { throw ToolError(message: error.message) }
-            let wait = min(max(arguments["wait"]?.doubleValue ?? 120, 0), VideoJobLimits.maxWait)
-            let status = try call("video.render", ["edit": try JSONValue.from(edit), "wait": .number(wait)],
-                                  wait + Self.requestTimeout).decode(VideoJobStatus.self)
-            return try videoResult(status, show: arguments["show"]?.boolValue ?? true)
-        case "video_status":
-            guard let job = nonEmpty(arguments["job"]?.stringValue) else {
-                let list = try call("video.list", [:], Self.requestTimeout).decode([VideoJobStatus].self)
-                return [Self.text(list.isEmpty ? "No renders in the last hour." : list.map(\.summary).joined(separator: "\n"))]
-            }
-            if arguments["cancel"]?.boolValue == true {
-                let status = try call("video.cancel", ["job": .string(job)], Self.requestTimeout).decode(VideoJobStatus.self)
-                return [Self.text(status.summary)]
-            }
-            let wait = min(max(arguments["wait"]?.doubleValue ?? 0, 0), VideoJobLimits.maxWait)
-            let status = try call("video.status", ["job": .string(job), "wait": .number(wait)], wait + Self.requestTimeout)
-                .decode(VideoJobStatus.self)
-            return try videoResult(status, show: false)
         case "terminal_split":
             let direction = nonEmpty(arguments["direction"]?.stringValue) ?? "right"
             guard ["right", "down"].contains(direction) else { throw ToolError(message: "direction must be right or down") }
@@ -1117,7 +796,7 @@ final class MCPServer {
     }
 
     /// An app reply decoded as `type`; anything else is "the app returned an unexpected `what`".
-    private func decode<T: Decodable>(_ result: JSONValue, as type: T.Type, what: String) throws -> T {
+    func decode<T: Decodable>(_ result: JSONValue, as type: T.Type, what: String) throws -> T {
         do {
             return try result.decode(type)
         } catch {
@@ -1150,7 +829,7 @@ final class MCPServer {
 
     // MARK: JSON-RPC
 
-    private static func text(_ string: String) -> JSONValue { .object(["type": "text", "text": .string(string)]) }
+    static func text(_ string: String) -> JSONValue { .object(["type": "text", "text": .string(string)]) }
 
     private static func toolResult(_ content: [JSONValue], isError: Bool = false) -> JSONValue {
         .object(["content": .array(content), "isError": .bool(isError)])
