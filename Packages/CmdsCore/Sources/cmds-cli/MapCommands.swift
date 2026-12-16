@@ -6,6 +6,25 @@ extension CLI {
     static let erUsage = "cmds er SOURCE [--out FILE] [--marker NAME] [--keys-only] [--tables A,B]"
 
     /// The schema of SOURCE by its kind (maps-detail.md Phase 2 "Choosing a reader").
+    /// The `.prisma` files under `folder` (subfolders too, not `migrations` or hidden ones), regular files only, each
+    /// once (a link to a file already listed is left out), in natural order.
+    static func prismaFiles(in folder: String) -> [String] {
+        let root = URL(fileURLWithPath: folder)
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey]
+        guard let walk = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return [] }
+        var seen: Set<String> = []
+        var files: [String] = []
+        for case let url as URL in walk {
+            if url.lastPathComponent == "migrations" || url.lastPathComponent == "node_modules" { walk.skipDescendants(); continue }
+            guard url.pathExtension.lowercased() == "prisma" else { continue }
+            let real = url.resolvingSymlinksInPath()
+            guard (try? real.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true, seen.insert(real.path).inserted else { continue }
+            files.append(url.path)
+            if files.count > 10_000 { break }
+        }
+        return files.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     static func readSchema(_ source: String) throws -> DatabaseSchema {
         if source == "-" {
             let data = FileHandle.standardInput.readData(ofLength: SQLDDL.maxBytes + 1)
@@ -24,20 +43,20 @@ extension CLI {
             }
         }
         if isFolder.boolValue {
-            // A Prisma schema in several files (prisma/schema/*.prisma), else migrations.
-            let prisma = ((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [])
-                .filter { $0.lowercased().hasSuffix(".prisma") && !$0.hasPrefix(".") }
-                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            // A Prisma schema in several files (prisma/schema, subfolders too), else a Rails db folder, else migrations.
+            let prisma = prismaFiles(in: path)
             if !prisma.isEmpty {
                 var texts: [String] = []
                 var total = 0
-                for name in prisma {
-                    let read = try text((path as NSString).appendingPathComponent(name), limit: SQLDDL.maxBytes - total)
+                for file in prisma {
+                    let read = try text(file, limit: SQLDDL.maxBytes - total)
                     total += read.bytes
                     texts.append(read.text)
                 }
                 return PrismaSchema.read(files: texts)
             }
+            let rails = (path as NSString).appendingPathComponent("schema.rb")
+            if FileManager.default.fileExists(atPath: rails) { return RailsSchema.read(try text(rails).text) }
             switch SQLDDL.migrations(folder: path) {
             case .failure(let failure): throw CLIError.failure(failure.message)
             case .success(let schema): return schema

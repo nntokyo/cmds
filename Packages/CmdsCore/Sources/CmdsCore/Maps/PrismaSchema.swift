@@ -34,6 +34,8 @@ public enum PrismaSchema {
         var named: [String: Value] = [:]
 
         func argument(_ name: String) -> Value? { named[name] ?? (name == "" ? positional.first : nil) }
+        /// `@map("x")` or `@map(name: "x")`.
+        var mapped: String? { (named["name"] ?? positional.first)?.text }
     }
 
     indirect enum Value {
@@ -198,12 +200,19 @@ public enum PrismaSchema {
     static func build(_ blocks: [Block]) -> DatabaseSchema {
         let models = blocks.filter { $0.kind == "model" }
         let byName = Dictionary(models.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        func tableName(_ m: Block) -> String { m.attribute("map")?.argument("")?.text ?? m.name }
-        func columnName(_ f: Field) -> String { f.attribute("map")?.argument("")?.text ?? f.name }
-        func columns(_ m: Block, _ fields: [String]) -> [String] {
-            fields.map { name in m.fields.first { $0.name == name }.map(columnName) ?? name }
+        let viewNames = Set(blocks.filter { $0.kind == "view" }.map(\.name))
+        func tableName(_ m: Block) -> String { m.attribute("map")?.mapped ?? m.name }
+        func columnName(_ f: Field) -> String { f.attribute("map")?.mapped ?? f.name }
+        // Column names by field name, per model, built once.
+        var columnOf: [String: [String: String]] = [:]
+        for m in models where columnOf[m.name] == nil {
+            columnOf[m.name] = Dictionary(m.fields.map { ($0.name, columnName($0)) }, uniquingKeysWith: { a, _ in a })
         }
-        func isRelation(_ f: Field) -> Bool { byName[f.type] != nil || blocks.contains { $0.kind == "view" && $0.name == f.type } }
+        func columns(_ m: Block, _ fields: [String]) -> [String] {
+            let map = columnOf[m.name] ?? [:]
+            return fields.map { map[$0] ?? $0 }
+        }
+        func isRelation(_ f: Field) -> Bool { byName[f.type] != nil || viewNames.contains(f.type) }
 
         var schema = DatabaseSchema()
         for m in models {
@@ -229,7 +238,7 @@ public enum PrismaSchema {
             schema.tables.append(table)
         }
         schema.tables += joinTables(models, byName: byName, tableName: tableName, columnName: columnName)
-        schema.notRead = blocks.filter { $0.kind == "view" }.map { "view \($0.attribute("map")?.argument("")?.text ?? $0.name)" }
+        schema.notRead = blocks.filter { $0.kind == "view" }.map { "view \($0.attribute("map")?.mapped ?? $0.name)" }
         return schema
     }
 

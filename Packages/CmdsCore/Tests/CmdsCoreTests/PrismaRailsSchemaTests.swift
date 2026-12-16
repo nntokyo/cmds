@@ -107,6 +107,21 @@ final class PrismaSchemaTests: XCTestCase {
         XCTAssertEqual(keys(s, "_ItemTags"), ["A->Item(id)", "B->Tag(id)"])
     }
 
+    func testMapWithNameArgumentAndLargeSchemasStayFast() {
+        let s = PrismaSchema.read("model User {\n  id Int @id\n  authorId Int @map(name: \"author_id\")\n  @@map(name: \"users\")\n}")
+        XCTAssertEqual(s.tables.first?.name, "users")
+        XCTAssertEqual(s.tables.first?.columns.map(\.name), ["id", "author_id"])
+        var many = ""
+        for i in 0..<5_000 { many += "model M\(i) {\n  id Int @id\n  x Int\n}\n" }
+        var wide = "model W {\n  id Int @id\n"
+        for i in 0..<5_000 { wide += "  f\(i) Int\n" }
+        wide += "  @@unique([" + (0..<5_000).map { "f\($0)" }.joined(separator: ", ") + "])\n}\n"
+        let start = Date()
+        XCTAssertEqual(PrismaSchema.read(many).tables.count, 5_000)
+        XCTAssertEqual(PrismaSchema.read(wide).tables.first?.uniques.first?.count, 5_000)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10)
+    }
+
     func testDiagramReadsBack() throws {
         let output = try ERText.write(PrismaSchema.read(schema)).get()
         XCTAssertTrue(output.lines.contains("  Post }o..|| users : \"authorId\""))
@@ -200,6 +215,48 @@ final class RailsSchemaTests: XCTestCase {
         XCTAssertEqual(keys(s, "posts"), ["person_id->people", "editor_id->people"])
         XCTAssertEqual(keys(s, "categories_posts"), ["post_id->posts", "category_id->categories"])
         XCTAssertEqual(s.notRead, ["view recent_posts"])
+    }
+
+    func testSecondReviewCases() {
+        let s = RailsSchema.read("""
+            create_table "orders", primary_key: ["shop_id", "id"], force: :cascade do |t|
+              t.bigint "shop_id", null: false
+              t.bigint "id", null: false
+            end
+            create_table "items", id: { type: :string, limit: 36 }, force: :cascade do |t|
+              t.bigint "shop_id"
+              t.bigint "order_id"
+              t.virtual "total", type: :decimal, as: "1", stored: true
+              t.string "email", :null => false
+              t.string :"odd name"
+              t.references :buyer, foreign_key: { to_table: :orders }
+            end
+            add_foreign_key "items", "orders", column: ["shop_id", "order_id"], primary_key: ["shop_id", "id"]
+            add_foreign_key "items", "orders", column: "buyer_id"
+            """)
+        let items = s.tables[1]
+        XCTAssertEqual(items.columns.map(\.name), ["id", "shop_id", "order_id", "total", "email", "odd name", "buyer_id"])
+        XCTAssertEqual(items.columns.map(\.type), ["string", "bigint", "bigint", "decimal", "string", "string", "bigint"])
+        XCTAssertEqual(items.columns[4].notNull, true)
+        XCTAssertEqual(items.foreignKeys, [.init(columns: ["buyer_id"], parent: "orders"),
+                                           .init(columns: ["shop_id", "order_id"], parent: "orders", parentColumns: ["shop_id", "id"])])
+    }
+
+    func testCRLFHeredocsAndNestingStayRead() {
+        let crlf = "create_view \"v\", sql_definition: <<-SQL\r\n  SELECT 1;\r\n  SQL\r\ncreate_table \"users\" do |t|\r\n  t.string \"name\"\r\nend\r\n"
+        let s = RailsSchema.read(crlf)
+        XCTAssertEqual(s.tables.map(\.name), ["users"])
+        XCTAssertEqual(s.notRead, ["view v"])
+        let deep = "create_table \"x\" do |t|\n  t.index " + String(repeating: "[", count: 20_000) + "\"a\"" + String(repeating: "]", count: 20_000) + ", unique: true\nend\n"
+        let start = Date()
+        XCTAssertEqual(RailsSchema.read(deep).tables.map(\.name), ["x"])
+        var many = ""
+        for i in 0..<10_000 { many += "create_table \"t\(i)\" do |t|\n  t.bigint \"t\(i + 1)_id\"\nend\n" }
+        for i in 0..<10_000 { many += "add_foreign_key \"t\(i)\", \"t\(i + 1)\"\n" }
+        let read = RailsSchema.read(many)
+        XCTAssertEqual(read.tables.count, 10_000)
+        XCTAssertEqual(read.tables[0].foreignKeys.first?.columns, ["t1_id"])
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10)
     }
 
     func testGuessedColumnIsListed() {

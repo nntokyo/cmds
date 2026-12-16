@@ -22,7 +22,7 @@ public enum RailsSchema {
     }
 
     indirect enum Value: Equatable {
-        case string(String), symbol(String), number(String), bool(Bool), null, list([Value]), other
+        case string(String), symbol(String), number(String), bool(Bool), null, list([Value]), hash([String: Value]), other
 
         /// A name as Rails takes one: a string or a symbol.
         var name: String? {
@@ -54,10 +54,14 @@ public enum RailsSchema {
 
     struct Reader {
         var tables: [DatabaseSchema.Table] = []
+        /// Tables by name (the last made), columns by name per table, unique keys per table: lookups stay linear.
+        var tableAt: [String: Int] = [:]
+        var columnAt: [[String: Int]] = []
+        var uniqueSets: [Set<[String]>] = []
         var current: Int?
-        var keys: [(from: String, to: String, column: String?, primaryKey: String?)] = []
+        var keys: [(from: String, to: String, columns: [String]?, primaryKey: [String]?)] = []
         var views: [String] = []
-        var guessed: [String] = []
+        var unread: [String] = []
 
         mutating func apply(_ tokens: [Token]) {
             guard let call = Reader.call(tokens) else {
@@ -78,24 +82,44 @@ public enum RailsSchema {
                         table.primaryKey = names
                     } else {
                         let key = call.named["primary_key"]?.name ?? "id"
-                        let type = id?.name ?? "bigint"
+                        // `id: :uuid`, or `id: { type: :string, limit: 36 }` when the key has more options.
+                        var type = id?.name ?? "bigint"
+                        if case .hash(let options)? = id { type = options["type"]?.name ?? "bigint" }
                         table.columns.append(.init(name: key, type: type == "primary_key" ? "bigint" : type, notNull: true))
                         table.primaryKey = [key]
                     }
                 }
                 tables.append(table)
+                columnAt.append(Dictionary(table.columns.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { a, _ in a }))
+                uniqueSets.append([])
+                tableAt[name] = tables.count - 1
                 current = call.opensBlock ? tables.count - 1 : nil
             case "add_index":
-                guard let name = call.positional.first?.name, let t = tables.lastIndex(where: { $0.name == name }),
-                      call.positional.count > 1 else { return }
+                guard let name = call.positional.first?.name, let t = tableAt[name], call.positional.count > 1 else { return }
                 unique(call.positional[1], call, in: t)
             case "add_foreign_key":
                 guard call.positional.count >= 2, let from = call.positional[0].name, let to = call.positional[1].name else { return }
-                keys.append((from, to, call.named["column"]?.name, call.named["primary_key"]?.name))
+                // `column:` and `primary_key:` may be lists (composite keys, Rails 7.1).
+                let columns = call.named["column"].map { $0.names }
+                let primaryKey = call.named["primary_key"].map { $0.names }
+                if columns == .some(nil) || primaryKey == .some(nil) {
+                    unread.append("foreign key \(from) → \(to)")
+                    return
+                }
+                keys.append((from, call.named["to_table"]?.name ?? to, columns ?? nil, primaryKey ?? nil))
             case "create_view":
                 if let name = call.positional.first?.name { views.append(name) }
             default:
                 break
+            }
+        }
+
+        mutating func add(_ column: DatabaseSchema.Column, in t: Int) {
+            if let i = columnAt[t][column.name] {
+                tables[t].columns[i] = column
+            } else {
+                tables[t].columns.append(column)
+                columnAt[t][column.name] = tables[t].columns.count - 1
             }
         }
 
@@ -106,11 +130,7 @@ public enum RailsSchema {
             }
             func add(_ name: String, _ type: String, notNull: Bool) {
                 let type = call.named["array"] == .bool(true) ? type + "[]" : type
-                if let i = tables[t].columns.firstIndex(where: { $0.name == name }) {
-                    tables[t].columns[i] = .init(name: name, type: type, notNull: notNull)
-                } else {
-                    tables[t].columns.append(.init(name: name, type: type, notNull: notNull))
-                }
+                self.add(.init(name: name, type: type, notNull: notNull), in: t)
             }
             switch call.method {
             case "index", "unique_constraint":
@@ -123,13 +143,17 @@ public enum RailsSchema {
                     add(name + "_id", call.named["type"]?.name ?? "bigint", notNull: notNull())
                     if call.named["polymorphic"] == .bool(true) { add(name + "_type", "string", notNull: notNull()) }
                     if let fk = call.named["foreign_key"], fk != .bool(false), fk != .null {
-                        keys.append((tables[t].name, RailsSchema.plural(name), name + "_id", nil))
+                        var parent = RailsSchema.plural(name)
+                        if case .hash(let options) = fk, let to = options["to_table"]?.name { parent = to }
+                        keys.append((tables[t].name, parent, [name + "_id"], nil))
                     }
                 }
             case "column":
                 if let name = call.positional.first?.name, call.positional.count > 1, let type = call.positional[1].name {
                     add(name, type, notNull: notNull())
                 }
+            case "virtual":
+                for name in call.positional.compactMap(\.name) { add(name, call.named["type"]?.name ?? "virtual", notNull: notNull()) }
             case "check_constraint", "exclusion_constraint":
                 break
             default:
@@ -142,29 +166,32 @@ public enum RailsSchema {
             guard always || call.named["unique"] == .bool(true), call.named["where"] == nil,
                   let names = columns.names, !names.isEmpty else { return }
             // A string that is not a column is an expression (`"lower((email)::text)"`).
-            guard names.allSatisfy({ name in tables[t].columns.contains { $0.name == name } }) else { return }
-            if !tables[t].uniques.contains(names), names != tables[t].primaryKey { tables[t].uniques.append(names) }
+            guard names.allSatisfy({ columnAt[t][$0] != nil }) else { return }
+            if names != tables[t].primaryKey, uniqueSets[t].insert(names).inserted { tables[t].uniques.append(names) }
         }
 
         func schema() -> DatabaseSchema {
             var out = DatabaseSchema(tables: tables)
             var guessed: [String] = []
+            var drawn: Set<[String]> = []
             for key in keys {
-                guard let t = out.tables.firstIndex(where: { $0.name == key.from }) else { continue }
-                var column = key.column
-                if column == nil {
+                guard let t = tableAt[key.from] else { continue }
+                var columns = key.columns
+                if columns == nil {
                     // Rails names the column after the parent, made singular; the column that exists wins.
                     let candidates = RailsSchema.singulars(key.to).map { $0 + "_id" }
-                    column = candidates.first { c in out.tables[t].columns.contains { $0.name == c } }
-                    if column == nil {
-                        column = candidates.first
+                    columns = candidates.first { columnAt[t][$0] != nil }.map { [$0] }
+                    if columns == nil {
+                        columns = [candidates[0]]
                         guessed.append("foreign key \(key.from) → \(key.to) (column \(candidates[0]) not found)")
                     }
                 }
-                guard let column else { continue }
-                out.tables[t].foreignKeys.append(.init(columns: [column], parent: key.to, parentColumns: key.primaryKey.map { [$0] }))
+                guard let columns else { continue }
+                // `t.references …, foreign_key: true` and `add_foreign_key` may name the same key.
+                guard drawn.insert([key.from, key.to] + columns).inserted else { continue }
+                out.tables[t].foreignKeys.append(.init(columns: columns, parent: key.to, parentColumns: key.primaryKey))
             }
-            out.notRead = views.map { "view \($0)" } + guessed
+            out.notRead = views.map { "view \($0)" } + unread + guessed
             return out
         }
 
@@ -193,6 +220,9 @@ public enum RailsSchema {
             for part in split(Array(tokens[min(c, tokens.count)...])) where !part.isEmpty {
                 if part[0].kind == .key {
                     call.named[part[0].text] = value(Array(part.dropFirst()))
+                } else if part.count >= 3, part[0].kind == .symbol || part[0].kind == .string, part[1].is("="), part[2].is(">") {
+                    // `:null => false`, as older and hand-written files have it.
+                    call.named[part[0].text] = value(Array(part.dropFirst(3)))
                 } else {
                     call.positional.append(value(part))
                 }
@@ -224,8 +254,20 @@ public enum RailsSchema {
                 if first.text == "nil" { return .null }
                 return .other
             case .punct:
-                guard first.is("["), tokens.last?.is("]") == true else { return .other }
-                return .list(split(Array(tokens.dropFirst().dropLast())).filter { !$0.isEmpty }.map(value))
+                // One level only: names are never nested, and deep nesting would cost time and stack.
+                if first.is("["), tokens.last?.is("]") == true {
+                    return .list(split(Array(tokens[1..<(tokens.count - 1)])).filter { !$0.isEmpty }.map { part in
+                        part.first?.kind == .punct ? .other : value(part)
+                    })
+                }
+                if first.is("{"), tokens.last?.is("}") == true {
+                    var options: [String: Value] = [:]
+                    for part in split(Array(tokens[1..<(tokens.count - 1)])) where part.count >= 2 && part[0].kind == .key {
+                        if part[1].kind != .punct { options[part[0].text] = value(Array(part.dropFirst())) }
+                    }
+                    return .hash(options)
+                }
+                return .other
             case .key:
                 return .other
             }
@@ -281,7 +323,7 @@ extension RailsSchema.Token {
                 while i < s.count {
                     var end = i
                     while end < s.count, s[end] != "\n" { end += 1 }
-                    let line = text(i, end).trimmingCharacters(in: .whitespaces)
+                    let line = text(i, end).trimmingCharacters(in: .whitespacesAndNewlines)
                     i = min(end + 1, s.count)
                     if line == tag { break }
                 }
@@ -333,6 +375,19 @@ extension RailsSchema.Token {
                     i = quoted ? k + 1 : k
                     continue
                 }
+            }
+            if c == ":", i + 1 < s.count, s[i + 1] == "\"", current.last.map({ !$0.is(":") }) ?? true {
+                // `:"weird name"`
+                var k = i + 2
+                var out = String.UnicodeScalarView()
+                while k < s.count, s[k] != "\"", s[k] != "\n" {
+                    if s[k] == "\\", k + 1 < s.count { out.append(s[k + 1]); k += 2; continue }
+                    out.append(s[k])
+                    k += 1
+                }
+                current.append(.init(kind: .symbol, text: String(out)))
+                i = min(k + 1, s.count)
+                continue
             }
             if c == ":", i + 1 < s.count, isWordStart(s[i + 1]), current.last.map({ !$0.is(":") }) ?? true {
                 var k = i + 1
