@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- `cmds doctor`: only schedules that are on count as schedule problems; a schedule that is off (a past one-time one, one turned off when its pane was gone) never runs, and the Schedules window and `cmds schedule list` still show its problem (#807).
+- `cmds doctor`: only schedules that are on, and those cmds turned off because their pane was gone, count as schedule problems; a schedule you turned off or a past one-time one never runs, and the Schedules window and `cmds schedule list` still show its problem (#807).
 
 ## [0.94.0] - 2026-12-16
 
