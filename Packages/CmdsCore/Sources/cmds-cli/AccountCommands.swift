@@ -115,6 +115,53 @@ extension CLI {
                 print("(nothing changed; run with --yes to do this)")
             }
         },
+        Command(name: "accounts copy-settings", usage: "accounts copy-settings --from NAME --to NAME [KEY…] [--yes] [--json]",
+                summary: "Copy settings.json keys you name from one Claude account to another (names only are shown).",
+                details: """
+                    Without keys, lists the top-level settings.json keys whose values differ between the two accounts (names
+                    only, never values; statusLine is left out, since Set Up for cmds writes each account's own). Keys that
+                    change what runs, what is allowed or which sign-in is used (permissions, hooks, mcpServers, env, helpers
+                    such as apiKeyHelper, plugins…) are marked. With keys and --yes, a copy of the target's settings.json is
+                    saved as settings.json.before-cmds-<date>, then those keys are set to the source's values. The file is
+                    written anew (keys sorted, JSON's own spacing); the other keys keep their values. Without --yes only
+                    says what would be copied.
+                    """,
+                options: ["from", "to"], flags: ["yes"]) { ctx in
+            guard let from = ctx.args[option: "from"], let to = ctx.args[option: "to"] else {
+                throw CLIError.usage("cmds accounts copy-settings --from NAME --to NAME [KEY…] [--yes]")
+            }
+            let keys = ctx.args.positionals
+            let apply = ctx.args.has("yes")
+            if apply, keys.isEmpty { throw CLIError.usage("name the keys to copy (there is no \"all\")") }
+            if apply {
+                let result = try callNewMethod(ctx, "account.copy_settings", [
+                    "from": .string(from), "to": .string(to), "keys": .array(keys.map(JSONValue.string)), "apply": .bool(true),
+                ], timeout: 60)
+                if ctx.json { return ctx.printJSON(result) }
+                let backup = result["backup"]?.stringValue.map { " (the old file is kept as \($0))" } ?? ""
+                return print("Copied \(keys.joined(separator: ", ")) from \(from) to \(to)\(backup).")
+            }
+            let result = try callNewMethod(ctx, "account.copy_settings", ["from": .string(from), "to": .string(to)], timeout: 60)
+            if ctx.json { return ctx.printJSON(result) }
+            let diffs = try perform { try (result["differences"] ?? .array([])).decode([SettingsKeyCopy.KeyDifference].self) }
+            guard !diffs.isEmpty else { return print("\(from) and \(to) have the same settings.json keys and values (statusLine aside).") }
+            if !keys.isEmpty {
+                let refused = keys.filter { $0 == "statusLine" }
+                if !refused.isEmpty { print("Not copied: statusLine (Set Up for cmds writes each account's own)") }
+                let unknown = keys.filter { key in !refused.contains(key) && !diffs.contains { $0.key == key && $0.inSource } }
+                if !unknown.isEmpty { print("Nothing to copy (the same already, or not in \(from)): \(unknown.joined(separator: ", "))") }
+                let copies = keys.filter { !unknown.contains($0) && !refused.contains($0) }.map { key in
+                    key + (SettingsKeyCopy.sensitiveKeys.contains(key) ? " [changes what runs or is allowed]" : "")
+                }
+                print("Would copy from \(from) to \(to): \(copies.isEmpty ? "nothing" : copies.joined(separator: ", "))")
+                return print("(nothing changed; run with --yes to do this)")
+            }
+            print("settings.json keys that differ (\(from) → \(to)):")
+            for diff in diffs {
+                let place = diff.inSource ? (diff.inTarget ? "differs" : "only in \(from)") : "only in \(to) (nothing to copy)"
+                print("  \(diff.key)  \(place)\(diff.sensitive ? "  [changes what runs or is allowed]" : "")")
+            }
+        },
         Command(name: "accounts login", usage: "accounts login <name>",
                 summary: "Open a workspace under a Claude account and run `claude auth login` there (sign in, or sign in as another account).",
                 details: """

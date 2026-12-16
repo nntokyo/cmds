@@ -123,6 +123,32 @@ final class APIServer {
                         return try JSONValue.from(["home": .string(home), "findings": try JSONValue.from(findings)] as [String: JSONValue])
                     }
                 }
+            case "account.copy_settings":
+                // Local socket only (#858): the settings.json keys that differ between two accounts (names only), and
+                // with `apply` the named keys copied after the target's copy is saved (SettingsKeyCopy).
+                let apply = try params.bool("apply") ?? false
+                let keys = try params.stringArray("keys") ?? []
+                let names = (try params.required("from"), try params.required("to"))
+                let folders = try [names.0, names.1].map { name -> String in
+                    guard let account = controller.claudeAccounts.accounts.first(where: { $0.hasName(name) }) else {
+                        throw RPCError.invalidParams("no account named \(name)")
+                    }
+                    return ClaudeAccounts.expandedPath(account.configDir)
+                }
+                Task { @MainActor in
+                    await respond(id, to: connection) {
+                        try await Task.detached(priority: .utility) { () -> JSONValue in
+                            do {
+                                if apply {
+                                    return try JSONValue.from(SettingsKeyCopy.copy(keys: keys, source: folders[0], target: folders[1]))
+                                }
+                                return try JSONValue.from(["differences": try JSONValue.from(SettingsKeyCopy.differences(source: folders[0], target: folders[1]))] as [String: JSONValue])
+                            } catch let error as SettingsKeyCopy.SettingsError {
+                                throw RPCError.invalidParams(error.description)
+                            }
+                        }.value
+                    }
+                }
             case "account.share_config":
                 // Local socket only (#858): plans, and with apply links instruction folders to the home's and adds
                 // CLAUDE.md imports; never deletes or overwrites (ConfigSharing). Files off the main thread.
