@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.96.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.96.0</link>
-      <sparkle:version>120</sparkle:version>
-      <sparkle:shortVersionString>0.96.0</sparkle:shortVersionString>
+      <title>cmds 0.97.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.97.0</link>
+      <sparkle:version>121</sparkle:version>
+      <sparkle:shortVersionString>0.97.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 00:40:43 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 01:09:45 GMT</pubDate>
       <description><![CDATA[
 <h3>変更</h3>
 <ul>
-<li>CLI：ワークスペースを指定するところにペインの ID やタグを渡したとき（cmds close p12 など）、「ワークスペースが見つかりません」だけでなく、どのワークスペースのペインかと、ペインのコマンド（cmds close-pane など）を案内します（#810）。</li>
+<li>CLI：cmds schedule add にオプションの外の言葉があるとき（--name なしの名前、引用符で囲んでいない --send の文）、使い方の行だけでなく、その言葉をどこに書くかを案内します（#813）。</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>CLI: a pane id or tag given where a workspace is expected (cmds close p12) says whose pane it is and points to the pane commands, instead of only "workspace not found" (#810).</li>
+<li>CLI: cmds schedule add with words outside its options (a name without --name, an unquoted --send text) says where they belong, instead of only the usage line (#813).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.96.0/cmds-0.96.0.dmg" length="21129059" type="application/octet-stream" sparkle:edSignature="79ICRWXh8tcS4EikbsW/UGZlv3FadkbD2f86a+gYvlyqnCKTtnGU3HWbx+TStxjVvs5MYef0lPQDsMKlGBQmCw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.97.0/cmds-0.97.0.dmg" length="21130079" type="application/octet-stream" sparkle:edSignature="yoZDvcpzJwW54+HRDpxYTS/bVlrlM/pkUObzKqrn/O+IyacLSsbnkv58OZNzeHBC6o0TLcg193YpeFBlwkonAg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ejflv9/U9Kf7bcpIYtmOSQk0ewWBrVHuaIbF0jFnsgl0VZUmtyHGwJJN+4hReaskeMnLP5cwCUGkXtcMHmHDBw==
-length: 1831
+edSignature: iIX+Aw/TwsuSyI/woNeoOW+XT6T7+Kx2qfn7wuzrZlp1PnzUEzfiqDgfQuZrGcuamqZpFaXq0wKHMR/nbXJcCg==
+length: 1741
 -->
