@@ -90,7 +90,7 @@ extension Format {
                 m.kind == .agent ? (m.agent ?? "agent") : m.kind == .terminal ? "term" : m.kind.rawValue,
                 m.stateLabel,
                 m.isSelf ? "-" : minutes(info.at.timeIntervalSince(m.since)),
-                m.contextPercent.map { "\(Int($0.rounded()))%" } ?? "-",
+                m.contextPercent.map { "\(Int($0.rounded()))%" + (m.contextHigh == true ? "!" : "") } ?? "-",
                 m.costUSD.map { $0 < 10 ? String(format: "$%.2f", $0) : "$\(Int($0.rounded()))" } ?? "-",
                 limits.isEmpty ? "-" : limits,
                 "\(m.queued)",

@@ -19,6 +19,8 @@ final class TeamBoardSource {
     /// The display name of the other agent CLI last seen per pane ("Gemini CLI"), kept like the tracker's kind.
     private var otherAgentNames: [String: String] = [:]
     private var timer: Timer?
+    /// The agents whose context is high (#865), kept for the hysteresis: the board and the stall notice both read it.
+    private var contextHighPanes: Set<String> = []
     private var lastRequest: Date?
     /// `cmds team send` records and their check times (#846).
     private(set) var orders = TeamOrderBook()
@@ -33,7 +35,9 @@ final class TeamBoardSource {
         startOrderTimerIfNeeded()
     }
 
-    static var paneTextForAgents: Bool { UserDefaults.standard.bool(forKey: paneTextForAgentsKey) }
+    static var paneTextForAgents: Bool { AppSettings.shared.defaults.bool(forKey: paneTextForAgentsKey) }
+    /// Settings › Agents › Orchestration's context threshold (#865).
+    static var contextThreshold: Int { ContextWatch.threshold(AppSettings.shared.defaults.integer(forKey: ContextWatch.percentKey)) }
 
     /// The board. `all`: terminals too. `forAgent`: the caller is an agent's MCP server, which gets pane text only when
     /// the user allowed it (the socket cannot tell who asks: this is the user's setting, not a gate).
@@ -48,15 +52,20 @@ final class TeamBoardSource {
         return TeamBoardInfo(members: paneText ? members : members.map(\.withoutPaneText), at: now, paneText: paneText)
     }
 
-    /// Agents read as `error` now, by pane (the stall notice, once a minute; #849). Does not keep the board's timer
-    /// going. For how long is the caller's to count: the tracker's `since` is right only while it is sampled without a
-    /// gap.
-    func errors(now: Date) -> [String: TurnError.Kind] {
-        var found: [String: TurnError.Kind] = [:]
-        for member in sample(now: now, caller: nil) where member.kind.isAgent && member.state == .error {
-            if let error = member.error { found[member.pane] = error.kind }
+    /// What the stall notice needs from one sample of the board (once a minute): the agents read as `error` now
+    /// (#849), and the agents whose context is high with their figures (#865). Does not keep the board's timer going.
+    /// For how long an error lasts is the caller's to count: the tracker's `since` is right only while it is sampled
+    /// without a gap.
+    func stallReading(now: Date) -> (errors: [String: TurnError.Kind], context: [String: Double]) {
+        var errors: [String: TurnError.Kind] = [:]
+        var context: [String: Double] = [:]
+        for member in sample(now: now, caller: nil) where member.kind.isAgent {
+            if member.state == .error, let error = member.error { errors[member.pane] = error.kind }
+            if member.state != .stopped, member.contextHigh == true, let percent = member.contextPercent {
+                context[member.pane] = percent
+            }
         }
-        return found
+        return (errors, context)
     }
 
     private func startTimer() {
@@ -173,6 +182,13 @@ final class TeamBoardSource {
         }
     }
 
+    /// The board's `contextHigh` (nil without a figure), with hysteresis; keeps the state.
+    private func contextHigh(_ pane: String, percent: Double?) -> Bool? {
+        let high = ContextWatch.isHigh(percent, wasHigh: contextHighPanes.contains(pane), threshold: Self.contextThreshold)
+        if high { contextHighPanes.insert(pane) } else { contextHighPanes.remove(pane) }
+        return percent == nil ? nil : high
+    }
+
     /// Every open terminal pane as a member, in sidebar order; updates the tracker.
     private func sample(now: Date, caller: String?) -> [TeamMember] {
         guard let controller else { return [] }
@@ -188,6 +204,7 @@ final class TeamBoardSource {
             }
         }
         tracker.keep(only: open)
+        contextHighPanes.formIntersection(open)
         stability = stability.filter { open.contains($0.key) }
         otherAgentNames = otherAgentNames.filter { open.contains($0.key) }
         return members
@@ -244,7 +261,8 @@ final class TeamBoardSource {
             pane: pane.id, tag: pane.scheduleTag, workspace: workspace.id, workspaceTitle: workspace.displayTitle,
             group: workspace.group, host: pane.ssh?.launch.host, kind: kind, agent: agentName(kind, pane: pane.id),
             account: kind == .claude ? pane.claudeAccount : nil, state: reading.state, since: since,
-            error: reading.error, ask: reading.ask, contextPercent: usage?.contextUsedPercent, costUSD: usage?.costUSD,
+            error: reading.error, ask: reading.ask, contextPercent: usage?.contextUsedPercent,
+            contextHigh: contextHigh(pane.id, percent: usage?.contextUsedPercent), costUSD: usage?.costUSD,
             limits: limits, queued: controller.paneQueue.waitingCount(for: pane),
             last: TeamBoard.last(observation, state: reading.state), program: observation.program,
             lastCommand: kind == .terminal ? pane.lastCommand : nil, isSelf: pane.id == caller)

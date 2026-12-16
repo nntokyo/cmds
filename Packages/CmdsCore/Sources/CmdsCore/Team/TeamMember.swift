@@ -87,6 +87,8 @@ public struct TeamMember: Codable, Equatable, Sendable {
     public var error: TurnError?
     public var ask: AskKind?
     public var contextPercent: Double?
+    /// At or above Settings › Orchestration's context threshold (#865); nil where the kind reports no figure.
+    public var contextHigh: Bool?
     public var costUSD: Double?
     public var limits: [UsageLimit]?
     public var queued: Int
@@ -99,7 +101,7 @@ public struct TeamMember: Codable, Equatable, Sendable {
 
     public init(pane: String, tag: String? = nil, workspace: String, workspaceTitle: String, group: String? = nil,
                 host: String? = nil, kind: MemberKind, agent: String? = nil, account: String? = nil, state: MemberState,
-                since: Date, error: TurnError? = nil, ask: AskKind? = nil, contextPercent: Double? = nil,
+                since: Date, error: TurnError? = nil, ask: AskKind? = nil, contextPercent: Double? = nil, contextHigh: Bool? = nil,
                 costUSD: Double? = nil, limits: [UsageLimit]? = nil, queued: Int = 0, last: String? = nil,
                 program: String? = nil, lastCommand: FinishedCommand? = nil, isSelf: Bool = false) {
         self.pane = pane
@@ -116,6 +118,7 @@ public struct TeamMember: Codable, Equatable, Sendable {
         self.error = error
         self.ask = ask
         self.contextPercent = contextPercent
+        self.contextHigh = contextHigh
         self.costUSD = costUSD
         self.limits = limits
         self.queued = queued

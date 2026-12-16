@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Simulators and emulators: `cmds device list|boot|shutdown|show|install|launch|terminate|open-url|screenshot|logs` and the `device_*` MCP tools let you and any agent use the iOS Simulator and the Android Emulator from cmds to check an app while it is built. Devices start without their own windows after a memory check; `show` puts a device's screen in a preview pane beside you; the devices cmds started stop when it quits. Physical phones are never listed or used (#861).
+- Context use on the team board (#865): `cmds team` marks an agent at or above Settings › Agents › Orchestration › Context warning at (80% by default) as `83%!` (`contextHigh` in `--json` and `team_status`), for Claude Code, Codex and the Antigravity CLI. With the stall notice on, its pane is told once per crossing (reason `context-high`; `cmds stall notice --context off` stops it).
 
 ## [0.108.0] - 2026-12-16
 

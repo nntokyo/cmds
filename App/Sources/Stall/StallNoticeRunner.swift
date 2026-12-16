@@ -69,7 +69,8 @@ final class StallNoticeRunner {
                                 seconds: Int(now.timeIntervalSince(head.item.createdAt)), hold: head.hold, from: head.item.from)
         }
         // The team board's reading (Claude Code's error rows, limits), sampled once a minute here.
-        let erring = settings.errorMinutes > 0 ? controller.teamBoard.errors(now: now) : [:]
+        let reading = settings.errorMinutes > 0 || settings.contextNotice ? controller.teamBoard.stallReading(now: now) : nil
+        let erring = settings.errorMinutes > 0 ? reading?.errors ?? [:] : [:]
         if record {
             errorSince = errorSince.filter { erring[$0.key] != nil }
             for pane in erring.keys where errorSince[pane] == nil { errorSince[pane] = now }
@@ -77,7 +78,11 @@ final class StallNoticeRunner {
         let errors = erring.map { pane, kind in
             StallNotice.Erring(pane: pane, seconds: Int(now.timeIntervalSince(errorSince[pane] ?? now)), kind: kind)
         }
-        return StallNotice.stalls(asking: asking, waiting: waiting, idle: idle, errors: errors, settings: settings, toPane: target?.id)
+        // Context use (#865): the board keeps the hysteresis, so `cmds team` and the notice agree.
+        let full = settings.contextNotice
+            ? (reading?.context ?? [:]).map { StallNotice.Full(pane: $0.key, percent: $0.value) } : []
+        return StallNotice.stalls(asking: asking, waiting: waiting, idle: idle, errors: errors, full: full,
+                                  settings: settings, toPane: target?.id)
     }
 
     /// Keeps a line for the chosen pane for every stall that is due, and takes back the lines still waiting there
@@ -123,7 +128,7 @@ final class StallNoticeRunner {
     /// Changes what is given (`to`: the id of the pane that is told; it gets a tag, so it is found after a restart)
     /// and checks at once.
     func set(enabled: Bool?, to: String?, inputMinutes: Int?, queueMinutes: Int?, idleMinutes: Int? = nil,
-             idleRepeat: Bool? = nil, errorMinutes: Int? = nil) throws -> StallNoticeStatus {
+             idleRepeat: Bool? = nil, errorMinutes: Int? = nil, context: Bool? = nil) throws -> StallNoticeStatus {
         var changed = settings
         if let to {
             let pane = try controller.resolvePane(to)
@@ -149,6 +154,7 @@ final class StallNoticeRunner {
             }
             changed.errorMinutes = errorMinutes
         }
+        if let context { changed.contextNotice = context }
         if let enabled { changed.enabled = enabled }
         if changed.enabled, changed.toTag == nil { throw RPCError.invalidParams("choose the pane that is told first (to)") }
         if changed != settings {
@@ -183,7 +189,7 @@ enum StallNoticeAPI {
             return try .from(runner.set(enabled: try params.bool("enabled"), to: try params.string("to"),
                                         inputMinutes: try params.int("input_minutes"), queueMinutes: try params.int("queue_minutes"),
                                         idleMinutes: try params.int("idle_minutes"), idleRepeat: try params.bool("idle_repeat"),
-                                        errorMinutes: try params.int("error_minutes")))
+                                        errorMinutes: try params.int("error_minutes"), context: try params.bool("context")))
         default:
             throw RPCError.methodNotFound(method)
         }

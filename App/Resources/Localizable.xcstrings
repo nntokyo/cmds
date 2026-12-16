@@ -3650,6 +3650,39 @@
         }
       }
     },
+    "%lld%%": {
+      "comment": "Settings › Agents › Orchestration: a context threshold, e.g. 80%",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld%%"
+          }
+        }
+      }
+    },
+    "An agent whose context reaches this is marked on the team board (`cmds team`) and, with the stall notice on, its pane is told once, so it can be compacted at its next break and its task restated.": {
+      "comment": "Settings › Agents › Orchestration (#865)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コンテキストの使用率がこの値に達したエージェントは、チームの一覧（`cmds team`）に印が付きます。詰まり通知がオンなら、知らせを受けるペインに一度伝えます。区切りで圧縮（/compact）し、作業の要点を伝え直すためです。"
+          }
+        }
+      }
+    },
+    "Context warning at:": {
+      "comment": "Settings › Agents › Orchestration (#865)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コンテキストの警告："
+          }
+        }
+      }
+    },
     "Show agents the panes’ last lines": {
       "comment": "Settings › Agents › Orchestration (#839): the team board's pane text for MCP team_status",
       "localizations": {

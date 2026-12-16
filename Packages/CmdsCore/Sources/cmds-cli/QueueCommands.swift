@@ -163,9 +163,11 @@ extension CLI {
                     instruction that stays stuck is told again every hour; the pane that is told is never reported itself. --to is needed the first time.
                     While on, the same lines are also written every minute to stalls.txt in the support folder
                     (`cmds stall` prints the path), for when the pane that is told is busy; off removes the file.
+                    An agent whose context crosses the threshold of Settings › Agents › Orchestration (80% by
+                    default) is told once per crossing (reason context-high); --context off stops that.
                     `cmds stall` shows the state; `cmds queue list` the lines that wait.
                     """,
-                options: ["to", "input-minutes", "queue-minutes", "idle-minutes", "idle-repeat", "error-minutes"]) { ctx in
+                options: ["to", "input-minutes", "queue-minutes", "idle-minutes", "idle-repeat", "error-minutes", "context"]) { ctx in
             let words = ctx.args.positionals
             guard words.count <= 1, words.allSatisfy({ $0 == "on" || $0 == "off" }) else {
                 throw CLIError.usage("usage: cmds \(stallNoticeUsage)")
@@ -186,15 +188,18 @@ extension CLI {
             }
             let idleRepeat = ctx.args[option: "idle-repeat"]
             if let idleRepeat, idleRepeat != "on", idleRepeat != "off" { throw CLIError.usage("--idle-repeat expects on or off") }
+            let context = ctx.args[option: "context"]
+            if let context, context != "on", context != "off" { throw CLIError.usage("--context expects on or off") }
             let to = ctx.args[option: "to"]
-            guard !words.isEmpty || to != nil || input != nil || queue != nil || idle != nil || idleRepeat != nil || errorMinutes != nil else {
+            guard !words.isEmpty || to != nil || input != nil || queue != nil || idle != nil || idleRepeat != nil
+                    || errorMinutes != nil || context != nil else {
                 throw CLIError.usage("usage: cmds \(stallNoticeUsage)")
             }
             let result = try callNewMethod(ctx, "stall.set", [
                 "enabled": words.first.map { .bool($0 == "on") }, "to": to.map { .string($0) },
                 "input_minutes": input.map { .number(Double($0)) }, "queue_minutes": queue.map { .number(Double($0)) },
                 "idle_minutes": idle.map { .number(Double($0)) }, "idle_repeat": idleRepeat.map { .bool($0 == "on") },
-                "error_minutes": errorMinutes.map { .number(Double($0)) },
+                "error_minutes": errorMinutes.map { .number(Double($0)) }, "context": context.map { .bool($0 == "on") },
             ])
             if ctx.json { return ctx.printJSON(result) }
             print(Format.stall(try perform { try result.decode(StallNoticeStatus.self) }), terminator: "")
