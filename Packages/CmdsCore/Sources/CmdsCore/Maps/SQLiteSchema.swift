@@ -145,10 +145,10 @@ public enum SQLiteSchema {
 
         // SQLite matches table names without regard to ASCII case, and a key names its parent as the REFERENCES
         // clause wrote it: the parent is the table's real name.
-        let named = schema
+        let lookup = DatabaseSchema.NameLookup(schema.tables.map(\.name))
         for t in schema.tables.indices {
             for k in schema.tables[t].foreignKeys.indices {
-                if let name = named.realName(schema.tables[t].foreignKeys[k].parent) { schema.tables[t].foreignKeys[k].parent = name }
+                if let name = lookup.real(schema.tables[t].foreignKeys[k].parent) { schema.tables[t].foreignKeys[k].parent = name }
             }
         }
         return .success(schema)

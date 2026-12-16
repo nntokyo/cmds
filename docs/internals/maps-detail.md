@@ -644,6 +644,14 @@ Issue titles from strangers, folder names and table names are text, never syntax
 
 Tested with CRLF files, missing end markers, two blocks and a symlinked file.
 
+**As built, stage 2a (#855):** `SQLTokens` and `SQLDDL` in `CmdsCore/Maps`; `cmds er` chooses the reader as planned (Prisma and Rails are refused with a "later version" message). Beyond the plan:
+- psql meta-command lines (`\restrict …`, which `pg_dump` 16.10 and later writes, `\connect`) are skipped at the start of a statement.
+- Also read: MySQL `ALTER TABLE … CHANGE`/`MODIFY`, `DROP FOREIGN KEY`/`DROP INDEX`/`DROP PRIMARY KEY`, `RENAME TABLE a TO b`, PostgreSQL `ALTER COLUMN … SET/DROP NOT NULL` and `TYPE`, `DROP INDEX name`. Keys dropped by name are tracked by their constraint or index names.
+- MySQL's `KEY name (columns)` lines are told apart from a column named `key` by what the parentheses hold.
+- A primary key's columns are `NOT NULL`, as in SQL.
+- Tables are found by name through a dictionary, so a 7 MB dump of 60,000 tables reads in about 4 s (Debug build).
+- The test fixture is a real `pg_dump --schema-only` of PostgreSQL 16 (identity columns, arrays, a schema-qualified table, an expression index, a partial index, a function with a `$$` body, a trigger and a view).
+
 **As built, stage 1 (#855):** `DatabaseSchema`, `ERText`, `SQLiteSchema` and `MapFile` in `CmdsCore/Maps`, and `cmds er` in the CLI (no app needed). It reads SQLite files only; SQL, Prisma, Rails and migrations folders are stage 2. Where it differs from the plan above:
 - **`SQLITE_DBCONFIG_DEFENSIVE`** is not set: `sqlite3_db_config` is a C variadic function, which Swift cannot call. What it blocks are writes, which a read-only, immutable, `query_only` connection cannot make. `PRAGMA trusted_schema = OFF` is set, and attached databases are limited to 0.
 - **Unique keys** also come from `CREATE UNIQUE INDEX` (origin `c`), but not from partial or expression indexes.

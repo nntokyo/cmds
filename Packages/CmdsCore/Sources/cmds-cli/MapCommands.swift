@@ -5,12 +5,53 @@ import Foundation
 extension CLI {
     static let erUsage = "cmds er SOURCE [--out FILE] [--marker NAME] [--keys-only] [--tables A,B]"
 
+    /// The schema of SOURCE by its kind (maps-detail.md Phase 2 "Choosing a reader").
+    static func readSchema(_ source: String) throws -> DatabaseSchema {
+        if source == "-" {
+            let data = FileHandle.standardInput.readData(ofLength: SQLDDL.maxBytes + 1)
+            guard data.count <= SQLDDL.maxBytes else { throw CLIError.failure("stdin is larger than 20 MB") }
+            return SQLDDL.read(String(decoding: data, as: UTF8.self))
+        }
+        let path = absolutePath(source)
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) else { throw CLIError.failure("no such file: \(source)") }
+        if isFolder.boolValue {
+            switch SQLDDL.migrations(folder: path) {
+            case .failure(let failure): throw CLIError.failure(failure.message)
+            case .success(let schema): return schema
+            }
+        }
+        let name = (path as NSString).lastPathComponent.lowercased()
+        if name.hasSuffix(".prisma") || name == "schema.rb" {
+            throw CLIError.failure("cmds er reads Prisma and Rails schemas in a later version; for now give it a SQL dump or a SQLite file")
+        }
+        guard let handle = FileHandle(forReadingAtPath: path) else { throw CLIError.failure("cannot read \(source)") }
+        defer { try? handle.close() }
+        let head = (try? handle.read(upToCount: 16)) ?? Data()
+        if SQLiteSchema.isSQLite(head) {
+            switch SQLiteSchema.read(path: path) {
+            case .failure(let failure): throw CLIError.failure(failure.message)
+            case .success(let schema): return schema
+            }
+        }
+        let rest = (try? handle.read(upToCount: SQLDDL.maxBytes + 1 - head.count)) ?? Data()
+        let data = head + rest
+        guard data.count <= SQLDDL.maxBytes else { throw CLIError.failure("\(source) is larger than 20 MB") }
+        guard !data.contains(0) else { throw CLIError.failure("\(source) is neither a SQLite database nor SQL text") }
+        return SQLDDL.read(String(decoding: data, as: UTF8.self))
+    }
+
     static let mapCommands: [Command] = [
         Command(name: "er", usage: "er SOURCE [--out FILE] [--marker NAME] [--keys-only] [--tables A,B]",
-                summary: "Write an ER diagram (Mermaid erDiagram) from a SQLite database file.",
+                summary: "Write an ER diagram (Mermaid erDiagram) from a SQLite database, SQL schema or migrations folder.",
                 details: """
-                    SOURCE is a SQLite file, opened read-only and immutable: cmds never writes to it, locks it or reads
-                    its rows, and never opens its views or virtual tables (they are listed by name in a comment).
+                    SOURCE is one of:
+                      a SQLite file, opened read-only and immutable: cmds never writes to it, locks it or reads its
+                      rows, and never opens its views or virtual tables (they are listed by name in a comment);
+                      a SQL file (pg_dump --schema-only, mysqldump --no-data, sqlite3 .schema): CREATE TABLE,
+                      ALTER TABLE, CREATE UNIQUE INDEX and DROP statements are read in order, never run;
+                      a migrations folder: its .sql files (and */migration.sql) in name order, *.down.sql left out;
+                      - for SQL on stdin, e.g. pg_dump --schema-only mydb | cmds er - (cmds never asks for a password).
                     Columns, types and keys become attributes; each foreign key becomes a relationship from the table
                     holding it: }o--|| required, }o--o| nullable, |o-- when the key is also unique, and a solid line
                     only when the key is inside the table's primary key. Names Mermaid would not read get a safe name
@@ -19,7 +60,7 @@ extension CLI {
                     <!-- cmds:NAME --> and <!-- /cmds:NAME --> (NAME from --marker, default er): running it again
                     replaces only that block, and a file changed meanwhile is not written. --keys-only keeps only key
                     columns; --tables keeps the named tables and the keys between them.
-                    SQL dumps, Prisma and Rails schemas come in a later version.
+                    Prisma and Rails schemas come in a later version.
                     """,
                 options: ["out", "marker", "tables"], flags: ["keys-only"]) { ctx in
             try ctx.args.expectPositionals(1...1, usage: erUsage)
@@ -27,24 +68,7 @@ extension CLI {
             let marker = ctx.args[option: "marker"] ?? "er"
             if ctx.args[option: "marker"] != nil, ctx.args[option: "out"] == nil { throw CLIError.usage("--marker needs --out FILE") }
             guard MapFile.isValidMarker(marker) else { throw CLIError.usage("--marker: letters, digits, - and _ (up to 64)") }
-            let path = absolutePath(source)
-            var isFolder: ObjCBool = false
-            guard source != "-", FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue else {
-                if source != "-", !FileManager.default.fileExists(atPath: path) { throw CLIError.failure("no such file: \(source)") }
-                throw CLIError.failure("cmds er reads SQLite files for now; SQL, Prisma and Rails schemas come in a later version")
-            }
-            let head = (try? FileHandle(forReadingFrom: URL(fileURLWithPath: path))).flatMap { handle in
-                defer { try? handle.close() }
-                return try? handle.read(upToCount: 16)
-            } ?? Data()
-            guard SQLiteSchema.isSQLite(head) else {
-                throw CLIError.failure("\(source) is not a SQLite file; SQL, Prisma and Rails schemas come in a later version")
-            }
-            var schema: DatabaseSchema
-            switch SQLiteSchema.read(path: path) {
-            case .failure(let failure): throw CLIError.failure(failure.message)
-            case .success(let read): schema = read
-            }
+            var schema = try readSchema(source)
             if let tables = ctx.args[option: "tables"] {
                 let names = tables.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 guard !names.isEmpty else { throw CLIError.usage("--tables: give table names separated by commas") }
