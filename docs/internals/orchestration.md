@@ -135,7 +135,7 @@ A member whose context is nearly full is about to compact itself mid-task, or to
   - the figure came from the pane's own agent process, and the pane has not been compacted automatically in the last 2 hours.
 
   The command goes through the queue (`from: cmds:compact`), so every typing rule applies: never while the agent works or asks, and never over text in its input box. It is tried at most 3 times per crossing, 30 minutes apart.
-- **After a compaction.** When a member compacts, by cmds' command or by the agent's own automatic compaction, the stall-notice pane is told "p12 was compacted: restate its task and key points" (kind `compacted`, no pane text). Compaction is detected from the agent itself (Claude Code's `PreCompact` hook, Codex's compaction event, or the delivered command), not from the figure, which may not change until the next turn.
+- **After a compaction.** When cmds' command was typed, the agent worked on it and is idle again, the stall-notice pane is told to restate the member's task and key points (kind `compacted`, no pane text). As shipped, compactions cmds did not start (the agent's own, a person's `/compact`) are not told; they re-arm the pane when its figure falls (see the detailed design: Claude Code's `PreCompact` hook was left out).
 - **Not a security boundary.** The setting is offered in the app only, not through the socket or the CLI. A process with the user's rights could still change the app's preferences, so the guard that matters is the queue's typing rules, which hold for every line cmds types.
 
 Kinds report context differently:

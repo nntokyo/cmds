@@ -95,6 +95,11 @@ final class Pane {
     var holdsLimitLinesSince: Date?
     /// An account switch offered or in progress.
     var accountSwitch: AccountSwitch?
+    /// The last usage report came from a process on this pane's terminal (#865): only then may its context figure
+    /// lead to an automatic compaction. Codex's figure, read by cmds from its session file, counts as its own.
+    var agentReportIsOwn = false
+    /// Automatic compaction's state for this pane (`ContextWatchRunner`).
+    var contextCrossing = ContextWatch.Crossing()
     /// The ids of the conversation cmds resumed here, oldest first: the resumed session and the copies Claude Code
     /// made of it (`SessionLineage`, #858). Saved; cleared when the agent exits, the offer is dismissed or a new
     /// session that is no copy appears.

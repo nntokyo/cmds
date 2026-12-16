@@ -25,7 +25,7 @@ extension AppController {
     /// `agent.report`: usage of the agent in a terminal pane (Claude Code's status line via `cmds hook claude-status`).
     /// With `pid` (the agent process) the usage is dropped as soon as that process exits. `configDir`: Claude Code's
     /// `CLAUDE_CONFIG_DIR` ("" = not set), which names the pane's account (AppController+Accounts).
-    func reportAgentUsage(paneID: String?, usage: AgentUsage, pid: Int32?, configDir: String? = nil) throws {
+    func reportAgentUsage(paneID: String?, usage: AgentUsage, pid: Int32?, configDir: String? = nil, peer: pid_t? = nil) throws {
         let pane = try resolvePane(paneID)
         guard pane.kind == .terminal else { throw RPCError.invalidParams("pane \(pane.id) is not a terminal") }
         let now = Date()
@@ -44,6 +44,8 @@ extension AppController {
         if let previous = pane.agentUsage, Self.reportShowsWork(previous, usage) { pane.agentSignals.reportChangedAt = now }
         pane.agentUsage = usage
         pane.agentSource = .report(process: process)
+        // Only the pane's own agent may move it toward an automatic compaction (#865).
+        pane.agentReportIsOwn = peer.map { PaneProcessProbe.runs($0, inTerminalOf: pane) } ?? false
         pane.agentSignals.hasUsage = true
         if usage.agent == .claude { noteClaudeConfigDir(pane, configDir: configDir) }
         rememberAgentSession(pane, usage: usage)
@@ -183,12 +185,12 @@ extension AppController {
 
     /// `agent.claude_status`: Claude Code's status-line JSON forwarded as is (`cmds-remote.sh hook claude-status`).
     /// No process to watch: the usage goes when the SSH connection drops, else after `unwatchedAgentTimeout`.
-    func claudeStatus(paneID: String?, input: JSONValue) throws {
+    func claudeStatus(paneID: String?, input: JSONValue, peer: pid_t? = nil) throws {
         let data = try JSONEncoder().encode(input)
         guard let usage = ClaudeStatusLine.usage(fromJSON: data) else {
             throw RPCError.invalidParams("input is not Claude Code status-line JSON")
         }
-        try reportAgentUsage(paneID: paneID, usage: usage, pid: nil)
+        try reportAgentUsage(paneID: paneID, usage: usage, pid: nil, peer: peer)
     }
 
     /// Codex's used-up windows changed (`AgentLimits.exhaustedReset`).

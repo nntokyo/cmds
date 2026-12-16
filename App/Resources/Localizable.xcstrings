@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Compact automatically": {
+      "comment": "Settings › Agents › Orchestration (#865)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動で圧縮する"
+          }
+        }
+      }
+    },
+    "Claude Code and Codex agents over the threshold get /compact typed in once they have been idle 5 minutes with an empty input box, nothing queued and no typing in their pane: never while they work or ask, never in the stall notice’s pane, at most once in 2 hours each. With the stall notice on, its pane is told to restate the agent’s task afterwards.": {
+      "comment": "Settings › Agents › Orchestration (#865)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "しきい値を超えたClaude CodeとCodexのエージェントに、5分以上待機していて入力欄が空、預けた指示がなく、そのペインでの入力もないときに/compactを打ち込みます。作業中や質問中、詰まり通知のペインには送らず、それぞれ2時間に1回までです。詰まり通知がオンなら、そのあと通知のペインに作業の要点を伝え直すよう知らせます。"
+          }
+        }
+      }
+    },
     "Claude Code exited before continuing the session. Resume it again?": {
       "localizations": {
         "ja": {

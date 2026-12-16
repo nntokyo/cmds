@@ -14,6 +14,8 @@ final class APIServer {
     private let server: SocketServer
     /// Its workspace changes when the SSH pane is moved (`SSHSession.updateAPIScope`, #218).
     var scope: RemoteScope?
+    /// The process that sent the request being performed (local socket only; nil otherwise).
+    private var requestPeer: pid_t?
     private var subscriptions: [Int: AnyCancellable] = [:]
 
     init(controller: AppController, path: String? = nil, scope: RemoteScope? = nil) {
@@ -882,6 +884,9 @@ final class APIServer {
                 subscribe(connection)
                 connection.reply(id: id, result: ["subscribed": true])
             default:
+                // The sender of this request, for the methods that ask who reports (local socket only).
+                requestPeer = connection.peerPID
+                defer { requestPeer = nil }
                 connection.reply(id: id, result: try perform(request.method, params))
             }
         } catch {
@@ -987,7 +992,7 @@ final class APIServer {
             let pid = try params.int("pid")
             try controller.reportAgentUsage(paneID: try params.string("pane"), usage: usage,
                                             pid: pid.flatMap { $0 > 0 && $0 <= Int(Int32.max) ? Int32($0) : nil },
-                                            configDir: try params.string("configDir"))
+                                            configDir: try params.string("configDir"), peer: requestPeer)
         case "agent.limits":
             // Local socket only (not in RemoteAPIPolicy.allowedMethods, #290): an agent outside cmds' panes.
             guard let raw = params.value?["usage"], case .object = raw,
@@ -1001,7 +1006,7 @@ final class APIServer {
             // Local socket only (not in RemoteAPIPolicy.allowedMethods): Codex panes are matched by local processes.
             try controller.codexHook(paneID: try params.string("pane"), input: try params.json("input"))
         case "agent.claude_status":
-            try controller.claudeStatus(paneID: try params.string("pane"), input: try params.json("input"))
+            try controller.claudeStatus(paneID: try params.string("pane"), input: try params.json("input"), peer: requestPeer)
         case "agent.sessions":
             return try .from(controller.agentSessionList(paneID: try params.string("pane")))
         case "agent.history":

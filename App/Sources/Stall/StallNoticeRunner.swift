@@ -50,6 +50,17 @@ final class StallNoticeRunner {
         for id in waitingLines { try? controller.paneQueue.cancel(id: id) }
     }
 
+    /// The id of the pane that is told, when it is open.
+    var targetPaneID: String? { target?.id }
+
+    /// A member's context was compacted (`ContextWatchRunner`): the pane that is told restates its task to it. Needs
+    /// the notice and its context lines on; once per compaction.
+    func tellCompacted(pane: String) {
+        guard settings.enabled, settings.contextNotice, let target, target.id != pane else { return }
+        _ = try? controller.paneQueue.add(text: StallNotice.compactedLine(pane: pane), paneID: target.id,
+                                          from: StallNotice.queueSource)
+    }
+
     /// The pane that is told, when it is open.
     private var target: Pane? {
         guard let tag = settings.toTag, case .pane(let id) = controller.resolveScheduleTarget(.tag(tag)) else { return nil }

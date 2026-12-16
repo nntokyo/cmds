@@ -159,9 +159,16 @@ final class SocketConnection: @unchecked Sendable {
     /// A write failed or the connection was dropped: nothing more can be delivered.
     private var isBroken = false
 
+    /// The process on the other end (`LOCAL_PEERPID`, read when the connection is accepted); nil when unknown. Tells
+    /// whether a report comes from a pane's own agent (#865); a pid in the request's parameters proves nothing.
+    let peerPID: pid_t?
+
     init(id: Int, fd: Int32) {
         self.id = id
         self.fd = fd
+        var pid: pid_t = 0
+        var size = socklen_t(MemoryLayout<pid_t>.size)
+        peerPID = getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0 && pid > 0 ? pid : nil
         writeQueue = DispatchQueue(label: "tokyo.n-n.cmds.api.write.\(id)")
     }
 

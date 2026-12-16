@@ -74,4 +74,97 @@ final class ContextWatchTests: XCTestCase {
                                         full: [.init(pane: "p4", percent: 81)], settings: settings, toPane: nil)
         XCTAssertEqual(stalls.map(\.kind), [.context, .needsInput])
     }
+
+    // MARK: Automatic compaction (part 2)
+
+    private typealias W = ContextWatch
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func idlePane(_ kind: MemberKind = .claude) -> W.Pane {
+        W.Pane(kind: kind, idleFor: 600, queued: 0, sinceTyping: nil, local: true, isNoticePane: false)
+    }
+
+    func testCrossingNeedsTheOwnAgentsFigure() {
+        var c = W.Crossing()
+        W.advance(&c, percent: 90, threshold: 80, sessionID: "s1", own: false)
+        XCTAssertEqual(c.state, .armed)
+        W.advance(&c, percent: nil, threshold: 80, sessionID: "s1", own: true)
+        XCTAssertEqual(c.state, .armed)
+        W.advance(&c, percent: 85, threshold: 80, sessionID: "s1", own: true)
+        XCTAssertEqual(c.state, .high)
+        // Small drops keep it; below the threshold minus 10 arms it again.
+        W.advance(&c, percent: 72, threshold: 80, sessionID: "s1", own: false)
+        XCTAssertEqual(c.state, .high)
+        W.advance(&c, percent: 69, threshold: 80, sessionID: "s1", own: false)
+        XCTAssertEqual(c.state, .armed)
+    }
+
+    func testANewSessionStartsArmedButKeepsTheTwoHourCap() {
+        var c = W.Crossing()
+        W.advance(&c, percent: 85, threshold: 80, sessionID: "s1", own: true)
+        W.attempted(&c, at: now)
+        W.delivered(&c, at: now)
+        W.advance(&c, percent: 90, threshold: 80, sessionID: "s2", own: false)
+        XCTAssertEqual(c.state, .armed)
+        XCTAssertEqual(c.lastCompactAt, now)
+        XCTAssertEqual(c.attempts, 0)
+    }
+
+    func testCompactsOnlyAQuietLocalMemberThatCanBeCompacted() {
+        var c = W.Crossing()
+        W.advance(&c, percent: 85, threshold: 80, sessionID: "s1", own: true)
+        XCTAssertTrue(W.shouldCompact(c, pane: idlePane(), now: now))
+        XCTAssertTrue(W.shouldCompact(c, pane: idlePane(.codex), now: now))
+        XCTAssertFalse(W.shouldCompact(c, pane: idlePane(.antigravity), now: now))
+        var p = idlePane()
+        p.idleFor = nil  // working or asking
+        XCTAssertFalse(W.shouldCompact(c, pane: p, now: now))
+        p = idlePane(); p.idleFor = 200
+        XCTAssertFalse(W.shouldCompact(c, pane: p, now: now))
+        p = idlePane(); p.queued = 1
+        XCTAssertFalse(W.shouldCompact(c, pane: p, now: now))
+        p = idlePane(); p.sinceTyping = 60
+        XCTAssertFalse(W.shouldCompact(c, pane: p, now: now))
+        p = idlePane(); p.local = false
+        XCTAssertFalse(W.shouldCompact(c, pane: p, now: now))
+        p = idlePane(); p.isNoticePane = true
+        XCTAssertFalse(W.shouldCompact(c, pane: p, now: now))
+        XCTAssertFalse(W.shouldCompact(W.Crossing(), pane: idlePane(), now: now))
+    }
+
+    func testAttemptsAreSpacedAndCapped() {
+        var c = W.Crossing()
+        W.advance(&c, percent: 85, threshold: 80, sessionID: "s1", own: true)
+        for n in 0..<W.maxAttempts {
+            let at = now.addingTimeInterval(Double(n) * W.attemptGap)
+            XCTAssertTrue(W.shouldCompact(c, pane: idlePane(), now: at), "attempt \(n)")
+            W.attempted(&c, at: at)
+            XCTAssertFalse(W.shouldCompact(c, pane: idlePane(), now: at.addingTimeInterval(60)))
+        }
+        XCTAssertFalse(W.shouldCompact(c, pane: idlePane(), now: now.addingTimeInterval(10 * W.attemptGap)))
+    }
+
+    func testOneAutomaticCompactionPerTwoHours() {
+        var c = W.Crossing()
+        W.advance(&c, percent: 85, threshold: 80, sessionID: "s1", own: true)
+        W.attempted(&c, at: now)
+        W.delivered(&c, at: now)
+        XCTAssertEqual(c.state, .compacting)
+        W.compacted(&c)
+        XCTAssertEqual(c.state, .armed)
+        W.advance(&c, percent: 88, threshold: 80, sessionID: "s1", own: true)
+        XCTAssertFalse(W.shouldCompact(c, pane: idlePane(), now: now.addingTimeInterval(3600)))
+        XCTAssertTrue(W.shouldCompact(c, pane: idlePane(), now: now.addingTimeInterval(W.compactGap)))
+    }
+
+    func testCompactedLineAndCompactItemsAreNotUndelivered() {
+        XCTAssertEqual(StallNotice.compactedLine(pane: "p12"),
+                       "cmds 詰まり通知: ペイン p12 / コンテキストを圧縮しました / 理由 compacted（作業の要点を伝え直してください）")
+        let settings = StallNotice.Settings(enabled: true, toTag: "boss")
+        let held = StallNotice.Waiting(pane: "p3", tag: "t3", seconds: 3600, hold: nil, from: ContextWatch.queueSource)
+        XCTAssertTrue(StallNotice.stalls(asking: [], waiting: [held], settings: settings, toPane: nil).isEmpty)
+        var other = held
+        other.from = nil
+        XCTAssertFalse(StallNotice.stalls(asking: [], waiting: [other], settings: settings, toPane: nil).isEmpty)
+    }
 }

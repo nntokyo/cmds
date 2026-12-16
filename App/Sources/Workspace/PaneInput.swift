@@ -66,6 +66,22 @@ enum PaneProcessProbe {
         }
     }
 
+    /// Whether `pid` runs in a local `pane`: it, or one of its parents, has the pane's terminal as its controlling
+    /// terminal. A report sent by the pane's own agent (Claude Code starts its status-line command without a terminal,
+    /// as a child of itself) or a command it started counts; another pane or a process outside cmds does not (#865).
+    @MainActor
+    static func runs(_ pid: pid_t, inTerminalOf pane: Pane) -> Bool {
+        guard pane.ssh == nil, let group = pane.terminal?.foregroundProcessGroupID,
+              let paneTTY = kinfo(group)?.kp_eproc.e_tdev, paneTTY != -1 else { return false }
+        var current = pid
+        for _ in 0..<16 {
+            guard current > 1, let info = kinfo(current) else { return false }
+            if info.kp_eproc.e_tdev == paneTTY { return true }
+            current = info.kp_eproc.e_ppid
+        }
+        return false
+    }
+
     /// Any Claude Code / Codex process on the same terminal as `pid` (also backgrounded ones).
     static func agentOnTerminal(of pid: pid_t) -> Bool {
         PerfProbe.measure("probe.agentOnTerminal") { agentOnTerminalNow(of: pid) }
