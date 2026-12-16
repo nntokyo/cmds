@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.103.0] - 2026-12-16
+
 ### Added
 
 - CLI: `cmds wait --lines N` prints the pane's last N lines after the result (also on a timeout), as the MCP tool `terminal_wait` does (#833).
