@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Schedules: while the agent shows a question (a permission prompt), a run no longer gives way to the next firing, which skipped every firing of a frequent schedule as "the agent stayed busy" without a notice; it waits, and its prompt is kept for the pane as for a busy agent. Where it cannot be kept, the run fails as "the agent waits for an answer in the pane", notified once (#816).
+
 ## [0.97.0] - 2026-12-16
 
 ### Changed

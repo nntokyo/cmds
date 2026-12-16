@@ -102,7 +102,9 @@ A schedule types only where it may, and only once:
   on its screen" when it was idle but cmds did not see its box (a dialog left open, or a screen cmds cannot read).
   When the schedule comes round again before that (every 5 or 30 minutes into a long job), the waiting run gives
   way to the new one: it is skipped ("the agent stayed busy") and the new run waits in its place (not for a schedule
-  that starts a workspace of its own).
+  that starts a workspace of its own). Not while the agent shows a question (a permission prompt): that waits for
+  you, not for work to end, so the run keeps waiting and its prompt is kept for the pane as above; where it cannot be
+  kept, the run fails as "the agent waits for an answer in the pane", told once like the failures below (#816).
   (To hand an agent work without a time limit, keep an instruction for its pane: [`cmds queue`](queue.md).)
 - **Codex, more carefully.** Codex tells cmds less (no hooks), so a prompt goes into Codex only when all of these
   hold: Codex is the foreground process; cmds has matched its session file to the pane and the file has not been

@@ -84,6 +84,21 @@ final class ScheduleRunTimingTests: XCTestCase {
         busy.untilNextRun = 0
         let ownPane = T.Expectation(agent: .codex, sessionID: nil, startsAgent: true, ownsPane: true)
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: busy, elapsed: 600, expect: ownPane), .wait)
+        // A question on screen waits for a person: no hand-over, failed as such after the wait (#816).
+        var asks = agent()
+        asks.choiceOnScreen = true
+        asks.untilNextRun = 0
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: asks, elapsed: 600, expect: anyAgent), .wait)
+        asks.untilNextRun = nil
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: asks, elapsed: T.idleWait, expect: anyAgent), .fail(.agentAwaitsAnswer))
+        XCTAssertTrue(ScheduleReason.agentAwaitsAnswer.notifiedOnce)
+        XCTAssertEqual(ScheduleProblem.waiting(runs: [ScheduleRun(id: "r", scheduleID: "s", scheduleName: "n", cause: .scheduled,
+                                                                  dueAt: .distantPast, startedAt: .distantPast, state: .failed,
+                                                                  reason: .agentAwaitsAnswer)], enabled: true, targetPane: nil),
+                       .waitsForYou(.agentAwaitsAnswer))
+        // Still working under the question (its spinner on screen): busy, as before.
+        asks.workingOnScreen = true
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: asks, elapsed: T.idleWait, expect: anyAgent), .fail(.agentBusy))
         // Idle by then: the prompt goes in, the next firing does not matter.
         var idleNow = agent()
         idleNow.untilNextRun = 0

@@ -966,6 +966,8 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
     case sessionOfOtherAccount
     /// Claude Code answered the prompt that its sign-in expired (#790).
     case claudeLoginExpired
+    /// The agent shows a numbered choice (a permission prompt, a question) the whole wait: only a person answers it (#816).
+    case agentAwaitsAnswer
     // Missed / cancelled
     /// Not known which (older runs, or neither seen).
     case missed
@@ -986,7 +988,7 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
     /// way (#717, #736, #801).
     public var notifiedOnce: Bool {
         switch self {
-        case .paneNotFound, .ambiguousTarget, .sessionOfOtherAccount, .claudeLoginExpired: return true
+        case .paneNotFound, .ambiguousTarget, .sessionOfOtherAccount, .claudeLoginExpired, .agentAwaitsAnswer: return true
         default: return false
         }
     }
@@ -1026,6 +1028,7 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
         case .resumeNotPossible: return "the session cannot be resumed"
         case .sessionOfOtherAccount: return "Claude Code asks what to do with a session of another account: choose in the pane"
         case .claudeLoginExpired: return "Claude Code's sign-in has expired: run /login in the pane"
+        case .agentAwaitsAnswer: return "the agent waits for an answer in the pane (a permission prompt or a question)"
         case .missed: return "the Mac was asleep or cmds was not running"
         case .macAsleep: return "the Mac was asleep"
         case .cmdsNotRunning: return "cmds was not running"

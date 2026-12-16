@@ -55,7 +55,7 @@ public enum ScheduleProblem: Equatable, Sendable {
     /// another way, while the schedule is off, or when it now types into another pane than that run's (#804).
     public static func waiting(runs: [ScheduleRun], enabled: Bool, targetPane: String?) -> ScheduleProblem? {
         guard enabled, let last = runs.first(where: { $0.state == .failed || $0.state == .succeeded }),
-              let reason = last.reason, reason == .sessionOfOtherAccount || reason == .claudeLoginExpired,
+              let reason = last.reason, [.sessionOfOtherAccount, .claudeLoginExpired, .agentAwaitsAnswer].contains(reason),
               targetPane == nil || last.pane == nil || last.pane == targetPane else { return nil }
         return .waitsForYou(reason)
     }

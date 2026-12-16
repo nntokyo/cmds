@@ -258,6 +258,11 @@ public enum ScheduleRunTiming {
         let otherwiseIdle = idle && o.activity != .needsInput && !o.choiceOnScreen && !o.workingOnScreen
             && !o.accountSwitchInProgress && !o.resumeQueued && !o.inputHasText && !o.otherInputInProgress
         if otherwiseIdle, !o.inputBoxMissing { return .paste }
+        // A question on screen (a permission prompt) waits for a person, not for work to end: not handed over to the
+        // next firing, which would skip it unnoticed at every interval; failed as such after the wait (#816).
+        if o.choiceOnScreen, !o.workingOnScreen {
+            return elapsed >= idleWait ? .fail(.agentAwaitsAnswer) : .wait
+        }
         // The agent is still at work when the schedule comes round again (every 30 minutes into a long job): the next
         // run takes over, this one is skipped. Not a failure, and no "previous run still active" skip after it (#728).
         // Only for a run into an existing pane: a run that opened its own workspace would leave it behind. A firing

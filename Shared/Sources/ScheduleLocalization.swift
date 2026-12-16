@@ -41,6 +41,7 @@ enum ScheduleStrings {
         case .invalidSchedule: return String(localized: "The schedule is not valid any more.")
         case .resumeNotPossible: return String(localized: "The session cannot be resumed.")
         case .claudeLoginExpired: return String(localized: "Claude Code’s sign-in has expired: run /login in the pane.")
+        case .agentAwaitsAnswer: return String(localized: "The agent waits for an answer in the pane (a permission prompt or a question).")
         case .sessionOfOtherAccount: return String(localized: "Claude Code asks what to do with a session of another account: choose in the pane.")
         case .missed: return String(localized: "The Mac was asleep or cmds was not running.")
         case .macAsleep: return String(localized: "The Mac was asleep.")

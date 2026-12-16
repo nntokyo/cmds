@@ -160,7 +160,9 @@ extension ScheduleRunner {
         case .fail(let reason):
             // `auto`: no account frees up in time.
             if reason == .accountStillLimited, run.automaticAccount { return finish(run, .skipped, .allAccountsLimited) }
-            if reason == .agentBusy, keepForPane(run) { return }
+            // A question on screen is answered by a person, then the agent is free: the prompt is kept as for a busy one
+            // (#816); only when it cannot be kept does the run fail, as waiting for an answer.
+            if reason == .agentBusy || reason == .agentAwaitsAnswer, keepForPane(run) { return }
             finish(run, .failed, reason)
         case .skip(let reason):
             if reason == .agentRunning {

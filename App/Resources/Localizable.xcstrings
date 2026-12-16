@@ -15133,6 +15133,17 @@
         }
       }
     },
+    "The agent waits for an answer in the pane (a permission prompt or a question)." : {
+      "comment" : "schedule run reason (#816)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントがペインで答えを待っています（許可の確認や質問）。"
+          }
+        }
+      }
+    },
     "There are already 200 schedules. Delete one that is off." : {
       "comment" : "schedule problem (#740)",
       "localizations" : {
