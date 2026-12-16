@@ -37,6 +37,7 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 | [internals/sync-protocol.md](internals/sync-protocol.md) | Companion sync protocol v2: transports, messages, pairing, Mac identity, threat model |
 | [internals/ssh.md](internals/ssh.md) | SSH panes: the `ssh` command, forwarded socket and its allowlist, `cmds-remote.sh`, server requirements |
 | [internals/files-sftp.md](internals/files-sftp.md) | Files panes on SSH hosts: the `ssh` command, the SFTP client, connections, transfers, the server's Trash |
+| [internals/orchestration.md](internals/orchestration.md) | Orchestration (design): one manager agent running a team of agent panes; team board, orders, recovery rules, events |
 | [internals/localization.md](internals/localization.md) | String Catalogs, adding strings, what stays English, Japanese style |
 | [internals/testing.md](internals/testing.md) | Unit tests, isolated instances, sync and SSH end-to-end tests, device driver, UI tests, machine load |
 | [internals/release.md](internals/release.md) | Versions, signing, building a release |
