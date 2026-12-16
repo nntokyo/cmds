@@ -49,8 +49,13 @@ extension AppController {
             loginItem: LoginItem.state,
             schedulesReadOnly: runner.readOnlyReason?.english,
             schedulesMovedAside: runner.movedAside.map(\.lastPathComponent),
+            // Only schedules that are on, and those cmds turned off itself because their pane was gone (#770), which
+            // may never have been told (notify never). One the user turned off, or a past one-time one, never runs;
+            // the Schedules window and `cmds schedule list` still show its problem (#807).
             scheduleProblems: runner.schedules.compactMap { schedule in
-                runner.problem(of: schedule).flatMap { $0.waits ? nil : "\(schedule.name): \($0.english)" }
+                guard let problem = runner.problem(of: schedule), !problem.waits else { return nil }
+                guard schedule.enabled || runner.turnedOffPaneGoneSince(schedule, problem) != nil else { return nil }
+                return runner.problemText(of: schedule).map { "\(schedule.name): \($0)" }
             },
             schedulesDropped: runner.trash.deleted.filter { $0.reason == .dropped && $0.deletedAt >= weekAgo }.count,
             recentHangs: Self.recentHangs(now: now),

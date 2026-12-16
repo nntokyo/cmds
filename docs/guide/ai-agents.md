@@ -636,7 +636,7 @@ gone. cmds remembers per terminal pane the agent session that ran there and offe
 Isolated instances (`CMDS_SUPPORT_DIR`) keep the setting in memory, starting from `CMDS_AGENT_RESUME=ask|always|never`.
 
 **Is anything wrong?** `cmds doctor` checks the running cmds in one go: an update waiting for a restart, the
-Resume and Open at login settings, schedules that cannot run or were dropped, agy running in a local pane without
+Resume and Open at login settings, schedules that are on but cannot run or wait for you, schedules turned off because their pane was gone, schedules dropped, agy running in a local pane without
 reporting to cmds (so its session would not resume), hangs, memory pressure and Bluetooth sync. It exits 1 when
 something needs attention, so an agent's daily schedule can run it and report.
 
