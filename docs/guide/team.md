@@ -43,7 +43,7 @@ Settings › Agents › Orchestration › **Compact automatically** (off by defa
 - it is a local pane, and not the stall notice's pane;
 - cmds has not compacted it in the last 2 hours, and fewer than 3 tries were made since it crossed (30 minutes apart).
 
-The queue types it only at an empty input box, never over a question or a permission prompt; a command still waiting after 10 minutes is taken back. Once the agent has worked on it and is idle again, the stall notice's pane (when the notice and its context lines are on) is told 「cmds 詰まり通知: ペイン p12 / コンテキストを圧縮しました / 理由 compacted（作業の要点を伝え直してください）」. Commands still waiting when cmds quits are not typed after a restart. Agents whose kind has no compact command (the Antigravity CLI, other CLIs) are only marked and told.
+The queue types it only at an empty input box, never over a question or a permission prompt; a command still waiting after 10 minutes, or when you type in the pane or the agent goes to work before it is typed, is taken back. (Codex's input box cannot always be read: for Codex this rests on the 5 minutes without typing and the check before Return.) Once the agent has worked on it and is idle again, the stall notice's pane (when the notice and its context lines are on) is told 「cmds 詰まり通知: ペイン p12 / コンテキストを圧縮しました / 理由 compacted（作業の要点を伝え直してください）」. Commands still waiting when cmds quits are not typed after a restart. Agents whose kind has no compact command (the Antigravity CLI, other CLIs) are only marked and told.
 
 ## States
 

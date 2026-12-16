@@ -49,8 +49,9 @@ final class ContextWatchRunner {
         for pane in controller.workspaces.flatMap(\.orderedPanes) where pane.kind == .terminal && !pane.isClosing {
             open.insert(pane.id)
             guard let usage = pane.agentUsage, usage.agent == .claude || usage.agent == .codex else { continue }
-            // Codex's figure is read by cmds from its session file; Claude Code's comes in a report.
-            let own = usage.agent == .codex ? true : pane.agentReportIsOwn
+            // Codex's figure read by cmds from the session file of the process in the pane, or a report sent from the
+            // pane itself (the kind a report names proves nothing).
+            let own = pane.agentSource == .codexSession || pane.agentReportIsOwn
             ContextWatch.advance(&pane.contextCrossing, percent: usage.contextUsedPercent, threshold: threshold,
                                  sessionID: usage.sessionID, own: own)
             followQueued(pane, now: now)
@@ -59,7 +60,9 @@ final class ContextWatchRunner {
             let state = ContextWatch.Pane(kind: MemberKind(usage.agent), idleFor: idle[pane.id], queued: controller.paneQueue.waitingCount(for: pane),
                                           sinceTyping: pane.terminal?.lastKeyDownAt.map { now.timeIntervalSince($0) },
                                           local: pane.ssh == nil, isNoticePane: pane.id == noticePane)
+            // The command for the agent that runs there now (a report may be older than the process in front).
             guard ContextWatch.shouldCompact(pane.contextCrossing, pane: state, now: now),
+                  let group = pane.terminal?.foregroundProcessGroupID, PaneProcessProbe.agentKind(of: group) == usage.agent,
                   let command = ContextWatch.compactCommand(kind: state.kind),
                   let added = try? controller.paneQueue.add(text: command, paneID: pane.id, from: ContextWatch.queueSource)
             else { continue }
@@ -84,7 +87,11 @@ final class ContextWatchRunner {
     private func followQueued(_ pane: Pane, now: Date) {
         guard let entry = queued[pane.id] else { return }
         if controller.paneQueue.queue.items.contains(where: { $0.id == entry.item }) {
-            if now.timeIntervalSince(entry.at) >= ContextWatch.holdLimit, !controller.paneQueue.isTyping(in: pane) {
+            guard !controller.paneQueue.isTyping(in: pane) else { return }
+            // Waited too long, or someone is at the pane now (typed, or the agent went to work): taken back, an attempt
+            // all the same. The rules were met when it was queued; they must still hold when it is typed.
+            let typedSince = (pane.terminal?.lastKeyDownAt ?? .distantPast) > entry.at
+            if now.timeIntervalSince(entry.at) >= ContextWatch.holdLimit || typedSince || pane.agentSignals.workedSince(entry.at) {
                 try? controller.paneQueue.cancel(id: entry.item)
                 queued[pane.id] = nil
             }
@@ -92,13 +99,14 @@ final class ContextWatchRunner {
         }
         guard !controller.paneQueue.isTyping(in: pane) else { return }
         queued[pane.id] = nil
-        let outcome = controller.paneQueue.queue.recent.first { $0.id == entry.item }?.outcome
-        guard outcome == .delivered || outcome == .unconfirmed else { return }
+        let ended = controller.paneQueue.queue.recent.first { $0.id == entry.item }
+        // Only a command the agent was seen working on (not one typed without effect: "not enough messages").
+        guard let ended, ended.outcome == .delivered else { return }
         ContextWatch.delivered(&pane.contextCrossing, at: now)
-        typed[pane.id] = (now, false)
+        typed[pane.id] = (ended.endedAt, true)
     }
 
-    /// After the command was typed: the agent working on it and idle again is the compaction. The stall notice's pane
+    /// After the command was typed and the agent worked on it: idle again is the compaction. The stall notice's pane
     /// is told then (not when the pane itself is that pane).
     private func followTyped(_ pane: Pane, now: Date, tell: Bool) {
         guard var entry = typed[pane.id] else { return }

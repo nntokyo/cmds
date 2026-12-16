@@ -155,8 +155,8 @@ public enum ContextWatch {
         crossing.lastCompactAt = now
     }
 
-    /// A compaction was seen in the pane (Claude Code's PreCompact hook, Codex's compaction event, or the command
-    /// typed and the agent busy and idle again): armed again.
+    /// The command cmds typed was worked on and the agent is idle again: armed again. (Compactions cmds did not start
+    /// re-arm the pane through the figure falling below `threshold - hysteresis`.)
     public static func compacted(_ crossing: inout Crossing) {
         crossing.state = .armed
         crossing.attempts = 0

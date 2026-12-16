@@ -856,6 +856,7 @@ extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
 
     func insertText(_ string: Any, replacementRange: NSRange) {
         guard NSApp.currentEvent != nil else { return }
+        lastKeyDownAt = Date()  // dictation and input methods commit here
         let chars: String
         switch string {
         case let v as NSAttributedString: chars = v.string
