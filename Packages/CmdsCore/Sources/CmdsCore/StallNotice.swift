@@ -96,7 +96,7 @@ public enum StallNotice {
         public init(hold: PaneQueueHold?) {
             switch hold {
             case .busy: self = .busy
-            case .needsInput: self = .needsInput
+            case .needsInput, .choiceOnScreen, .noInputBox: self = .needsInput
             case .typedInput: self = .typedInput
             case .agentNotRunning: self = .noAgent
             case .otherProgram: self = .otherProgram

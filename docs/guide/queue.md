@@ -40,7 +40,8 @@ q29eec7ff  p12  sales  place 2 · behind 1  Then tidy the folder
   q1a642b50  p12  delivered 2026-11-25 15:38
 ```
 
-Reasons: the agent is working; it asks for input or permission, or shows a dialog; its input box holds typed text; no
+Reasons: the agent is working; it asks for input or permission; it shows a numbered choice (a permission prompt or a
+question); its input box is not on screen (a dialog, or a screen cmds cannot read); its input box holds typed text; no
 agent runs in the pane (a shell is never typed into: start the agent, the instruction then goes in); another program
 runs in the pane; a schedule run, account switch or resume is using the pane; the pane is not open.
 

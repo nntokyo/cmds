@@ -141,14 +141,17 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertEqual(T.step(phase: .waiting, observation: asking, elapsed: 0), .hold(.needsInput))
         var choice = idle()
         choice.choiceOnScreen = true
-        XCTAssertEqual(T.step(phase: .waiting, observation: choice, elapsed: 0), .hold(.needsInput))
+        XCTAssertEqual(T.step(phase: .waiting, observation: choice, elapsed: 0), .hold(.choiceOnScreen))
+        // The screen is named first, also when the hook says it asks (#824).
+        choice.activity = .needsInput
+        XCTAssertEqual(T.step(phase: .waiting, observation: choice, elapsed: 0), .hold(.choiceOnScreen))
     }
 
     /// A dialog instead of the input box (the folder trust question): nothing is typed, by a schedule run either.
     func testHoldsWhileADialogIsShown() {
         var dialog = idle()
         dialog.inputBoxMissing = true
-        XCTAssertEqual(T.step(phase: .waiting, observation: dialog, elapsed: 0), .hold(.needsInput))
+        XCTAssertEqual(T.step(phase: .waiting, observation: dialog, elapsed: 0), .hold(.noInputBox))
         XCTAssertEqual(ScheduleRunTiming.step(state: .waitingForAgent, observation: dialog, elapsed: 0), .wait)
     }
 
