@@ -10,6 +10,8 @@ extension CLI {
         if source == "-" {
             let data = FileHandle.standardInput.readData(ofLength: SQLDDL.maxBytes + 1)
             guard data.count <= SQLDDL.maxBytes else { throw CLIError.failure("stdin is larger than 20 MB") }
+            if SQLiteSchema.isSQLite(data.prefix(16)) { throw CLIError.failure("give a SQLite database as a file path, not on stdin") }
+            guard !data.contains(0) else { throw CLIError.failure("stdin is not SQL text") }
             return SQLDDL.read(String(decoding: data, as: UTF8.self))
         }
         let path = absolutePath(source)

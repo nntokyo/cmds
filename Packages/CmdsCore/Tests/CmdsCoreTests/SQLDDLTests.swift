@@ -118,7 +118,7 @@ final class SQLDDLTests: XCTestCase {
             -- a comment; with a semicolon
             /* outer /* inner; */ still comment; */
             CREATE TABLE a (id int PRIMARY KEY, note text DEFAULT 'x;''y', e text DEFAULT E'it\\'s; fine');
-            # mysql comment; here
+            -- in PostgreSQL text a hash sign is an operator, not a comment
             CREATE FUNCTION f() RETURNS int AS $body$ SELECT 1; SELECT ';'; $body$ LANGUAGE sql;
             CREATE TABLE "b;c" (id int REFERENCES a);
             """
@@ -170,9 +170,9 @@ final class SQLDDLTests: XCTestCase {
             CREATE TABLE posts(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, FOREIGN KEY(user_id) REFERENCES users(id));
             """
         let schema = SQLDDL.read(sql)
-        XCTAssertEqual(schema.tables.map(\.name), ["users", "sqlite_sequence", "posts"])
-        XCTAssertEqual(schema.tables[1].columns.map(\.type), ["", ""])
-        XCTAssertEqual(schema.tables[2].foreignKeys.first?.parent, "users")
+        XCTAssertEqual(schema.tables.map(\.name), ["users", "posts"], "SQLite's own tables are left out")
+        XCTAssertEqual(schema.tables[1].foreignKeys.first?.parent, "users")
+        XCTAssertEqual(SQLDDL.read("CREATE TABLE t(a, b TEXT);").tables.first?.columns.map(\.type), ["", "TEXT"])
     }
 
     /// Migrations applied in order: added, renamed and dropped columns, keys dropped by name, renamed and dropped tables.
@@ -205,7 +205,7 @@ final class SQLDDLTests: XCTestCase {
         let deep = "CREATE TABLE d (x int CHECK (" + String(repeating: "(", count: 300) + String(repeating: ")", count: 300) + "));"
         let schema = SQLDDL.read(deep + "\nCREATE TABLE ok (id int);\nCREATE TABLE copy AS SELECT 1;\nCREATE TABLE open (id int")
         XCTAssertEqual(schema.tables.map(\.name), ["ok", "open"])
-        XCTAssertTrue(schema.notRead.contains { $0.hasPrefix("a statement nested too deep (line 1)") }, "\(schema.notRead)")
+        XCTAssertTrue(schema.notRead.contains { $0.hasPrefix("a statement too large or nested too deep (line 1)") }, "\(schema.notRead)")
         XCTAssertTrue(schema.notRead.contains { $0.hasPrefix("table copy") }, "\(schema.notRead)")
     }
 
@@ -224,6 +224,135 @@ final class SQLDDLTests: XCTestCase {
         XCTAssertEqual(schema.tables.first?.columns.map(\.name), ["id", "c"], "1_init (a Prisma folder), then 2_ before 10_")
         XCTAssertEqual(schema.comment, "built from 3 migration files; a full schema dump is the exact source")
         XCTAssertNotNil(try? ERText.write(schema).get())
+    }
+
+    private func keys(_ schema: DatabaseSchema, _ table: String) -> [String] {
+        schema.tables.first { $0.name == table }?.foreignKeys.map { "\($0.columns.joined(separator: ","))->\($0.parent)" } ?? []
+    }
+
+    /// Tables made again, and SQLite/Prisma's rebuild (new table, DROP, RENAME), keep the keys that point at them.
+    func testTablesMadeAgainKeepKeysPointingAtThem() {
+        let again = SQLDDL.read("""
+            CREATE TABLE IF NOT EXISTS a(id int PRIMARY KEY);
+            CREATE TABLE b(id int PRIMARY KEY, a_id int NOT NULL REFERENCES a(id));
+            CREATE TABLE IF NOT EXISTS a(id int PRIMARY KEY);
+            CREATE TABLE a(id int PRIMARY KEY, extra text);
+            """)
+        XCTAssertEqual(keys(again, "b"), ["a_id->a"])
+        XCTAssertEqual(again.tables.first { $0.name == "a" }?.columns.count, 2)
+        let prisma = SQLDDL.read("""
+            CREATE TABLE "User" ("id" INTEGER NOT NULL PRIMARY KEY, "name" TEXT);
+            CREATE TABLE "Post" ("id" INTEGER NOT NULL PRIMARY KEY, "authorId" INTEGER NOT NULL, CONSTRAINT "Post_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User" ("id"));
+            PRAGMA foreign_keys=OFF;
+            CREATE TABLE "new_User" ("id" INTEGER NOT NULL PRIMARY KEY, "email" TEXT NOT NULL);
+            INSERT INTO "new_User" ("id") SELECT "id" FROM "User";
+            DROP TABLE "User";
+            ALTER TABLE "new_User" RENAME TO "User";
+            """)
+        XCTAssertEqual(prisma.tables.map(\.name), ["Post", "User"])
+        XCTAssertEqual(keys(prisma, "Post"), ["authorId->User"])
+        let cascade = SQLDDL.read("CREATE TABLE a(id int PRIMARY KEY); CREATE TABLE b(a_id int REFERENCES a); DROP TABLE a CASCADE;")
+        XCTAssertEqual(keys(cascade, "b"), [])
+    }
+
+    func testColumnsNamedLikeKeywordsAndCase() {
+        let schema = SQLDDL.read("""
+            CREATE TABLE s (id int PRIMARY KEY, period text NOT NULL, spatial int, fulltext text, Email text, Old int);
+            ALTER TABLE s ADD period2 text;
+            ALTER TABLE S DROP COLUMN email;
+            ALTER TABLE s ALTER COLUMN old SET NOT NULL;
+            """)
+        XCTAssertEqual(schema.tables[0].columns.map(\.name), ["id", "period", "spatial", "fulltext", "Old", "period2"])
+        XCTAssertEqual(schema.tables[0].columns[4].notNull, true)
+    }
+
+    func testPostgresHashOperatorsAndCopyData() {
+        let schema = SQLDDL.read("""
+            CREATE TABLE t (id int NOT NULL, data jsonb, name text GENERATED ALWAYS AS (data #>> '{n}') STORED, other_id int NOT NULL);
+            CREATE VIEW v AS SELECT * FROM t WHERE ((t.data #>> '{a}'::text[]) = 'x'::text);
+            COPY public.t (id, data) FROM stdin;
+            1\t{"a": "it's; fine"}
+            2\tO'Brien; x
+            \\.
+            ALTER TABLE ONLY public.t ADD CONSTRAINT t_pkey PRIMARY KEY (id);
+            """)
+        XCTAssertEqual(schema.tables[0].columns.map(\.name), ["id", "data", "name", "other_id"])
+        XCTAssertEqual(schema.tables[0].primaryKey, ["id"])
+    }
+
+    func testMySQLEscapesDelimitersAndComments() {
+        let schema = SQLDDL.read("""
+            /* note /* not nested in mysql */
+            CREATE TABLE `a` (id int, note varchar(10) COMMENT 'user\\'s note; x');
+            DELIMITER $$
+            CREATE PROCEDURE p() BEGIN SELECT 1; END$$
+            DELIMITER ;
+            CREATE TABLE `b` (id int);
+            CREATE TABLE `c` (id int, UNIQUE KEY email (id)); CREATE TABLE `d` (id int, UNIQUE KEY email (id));
+            DROP INDEX email ON c;
+            """)
+        XCTAssertEqual(schema.tables.map(\.name), ["a", "b", "c", "d"])
+        XCTAssertEqual(schema.tables[2].uniques, [])
+        XCTAssertEqual(schema.tables[3].uniques, [["id"]], "DROP INDEX … ON c leaves d alone")
+    }
+
+    func testBOMAndNamedConstraints() {
+        let schema = SQLDDL.read("""
+            \u{FEFF}CREATE TABLE a (id int PRIMARY KEY, u text UNIQUE);
+            CREATE TABLE "User" (id int NOT NULL, email text);
+            CREATE UNIQUE INDEX "User_email_key" ON "User" (email);
+            ALTER INDEX "User_email_key" RENAME TO "User_mail_key";
+            DROP INDEX "User_mail_key";
+            ALTER TABLE "User" ADD CONSTRAINT "User_pkey" PRIMARY KEY (id);
+            ALTER TABLE "User" RENAME CONSTRAINT "User_pkey" TO "Account_pkey";
+            ALTER TABLE "User" DROP CONSTRAINT "Account_pkey";
+            ALTER TABLE a DROP CONSTRAINT a_pkey, DROP CONSTRAINT a_u_key;
+            CREATE UNIQUE INDEX f ON a (lower(u));
+            ALTER TABLE a OWNER TO someone;
+            """)
+        XCTAssertEqual(schema.tables.map(\.name), ["a", "User"])
+        XCTAssertEqual(schema.tables[1].uniques, [])
+        XCTAssertEqual(schema.tables[1].primaryKey, [])
+        XCTAssertEqual(schema.tables[0].primaryKey, [], "PostgreSQL's default names are known")
+        XCTAssertEqual(schema.tables[0].uniques, [], "and lower(u) is no key")
+        XCTAssertEqual(schema.notRead, ["1 other statement"], "an unknown ALTER action is counted once")
+    }
+
+    func testSQLiteSchemaInternals() {
+        let schema = SQLDDL.read("""
+            CREATE TABLE sqlite_sequence(name,seq);
+            CREATE VIRTUAL TABLE docs USING fts5(body);
+            CREATE TABLE IF NOT EXISTS 'docs_data'(id INTEGER PRIMARY KEY, block BLOB);
+            CREATE TABLE IF NOT EXISTS 'docs_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID;
+            CREATE TABLE docs_history(id int);
+            """)
+        XCTAssertEqual(schema.tables.map(\.name), ["docs_history"])
+        XCTAssertEqual(schema.notRead, ["virtual table docs (and its 2 storage tables)"])
+    }
+
+    func testMigrationDownParts() throws {
+        XCTAssertEqual(SQLDDL.upPart("-- migrate:up\nCREATE TABLE a(id int);\n-- migrate:down\nDROP TABLE a;\n"), "-- migrate:up\nCREATE TABLE a(id int);\n")
+        XCTAssertEqual(SQLDDL.upPart("-- +goose Up\nCREATE TABLE a(id int);\n-- +goose Down\nDROP TABLE a;"), "-- +goose Up\nCREATE TABLE a(id int);\n")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cmds-flyway-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("CREATE TABLE a(id int);".utf8).write(to: folder.appendingPathComponent("V1__init.sql"))
+        try Data("DROP TABLE a;".utf8).write(to: folder.appendingPathComponent("U1__init.sql"))
+        XCTAssertEqual(try SQLDDL.migrations(folder: folder.path).get().tables.map(\.name), ["a"])
+    }
+
+    /// Crafted input stays fast: drops, renames, unique indexes and added columns are not quadratic.
+    func testManyStatementsStayFast() {
+        var sql = ""
+        for i in 0..<5_000 { sql += "CREATE TABLE t\(i) (id int PRIMARY KEY); DROP TABLE t\(i); DROP INDEX x\(i);\n" }
+        sql += "CREATE TABLE big (id int);\n"
+        for i in 0..<3_000 { sql += "CREATE UNIQUE INDEX u\(i) ON big (id); ALTER TABLE big ADD COLUMN c\(i) int;\n" }
+        let start = Date()
+        let schema = SQLDDL.read(sql)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 20)
+        XCTAssertEqual(schema.tables.map(\.name), ["big"])
+        XCTAssertEqual(schema.tables[0].columns.count, 3_001)
+        XCTAssertEqual(schema.tables[0].uniques.count, 1)
     }
 
     func testRender() {
