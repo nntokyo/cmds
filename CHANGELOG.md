@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.107.0] - 2026-12-16
+
 ### Added
 
 - The Markdown preview draws Mermaid roadmaps (`gantt`) and mind maps (`mindmap`) as diagrams, following Mermaid's rules so they match GitHub, with `#123` issue links, Light and Dark mode, and a text version for VoiceOver, copy and print. Blocks cmds cannot draw exactly stay code with a note naming the line. Markdown is now rendered off the main thread on the Mac and on iPhone and iPad (#853).
