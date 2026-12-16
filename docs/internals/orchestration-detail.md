@@ -214,7 +214,7 @@ Every other field is no more than `list_agents` already gives an agent.
 | `App/Sources/API/APIServer.swift` | `team.status` |
 | `Packages/CmdsCore/Sources/cmds-cli/TeamCommands.swift` | `cmds team`, `cmds team manager` |
 | `…/cmds-cli/MCPServer.swift` | `team_status` |
-| `docs/guide/team.md`, `docs/reference/cli.md` | user guide and reference, when phase 1 ships |
+| a new user guide page for the team board, and `docs/reference/cli.md` | written when phase 1 ships |
 
 ## 5. Tests
 
