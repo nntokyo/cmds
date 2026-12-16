@@ -7,28 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.109.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.109.0</link>
-      <sparkle:version>133</sparkle:version>
-      <sparkle:shortVersionString>0.109.0</sparkle:shortVersionString>
+      <title>cmds 0.110.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.110.0</link>
+      <sparkle:version>134</sparkle:version>
+      <sparkle:shortVersionString>0.110.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 11:43:14 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 12:41:34 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>シミュレータとエミュレータ：<code>cmds device list|boot|shutdown|show|install|launch|terminate|open-url|screenshot|logs</code> と MCP の <code>device_*</code> で、iOS シミュレータと Android エミュレータを cmds から使えます。作ったアプリをその場で確かめられ、Claude 以外のエージェントからも使えます。端末は専用のウインドウを開かずに起動し、起動の前に空きメモリを確かめます。<code>show</code> で端末の画面を横のプレビューに映します。cmds が起動した端末は cmds の終了時に止めます。実機の電話は一覧に出さず、使いません（#861）。</li>
-<li>チームの一覧のコンテキスト使用率：設定 › エージェント › オーケストレーションの「コンテキストの警告」（既定 80%）以上のエージェントに <code>cmds team</code> で印（<code>83%!</code>）を付けます。Claude Code・Codex・agy が対象です。詰まり通知がオンなら、知らせ先のペインに超えるたびに一度だけ伝えます（#865）。</li>
+<li><code>cmds accounts check-config</code>：Claude の各アカウントの指示（CLAUDE.md、agents、skills、commands、output styles、settings.json のキー名、plugins）を最初のアカウントと比べ、違うもの・ないもの・多いものを示します。読むだけで、ファイルを書き換えたり消したりしません。中身や設定の値は出しません。アカウントの切り替えの知らせには、違う指示を三つまで書き添えます（#858）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Simulators and emulators: <code>cmds device list|boot|shutdown|show|install|launch|terminate|open-url|screenshot|logs</code> and the <code>device_*</code> MCP tools let you and any agent use the iOS Simulator and the Android Emulator from cmds to check an app while it is built. Devices start without their own windows after a memory check; <code>show</code> puts a device's screen in a preview pane beside you; the devices cmds started stop when it quits. Physical phones are never listed or used (#861).</li>
-<li>Context use on the team board: <code>cmds team</code> marks an agent at or above Settings › Agents › Orchestration › Context warning at (80% by default) as <code>83%!</code>, for Claude Code, Codex and the Antigravity CLI. With the stall notice on, its pane is told once per crossing (#865).</li>
+<li><code>cmds accounts check-config</code> compares each Claude account's instructions (CLAUDE.md, agents, skills, commands, output styles, settings key names, plugins) with the first account's and lists what differs, is missing or is extra. It only reads: no file is changed or deleted, and no contents or values are shown. The notice after an account switch names up to three instruction items that differ (#858).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.109.0/cmds-0.109.0.dmg" length="21662038" type="application/octet-stream" sparkle:edSignature="u19sGpYBYnPKsJCCSmABKctG9WQaCsdhKOFi6dNghybIIV7idov8IeVW1LdIZZ6fMA/UOSQwe6maGk4WZsv0DQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.110.0/cmds-0.110.0.dmg" length="21726002" type="application/octet-stream" sparkle:edSignature="bpAOIvpaP6tSP/Ic6lsZVsdoKRB3TfqW5vJAXecvUiyFr8F6PgJ7wnWLW7DyGxZHONF6yBaz6sVwzFDcgmMKBA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Fdnxc8UzPMdQ2NGdJ4v8wJXJtCetPD63JkYxuHdgPbTbbCacRimdRukYYhN78dpbj2iBJpUtGtLK8INex8LcDA==
-length: 3274
+edSignature: zL5uzebRg3OQZa3/JzJvvzSBYipRScWu1dVTBaAyVcjy+TsHJMCunAwvuB7tNSCHCCDvHW61Ju9UMcBWxXDzDA==
+length: 2250
 -->
