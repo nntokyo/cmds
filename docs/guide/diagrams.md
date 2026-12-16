@@ -95,7 +95,7 @@ How it reads the block:
 
 ### Writing an ER diagram from a SQLite database
 
-`cmds er app.db` prints an ER diagram of a SQLite database file as a `mermaid` block (#855). `cmds er app.db --out docs/schema.md` writes it into a Markdown file instead, between `<!-- cmds:er -->` and `<!-- /cmds:er -->`. Running it again replaces only that block, so the rest of the file stays yours.
+`cmds er app.db` prints an ER diagram of a SQLite database file as a `mermaid` block (#855). `cmds er app.db --out SCHEMA.md` writes it into a Markdown file instead, between `<!-- cmds:er -->` and `<!-- /cmds:er -->`. Running it again replaces only that block, so the rest of the file stays yours.
 
 - **What it shows:** each table with its columns, types and keys (PK, FK, UK). Each foreign key becomes a relationship from the table that holds it:
   - `}o--||` for a required key and `}o--o|` for one that can be empty;
