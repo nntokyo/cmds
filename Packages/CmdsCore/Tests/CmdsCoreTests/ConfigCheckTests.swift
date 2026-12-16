@@ -80,4 +80,32 @@ final class ConfigCheckTests: XCTestCase {
         let shifted = [("gone", root.appendingPathComponent("gone").path)] + accounts
         XCTAssertNil(ConfigCheck.compare(accounts: shifted).first { $0.account == "work" })
     }
+
+    /// Review of #858: an import-only CLAUDE.md is the same instructions; a home item that is a link is compared with
+    /// what it points to; Finder's .DS_Store does not make a folder differ.
+    func testImportOnlyHomeLinkAndFinderFiles() throws {
+        try write("Be brief.\n", "work/CLAUDE.md")
+        try write("@\(root.appendingPathComponent("work/CLAUDE.md").path)\n", "spare/CLAUDE.md")
+        try write("Other rules.\n", "third/CLAUDE.md")
+        try write("a", "work/skills/s/SKILL.md")
+        try write("a", "spare/skills/s/SKILL.md")
+        try write("junk", "spare/skills/.DS_Store")
+        var findings = ConfigCheck.compare(accounts: accounts, all: true)
+        XCTAssertEqual(state(findings, "spare", "CLAUDE.md"), .shared)
+        XCTAssertEqual(state(findings, "third", "CLAUDE.md"), .differs)
+        XCTAssertEqual(state(findings, "spare", "skills"), .same)
+
+        // The home's agents folder kept elsewhere (dotfiles) and linked in.
+        let dotfiles = root.appendingPathComponent("dotfiles/agents")
+        try FileManager.default.createDirectory(at: dotfiles, withIntermediateDirectories: true)
+        try Data("r".utf8).write(to: dotfiles.appendingPathComponent("rev.md"))
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("work/agents"), withDestinationURL: dotfiles)
+        try write("r", "spare/agents/rev.md")
+        try write("other", "third/agents/rev.md")
+        findings = ConfigCheck.compare(accounts: accounts, all: true)
+        XCTAssertEqual(state(findings, "spare", "agents"), .same)
+        XCTAssertEqual(state(findings, "third", "agents"), .differs)
+        // Nothing was changed.
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("third/agents/rev.md"), encoding: .utf8), "other")
+    }
 }

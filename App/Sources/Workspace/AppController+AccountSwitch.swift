@@ -61,8 +61,10 @@ extension AppController {
                                                           (target.name, ClaudeAccounts.expandedPath(target.configDir))]
         Task { @MainActor [weak self] in
             let items = await Task.detached(priority: .utility) {
-                ConfigCheck.compare(accounts: accounts).filter { finding in
-                    ConfigCheck.claudeItems.first { $0.path == finding.item }.map { $0.kind != .settings } ?? false
+                // A folder too large to compare is not known to differ: left to the command.
+                ConfigCheck.compare(accounts: accounts).filter { $0.state != .tooLarge }.filter { finding in
+                    // Instructions only: settings and plugins (installed paths differ per folder) are left to the command.
+                    ConfigCheck.claudeItems.first { $0.path == finding.item }.map { $0.kind != .settings && $0.path != "plugins" } ?? false
                 }.map(\.item)
             }.value
             self?.accountConfigWarnings[key] = items
@@ -304,7 +306,8 @@ extension AppController {
         // The resumed Claude Code waits at its prompt: tell it to go on (and to create its scheduled jobs again).
         prepareResumeNote(pane, session: session, reason: .accountSwitch(from: from, to: target.name), cutOff: true)
         var body = String(localized: "Continuing the session with “\(target.name)” (was “\(from)”).")
-        if let items = accountConfigWarnings["\(change.from ?? "")→\(target.name)"], !items.isEmpty {
+        // Used once: a later switch between the same accounts reads the folders again when it is offered.
+        if let items = accountConfigWarnings.removeValue(forKey: "\(change.from ?? "")→\(target.name)"), !items.isEmpty {
             let named = items.prefix(3).joined(separator: ", ")
             body += " " + String(localized: "Its instructions differ (\(named)): cmds accounts check-config shows them.")
         }

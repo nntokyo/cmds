@@ -101,9 +101,12 @@ final class APIServer {
                 let accounts: [(name: String, folder: String)] = controller.claudeAccounts.accounts.map { ($0.name, ClaudeAccounts.expandedPath($0.configDir)) }
                 Task { @MainActor in
                     await respond(id, to: connection) {
-                        let findings = await Task.detached(priority: .utility) { ConfigCheck.compare(accounts: accounts, all: all) }.value
-                        return try JSONValue.from(["home": .string(accounts.first { ConfigCheck.isDirectory($0.folder, .default) }?.name ?? ""),
-                                                   "findings": try JSONValue.from(findings)] as [String: JSONValue])
+                        // Every file check off the main thread, the home's too (a stalled mount must not hold the app).
+                        let (home, findings) = await Task.detached(priority: .utility) {
+                            (accounts.first { ConfigCheck.isDirectory($0.folder, .default) }?.name ?? "",
+                             ConfigCheck.compare(accounts: accounts, all: all))
+                        }.value
+                        return try JSONValue.from(["home": .string(home), "findings": try JSONValue.from(findings)] as [String: JSONValue])
                     }
                 }
             case let method where VideoAPI.methods.contains(method):

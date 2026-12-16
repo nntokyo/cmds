@@ -76,18 +76,27 @@ public enum ConfigCheck {
 
     static func compare(_ item: Item, account: (name: String, folder: String), home: String,
                         fileManager: FileManager) -> Finding? {
-        let homePath = (home as NSString).appendingPathComponent(item.path)
+        var homePath = (home as NSString).appendingPathComponent(item.path)
         let path = (account.folder as NSString).appendingPathComponent(item.path)
-        let homeKind = entryKind(homePath)
+        var homeKind = entryKind(homePath)
         let kind = entryKind(path)
+        // A home item that is a link (dotfiles kept elsewhere): compare with what it points to. Only read, within the
+        // same size limits; a link to anything but a file or a folder is not compared.
+        if homeKind == .link {
+            if kind == .link, resolves(path, to: homePath) { return Finding(account: account.name, item: item.path, state: .shared, keys: nil) }
+            let target = URL(fileURLWithPath: homePath).resolvingSymlinksInPath().path
+            let targetKind = entryKind(target)
+            guard targetKind == .file || targetKind == .folder else { return nil }
+            homePath = target
+            homeKind = targetKind
+        }
         func finding(_ state: State, keys: [String]? = nil) -> Finding {
             Finding(account: account.name, item: item.path, state: state, keys: keys)
         }
         switch (homeKind, kind) {
         case (.none, .none): return nil
         case (_, .none): return finding(.missing)
-        case (.link, _), (.none, _):
-            // A home item that is itself a link is not compared (it is shared some other way); nothing at home: extra.
+        case (.none, _), (.link, _):
             return homeKind == .none ? finding(.extra) : nil
         case (_, .link):
             return finding(resolves(path, to: homePath) ? .shared : .differs)
@@ -98,8 +107,9 @@ public enum ConfigCheck {
                 let keys = differingKeys(mine, theirs)
                 return keys.map { $0.isEmpty ? finding(.same) : finding(.differs, keys: $0) } ?? finding(.differs)
             }
-            if item.kind == .instructionFile, importsHome(mine, homePath: homePath, accountFolder: account.folder) {
-                return finding(.ownLines)
+            if item.kind == .instructionFile,
+               let imported = importsHome(mine, homePath: homePath, accountFolder: account.folder) {
+                return finding(imported ? .ownLines : .shared)
             }
             return finding(.differs)
         case (.folder, .folder) where item.isFolder:
@@ -154,15 +164,17 @@ public enum ConfigCheck {
     }
 
     /// The first non-empty line is `@<path>` naming the home CLAUDE.md (absolute, `~/…`, or relative to the account
-    /// folder), and more lines follow.
-    static func importsHome(_ data: Data, homePath: String, accountFolder: String) -> Bool {
+    /// folder): true when lines of its own follow, false when the import is all it has (the same instructions);
+    /// nil when it does not import the home one.
+    static func importsHome(_ data: Data, homePath: String, accountFolder: String) -> Bool? {
         let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        guard let first = lines.first, first.hasPrefix("@"), lines.count > 1 else { return false }
+        guard let first = lines.first, first.hasPrefix("@") else { return nil }
         var target = String(first.dropFirst())
         if target.hasPrefix("~") { target = (target as NSString).expandingTildeInPath }
         if !target.hasPrefix("/") { target = (accountFolder as NSString).appendingPathComponent(target) }
-        return resolves(target, to: homePath)
+        guard resolves(target, to: homePath) else { return nil }
+        return lines.count > 1
     }
 
     /// SHA-256 over the sorted relative paths and contents of a folder's regular files (links named, not followed);
@@ -171,6 +183,8 @@ public enum ConfigCheck {
         guard let walker = fileManager.enumerator(atPath: folder) else { return nil }
         var entries: [String] = []
         while let relative = walker.nextObject() as? String {
+            // Finder's folder notes are not instructions.
+            if (relative as NSString).lastPathComponent == ".DS_Store" { continue }
             entries.append(relative)
             if entries.count > maxFolderFiles { return nil }
         }

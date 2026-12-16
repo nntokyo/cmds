@@ -836,12 +836,14 @@ your answer. cmds only reads each account's `.claude.json` for this and never wr
 Each account reads its own `CLAUDE.md`, `agents`, `skills`, `commands`, `output-styles`, `settings.json` and plugins
 from its config directory, so after a switch the agent may follow other instructions. `cmds accounts check-config`
 compares every account with the first one whose folder exists and lists what is `differs`, `missing` or `extra`. A
-`CLAUDE.md` whose first line imports the first account's (`@…/CLAUDE.md`) and adds lines of its own shows as
-`ownLines`. In `settings.json` only top-level key names are compared (the status line and hooks are left out); values
-are never printed. `--all` lists the items that are the same too, `--json` gives the findings.
+`CLAUDE.md` that only imports the first account's (`@…/CLAUDE.md`) counts as the same instructions (`shared`); one
+that imports it and adds lines of its own shows as `ownLines`. An item of the first account that is a link (dotfiles
+kept elsewhere) is compared with what it points to. In `settings.json` only top-level key names are compared (the status line and hooks are left out); values
+are never printed. `--all` lists the items that are the same or shared too, `--json` gives the findings.
 
-It only reads: nothing is copied, changed or deleted. Links are not followed past the account folder, and large
-files and folders are reported as `tooLarge` instead of read. When an account switch happens, its notice names up to
+It only reads: nothing is copied, changed or deleted. Links inside the folders are compared by where they point, never
+read through, and large files and folders are reported as `tooLarge` instead of read. Finder's `.DS_Store` files are
+ignored. When an account switch happens, its notice names up to
 three instruction items that differ between the two accounts.
 
 ### Claude in Chrome with several accounts
