@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.108.0] - 2026-12-16
+
 ### Fixed
 
 - After an account switch (or a restart), the run that tells a resumed session to continue stays in that session's pane: it no longer searches other panes or opens a new workspace. Claude Code resumes a session started under another account as a copy with a new id, and the run used to resume the original a second time elsewhere, so two agents carried on the same conversation (#858).
