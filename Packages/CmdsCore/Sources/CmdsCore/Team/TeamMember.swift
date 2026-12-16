@@ -37,6 +37,9 @@ public enum MemberState: String, Codable, Sendable, CaseIterable {
     case idle
     /// The pane's agent exited; its shell is back.
     case stopped
+    /// An account switch moves the pane's session (waiting for idle, quitting or resuming; #858): no instruction is
+    /// typed meanwhile, and it is neither idle nor stuck. `TeamMember.switchingTo` names the account.
+    case switching
 }
 
 /// Which kind of answer a pane that `asks` waits for. Only the user answers a permission prompt; a manager may answer
@@ -82,6 +85,8 @@ public struct TeamMember: Codable, Equatable, Sendable {
     /// "Claude", "Codex", "Antigravity", "Gemini CLI"; nil for a terminal.
     public var agent: String?
     public var account: String?
+    /// While `switching`: the account the session moves to.
+    public var switchingTo: String?
     public var state: MemberState
     public var since: Date
     public var error: TurnError?
@@ -100,7 +105,7 @@ public struct TeamMember: Codable, Equatable, Sendable {
     public var isSelf: Bool
 
     public init(pane: String, tag: String? = nil, workspace: String, workspaceTitle: String, group: String? = nil,
-                host: String? = nil, kind: MemberKind, agent: String? = nil, account: String? = nil, state: MemberState,
+                host: String? = nil, kind: MemberKind, agent: String? = nil, account: String? = nil, switchingTo: String? = nil, state: MemberState,
                 since: Date, error: TurnError? = nil, ask: AskKind? = nil, contextPercent: Double? = nil, contextHigh: Bool? = nil,
                 costUSD: Double? = nil, limits: [UsageLimit]? = nil, queued: Int = 0, last: String? = nil,
                 program: String? = nil, lastCommand: FinishedCommand? = nil, isSelf: Bool = false) {
@@ -113,6 +118,7 @@ public struct TeamMember: Codable, Equatable, Sendable {
         self.kind = kind
         self.agent = agent
         self.account = account
+        self.switchingTo = switchingTo
         self.state = state
         self.since = since
         self.error = error
@@ -141,6 +147,7 @@ public struct TeamMember: Codable, Equatable, Sendable {
         if isSelf { return "self" }
         if state == .error, let error { return "error/\(error.label)" }
         if state == .asks, let ask { return "asks/\(ask.rawValue)" }
+        if state == .switching, let switchingTo { return "switching→\(switchingTo)" }
         return state.rawValue
     }
 }

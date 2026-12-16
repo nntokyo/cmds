@@ -243,7 +243,7 @@ final class TeamBoardSource {
         } else {
             stability[pane.id] = nil
         }
-        let observation = TeamBoard.Observation(
+        var observation = TeamBoard.Observation(
             kind: kind, agentNow: agentNow, activity: pane.agentActivity, subagentRunning: pane.hasRunningSubagent,
             foreground: foreground,
             screenOnly: kind == .agent && pane.agentActivity == .none, screenUnchangedFor: unchanged,
@@ -251,6 +251,7 @@ final class TeamBoardSource {
             screen: screen, title: pane.title,
             program: foreground == .other && !agentNow ? group.flatMap(PaneProcessProbe.name(of:)) : nil,
             lastCommand: pane.lastCommand, handledLimitLines: pane.carriedLimitLines)
+        observation.switching = pane.isSwitchingAccount
         let reading = TeamBoard.read(observation)
         let since = tracker.update(pane: pane.id, state: reading.state, now: now, watched: watched)
         let usage = pane.agentUsage
@@ -260,7 +261,8 @@ final class TeamBoardSource {
         return TeamMember(
             pane: pane.id, tag: pane.scheduleTag, workspace: workspace.id, workspaceTitle: workspace.displayTitle,
             group: workspace.group, host: pane.ssh?.launch.host, kind: kind, agent: agentName(kind, pane: pane.id),
-            account: kind == .claude ? pane.claudeAccount : nil, state: reading.state, since: since,
+            account: kind == .claude ? pane.claudeAccount : nil,
+            switchingTo: reading.state == .switching ? pane.accountSwitch?.to : nil, state: reading.state, since: since,
             error: reading.error, ask: reading.ask, contextPercent: usage?.contextUsedPercent,
             contextHigh: contextHigh(pane.id, percent: usage?.contextUsedPercent), costUSD: usage?.costUSD,
             limits: limits, queued: controller.paneQueue.waitingCount(for: pane),

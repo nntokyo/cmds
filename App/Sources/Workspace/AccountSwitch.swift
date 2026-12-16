@@ -137,3 +137,13 @@ enum AccountSwitchProblem: Equatable {
         }
     }
 }
+
+extension Pane {
+    /// An account switch moves the pane's session now (waiting for idle, quitting, or resuming without Claude Code's
+    /// account question on screen): the team board says `switching`, and the stall notice leaves the pane out (#858).
+    /// A resuming pane that shows the question waits for the person, so it is not hidden.
+    var isSwitchingAccount: Bool {
+        guard let change = accountSwitch else { return false }
+        return change.isInProgress || (change.isResuming && !change.questionShown)
+    }
+}

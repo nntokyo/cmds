@@ -29,6 +29,20 @@ final class TeamBoardTests: XCTestCase {
         XCTAssertEqual(TeamBoard.read(agent(.antigravity, activity: .idle)).state, .idle)
     }
 
+    func testSwitchingWinsOverWhatTheScreenShows() {
+        // #858: the switch waits for idle, quits and resumes; a limit line or a busy turn on screen does not matter.
+        for base in [agent(activity: .busy), agent(screen: claude(["You've hit your limit · resets 3pm"])), agent(activity: .idle),
+                     TeamBoard.Observation(kind: .claude, agentNow: false, foreground: .shell)] {
+            var o = base
+            o.switching = true
+            XCTAssertEqual(TeamBoard.read(o).state, .switching)
+        }
+        let member = TeamMember(pane: "p1", workspace: "w1", workspaceTitle: "api", kind: .claude, account: "work",
+                                switchingTo: "spare", state: .switching, since: Date())
+        XCTAssertEqual(member.stateLabel, "switching→spare")
+        XCTAssertEqual(MemberState.switching.rawValue, "switching")
+    }
+
     func testAgentWithoutSpinnerIsWorkingWhileItsScreenChanges() {
         var o = agent(.agent, activity: .none)
         o.screenOnly = true

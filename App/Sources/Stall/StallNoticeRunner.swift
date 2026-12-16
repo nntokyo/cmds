@@ -69,7 +69,9 @@ final class StallNoticeRunner {
 
     /// The stalls there are at `now`. `record`: a check of the notice (not `cmds stall`), which keeps `errorSince`.
     private func stalls(now: Date, record: Bool = false) -> [StallNotice.Stall] {
-        let quiet = (try? controller.idlePanes(minutes: IdlePanes.minutesRange.lowerBound))?.panes ?? []
+        // A pane whose session an account switch moves is not idle, asking or stuck (#858).
+        let quiet = ((try? controller.idlePanes(minutes: IdlePanes.minutesRange.lowerBound))?.panes ?? [])
+            .filter { controller.pane(id: $0.pane)?.isSwitchingAccount != true }
         let asking = quiet.filter { $0.state == AgentActivity.needsInput.rawValue }
             .map { StallNotice.Asking(pane: $0.pane, seconds: $0.idleSeconds) }
         // Only where cmds knows an agent runs: a shell is not an idle agent.

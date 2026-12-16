@@ -76,7 +76,7 @@ Panes cmds does not host are not members: an editor's own agent window, or a des
 |---|---|
 | pane, tag, workspace, group | the pane and its workspace |
 | kind, agent, account | the evidence used (see above), the agent's name, its account where the agent has one |
-| state | `working` (a turn or a program runs), `background` (turn over, a subagent runs), `asks` (a question, permission or choice on screen), `error` (the last turn ended in an error), `idle`, `stopped` (no agent runs) |
+| state | `working` (a turn or a program runs), `background` (turn over, a subagent runs), `asks` (a question, permission or choice on screen), `error` (the last turn ended in an error), `idle`, `stopped` (no agent runs), `switching` (an account switch moves the session; `switchingTo` names the account, #858) |
 | since | when the pane entered that state (minutes in the CLI table) |
 | context, cost, limits | the status line report (`cmds agents`) |
 | queued | instructions waiting for the pane (`cmds queue list`) |

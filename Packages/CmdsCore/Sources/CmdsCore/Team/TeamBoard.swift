@@ -26,6 +26,9 @@ public enum TeamBoard {
         public var lastCommand: FinishedCommand?
         /// Limit lines already handled (an account switch carried the session on): not a limit now.
         public var handledLimitLines: Set<String> = []
+        /// An account switch moves the session now (waiting for idle, quitting or resuming), and Claude Code's account
+        /// question is not on screen: `switching`, whatever the screen shows (#858).
+        public var switching = false
         /// The terminal's last command failed and no command finished since (the shell keeps it as the last one).
         public var lastCommandFailed: Bool { (lastCommand?.exitCode ?? 0) != 0 && lastCommand?.shellExited != true }
 
@@ -57,6 +60,7 @@ public enum TeamBoard {
 
     /// The state, first match wins (detail 2.2).
     public static func read(_ o: Observation) -> Reading {
+        if o.switching { return Reading(state: .switching) }
         if o.kind.isAgent {
             if !o.agentNow {
                 // Rows 7 and 8: the agent that ran here is gone. With its shell in front it stopped; otherwise (an SSH

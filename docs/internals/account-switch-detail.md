@@ -199,6 +199,12 @@ deferred to after the reset when no switch can happen (`ContinueAtReset` exists 
 
 ## 8. Orchestration (third release)
 
+**As built (third release, part 3):** `MemberState.switching` with `TeamMember.switchingTo` (`cmds team` shows
+`switching→spare`), from `Pane.isSwitchingAccount` (in progress, or resuming without the account question: a pane
+showing the question reads `asks`, as only the person answers it). The stall notice leaves those panes out of asking
+and idle; their errors are not read (the state is not `error`). Not yet: `outcome .stoppedAtLimit` for orders, and the
+one summary line for panes waiting at the account question.
+
 - **TeamBoard:**
   - `state` is `switching` while the pane's switch is `waitingForIdle`, `quitting` or `resuming`. It never uses
     `resumeRequestedAt`, which ordinary restart resumes also set.
