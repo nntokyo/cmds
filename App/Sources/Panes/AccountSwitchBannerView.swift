@@ -8,11 +8,14 @@ final class AccountSwitchBannerView: NSVisualEffectView {
     enum State {
         case offered(text: String, target: String)
         case switching(text: String)
+        /// Waiting for background commands before quitting Claude Code: "Switch Now" quits without waiting more.
+        case waitingForCommands(text: String)
         /// `continueAt`: the time a "continue" schedule would run (every other account is limited too).
         case problem(text: String, canShare: Bool, continueAt: String? = nil)
     }
 
     var onSwitch: (() -> Void)?
+    var onSwitchNow: (() -> Void)?
     var onDismiss: (() -> Void)?
     var onSettings: (() -> Void)?
     var onContinueLater: (() -> Void)?
@@ -52,6 +55,12 @@ final class AccountSwitchBannerView: NSVisualEffectView {
             stack.addArrangedSubview(button(String(localized: "Dismiss"), #selector(dismissClicked)))
         case .switching(let text):
             label.stringValue = text
+            stack.addArrangedSubview(button(String(localized: "Cancel"), #selector(dismissClicked)))
+        case .waitingForCommands(let text):
+            label.stringValue = text
+            let now = button(String(localized: "Switch Now"), #selector(switchNowClicked))
+            now.toolTip = String(localized: "Quit Claude Code now; the background commands stop, and the note after the switch names them")
+            stack.addArrangedSubview(now)
             stack.addArrangedSubview(button(String(localized: "Cancel"), #selector(dismissClicked)))
         case .problem(let text, let canShare, let continueAt):
             label.stringValue = text
@@ -93,6 +102,7 @@ final class AccountSwitchBannerView: NSVisualEffectView {
 
     @objc private func switchClicked() { onSwitch?() }
     @objc private func dismissClicked() { onDismiss?() }
+    @objc private func switchNowClicked() { onSwitchNow?() }
     @objc private func settingsClicked() { onSettings?() }
     @objc private func continueLaterClicked() { onContinueLater?() }
 }

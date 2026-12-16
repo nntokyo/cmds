@@ -271,6 +271,21 @@ extension AppController {
             stopAccountSwitch(pane, change, problem: .notShared(account: target.name))
             return
         }
+        // Background commands the agent started would end with it: wait for them, up to the limit or "Switch Now".
+        if idle {
+            let agent = terminal.foregroundProcessGroupID.flatMap { PaneProcessProbe.claudeProcess(onTerminalOf: $0)?.pid }
+            let running = agent.map { PaneProcessProbe.backgroundCommands(agentPID: $0, now: now) } ?? []
+            if !running.isEmpty, !change.switchNow,
+               now.timeIntervalSince(change.backgroundSince ?? now) < ClaudeBackgroundCommands.waitLimit {
+                let changed = change.backgroundSince == nil || change.backgroundCount != running.count
+                change.backgroundSince = change.backgroundSince ?? now
+                change.backgroundCount = running.count
+                pane.accountSwitch = change
+                if changed { updateResumeBanner(pane) }
+                return
+            }
+            change.stopped = running
+        }
         if idle {
             terminal.sendText(ClaudeAccountSwitchTiming.quit)
             change.phase = .quitting
@@ -365,7 +380,8 @@ extension AppController {
         emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id))
         let from = AccountSwitch.displayName(change.from)
         // The resumed Claude Code waits at its prompt: tell it to go on (and to create its scheduled jobs again).
-        prepareResumeNote(pane, session: session, reason: .accountSwitch(from: from, to: target.name), cutOff: true)
+        prepareResumeNote(pane, session: session, reason: .accountSwitch(from: from, to: target.name), cutOff: true,
+                          stopped: change.stopped)
         var body = String(localized: "Continuing the session with “\(target.name)” (was “\(from)”).")
         // Used once: a later switch between the same accounts reads the folders again when it is offered.
         if let items = accountConfigWarnings.removeValue(forKey: "\(change.from ?? "")→\(target.name)"), !items.isEmpty {
@@ -397,6 +413,9 @@ extension AppController {
                                                              continueAt: later))
         case .offered(nil):
             banner = AccountSwitchBannerView(state: .offered(text: lead, target: change.to ?? ""))
+        case .waitingForIdle where change.backgroundSince != nil:
+            let minutes = Int(ClaudeBackgroundCommands.waitLimit / 60)
+            banner = AccountSwitchBannerView(state: .waitingForCommands(text: String(localized: "Switching to “\(change.to ?? "")” when its \(change.backgroundCount) background commands end (up to \(minutes) min)…")))
         case .waitingForIdle:
             banner = AccountSwitchBannerView(state: .switching(text: String(localized: "Switching to “\(change.to ?? "")” once Claude Code is idle…")))
         case .quitting:
@@ -410,6 +429,12 @@ extension AppController {
         banner.onSwitch = { [weak self, weak pane] in
             guard let self, let pane else { return }
             self.continueAccountSwitch(pane)
+        }
+        banner.onSwitchNow = { [weak self, weak pane] in
+            guard let self, let pane, var change = pane.accountSwitch, change.phase == .waitingForIdle else { return }
+            change.switchNow = true
+            pane.accountSwitch = change
+            self.updateResumeBanner(pane)
         }
         banner.onContinueLater = { [weak self, weak pane] in
             guard let self, let pane else { return }

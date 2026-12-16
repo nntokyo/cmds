@@ -127,13 +127,18 @@ is the pane's lineage when the run is planned and is refreshed each step. Search
 
 ## 6. Background commands before quitting (third release)
 
-`PaneProcessProbe.backgroundCommands(agentPID:)` lists the agent's descendant processes that are not MCP servers.
-- MCP servers are the children started within 15 s of the agent, plus those whose command line matches its MCP
-  configuration.
-- Claude Code's footer "N background task(s)" is a second signal, when present.
+`PaneProcessProbe.backgroundCommands(agentPID:)` lists the agent's children that are Claude Code Bash tool commands
+(`ClaudeBackgroundCommands.isBashTool`): a shell `sh|bash|zsh -c` whose script sources Claude Code's
+`shell-snapshots/snapshot-…` file, at least 5 s old.
+- As shipped this replaces the planned "not an MCP server" rule (children started within 15 s of the agent): a live
+  Claude Code also has MCP servers started later, a language server, `caffeinate` and MCP wrapper shells as children,
+  and none of them has the Bash tool's shape. A command a Bash command detached (`nohup … &`, reparented to launchd)
+  is not seen.
+- Claude Code's footer is not read: version 2.1.348 has no fixed "N background task(s)" text to match.
+- The note's summary is the `eval '…'` part of the script, unquoted, one line, cut to 60 characters.
 
-The switch's `waitingForIdle` waits while the list is not empty, up to `backgroundWaitMinutes` (setting; default 30;
-0: do not wait). Then:
+The switch's `waitingForIdle` waits while the list is not empty, up to `ClaudeBackgroundCommands.waitLimit` (30
+minutes; no setting yet, "Switch Now" ends the wait). Then:
 - The banner shows "Waiting for 2 background commands (up to 30 min)…" with "Switch Now".
 - On a timeout or "Switch Now", the note names the cut-off commands (command name and first argument, cut to 60
   characters).

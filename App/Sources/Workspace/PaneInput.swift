@@ -200,6 +200,22 @@ enum PaneProcessProbe {
         }
     }
 
+    /// Commands Claude Code's Bash tool left running (`ClaudeBackgroundCommands`): the agent's children of that shape
+    /// at least `minimumAge` old, summarized for the note.
+    static func backgroundCommands(agentPID: pid_t, now: Date = Date()) -> [String] {
+        var children = [pid_t](repeating: 0, count: 256)
+        let count = children.withUnsafeMutableBufferPointer {
+            proc_listchildpids(agentPID, $0.baseAddress, Int32($0.count * MemoryLayout<pid_t>.size))
+        }
+        guard count > 0 else { return [] }
+        return children.prefix(Int(count)).compactMap { child in
+            guard child > 0, let started = startDate(of: child),
+                  now.timeIntervalSince(started) >= ClaudeBackgroundCommands.minimumAge else { return nil }
+            let args = arguments(child)
+            return ClaudeBackgroundCommands.isBashTool(args) ? ClaudeBackgroundCommands.summary(args) : nil
+        }
+    }
+
     private static func arguments(_ pid: pid_t) -> [String] {
         var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = 64 * 1024

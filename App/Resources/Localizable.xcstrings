@@ -1,6 +1,36 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Switching to “%@” when its %lld background commands end (up to %lld min)…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックグラウンドの%2$lld個のコマンドが終わったら“%1$@”に切り替えます（最長%3$lld分）…"
+          }
+        }
+      }
+    },
+    "Switch Now": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今すぐ切り替える"
+          }
+        }
+      }
+    },
+    "Quit Claude Code now; the background commands stop, and the note after the switch names them": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今すぐClaude Codeを終了します。バックグラウンドのコマンドは止まり、切り替え後のメモにその名前が書かれます"
+          }
+        }
+      }
+    },
     "Compact automatically": {
       "comment": "Settings › Agents › Orchestration (#865)",
       "localizations": {
