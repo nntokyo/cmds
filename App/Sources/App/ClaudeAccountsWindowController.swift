@@ -20,6 +20,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
     private let signInButton = NSButton(title: String(localized: "Sign In"), target: nil, action: nil)
     private let setUpButton = NSButton(title: String(localized: "Set Up for cmds…"), target: nil, action: nil)
     private let shareButton = NSButton(title: String(localized: "Share Sessions…"), target: nil, action: nil)
+    private let shareConfigButton = NSButton(title: String(localized: "Share Configuration…"), target: nil, action: nil)
     private let autoSwitchCheckbox = NSButton(checkboxWithTitle: String(localized: "Switch automatically when an account hits its limit"),
                                               target: nil, action: nil)
     private let sharingNote = NSTextField(wrappingLabelWithString: "")
@@ -151,10 +152,13 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
         signInButton.toolTip = String(localized: "A new workspace under this account that runs claude auth login: sign in, or sign in as another Claude account")
         shareButton.target = self
         shareButton.action = #selector(shareSessions)
+        shareConfigButton.target = self
+        shareConfigButton.action = #selector(shareConfiguration)
+        shareConfigButton.toolTip = String(localized: "Give every account the home account’s CLAUDE.md, agents, skills, commands and output styles (shows the plan first)")
         setUpButton.target = self
         setUpButton.action = #selector(setUp)
         setUpButton.toolTip = String(localized: "Add cmds’s status line and hooks to this account’s settings.json (needed for the account button and switching)")
-        for button in [clearLimitButton, openButton, signInButton, setUpButton, shareButton] { button.bezelStyle = .rounded }
+        for button in [clearLimitButton, openButton, signInButton, setUpButton, shareButton, shareConfigButton] { button.bezelStyle = .rounded }
         let buttons = NSStackView(views: [addRemove, upButton, downButton, NSView(), signInButton, setUpButton, openButton, clearLimitButton])
         buttons.spacing = 6
         buttons.setHuggingPriority(.defaultLow, for: .horizontal)
@@ -169,7 +173,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
         autoNote.textColor = .secondaryLabelColor
         sharingNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         sharingNote.textColor = .secondaryLabelColor
-        let shareRow = NSStackView(views: [sharingNote, shareButton])
+        let shareRow = NSStackView(views: [sharingNote, shareButton, shareConfigButton])
         shareRow.alignment = .firstBaseline
         shareRow.spacing = 8
         sharingNote.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -209,6 +213,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
         autoSwitchCheckbox.state = list.autoSwitch ? .on : .off
         let unshared = list.accounts.filter { $0.sessions == .missing || $0.sessions == .separate }
         shareButton.isEnabled = !unshared.isEmpty
+        shareConfigButton.isEnabled = list.accounts.count >= 2
         if list.accounts.count < 2 {
             sharingNote.stringValue = String(localized: "Add at least two accounts to continue sessions across them.")
         } else if unshared.isEmpty {
@@ -456,6 +461,102 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
             do { _ = try self.controller.shareAccountSessions() } catch { self.showError(error) }
             self.refresh()
             self.controller.offerChromeHostRepair(in: self.window)
+        }
+    }
+
+    /// Share Configuration… (#858): works out the plan off the main thread, shows it, and applies it (again worked out
+    /// against the disk) only when the person chooses Share. Never deletes; settings are not touched.
+    @objc private func shareConfiguration() {
+        let accounts: [(name: String, folder: String)] = controller.claudeAccounts.accounts.map { ($0.name, ClaudeAccounts.expandedPath($0.configDir)) }
+        shareConfigButton.isEnabled = false
+        Task { @MainActor [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<ConfigSharing.Plan?, Error> in
+                Result {
+                    guard let home = try ConfigSharing.home(accounts: accounts) else { return nil }
+                    return ConfigSharing.plan(accounts: accounts, home: home)
+                }
+            }.value
+            guard let self else { return }
+            self.shareConfigButton.isEnabled = self.list.accounts.count >= 2
+            switch result {
+            case .failure(let error): self.showError(error)
+            case .success(nil): self.showError(ConfigSharing.SharingError(String(localized: "No account folder exists yet: sign in first.")))
+            case .success(let plan?): self.confirmShareConfiguration(plan, accounts: accounts)
+            }
+        }
+    }
+
+    private func confirmShareConfiguration(_ plan: ConfigSharing.Plan, accounts: [(name: String, folder: String)]) {
+        guard let window else { return }
+        let (alert, addImport, ownFiles) = Self.shareConfigurationAlert(plan)
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            let withImport = ownFiles && addImport.state == .on
+            let home = (name: plan.home, folder: plan.homeFolder)
+            Task { @MainActor [weak self] in
+                let outcome = await Task.detached(priority: .userInitiated) {
+                    ConfigSharing.apply(ConfigSharing.plan(accounts: accounts, home: home, addImport: withImport))
+                }.value
+                guard let self else { return }
+                if let failure = outcome.failure {
+                    let done = outcome.done.filter { $0.action != .none && $0.action != .keep && $0.action != .skip }.map(Self.describe)
+                    self.showError(ConfigSharing.SharingError(String(localized: "Sharing stopped: \(failure)") + (done.isEmpty ? "" : "\n\n" + String(localized: "Done before it stopped:") + "\n" + done.joined(separator: "\n"))))
+                }
+                self.refresh()
+            }
+        }
+    }
+
+    /// The confirmation sheet for `plan`, its "add import" checkbox, and whether that is shown (own CLAUDE.md files).
+    static func shareConfigurationAlert(_ plan: ConfigSharing.Plan) -> (NSAlert, NSButton, Bool) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Share configuration with “\(plan.home)”?")
+        let pending = plan.steps.filter { ![.none, .skip].contains($0.action) }
+        let lines = plan.steps.map(Self.describe)
+        alert.informativeText = String(localized: """
+            Each account gets the home account’s instructions: its agents, skills, commands and output-styles folders \
+            become links to the home’s, and a CLAUDE.md imports the home’s. A folder of its own is renamed with a date \
+            and kept, and what the home lacks is copied there; files that differ are listed, not copied. Settings, \
+            plugins and sign-ins are not touched. Nothing is deleted.
+            """) + "\n\n" + (lines.isEmpty ? String(localized: "No other account has these items yet.") : lines.joined(separator: "\n"))
+        let addImport = NSButton(checkboxWithTitle: String(localized: "Also put the import at the top of CLAUDE.md files of their own (a copy is saved first)"),
+                                 target: nil, action: nil)
+        let ownFiles = plan.steps.contains { $0.action == .keep }
+        if ownFiles { alert.accessoryView = addImport }
+        alert.addButton(withTitle: String(localized: "Share"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.buttons.first?.isEnabled = !pending.isEmpty || ownFiles
+        return (alert, addImport, ownFiles)
+    }
+
+    /// Tests only: the window's content and the Share Configuration sheet for the current accounts, drawn off screen.
+    func debugSnapshots(dark: Bool) -> (window: Data?, sheet: Data?) {
+        refresh()
+        let windowPNG = window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+        let accounts: [(name: String, folder: String)] = controller.claudeAccounts.accounts.map { ($0.name, ClaudeAccounts.expandedPath($0.configDir)) }
+        guard let home = (try? ConfigSharing.home(accounts: accounts)) ?? nil else { return (windowPNG, nil) }
+        let (alert, _, _) = Self.shareConfigurationAlert(ConfigSharing.plan(accounts: accounts, home: home))
+        alert.layout()
+        return (windowPNG, alert.window.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) })
+    }
+
+    /// One line of the plan, for the confirmation sheet.
+    private static func describe(_ step: ConfigSharing.Step) -> String {
+        let item = "\(step.account) · \(step.item)"
+        switch step.action {
+        case .none: return String(localized: "\(item): shared already")
+        case .link: return String(localized: "\(item): becomes a link to the home’s")
+        case .moveAside:
+            var line = String(localized: "\(item): renamed to \(step.backup ?? "") (kept), then linked")
+            if let copies = step.copies, !copies.isEmpty { line += String(localized: "; \(copies.count) copied into the home") }
+            if let conflicts = step.conflicts, !conflicts.isEmpty {
+                line += String(localized: "; differ, not copied: \(conflicts.prefix(5).joined(separator: ", "))")
+            }
+            return line
+        case .addImportFile: return String(localized: "\(item): a new one that imports the home’s")
+        case .addImportLine: return String(localized: "\(item): import put at its top after a copy is saved")
+        case .keep: return String(localized: "\(item): its own, left as it is")
+        case .skip: return String(localized: "\(item): left alone (\(step.reason ?? ""))")
         }
     }
 

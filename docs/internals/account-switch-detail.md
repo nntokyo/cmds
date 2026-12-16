@@ -326,6 +326,10 @@ where they pointed (absolute) and the copy never goes through a link in the home
 the failure (`failure` in the API, an error after the steps in the CLI); the import line is written in place, only
 over what was read and backed up; a home path with white space gets no import line (unverified that `@` takes it).
 `--yes` plans again, so its steps can differ from a plan shown earlier.
+Settings › Claude Accounts › Share Configuration… (stage 2, first part) shows the same plan in a sheet (home: the
+default) with a checkbox for `addImport` when an account has its own CLAUDE.md; Share plans again and applies off the
+main thread, and a failure lists the steps done. `debug.offscreen_snapshot` draws the window (`claude_accounts`) and
+the sheet (`share_config`). Choosing `settings.json` keys is still to come.
 
 ## 11. Tests
 

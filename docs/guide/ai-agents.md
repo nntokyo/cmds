@@ -877,7 +877,8 @@ three instruction items that differ between the two accounts.
 
 #### Sharing the instructions
 
-`cmds accounts share-config` shows a plan for giving every account the home's instructions; with `--yes` it makes the
+Settings › Claude Accounts › **Share Configuration…** (or `cmds accounts share-config`) shows a plan for giving every
+account the home's instructions; **Share** (`--yes`) makes the
 plan again and carries it out. Nothing is deleted, and the only file changed in place is an own CLAUDE.md with
 `--add-import`, after a copy is saved:
 
@@ -886,7 +887,7 @@ plan again and carries it out. Nothing is deleted, and the only file changed in 
   home. A file the home has with other content is not copied: the plan lists it, and the kept folder still has it.
 - `CLAUDE.md` is never linked (an editor that saves by replacing the file would cut the link). An account without one
   gets a `CLAUDE.md` that imports the home's (`@<home folder>/CLAUDE.md`). One with its own is left as it is;
-  `--add-import` saves a copy as `CLAUDE.md.before-cmds-<date>` and puts the import line at its top, so it keeps its
+  the sheet's checkbox (`--add-import`) saves a copy as `CLAUDE.md.before-cmds-<date>` and puts the import line at its top, so it keeps its
   own lines below the home's.
 - `settings.json`, plugins, sign-ins and sessions are not touched (sessions are shared by `cmds accounts share`).
 

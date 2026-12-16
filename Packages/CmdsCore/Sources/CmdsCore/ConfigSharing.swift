@@ -70,7 +70,7 @@ public enum ConfigSharing {
 
     public struct SharingError: Error, CustomStringConvertible, Equatable {
         public var description: String
-        init(_ description: String) { self.description = description }
+        public init(_ description: String) { self.description = description }
     }
 
     /// The home account: `named` when given (its folder must exist), else the one whose folder is `~/.claude` (other
