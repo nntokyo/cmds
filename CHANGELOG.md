@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.118.0] - 2026-12-17
+
 ### Added
 
 - `cmds accounts copy-settings --from A --to B` lists the settings.json keys that differ between two Claude accounts (names only) and, with the keys you name and `--yes`, copies them after saving a copy of the target; keys that change what runs, what is allowed or the sign-in (permissions, hooks, MCP servers, env, helpers, plugins) are marked (#858).
