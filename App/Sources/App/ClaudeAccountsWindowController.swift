@@ -550,7 +550,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
     }
 
     /// Copy Settings… (#858): the sheet with two accounts and the differing settings.json keys, none ticked. To is the
-    /// selected account (else the second), From the account at ~/.claude (else the first other).
+    /// selected account (else the first not at ~/.claude), From the account at ~/.claude (else the first other).
     @objc private func copySettings() {
         guard settingsCopy == nil, let window else { return }
         let sheet = makeSettingsCopySheet()
@@ -574,7 +574,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
                 case .failure(let error):
                     self.showError(ConfigSharing.SharingError(String(localized: "Nothing was copied: \((error as? SettingsKeyCopy.SettingsError)?.description ?? "\(error)")")))
                 case .success(let copied):
-                    var text = String(localized: "Copied to “\(target.name)”: \(copied.copied.joined(separator: ", "))")
+                    var text = String(localized: "Copied to “\(target.name)”: \(ListFormatter.localizedString(byJoining: copied.copied))")
                     if let backup = copied.backup { text += "\n" + String(localized: "The previous file was saved as \(backup).") }
                     self.showError(ConfigSharing.SharingError(text))
                 }
@@ -585,8 +585,11 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
     private func makeSettingsCopySheet() -> SettingsCopySheet? {
         let accounts: [SettingsCopySheet.Account] = controller.claudeAccounts.accounts.map { ($0.name, ClaudeAccounts.expandedPath($0.configDir)) }
         guard accounts.count >= 2 else { return nil }
-        let to = accounts.indices.contains(table.selectedRow) ? table.selectedRow : 1
         let plain = ClaudeAccounts.expandedPath("~/.claude")
+        // The selected row by name (the table's list may lag the accounts by one refresh); else the first that is
+        // not the plain ~/.claude account.
+        let selected = selectedAccount.flatMap { status in accounts.firstIndex { $0.name == status.name } }
+        let to = selected ?? accounts.indices.first { accounts[$0].folder != plain } ?? 1
         let from = accounts.indices.first { $0 != to && accounts[$0].folder == plain } ?? accounts.indices.first { $0 != to } ?? 0
         return SettingsCopySheet(accounts: accounts, from: from, to: to)
     }

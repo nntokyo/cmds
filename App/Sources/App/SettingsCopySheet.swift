@@ -18,6 +18,8 @@ final class SettingsCopySheet: NSObject {
     private var boxes: [(key: String, box: NSButton)] = []
     /// Bumped on every reload: an older read that finishes late is dropped.
     private var generation = 0
+    /// The From and To folders the list was last read for.
+    private var shownPair: (String, String)?
 
     /// `to`: the index of the account to copy into; `from` the one to copy from.
     init(accounts: [Account], from: Int, to: Int) {
@@ -59,6 +61,8 @@ final class SettingsCopySheet: NSObject {
         let scroll = NSScrollView()
         scroll.documentView = list
         scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true
+        scroll.autohidesScrollers = true
         scroll.borderType = .bezelBorder
         scroll.drawsBackground = false
         status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -67,16 +71,25 @@ final class SettingsCopySheet: NSObject {
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
-        stack.frame = NSRect(x: 0, y: 0, width: 440, height: 250)
+        // NSAlert sizes the accessory once: the status has room for three lines (an error names a file's path).
+        status.preferredMaxLayoutWidth = 440
+        status.maximumNumberOfLines = 3
+        status.lineBreakMode = .byTruncatingMiddle
         NSLayoutConstraint.activate([
             scroll.widthAnchor.constraint(equalToConstant: 440),
             scroll.heightAnchor.constraint(equalToConstant: 170),
             status.widthAnchor.constraint(equalToConstant: 440),
+            status.heightAnchor.constraint(equalToConstant: 3 * ceil(NSFont.smallSystemFontSize * 1.3)),
         ])
+        stack.frame = NSRect(origin: .zero, size: stack.fittingSize)
         return stack
     }
 
-    @objc private func accountChanged() { reload() }
+    /// Choosing the same account again keeps the ticks.
+    @objc private func accountChanged() {
+        guard let source, let target, shownPair.map({ $0 != (source.folder, target.folder) }) ?? true else { return }
+        reload()
+    }
 
     /// Reads the two accounts' differences off the main thread and lists them.
     func reload() {
@@ -85,6 +98,7 @@ final class SettingsCopySheet: NSObject {
         setRows([])
         updateCopyButton()
         guard let source, let target else { return }
+        shownPair = (source.folder, target.folder)
         guard source.folder != target.folder else {
             status.stringValue = String(localized: "Choose two different accounts.")
             return
@@ -119,6 +133,7 @@ final class SettingsCopySheet: NSObject {
         list.subviews.forEach { $0.removeFromSuperview() }
         boxes = []
         var y: CGFloat = 6
+        var width: CGFloat = 420
         for difference in differences {
             let box = NSButton(checkboxWithTitle: difference.key, target: self, action: #selector(boxToggled))
             box.state = .off
@@ -131,12 +146,15 @@ final class SettingsCopySheet: NSObject {
             note.sizeToFit()
             box.frame.origin = NSPoint(x: 8, y: y)
             note.frame.origin = NSPoint(x: max(180, box.frame.maxX + 8), y: y + (box.frame.height - note.frame.height) / 2)
+            box.setAccessibilityHelp(note.stringValue)
+            box.toolTip = note.stringValue
+            width = max(width, note.frame.maxX + 8)
             list.addSubview(box)
             list.addSubview(note)
             boxes.append((difference.key, box))
             y += max(box.frame.height, note.frame.height) + 4
         }
-        list.frame = NSRect(x: 0, y: 0, width: 420, height: max(y + 2, 160))
+        list.frame = NSRect(x: 0, y: 0, width: width, height: max(y + 2, 160))
     }
 
     static func note(for difference: SettingsKeyCopy.KeyDifference) -> String {
