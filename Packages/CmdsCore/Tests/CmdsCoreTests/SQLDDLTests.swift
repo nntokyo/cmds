@@ -346,13 +346,112 @@ final class SQLDDLTests: XCTestCase {
         var sql = ""
         for i in 0..<5_000 { sql += "CREATE TABLE t\(i) (id int PRIMARY KEY); DROP TABLE t\(i); DROP INDEX x\(i);\n" }
         sql += "CREATE TABLE big (id int);\n"
-        for i in 0..<3_000 { sql += "CREATE UNIQUE INDEX u\(i) ON big (id); ALTER TABLE big ADD COLUMN c\(i) int;\n" }
+        for i in 0..<3_000 { sql += "CREATE UNIQUE INDEX u\(i) ON big (id); ALTER TABLE big ADD COLUMN Col\(i) int;\n" }
+        for _ in 0..<2_000 { sql += "ALTER TABLE big RENAME TO big2; ALTER TABLE big2 RENAME TO big;\n" }
         let start = Date()
         let schema = SQLDDL.read(sql)
         XCTAssertLessThan(Date().timeIntervalSince(start), 20)
         XCTAssertEqual(schema.tables.map(\.name), ["big"])
         XCTAssertEqual(schema.tables[0].columns.count, 3_001)
         XCTAssertEqual(schema.tables[0].uniques.count, 1)
+    }
+
+    func testDialectIsToldOutsideStringsAndComments() {
+        func names(_ sql: String) -> [String] { SQLDDL.read(sql).tables.map(\.name) }
+        // PostgreSQL text that mentions backticks or ENGINE= only in strings keeps # as an operator.
+        let pg = SQLDDL.read("""
+            CREATE TABLE t (id int, data jsonb, CONSTRAINT t_pkey PRIMARY KEY (id));
+            COMMENT ON COLUMN public.t.data IS 'JSON, see `docs`';
+            CREATE VIEW v AS SELECT data #>> '{x}' AS x FROM t; CREATE TABLE u (id int PRIMARY KEY, note text DEFAULT 'ENGINE=v8');
+            """)
+        XCTAssertEqual(pg.tables.map(\.name), ["t", "u"])
+        XCTAssertEqual(pg.tables[0].primaryKey, ["id"])
+        XCTAssertEqual(names("CREATE TABLE a (id int, p text DEFAULT 'C:\\'); COMMENT ON TABLE a IS '`a`'; CREATE TABLE b (id int);"), ["a", "b"])
+        let generated = SQLDDL.read("CREATE TABLE a (id int, note text DEFAULT 'ENGINE=v8', data jsonb, x text GENERATED ALWAYS AS (data #>> '{x}') STORED, y int);")
+        XCTAssertEqual(generated.tables.first?.columns.map(\.name), ["id", "note", "data", "x", "y"])
+        // MySQL without backticks: a column comment with an escaped quote, a hash comment line.
+        XCTAssertEqual(names("CREATE TABLE a (id int PRIMARY KEY, note varchar(10) COMMENT 'user\\'s note'); CREATE TABLE b (id int PRIMARY KEY);"), ["a", "b"])
+        XCTAssertEqual(names("# user's table\nCREATE TABLE a (id int);\nCREATE TABLE b (id int);"), ["a", "b"])
+    }
+
+    func testMigrationsFolderHasOneDialect() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cmds-dialect-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("CREATE TABLE `a` (`id` int NOT NULL AUTO_INCREMENT, PRIMARY KEY (`id`)) ENGINE=InnoDB;".utf8).write(to: folder.appendingPathComponent("1.sql"))
+        try Data("ALTER TABLE a ADD COLUMN note varchar(10) DEFAULT 'it\\'s';\nCREATE TABLE b (id int);".utf8).write(to: folder.appendingPathComponent("2.sql"))
+        let schema = try SQLDDL.migrations(folder: folder.path).get()
+        XCTAssertEqual(schema.tables.map(\.name), ["a", "b"])
+        XCTAssertEqual(schema.tables[0].columns.map(\.name), ["id", "note"])
+    }
+
+    func testMigrationsFolderReadsOnlyRegularFiles() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("cmds-files-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: folder) }
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("CREATE TABLE a (id int);".utf8).write(to: folder.appendingPathComponent("1.sql"))
+        func failure() -> String? {
+            if case .failure(let f) = SQLDDL.migrations(folder: folder.path) { return f.message }
+            return nil
+        }
+        // A pipe would wait for ever.
+        let pipe = folder.appendingPathComponent("2.sql")
+        XCTAssertEqual(mkfifo(pipe.path, 0o600), 0)
+        XCTAssertEqual(failure(), "2.sql is not a regular file")
+        try fm.removeItem(at: pipe)
+        // A device behind a link.
+        try fm.createSymbolicLink(atPath: pipe.path, withDestinationPath: "/dev/zero")
+        XCTAssertEqual(failure(), "2.sql is not a regular file")
+        try fm.removeItem(at: pipe)
+        // Links count with the size of what they point at.
+        let big = fm.temporaryDirectory.appendingPathComponent("cmds-big-\(UUID().uuidString).txt")
+        defer { try? fm.removeItem(at: big) }
+        try Data(repeating: 0x20, count: 11 << 20).write(to: big)
+        try fm.createSymbolicLink(atPath: pipe.path, withDestinationPath: big.path)
+        try fm.createSymbolicLink(atPath: folder.appendingPathComponent("3.sql").path, withDestinationPath: big.path)
+        XCTAssertEqual(failure(), "the migrations are larger than 20 MB")
+        try fm.removeItem(at: pipe)
+        try fm.removeItem(at: folder.appendingPathComponent("3.sql"))
+        try Data([0x41, 0, 0x42]).write(to: pipe)
+        XCTAssertEqual(failure(), "2.sql is not a text file")
+    }
+
+    func testKeyNamesStayInTheirTables() {
+        func uniques(_ schema: DatabaseSchema, _ table: String) -> [[String]] { schema.tables.first { $0.name == table }?.uniques ?? [] }
+        let cascade = SQLDDL.read("""
+            CREATE TABLE a(id int PRIMARY KEY); CREATE TABLE b(id int, a_id int NOT NULL REFERENCES a(id));
+            DROP TABLE a CASCADE; CREATE TABLE a(id int PRIMARY KEY);
+            """)
+        XCTAssertEqual(keys(cascade, "b"), [])
+        let index = """
+            CREATE TABLE x(id int PRIMARY KEY, email text UNIQUE); CREATE TABLE y(id int PRIMARY KEY, email text UNIQUE);
+            CREATE INDEX email ON x (email);
+            """
+        let unscoped = SQLDDL.read(index + "DROP INDEX email;")
+        XCTAssertEqual(uniques(unscoped, "x"), [["email"]])
+        XCTAssertEqual(uniques(unscoped, "y"), [["email"]])
+        let scoped = SQLDDL.read(index + "DROP INDEX email ON x;")
+        XCTAssertEqual(uniques(scoped, "x"), [])
+        XCTAssertEqual(uniques(scoped, "y"), [["email"]])
+        let mysql = SQLDDL.read("""
+            CREATE TABLE p (id int PRIMARY KEY); CREATE TABLE c (id int, p_id int, FOREIGN KEY (p_id) REFERENCES p (id));
+            ALTER TABLE c DROP FOREIGN KEY c_ibfk_1;
+            """)
+        XCTAssertEqual(keys(mysql, "c"), [])
+        let later = SQLDDL.read("CREATE TABLE b (id int, a_id INT REFERENCES a(id)); CREATE TABLE a (id int PRIMARY KEY); ALTER TABLE a RENAME TO a2;")
+        XCTAssertEqual(later.tables.map(\.name), ["b", "a2"])
+        XCTAssertEqual(keys(later, "b"), ["a_id->a2"])
+        let typed = SQLDDL.read("CREATE TABLE g (id int, spatial geometry(Point), key varchar(10), KEY idx (id), SPATIAL INDEX sp (spatial));")
+        XCTAssertEqual(typed.tables.first?.columns.map(\.name), ["id", "spatial", "key"])
+    }
+
+    func testLongDelimitersAndWords() {
+        let words = String(repeating: "aaaaaaaaaaaaaaaa ", count: 20_000)
+        let start = Date()
+        let schema = SQLDDL.read("DELIMITER aaaaaaaaaaaaaaab\nCREATE TABLE a (id int)aaaaaaaaaaaaaaab\nSELECT \(words)aaaaaaaaaaaaaaab\n")
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        XCTAssertEqual(schema.tables.map(\.name), ["a"])
     }
 
     func testRender() {

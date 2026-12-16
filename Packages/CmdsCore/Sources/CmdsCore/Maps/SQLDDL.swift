@@ -11,7 +11,7 @@ public enum SQLDDL {
 
     public static func read(_ text: String) -> DatabaseSchema {
         var reader = Reader()
-        reader.read(text)
+        reader.read(text, mysql: SQLTokens.hints(text).isMySQL)
         return reader.schema()
     }
 
@@ -37,21 +37,44 @@ public enum SQLDDL {
         }
         guard !files.isEmpty else { return .failure(.init("no .sql migrations in \(folder)")) }
         guard files.count <= 10_000 else { return .failure(.init("more than 10,000 migration files")) }
-        var reader = Reader()
+        // All read first: the dialect is told once for the folder, as one small migration rarely shows it.
+        var texts: [(name: String, text: String)] = []
         var total = 0
+        var hints = SQLTokens.Hints()
         for file in files {
-            // The size before reading, so a huge file is never read whole.
-            let size = ((try? fm.attributesOfItem(atPath: file))?[.size] as? NSNumber)?.intValue ?? Int.max
-            total += size
-            guard total <= maxBytes else { return .failure(.init("the migrations are larger than 20 MB")) }
-            guard let handle = FileHandle(forReadingAtPath: file) else { return .failure(.init("cannot read \(file)")) }
-            let data = (try? handle.read(upToCount: maxBytes + 1)) ?? Data()
-            try? handle.close()
-            reader.read(upPart(String(decoding: data, as: UTF8.self)), file: (file as NSString).lastPathComponent)
+            switch readText(file, limit: maxBytes - total) {
+            case .failure(let failure): return .failure(failure)
+            case .success(let read):
+                total += read.bytes
+                let text = upPart(read.text)
+                hints.add(SQLTokens.hints(text))
+                texts.append(((file as NSString).lastPathComponent, text))
+            }
         }
+        var reader = Reader()
+        for file in texts { reader.read(file.text, file: file.name, mysql: hints.isMySQL) }
         var schema = reader.schema()
         schema.comment = "built from \(files.count) migration \(files.count == 1 ? "file" : "files"); a full schema dump is the exact source"
         return .success(schema)
+    }
+
+    /// A regular file's text, a symbolic link followed. Refused: other kinds (a pipe would wait for ever, a device never
+    /// ends), more than `limit` bytes (checked before reading, and while reading should the file grow), NUL bytes.
+    static func readText(_ path: String, limit: Int) -> Result<(text: String, bytes: Int), ERText.Failure> {
+        let name = (path as NSString).lastPathComponent
+        let tooLarge = ERText.Failure("the migrations are larger than 20 MB")
+        let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: real),
+              attributes[.type] as? FileAttributeType == .typeRegular else {
+            return .failure(.init("\(name) is not a regular file"))
+        }
+        guard ((attributes[.size] as? NSNumber)?.intValue ?? Int.max) <= limit else { return .failure(tooLarge) }
+        guard let handle = FileHandle(forReadingAtPath: real) else { return .failure(.init("cannot read \(name)")) }
+        defer { try? handle.close() }
+        let data = (try? handle.read(upToCount: limit + 1)) ?? Data()
+        guard data.count <= limit else { return .failure(tooLarge) }
+        guard !data.contains(0) else { return .failure(.init("\(name) is not a text file")) }
+        return .success((String(decoding: data, as: UTF8.self), data.count))
     }
 
     /// A migration's text before its down part (dbmate, goose).
@@ -72,17 +95,21 @@ public enum SQLDDL {
             var target: Target
             var parent: String
             var parentColumns: [String]?
+            /// Folded, as are all key names here.
             var names: Set<String>
         }
 
         struct Unique {
             var columns: [String] { didSet { key = Unique.key(columns) } }
             var names: Set<String>
+            /// MySQL's name for an unnamed unique key (its first column), honoured only where one table is meant
+            /// (`ALTER TABLE t DROP INDEX`, `DROP INDEX … ON t`): elsewhere it would match other tables' indexes.
+            var alias: String?
             /// The columns folded and sorted, to compare sets.
             private(set) var key: [String]
 
-            init(columns: [String], names: Set<String>) {
-                self.columns = columns; self.names = names; key = Unique.key(columns)
+            init(columns: [String], names: Set<String>, alias: String?) {
+                self.columns = columns; self.names = names; self.alias = alias; key = Unique.key(columns)
             }
 
             static func key(_ columns: [String]) -> [String] { columns.map(fold).sorted() }
@@ -91,47 +118,102 @@ public enum SQLDDL {
         struct Building {
             var name: String
             var alive = true
-            var columns: [DatabaseSchema.Column] = []
+            /// Columns in order; a dropped one leaves nil, so positions in the dictionaries stay right.
+            private(set) var slots: [DatabaseSchema.Column?] = []
+            private var exact: [String: Int] = [:]
+            private var folded: [String: Int] = [:]
+            private(set) var columnCount = 0
             var primaryKey: [String] = []
             var primaryNames: Set<String> = []
-            var uniques: [Unique] = []
+            private(set) var uniques: [Unique] = []
+            private var uniqueAt: [[String]: Int] = [:]
             var keys: [Key] = []
+            var unnamedKeys = 0
             var tooManyColumns = false
 
             init(name: String) { self.name = name }
 
-            func column(_ name: String) -> Int? {
-                if let exact = columns.firstIndex(where: { $0.name == name }) { return exact }
-                let folded = fold(name)
-                return columns.firstIndex { fold($0.name) == folded }
-            }
+            var columns: [DatabaseSchema.Column] { slots.compactMap { $0 } }
+
+            func column(_ name: String) -> Int? { exact[name] ?? folded[fold(name)] }
+            func columnName(_ name: String) -> String? { column(name).flatMap { slots[$0]?.name } }
 
             /// `name` among `list`, as unquoted names match.
-            func has(_ list: [String], _ name: String) -> Bool { list.contains { fold($0) == fold(name) } }
-
-            mutating func addColumn(_ column: DatabaseSchema.Column) {
-                if let i = self.column(column.name) { columns[i] = column; return }
-                guard columns.count < maxColumns else { tooManyColumns = true; return }
-                columns.append(column)
+            func has(_ list: [String], _ name: String) -> Bool {
+                let key = fold(name)
+                return list.contains { fold($0) == key }
             }
 
-            mutating func addUnique(_ list: [String], names: Set<String>) {
+            private mutating func indexColumn(_ name: String, _ i: Int) {
+                if exact[name] == nil { exact[name] = i }
+                let key = fold(name)
+                if folded[key] == nil { folded[key] = i }
+            }
+
+            private mutating func unindexColumn(_ name: String, _ i: Int) {
+                if exact[name] == i { exact[name] = nil }
+                let key = fold(name)
+                if folded[key] == i { folded[key] = nil }
+            }
+
+            mutating func modifyColumn(_ i: Int, _ change: (inout DatabaseSchema.Column) -> Void) {
+                guard var column = slots[i] else { return }
+                let old = column.name
+                change(&column)
+                slots[i] = column
+                if column.name != old { unindexColumn(old, i); indexColumn(column.name, i) }
+            }
+
+            mutating func addColumn(_ column: DatabaseSchema.Column) {
+                if let i = self.column(column.name) { modifyColumn(i) { $0 = column }; return }
+                guard columnCount < maxColumns else { tooManyColumns = true; return }
+                slots.append(column)
+                indexColumn(column.name, slots.count - 1)
+                columnCount += 1
+            }
+
+            mutating func removeColumn(_ i: Int) {
+                guard let column = slots[i] else { return }
+                slots[i] = nil
+                unindexColumn(column.name, i)
+                columnCount -= 1
+            }
+
+            mutating func addUnique(_ list: [String], names: Set<String>, alias: String?) {
                 let key = Unique.key(list)
                 if key == Unique.key(primaryKey) { return }
-                if let i = uniques.firstIndex(where: { $0.key == key }) {
+                if let i = uniqueAt[key] {
                     uniques[i].names.formUnion(names)
+                    if uniques[i].alias == nil { uniques[i].alias = alias }
                     return
                 }
                 guard uniques.count < maxColumns else { return }
-                uniques.append(Unique(columns: list, names: names))
+                uniques.append(Unique(columns: list, names: names, alias: alias))
+                uniqueAt[key] = uniques.count - 1
+            }
+
+            mutating func changeUniques(_ change: (inout [Unique]) -> Void) {
+                change(&uniques)
+                uniqueAt = [:]
+                for (i, u) in uniques.enumerated() where uniqueAt[u.key] == nil { uniqueAt[u.key] = i }
+            }
+
+            /// Every key name the table holds.
+            var keyNames: Set<String> {
+                var all = primaryNames
+                for u in uniques { all.formUnion(u.names) }
+                for k in keys { all.formUnion(k.names) }
+                return all
             }
         }
 
         var tables: [Building] = []
-        /// Table positions by folded name, appended to (a renamed or dropped table is checked when looked up).
+        /// Live table positions by folded name.
         private var positions: [String: [Int]] = [:]
-        /// Tables that have a key, unique key or index of a folded name.
-        private var named: [String: [Int]] = [:]
+        /// Tables that have a key, unique key or index of a folded name (checked when used).
+        private var named: [String: Set<Int>] = [:]
+        /// Tables holding keys to a parent not made yet, by its folded name: pointed at it once it is.
+        private var waiting: [String: Set<Int>] = [:]
         private var cascaded: Set<Int> = []
         /// Storage tables of virtual tables (`docs_data`), not drawn.
         private var storage: [String: String] = [:]
@@ -144,16 +226,33 @@ public enum SQLDDL {
         func index(_ name: String) -> Int? {
             let key = fold(name)
             guard let found = positions[key] else { return nil }
-            let live = found.filter { tables[$0].alive && fold(tables[$0].name) == key }
+            let live = found.filter { tables[$0].alive }
             return live.first { tables[$0].name == name } ?? live.last
         }
 
         mutating func register(_ names: Set<String>, table t: Int) {
-            for name in names { named[fold(name), default: []].append(t) }
+            for name in names { named[name, default: []].insert(t) }
         }
 
-        mutating func read(_ text: String, file: String? = nil) {
-            for statement in SQLTokens.statements(text) {
+        /// A new or renamed table at `t`: its name is listed, and keys waiting for it point at it.
+        mutating func list(_ t: Int) {
+            let key = fold(tables[t].name)
+            positions[key, default: []].append(t)
+            for holder in waiting.removeValue(forKey: key) ?? [] {
+                for k in tables[holder].keys.indices {
+                    if case .name(let n) = tables[holder].keys[k].target, fold(n) == key { tables[holder].keys[k].target = .table(t) }
+                }
+            }
+        }
+
+        mutating func unlist(_ t: Int) {
+            let key = fold(tables[t].name)
+            positions[key]?.removeAll { $0 == t }
+            if positions[key]?.isEmpty == true { positions[key] = nil }
+        }
+
+        mutating func read(_ text: String, file: String? = nil, mysql: Bool) {
+            for statement in SQLTokens.statements(text, mysql: mysql) {
                 let place = file.map { "\($0) line \(statement.line)" } ?? "line \(statement.line)"
                 if statement.tooLarge {
                     unread.append("a statement too large or nested too deep (\(place))")
@@ -175,7 +274,7 @@ public enum SQLDDL {
                 // A primary key's columns are never NULL in SQL.
                 for i in table.columns.indices where b.has(b.primaryKey, table.columns[i].name) { table.columns[i].notNull = true }
                 // Key columns by the column's own spelling.
-                func real(_ list: [String]) -> [String] { list.map { name in b.column(name).map { b.columns[$0].name } ?? name } }
+                func real(_ list: [String]) -> [String] { list.map { b.columnName($0) ?? $0 } }
                 table.primaryKey = real(table.primaryKey)
                 table.uniques = table.uniques.map(real)
                 for key in b.keys {
@@ -186,10 +285,10 @@ public enum SQLDDL {
                     case .table(let p):
                         if tables[p].alive {
                             parent = tables[p].name
-                        } else if let again = lookup.real(tables[p].name) {
-                            parent = again
                         } else if cascaded.contains(p) {
                             continue
+                        } else if let again = lookup.real(tables[p].name) {
+                            parent = again
                         } else {
                             parent = tables[p].name
                         }
@@ -260,6 +359,8 @@ public enum SQLDDL {
                         var p = Cursor(part)
                         if let name = p.qualifiedName(), let t = index(name) {
                             tables[t].alive = false
+                            unlist(t)
+                            for key in tables[t].keyNames { named[key]?.remove(t) }
                             if cascade { cascaded.insert(t) }
                         }
                     }
@@ -326,7 +427,7 @@ public enum SQLDDL {
             } else {
                 tables.append(Building(name: name))
                 t = tables.count - 1
-                positions[fold(name), default: []].append(t)
+                list(t)
             }
             for element in inside.split(depthZeroOn: ",") {
                 var e = Cursor(element)
@@ -339,28 +440,41 @@ public enum SQLDDL {
             return true
         }
 
-        /// PostgreSQL's name for an unnamed key, so `DROP CONSTRAINT users_pkey` finds it.
+        /// PostgreSQL's name for an unnamed key, so `DROP CONSTRAINT users_pkey` finds it (folded).
         func defaultName(_ t: Int, _ columns: [String], _ suffix: String) -> String {
-            ([lastPart(tables[t].name)] + (suffix == "pkey" ? [] : columns) + [suffix]).joined(separator: "_")
+            fold(([lastPart(tables[t].name)] + (suffix == "pkey" ? [] : columns) + [suffix]).joined(separator: "_"))
         }
 
         mutating func addPrimary(_ columns: [String], name: String?, table t: Int) {
             tables[t].primaryKey = columns
-            let names: Set<String> = [name ?? defaultName(t, columns, "pkey")]
+            let names: Set<String> = [name.map(fold) ?? defaultName(t, columns, "pkey")]
             tables[t].primaryNames = names
             register(names, table: t)
         }
 
         mutating func addUnique(_ columns: [String], name: String?, table t: Int) {
-            // Unnamed: PostgreSQL's name, and MySQL's (the first column's).
-            let names: Set<String> = name.map { [$0] } ?? [defaultName(t, columns, "key"), columns[0]]
-            tables[t].addUnique(columns, names: names)
+            // Unnamed: PostgreSQL's name, and MySQL's (the first column's) as an alias.
+            let names: Set<String> = [name.map(fold) ?? defaultName(t, columns, "key")]
+            tables[t].addUnique(columns, names: names, alias: name == nil ? fold(columns[0]) : nil)
             register(names, table: t)
         }
 
         mutating func addKey(_ columns: [String], parent: String, parentColumns: [String]?, name: String?, table t: Int) {
-            let names: Set<String> = [name ?? defaultName(t, columns, "fkey")]
-            let target: Target = index(parent).map { .table($0) } ?? .name(parent)
+            var names: Set<String>
+            if let name {
+                names = [fold(name)]
+            } else {
+                // PostgreSQL's name and MySQL's (`orders_ibfk_1`, numbered in the table).
+                tables[t].unnamedKeys += 1
+                names = [defaultName(t, columns, "fkey"), fold("\(lastPart(tables[t].name))_ibfk_\(tables[t].unnamedKeys)")]
+            }
+            let target: Target
+            if let p = index(parent) {
+                target = .table(p)
+            } else {
+                target = .name(parent)
+                waiting[fold(parent), default: []].insert(t)
+            }
             tables[t].keys.append(Key(columns: columns, target: target, parent: parent, parentColumns: parentColumns, names: names))
             register(names, table: t)
         }
@@ -401,11 +515,23 @@ public enum SQLDDL {
             var probe = c
             if probe.anyWord(["KEY", "INDEX", "FULLTEXT", "SPATIAL"]) != nil {
                 _ = probe.anyWord(["KEY", "INDEX"])
-                if probe.peekName { _ = probe.name() }
+                if probe.peekName {
+                    // `key varchar(255)`, `spatial geometry(Point)`: a column whose type takes an argument.
+                    if let t = probe.peek, t.kind == .word, Reader.typeWords.contains(t.text.lowercased()) { return false }
+                    _ = probe.name()
+                }
                 if probe.peekSymbol("("), probe.columnList() != nil { return true }
             }
             return false
         }
+
+        static let typeWords: Set<String> = [
+            "bit", "tinyint", "smallint", "mediumint", "int", "integer", "bigint", "decimal", "dec", "numeric", "float",
+            "double", "real", "char", "varchar", "nchar", "nvarchar", "character", "binary", "varbinary", "text",
+            "blob", "enum", "set", "time", "timestamp", "datetime", "datetime2", "year", "interval", "geometry",
+            "geography", "point", "linestring", "polygon", "multipoint", "multilinestring", "multipolygon",
+            "geometrycollection", "vector", "bpchar", "varbit", "timestamptz", "timetz", "string",
+        ]
 
         static let columnStops: Set<String> = [
             "NOT", "NULL", "PRIMARY", "UNIQUE", "REFERENCES", "DEFAULT", "CHECK", "CONSTRAINT", "GENERATED", "COLLATE",
@@ -530,15 +656,15 @@ public enum SQLDDL {
                 _ = c.word("COLUMN")
                 guard let column = c.name(), let i = tables[t].column(column) else { return false }
                 if c.word("SET") {
-                    if c.word("NOT"), c.word("NULL") { tables[t].columns[i].notNull = true; return true }
-                    if c.word("DATA"), c.word("TYPE") { tables[t].columns[i].type = typeText(&c); return true }
+                    if c.word("NOT"), c.word("NULL") { tables[t].modifyColumn(i) { $0.notNull = true }; return true }
+                    if c.word("DATA"), c.word("TYPE") { let type = typeText(&c); tables[t].modifyColumn(i) { $0.type = type }; return true }
                     return false
                 }
                 if c.word("DROP") {
-                    if c.word("NOT"), c.word("NULL") { tables[t].columns[i].notNull = false; return true }
+                    if c.word("NOT"), c.word("NULL") { tables[t].modifyColumn(i) { $0.notNull = false }; return true }
                     return false
                 }
-                if c.word("TYPE") { tables[t].columns[i].type = typeText(&c); return true }
+                if c.word("TYPE") { let type = typeText(&c); tables[t].modifyColumn(i) { $0.type = type }; return true }
                 return false
             }
             // MySQL: CHANGE [COLUMN] old new definition, MODIFY [COLUMN] definition.
@@ -547,13 +673,13 @@ public enum SQLDDL {
                 guard let old = c.name(), tables[t].column(old) != nil else { return false }
                 guard let column = columnDefinition(&c, table: t) else { return false }
                 renameColumn(old, to: column.name, in: t)
-                if let i = tables[t].column(column.name) { tables[t].columns[i] = column }
+                if let i = tables[t].column(column.name) { tables[t].modifyColumn(i) { $0 = column } }
                 return true
             }
             if c.word("MODIFY") {
                 _ = c.word("COLUMN")
                 guard let column = columnDefinition(&c, table: t), let i = tables[t].column(column.name) else { return false }
-                tables[t].columns[i] = column
+                tables[t].modifyColumn(i) { $0 = column }
                 return true
             }
             return false
@@ -566,60 +692,74 @@ public enum SQLDDL {
         }
 
         mutating func renameTable(_ t: Int, to name: String) {
+            unlist(t)
             tables[t].name = name
-            positions[fold(name), default: []].append(t)
+            list(t)
         }
 
         mutating func dropColumn(_ column: String, in t: Int) {
-            guard let i = tables[t].column(column) else { return }
-            let real = tables[t].columns[i].name
+            guard let i = tables[t].column(column), let real = tables[t].slots[i]?.name else { return }
             let b = tables[t]
-            tables[t].columns.remove(at: i)
+            tables[t].removeColumn(i)
             if b.has(b.primaryKey, real) { tables[t].primaryKey = [] }
-            tables[t].uniques.removeAll { b.has($0.columns, real) }
+            if b.uniques.contains(where: { b.has($0.columns, real) }) { tables[t].changeUniques { $0.removeAll { b.has($0.columns, real) } } }
             tables[t].keys.removeAll { b.has($0.columns, real) }
         }
 
         mutating func renameColumn(_ from: String, to: String, in t: Int) {
-            guard let i = tables[t].column(from) else { return }
-            let real = tables[t].columns[i].name
-            func swap(_ list: [String]) -> [String] { list.map { fold($0) == fold(real) ? to : $0 } }
-            tables[t].columns[i].name = to
+            guard let i = tables[t].column(from), let real = tables[t].slots[i]?.name else { return }
+            let key = fold(real)
+            func swap(_ list: [String]) -> [String] { list.map { fold($0) == key ? to : $0 } }
+            tables[t].modifyColumn(i) { $0.name = to }
             tables[t].primaryKey = swap(tables[t].primaryKey)
-            for u in tables[t].uniques.indices { tables[t].uniques[u].columns = swap(tables[t].uniques[u].columns) }
+            tables[t].changeUniques { uniques in
+                for u in uniques.indices {
+                    uniques[u].columns = swap(uniques[u].columns)
+                    if uniques[u].alias == key { uniques[u].alias = fold(to) }
+                }
+            }
             for k in tables[t].keys.indices { tables[t].keys[k].columns = swap(tables[t].keys[k].columns) }
         }
 
-        /// Tables holding a constraint or index of this name: the given one, else any that registered it.
-        func holders(_ name: String, in only: Int?) -> [Int] {
+        /// Tables holding a constraint or index of this name: the given one, else any live one that registered it.
+        func holders(_ key: String, in only: Int?) -> [Int] {
             if let only { return [only] }
-            return Array(Set(named[fold(name)] ?? [])).filter { tables[$0].alive }.sorted()
+            return (named[key] ?? []).filter { tables[$0].alive }.sorted()
         }
 
         /// A named key, unique key or index. `keys`: foreign keys and the primary key too (DROP CONSTRAINT), not only
         /// unique keys (DROP INDEX).
         mutating func dropConstraint(_ name: String, in only: Int?, keys: Bool, uniques: Bool = true) {
             let key = fold(name)
-            for t in holders(name, in: only) {
-                func matches(_ names: Set<String>) -> Bool { names.contains { fold($0) == key } }
-                if uniques { tables[t].uniques.removeAll { matches($0.names) } }
+            for t in holders(key, in: only) {
+                if uniques {
+                    let hit = { (u: Unique) in u.names.contains(key) || (only != nil && u.alias == key) }
+                    if tables[t].uniques.contains(where: hit) { tables[t].changeUniques { $0.removeAll(where: hit) } }
+                }
                 if keys {
-                    tables[t].keys.removeAll { matches($0.names) }
-                    if uniques, matches(tables[t].primaryNames) { tables[t].primaryKey = [] }
+                    tables[t].keys.removeAll { $0.names.contains(key) }
+                    if uniques, tables[t].primaryNames.contains(key) { tables[t].primaryKey = [] }
                 }
             }
         }
 
         mutating func renameConstraint(_ old: String, to new: String, in only: Int?) {
-            let key = fold(old)
-            for t in holders(old, in: only) {
+            let key = fold(old), newKey = fold(new)
+            for t in holders(key, in: only) {
                 func renamed(_ names: Set<String>) -> Set<String> {
-                    names.contains { fold($0) == key } ? Set(names.filter { fold($0) != key }).union([new]) : names
+                    names.contains(key) ? names.subtracting([key]).union([newKey]) : names
                 }
-                for u in tables[t].uniques.indices { tables[t].uniques[u].names = renamed(tables[t].uniques[u].names) }
+                if tables[t].uniques.contains(where: { $0.names.contains(key) || (only != nil && $0.alias == key) }) {
+                    tables[t].changeUniques { uniques in
+                        for u in uniques.indices {
+                            if only != nil, uniques[u].alias == key { uniques[u].alias = nil; uniques[u].names.insert(newKey) }
+                            uniques[u].names = renamed(uniques[u].names)
+                        }
+                    }
+                }
                 for k in tables[t].keys.indices { tables[t].keys[k].names = renamed(tables[t].keys[k].names) }
                 tables[t].primaryNames = renamed(tables[t].primaryNames)
-                register([new], table: t)
+                register([newKey], table: t)
             }
         }
     }

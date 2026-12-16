@@ -5,8 +5,9 @@ import Foundation
 /// `$tag$…$tag$`), `--` and `/* */` comments, MySQL's `DELIMITER`, psql meta-command lines and `COPY … FROM stdin`
 /// data are read so that a `;` inside them never ends a statement. Nothing is run.
 ///
-/// MySQL text (backticks, `ENGINE=` or `/*!` anywhere) is read as MySQL reads it: backslashes escape in strings, `#`
-/// starts a comment and `/* */` does not nest. Elsewhere `#` is an operator (PostgreSQL's `#>>`) and comments nest.
+/// MySQL text is read as MySQL reads it: backslashes escape in strings, `#` starts a comment and `/* */` does not
+/// nest. Elsewhere `#` is an operator (PostgreSQL's `#>>`) and comments nest; a `# ` at the start of a line is a
+/// comment in every dialect. Which it is comes from `Hints`, counted outside strings, comments and bodies.
 struct SQLTokens {
     struct Token: Equatable {
         enum Kind: Equatable { case word, quoted, string, number, symbol, body }
@@ -26,18 +27,35 @@ struct SQLTokens {
         var tooLarge: Bool
     }
 
-    static let maxDepth = 256
-    static let maxTokens = 200_000
-    /// Longer dollar tags and delimiters are not taken as such (they would make the search slow).
-    static let maxTag = 64
-
-    static func isMySQL(_ text: String) -> Bool {
-        text.contains("`") || text.range(of: "ENGINE=", options: .caseInsensitive) != nil || text.contains("/*!")
+    /// Signs of MySQL (backtick names, `ENGINE=`, `AUTO_INCREMENT`, `UNSIGNED`, a column's `COMMENT '…'`, `/*!`)
+    /// and of other dialects (`$$` bodies, `::` casts, `E'…'`, `COPY … FROM stdin`, psql lines, `search_path`).
+    struct Hints {
+        var mysql = 0
+        var other = 0
+        var isMySQL: Bool { mysql > other }
+        mutating func add(_ h: Hints) { mysql += h.mysql; other += h.other }
     }
 
-    /// The statements of `text`, empty ones left out.
-    static func statements(_ text: String) -> [Statement] {
-        let mysql = isMySQL(text)
+    static let maxDepth = 256
+    static let maxTokens = 200_000
+    /// Longer dollar tags are not taken as such (they would make the search slow).
+    static let maxTag = 64
+    /// Longer delimiters are not taken as such.
+    static let maxDelimiter = 16
+
+    static func hints(_ text: String) -> Hints {
+        var hints = Hints()
+        _ = scan(text, mysql: false, hints: &hints, keep: false)
+        return hints
+    }
+
+    /// The statements of `text`, empty ones left out; `mysql`: nil to tell from the text.
+    static func statements(_ text: String, mysql: Bool? = nil) -> [Statement] {
+        var hints = Hints()
+        return scan(text, mysql: mysql ?? self.hints(text).isMySQL, hints: &hints, keep: true)
+    }
+
+    private static func scan(_ text: String, mysql: Bool, hints: inout Hints, keep: Bool) -> [Statement] {
         var s = Array(text.unicodeScalars)
         if s.first == "\u{FEFF}" { s.removeFirst() }
         var i = 0, line = 1
@@ -63,11 +81,12 @@ struct SQLTokens {
         }
         func finish() {
             if count > 0 {
-                statements.append(Statement(tokens: tooLarge ? [] : current, line: start, tooLarge: tooLarge))
+                if keep { statements.append(Statement(tokens: tooLarge ? [] : current, line: start, tooLarge: tooLarge)) }
                 // `COPY … FROM stdin` is followed by data up to a line `\.`, skipped once the statement's end is read.
                 if !tooLarge, current.first?.is("COPY") == true,
                    let from = current.lastIndex(where: { $0.is("FROM") }), from + 1 < current.count, current[from + 1].is("stdin") {
                     copyData = true
+                    hints.other += 1
                 }
             }
             current = []
@@ -76,9 +95,24 @@ struct SQLTokens {
             tooLarge = false
         }
         func add(_ token: Token) {
+            if let previous = current.last {
+                if token.kind == .symbol, token.text == "=", previous.is("ENGINE") { hints.mysql += 1 }
+                if token.kind == .string, previous.is("COMMENT") { hints.mysql += 1 }
+                if token.kind == .string, previous.is("E") { hints.other += 1 }
+                if token.kind == .symbol, token.text == ":", previous.kind == .symbol, previous.text == ":" { hints.other += 1 }
+            }
+            if token.is("AUTO_INCREMENT") || token.is("UNSIGNED") { hints.mysql += 1 }
+            if token.is("search_path") || token.kind == .body { hints.other += 1 }
             count += 1
             if count > maxTokens, !tooLarge { tooLarge = true; current = [] }
             if !tooLarge { current.append(token) }
+        }
+        /// `# ` alone at the start of a line: a comment whatever the dialect (no operator starts a line that way).
+        func lineComment(_ k: Int) -> Bool {
+            guard at(k + 1).map({ $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" }) ?? true else { return false }
+            var j = k - 1
+            while j >= 0, s[j] == " " || s[j] == "\t" { j -= 1 }
+            return j < 0 || s[j] == "\n"
         }
         func isWordStart(_ c: Unicode.Scalar) -> Bool { c == "_" || c.properties.isAlphabetic }
         func isWord(_ c: Unicode.Scalar) -> Bool { isWordStart(c) || ("0"..."9").contains(c) || c == "$" }
@@ -127,7 +161,7 @@ struct SQLTokens {
                 while k < s.count, s[k] == " " || s[k] == "\t" { k += 1 }
                 var end = k
                 while end < s.count, !s[end].properties.isWhitespace { end += 1 }
-                if end > k, end - k <= maxTag { delimiter = Array(s[k..<end]) }
+                if end > k, end - k <= maxDelimiter { delimiter = Array(s[k..<end]) }
                 i = toLineEnd(end)
                 continue
             }
@@ -138,18 +172,22 @@ struct SQLTokens {
             }
             // psql meta-commands (`\restrict …` in pg_dump 16 output, `\connect`) are lines of their own.
             if count == 0, c == "\\" {
+                hints.other += 1
                 i = toLineEnd(i)
                 continue
             }
             // Comments.
-            if (c == "-" && at(i + 1) == "-") || (mysql && c == "#") {
+            if (c == "-" && at(i + 1) == "-") || (c == "#" && (mysql || lineComment(i))) {
                 i = toLineEnd(i)
                 continue
             }
             if c == "/", at(i + 1) == "*" {
+                if at(i + 2) == "!" { hints.mysql += 1 }
+                // Nested in PostgreSQL; not in MySQL, nor while looking for hints (a MySQL comment would hide the rest).
+                let nests = !mysql && keep
                 var nested = 0, k = i
                 while k < s.count {
-                    if s[k] == "/", at(k + 1) == "*", !mysql || nested == 0 { nested += 1; k += 2; continue }
+                    if s[k] == "/", at(k + 1) == "*", nests || nested == 0 { nested += 1; k += 2; continue }
                     if s[k] == "*", at(k + 1) == "/" { nested -= 1; k += 2; if nested == 0 { break }; continue }
                     k += 1
                 }
@@ -168,6 +206,7 @@ struct SQLTokens {
                 continue
             }
             if c == "\"" || c == "`" {
+                if c == "`" { hints.mysql += 1 }
                 let end = closing(c, from: i + 1, backslash: mysql && c == "\"")
                 let doubled = String(c) + String(c)
                 add(Token(kind: .quoted, text: slice(i + 1, end - 1).replacingOccurrences(of: doubled, with: String(c)), line: tokenLine))
@@ -196,8 +235,9 @@ struct SQLTokens {
             }
             if isWordStart(c) {
                 var k = i + 1
-                // A word stops where a custom delimiter starts (`END$$`).
-                while k < s.count, isWord(s[k]), delimiter == [";"] || !matches(delimiter, at: k) { k += 1 }
+                // A word stops where a custom delimiter that starts with a symbol starts (`END$$`).
+                let split = delimiter != [";"] && !isWordStart(delimiter[0]) && !("0"..."9").contains(delimiter[0])
+                while k < s.count, isWord(s[k]), !split || s[k] != delimiter[0] || !matches(delimiter, at: k) { k += 1 }
                 add(Token(kind: .word, text: slice(i, k), line: tokenLine))
                 i = k
                 continue
