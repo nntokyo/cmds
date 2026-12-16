@@ -1,0 +1,87 @@
+import CmdsCore
+import Foundation
+
+// `cmds er`: generated diagrams (#855, docs/internals/maps-detail.md Phase 2). Runs in the CLI only: no app, no socket.
+extension CLI {
+    static let erUsage = "cmds er SOURCE [--out FILE] [--marker NAME] [--keys-only] [--tables A,B]"
+
+    static let mapCommands: [Command] = [
+        Command(name: "er", usage: "er SOURCE [--out FILE] [--marker NAME] [--keys-only] [--tables A,B]",
+                summary: "Write an ER diagram (Mermaid erDiagram) from a SQLite database file.",
+                details: """
+                    SOURCE is a SQLite file, opened read-only and immutable: cmds never writes to it, locks it or reads
+                    its rows, and never opens its views or virtual tables (they are listed by name in a comment).
+                    Columns, types and keys become attributes; each foreign key becomes a relationship from the table
+                    holding it: }o--|| required, }o--o| nullable, |o-- when the key is also unique, and a solid line
+                    only when the key is inside the table's primary key. Names Mermaid would not read get a safe name
+                    (T1, T2…) with the real name shown.
+                    Prints a ```mermaid block. --out FILE writes it into a Markdown file instead, between
+                    <!-- cmds:NAME --> and <!-- /cmds:NAME --> (NAME from --marker, default er): running it again
+                    replaces only that block, and a file changed meanwhile is not written. --keys-only keeps only key
+                    columns; --tables keeps the named tables and the keys between them.
+                    SQL dumps, Prisma and Rails schemas come in a later version.
+                    """,
+                options: ["out", "marker", "tables"], flags: ["keys-only"]) { ctx in
+            try ctx.args.expectPositionals(1...1, usage: erUsage)
+            let source = ctx.args.positionals[0]
+            let marker = ctx.args[option: "marker"] ?? "er"
+            if ctx.args[option: "marker"] != nil, ctx.args[option: "out"] == nil { throw CLIError.usage("--marker needs --out FILE") }
+            guard MapFile.isValidMarker(marker) else { throw CLIError.usage("--marker: letters, digits, - and _ (up to 64)") }
+            let path = absolutePath(source)
+            var isFolder: ObjCBool = false
+            guard source != "-", FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue else {
+                if source != "-", !FileManager.default.fileExists(atPath: path) { throw CLIError.failure("no such file: \(source)") }
+                throw CLIError.failure("cmds er reads SQLite files for now; SQL, Prisma and Rails schemas come in a later version")
+            }
+            let head = (try? FileHandle(forReadingFrom: URL(fileURLWithPath: path))).flatMap { handle in
+                defer { try? handle.close() }
+                return try? handle.read(upToCount: 16)
+            } ?? Data()
+            guard SQLiteSchema.isSQLite(head) else {
+                throw CLIError.failure("\(source) is not a SQLite file; SQL, Prisma and Rails schemas come in a later version")
+            }
+            var schema: DatabaseSchema
+            switch SQLiteSchema.read(path: path) {
+            case .failure(let failure): throw CLIError.failure(failure.message)
+            case .success(let read): schema = read
+            }
+            if let tables = ctx.args[option: "tables"] {
+                let names = tables.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                guard !names.isEmpty else { throw CLIError.usage("--tables: give table names separated by commas") }
+                switch schema.only(names) {
+                case .failure(let failure): throw CLIError.failure(failure.message)
+                case .success(let only): schema = only
+                }
+            }
+            if ctx.args.has("keys-only") { schema = schema.keysOnly() }
+            guard !schema.tables.isEmpty else { throw CLIError.failure("\(source) has no tables cmds can read") }
+            let output: ERText.Output
+            switch ERText.write(schema) {
+            case .failure(let failure): throw CLIError.failure(failure.message)
+            case .success(let written): output = written
+            }
+            for warning in schema.warnings { printError("warning: \(warning)") }
+            if output.tooLongForMermaid {
+                printError("warning: longer than the \(ERText.Output.mermaidTextLimit) characters Mermaid draws by default (GitHub too); try --keys-only or --tables")
+            }
+            if output.tooLargeToPreview {
+                printError("warning: \(output.items) items; cmds' preview draws up to \(MermaidMap.maxItemsPerDocument) per file (try --keys-only or --tables)")
+            }
+            guard let out = ctx.args[option: "out"] else {
+                print(output.lines.joined(separator: "\n"))
+                return
+            }
+            let outPath = absolutePath(out)
+            switch MapFile.replaceBlock(path: outPath, marker: marker, with: output.lines) {
+            case .failure(let failure): throw CLIError.failure(failure.message)
+            case .success(let outcome):
+                switch outcome {
+                case .created: print("created \(out)")
+                case .replaced: print("updated the \(marker) block in \(out)")
+                case .appended: print("added the \(marker) block to \(out)")
+                case .unchanged: print("\(out) is up to date")
+                }
+            }
+        },
+    ]
+}

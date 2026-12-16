@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `cmds er app.db` writes an ER diagram (Mermaid `erDiagram`) of a SQLite database: tables, columns, keys, and a relationship for each foreign key. The file is opened read-only and never changed or locked; `--out FILE` puts the diagram into a Markdown file between `<!-- cmds:er -->` markers and replaces only that block when run again (#855).
 - Settings › Agents › Orchestration › Carry on after API and network errors (off by default): a Claude Code agent stopped on an API or network error for 3 minutes is asked to carry on through its queue, once per error and at most 3 times an hour (#904, #838).
 - Settings › Skills › Manage other agents (the `orchestrate` skill, off by default): a guide for a manager agent to keep other agent panes moving with the team board, `cmds team send --check` and the stall notice, leaving every prompt in other panes to you (#838).
 
