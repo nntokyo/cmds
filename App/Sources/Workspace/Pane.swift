@@ -95,6 +95,16 @@ final class Pane {
     var holdsLimitLinesSince: Date?
     /// An account switch offered or in progress.
     var accountSwitch: AccountSwitch?
+    /// The ids of the conversation cmds resumed here, oldest first: the resumed session and the copies Claude Code
+    /// made of it (`SessionLineage`, #858). Saved; cleared when the agent exits, the offer is dismissed or a new
+    /// session that is no copy appears.
+    var sessionLineage: [String] = []
+    /// A new id the pane reported whose transcript is being checked for being a copy of the lineage.
+    var lineageCheck: String?
+    /// The first session the pane reports after cmds typed a resume is checked whatever the time; later ones until
+    /// this time (10 minutes after the resume, or after the account question was last seen).
+    var lineageAwaitsReport = false
+    var lineageWatchUntil: Date?
 
     /// The tag a schedule names this pane by (`PaneTarget.tag`, `ContinueSession.paneTag`; local terminal panes only).
     /// Given when a schedule first names the pane; saved in the session, so it survives a relaunch (pane ids do not).

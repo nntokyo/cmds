@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- After an account switch the pane stays *resuming* until the session is back: nothing is typed into it meanwhile, and a restart in between resumes the session under the new account instead of moving it back to the account that started it. Claude Code's account question is recognized in both wordings ("This session belongs to another account", "Continue this session as …?") and left to you; the switch's continue note waits for your answer, and Exit or Change login offers the switch again (#858).
+- cmds follows a conversation into the copies Claude Code makes of it under another login (a new session id), so continue notes, later switches and restarts reach the copy instead of skipping it as another session (#858).
+
 ## [0.110.0] - 2026-12-16
 
 ### Added

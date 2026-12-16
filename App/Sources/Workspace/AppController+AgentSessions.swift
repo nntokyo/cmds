@@ -72,6 +72,8 @@ extension AppController {
         if agentHistory.record(record) { agentHistoryDirty = true }
         // A live agent in the pane makes any offer moot (and must never get a resume command typed over it).
         if pane.resumeOffer != nil { clearResumeOffer(pane) }
+        // Claude Code's copy of the conversation cmds resumed here, or another session (#858).
+        if isNew { followLineage(pane, reported: record, now: usage.updatedAt) } else { endResumingIfBack(pane, sessionID: id) }
         if isNew || record.lastSeen.timeIntervalSince(pane.agentSessionSavedAt ?? .distantPast) > 60 {
             pane.agentSessionSavedAt = record.lastSeen
             scheduleSave()
@@ -80,6 +82,8 @@ extension AppController {
 
     /// The agent was seen to exit on its own: nothing to resume later.
     func forgetAgentSession(_ pane: Pane) {
+        // A switch quitting Claude Code, or resuming the session, goes on with the same conversation (#858).
+        if !(pane.accountSwitch.map { $0.isInProgress || $0.isResuming } ?? false) { clearLineage(pane) }
         guard pane.agentSession != nil else { return }
         pane.agentSession = nil
         pane.agentSessionSavedAt = nil
@@ -106,22 +110,40 @@ extension AppController {
             guard let pane = panes[safe: entry.paneIndex], pane.kind == .terminal, pane.preview == nil,
                   entry.session.host == pane.ssh?.launch.host, AgentResume.command(for: entry.session) != nil else { continue }
             guard mode != .never else { continue }
-            let session = sessionUnderOwner(entry.session, logins: &logins)
+            pane.sessionLineage = entry.lineage ?? []
+            // A switch was resuming it (#858): resumed under the switch's account again, as its newest copy, never
+            // moved back to its owner; and resumed whatever the mode (the switch was asked for already).
+            let resuming = entry.switchResuming.flatMap { saved in claudeAccounts.account(named: saved.to).map { (saved, $0) } }
+            var session = resuming == nil ? sessionUnderOwner(entry.session, logins: &logins) : entry.session
+            if let (saved, account) = resuming {
+                if pane.sessionLineage.contains(session.sessionID), let newest = pane.sessionLineage.last { session.sessionID = newest }
+                session.account = account.name
+                session.configDir = ClaudeAccounts.expandedPath(account.configDir)
+                pane.claudeAccount = account.name
+                var change = AccountSwitch(from: saved.from, to: account.name, session: session, phase: .resuming(since: saved.since))
+                change.automatic = saved.automatic == true
+                pane.accountSwitch = change
+            }
             if session.account != entry.session.account, session.account != nil { pane.claudeAccount = session.account }
             // Sessions saved before the history existed show up in it too.
             if agentHistory.record(session) { agentHistoryDirty = true }
             pane.agentSession = session
             pane.agentSessionSavedAt = session.lastSeen
             pane.resumeOffer = session
-            if mode == .always { pane.resumeRequestedAt = Date() }
+            if mode == .always || resuming != nil { pane.resumeRequestedAt = Date() }
             // As saved; from an older cmds (no mark), as the transcript's last turn says (a local Claude Code session).
             let cutOff = entry.interrupted ?? (session.agent == .claude && session.host == nil
                 ? ClaudeTurnState.cutOff(sessionID: session.sessionID, configDir: session.configDir) ?? false : false)
             if cutOff { pane.resumeInterrupted = true }
             // Resume Always: nobody may be there to say "continue" (cmds updated while agents worked), nor to create
             // again the jobs the session had scheduled (they died with the old process).
-            if mode == .always { prepareResumeNote(pane, session: session, reason: .restart, cutOff: cutOff) }
+            // A switch that was resuming still says why it moved (its own note was lost with the restart).
+            let reason: ResumeNote.Reason = resuming.map {
+                .accountSwitch(from: AccountSwitch.displayName($0.0.from), to: $0.1.name)
+            } ?? .restart
+            if mode == .always || resuming != nil { prepareResumeNote(pane, session: session, reason: reason, cutOff: cutOff) }
         }
+        if panes.contains(where: { $0.accountSwitch?.isResuming == true }) { startAccountSwitchTimer() }
         // After all offers exist, so each banner counts the others (Resume All).
         panes.filter { $0.resumeOffer != nil }.forEach(updateResumeBanner)
         startResumeTimerIfNeeded()
@@ -366,6 +388,7 @@ extension AppController {
         clearResumeOffer(pane)
         pane.agentSession = offer
         pane.resumedSessionID = offer.sessionID
+        startLineage(pane, session: offer, now: Date())
         terminal.typeText(Self.testClaudeLine(command) + "\r")
         scheduleSave()
     }

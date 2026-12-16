@@ -168,7 +168,7 @@ extension AppController {
         updateResumeBanner(pane)
     }
 
-    private func startAccountSwitchTimer() {
+    func startAccountSwitchTimer() {
         guard accountSwitchTimer == nil else { return }
         let timer = Timer(timeInterval: ClaudeAccountSwitchTiming.tickInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.accountSwitchTick() }
@@ -181,6 +181,11 @@ extension AppController {
     private func accountSwitchTick(now: Date = Date()) {
         var active = false
         for pane in workspaces.flatMap(\.orderedPanes) {
+            if let change = pane.accountSwitch, change.isResuming {
+                active = true
+                watchResuming(pane, change, now: now)
+                continue
+            }
             guard let change = pane.accountSwitch, change.isInProgress else { continue }
             active = true
             guard !pane.isClosing, let terminal = pane.terminal, let group = terminal.foregroundProcessGroupID else { continue }
@@ -197,6 +202,45 @@ extension AppController {
             accountSwitchTimer?.invalidate()
             accountSwitchTimer = nil
         }
+    }
+
+    /// `resuming` (#858): nothing is typed; the banner follows Claude Code's account question, which only the person
+    /// answers. Ends when the session (or a copy) is back, when Claude Code exits (Exit, Change login: the resume is
+    /// offered again) or after a day.
+    private func watchResuming(_ pane: Pane, _ change: AccountSwitch, now: Date) {
+        guard case .resuming(let since) = change.phase else { return }
+        var change = change
+        func offerAgain(_ problem: AccountSwitchProblem) {
+            change.phase = .offered(problem: problem)
+            change.questionShown = false
+            change.agentSeen = false
+            pane.accountSwitch = change
+            updateResumeBanner(pane)
+            scheduleSave()
+            raiseAttention(pane: pane, title: Self.accountLimitTitle, body: problem.localized, level: .warning)
+        }
+        if now.timeIntervalSince(since) >= ClaudeAccountSwitchTiming.resumingLimit { return offerAgain(.resumeDidNotComeBack) }
+        if let last = change.lastLookAt, now.timeIntervalSince(last) < ClaudeAccountSwitchTiming.resumingCheckInterval { return }
+        change.lastLookAt = now
+        pane.accountSwitch = change
+        guard !pane.isClosing, let terminal = pane.terminal, let group = terminal.foregroundProcessGroupID else { return }
+        let foreground = PaneProcessProbe.foreground(of: group)
+        if foreground == .agent { change.agentSeen = true }
+        // The resume typed, Claude Code ran and the shell is back: it exited before continuing.
+        if foreground == .shell, change.agentSeen, pane.resumeOffer == nil, !PaneProcessProbe.agentOnTerminal(of: group) {
+            return offerAgain(.resumeDeclined)
+        }
+        let question = foreground == .agent && ClaudeSessionOwner.accountQuestion(screen: terminal.visibleText()) != nil
+        if question {
+            // A copy made once it is answered is followed for a while after (`SessionLineage.questionGrace`).
+            pane.lineageWatchUntil = now.addingTimeInterval(SessionLineage.questionGrace)
+        }
+        let changed = question != change.questionShown
+        change.questionShown = question
+        pane.accountSwitch = change
+        if changed { updateResumeBanner(pane) }
+        // Back already (reported while the question still showed).
+        if !question, let id = pane.agentUsage?.sessionID { endResumingIfBack(pane, sessionID: id) }
     }
 
     /// `waitingForIdle`: never mid-turn. Once Claude Code is idle, the first double Ctrl-C.
@@ -285,7 +329,10 @@ extension AppController {
         session.configDir = ClaudeAccounts.expandedPath(target.configDir)
         session.lastSeen = now
         guard AgentResume.command(for: session) != nil else { return fail(.noSession) }
-        pane.accountSwitch = nil
+        // Resuming until the session or its copy is back (#858): saved, so a restart resumes it here again.
+        var resuming = AccountSwitch(from: change.from, to: target.name, session: session, phase: .resuming(since: now))
+        resuming.automatic = change.automatic
+        pane.accountSwitch = resuming
         carryLimitLines(pane, from: change.from, now: now)
         // The agent is gone (as when its process is seen exiting).
         pane.agentUsage = nil
@@ -328,6 +375,8 @@ extension AppController {
         let lead = reset.map { String(localized: "“\(from)” hit its limit (\($0)).") } ?? String(localized: "“\(from)” hit its limit.")
         let banner: AccountSwitchBannerView
         switch change.phase {
+        case .offered(let problem?) where problem.offersResume:
+            banner = AccountSwitchBannerView(state: .offered(text: "\(lead) \(problem.localized)", target: change.to ?? ""))
         case .offered(let problem?):
             let later = problem == .noOtherAccount ? continueAtResetTime(pane).map { $0.formatted(date: .omitted, time: .shortened) } : nil
             banner = AccountSwitchBannerView(state: .problem(text: "\(lead) \(problem.localized)", canShare: problem.needsSharing,
@@ -338,6 +387,11 @@ extension AppController {
             banner = AccountSwitchBannerView(state: .switching(text: String(localized: "Switching to “\(change.to ?? "")” once Claude Code is idle…")))
         case .quitting:
             banner = AccountSwitchBannerView(state: .switching(text: String(localized: "Switching to “\(change.to ?? "")”: quitting Claude Code…")))
+        case .resuming:
+            // No button that sends keys: the account question is the person's (#858).
+            banner = AccountSwitchBannerView(state: .switching(text: change.questionShown
+                ? String(localized: "Continuing with “\(change.to ?? "")”: answer Claude Code’s question in the pane.")
+                : String(localized: "Continuing with “\(change.to ?? "")”: waiting for Claude Code…")))
         }
         banner.onSwitch = { [weak self, weak pane] in
             guard let self, let pane else { return }

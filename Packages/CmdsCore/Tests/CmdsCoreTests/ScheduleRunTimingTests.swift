@@ -328,6 +328,34 @@ final class ScheduleRunTimingTests: XCTestCase {
                               expect: T.Expectation(sessionID: "abc", startsAgent: true, ownsPane: false)), .wait)
     }
 
+    /// While a switch resumes the session, the account question is the person's to answer: the run waits (a day at
+    /// most) instead of failing (#858).
+    func testWaitsThroughTheAccountQuestionWhileResuming() {
+        var question = agent(nil)
+        question.inputBoxMissing = true
+        question.otherAccountQuestion = true
+        question.accountResuming = true
+        let expect = T.Expectation(sessionID: "abc", startsAgent: true, ownsPane: false)
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: question, elapsed: 3600, expect: expect), .wait)
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: question, elapsed: T.accountQuestionWait, expect: expect),
+                       .fail(.sessionOfOtherAccount))
+    }
+
+    /// Claude Code's copy of the session (the pane's lineage) counts as the session; a new id still being checked is
+    /// waited for; any other id is another session (#858).
+    func testLineageCopyCountsAsTheSession() {
+        var expect = T.Expectation(sessionID: "abc", startsAgent: false, ownsPane: false)
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: agent("copy"), elapsed: 2, expect: expect),
+                       .skip(.differentSession))
+        var pending = agent("copy")
+        pending.lineagePending = true
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: pending, elapsed: 2, expect: expect), .wait)
+        expect.lineage = ["abc", "copy"]
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: agent("copy"), elapsed: 2, expect: expect), .paste)
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: agent("other"), elapsed: 2, expect: expect),
+                       .skip(.differentSession))
+    }
+
     /// The folder trust question for a folder another account trusts: answered (Return) when the run started the
     /// agent; never into an agent the run found running, nor for any other question (#775).
     func testAnswersTheTrustQuestionOfAFolderTrustedElsewhere() {

@@ -295,7 +295,8 @@ extension Pane {
                   let group, let started = PaneProcessProbe.startDate(of: group), started <= remembered.lastSeen {
             o.rememberedSessionID = remembered.sessionID
         }
-        o.accountSwitchInProgress = accountSwitch?.isInProgress == true
+        // Nothing is typed while a switch quits Claude Code or resumes the session (#858).
+        o.accountSwitchInProgress = accountSwitch.map { $0.isInProgress || $0.isResuming } ?? false
         o.resumeQueued = resumeRequestedAt != nil && resumeOffer != nil
         if let enterAt {
             o.promptSubmitted = agentActivity == .busy || agentSignals.workedSince(enterAt)

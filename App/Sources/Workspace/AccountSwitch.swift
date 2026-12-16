@@ -10,6 +10,18 @@ struct AccountSwitch {
         case waitingForIdle
         /// A double Ctrl-C sent; waits for the shell to come back.
         case quitting
+        /// Claude Code has quit and the session is resumed under `to` (#858): until the pane reports the session or a
+        /// copy of it (`Pane.sessionLineage`), or the person answers Claude Code's account question with Exit or
+        /// Change login. Saved, so a restart meanwhile resumes it under `to` again, never under its owner.
+        case resuming(since: Date)
+    }
+
+    /// What is saved of a switch that is resuming (`SessionState.PaneAgentSession.switchResuming`).
+    struct Saved: Codable, Equatable {
+        var from: String?
+        var to: String
+        var since: Date
+        var automatic: Bool?
     }
 
     /// The account that hit its limit (nil: not one of the user's accounts).
@@ -26,7 +38,24 @@ struct AccountSwitch {
     /// The pane's screen while waiting for idle, and since when it has looked like that.
     var screen = ScreenStability()
 
+    /// Claude Code showed its account question while resuming: the person answers it (the banner says so).
+    var questionShown = false
+    /// Claude Code was seen running while resuming: when the shell is back after that, it exited (Exit, Change login).
+    var agentSeen = false
+    /// When the resuming pane was last looked at (`ClaudeAccountSwitchTiming.resumingCheckInterval`).
+    var lastLookAt: Date?
+
     var isInProgress: Bool { phase == .waitingForIdle || phase == .quitting }
+
+    var isResuming: Bool {
+        if case .resuming = phase { return true }
+        return false
+    }
+
+    var saved: Saved? {
+        guard case .resuming(let since) = phase, let to else { return nil }
+        return Saved(from: from, to: to, since: since, automatic: automatic ? true : nil)
+    }
 
     /// How the account that hit its limit is named to the user: its name, else Claude Code itself.
     static func displayName(_ account: String?) -> String { account ?? "Claude Code" }
@@ -45,8 +74,16 @@ enum AccountSwitchProblem: Equatable {
     /// `account`'s config directory does not exist yet: nobody signed in there.
     case notSignedIn(account: String)
     case didNotQuit
+    /// The person answered Claude Code's account question with Exit or Change login (or it exited while resuming):
+    /// the resume is offered again.
+    case resumeDeclined
+    /// Resuming did not come back within a day.
+    case resumeDidNotComeBack
 
     /// Sharing the sessions (Settings › Claude Accounts) would solve it.
+    /// The resume can be asked for again from the banner (Continue).
+    var offersResume: Bool { self == .resumeDeclined || self == .resumeDidNotComeBack }
+
     var needsSharing: Bool {
         if case .notShared = self { return true }
         return false
@@ -63,6 +100,8 @@ enum AccountSwitchProblem: Equatable {
         case .sameSignIn(let account): return "account \(account) is signed in to the same Claude account, so it has the same limit (sign it in to another one: cmds accounts login \(account))"
         case .notSignedIn(let account): return "account \(account) is not signed in yet (its config directory does not exist): cmds accounts login \(account)"
         case .didNotQuit: return "Claude Code did not quit (Ctrl-C); quit it yourself and run cmds accounts switch again"
+        case .resumeDeclined: return "Claude Code exited before continuing the session (Exit or Change login at its account question); switch again to resume it"
+        case .resumeDidNotComeBack: return "the resumed session did not come back within a day; switch again to resume it"
         }
     }
 
@@ -76,6 +115,8 @@ enum AccountSwitchProblem: Equatable {
         case .sameSignIn(let account): return String(localized: "“\(account)” is signed in to the same Claude account, so it has the same limit. Sign it in to another account (the account menu’s Sign In).")
         case .notSignedIn(let account): return String(localized: "“\(account)” is not signed in yet. Sign in first (the account menu’s Sign In).")
         case .didNotQuit: return String(localized: "Claude Code did not quit. Quit it yourself, then try again.")
+        case .resumeDeclined: return String(localized: "Claude Code exited before continuing the session. Resume it again?")
+        case .resumeDidNotComeBack: return String(localized: "The resumed session did not come back. Resume it again?")
         }
     }
 }
