@@ -1,12 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Switching to “%@” when its %lld background commands end (up to %lld min)…": {
+    "Switching to “%@” when background commands end (%lld running, up to %lld min)…": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バックグラウンドの%2$lld個のコマンドが終わったら“%1$@”に切り替えます（最長%3$lld分）…"
+            "value": "バックグラウンドのコマンドが終わったら“%1$@”に切り替えます（実行中%2$lld個、最長%3$lld分）…"
+          }
+        }
+      }
+    },
+    "Its background commands may have been stopped: %@.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックグラウンドのコマンドが止まった可能性があります: %@。"
           }
         }
       }

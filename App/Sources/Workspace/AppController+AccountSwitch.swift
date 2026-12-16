@@ -257,43 +257,72 @@ extension AppController {
         if !question, let id = pane.agentUsage?.sessionID { endResumingIfBack(pane, sessionID: id) }
     }
 
-    /// `waitingForIdle`: never mid-turn. Once Claude Code is idle, the first double Ctrl-C.
+    /// `waitingForIdle`: never mid-turn. Once Claude Code is idle (and its background commands ended, or the wait is
+    /// over), the first double Ctrl-C.
     private func quitWhenIdle(_ pane: Pane, _ change: AccountSwitch, terminal: TerminalSurface,
                               foreground: PaneForeground, now: Date) {
         var change = change
         let observation = pane.inputObservation(terminal, screen: terminal.visibleText(), foreground: foreground,
                                                 stability: &change.screen, now: now)
-        let idle = PaneReadiness.isAgentIdle(observation)
+        guard PaneReadiness.isAgentIdle(observation) else {
+            pane.accountSwitch = change
+            return
+        }
+        // Waiting for background commands: look again only now and then (Switch Now: at once). The checks below read
+        // folders and processes.
+        if change.backgroundSince != nil, !change.switchNow, let last = change.lastBackgroundProbe,
+           now.timeIntervalSince(last) < ClaudeBackgroundCommands.probeInterval {
+            pane.accountSwitch = change
+            return
+        }
         // A first prompt sent while waiting wrote the transcript under the old account: if the target cannot reach
         // it, stop here, with Claude Code still running (#724).
-        if idle, let session = change.session, let target = change.to.flatMap({ claudeAccounts.account(named: $0) }),
+        if let session = change.session, let target = change.to.flatMap({ claudeAccounts.account(named: $0) }),
            leavesConversationBehind(session, target: target) {
             stopAccountSwitch(pane, change, problem: .notShared(account: target.name))
             return
         }
         // Background commands the agent started would end with it: wait for them, up to the limit or "Switch Now".
-        if idle {
-            let agent = terminal.foregroundProcessGroupID.flatMap { PaneProcessProbe.claudeProcess(onTerminalOf: $0)?.pid }
-            let running = agent.map { PaneProcessProbe.backgroundCommands(agentPID: $0, now: now) } ?? []
-            if !running.isEmpty, !change.switchNow,
-               now.timeIntervalSince(change.backgroundSince ?? now) < ClaudeBackgroundCommands.waitLimit {
-                let changed = change.backgroundSince == nil || change.backgroundCount != running.count
-                change.backgroundSince = change.backgroundSince ?? now
-                change.backgroundCount = running.count
-                pane.accountSwitch = change
-                if changed { updateResumeBanner(pane) }
+        // Time Claude Code spends busy meanwhile counts toward the limit.
+        let agent = terminal.foregroundProcessGroupID.flatMap { PaneProcessProbe.claudePID(onTerminalOf: $0) }
+        let running = agent.map { PaneProcessProbe.backgroundCommands(agentPID: $0) } ?? []
+        change.lastBackgroundProbe = now
+        if !running.isEmpty, !change.switchNow,
+           now.timeIntervalSince(change.backgroundSince ?? now) < ClaudeBackgroundCommands.waitLimit {
+            let changed = change.backgroundSince == nil || change.backgroundCount != running.count
+            change.backgroundSince = change.backgroundSince ?? now
+            change.backgroundCount = running.count
+            pane.accountSwitch = change
+            if changed { updateResumeBanner(pane) }
+            return
+        }
+        change.stopped = running
+        // After a wait the accounts may have changed: as `continueAccountSwitch` does, a target that cannot take the
+        // session any more is not quit for, and an automatic switch whose account is free again is dropped.
+        if change.backgroundSince != nil {
+            if change.automatic, !change.switchNow, let from = change.from,
+               let source = claudeAccounts.account(named: from), !source.isLimited(at: now) {
+                return dismissAccountSwitch(pane)
+            }
+            if let name = change.to, let target = claudeAccounts.account(named: name),
+               target.isLimited(at: now) || target.signInFailed(at: now) {
+                offerAccountSwitch(pane, from: change.from, notify: change.automatic, now: now)
+                // Switching automatically to the next account: the time waited so far still counts.
+                if var next = pane.accountSwitch, next.phase == .waitingForIdle {
+                    next.backgroundSince = change.backgroundSince
+                    next.backgroundCount = change.backgroundCount
+                    pane.accountSwitch = next
+                    updateResumeBanner(pane)
+                }
                 return
             }
-            change.stopped = running
         }
-        if idle {
-            terminal.sendText(ClaudeAccountSwitchTiming.quit)
-            change.phase = .quitting
-            change.quitAttempts = 1
-            change.lastQuitAt = now
-        }
+        terminal.sendText(ClaudeAccountSwitchTiming.quit)
+        change.phase = .quitting
+        change.quitAttempts = 1
+        change.lastQuitAt = now
         pane.accountSwitch = change
-        if idle { updateResumeBanner(pane) }
+        updateResumeBanner(pane)
     }
 
     /// The session has a conversation the target account cannot reach (sessions not shared): moving it would start
@@ -310,7 +339,16 @@ extension AppController {
         stopped.phase = .offered(problem: problem)
         pane.accountSwitch = stopped
         updateResumeBanner(pane)
-        raiseAttention(pane: pane, title: Self.accountLimitTitle, body: problem.localized, level: .warning)
+        raiseAttention(pane: pane, title: Self.accountLimitTitle, body: problem.localized + Self.stoppedText(change),
+                       level: .warning)
+    }
+
+    /// " Its background commands may have been stopped: …" when Claude Code was quit with some running (the continue
+    /// note names them only when the switch goes through); else "".
+    private static func stoppedText(_ change: AccountSwitch) -> String {
+        guard !change.stopped.isEmpty else { return "" }
+        let named = change.stopped.prefix(3).joined(separator: ", ") + (change.stopped.count > 3 ? ", …" : "")
+        return " " + String(localized: "Its background commands may have been stopped: \(named).")
     }
 
     /// `quitting`: another double Ctrl-C now and then until the shell is back, or give up and say so.
@@ -343,6 +381,11 @@ extension AppController {
             failed.phase = .offered(problem: problem)
             pane.accountSwitch = failed
             updateResumeBanner(pane)
+            // Nobody is told otherwise that Claude Code's background commands were cut off.
+            if !change.stopped.isEmpty {
+                raiseAttention(pane: pane, title: Self.accountLimitTitle,
+                               body: problem.localized + Self.stoppedText(change), level: .warning)
+            }
         }
         guard let name = change.to, let target = claudeAccounts.account(named: name) else { return fail(.noOtherAccount) }
         guard var session = change.session else { return fail(.noSession) }
@@ -413,9 +456,9 @@ extension AppController {
                                                              continueAt: later))
         case .offered(nil):
             banner = AccountSwitchBannerView(state: .offered(text: lead, target: change.to ?? ""))
-        case .waitingForIdle where change.backgroundSince != nil:
+        case .waitingForIdle where change.backgroundSince != nil && !change.switchNow:
             let minutes = Int(ClaudeBackgroundCommands.waitLimit / 60)
-            banner = AccountSwitchBannerView(state: .waitingForCommands(text: String(localized: "Switching to “\(change.to ?? "")” when its \(change.backgroundCount) background commands end (up to \(minutes) min)…")))
+            banner = AccountSwitchBannerView(state: .waitingForCommands(text: String(localized: "Switching to “\(change.to ?? "")” when background commands end (\(change.backgroundCount) running, up to \(minutes) min)…")))
         case .waitingForIdle:
             banner = AccountSwitchBannerView(state: .switching(text: String(localized: "Switching to “\(change.to ?? "")” once Claude Code is idle…")))
         case .quitting:

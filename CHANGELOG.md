@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- An account switch waits for the commands Claude Code left running in the background (its Bash tool's `run_in_background`) before quitting it, up to 30 minutes; the banner offers Switch Now, and the note after the switch names the commands that were stopped (#858).
+- An account switch waits for the commands Claude Code left running in the background (its Bash tool's `run_in_background`) before quitting it, up to 30 minutes; the banner offers Switch Now, and the note after the switch names the commands that may have been stopped (#858).
 
 ## [0.113.0] - 2026-12-17
 

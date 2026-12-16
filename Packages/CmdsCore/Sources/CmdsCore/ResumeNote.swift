@@ -47,8 +47,10 @@ public enum ResumeNote {
         case .accountSwitch(let from, let to):
             parts.append("cmds moved this session to the Claude account “\(to)” because “\(from)” hit its limit. Continue where you left off.")
             if !stopped.isEmpty {
-                let named = stopped.prefix(maxJobs).map { "`\(oneLine($0))`" }.joined(separator: "; ")
-                parts.append("The switch stopped background commands that were still running after waiting for them (\(named)\(stopped.count > maxJobs ? "; …" : "")): check what they finished and run again what is still needed.")
+                // A backtick in a command would end the code span early.
+                let named = stopped.prefix(maxJobs)
+                    .map { "`\(oneLine($0).replacingOccurrences(of: "`", with: "'"))`" }.joined(separator: "; ")
+                parts.append("Background commands were still running when the switch quit Claude Code, so they may have been stopped (\(named)\(stopped.count > maxJobs ? "; …" : "")): check whether they still run (processes, ports) before starting them again, and what they finished.")
             }
         }
         let shown = jobs.prefix(maxJobs)

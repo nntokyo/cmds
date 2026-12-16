@@ -41,6 +41,8 @@ struct AccountSwitch {
     /// waits up to `ClaudeBackgroundCommands.waitLimit`, or until "Switch Now".
     var backgroundSince: Date?
     var backgroundCount = 0
+    /// When the agent's children were last looked at while waiting (`ClaudeBackgroundCommands.probeInterval`).
+    var lastBackgroundProbe: Date?
     var switchNow = false
     /// Background commands still running when Claude Code was quit: named in the continue note.
     var stopped: [String] = []
