@@ -7,26 +7,34 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.106.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.106.0</link>
-      <sparkle:version>130</sparkle:version>
-      <sparkle:shortVersionString>0.106.0</sparkle:shortVersionString>
+      <title>cmds 0.107.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.107.0</link>
+      <sparkle:version>131</sparkle:version>
+      <sparkle:shortVersionString>0.107.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 06:48:20 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 09:35:49 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>詰まり通知（cmds stall notice）が、エラーで止まったエージェントも知らせます。cmds team で error と出る状態（API やネットワークのエラー、ログインの期限切れ、使用量の上限）が --error-minutes（既定 3 分、0 で知らせない）続くと、知らせ先のペインに「エラーで停止」の 1 行が届きます。ペインの画面の文字は入りません。同じペインを待機中や入力待ちとして重ねて知らせることはありません（#849）。</li>
+<li>Markdown のプレビューが、Mermaid のロードマップ（gantt）とマインドマップ（mindmap）を図として描きます。Mermaid の決まりに合わせているので、GitHub で見るのと同じ図になります。#123 はそのリポジトリの Issue へのリンクになり、ライトとダークのどちらでも読めます。図には読み上げ・コピー・印刷用の文字版が付きます。正確に描けないブロックはコードのまま残し、理由と行番号を下に添えます。書き方は docs/guide/diagrams.md にあります（#853）。</li>
+</ul>
+<h3>改善</h3>
+<ul>
+<li>Markdown のプレビューを裏で描くようにしました。Mac でも iPhone・iPad でも、大きなファイルで画面が止まりません（#853）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>The stall notice (cmds stall notice) tells about an agent stopped on an error: when the error state of cmds team (an API or network error, an expired login, a usage limit) lasts --error-minutes (default 3; 0: off), the chosen pane gets one "stopped on an error" line, with no text from the pane. Such a pane is not also told as idle or asking (#849).</li>
+<li>The Markdown preview draws Mermaid roadmaps (gantt) and mind maps (mindmap) as diagrams, following Mermaid's rules so they match GitHub: #123 links to the repository's issues, Light and Dark both read well, and each diagram has a text version for VoiceOver, copy and print. A block cmds cannot draw exactly stays code with a note giving the reason and the line. See docs/guide/diagrams.md (#853).</li>
+</ul>
+<h3>Improved</h3>
+<ul>
+<li>Markdown previews render in the background on the Mac and on iPhone and iPad, so a large file no longer stalls the window (#853).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.106.0/cmds-0.106.0.dmg" length="21304760" type="application/octet-stream" sparkle:edSignature="AKE7/IZ3ekaEDjgbNShYQGMt9kPqZy3haKCR/sYbdrETUFo197J5dmMIqryE3dThymwwp9WT6jdQC9mVuQXWCQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.107.0/cmds-0.107.0.dmg" length="21483421" type="application/octet-stream" sparkle:edSignature="1yFQlERLQl/YgzPZs4AsgOkTvc6pe8opWzLXSlxuksuH15F7P3x+1kqriuw4tZmRwZWcj4FLquZ9B0LwzY7FBg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: /Vfuyh8lm9E7Pex5SsxV5V9kjAQs+pF36i6uiGekATC/C9TDwpMLyDks/IcM5H8HelRYidCKvrztcO7+h/0uBg==
-length: 2225
+edSignature: 1F1XSVMLhhon2M5Vk1UO24cdOIJ5UxBfztt7MQQwkNRwLutmLxLTkW8RjP20IlbDkvVWxxALAjOUtBGztrE2CA==
+length: 2700
 -->
