@@ -96,6 +96,15 @@ public enum DeviceList {
         }
     }
 
+    /// Every emulator serial `adb devices` shows, in any state (offline while starting, unauthorized): the ports
+    /// taken. Never used to talk to a device (`parseADB` is).
+    public static func emulatorSerials(_ text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline).compactMap { line in
+            let serial = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init) ?? ""
+            return isEmulatorSerial(serial) ? serial : nil
+        }
+    }
+
     /// `emulator-5554` … `emulator-5682`: the console ports the emulator takes (even, 5554 to 5682).
     public static func isEmulatorSerial(_ serial: String) -> Bool {
         guard serial.hasPrefix("emulator-"), let port = Int(serial.dropFirst("emulator-".count)),

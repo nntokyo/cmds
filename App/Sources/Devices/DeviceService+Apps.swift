@@ -51,7 +51,11 @@ extension DeviceService {
         let id = try appID(app)
         switch device.platform {
         case .ios:
-            // `--` keeps the app's own arguments from being read as simctl's.
+            // simctl reads options of its own (`--stdout=<file>` writes a file); arguments starting with "--" are
+            // refused so none is taken as one. Apps' own flags are "-Name value" (review of #861).
+            if let bad = arguments.first(where: { $0.hasPrefix("--") }) {
+                throw Failure.tool("launch arguments may not start with \"--\": \(bad)")
+            }
             let out = try checked(await Self.run(Self.xcrun, ["simctl", "launch", "--terminate-running-process", device.id, id] + arguments,
                                                  timeout: 60), "simctl launch")
             return out.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -116,6 +120,12 @@ extension DeviceService {
         let url: URL
         if let out {
             url = URL(fileURLWithPath: (out as NSString).expandingTildeInPath)
+            // Only a picture is replaced: never a file of another kind given by mistake.
+            guard url.pathExtension.lowercased() == "png" else { throw Failure.tool("--out must name a .png file") }
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
+                throw Failure.tool("\(url.path) is a folder")
+            }
         } else {
             let folder = Self.screenshotFolder()
             let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "")

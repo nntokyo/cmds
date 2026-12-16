@@ -96,4 +96,11 @@ final class DeviceListTests: XCTestCase {
         XCTAssertFalse(DeviceInput.isAppIdentifier("--user 0"))
         XCTAssertFalse(DeviceInput.isAppIdentifier("a;b"))
     }
+
+    /// Ports in use include emulators still starting; none of them is talked to (review of #861).
+    func testEmulatorSerialsAnyState() {
+        let text = "List of devices attached\nemulator-5554\toffline\nemulator-5556\tdevice\nR58M\tdevice\nemulator-5558\tunauthorized\n"
+        XCTAssertEqual(DeviceList.emulatorSerials(text), ["emulator-5554", "emulator-5556", "emulator-5558"])
+        XCTAssertEqual(DeviceList.parseADB(text), ["emulator-5556"])
+    }
 }

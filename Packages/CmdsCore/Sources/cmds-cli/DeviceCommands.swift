@@ -53,12 +53,13 @@ extension CLI {
             if ctx.json { return ctx.printJSON(result) }
             print("installed")
         },
-        Command(name: "device launch", usage: "device launch <device> <bundle-id|package> [arguments…]",
-                summary: "Start an app (iOS: restarted if running; arguments for iOS apps only).") { ctx in
+        Command(name: "device launch", usage: "device launch <device> <bundle-id|package> [-- arguments…]",
+                summary: "Start an app (iOS: restarted if running; arguments for iOS apps only, after --).",
+                details: "Arguments go after --, e.g. `cmds device launch \"iPhone 16 Pro\" com.example.app -- -AppleLanguages (ja)`.") { ctx in
             guard ctx.args.positionals.count >= 2 else { throw CLIError.usage("usage: cmds device launch <device> <bundle-id|package> [arguments…]") }
             let result = try callNewMethod(ctx, "device.launch", ["device": .string(ctx.args.positionals[0]),
                                                                   "app": .string(ctx.args.positionals[1]),
-                                                                  "arguments": .array(ctx.args.positionals.dropFirst(2).map { .string($0) })],
+                                                                  "arguments": .array((Array(ctx.args.positionals.dropFirst(2)) + (ctx.args.rest ?? [])).map { .string($0) })],
                                            timeout: 90)
             if ctx.json { return ctx.printJSON(result) }
             print(result["result"]?.stringValue ?? "started")

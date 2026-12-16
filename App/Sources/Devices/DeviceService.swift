@@ -54,7 +54,9 @@ final class DeviceService {
 
     private var started = Started()
     private var children: [String: Process] = [:]
-    /// Screens shown in preview panes, by file (`show`).
+    /// Boots under way (they count towards the limit before they are recorded).
+    private var booting = 0
+    /// Screens shown in preview panes, by pane (`show`).
     var live: [String: Task<Void, Never>] = [:]
     private let startedURL = CmdsEnv.supportDirectoryURL().appendingPathComponent("devices-started.json")
 
@@ -87,7 +89,38 @@ final class DeviceService {
         var timedOut: Bool
     }
 
-    /// Runs a tool off the main thread; output capped at `limit` bytes.
+    /// One pipe read to its end on its own thread, in order, capped at `limit` bytes (the rest is read and dropped so
+    /// the tool never blocks on a full pipe).
+    private final class Drain: @unchecked Sendable {
+        private let lock = NSLock()
+        private var data = Data()
+        let done = DispatchSemaphore(value: 0)
+
+        init(_ handle: FileHandle, limit: Int) {
+            Thread.detachNewThread { [self] in
+                while true {
+                    let chunk = handle.availableData
+                    if chunk.isEmpty { break }
+                    lock.lock()
+                    if data.count < limit { data.append(chunk.prefix(limit - data.count)) }
+                    lock.unlock()
+                }
+                done.signal()
+            }
+        }
+
+        /// What was read; `complete` false when a process still holds the pipe open (a forked server).
+        func result(wait: TimeInterval) -> (Data, complete: Bool) {
+            let complete = done.wait(timeout: .now() + wait) == .success
+            lock.lock()
+            defer { lock.unlock() }
+            return (data, complete)
+        }
+    }
+
+    /// Runs a tool off the main thread; output capped at `limit` bytes. On timeout: SIGTERM, then SIGKILL after 3 s.
+    /// A process that left a child holding its output (adb's server) does not keep the call waiting: output is
+    /// taken as read 5 s after the tool ended.
     nonisolated static func run(_ path: String, _ arguments: [String], timeout: TimeInterval,
                                 limit: Int = 2 << 20) async -> Output {
         await withCheckedContinuation { continuation in
@@ -99,35 +132,32 @@ final class DeviceService {
                 let out = Pipe(), err = Pipe()
                 process.standardOutput = out
                 process.standardError = err
-                let lock = NSLock()
-                var stdout = Data(), stderr = Data()
-                out.fileHandleForReading.readabilityHandler = { handle in
-                    let chunk = handle.availableData
-                    lock.lock(); if stdout.count < limit { stdout.append(chunk.prefix(limit - stdout.count)) }; lock.unlock()
-                }
-                err.fileHandleForReading.readabilityHandler = { handle in
-                    let chunk = handle.availableData
-                    lock.lock(); if stderr.count < 16_384 { stderr.append(chunk.prefix(16_384 - stderr.count)) }; lock.unlock()
-                }
-                let done = DispatchSemaphore(value: 0)
-                process.terminationHandler = { _ in done.signal() }
+                let exited = DispatchSemaphore(value: 0)
+                process.terminationHandler = { _ in exited.signal() }
                 do { try process.run() } catch {
                     continuation.resume(returning: Output(status: -1, stdout: Data(), stderr: "\(error)", timedOut: false))
                     return
                 }
-                let timedOut = done.wait(timeout: .now() + timeout) == .timedOut
-                if timedOut {
+                // Our copies of the write ends: closed, so EOF comes when the tool (and its children) close theirs.
+                try? out.fileHandleForWriting.close()
+                try? err.fileHandleForWriting.close()
+                let stdout = Drain(out.fileHandleForReading, limit: limit)
+                let stderr = Drain(err.fileHandleForReading, limit: 16_384)
+                var timedOut = false
+                if exited.wait(timeout: .now() + timeout) == .timedOut {
+                    timedOut = true
                     process.terminate()
-                    _ = done.wait(timeout: .now() + 5)
+                    if exited.wait(timeout: .now() + 3) == .timedOut {
+                        kill(process.processIdentifier, SIGKILL)
+                        _ = exited.wait(timeout: .now() + 3)
+                    }
                 }
-                out.fileHandleForReading.readabilityHandler = nil
-                err.fileHandleForReading.readabilityHandler = nil
-                lock.lock()
-                stdout.append(out.fileHandleForReading.readDataToEndOfFile().prefix(max(0, limit - stdout.count)))
-                let errorText = String(decoding: stderr, as: UTF8.self)
-                lock.unlock()
-                continuation.resume(returning: Output(status: timedOut ? -1 : process.terminationStatus, stdout: stdout,
-                                                      stderr: errorText, timedOut: timedOut))
+                let (outData, complete) = stdout.result(wait: 5)
+                let (errData, _) = stderr.result(wait: 1)
+                // A tool that ended with its output cut off (a child still holds the pipe) gave an incomplete answer.
+                let status: Int32 = timedOut ? -1 : (process.isRunning ? -1 : process.terminationStatus)
+                continuation.resume(returning: Output(status: complete ? status : (status == 0 ? -2 : status), stdout: outData,
+                                                      stderr: String(decoding: errData, as: UTF8.self), timedOut: timedOut))
             }
         }
     }
@@ -146,8 +176,18 @@ final class DeviceService {
     func list() async -> [DeviceInfo] {
         async let ios = listIOS()
         async let android = listAndroid()
-        let all = await ios + android
-        return all.map { device in
+        let (iosDevices, androidDevices) = await (ios, android)
+        // A simulator cmds booted that is no longer running (the person shut it down) is not cmds' any more: if they
+        // boot it again themselves, cmds must not shut it down at quit (review of #861).
+        if !iosDevices.isEmpty {
+            let running = Set(iosDevices.filter { $0.state == .booted || $0.state == .booting }.map(\.id))
+            let kept = started.ios.filter(running.contains)
+            if kept != started.ios {
+                started.ios = kept
+                save()
+            }
+        }
+        return (iosDevices + androidDevices).map { device in
             var device = device
             device.startedByCmds = device.platform == .ios ? started.ios.contains(device.id)
                 : started.android.contains { "avd:" + $0.avd == device.id }
@@ -189,16 +229,20 @@ final class DeviceService {
         var device = try await resolve(query)
         guard device.state != .booted else { return device }
         if !force {
-            let mine = started.ios.count + started.android.count
+            // Boots under way count: two agents asking at once must not get three devices.
+            let mine = started.ios.count + started.android.count + booting
             if mine >= DeviceInput.maxStartedByCmds { throw Failure.tooMany(mine) }
             let needed = DeviceInput.memoryNeeded(device.platform)
             if let available = await Self.availableMemory(), available < needed {
                 throw Failure.memoryLow(needed: needed, available: available)
             }
         }
+        booting += 1
+        defer { booting -= 1 }
         switch device.platform {
         case .ios:
-            let booted = await Self.run(Self.xcrun, ["simctl", "boot", device.id], timeout: 120)
+            let booted = device.state == .booting ? Output(status: 0, stdout: Data(), stderr: "current state: Booted", timedOut: false)
+                : await Self.run(Self.xcrun, ["simctl", "boot", device.id], timeout: 120)
             // Booted already (another tool did it meanwhile) is fine.
             if booted.status != 0, !booted.stderr.contains("current state: Booted") { _ = try check(booted, "simctl boot") }
             else if booted.status == 0 { remember(ios: device.id) }
@@ -214,7 +258,8 @@ final class DeviceService {
     private func bootAndroid(_ device: DeviceInfo) async throws -> DeviceInfo {
         guard let emulator = Self.emulator, let adb = Self.adb else { throw Failure.toolMissing("The Android SDK (emulator, adb)") }
         let avd = String(device.id.dropFirst("avd:".count))
-        let taken = Set(DeviceList.parseADB(String(decoding: await Self.run(adb, ["devices"], timeout: 10).stdout, as: UTF8.self)))
+        // Every emulator port in use, also ones still starting (offline) or unauthorized.
+        let taken = Set(DeviceList.emulatorSerials(String(decoding: await Self.run(adb, ["devices"], timeout: 10).stdout, as: UTF8.self)))
         guard let port = stride(from: 5554, through: 5682, by: 2).first(where: { !taken.contains("emulator-\($0)") }) else {
             throw Failure.tool("no free emulator port")
         }
@@ -251,6 +296,14 @@ final class DeviceService {
 
     func shutdown(_ query: String) async throws -> DeviceInfo {
         var device = try await resolve(query)
+        // An emulator cmds started that is still starting or hung lists with no serial: stopped by its process.
+        if device.platform == .android, device.serial == nil,
+           let mine = started.android.first(where: { "avd:" + $0.avd == device.id }) {
+            if let child = children[mine.serial], child.isRunning { child.terminate() }
+            else if Self.startSeconds(mine.pid) == mine.startSeconds { kill(mine.pid, SIGTERM) }
+            forget(serial: mine.serial)
+            return device
+        }
         guard device.state == .booted || device.state == .booting else { throw Failure.notBooted(device.name) }
         switch device.platform {
         case .ios:
@@ -274,14 +327,17 @@ final class DeviceService {
 
     /// At quit: the devices cmds started, and only those.
     func shutdownForQuit() {
-        for udid in started.ios {
+        // Only simulators still running (a quick look, at most 3 s): one the person shut down is not touched.
+        let running = Self.bootedSimulators()
+        for udid in started.ios where running?.contains(udid) ?? false {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: Self.xcrun)
             process.arguments = ["simctl", "shutdown", udid]
             try? process.run()
         }
         if let adb = Self.adb {
-            for child in started.android {
+            // Only emulators whose process is still the one cmds started (a serial may belong to another by now).
+            for child in started.android where Self.startSeconds(child.pid) == child.startSeconds {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: adb)
                 process.arguments = ["-s", child.serial, "emu", "kill"]
@@ -300,14 +356,27 @@ final class DeviceService {
         guard started != Started() else { return }
         deviceLog.notice("stopping devices left from the last run")
         for child in started.android where Self.startSeconds(child.pid) == child.startSeconds { kill(child.pid, SIGTERM) }
-        for udid in started.ios {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: Self.xcrun)
-            process.arguments = ["simctl", "shutdown", udid]
-            try? process.run()
-        }
+        // Simulators are not shut down after a crash: cmds cannot tell whether the person has used one since. They
+        // are only forgotten (the person stops them in Simulator or with `cmds device shutdown`).
         started = Started()
         save()
+    }
+
+    /// UDIDs of booted simulators, read synchronously (quit); nil when simctl does not answer in 3 s.
+    nonisolated static func bootedSimulators() -> Set<String>? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: xcrun)
+        process.arguments = ["simctl", "list", "devices", "booted", "--json"]
+        let out = Pipe()
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        let reader = Drain(out.fileHandleForReading, limit: 2 << 20)
+        let deadline = Date().addingTimeInterval(3)
+        while process.isRunning, Date() < deadline { usleep(50_000) }
+        guard !process.isRunning else { process.terminate(); return nil }
+        let (data, _) = reader.result(wait: 1)
+        return Set(DeviceList.parseSimctl(json: data).filter { $0.state == .booted }.map(\.id))
     }
 
     private func remember(ios udid: String) {
