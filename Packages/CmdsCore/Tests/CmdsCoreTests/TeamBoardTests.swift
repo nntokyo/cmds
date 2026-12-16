@@ -82,6 +82,22 @@ final class TeamBoardTests: XCTestCase {
         }
     }
 
+    func testRepliesAndToolOutputAboutErrorsAreNotErrors() {
+        for body in [["⏺ Fixed the connection error in fetch() and the overloaded operator.", "  Run /login first if asked."],
+                     ["⏺ Checking the endpoint.", "⏺ Bash(curl -s localhost:3000)", "  ⎿  curl: (7) Connection error"]] {
+            XCTAssertEqual(TeamBoard.read(agent(screen: claude(body))).state, .idle, body.joined(separator: " / "))
+        }
+    }
+
+    func testABusyAgentIsWorkingDespiteAnOldLimitLine() {
+        let screen = claude(["5-hour limit reached ∙ resets 3pm", "⏺ Carrying on under the other account."])
+        XCTAssertEqual(TeamBoard.read(agent(screen: screen, activity: .busy)).state, .working)
+        var handled = agent(screen: ["⏺ Done.", "5-hour limit reached ∙ resets 3pm"].joined(separator: "\n"))
+        XCTAssertEqual(TeamBoard.read(handled).error?.kind, .limit)
+        handled.handledLimitLines = ClaudeLimitDetector.hitLines(screen: handled.screen)
+        XCTAssertNotEqual(TeamBoard.read(handled).error?.kind, .limit, "carried on by an account switch")
+    }
+
     func testRateLimitIsALimitNotAnAPIError() {
         let screen = claude(["⏺ Working on it.", "⎿  API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\"}}"])
         XCTAssertEqual(TeamBoard.read(agent(screen: screen)).error?.kind, .limit)

@@ -15,18 +15,29 @@ public enum AgentTurnError {
         guard end > 0 else { return nil }
         let start: Int
         if let marker = rows[..<end].indices.last(where: { TeamBoard.isClaudeReply(rows[$0]) }) {
-            start = marker
+            start = marker + 1  // below the reply: its own words ("fixed the connection error") are not an error
         } else {
             start = max(0, end - rowsWithoutMarker)
         }
+        guard start < end else { return nil }
         for row in rows[start..<end].reversed() {
             let line = row.trimmingCharacters(in: .whitespaces)
-            guard !line.isEmpty, ClaudeLimitDetector.kind(of: line) == nil else { continue }
+            guard !line.isEmpty, isErrorLine(line), ClaudeLimitDetector.kind(of: line) == nil else { continue }
             if let kind = claudeKind(of: line) {
                 return TurnError(kind: kind, line: TeamBoard.cut(stripMarks(line)))
             }
         }
         return nil
+    }
+
+    /// Claude Code prints its own errors as a result row (`⎿  API Error: …`) or a notice of its own, never inside a
+    /// reply's text: only those rows are read, so a reply continued below its marker is not mistaken for one.
+    /// A tool's own output under `⎿` (curl printing "Connection error") does not count: the row must begin with one of
+    /// Claude Code's error texts.
+    static func isErrorLine(_ line: String) -> Bool {
+        let text = stripMarks(line)
+        return ["API Error", "Claude went to sleep", "OAuth token", "Invalid API key", "Please run /login",
+                "Connection error", "Request timed out"].contains { text.hasPrefix($0) }
     }
 
     static func claudeKind(of line: String) -> TurnError.Kind? {

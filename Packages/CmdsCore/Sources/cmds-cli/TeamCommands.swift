@@ -32,13 +32,13 @@ extension CLI {
 
 extension Format {
     /// The board as a table; pane text last, so the columns before it line up.
-    static func team(_ info: TeamBoardInfo) -> String {
+    static func team(_ info: TeamBoardInfo, lastColumn: Bool = true) -> String {
         guard !info.members.isEmpty else { return "No agent panes (--all lists every terminal pane).\n" }
-        let header = ["pane", "workspace", "kind", "state", "for", "ctx", "cost", "limits", "queue", "last"]
+        let header = ["pane", "workspace", "kind", "state", "for", "ctx", "cost", "limits", "queue", lastColumn ? "last" : ""]
         var rows = [header]
         for m in info.members {
             let limits = m.limits.map { limits -> String in
-                let five = limits.first { $0.id == UsageLimit.fiveHour }.map { "\(Int($0.usedPercent.rounded()))" }
+                let five = limits.first { $0.id == UsageLimit.fiveHour }.map { "\(Int($0.usedPercent.rounded()))%" }
                 let seven = limits.first { $0.id == UsageLimit.sevenDay }.map { "\(Int($0.usedPercent.rounded()))%" }
                 return [five, seven].compactMap { $0 }.joined(separator: "/")
             } ?? ""
@@ -49,10 +49,10 @@ extension Format {
                 m.stateLabel,
                 m.isSelf ? "-" : minutes(info.at.timeIntervalSince(m.since)),
                 m.contextPercent.map { "\(Int($0.rounded()))%" } ?? "-",
-                m.costUSD.map { "$\(Int($0.rounded()))" } ?? "-",
+                m.costUSD.map { $0 < 10 ? String(format: "$%.2f", $0) : "$\(Int($0.rounded()))" } ?? "-",
                 limits.isEmpty ? "-" : limits,
                 "\(m.queued)",
-                m.last ?? "",
+                lastColumn ? m.last ?? "" : "",
             ])
         }
         let widths = (0..<header.count - 1).map { column in rows.map { $0[column].count }.max() ?? 0 }

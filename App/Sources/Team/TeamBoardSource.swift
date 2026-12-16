@@ -99,10 +99,19 @@ final class TeamBoardSource {
         }
         let kind = tracker.kind(pane: pane.id, seen: seen ?? .terminal)
         let agentNow = seen?.isAgent == true
-        let screen = terminal.visibleText()
-        var screenStability = stability[pane.id] ?? ScreenStability()
-        let unchanged = screenStability.update(screen, at: now)
-        stability[pane.id] = screenStability
+        // Only an agent's screen is read: a terminal's state comes from its process and its last command.
+        let screen = kind.isAgent ? terminal.visibleText() : ""
+        var unchanged = PaneReadiness.codexIdleTime
+        if kind.isAgent {
+            // First look: not known to be changing, so not called working.
+            let first = stability[pane.id] == nil
+            var screenStability = stability[pane.id] ?? ScreenStability()
+            let seenFor = screenStability.update(screen, at: now)
+            stability[pane.id] = screenStability
+            if !first { unchanged = seenFor }
+        } else {
+            stability[pane.id] = nil
+        }
         let observation = TeamBoard.Observation(
             kind: kind, agentNow: agentNow, activity: pane.agentActivity, subagentRunning: pane.hasRunningSubagent,
             foreground: foreground,
@@ -110,7 +119,7 @@ final class TeamBoardSource {
             choiceOnScreen: kind.isAgent && agentNow && ScheduleRunTiming.showsChoice(screen: screen),
             screen: screen, title: pane.title,
             program: foreground == .other && !agentNow ? group.flatMap(PaneProcessProbe.name(of:)) : nil,
-            lastCommand: pane.lastCommand)
+            lastCommand: pane.lastCommand, handledLimitLines: pane.carriedLimitLines)
         let reading = TeamBoard.read(observation)
         let since = tracker.update(pane: pane.id, state: reading.state, now: now, watched: watched)
         let usage = pane.agentUsage

@@ -24,13 +24,15 @@ public enum TeamBoard {
         public var title: String
         public var program: String?
         public var lastCommand: FinishedCommand?
+        /// Limit lines already handled (an account switch carried the session on): not a limit now.
+        public var handledLimitLines: Set<String> = []
         /// The terminal's last command failed and no command finished since (the shell keeps it as the last one).
         public var lastCommandFailed: Bool { (lastCommand?.exitCode ?? 0) != 0 && lastCommand?.shellExited != true }
 
         public init(kind: MemberKind, agentNow: Bool, activity: AgentActivity = .none, subagentRunning: Bool = false,
                     foreground: PaneForeground = .unknown, screenOnly: Bool = false, screenUnchangedFor: TimeInterval = 0,
                     choiceOnScreen: Bool = false, screen: String = "", title: String = "", program: String? = nil,
-                    lastCommand: FinishedCommand? = nil) {
+                    lastCommand: FinishedCommand? = nil, handledLimitLines: Set<String> = []) {
             self.kind = kind
             self.agentNow = agentNow
             self.activity = activity
@@ -43,6 +45,7 @@ public enum TeamBoard {
             self.title = title
             self.program = program
             self.lastCommand = lastCommand
+            self.handledLimitLines = handledLimitLines
         }
     }
 
@@ -60,9 +63,11 @@ public enum TeamBoard {
                 // pane, a process not read yet) nothing is known beyond "not seen working".
                 return Reading(state: o.foreground == .shell ? .stopped : .idle)
             }
-            if o.kind == .claude, ClaudeLimitDetector.detect(screen: o.screen) != nil {
-                let line = ClaudeLimitDetector.hitLines(screen: o.screen).first.map { cut(AgentTurnError.stripMarks($0)) }
-                return Reading(state: .error, error: TurnError(kind: .limit, line: line))
+            // A working agent is working, whatever an older limit line on screen says.
+            if o.activity == .busy { return Reading(state: .working) }
+            if o.kind == .claude, ClaudeLimitDetector.detect(screen: o.screen, ignoring: o.handledLimitLines) != nil {
+                let line = ClaudeLimitDetector.hitLines(screen: o.screen).subtracting(o.handledLimitLines).first
+                return Reading(state: .error, error: TurnError(kind: .limit, line: line.map { cut(AgentTurnError.stripMarks($0)) }))
             }
             if o.activity == .needsInput || o.choiceOnScreen {
                 return Reading(state: .asks, ask: AskDetector.kind(o.kind, screen: o.screen))
