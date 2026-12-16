@@ -228,21 +228,26 @@ The rules follow Mermaid 11's `erDiagram` grammar. Keywords are matched case-ins
 - Lines:
   - identifying (solid): `--`, `to`;
   - non-identifying (dashed): `..`, `.-`, `-.`, `optionally to`.
-- A label (a word or a double-quoted string) is required, as in Mermaid.
+- A label is required, as in Mermaid: a double-quoted string (without a `"` inside), or one unquoted word of letters, digits, `_`, `-`, `*` and non-ASCII characters that does not start with a keyword or an end word (`one-to-many`, `many`, `1+` are read as tokens by GitHub's lexer). Anything else is `unsupported`.
+- A line holding `direction` followed by `LR`, `TB`, `BT` or `RL` anywhere (even inside a label) is `unsupported`: GitHub's lexer reads the whole line as a direction.
 - An entity named only in a relationship is created with no attributes.
 
 **Entities:**
-- `NAME`, `NAME {` … `}`, `NAME {}`, with an alias `NAME["alias"]` or `NAME[alias]`, with or without a block.
+- `NAME`, `NAME {` … `}`, `NAME {}`, with an alias `NAME["alias"]` or `NAME[alias]` (one word, not a keyword), with or without a block. An alias with spaces outside quotes, or an empty one, is `unsupported`.
+- A quoted name may not hold `` ` ``, `*`, `%` or `\` (Mermaid's quoted-name rule leaves out the last two).
 - A second block for the same entity appends its attributes, as in Mermaid.
-- Entity names that equal a grammar keyword (`one`, `many`, `to`, `u`, `class`, `style`, `classDef`, `direction`) or start with one followed by `-` are `unsupported`, since GitHub's lexer reads them as the keyword.
+- Entity names that start with a grammar keyword (`one`, `many`, `to`, `u`, `class`, `style`, `classDef`, `direction`, `erDiagram`) followed by the end or a character that is not an ASCII letter, digit or `_` (`TO-DO`, `u注文`) are `unsupported`, since GitHub's lexer reads them as the keyword (JavaScript's `\b` is ASCII-only).
 
 **Attribute lines:** `type name [keys] ["comment"]`.
 - `type` and `name` follow Mermaid's attribute-word rule: a letter, `_`, `*` or a non-ASCII letter first, then letters, digits, `-`, `_`, `[`, `]`, `(`, `)`, `*` and non-ASCII letters. Generic types use `~` (`List~T~`).
 - A comma or a space inside a type (`decimal(10,2)`) is `unsupported`: GitHub rejects it.
-- Keys are `PK`, `FK` and `UK`, comma-separated, in any case.
+- Keys are `PK`, `FK` and `UK`, comma-separated, in any case. A type or name that is `PK`, `FK` or `UK` is `unsupported` (the lexer reads it as a key).
+- A `~` anywhere but in pairs inside the type (in the name, the comment, or an odd count) is `unsupported`: Mermaid's generic-type rule runs from the first `~` to the last on the line.
 - `#…;` codes are not decoded in attribute words. Mermaid does not decode them there.
 
-**Front matter.** A `title:` in front matter is the diagram's title (`<title>`). Front matter with `config:` is `unsupported`, since it can change the drawing.
+**Front matter.** A `title:` in front matter is the diagram's title (`<title>`). Front matter with `config:`, or a `%%{init: …}%%` directive, is `unsupported` for ER diagrams, since Mermaid 11 settings (layout, direction, themes) can change the drawing.
+
+**Accessibility.** `accTitle` and `accDescr` as in the other diagrams; an `accDescr {` without its `}` is `unsupported`, as there.
 
 **`direction`.**
 - `direction LR` is accepted: it is cmds' own layout.
@@ -313,8 +318,8 @@ The rules follow Mermaid 11's `erDiagram` grammar. Keywords are matched case-ins
   - Entities with no relationships go in a last layer.
 - **Long edges:** an edge that spans several layers gets a dummy point in each layer between, so it runs in the gaps and never through a box.
 - **Order within a layer:** barycentre passes by parents, by children, then by parents again, so a long line stays on its parent's side. Layers are at least 80 px apart, more when a gap holds many lines (each line gets its own 20 px track).
-- **Lines:** orthogonal, routed in the gaps between layers. Where several lines meet one side of a box, their ends are spread along that side, and the box is made long enough for 20 px between them, so each crow's foot stays readable. The label is in a small box with the page's background at the line's middle.
-- **Self relations:** a loop on the box's right side (the bottom with `direction LR`), with room kept for it and its label before the next box.
+- **Lines:** orthogonal, routed in the gaps between layers. Where several lines meet one side of a box, their ends are spread along that side, and the box is made long enough for 20 px between them, so each crow's foot stays readable. The label is in a small box with the page's background, centred on the line's longest piece in a gap, where no box is; with `direction LR` (labels across vertical tracks) the gaps keep half the widest label clear on either side.
+- **Self relations:** a loop on the box's right side (the bottom with `direction LR`), several loops on one box side by side 36 px apart (the box grows to fit them), each label beside its loop (in its own row below with `direction LR`), with room kept for them before the next box.
 - **Cost:** O(n log n) per pass, for n entities plus relationships plus dummy points.
 
 ## 6. Links and the repository's address

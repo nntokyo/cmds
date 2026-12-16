@@ -84,7 +84,7 @@ How it reads the block:
 ## When cmds does not draw a block
 
 A block is left as a code block in three cases:
-- **It uses something cmds does not draw exactly as Mermaid does:** another `dateFormat`, hours or months as durations, `weekday`, `until`, `vert`, a node shape cmds does not know, or in an ER diagram the `u` end, `direction TB`/`BT`/`RL`, styles and classes, or a comma or `?` in a type. A note under the block gives the reason and the file's line.
+- **It uses something cmds does not draw exactly as Mermaid does:** another `dateFormat`, hours or months as durations, `weekday`, `until`, `vert`, a node shape cmds does not know, or in an ER diagram the `u` end, `direction TB`/`BT`/`RL`, styles and classes, a comma or `?` in a type, Mermaid settings (`config:` or `%%{init}%%`), or a label or alias that GitHub would read otherwise (spaces or signs outside quotes, or a keyword such as `one-to-many`). A note under the block gives the reason and the file's line.
 - **It is another kind of Mermaid diagram** (`flowchart`, `sequenceDiagram`…). It stays code with no note.
 - **The file is too large:** a file draws at most 2,000 nodes, tasks, entities, attributes and relationships in all, and a chart spans at most 20 years. Larger blocks stay code with a note.
 

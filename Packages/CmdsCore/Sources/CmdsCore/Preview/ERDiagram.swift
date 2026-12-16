@@ -52,7 +52,24 @@ struct ERDiagram: Equatable {
     // MARK: Parsing
 
     /// Names Mermaid's lexer (GitHub's) reads as a keyword.
-    private static let keywords: Set<String> = ["one", "many", "to", "u", "class", "style", "classdef", "direction"]
+    private static let keywords: Set<String> = ["one", "many", "to", "u", "class", "style", "classdef", "direction", "erdiagram"]
+
+    /// Whether `text` starts with `word` as the lexer reads it: case-insensitive, then a word boundary in JavaScript's
+    /// ASCII sense (the end, or anything but an ASCII letter, digit or `_`; so `one-x` and `one注` start with `one`).
+    static func startsWithKeyword(_ text: String, _ word: String) -> Bool {
+        let lower = text.lowercased()
+        guard lower.hasPrefix(word) else { return false }
+        guard let next = lower.dropFirst(word.count).first else { return true }
+        return !(next.isASCII && (next.isLetter || next.isNumber || next == "_"))
+    }
+
+    /// A name (entity or alias) GitHub's lexer would read as a keyword.
+    static func keywordName(_ name: String) -> Bool { keywords.contains { startsWithKeyword(name, $0) } }
+
+    /// An unquoted label GitHub's lexer would read as a keyword or an end (`one-to-many`, `many`, `1+`).
+    static func keywordLabel(_ label: String) -> Bool {
+        keywordName(label) || wordEnds.contains { startsWithKeyword(label, $0.0) } || startsWithKeyword(label, "optionally to")
+    }
 
     /// Symbolic ends; Mermaid reads each pair as the same token, so either form fits either side.
     private static let symbols: [(String, Relationship.End)] = [
@@ -76,14 +93,13 @@ struct ERDiagram: Equatable {
         -> Result<ERDiagram, MermaidMap.Failure> {
         var diagram = ERDiagram()
         var index: [String: Int] = [:]
-        var description: [String]?
+        var description: (line: Int, lines: [String])?
         var block: (entity: Int, line: Int)?
         var items = 0
 
         func entity(_ name: String, line: Int) -> Result<Int, MermaidMap.Failure> {
             if let known = index[name] { return .success(known) }
-            let lower = name.lowercased()
-            if keywords.contains(lower) || keywords.contains(where: { lower.hasPrefix($0 + "-") }) {
+            if keywordName(name) {
                 return .failure(.unsupported(line: line, "“\(MermaidMap.cut(name, 40))” as an entity name (a Mermaid keyword)"))
             }
             items += 1
@@ -95,14 +111,14 @@ struct ERDiagram: Equatable {
 
         for line in lines {
             let trimmed = line.text.trimmingCharacters(in: .whitespaces)
-            if var open = description {
+            if description != nil {
+                // Appended in place (a copy per line would make a long open description quadratic).
                 if let close = trimmed.firstIndex(of: "}") {
-                    open.append(String(trimmed[..<close]))
-                    diagram.accDescr = MermaidMap.cleanLabel(open.joined(separator: " ").trimmingCharacters(in: .whitespaces))
+                    description!.lines.append(String(trimmed[..<close]))
+                    diagram.accDescr = MermaidMap.cleanLabel(description!.lines.joined(separator: " ").trimmingCharacters(in: .whitespaces))
                     description = nil
                 } else {
-                    open.append(trimmed)
-                    description = open
+                    description!.lines.append(trimmed)
                 }
                 continue
             }
@@ -126,7 +142,7 @@ struct ERDiagram: Equatable {
                 switch accessibility {
                 case .title(let text): diagram.accTitle = text
                 case .description(let text): diagram.accDescr = text
-                case .openDescription(let first): description = [first]
+                case .openDescription(let first): description = (line.number, [first])
                 }
                 continue
             }
@@ -145,11 +161,18 @@ struct ERDiagram: Equatable {
                 return .failure(.unsupported(line: line.number, "subgraph"))
             default: break
             }
+            // GitHub's lexer reads any line holding "direction LR" (or TB, BT, RL) as a direction.
+            if trimmed.range(of: #"direction\s+(lr|tb|bt|rl)"#, options: [.regularExpression, .caseInsensitive]) != nil {
+                return .failure(.unsupported(line: line.number, "“direction” inside a line (Mermaid reads the line as a direction)"))
+            }
             // An entity, with or without an alias and a block.
             if let declared = entityLine(trimmed) {
+                guard let alias = declared.alias else {
+                    return .failure(.unsupported(line: line.number, "an alias that is not one word or a quoted name"))
+                }
                 let found = entity(declared.name, line: line.number)
                 guard case .success(let at) = found else { return found.map { _ in diagram } }
-                if let alias = declared.alias { diagram.entities[at].alias = alias }
+                if !alias.isEmpty { diagram.entities[at].alias = alias }
                 if declared.opens { block = (at, line.number) }
                 continue
             }
@@ -168,37 +191,42 @@ struct ERDiagram: Equatable {
             }
         }
         if let open = block { return .failure(.unsupported(line: open.line, "a block left open")) }
+        if let open = description { return .failure(.unsupported(line: open.line, "an accDescr { without its }")) }
         guard !diagram.entities.isEmpty else { return .failure(.noContent(line: (lines.first?.number ?? 2) - 1)) }
         return .success(diagram)
     }
 
     /// An entity name at the start of `text`: a Mermaid word (a letter, `_` or a non-ASCII letter first; then those,
-    /// digits and `-`), or a double-quoted name without markdown.
+    /// digits and `-`, which Mermaid counts as part of the name), or a double-quoted name without markdown, `%` or `\`
+    /// (which Mermaid's quoted-name rule leaves out).
     private static func name(_ text: Substring) -> (String, Substring)? {
         if text.first == "\"" {
             let body = text.dropFirst()
             guard let close = body.firstIndex(of: "\"") else { return nil }
             let value = String(body[..<close])
-            guard !value.isEmpty, !value.contains("`"), !value.contains("*") else { return nil }
+            guard !value.isEmpty, !value.contains(where: { "`*%\\".contains($0) }) else { return nil }
             return (MermaidMap.cleanLabel(value), body[body.index(after: close)...])
         }
         guard let first = text.first, first.isLetter || first == "_" else { return nil }
         let end = text.firstIndex { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") } ?? text.endIndex
-        var word = text[..<end]
-        // `A--B`: the line's dashes are not part of the name.
-        while word.hasSuffix("-"), word.count > 1 { word = word.dropLast() }
-        return (String(word), text[word.endIndex...])
+        return (String(text[..<end]), text[end...])
     }
 
+    /// An entity line; `alias` nil when the brackets hold something other than one word or a quoted name, "" when
+    /// there are no brackets.
     private static func entityLine(_ text: String) -> (name: String, alias: String?, opens: Bool)? {
         guard let (name, afterName) = name(Substring(text)) else { return nil }
         var rest = afterName
-        var alias: String?
+        var alias: String? = ""
         if rest.first == "[" {
             guard let close = rest.firstIndex(of: "]") else { return nil }
-            var value = rest[rest.index(after: rest.startIndex)..<close].trimmingCharacters(in: .whitespaces)
-            if value.count >= 2, value.hasPrefix("\""), value.hasSuffix("\"") { value = String(value.dropFirst().dropLast()) }
-            alias = MermaidMap.cleanLabel(value)
+            let value = rest[rest.index(after: rest.startIndex)..<close].trimmingCharacters(in: .whitespaces)
+            if let (word, after) = Self.name(Substring(value)), after.isEmpty, !word.isEmpty,
+               value.hasPrefix("\"") || !keywordName(word) {
+                alias = word
+            } else {
+                alias = nil
+            }
             rest = rest[rest.index(after: close)...]
         }
         let tail = rest.trimmingCharacters(in: .whitespaces)
@@ -237,10 +265,14 @@ struct ERDiagram: Equatable {
         rest = afterTo.drop { $0 == " " }
         guard rest.first == ":" else { return .failure(.unsupported(line: line, "a relationship without a label")) }
         var label = rest.dropFirst().trimmingCharacters(in: .whitespaces)
-        if label.count >= 2, label.hasPrefix("\""), label.hasSuffix("\"") {
+        if label.count >= 2, label.hasPrefix("\""), label.hasSuffix("\""), !label.dropFirst().dropLast().contains("\"") {
             label = String(label.dropFirst().dropLast())
-        } else if label.isEmpty || label.contains(" ") || label.contains("\"") {
-            return .failure(.unsupported(line: line, label.isEmpty ? "a relationship without a label" : "a label with spaces outside quotes"))
+        } else if label.isEmpty {
+            return .failure(.unsupported(line: line, "a relationship without a label"))
+        } else if keywordLabel(label) {
+            return .failure(.unsupported(line: line, "a label starting with a Mermaid keyword outside quotes"))
+        } else if label.contains(where: { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" || $0 == "*" || !$0.isASCII) }) {
+            return .failure(.unsupported(line: line, "a label with spaces or signs outside quotes"))
         }
         guard case .success(let a) = fromEnd, case .success(let b) = toEnd else { return .failure(unreadable) }
         return .success((from, to, a, b, identifying, MermaidMap.cleanLabel(label)))
@@ -307,6 +339,13 @@ struct ERDiagram: Equatable {
             rest = body[body.index(after: close)...].drop { $0 == " " }
         }
         guard rest.isEmpty else { return .failure(bad) }
+        // Mermaid reads `PK`, `FK` and `UK` as keys wherever they stand, and one `~…~` run as a generic type.
+        if ["PK", "FK", "UK"].contains(type.uppercased()) || ["PK", "FK", "UK"].contains(name.uppercased()) {
+            return .failure(.unsupported(line: line, "PK, FK or UK as a type or a name"))
+        }
+        if name.contains("~") || comment?.contains("~") == true || type.filter({ $0 == "~" }).count % 2 == 1 {
+            return .failure(.unsupported(line: line, "a ~ outside a generic type"))
+        }
         return .success(Attribute(type: type, name: name, keys: keys, comment: comment))
     }
 }
@@ -314,11 +353,17 @@ struct ERDiagram: Equatable {
 // MARK: - Layout
 
 /// Layered layout (maps-detail.md section 5): longest-path layers from parent to child, a dummy point per layer a long
-/// edge crosses, two barycentre passes, orthogonal lines in the gaps between layers.
+/// edge crosses, barycentre passes, orthogonal lines in the gaps between layers with their labels there.
 struct ERLayout {
     struct Box { var x: Double; var y: Double; var w: Double; var h: Double }
     /// A relationship's line: points from the `from` entity's box to the `to` entity's box (a self relation: a loop).
-    struct Line { var relationship: Int; var points: [(x: Double, y: Double)]; var label: (x: Double, y: Double) }
+    /// `label`: the centre of its label, `labelWidth` its width (18 px tall).
+    struct Line {
+        var relationship: Int
+        var points: [(x: Double, y: Double)]
+        var label: (x: Double, y: Double)
+        var labelWidth: Double
+    }
 
     var boxes: [Box]
     var lines: [Line]
@@ -333,28 +378,47 @@ struct ERLayout {
     static let portSpacing = 20.0
     /// How far a self relation's loop reaches out of its box.
     static let loopReach = 44.0
+    /// Self loops on one box are stacked this far apart; each loop's two ends are `loopSpan` apart.
+    static let loopStep = 36.0
+    static let loopSpan = 20.0
+    static let labelHeight = 18.0
     static let margin = 12.0
 
-    /// `sizes`: each entity's box (w, h) at least; `loopLabels`: the width of each self relation's label.
-    init(_ diagram: ERDiagram, sizes: [(w: Double, h: Double)], loopLabels: [Int: Double] = [:]) {
+    /// `sizes`: each entity's box (w, h) at least; `labelWidths`: each relationship's label width.
+    init(_ diagram: ERDiagram, sizes: [(w: Double, h: Double)], labelWidths: [Int: Double] = [:]) {
         let n = diagram.entities.count
         let lr = diagram.leftToRight
-        // Boxes long enough along a side for every line end there to keep its crow's foot apart.
+        // Boxes long enough along a side for every line end there to keep its crow's foot apart, and for their self
+        // loops; room after a box for its loops and their labels.
         var degree = [Int](repeating: 0, count: n)
-        var loopRoom = [Double](repeating: 0, count: n)
+        var loops = [[Int]](repeating: [], count: n)
+        var widestLabel = 0.0
         for (r, rel) in diagram.relationships.enumerated() {
             if rel.from == rel.to {
-                let label = loopLabels[r] ?? 0
-                loopRoom[rel.from] = max(loopRoom[rel.from], lr ? Self.loopReach + 22 : Self.loopReach + label / 2 + 6)
+                loops[rel.from].append(r)
             } else {
                 degree[rel.from] += 1
                 degree[rel.to] += 1
+                widestLabel = max(widestLabel, labelWidths[r] ?? 0)
             }
         }
         var sizes = sizes
+        var loopRoom = [Double](repeating: 0, count: n)
         for v in 0..<n {
             let least = Self.portSpacing * Double(degree[v] + 1)
             if lr { sizes[v].h = max(sizes[v].h, least) } else { sizes[v].w = max(sizes[v].w, least) }
+            guard !loops[v].isEmpty else { continue }
+            let stacked = Double(loops[v].count) * Self.loopStep + 8
+            let labels = loops[v].map { labelWidths[$0] ?? 0 }.max() ?? 0
+            if lr {
+                // Loops below the box side by side; their labels below them, one row each, from the box's left edge.
+                sizes[v].w = max(sizes[v].w, stacked, labels)
+                loopRoom[v] = Self.loopReach + 6 + Double(loops[v].count) * (Self.labelHeight + 2)
+            } else {
+                // Loops right of the box one above the other; each label right of its loop.
+                sizes[v].h = max(sizes[v].h, stacked)
+                loopRoom[v] = Self.loopReach + 4 + labels + 6
+            }
         }
         // Along: the axis within a layer (a self loop's room after the box); across: the layer axis.
         let along = (0..<n).map { (lr ? sizes[$0].h : sizes[$0].w) + loopRoom[$0] }
@@ -500,7 +564,10 @@ struct ERLayout {
         // Across coordinates: layers as thick as their thickest box; gaps as wide as their tracks need.
         var thickness = [Double](repeating: Self.dummyWidth, count: layerCount)
         for v in 0..<n { thickness[layer[v]] = max(thickness[layer[v]], across[v]) }
-        let gap = steps.map { max(Self.layerGap, 60 + Double(max(0, $0.count - 1)) * Self.trackStep) }
+        // Tracks keep `edge` from either layer: 30 px for the crow's feet, and with `direction LR` (labels across a
+        // track) half the widest label too, so no label reaches a box.
+        let trackMargin = lr ? max(30, widestLabel / 2 + 6) : 30
+        let gap = steps.map { max(Self.layerGap, 2 * trackMargin + Double(max(0, $0.count - 1)) * Self.trackStep) }
         var layerStart = [Double](repeating: 0, count: layerCount)
         for l in 1..<max(1, layerCount) { layerStart[l] = layerStart[l - 1] + thickness[l - 1] + gap[l - 1] }
 
@@ -517,15 +584,16 @@ struct ERLayout {
         for (l, list) in steps.enumerated() {
             let sorted = list.sorted { centre($0.upper) + centre($0.lower) < centre($1.upper) + centre($1.lower) }
             let top = layerStart[l] + thickness[l]
-            let span = gap[l] - 60  // tracks between 30 from either side
+            let span = gap[l] - 2 * trackMargin
             for (k, step) in sorted.enumerated() {
-                let offset = sorted.count == 1 ? gap[l] / 2 : 30 + span * Double(k) / Double(sorted.count - 1)
+                let offset = sorted.count == 1 ? gap[l] / 2 : trackMargin + span * Double(k) / Double(sorted.count - 1)
                 track["\(step.chain)-\(step.upper)"] = top + offset
             }
         }
         for (c, chain) in chains.enumerated() {
             let edge = edges[c]
             var pts: [(Double, Double)] = []  // (along, across)
+            var tracks: [(from: Double, to: Double, at: Double)] = []
             for (i, (a, b)) in zip(chain, chain.dropFirst()).enumerated() {
                 let fromAlong = i == 0 ? portAlong(a, chain: c, lower: true) : centre(a)
                 let toAlong = b == chain.last! ? portAlong(b, chain: c, lower: false) : centre(b)
@@ -534,46 +602,45 @@ struct ERLayout {
                 if i == 0 { pts.append((fromAlong, fromAcross)) } else { pts.append((fromAlong, layerStart[nodeLayer[a]] + thickness[nodeLayer[a]])) }
                 pts.append((fromAlong, y))
                 pts.append((toAlong, y))
+                tracks.append((fromAlong, toAlong, y))
                 if b == chain.last! { pts.append((toAlong, layerStart[nodeLayer[b]])) }
             }
             // Points run from the relationship's `from` entity.
             let rel = diagram.relationships[edge.relationship]
             if rel.from != edge.parent { pts.reverse() }
             let mapped = pts.map { point($0.0, $0.1) }
-            builtLines[edge.relationship] = Line(relationship: edge.relationship, points: mapped, label: Self.middle(mapped))
+            // The label on the line's longest piece in a gap, where no box is.
+            let piece = tracks.max { abs($0.to - $0.from) < abs($1.to - $1.from) } ?? (0, 0, 0)
+            builtLines[edge.relationship] = Line(relationship: edge.relationship, points: mapped,
+                                                 label: point((piece.from + piece.to) / 2, piece.at),
+                                                 labelWidth: labelWidths[edge.relationship] ?? 0)
         }
-        for (r, rel) in diagram.relationships.enumerated() where rel.from == rel.to {
-            let box = boxes[rel.from]
-            let points: [(x: Double, y: Double)]
+        // Self loops: each its own place on the box's far side, its label beside it (TB) or in its own row below (LR).
+        for v in 0..<n where !loops[v].isEmpty {
+            let box = boxes[v]
             let reach = Self.loopReach
-            if lr {
-                let x1 = box.x + box.w / 2 - 16, x2 = box.x + box.w / 2 + 16, y = box.y + box.h
-                points = [(x1, y), (x1, y + reach), (x2, y + reach), (x2, y)]
-            } else {
-                let y1 = box.y + min(box.h / 2 - 16, 24), y2 = y1 + 32, x = box.x + box.w
-                points = [(x, y1), (x + reach, y1), (x + reach, y2), (x, y2)]
+            let stacked = Double(loops[v].count) * Self.loopStep - 8
+            for (k, r) in loops[v].enumerated() {
+                let w = labelWidths[r] ?? 0
+                let points: [(x: Double, y: Double)]
+                let label: (x: Double, y: Double)
+                if lr {
+                    let x1 = box.x + (box.w - stacked) / 2 + Double(k) * Self.loopStep, x2 = x1 + Self.loopSpan, y = box.y + box.h
+                    points = [(x1, y), (x1, y + reach), (x2, y + reach), (x2, y)]
+                    label = (box.x + w / 2, y + reach + 6 + Double(k) * (Self.labelHeight + 2) + Self.labelHeight / 2)
+                } else {
+                    let y1 = box.y + (box.h - stacked) / 2 + Double(k) * Self.loopStep, y2 = y1 + Self.loopSpan, x = box.x + box.w
+                    points = [(x, y1), (x + reach, y1), (x + reach, y2), (x, y2)]
+                    label = (x + reach + 4 + w / 2, (y1 + y2) / 2)
+                }
+                builtLines[r] = Line(relationship: r, points: points, label: label, labelWidth: w)
             }
-            builtLines[r] = Line(relationship: r, points: points, label: lr ? (box.x + box.w / 2, box.y + box.h + reach) : (box.x + box.w + reach, (points[1].y + points[2].y) / 2))
         }
         lines = diagram.relationships.indices.compactMap { builtLines[$0] }
         let alongEnd = widest + 2 * m
         let acrossEnd = (layerStart.last ?? 0) + (thickness.last ?? 0) + 2 * m
         width = lr ? acrossEnd : alongEnd
         height = lr ? alongEnd : acrossEnd
-    }
-
-    /// The point halfway along a polyline.
-    static func middle(_ points: [(x: Double, y: Double)]) -> (x: Double, y: Double) {
-        let lengths = zip(points, points.dropFirst()).map { abs($1.x - $0.x) + abs($1.y - $0.y) }
-        var rest = lengths.reduce(0, +) / 2
-        for (i, length) in lengths.enumerated() {
-            if rest <= length, length > 0 {
-                let t = rest / length
-                return (points[i].x + (points[i + 1].x - points[i].x) * t, points[i].y + (points[i + 1].y - points[i].y) * t)
-            }
-            rest -= length
-        }
-        return points.first ?? (0, 0)
     }
 }
 
@@ -601,11 +668,9 @@ enum ERDrawing {
             let headWidth = measure.width(MermaidMap.cut(entity.shown), bold: true) + padding * 2
             return (max(80, rowWidth, headWidth), headHeight + rowHeight * Double(entity.attributes.count))
         }
-        var loopLabels: [Int: Double] = [:]
-        for (r, rel) in diagram.relationships.enumerated() where rel.from == rel.to {
-            loopLabels[r] = labelWidth(rel, measure: measure)
-        }
-        let layout = ERLayout(diagram, sizes: sizes, loopLabels: loopLabels)
+        var labelWidths: [Int: Double] = [:]
+        for (r, rel) in diagram.relationships.enumerated() { labelWidths[r] = labelWidth(rel, measure: measure) }
+        let layout = ERLayout(diagram, sizes: sizes, labelWidths: labelWidths)
         var svg = ""
         // Lines first, then their end marks, boxes and labels over them.
         for line in layout.lines {

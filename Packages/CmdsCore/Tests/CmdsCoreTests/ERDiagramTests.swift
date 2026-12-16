@@ -63,13 +63,51 @@ final class ERDiagramTests: XCTestCase {
         XCTAssertEqual(refusal("A {\n  string? name\n}"), "Not drawn: an attribute line cmds cannot read (type name [PK, FK, UK] \"comment\") (line 3)")
         XCTAssertEqual(refusal("A {\n  string name"), "Not drawn: a block left open (line 2)")
         XCTAssertEqual(refusal("A ||--o{ B"), "Not drawn: a relationship without a label (line 2)")
-        XCTAssertEqual(refusal("A ||--o{ B : two words"), "Not drawn: a label with spaces outside quotes (line 2)")
+        XCTAssertEqual(refusal("A ||--o{ B : two words"), "Not drawn: a label with spaces or signs outside quotes (line 2)")
         XCTAssertEqual(refusal("class ||--o{ B : x"), "Not drawn: class (styles and classes) (line 2)")
         XCTAssertEqual(refusal("TO-DO ||--o{ B : x"), "Not drawn: “TO-DO” as an entity name (a Mermaid keyword) (line 2)")
         XCTAssertEqual(refusal("A:::warm"), "Not drawn: classes (:::) (line 2)")
         XCTAssertEqual(refusal("style A fill:#f00"), "Not drawn: style (styles and classes) (line 2)")
         XCTAssertEqual(refusal("A ==> B"), "Not drawn: a line cmds cannot read as an entity or a relationship (line 2)")
         XCTAssertEqual(refusal("  "), "Not drawn: nothing to draw (line 1)")
+    }
+
+    /// What GitHub's Mermaid 11 lexer rejects or reads otherwise is refused, never drawn differently (review of #854).
+    func testWhatGitHubReadsOtherwiseIsRefused() {
+        let label = "Not drawn: a label starting with a Mermaid keyword outside quotes (line 2)"
+        XCTAssertEqual(refusal("A ||--o{ B : one-to-many"), label)
+        XCTAssertEqual(refusal("A ||--o{ B : many"), label)
+        XCTAssertEqual(refusal("A ||--o{ B : 1+"), label)
+        XCTAssertEqual(refusal("A ||--o{ B : has.many"), "Not drawn: a label with spaces or signs outside quotes (line 2)")
+        XCTAssertEqual(refusal("A ||--o{ B : x!"), "Not drawn: a label with spaces or signs outside quotes (line 2)")
+        XCTAssertNotNil(refusal("A ||--o{ B : \"a\" \"b\""))
+        XCTAssertNil(refusal("A ||--o{ B : owns"), "a plain word")
+        XCTAssertNil(refusal("A ||--o{ B : 注文する"), "non-ASCII")
+        XCTAssertNil(refusal("A ||--o{ B : oneness"), "a keyword inside a longer word")
+        let alias = "Not drawn: an alias that is not one word or a quoted name (line 2)"
+        XCTAssertEqual(refusal("CUSTOMER[Customer account]"), alias)
+        XCTAssertEqual(refusal("A[]"), alias)
+        XCTAssertEqual(refusal("A[one]"), alias)
+        XCTAssertNil(refusal("A[\"Customer account\"]"))
+        XCTAssertEqual(refusal("ERDIAGRAM ||--o{ B : x"), "Not drawn: “ERDIAGRAM” as an entity name (a Mermaid keyword) (line 2)")
+        XCTAssertEqual(refusal("u注文 ||--o{ B : x"), "Not drawn: “u注文” as an entity name (a Mermaid keyword) (line 2)")
+        XCTAssertNil(refusal("uses ||--o{ B : x"))
+        XCTAssertNotNil(refusal("\"50% off\" ||--o{ B : x"))
+        XCTAssertEqual(refusal("A {\n  string pk\n}"), "Not drawn: PK, FK or UK as a type or a name (line 3)")
+        XCTAssertEqual(refusal("A {\n  List~T~ items \"a ~ b\"\n}"), "Not drawn: a ~ outside a generic type (line 3)")
+        XCTAssertEqual(refusal("A ||--o{ B : \"sort direction LR\""),
+                       "Not drawn: “direction” inside a line (Mermaid reads the line as a direction) (line 2)")
+        XCTAssertEqual(refusal("A ||--o{ B : x\naccDescr {\nC ||--o{ D : y"), "Not drawn: an accDescr { without its } (line 3)")
+        XCTAssertEqual(refusal("A-------------------------------------------------------- {"), "Not drawn: a block left open (line 2)")
+        let html = MarkdownHTML.render("```mermaid\n---\nconfig:\n  layout: elk\n---\nerDiagram\n  A ||--o{ B : x\n```\n", context: MermaidMap.Context())
+        XCTAssertTrue(html.contains("Not drawn: Mermaid settings (config or %%{init}%%) (line 3)"), html)
+    }
+
+    func testLongNamesAndOpenDescriptionsStayFast() {
+        let started = Date()
+        _ = parse("A" + String(repeating: "-", count: 200_000))
+        _ = parse("A\naccDescr {\n" + String(repeating: "x\n", count: 200_000))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "linear, not quadratic (a debug build)")
     }
 
     func testEntitiesAliasesBlocksAndAttributes() throws {
@@ -122,7 +160,9 @@ final class ERDiagramTests: XCTestCase {
     private func layout(_ body: String) throws -> (ERDiagram, ERLayout) {
         let d = try diagram(body)
         let sizes = d.entities.map { (w: 60 + Double($0.name.count * 7), h: 28 + 22 * Double($0.attributes.count)) }
-        return (d, ERLayout(d, sizes: sizes))
+        var widths: [Int: Double] = [:]
+        for r in d.relationships.indices { widths[r] = 40 + Double(r % 4) * 30 }
+        return (d, ERLayout(d, sizes: sizes, labelWidths: widths))
     }
 
     func testParentsComeBeforeTheirChildren() throws {
@@ -142,6 +182,28 @@ final class ERDiagramTests: XCTestCase {
         let (d, l) = try layout("A ||--o{ B : x\nB ||--o{ C : y\nC ||--o{ A : z\nA ||--o{ A : self")
         XCTAssertEqual(l.lines.count, d.relationships.count)
         Self.assertClean(l)
+        for lr in [false, true] {
+            let (_, loops) = try layout((lr ? "direction LR\n" : "") + "E ||--o{ E : manages\nE |o--|| E : mentors\nE }|..|{ E : knows")
+            Self.assertClean(loops, lr ? "LR" : "TB")
+            XCTAssertEqual(Set(loops.lines.map { "\($0.points[0].x),\($0.points[0].y)" }).count, 3, "each loop its own place")
+        }
+    }
+
+    func testLinesStartAndEndOnTheirOwnBoxes() throws {
+        for lr in [false, true] {
+            let (d, l) = try layout((lr ? "direction LR\n" : "") + "A ||--o{ B : x\nB ||--o{ C : y\nC ||--o{ A : z\nD }o--|| C : w\nB ||--o{ B : s")
+            for line in l.lines {
+                let rel = d.relationships[line.relationship]
+                XCTAssertTrue(Self.onEdge(line.points.first!, l.boxes[rel.from]), "from end on the from box")
+                XCTAssertTrue(Self.onEdge(line.points.last!, l.boxes[rel.to]), "to end on the to box")
+            }
+        }
+    }
+
+    static func onEdge(_ p: (x: Double, y: Double), _ b: ERLayout.Box) -> Bool {
+        let inX = p.x >= b.x - 0.01 && p.x <= b.x + b.w + 0.01, inY = p.y >= b.y - 0.01 && p.y <= b.y + b.h + 0.01
+        let onX = abs(p.x - b.x) < 0.01 || abs(p.x - b.x - b.w) < 0.01, onY = abs(p.y - b.y) < 0.01 || abs(p.y - b.y - b.h) < 0.01
+        return inX && inY && (onX || onY)
     }
 
     func testRandomGraphsHaveNoOverlapsAndNoLineThroughABox() throws {
@@ -151,7 +213,8 @@ final class ERDiagramTests: XCTestCase {
             var body = round % 3 == 0 ? "direction LR\n" : ""
             for i in 0..<count { body += "E\(i) {\n" + String(repeating: "  int f\n", count: Int.random(in: 0...4, using: &generator)) + "}\n" }
             for _ in 0..<Int.random(in: 0...(count * 2), using: &generator) {
-                let a = Int.random(in: 0..<count, using: &generator), b = Int.random(in: 0..<count, using: &generator)
+                let a = Int.random(in: 0..<count, using: &generator)
+                let b = Int.random(in: 0..<10, using: &generator) == 0 ? a : Int.random(in: 0..<count, using: &generator)
                 let ends = ["||", "|o", "}o", "}|"].randomElement(using: &generator)!
                 body += "E\(a) \(ends)--o{ E\(b) : r\n"
             }
@@ -162,7 +225,8 @@ final class ERDiagramTests: XCTestCase {
         }
     }
 
-    /// No two boxes overlap, and no line segment enters a box (end points touch the box's edge only).
+    /// No two boxes overlap, no line segment enters a box (end points touch the box's edge only), and no label covers
+    /// a box.
     static func assertClean(_ l: ERLayout, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
         for (i, a) in l.boxes.enumerated() {
             for b in l.boxes[(i + 1)...] {
@@ -178,6 +242,12 @@ final class ERDiagramTests: XCTestCase {
                     XCTAssertFalse(inside, "a line passes through a box \(message)", file: file, line: line)
                 }
             }
+            let (lx0, lx1) = (path.label.x - path.labelWidth / 2, path.label.x + path.labelWidth / 2)
+            let (ly0, ly1) = (path.label.y - 9, path.label.y + 9)
+            for box in l.boxes {
+                let covers = lx1 > box.x + 0.5 && lx0 < box.x + box.w - 0.5 && ly1 > box.y + 0.5 && ly0 < box.y + box.h - 0.5
+                XCTAssertFalse(covers, "a label covers a box \(message)", file: file, line: line)
+            }
         }
     }
 
@@ -185,7 +255,7 @@ final class ERDiagramTests: XCTestCase {
 
     func testTheSVGIsSafeWellFormedAndHasItsTextTwin() {
         // Mermaid strings cannot hold a double quote; `#quot;` decodes to one.
-        let hostile = "#quot;'><script>alert</script>\u{202E}\u{07}<img onerror=x>"
+        let hostile = "#65534;#quot;'><script>alert</script>\u{202E}\u{07}<img onerror=x>"
         let markdown = """
         ```mermaid
         erDiagram
