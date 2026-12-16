@@ -130,6 +130,8 @@ final class AppController {
     private(set) lazy var scheduleRunner = ScheduleRunner(controller: self)
     /// Instructions kept for busy panes (`cmds queue`).
     private(set) lazy var paneQueue = PaneQueueRunner(controller: self)
+    /// `team.status` (#839).
+    private(set) lazy var teamBoard = TeamBoardSource(controller: self)
     private(set) lazy var powerNotice = PowerNoticeRunner(controller: self)
     private(set) lazy var stallNotice = StallNoticeRunner(controller: self)
     let subagentSubject = PassthroughSubject<Void, Never>()

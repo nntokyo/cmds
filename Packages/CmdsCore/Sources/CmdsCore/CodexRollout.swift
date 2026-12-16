@@ -550,6 +550,31 @@ public enum AgentProcessClassifier {
         return nil
     }
 
+    /// Agent CLIs cmds has no other evidence for, by executable or script name, with the name the team board shows
+    /// (#839, #841). One row per CLI; `agent(executablePath:arguments:)` is asked first.
+    public static let otherAgents: [(names: Set<String>, display: String)] = [
+        (["gemini"], "Gemini CLI"),
+        (["aider"], "Aider"),
+        (["opencode"], "opencode"),
+        (["cursor-agent"], "Cursor Agent"),
+        (["amp"], "Amp"),
+        (["goose"], "Goose"),
+        (["qwen"], "Qwen Code"),
+    ]
+
+    /// The display name of another agent CLI the process runs (`gemini`, or `node …/bin/gemini`), else nil.
+    public static func otherAgentName(executablePath: String, arguments: [String]) -> String? {
+        guard agent(executablePath: executablePath, arguments: arguments) == nil else { return nil }
+        let executable = (executablePath as NSString).lastPathComponent
+        let first = arguments.first.map { ($0 as NSString).lastPathComponent } ?? ""
+        let scriptName = ((arguments.dropFirst().first ?? "") as NSString).lastPathComponent
+        let script = scriptName.hasSuffix(".js") ? String(scriptName.dropLast(3)) : scriptName
+        for row in otherAgents where row.names.contains(executable) || row.names.contains(first) || row.names.contains(script) {
+            return row.display
+        }
+        return nil
+    }
+
     private static let serviceCommands: Set<String> = ["app-server", "exec-server", "mcp-server"]
     private static let utilityCommands: Set<String> = [
         "login", "logout", "mcp", "completion", "sandbox", "debug", "features", "doctor", "update", "app",
