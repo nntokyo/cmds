@@ -127,6 +127,8 @@ public enum SQLDDL {
             var primaryNames: Set<String> = []
             private(set) var uniques: [Unique] = []
             private var uniqueAt: [[String]: Int] = [:]
+            /// Unique keys by each folded column they hold.
+            private var uniquesOf: [String: [Int]] = [:]
             var keys: [Key] = []
             var unnamedKeys = 0
             var tooManyColumns = false
@@ -164,8 +166,9 @@ public enum SQLDDL {
                 if column.name != old { unindexColumn(old, i); indexColumn(column.name, i) }
             }
 
-            mutating func addColumn(_ column: DatabaseSchema.Column) {
-                if let i = self.column(column.name) { modifyColumn(i) { $0 = column }; return }
+            /// `exact`: in `CREATE TABLE`, where `"Email"` and `email` are two columns (a true duplicate is an error).
+            mutating func addColumn(_ column: DatabaseSchema.Column, exact only: Bool = false) {
+                if let i = only ? exact[column.name] : self.column(column.name) { modifyColumn(i) { $0 = column }; return }
                 guard columnCount < maxColumns else { tooManyColumns = true; return }
                 slots.append(column)
                 indexColumn(column.name, slots.count - 1)
@@ -190,13 +193,35 @@ public enum SQLDDL {
                 guard uniques.count < maxColumns else { return }
                 uniques.append(Unique(columns: list, names: names, alias: alias))
                 uniqueAt[key] = uniques.count - 1
+                for column in Set(key) { uniquesOf[column, default: []].append(uniques.count - 1) }
             }
 
             mutating func changeUniques(_ change: (inout [Unique]) -> Void) {
                 change(&uniques)
                 uniqueAt = [:]
-                for (i, u) in uniques.enumerated() where uniqueAt[u.key] == nil { uniqueAt[u.key] = i }
+                uniquesOf = [:]
+                for (i, u) in uniques.enumerated() {
+                    if uniqueAt[u.key] == nil { uniqueAt[u.key] = i }
+                    for column in Set(u.key) { uniquesOf[column, default: []].append(i) }
+                }
             }
+
+            /// A column renamed in the unique keys that hold it, their index kept in step.
+            mutating func renameInUniques(_ key: String, to newKey: String, _ swap: ([String]) -> [String]) {
+                guard key != newKey, let holding = uniquesOf.removeValue(forKey: key) else {
+                    for u in uniquesOf[key] ?? [] { uniques[u].columns = swap(uniques[u].columns) }
+                    return
+                }
+                for u in holding {
+                    let old = uniques[u].key
+                    uniques[u].columns = swap(uniques[u].columns)
+                    if uniqueAt[old] == u { uniqueAt[old] = nil }
+                    if uniqueAt[uniques[u].key] == nil { uniqueAt[uniques[u].key] = u }
+                }
+                uniquesOf[newKey, default: []].append(contentsOf: holding)
+            }
+
+            func uniquesHold(_ key: String) -> Bool { uniquesOf[key]?.isEmpty == false }
 
             /// Every key name the table holds.
             var keyNames: Set<String> {
@@ -222,6 +247,8 @@ public enum SQLDDL {
         var virtuals: [String] = []
         var unread: [String] = []
         var other = 0
+        /// The text being read is MySQL's.
+        var mysql = false
 
         func index(_ name: String) -> Int? {
             let key = fold(name)
@@ -252,6 +279,7 @@ public enum SQLDDL {
         }
 
         mutating func read(_ text: String, file: String? = nil, mysql: Bool) {
+            self.mysql = mysql
             for statement in SQLTokens.statements(text, mysql: mysql) {
                 let place = file.map { "\($0) line \(statement.line)" } ?? "line \(statement.line)"
                 if statement.tooLarge {
@@ -433,7 +461,7 @@ public enum SQLDDL {
                 var e = Cursor(element)
                 if !constraint(&e, table: t) {
                     var e2 = Cursor(element)
-                    if let column = columnDefinition(&e2, table: t) { tables[t].addColumn(column) }
+                    if let column = columnDefinition(&e2, table: t) { tables[t].addColumn(column, exact: true) }
                 }
             }
             if c.word("INHERITS") { unread.append("table \(name): inherited columns (\(place))") }
@@ -512,6 +540,8 @@ public enum SQLDDL {
             }
             // MySQL `KEY name (columns)`, `INDEX …`, `FULLTEXT …`, `SPATIAL …`: not a column named key
             // (`key varchar(10)`), period or fulltext, told apart by what the parentheses hold.
+            // In MySQL these words are reserved, so they always start an index line.
+            if mysql, c.peekWord("KEY") || c.peekWord("INDEX") || c.peekWord("FULLTEXT") || c.peekWord("SPATIAL") { return true }
             var probe = c
             if probe.anyWord(["KEY", "INDEX", "FULLTEXT", "SPATIAL"]) != nil {
                 _ = probe.anyWord(["KEY", "INDEX"])
@@ -692,6 +722,16 @@ public enum SQLDDL {
         }
 
         mutating func renameTable(_ t: Int, to name: String) {
+            // MySQL renames its own foreign key names with the table (`c_ibfk_1` to `d_ibfk_1`).
+            let old = fold(lastPart(tables[t].name)) + "_ibfk_", new = fold(lastPart(name)) + "_ibfk_"
+            for k in tables[t].keys.indices {
+                for n in tables[t].keys[k].names where n.hasPrefix(old) {
+                    let renamed = new + n.dropFirst(old.count)
+                    tables[t].keys[k].names.remove(n)
+                    tables[t].keys[k].names.insert(renamed)
+                    register([renamed], table: t)
+                }
+            }
             unlist(t)
             tables[t].name = name
             list(t)
@@ -699,11 +739,13 @@ public enum SQLDDL {
 
         mutating func dropColumn(_ column: String, in t: Int) {
             guard let i = tables[t].column(column), let real = tables[t].slots[i]?.name else { return }
-            let b = tables[t]
+            // No copy of the table is kept: changing it while one is held would copy all its columns.
+            let key = fold(real)
+            func holds(_ list: [String]) -> Bool { list.contains { fold($0) == key } }
             tables[t].removeColumn(i)
-            if b.has(b.primaryKey, real) { tables[t].primaryKey = [] }
-            if b.uniques.contains(where: { b.has($0.columns, real) }) { tables[t].changeUniques { $0.removeAll { b.has($0.columns, real) } } }
-            tables[t].keys.removeAll { b.has($0.columns, real) }
+            if holds(tables[t].primaryKey) { tables[t].primaryKey = [] }
+            if tables[t].uniquesHold(key) { tables[t].changeUniques { $0.removeAll { $0.key.contains(key) } } }
+            if tables[t].keys.contains(where: { holds($0.columns) }) { tables[t].keys.removeAll { holds($0.columns) } }
         }
 
         mutating func renameColumn(_ from: String, to: String, in t: Int) {
@@ -712,12 +754,8 @@ public enum SQLDDL {
             func swap(_ list: [String]) -> [String] { list.map { fold($0) == key ? to : $0 } }
             tables[t].modifyColumn(i) { $0.name = to }
             tables[t].primaryKey = swap(tables[t].primaryKey)
-            tables[t].changeUniques { uniques in
-                for u in uniques.indices {
-                    uniques[u].columns = swap(uniques[u].columns)
-                    if uniques[u].alias == key { uniques[u].alias = fold(to) }
-                }
-            }
+            // MySQL keeps an index's name when its column is renamed, so the alias stays.
+            tables[t].renameInUniques(key, to: fold(to), swap)
             for k in tables[t].keys.indices { tables[t].keys[k].columns = swap(tables[t].keys[k].columns) }
         }
 

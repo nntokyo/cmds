@@ -107,9 +107,9 @@ struct SQLTokens {
             if count > maxTokens, !tooLarge { tooLarge = true; current = [] }
             if !tooLarge { current.append(token) }
         }
-        /// `# ` alone at the start of a line: a comment whatever the dialect (no operator starts a line that way).
+        /// `#` at the start of a line, not PostgreSQL's `#>`, `#-` or `##`: a comment whatever the dialect.
         func lineComment(_ k: Int) -> Bool {
-            guard at(k + 1).map({ $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" }) ?? true else { return false }
+            guard at(k + 1).map({ $0 != ">" && $0 != "-" && $0 != "#" }) ?? true else { return false }
             var j = k - 1
             while j >= 0, s[j] == " " || s[j] == "\t" { j -= 1 }
             return j < 0 || s[j] == "\n"
@@ -200,6 +200,8 @@ struct SQLTokens {
                 // `E'…'`: the word before is the prefix and backslashes escape (always in MySQL).
                 let escaped = mysql || current.last.map { $0.kind == .word && $0.text.caseInsensitiveCompare("E") == .orderedSame } ?? false
                 let end = closing("'", from: i + 1, backslash: escaped)
+                // `'it\'s'` read without escapes: a string ending in a backslash, a word right after it.
+                if !escaped, end >= 2, s[end - 2] == "\\", let next = at(end), isWordStart(next) { hints.mysql += 2 }
                 add(Token(kind: .string, text: slice(i + 1, end - 1), line: tokenLine))
                 newlines(i, end)
                 i = end

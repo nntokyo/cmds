@@ -454,6 +454,28 @@ final class SQLDDLTests: XCTestCase {
         XCTAssertEqual(schema.tables.map(\.name), ["a"])
     }
 
+    func testThirdReviewCases() {
+        func uniques(_ schema: DatabaseSchema, _ table: String) -> [[String]] { schema.tables.first { $0.name == table }?.uniques ?? [] }
+        // MySQL index lines named like types stay indexes.
+        let ev = SQLDDL.read("CREATE TABLE `ev` (id int PRIMARY KEY, time datetime, year int, INDEX time (time), KEY year (year), KEY point (year));")
+        XCTAssertEqual(ev.tables.first?.columns.map(\.name), ["id", "time", "year"])
+        // Quoted names differing in case are two columns.
+        let cased = SQLDDL.read(#"CREATE TABLE t (id int PRIMARY KEY, "Email" text, email text NOT NULL); ALTER TABLE t DROP COLUMN "Email";"#)
+        XCTAssertEqual(cased.tables.first?.columns.map(\.name), ["id", "email"])
+        // MySQL keeps an index name when its column is renamed.
+        let renamed = SQLDDL.read("CREATE TABLE `t` (id int PRIMARY KEY, a int, UNIQUE (a)); ALTER TABLE t RENAME COLUMN a TO b; ALTER TABLE t DROP INDEX a;")
+        XCTAssertEqual(uniques(renamed, "t"), [])
+        // MySQL renames its foreign key names with the table.
+        let ibfk = SQLDDL.read("CREATE TABLE p (id int PRIMARY KEY); CREATE TABLE c (id int, p_id int, FOREIGN KEY (p_id) REFERENCES p (id)); RENAME TABLE c TO d; ALTER TABLE d DROP FOREIGN KEY d_ibfk_1;")
+        XCTAssertEqual(keys(ibfk, "d"), [])
+        // Unmarked MySQL: a hash comment without a space, an escaped quote.
+        XCTAssertEqual(SQLDDL.read("#user's table\nCREATE TABLE a (id int);\nCREATE TABLE b (id int);").tables.map(\.name), ["a", "b"])
+        XCTAssertEqual(SQLDDL.read("CREATE TABLE a (id int, n varchar(9) DEFAULT 'it\\'s'); CREATE TABLE b (id int);").tables.map(\.name), ["a", "b"])
+        // PostgreSQL's #> at a line start stays an operator.
+        let pg = SQLDDL.read("CREATE VIEW v AS SELECT data\n#> '{a}' AS x FROM t; CREATE TABLE u (id int);")
+        XCTAssertEqual(pg.tables.map(\.name), ["u"])
+    }
+
     func testRender() {
         let tokens = SQLTokens.statements("x numeric ( 10 , 2 ) int [ ] timestamp with time zone").first!.tokens
         XCTAssertEqual(SQLDDL.Cursor.render(tokens), "x numeric(10, 2) int[] timestamp with time zone")
