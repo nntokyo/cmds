@@ -212,7 +212,8 @@ cmds treats an account's config folder as two kinds of things:
   shortens it.
 - A change of network or a wake from sleep allows one early try, at most once per backoff period. It is skipped while an
   ssh is still connecting. Then the backoff goes on from where it was.
-- The status says when the next try is. "Reconnect now" (the user's action) is always allowed.
+- The status says when the next try is. Changing the settings, or turning remote access off and on (the person's
+  action), starts afresh.
 
 ## Security
 
@@ -236,9 +237,10 @@ cmds treats an account's config folder as two kinds of things:
    - a switch's continue run stays in its pane (problem 2);
    - the input box read again before Return, and the raw-send guard (3);
    - the note's CronList wording (part of 4);
-   - the reconnect backoff (6);
-   - the configuration check (5), read only, in `cmds accounts`, Settings and the switch's warning.
+   - the reconnect backoff (6).
 2. **Next:**
+   - the configuration check (5), read only, in `cmds accounts`, Settings and the switch's warning (moved here so the
+     first fixes ship sooner);
    - the *resuming* phase, saved;
    - lineage;
    - the account question with both wordings, waiting through it, and the Exit / Change login outcome.

@@ -19,6 +19,7 @@ final class PaneQueueRunner {
         var since: Date
         var enterAt: Date?
         var screen = ScreenStability()
+        var returnHeldSince: Date?
     }
 
     unowned let controller: AppController
@@ -212,6 +213,15 @@ final class PaneQueueRunner {
             move(&delivery, to: .typing, now: now)
         case .enter:
             guard let terminal else { return end(item, .failed, now: now) }
+            // Read the box again before Return (#858): only the pasted instruction may be sent.
+            let check = terminal.returnCheck(after: item.text, agent: observation.agent)
+            if !check.go {
+                let since = delivery.returnHeldSince ?? now
+                delivery.returnHeldSince = since
+                if now.timeIntervalSince(since) < check.grace { return }
+                scheduleLog.notice("queue: input box changed before Return in \(tag, privacy: .public), not sent")
+                return end(item, .failed, now: now)
+            }
             terminal.sendText("\r")
             delivery.enterAt = now
             move(&delivery, to: .confirming, now: now)

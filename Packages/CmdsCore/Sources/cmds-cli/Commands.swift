@@ -474,7 +474,9 @@ extension CLI {
             guard !ctx.args.positionals.isEmpty else { throw CLIError.usage("usage: cmds send [--pane P] [--enter] <text…|->") }
             var text = ctx.args.positionals == ["-"] ? readStandardInput() : ctx.args.positionals.joined(separator: " ")
             if ctx.args.has("enter") { text += "\n" }
-            let result = try ctx.call("pane.send_text", ["pane": ctx.pane.json, "text": .string(text)])
+            // The pane we run in, so the app refuses to answer another pane's permission prompt for the person (#858).
+            let result = try ctx.call("pane.send_text", ["pane": ctx.pane.json, "text": .string(text),
+                                                         "caller": ctx.envPane.map(JSONValue.string) ?? .null])
             if ctx.json { ctx.printJSON(result) }
         },
         Command(name: "wait", usage: "wait [--pane P] [--after N] [--timeout S] [--lines N]",

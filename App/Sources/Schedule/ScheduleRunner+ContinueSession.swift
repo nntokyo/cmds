@@ -4,9 +4,34 @@ import CmdsCore
 /// `continueSession` runs: the pane holding the Claude Code or Codex session gets the prompt; a session that is not
 /// running is resumed first, in its pane or in a new background workspace.
 extension ScheduleRunner {
+    /// The pane a run cmds made after a switch or a restart belongs to (`ownPaneOnly`): its tag only, never a search.
+    func ownPane(_ action: ContinueSession) -> Pane? {
+        guard let tag = action.paneTag, case .pane(let paneID) = controller.resolveScheduleTarget(.tag(tag)) else { return nil }
+        return controller.workspaces.flatMap(\.orderedPanes).first { $0.id == paneID }
+    }
+
     func beginContinue(_ run: ActiveScheduleRun, _ action: ContinueSession, account: ClaudeAccount?, now: Date) {
         let id = action.sessionID
         let pane: Pane
+        // Runs cmds makes after a switch or a restart (#858): that pane only. Searching elsewhere, or opening a
+        // workspace, would resume the session a second time while its pane goes on with Claude Code's copy of it.
+        if action.ownPaneOnly {
+            guard let own = ownPane(action) else { return finish(run, .skipped, .paneNotFound) }
+            // Told on the pane itself (its attention names it), not in an anonymous notification per pane.
+            run.record.pane = own.id
+            let holds = sessionRecord(id, agent: action.agent, in: own) != nil
+            if let usage = own.agentUsage, usage.agent == action.agent, let running = usage.sessionID {
+                // The agent reports its session: another id is Claude Code's copy (or another session).
+                guard running == id else { return finish(run, .skipped, .sessionMovedOn) }
+            } else if own.agentUsage == nil, !holds {
+                // Nothing running and nothing to resume (dismissed, or the agent exited and was forgotten).
+                return finish(run, .skipped, .agentNotRunning)
+            } else if !holds, own.agentUsage?.agent != action.agent {
+                return finish(run, .skipped, .sessionMovedOn)
+            }
+            pane = own
+            return continueIn(pane, run, action, account: account, now: now)
+        }
         switch sessionPane(action) {
         case .pane(let found):
             pane = found
@@ -26,6 +51,13 @@ extension ScheduleRunner {
                         expect: ScheduleRunTiming.Expectation(agent: action.agent, sessionID: id, startsAgent: true, ownsPane: true),
                         now: now)
         }
+        continueIn(pane, run, action, account: account, now: now)
+    }
+
+    /// The session is in `pane` (running, remembered or offered): (a) prompt it, or (b) resume it there first.
+    private func continueIn(_ pane: Pane, _ run: ActiveScheduleRun, _ action: ContinueSession, account: ClaudeAccount?,
+                            now: Date) {
+        let id = action.sessionID
         guard claim(pane, for: run) else { return }
         if let usage = pane.agentUsage {
             // (a) Running: only the same session, under the run's account (else an automatic switch moved it).
@@ -133,7 +165,8 @@ extension ScheduleRunner {
                                       trigger: .once(at: now),
                                       action: .continueSession(ContinueSession(agent: session.agent, sessionID: session.sessionID,
                                                                                cwd: session.cwd, prompt: prompt,
-                                                                               paneTag: controller.scheduleTag(for: pane))),
+                                                                               paneTag: controller.scheduleTag(for: pane),
+                                                                               ownPaneOnly: true)),
                                       late: .skip, notify: .failures, warn: false)
             let schedule = Schedule(id: "resume-\(pane.id)", draft: draft, origin: .app, createdAt: now)
             startRun(schedule, cause: .manual, dueAt: now)

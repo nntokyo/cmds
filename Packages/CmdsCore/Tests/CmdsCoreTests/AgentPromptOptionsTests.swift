@@ -166,4 +166,19 @@ final class AgentPromptOptionsTests: XCTestCase {
         XCTAssertEqual(question.options.last?.label, "No, cancel")
         XCTAssertEqual(ChatSendGate.verdict(rows: rows, agent: .antigravity), .question(question))
     }
+
+    /// Raw sends from other agents stop at what only the person answers (#858).
+    func testAsksThePerson() {
+        let permission = ["⏺ Bash(rm -rf build)", "", " Do you want to proceed?", " ❯ 1. Yes",
+                          "   2. Yes, and don't ask again for rm commands", "   3. No, and tell Claude what to do differently (esc)"]
+        XCTAssertTrue(AgentPromptOptions.asksThePerson(screen: permission.joined(separator: "\n")))
+        let account = ["This session belongs to another account", "", "❯ Exit Claude Code", "  Change login", "  Copy to spare"]
+        XCTAssertTrue(AgentPromptOptions.asksThePerson(screen: account.joined(separator: "\n")))
+        let prompt = ["⏺ Done.", "1. first", "2. second", "", String(repeating: "─", count: 40), "❯ ", String(repeating: "─", count: 40)]
+        XCTAssertFalse(AgentPromptOptions.asksThePerson(screen: prompt.joined(separator: "\n")), "a list in output, the prompt below")
+        XCTAssertFalse(AgentPromptOptions.asksThePerson(screen: "~/src $ "))
+        let quoted = ["⏺ The dialog says:", "This session belongs to another account", "❯ Exit Claude Code",
+                      String(repeating: "─", count: 40), "❯ ", String(repeating: "─", count: 40)]
+        XCTAssertFalse(AgentPromptOptions.asksThePerson(screen: quoted.joined(separator: "\n")), "its words above an input box are output")
+    }
 }

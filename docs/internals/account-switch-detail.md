@@ -69,8 +69,8 @@ In `SyncRemote` (CmdsCore) and `SyncRemoteAccess`:
   It never resets `failures`. Repeated path updates within the same period do nothing.
 - **An ssh still running on the old interface** is left to its ServerAlive timeout (about 45 s). Its exit then counts
   by the rules above.
-- **Status:** the status line gives the next try's time. "Reconnect" from the menu resets `failures` (the person's
-  choice).
+- **Status:** the status line gives the next try's time. Changing the remote access settings (or turning it off and on)
+  resets `failures` (the person's choice); there is no separate Reconnect action.
 - **Settings:** the connection settings are not changed or migrated.
 
 ## 5. Resuming, lineage and the account question (second release)
@@ -261,7 +261,7 @@ A failed link after a rename moves the folder back.
   - a 5 s run counts as a failure;
   - delays grow to 300 s and never exceed it with jitter;
   - five path updates in one period give one early try, none while ssh is connecting, and none reset the count;
-  - "Reconnect" resets it;
+  - a settings change resets it;
   - up time does not count sleep (an injected clock).
 - **Resuming and lineage (second release):**
   - the phase survives a restart and resumes the newest lineage id under the target, not the original under its owner;

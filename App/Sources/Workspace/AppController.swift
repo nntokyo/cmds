@@ -437,9 +437,20 @@ final class AppController {
     }
 
     /// With `openedBy` (`cmds mcp` terminal_send, #171): only into a pane opened from that terminal pane.
-    func sendText(paneID: String?, text: String, openedBy: String? = nil) throws {
+    /// `caller`: the pane an agent or script sends from (its CLI's CMDS_PANE_ID, MCP's terminal); nil for cmds itself
+    /// and a terminal outside cmds. A caller cannot type into another pane while it asks something only the person
+    /// answers (#858): a guard against an agent answering a permission prompt by mistake, not a boundary (a process
+    /// that hides its pane is not stopped).
+    func sendText(paneID: String?, text: String, openedBy: String? = nil, caller: String? = nil) throws {
         try checkOpener(paneID, openedBy)
-        try terminal(for: paneID).sendText(text)
+        let terminal = try terminal(for: paneID)
+        // MCP is always an agent; the CLI only when its pane runs one (a person's `cmds send` in a shell is theirs).
+        let agentCaller = openedBy ?? caller.flatMap { pane(id: $0)?.agentUsage != nil ? $0 : nil }
+        if let from = agentCaller, try resolvePane(paneID).id != from,
+           AgentPromptOptions.asksThePerson(screen: terminal.visibleText()) {
+            throw RPCError.invalidParams("the pane shows a question only the user answers (a permission prompt, a choice or an account question); nothing was typed")
+        }
+        terminal.sendText(text)
     }
 
     /// An instruction or reply for an agent as one paste, line breaks inside it (`TerminalSurface.pastePrompt`); the

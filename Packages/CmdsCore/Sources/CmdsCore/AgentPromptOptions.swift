@@ -48,6 +48,16 @@ public struct AgentPromptOptions: Equatable, Sendable {
     static let maxBlankLinesAboveOptions = 2
 
     /// The menu at the bottom of `text` (a pane's visible screen, rows separated by "\n"); nil when there is none.
+    /// The screen asks something only the person answers (#858): a numbered choice (a permission prompt, an agent's
+    /// question) or Claude Code's question about a session another account started. Another agent's raw send
+    /// (`cmds send`, MCP `terminal_send`) would answer it, so it is refused then.
+    public static func asksThePerson(screen: String) -> Bool {
+        if parse(screen) != nil { return true }
+        // The account question replaces the input box; its words in output above a box are not it (#787).
+        return ClaudeFolderTrust.otherAccountQuestion(screen: screen)
+            && AgentInputBox.state(rows: screen.components(separatedBy: "\n")) == .missing
+    }
+
     public static func parse(_ text: String) -> AgentPromptOptions? {
         parse(lines: text.components(separatedBy: "\n"))
     }

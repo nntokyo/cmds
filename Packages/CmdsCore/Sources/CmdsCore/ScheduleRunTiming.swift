@@ -38,6 +38,10 @@ public enum ScheduleRunTiming {
     public static let shellSettleTime: TimeInterval = PaneReadiness.promptSettleTime
     /// Between pasting a prompt and pressing Return.
     public static let enterDelay: TimeInterval = 0.4
+    /// How long Return waits for the input box to hold only the pasted text before the delivery fails (#858).
+    public static let returnCheckGrace: TimeInterval = 3
+    /// How long Return waits for a paste to be drawn at all (the box still empty) before the delivery fails.
+    public static let returnDrawGrace: TimeInterval = 15
     /// After Return, how long a prompt the agent took is watched for Claude Code's failed sign-in answer (in its
     /// transcript) before the run counts as confirmed; seen within about two seconds (#790).
     public static let loginCheckDelay: TimeInterval = 5

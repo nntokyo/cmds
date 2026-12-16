@@ -1,6 +1,8 @@
 import CmdsCore
+import AppKit
 import Darwin
 import Foundation
+import Network
 
 extension Notification.Name {
     /// Posted on main when the remote-access settings or status change.
@@ -46,11 +48,15 @@ final class SyncRemoteAccess {
     private var process: Process?
     /// Settings and ports the running ssh was started for.
     private var running: (settings: SyncRemote.Settings, syncPort: UInt16)?
-    private var failures = 0
+    private var backoff = SyncRemote.Backoff()
     private var restartTimer: DispatchWorkItem?
     private var settleTimer: DispatchWorkItem?
     private var stderrTail = ""
     private var observer: NSObjectProtocol?
+    private var wakeObserver: NSObjectProtocol?
+    /// Network changes: an early try while ssh waits to restart (the backoff allows at most one per wait).
+    private var pathMonitor: NWPathMonitor?
+    private var lastPath: String?
 
     private let settingsURL = CmdsEnv.supportDirectoryURL().appendingPathComponent(SyncRemote.settingsFileName)
     /// Pid of the running ssh, so the next launch can end one left over from a crash.
@@ -69,14 +75,49 @@ final class SyncRemoteAccess {
                                                           queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reconcile() }
         }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
+                                                                         object: nil, queue: .main) { [weak self] _ in
+            // Only with a network: a try before Wi-Fi is back fails and uses up the wait's early try, which the
+            // network change a few seconds later then lacks.
+            MainActor.assumeIsolated {
+                guard let self, self.pathMonitor?.currentPath.status == .satisfied else { return }
+                self.tryEarly(because: "wake")
+            }
+        }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            // Only a real change: the monitor repeats updates for the same path.
+            let key = "\(path.status)|" + path.availableInterfaces.map(\.name).joined(separator: ",")
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, key != self.lastPath else { return }
+                    let first = self.lastPath == nil
+                    self.lastPath = key
+                    if !first, path.status == .satisfied { self.tryEarly(because: "network change") }
+                }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "tokyo.n-n.cmds.sync-remote.path"))
+        pathMonitor = monitor
         reconcile()
+    }
+
+    /// The network came back or changed, or the Mac woke: try now instead of at the end of the wait, when the
+    /// backoff allows (its one early try per wait, and only when the wait is long). Never while ssh runs.
+    private func tryEarly(because why: String) {
+        guard process == nil, running != nil, ingress != nil, let timer = restartTimer,
+              backoff.mayLaunchNow(now: Self.uptime()) else { return }
+        syncLog.notice("remote: early try (\(why, privacy: .public))")
+        timer.cancel()
+        restartTimer = nil
+        launchSSH()
     }
 
     func update(_ new: SyncRemote.Settings) {
         guard new != settings else { return }
         settings = new
         save()
-        failures = 0
+        backoff.reset()
         reconcile()
         didChange()
     }
@@ -143,7 +184,24 @@ final class SyncRemoteAccess {
                 return fail("cannot listen on loopback: \(error)")
             }
         }
+        // A restart asked for now (the sync server or the network changed) waits out the backoff, but for one early
+        // try per wait: ssh must not knock every few seconds on a server that bans such addresses (#858).
+        let now = Self.uptime()
+        guard backoff.mayLaunchNow(now: now) else {
+            let delay = backoff.nextAllowed - now
+            status = LocalizedStatus("Waiting to reconnect; retrying in \(Int(delay.rounded(.up))) s")
+            let timer = DispatchWorkItem { [weak self] in self?.launchSSH() }
+            restartTimer = timer
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: timer)
+            didChange()
+            return
+        }
         launchSSH()
+    }
+
+    /// Seconds on a clock that stops while the Mac sleeps.
+    private static func uptime() -> TimeInterval {
+        TimeInterval(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000
     }
 
     private func launchSSH() {
@@ -187,6 +245,7 @@ final class SyncRemoteAccess {
             return fail("cannot run ssh: \(error.localizedDescription)")
         }
         self.process = process
+        backoff.launched(now: Self.uptime())
         if let info = bsdInfo(process.processIdentifier) {
             let record = SyncRemote.SSHRecord(pid: process.processIdentifier, startSeconds: info.pbi_start_tvsec,
                                               startMicroseconds: info.pbi_start_tvusec)
@@ -207,18 +266,16 @@ final class SyncRemoteAccess {
     }
 
     private func sshExited(status: Int32) {
-        let wasUp = isForwarding
         process = nil
         isForwarding = false
         settleTimer?.cancel()
         settleTimer = nil
         try? FileManager.default.removeItem(at: pidURL)
-        failures = wasUp ? 0 : failures + 1
+        let delay = backoff.ended(now: Self.uptime(), jitter: Double.random(in: 0.8...1))
         let detail = stderrTail.split(whereSeparator: \.isNewline).last.map(String.init) ?? "exit \(status)"
         syncLog.notice("remote: ssh exited (\(status, privacy: .public)): \(detail, privacy: .public)")
         guard wanted != nil else { return stop(status: LocalizedStatus("Off")) }
-        let delay = SyncRemote.restartDelay(failures: wasUp ? 0 : failures - 1)
-        self.status = LocalizedStatus("Disconnected (\(detail)); retrying in \(Int(delay)) s")
+        self.status = LocalizedStatus("Disconnected (\(detail)); retrying in \(Int(delay.rounded(.up))) s")
         let timer = DispatchWorkItem { [weak self] in self?.launchSSH() }
         restartTimer = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: timer)
@@ -234,6 +291,9 @@ final class SyncRemoteAccess {
             self.process = nil
             process.terminationHandler = nil
             if process.isRunning { process.terminate() }
+            // Stopped for a restart (the sync server's port, the network): still an attempt, so a server restarting
+            // every few seconds cannot make ssh knock that often. A settings change resets the backoff first.
+            if backoff.launchedAt != nil { backoff.ended(now: Self.uptime()) }
             try? FileManager.default.removeItem(at: pidURL)
         }
         running = nil

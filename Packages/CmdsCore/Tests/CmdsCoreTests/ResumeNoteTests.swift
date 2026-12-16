@@ -47,13 +47,18 @@ final class ResumeNoteTests: XCTestCase {
         let restart = try XCTUnwrap(ResumeNote.prompt(reason: .restart, cutOff: true, jobs: []))
         XCTAssertEqual(restart, "cmds was restarted while you were working. Continue where you left off.")
         let jobs = [ResumeNote.Job(kind: .cron("3-58/5 * * * *"), prompt: "run\nPROCESS.md"), ResumeNote.Job(kind: .loop, prompt: "")]
-        let withJobs = try XCTUnwrap(ResumeNote.prompt(reason: .accountSwitch(from: "info", to: "ryo"), cutOff: false, jobs: jobs))
-        XCTAssertTrue(withJobs.hasPrefix("cmds moved this session to the Claude account “ryo” because “info” hit its limit."), withJobs)
+        let withJobs = try XCTUnwrap(ResumeNote.prompt(reason: .accountSwitch(from: "work", to: "spare"), cutOff: false, jobs: jobs))
+        XCTAssertTrue(withJobs.hasPrefix("cmds moved this session to the Claude account “spare” because “work” hit its limit."), withJobs)
         XCTAssertTrue(withJobs.contains("`3-58/5 * * * *`: “run PROCESS.md”"), withJobs)
         XCTAssertTrue(withJobs.contains("ScheduleWakeup"))
         XCTAssertTrue(withJobs.contains("cmds schedule from-session --apply"), withJobs)
         XCTAssertFalse(withJobs.contains("\n"), "one line")
         XCTAssertNotNil(ResumeNote.prompt(reason: .restart, cutOff: false, jobs: jobs), "idle, but its jobs are gone")
+        // After a switch the session may be Claude Code's copy, which may or may not carry the jobs (#858).
+        XCTAssertTrue(withJobs.contains("Run CronList first and create with CronCreate only the ones that are missing."), withJobs)
+        let restartJobs = try XCTUnwrap(ResumeNote.prompt(reason: .restart, cutOff: true, jobs: jobs))
+        XCTAssertTrue(restartJobs.contains("create them again with CronCreate as before"), "a restart ended the process: unchanged")
+        XCTAssertFalse(restartJobs.contains("CronList first"))
     }
 
     /// Against a real transcript when one is named (CMDS_TRANSCRIPT), read only; skipped otherwise.

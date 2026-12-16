@@ -5951,6 +5951,16 @@
         }
       }
     },
+    "Waiting to reconnect; retrying in %lld s": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再接続を待っています。%lld秒後に再試行します"
+          }
+        }
+      }
+    },
     "Disconnected (%@); retrying in %lld s": {
       "localizations": {
         "en": {
@@ -12689,6 +12699,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "自分のClaude Codeアカウントを複数登録し、上限に達したら次のアカウントでセッションを続けます。"
+          }
+        }
+      }
+    },
+    "The input box held other text when Return was due, so nothing was sent. The text is still there.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return の時点で入力欄にほかの文字があったため、何も送りませんでした。文字はそのまま残っています。"
+          }
+        }
+      }
+    },
+    "The pane went on with another session, so nothing was resumed elsewhere.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペインが別のセッションで続けていたため、ほかの場所では何も再開しませんでした。"
           }
         }
       }

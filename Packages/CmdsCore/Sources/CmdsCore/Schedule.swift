@@ -282,11 +282,17 @@ public struct ContinueSession: Codable, Equatable, Sendable {
     /// The tag of the pane the schedule was made for (`Pane.scheduleTag`, kept in `session.json`): used when that pane
     /// still holds the session (`ScheduleRunTiming.sessionPane`), also after cmds restarts; else the session decides.
     public var paneTag: String?
+    /// Only the pane of `paneTag` (#858): no other pane is searched and no workspace is opened. Set for the runs cmds
+    /// makes after an account switch or a restart, which are about that pane's agent; a session Claude Code copied
+    /// there under a new id must not be resumed a second time elsewhere.
+    public var ownPaneOnly: Bool
 
     public static let defaultPrompt = "continue"
 
     public init(agent: AgentKind = .claude, sessionID: String, cwd: String? = nil, account: String? = nil,
-                prompt: String = ContinueSession.defaultPrompt, pane: String? = nil, paneTag: String? = nil) {
+                prompt: String = ContinueSession.defaultPrompt, pane: String? = nil, paneTag: String? = nil,
+                ownPaneOnly: Bool = false) {
+        self.ownPaneOnly = ownPaneOnly
         self.agent = agent
         self.sessionID = sessionID
         self.cwd = cwd
@@ -296,7 +302,7 @@ public struct ContinueSession: Codable, Equatable, Sendable {
         self.paneTag = paneTag
     }
 
-    private enum CodingKeys: String, CodingKey { case agent, sessionID, cwd, account, prompt, pane, paneTag }
+    private enum CodingKeys: String, CodingKey { case agent, sessionID, cwd, account, prompt, pane, paneTag, ownPaneOnly }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -310,6 +316,7 @@ public struct ContinueSession: Codable, Equatable, Sendable {
         prompt = c.lenientString(.prompt) ?? Self.defaultPrompt
         pane = c.lenientString(.pane)
         paneTag = c.lenientString(.paneTag).flatMap { ScheduleIDs.isValid($0, prefix: ScheduleIDs.paneTagPrefix) ? $0 : nil }
+        ownPaneOnly = (try? c.decodeIfPresent(Bool.self, forKey: .ownPaneOnly)) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -320,6 +327,7 @@ public struct ContinueSession: Codable, Equatable, Sendable {
         try c.encodeIfPresent(account, forKey: .account)
         try c.encode(prompt, forKey: .prompt)
         try c.encodeIfPresent(paneTag, forKey: .paneTag)
+        if ownPaneOnly { try c.encode(true, forKey: .ownPaneOnly) }
     }
 }
 
@@ -940,6 +948,10 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
     case differentSession
     /// Several panes hold the session, and the schedule's own pane is not one of them.
     case ambiguousSession
+    /// An `ownPaneOnly` run: its pane went on with another session (#858).
+    case sessionMovedOn
+    /// The agent's input box held more than the pasted prompt when Return was due: nothing was sent (#858).
+    case inputChanged
     case movedToOtherAccount
     case notClaude
     case notCodex
@@ -1007,6 +1019,8 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
         case .agentNotRunning: return "no agent was running in the pane"
         case .differentSession: return "the pane was running a different session"
         case .ambiguousSession: return "several panes hold the session"
+        case .sessionMovedOn: return "the pane went on with another session (nothing was resumed elsewhere)"
+        case .inputChanged: return "the input box held other text when Return was due, so nothing was sent (the text is still there)"
         case .movedToOtherAccount: return "the session had moved to another account"
         case .notClaude: return "the agent in the pane is not Claude Code"
         case .notCodex: return "the agent in the pane is not Codex"
