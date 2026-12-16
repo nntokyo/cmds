@@ -212,8 +212,9 @@ deferred to after the reset when no switch can happen (`ContinueAtReset` exists 
 showing the question reads `asks`, as only the person answers it). A permission prompt, question or choice on screen
 reads `asks` too and is told by the stall notice; only idle leaves those panes out, and their errors are not read.
 Order checks count `switching` as work (a switch quits only an idle agent, so it follows the order's turn). Queue
-holds are still reported (`waiting`), with their reason. Not yet: the one summary line for panes waiting at the
-account question.
+holds are still reported (`waiting`), with their reason. Panes asking Claude Code's account question while resuming
+(`StallNotice.Asking.accountQuestion`: `isResuming && questionShown`) are one stall, reason `accountQuestion`, with
+`panes` and a fixed key (part 5).
 
 **As built (part 4):** not an `Outcome` case but optional `TeamOrder.stoppedAtLimit` (with `limitDeferredSince`,
 `limitSettling`), so an older cmds still decodes the orders. `Pane.limitHitAt` is set by `handleLimitHit` for a new
