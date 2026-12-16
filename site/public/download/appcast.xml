@@ -7,42 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.117.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.117.0</link>
-      <sparkle:version>141</sparkle:version>
-      <sparkle:shortVersionString>0.117.0</sparkle:shortVersionString>
+      <title>cmds 0.118.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.118.0</link>
+      <sparkle:version>142</sparkle:version>
+      <sparkle:shortVersionString>0.118.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 20:13:54 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 20:55:29 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>Claude のアカウントの間で指示を共有できるようになりました。設定 › Claude アカウント › 「設定を共有…」（または <code>cmds accounts share-config</code>）で、ホームアカウントの CLAUDE.md・agents・skills・commands・output-styles をほかのアカウントに渡します。先に計画を表示し、「共有」を選んだときだけ実行します。アカウント独自のフォルダは日付付きの名前で残し、ホームにないファイルはホームへコピーします。内容が違うファイルはコピーせず一覧に出します。何も削除せず、設定（settings.json）やサインインには触れません（#858）。</li>
-</ul>
-<h3>変更</h3>
-<ul>
-<li><code>cmds accounts check-config</code> は、設定の共有と同じホームアカウント（<code>--home</code>、なければ <code>~/.claude</code> のアカウント、なければ最初のアカウント）と比べます（#858）。</li>
-</ul>
-<h3>修正</h3>
-<ul>
-<li><code>cmds queue add</code>・<code>cmds team send</code>・<code>queue.add</code> は、Claude Code のスラッシュコマンド（または自分のコマンドやスキル）で始まる800文字を超える指示を、理由を示して受け付けません。Claude Code はこれを貼り付けた文字として送るため、長い要点を付けた <code>/compact</code> などが動きませんでした（#895）。</li>
+<li>Claude のアカウントの間で settings.json の設定を、キーを1つずつ選んで写せるようになりました。設定 › Claude アカウント › 「設定を写す…」で写し元と写し先を選び、写すキーにチェックを入れます（<code>cmds accounts copy-settings --from A --to B</code> でも同じことができます）。最初は何もチェックされていません。動くもの・許可・サインインを変えるキー（permissions、hooks、MCP サーバー、env など）には「要確認」と出ます。写し先のファイルは先にコピーを残し、表示するのはキーの名前だけで、値は出しません。ステータスラインは写しません（#858）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Share instructions between Claude accounts: Settings › Claude Accounts › Share Configuration… (or <code>cmds accounts share-config</code>) gives the other accounts the home account's CLAUDE.md, agents, skills, commands and output styles. It shows the plan first and shares only when you choose Share. An account's own folder is kept under a dated name and what the home lacks is copied into it; files that differ are listed, not copied. Nothing is deleted, and settings.json and sign-ins are not touched (#858).</li>
-</ul>
-<h3>Changed</h3>
-<ul>
-<li><code>cmds accounts check-config</code> compares with the same home account as sharing (<code>--home</code>, else the account at <code>~/.claude</code>, else the first) (#858).</li>
-</ul>
-<h3>Fixed</h3>
-<ul>
-<li><code>cmds queue add</code>, <code>cmds team send</code> and <code>queue.add</code> refuse an instruction of more than 800 characters that starts with a Claude Code slash command (or one of your commands or skills), and say why: Claude Code sent such a paste as a message, so a <code>/compact</code> with a long note did not run (#895).</li>
+<li>Copy settings.json settings between Claude accounts one key at a time: Settings › Claude Accounts › Copy Settings… lets you choose From and To and tick the keys to copy (or use <code>cmds accounts copy-settings --from A --to B</code>). Nothing is ticked at first; keys that change what runs, what is allowed or the sign-in (permissions, hooks, MCP servers, env and others) say “check first”. A copy of the target file is saved first, only key names are shown (never values), and the status line is not copied (#858).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.117.0/cmds-0.117.0.dmg" length="21152329" type="application/octet-stream" sparkle:edSignature="d87h4NadDfV/mwNfqKYkFOgopKR9Fy7GIhKqtP3buxL7Bi2xp9t/t4ZUzFk//GEVWF2+k+6NUXSK56rS6cWQDQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.118.0/cmds-0.118.0.dmg" length="21204983" type="application/octet-stream" sparkle:edSignature="hq9hVGxlBlM49a2T/UhN/3BjncIQuzM4uoNwhslfRJXNQDbFzdFztvYsyW9FkdRpg7sQimwZww7vS0bNzMPcDQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: wjaNuZJ2rVi/EBP59irsvif/XU2b6kRxQZT8Rkn36FEMXvOJW1odPWvbRZWdV1G4EfzAZRGMNHiQdTTc3XLCAQ==
-length: 3902
+edSignature: KNign1u9CQfQBQqR/tfsbrGMwkCHv5HvTNEyk71yVLDnIohHNakKxxOlS2dH2jKXhsoB9klbBfpjTDzV7vWtDA==
+length: 2604
 -->
