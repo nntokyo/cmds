@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.117.0] - 2026-12-17
+
 ### Added
 
 - `cmds accounts share-config` shares CLAUDE.md, agents, skills, commands and output styles from one home account with the other Claude accounts: folders become links to the home's (an account's own folder is renamed and kept, and what the home lacks is copied into it), and a CLAUDE.md imports the home's. It shows the plan first and changes something only with `--yes`; nothing is deleted, an own CLAUDE.md is changed only with `--add-import` after a copy is saved, and settings are not touched (#858).

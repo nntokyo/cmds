@@ -570,6 +570,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
         return (alert, addImport, ownFiles)
     }
 
+    #if DEBUG
     /// Tests only: the window's content and the Share Configuration sheet for the current accounts, drawn off screen.
     func debugSnapshots(dark: Bool) -> (window: Data?, sheet: Data?) {
         refresh()
@@ -580,6 +581,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
         alert.layout()
         return (windowPNG, alert.window.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) })
     }
+    #endif
 
     /// One line of the plan, for the confirmation sheet.
     private static func describe(_ step: ConfigSharing.Step) -> String {
