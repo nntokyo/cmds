@@ -57,6 +57,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let agySetupButton = NSButton(title: String(localized: "Set Up…", comment: "Settings › Agents › Antigravity limits"), target: nil, action: nil)
     private let agyNote = SettingsWindowController.note("")
     /// Settings › Agents › Schedules (#498).
+    private let teamTextCheckbox = NSButton(checkboxWithTitle: String(localized: "Show agents the panes’ last lines", comment: "Settings › Agents › Orchestration (#839): the team board's pane text for MCP team_status"), target: nil, action: nil)
     private let scheduleAwakeCheckbox = NSButton(checkboxWithTitle: String(localized: "Keep the Mac awake for scheduled runs", comment: "Settings › Agents › Schedules"), target: nil, action: nil)
     private let loginItemCheckbox = NSButton(checkboxWithTitle: String(localized: "Open cmds at login", comment: "Settings › Agents"), target: nil, action: nil)
     private let loginItemNote = SettingsWindowController.note("")
@@ -224,6 +225,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         inspectableCheckbox.action = #selector(inspectableToggled)
         mcpCheckbox.target = self
         mcpCheckbox.action = #selector(mcpToggled)
+        teamTextCheckbox.target = self
+        teamTextCheckbox.action = #selector(teamTextToggled)
         memoryWarningCheckbox.target = self
         memoryWarningCheckbox.action = #selector(memoryWarningToggled)
         offerPasswordsCheckbox.target = self
@@ -344,6 +347,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "Claude Code subagents as cards under each workspace, with their current action. Needs the SubagentStart / SubagentStop hooks."))],
             [Self.label(String(localized: "MCP server:", comment: "Settings › Agents")), mcpCheckbox],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Adds `cmds mcp` to Claude Code (also each Claude account), Codex and the Antigravity CLI when missing, so agents in cmds terminals get browser panes, previews and terminal panes as tools. Once per agent: one you removed is not added again.", comment: "Settings › Agents"))],
+            [Self.label(String(localized: "Orchestration:", comment: "Settings › Agents (#839)")), teamTextCheckbox],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "The team board (`cmds team`, the MCP tool team_status) shows every agent pane’s state to an agent that coordinates the others. With this on, it also shows that agent the first line of each pane’s last reply and terminal titles: text from other panes, which may include what you would not share. Only you answer permission prompts.", comment: "Settings › Agents › Orchestration (#839)"))],
             [Self.label(String(localized: "Claude accounts:")), accountsButton],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Several of your own Claude Code accounts: when one hits its limit, continue the session with the next."))],
             [Self.label(String(localized: "Antigravity limits:", comment: "Settings › Agents")), agySetupButton],
@@ -791,6 +796,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         fillChromeProfiles()
         refreshChromeProblem()
         mcpCheckbox.state = MCPAutoRegistration.isEnabled ? .on : .off
+        teamTextCheckbox.state = TeamBoardSource.paneTextForAgents ? .on : .off
         for (item, checkbox) in sidebarItemCheckboxes { checkbox.state = settings.sidebar(item) ? .on : .off }
         for (option, checkbox) in menuBarOptionCheckboxes {
             checkbox.state = settings.menuBar(option) ? .on : .off
@@ -876,6 +882,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func inspectableToggled() {
         settings.browserInspectable = inspectableCheckbox.state == .on
+    }
+
+    @objc private func teamTextToggled() {
+        UserDefaults.standard.set(teamTextCheckbox.state == .on, forKey: TeamBoardSource.paneTextForAgentsKey)
     }
 
     @objc private func mcpToggled() {

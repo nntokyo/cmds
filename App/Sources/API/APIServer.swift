@@ -929,6 +929,12 @@ final class APIServer {
             return try controller.notifyUser(paneID: try params.string("pane"), title: try params.string("title"),
                                              body: try params.required("body"), level: try notificationLevel(params),
                                              speak: try params.bool("speak") ?? true)
+        case "team.status":
+            // #839. Local socket only (not in RemoteAPIPolicy.allowedMethods): an SSH server's agent never reads the
+            // Mac's team. `forAgent` (the MCP server) gets pane text only with the user's setting.
+            return try .from(controller.teamBoard.info(all: try params.bool("all") ?? false, group: try params.string("group"),
+                                                       caller: try params.string("pane"),
+                                                       forAgent: try params.bool("forAgent") ?? false))
         case "agent.idle":
             // Local socket only (not in RemoteAPIPolicy.allowedMethods).
             return try .from(controller.idlePanes(minutes: try params.int("minutes")))

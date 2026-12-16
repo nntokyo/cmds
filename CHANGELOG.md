@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Team board: `cmds team` and the MCP tool `team_status` show one line per agent pane with its state and for how long, context, cost, limits, kept instructions and the start of its last reply, for you or an agent that coordinates the others.
+  - The agents are Claude Code, Codex, the Antigravity CLI, and Gemini CLI and other agent CLIs known by name.
+  - `--all` adds terminal panes.
+  - New states: `error/<kind>` (API, network, sign-in, limit; a terminal's failed command) and `asks/permission`, which only you answer.
+  - Agents see other panes' text only with Settings › Agents › Orchestration (#839, #841).
+
 ### Fixed
 
 - `cmds wait` and `terminal_wait` on a pane whose shell ends (`exit`) said "pane not found"; they now say the shell ended (`cmds wait` exits 1), also when the wait starts just after the pane closed (#835).

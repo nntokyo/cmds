@@ -3606,6 +3606,17 @@
         }
       }
     },
+    "Orchestration:": {
+      "comment": "Settings › Agents (#839)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オーケストレーション："
+          }
+        }
+      }
+    },
     "Pasted Image": {
       "comment": "chat view (#699): window showing a pasted image",
       "localizations": {
@@ -3635,6 +3646,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "お知らせ"
+          }
+        }
+      }
+    },
+    "Show agents the panes’ last lines": {
+      "comment": "Settings › Agents › Orchestration (#839): the team board's pane text for MCP team_status",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかのペインの最後の行をエージェントに見せる"
           }
         }
       }
@@ -3734,6 +3756,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "音声入力の入力先のペインがなくなりました。"
+          }
+        }
+      }
+    },
+    "The team board (`cmds team`, the MCP tool team_status) shows every agent pane’s state to an agent that coordinates the others. With this on, it also shows that agent the first line of each pane’s last reply and terminal titles: text from other panes, which may include what you would not share. Only you answer permission prompts.": {
+      "comment": "Settings › Agents › Orchestration (#839)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チームボード（`cmds team`、MCP のツール team_status）は、ほかのペインをまとめるエージェントに、各エージェントのペインの状態を見せます。オンにすると、各ペインの最後の返事の 1 行目とターミナルのタイトルもそのエージェントに見せます。これはほかのペインの文字なので、見せたくない内容がふくまれることがあります。許可の確認に答えるのはあなただけです。"
           }
         }
       }

@@ -122,6 +122,14 @@ enum PaneProcessProbe {
 
     private static func isAgent(_ pid: pid_t) -> Bool { agentKind(of: pid) != nil }
 
+    /// Another agent CLI `pid` runs ("Gemini CLI"), for the team board (#839); nil for anything else. Not part of
+    /// `classify`: the typing rules do not know these agents' screens yet.
+    static func otherAgentName(of pid: pid_t) -> String? {
+        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        let executable = proc_pidpath(pid, &path, UInt32(path.count)) > 0 ? String(cString: path) : ""
+        return AgentProcessClassifier.otherAgentName(executablePath: executable, arguments: arguments(pid))
+    }
+
     /// The coding agent `pid` is: Claude Code, a Codex session (not one of its helper commands), Antigravity, or nil.
     static func agentKind(of pid: pid_t) -> AgentKind? {
         var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
