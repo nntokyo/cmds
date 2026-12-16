@@ -831,6 +831,19 @@ folder. When you already trusted that folder (or a folder it is in) under anothe
 trust this folder" for you, once, so a switch at night does not stop there (#775); a folder no account trusts waits for
 your answer. cmds only reads each account's `.claude.json` for this and never writes it.
 
+### Instructions that differ between accounts
+
+Each account reads its own `CLAUDE.md`, `agents`, `skills`, `commands`, `output-styles`, `settings.json` and plugins
+from its config directory, so after a switch the agent may follow other instructions. `cmds accounts check-config`
+compares every account with the first one whose folder exists and lists what is `differs`, `missing` or `extra`. A
+`CLAUDE.md` whose first line imports the first account's (`@…/CLAUDE.md`) and adds lines of its own shows as
+`ownLines`. In `settings.json` only top-level key names are compared (the status line and hooks are left out); values
+are never printed. `--all` lists the items that are the same too, `--json` gives the findings.
+
+It only reads: nothing is copied, changed or deleted. Links are not followed past the account folder, and large
+files and folders are reported as `tooLarge` instead of read. When an account switch happens, its notice names up to
+three instruction items that differ between the two accounts.
+
 ### Claude in Chrome with several accounts
 
 The Claude in Chrome extension reaches Claude Code through one file per browser

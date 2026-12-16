@@ -102,7 +102,7 @@ final class APIServer {
                 Task { @MainActor in
                     await respond(id, to: connection) {
                         let findings = await Task.detached(priority: .utility) { ConfigCheck.compare(accounts: accounts, all: all) }.value
-                        return try JSONValue.from(["home": accounts.first { ConfigCheck.isDirectory($0.folder, .default) }?.name ?? "",
+                        return try JSONValue.from(["home": .string(accounts.first { ConfigCheck.isDirectory($0.folder, .default) }?.name ?? ""),
                                                    "findings": try JSONValue.from(findings)] as [String: JSONValue])
                     }
                 }
