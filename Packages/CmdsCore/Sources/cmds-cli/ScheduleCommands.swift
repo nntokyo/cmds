@@ -16,9 +16,11 @@ extension CLI {
         """
 
     /// The usage error for words outside `cmds schedule add`'s options (#813).
-    static func scheduleAddStrayWords(_ words: [String], hasName: Bool) -> String {
+    /// The `--name "…"` suggestion only for one plain word, with no text option it may belong to.
+    static func scheduleAddStrayWords(_ words: [String], hasName: Bool, hasText: Bool = false) -> String {
         let quoted = words.joined(separator: " ")
-        if !hasName, words.count == 1 {
+        if !hasName, !hasText, words.count == 1, !quoted.hasPrefix("-"),
+           !quoted.contains(where: { "\"$`\\".contains($0) }) {
             return "unexpected \"\(quoted)\": the name goes in --name (cmds schedule add --name \"\(quoted)\" TRIGGER ACTION; see --help)"
         }
         return "unexpected \"\(quoted)\": put a text with spaces in quotes (--send \"…\", --prompt \"…\"), "
@@ -79,7 +81,8 @@ extension CLI {
             // A word outside the options: say what it would be, instead of guessing (a stray word of an unquoted
             // --send text is no name) (#813).
             if !ctx.args.positionals.isEmpty {
-                throw CLIError.usage(scheduleAddStrayWords(ctx.args.positionals, hasName: ctx.args[option: "name"] != nil))
+                throw CLIError.usage(scheduleAddStrayWords(ctx.args.positionals, hasName: ctx.args[option: "name"] != nil,
+                                                            hasText: ctx.args[option: "send"] != nil || ctx.args[option: "prompt"] != nil))
             }
             let options = try parseScheduleOptions(ctx)
             let draft = try scheduleDraft(options, envPane: ctx.envPane) { method, params in try ctx.call(method, params) }
