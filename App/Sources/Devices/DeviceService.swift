@@ -54,6 +54,8 @@ final class DeviceService {
 
     private var started = Started()
     private var children: [String: Process] = [:]
+    /// Screens shown in preview panes, by file (`show`).
+    var live: [String: Task<Void, Never>] = [:]
     private let startedURL = CmdsEnv.supportDirectoryURL().appendingPathComponent("devices-started.json")
 
     private init() {
@@ -287,6 +289,7 @@ final class DeviceService {
             }
         }
         for child in children.values where child.isRunning { child.terminate() }
+        live.values.forEach { $0.cancel() }
         started = Started()
         save()
     }

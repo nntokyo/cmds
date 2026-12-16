@@ -37,6 +37,14 @@ extension CLI {
             if ctx.json { return ctx.printJSON(result) }
             print(deviceLine(try perform { try result.decode(DeviceInfo.self) }))
         },
+        Command(name: "device show", usage: "device show <device>",
+                summary: "Show a running device's screen in a preview pane beside this one (view only; updated about once a second).") { ctx in
+            try ctx.args.expectPositionals(1...1, usage: "cmds device show <device>")
+            let result = try callNewMethod(ctx, "device.show", ["device": .string(ctx.args.positionals[0]),
+                                                                "pane": ctx.envPane.map { .string($0) } ?? .null], timeout: 60)
+            if ctx.json { return ctx.printJSON(result) }
+            print(result["id"]?.stringValue ?? "")
+        },
         Command(name: "device install", usage: "device install <device> <app.app|app.apk>",
                 summary: "Install an app from a file: an .app bundle (iOS Simulator) or an .apk (Android).") { ctx in
             try ctx.args.expectPositionals(2...2, usage: "cmds device install <device> <app.app|app.apk>")

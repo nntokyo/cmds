@@ -410,6 +410,9 @@ final class MCPServer {
         Tool(name: "device_shutdown",
              description: "Stop a running simulator or emulator. Stop the ones you started when you are done.",
              properties: ["device": string("An id or a name from device_list.")], required: ["device"]),
+        Tool(name: "device_show",
+             description: "Show a running device's screen to the user in a preview pane beside your terminal, updated about once a second while it is open (view only; the user clicks in Simulator or the emulator). Returns the pane id; close it with close_pane when done.",
+             properties: ["device": string("An id or a name from device_list.")], required: ["device"]),
         Tool(name: "device_install",
              description: "Install an app on a running device from a file on this Mac: an .app bundle (iOS Simulator build, e.g. build/ios/iphonesimulator/Runner.app) or an .apk (Android).",
              properties: ["device": string("An id or a name from device_list."),
@@ -944,6 +947,10 @@ final class MCPServer {
         case "device_shutdown":
             let device = try call("device.shutdown", ["device": .string(try argument(arguments, "device"))], 90).decode(DeviceInfo.self)
             return [Self.text("Stopped: " + CLI.deviceLine(device))]
+        case "device_show":
+            let opened = try call("device.show", ["device": .string(try argument(arguments, "device")), "pane": envPane.json], 60)
+            let id = try recordOpenedPane(opened)
+            return [Self.text("Showing the device's screen in preview pane \(id).")]
         case "device_install":
             _ = try call("device.install", ["device": .string(try argument(arguments, "device")),
                                             "path": .string(absolutePath(try argument(arguments, "path")))], 360)
