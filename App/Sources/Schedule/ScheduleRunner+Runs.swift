@@ -381,10 +381,10 @@ extension ScheduleRunner {
         guard let terminal = terminal(of: run) else { return finish(run, .failed, .paneClosed) }
         // Read the box again (#858): text a resumed agent put back, or a person typed, after the paste would be sent
         // with it. A few seconds for the screen to settle, then the run fails with the text left in place.
-        if let pasted = run.pasted, !terminal.mayPressReturn(after: pasted, agent: agent) {
+        if let pasted = run.pasted, case let check = terminal.returnCheck(after: pasted, agent: agent), !check.go {
             let since = run.returnHeldSince ?? now
             run.returnHeldSince = since
-            if now.timeIntervalSince(since) < ScheduleRunTiming.returnCheckGrace { return }
+            if now.timeIntervalSince(since) < check.grace { return }
             scheduleLog.notice("run \(run.record.id, privacy: .public): input box changed before Return, not sent")
             return finish(run, .failed, .inputChanged)
         }

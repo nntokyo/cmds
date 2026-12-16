@@ -444,7 +444,9 @@ final class AppController {
     func sendText(paneID: String?, text: String, openedBy: String? = nil, caller: String? = nil) throws {
         try checkOpener(paneID, openedBy)
         let terminal = try terminal(for: paneID)
-        if let from = caller ?? openedBy, try resolvePane(paneID).id != from,
+        // MCP is always an agent; the CLI only when its pane runs one (a person's `cmds send` in a shell is theirs).
+        let agentCaller = openedBy ?? caller.flatMap { pane(id: $0)?.agentUsage != nil ? $0 : nil }
+        if let from = agentCaller, try resolvePane(paneID).id != from,
            AgentPromptOptions.asksThePerson(screen: terminal.visibleText()) {
             throw RPCError.invalidParams("the pane shows a question only the user answers (a permission prompt, a choice or an account question); nothing was typed")
         }

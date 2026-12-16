@@ -52,7 +52,10 @@ public struct AgentPromptOptions: Equatable, Sendable {
     /// question) or Claude Code's question about a session another account started. Another agent's raw send
     /// (`cmds send`, MCP `terminal_send`) would answer it, so it is refused then.
     public static func asksThePerson(screen: String) -> Bool {
-        parse(screen) != nil || ClaudeFolderTrust.otherAccountQuestion(screen: screen)
+        if parse(screen) != nil { return true }
+        // The account question replaces the input box; its words in output above a box are not it (#787).
+        return ClaudeFolderTrust.otherAccountQuestion(screen: screen)
+            && AgentInputBox.state(rows: screen.components(separatedBy: "\n")) == .missing
     }
 
     public static func parse(_ text: String) -> AgentPromptOptions? {

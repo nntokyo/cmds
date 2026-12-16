@@ -214,10 +214,11 @@ final class PaneQueueRunner {
         case .enter:
             guard let terminal else { return end(item, .failed, now: now) }
             // Read the box again before Return (#858): only the pasted instruction may be sent.
-            if !terminal.mayPressReturn(after: item.text, agent: observation.agent) {
+            let check = terminal.returnCheck(after: item.text, agent: observation.agent)
+            if !check.go {
                 let since = delivery.returnHeldSince ?? now
                 delivery.returnHeldSince = since
-                if now.timeIntervalSince(since) < ScheduleRunTiming.returnCheckGrace { return }
+                if now.timeIntervalSince(since) < check.grace { return }
                 scheduleLog.notice("queue: input box changed before Return in \(tag, privacy: .public), not sent")
                 return end(item, .failed, now: now)
             }

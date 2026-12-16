@@ -177,5 +177,8 @@ final class AgentPromptOptionsTests: XCTestCase {
         let prompt = ["⏺ Done.", "1. first", "2. second", "", String(repeating: "─", count: 40), "❯ ", String(repeating: "─", count: 40)]
         XCTAssertFalse(AgentPromptOptions.asksThePerson(screen: prompt.joined(separator: "\n")), "a list in output, the prompt below")
         XCTAssertFalse(AgentPromptOptions.asksThePerson(screen: "~/src $ "))
+        let quoted = ["⏺ The dialog says:", "This session belongs to another account", "❯ Exit Claude Code",
+                      String(repeating: "─", count: 40), "❯ ", String(repeating: "─", count: 40)]
+        XCTAssertFalse(AgentPromptOptions.asksThePerson(screen: quoted.joined(separator: "\n")), "its words above an input box are output")
     }
 }

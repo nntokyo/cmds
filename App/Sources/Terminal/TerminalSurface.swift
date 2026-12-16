@@ -155,13 +155,16 @@ extension TerminalSurface {
         return AgentInputBox.check(pasted: pasted, rows: visibleText().components(separatedBy: "\n"))
     }
 
-    /// Return may follow a paste: the box holds only it, or (Codex) no box cmds can read. Claude Code with no box
-    /// shows a dialog, which Return would answer.
-    func mayPressReturn(after text: String, agent: AgentKind?) -> Bool {
+    /// Whether Return may follow a paste: now (the box holds only it, or Codex shows no box cmds can read), or not
+    /// before `grace` seconds of waiting have passed: then the delivery fails. An empty box is a paste not drawn yet
+    /// (a long session redraws slowly); other text, or Claude Code without its box (a dialog Return would answer),
+    /// fails sooner.
+    func returnCheck(after text: String, agent: AgentKind?) -> (go: Bool, grace: TimeInterval) {
         switch pasteCheck(text) {
-        case .matches: return true
-        case .differs: return false
-        case .unknown: return agent != nil && agent != .claude
+        case .matches: return (true, 0)
+        case .empty: return (false, ScheduleRunTiming.returnDrawGrace)
+        case .differs: return (false, ScheduleRunTiming.returnCheckGrace)
+        case .unknown: return (agent != nil && agent != .claude, ScheduleRunTiming.returnCheckGrace)
         }
     }
 }

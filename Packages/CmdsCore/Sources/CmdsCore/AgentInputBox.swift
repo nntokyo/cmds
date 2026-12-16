@@ -45,24 +45,27 @@ public enum AgentInputBox {
     /// - `.matches`: the box's text is the paste (white space aside: the box wraps long lines), or Claude Code shows it
     ///   collapsed (`[Pasted text #1 +12 lines]`) and nothing else, or the box shows the paste's last lines with its
     ///   first ones scrolled away (`↑ N more`).
+    /// - `.empty`: the box is empty: the paste has not been drawn yet (a long session redraws slowly). Wait longer.
     /// - `.differs`: anything else in the box (more text, other text, a part of it).
     /// - `.unknown`: no box on screen.
-    /// - Codex: its prompt row and the rows under it, up to a blank row, must start with the paste. Rows under the
-    ///   input may be its own hints, so text after the paste is not told apart there; text before it is.
-    public enum PasteCheck: Equatable, Sendable { case matches, differs, unknown }
+    /// - Codex: the rows from its prompt row to the bottom must start with the paste (blank lines inside the paste and
+    ///   its hint rows below are fine), or show its long-paste label. Text before the paste is caught; text after it
+    ///   cannot be told from its hints.
+    public enum PasteCheck: Equatable, Sendable { case matches, empty, differs, unknown }
 
     public static func check(pasted: String, rows: [String], runs: [[StyleRun]]? = nil) -> PasteCheck {
         let want = squeezed(pasted)
+        let long = pasted.count > 200 || pasted.contains("\n")
         if let box = claudeBox(rows) {
-            let scrolled = claudeBoxScrolled(rows, box: box) || rows[box.upperBound].contains("↓")
-                || rows[box.lowerBound - 1].contains("↑")
+            let scrolled = claudeBoxScrolled(rows, box: box) || hasScrollNote(rows[box.upperBound])
+                || hasScrollNote(rows[box.lowerBound - 1])
             let text = squeezed(box.enumerated().map { offset, row in
                 visibleText(rows[row], runs: runs?[safe: row], skippingMark: offset == 0 && !claudeBoxScrolled(rows, box: box))
             }.joined())
+            if text.isEmpty, !scrolled { return .empty }
             if text == want, !scrolled { return .matches }
-            // Claude Code collapses a long paste into one token: only cmds' own paste can be in it, and nothing else.
-            if !scrolled, text.range(of: #"^\[Pastedtext#\d+(\+\d+lines)?\]$"#, options: .regularExpression) != nil,
-               pasted.count > 200 || pasted.contains("\n") {
+            // Claude Code collapses a long paste into tokens: only cmds' own paste can be in them, and nothing else.
+            if !scrolled, long, text.range(of: #"^(\[Pastedtext#\d+(\+\d+lines)?\])+$"#, options: .regularExpression) != nil {
                 return .matches
             }
             // Earlier lines scrolled away: the rows shown must be the paste's last part, and the paste long enough to
@@ -71,12 +74,20 @@ public enum AgentInputBox {
             if scrolled, !text.isEmpty, want.hasSuffix(text), want.count > text.count { return .matches }
             return .differs
         }
-        guard let row = codexRow(rows) else { return .unknown }
-        let below = rows[row...].prefix { !$0.allSatisfy(\.isWhitespace) }
-        let text = squeezed(below.enumerated().map { offset, line in
+        guard let row = codexRow(rows, window: max(codexRows, rows.count)) else { return .unknown }
+        let text = squeezed(rows[row...].enumerated().map { offset, line in
             visibleText(line, runs: runs?[safe: row + offset], skippingMark: offset == 0)
-        }.joined())
-        return text.hasPrefix(want) && !want.isEmpty ? .matches : .differs
+        }.joined(separator: "\n"))
+        // Nothing on the prompt row itself: the paste is not drawn yet (the rows below are hints).
+        if squeezed(visibleText(rows[row], runs: runs?[safe: row], skippingMark: true)).isEmpty { return .empty }
+        if !want.isEmpty, text.hasPrefix(want) { return .matches }
+        if long, text.hasPrefix(squeezed(ChatSendGate.codexPastePlaceholder)) { return .matches }
+        return .differs
+    }
+
+    /// A rule's note that the box holds more lines than it shows (`─── ↑ 2 more ───`), not an arrow in a name.
+    static func hasScrollNote(_ row: String) -> Bool {
+        row.range(of: #" [↑↓] \d+ more "#, options: .regularExpression) != nil
     }
 
     /// The row's characters that are not drawn as a placeholder, without the prompt mark when `skippingMark`.
@@ -103,7 +114,9 @@ public enum AgentInputBox {
 
     /// Text without any white space: the box wraps a long line anywhere and indents its later rows.
     static func squeezed(_ text: String) -> String {
-        String(text.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.map(Character.init))
+        // The soft hyphen too: a terminal may not draw it.
+        String(text.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) && $0 != "\u{AD}" }
+            .map(Character.init))
     }
 
     public static func hasTypedText(rows: [String], runs: [[StyleRun]]? = nil) -> Bool {

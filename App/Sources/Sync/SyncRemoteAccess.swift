@@ -77,7 +77,12 @@ final class SyncRemoteAccess {
         }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
                                                                          object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tryEarly(because: "wake") }
+            // Only with a network: a try before Wi-Fi is back fails and uses up the wait's early try, which the
+            // network change a few seconds later then lacks.
+            MainActor.assumeIsolated {
+                guard let self, self.pathMonitor?.currentPath.status == .satisfied else { return }
+                self.tryEarly(because: "wake")
+            }
         }
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
