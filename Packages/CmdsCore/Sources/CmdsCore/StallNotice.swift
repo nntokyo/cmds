@@ -144,7 +144,8 @@ public enum StallNotice {
     }
 
     public struct Stall: Codable, Equatable, Sendable {
-        /// The pane's id ("p12"); nil when the pane is not open (an instruction kept for a closed pane).
+        /// The pane's id ("p12"); nil when the pane is not open (an instruction kept for a closed pane), and for the one
+        /// `accountQuestion` stall of several panes (`panes`).
         public var pane: String?
         public var kind: Kind
         public var minutes: Int
@@ -183,8 +184,12 @@ public enum StallNotice {
         }
     }
 
-    /// The key of the one stall for every pane at the account question.
-    public static let accountQuestionKey = "account-question:\(Kind.needsInput.rawValue)"
+    /// The key of the one stall for the panes at the account question: with the panes, so a pane that comes to the
+    /// question later (or one answered) is told in a new line at once, and the old line, if still waiting, is taken
+    /// back (`stale`).
+    public static func accountQuestionKey(_ panes: [String]) -> String {
+        "account-question:\(panes.joined(separator: ",")):\(Kind.needsInput.rawValue)"
+    }
 
     /// An agent the team board reads as `error` now, and for how long.
     public struct Erring: Equatable, Sendable {
@@ -256,8 +261,9 @@ public enum StallNotice {
                                key: "\(a.pane):\(Kind.needsInput.rawValue)"))
         }
         if let longest = atAccountQuestion.map(\.seconds).max() {
+            let panes = atAccountQuestion.map(\.pane).sorted()
             found.append(Stall(pane: nil, kind: .needsInput, minutes: longest / 60, reason: .accountQuestion,
-                               key: accountQuestionKey, panes: atAccountQuestion.map(\.pane).sorted()))
+                               key: accountQuestionKey(panes), panes: panes))
         }
         for w in waiting where w.seconds >= settings.queueMinutes * 60 {
             guard w.from != queueSource, w.from != ContextWatch.queueSource, w.tag != settings.toTag, w.pane == nil || w.pane != toPane,
@@ -360,7 +366,7 @@ public enum StallNotice {
             return "cmds 詰まり通知: ペイン \(stall.pane ?? "-") / コンテキスト \(stall.percent ?? 0)% / 理由 \(stall.reason.rawValue)"
         }
         if stall.reason == .accountQuestion, let panes = stall.panes {
-            return "cmds 詰まり通知: ペイン \(panes.joined(separator: ", "))（\(panes.count)個）/ Claude Code のアカウントの質問に答えるのを待っています"
+            return "cmds 詰まり通知: ペイン \(panes.joined(separator: ", "))（\(panes.count)個） / アカウントの質問待ち"
                 + " / 最長 \(stall.minutes) 分 / 理由 \(stall.reason.rawValue)"
         }
         return "cmds 詰まり通知: ペイン \(stall.pane ?? "-") / \(state) / \(stall.minutes) 分 / 理由 \(stall.reason.rawValue)"
