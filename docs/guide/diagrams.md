@@ -81,6 +81,18 @@ How it reads the block:
 - **Relationships:** `A <end><line><end> B : label`. The ends are `||` (exactly one), `|o` (zero or one), `}|` (one or more) and `}o` (zero or more), from either side (`o{`, `|{` and `o|` too), or in words (`only one`, `zero or more`, `1+`…). `--` is a solid line (identifying), `..` a dashed one. A label is required; put one with spaces in double quotes.
 - **Layout:** top to bottom, or left to right with `direction LR`. The side marked `||` or `|o` is the parent and is drawn first; entities with no relationship come last.
 
+**Exploring and arranging** (#878):
+- **Zoom and move around:** the buttons above the diagram zoom out, zoom in, fit the whole diagram, or show it at actual size. Drag the background to move around, or hold ⌘ and scroll to zoom where the pointer is.
+- **See a table's relationships:** click a table (or press Tab to it, then Return). Its lines and the tables they lead to stay clear and the rest fades. A panel below lists its attributes in full and its relationships. Click it again, press Esc, or click the background to clear.
+- **Move tables:** drag a table where you want it, or use ⌥ and the arrow keys (with ⇧ for bigger steps). Its lines follow.
+  - cmds remembers where you put tables, per file and diagram, and the Markdown file is not changed.
+  - **Reset Layout** puts every table back in its automatic place.
+  - Tables you did not move stay where cmds lays them out.
+- **Edit the diagram:** **Edit…** in a table's panel opens a sheet for its name, shown name, attributes (type, name, PK/FK/UK, comment) and relationships; **Add Table…** above the diagram adds one.
+  - Saving rewrites only the lines that changed in that diagram's block. The rest of the file is kept byte for byte (line endings included), and a file reached through a link is edited in its real place.
+  - If the diagram changed since it was drawn or since you opened the sheet, or the result is something cmds would not draw, cmds says why and nothing is written.
+  - ⌘Z undoes the edit.
+
 ## When cmds does not draw a block
 
 A block is left as a code block in three cases:
@@ -92,7 +104,7 @@ Diagrams inside lists or quotes are not drawn. Put them at the top level of the 
 
 ## Safety and access
 
-- **Nothing in a diagram runs.** cmds builds the drawing from the parsed text, the page runs no scripts, and all text is escaped.
+- **Nothing in a diagram runs.** cmds builds the drawing from the parsed text, the page runs no scripts, and all text is escaped. The ER diagram controls are cmds' own script, kept apart from the page. It can only tell cmds that a table moved or which table to edit; cmds checks that, and edits happen in cmds' own sheet.
 - **Links** go only to `https`/`http` addresses (with any user name or password removed) and to the repository's issues.
 - **Each diagram has a text version** for VoiceOver, copying, find and printing: a list for a mind map, a table for a roadmap, and a table per entity plus a list of relationships for an ER diagram. Long labels are cut in the drawing but whole in the text version.
 - **Comment markers:** the lines `<!-- cmds:NAME -->` and `<!-- /cmds:NAME -->` (used by generated diagrams later) are hidden. Any other HTML comment is shown, so a file cannot hide text from you.

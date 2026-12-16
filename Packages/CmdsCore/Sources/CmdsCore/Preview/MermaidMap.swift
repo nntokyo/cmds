@@ -10,10 +10,13 @@ public enum MermaidMap {
     public struct Context: Equatable, Sendable {
         public var issueBase: URL?
         public var today: DayNumber
+        /// Boxes moved by hand in the file's ER diagrams: diagram ordinal → entity name → top-left (#878).
+        public var arrangements: [Int: [String: ERPoint]]
 
-        public init(issueBase: URL? = nil, today: DayNumber = .today()) {
+        public init(issueBase: URL? = nil, today: DayNumber = .today(), arrangements: [Int: [String: ERPoint]] = [:]) {
             self.issueBase = issueBase
             self.today = today
+            self.arrangements = arrangements
         }
     }
 
@@ -44,6 +47,8 @@ public enum MermaidMap {
     public struct Budget: Sendable {
         public var items = 0
         public var bytes = 0
+        /// ER diagram blocks seen so far: the next one's ordinal (`ERDrawing.figure`).
+        public var erBlocks = 0
         public init() {}
     }
 
@@ -131,6 +136,8 @@ public enum MermaidMap {
                 html = RoadmapDrawing.figure(roadmap, title: title, context: context, measure: measure)
             }
         case .erDiagram:
+            let ordinal = budget.erBlocks
+            budget.erBlocks += 1
             // Mermaid 11 settings (layout, direction, themes) can change an ER diagram's drawing on GitHub.
             if let configLine { return .failure(.unsupported(line: configLine, "Mermaid settings (config or %%{init}%%)")) }
             switch ERDiagram.parse(lines, limit: room) {
@@ -139,7 +146,8 @@ public enum MermaidMap {
                 let count = diagram.entities.count + diagram.relationships.count + diagram.entities.reduce(0) { $0 + $1.attributes.count }
                 guard budget.items + count <= maxItemsPerDocument else { return .failure(.tooLarge) }
                 budget.items += count
-                html = ERDrawing.figure(diagram, title: title, context: context, measure: measure)
+                html = ERDrawing.figure(diagram, title: title, context: context, measure: measure, ordinal: ordinal,
+                                        lines: (firstLine, raw.count, ERTextEdit.fingerprint(raw)))
             }
         }
         guard budget.bytes + html.utf8.count <= maxSVGBytes else { return .failure(.tooLarge) }

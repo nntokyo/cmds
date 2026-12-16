@@ -1,6 +1,356 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "This diagram cannot be edited here: the file is not UTF-8 text, is larger than 8 MB, or its lines changed.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この図はここでは編集できません。ファイルがUTF-8のテキストでないか、8 MBより大きいか、行が変わっています。"
+          }
+        }
+      }
+    },
+    "The diagram changed since it was drawn. Try again once the preview shows it.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "図を描いた後に図の内容が変わりました。プレビューに表示されてからやり直してください。"
+          }
+        }
+      }
+    },
+    "The diagram's lines in the file changed since this sheet opened. Cancel and try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このシートを開いた後にファイル内の図の行が変わりました。キャンセルしてやり直してください。"
+          }
+        }
+      }
+    },
+    "Cannot Edit the Diagram": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "図を編集できません"
+          }
+        }
+      }
+    },
+    "The file changed after the edit, so it was not undone.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集の後にファイルが変わったため、取り消しませんでした。"
+          }
+        }
+      }
+    },
+    "This table's end · line · the other table's end · other table · label": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このテーブル側 · 線 · 相手側 · 相手のテーブル · ラベル"
+          }
+        }
+      }
+    },
+    "Add Table": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テーブルを追加"
+          }
+        }
+      }
+    },
+    "Edit Table": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テーブルを編集"
+          }
+        }
+      }
+    },
+    "Add Table…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テーブルを追加…"
+          }
+        }
+      }
+    },
+    "CUSTOMER": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CUSTOMER"
+          }
+        }
+      }
+    },
+    "Optional": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "省略可"
+          }
+        }
+      }
+    },
+    "Shown name:": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示名:"
+          }
+        }
+      }
+    },
+    "Attributes": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "列"
+          }
+        }
+      }
+    },
+    "Relationships": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "関係"
+          }
+        }
+      }
+    },
+    "type": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "型"
+          }
+        }
+      }
+    },
+    "name": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名前"
+          }
+        }
+      }
+    },
+    "comment": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コメント"
+          }
+        }
+      }
+    },
+    "label": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ラベル"
+          }
+        }
+      }
+    },
+    "other table": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相手のテーブル"
+          }
+        }
+      }
+    },
+    "exactly one": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ちょうど1"
+          }
+        }
+      }
+    },
+    "zero or one": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0か1"
+          }
+        }
+      }
+    },
+    "one or more": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1以上"
+          }
+        }
+      }
+    },
+    "zero or more": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0以上"
+          }
+        }
+      }
+    },
+    "How many of this table": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このテーブル側の数"
+          }
+        }
+      }
+    },
+    "How many of the other table": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相手のテーブル側の数"
+          }
+        }
+      }
+    },
+    "solid (identifying)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実線（依存）"
+          }
+        }
+      }
+    },
+    "dashed (non-identifying)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "破線（非依存）"
+          }
+        }
+      }
+    },
+    "Saving rewrites only this diagram's lines in the file. Undo with ⌘Z.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存するとファイル内のこの図の行だけを書き換えます。⌘Zで取り消せます。"
+          }
+        }
+      }
+    },
+    "The file could not be written: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルに書き込めませんでした: %@"
+          }
+        }
+      }
+    },
+    "Zoom Out": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "縮小"
+          }
+        }
+      }
+    },
+    "Zoom In": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拡大"
+          }
+        }
+      }
+    },
+    "Fit": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全体を表示"
+          }
+        }
+      }
+    },
+    "Reset Layout": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置を戻す"
+          }
+        }
+      }
+    },
+    "Put every box back where cmds lays it out": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべての箱をcmdsの自動配置に戻します"
+          }
+        }
+      }
+    },
+    "Click a table to see its relationships · drag a table to move it (⌥ arrow keys) · ⌘-scroll to zoom": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テーブルをクリックで関係を表示 · ドラッグで移動（⌥矢印キー） · ⌘スクロールで拡大縮小"
+          }
+        }
+      }
+    },
     "Switching to “%@” when background commands end (%lld running, up to %lld min)…": {
       "localizations": {
         "ja": {

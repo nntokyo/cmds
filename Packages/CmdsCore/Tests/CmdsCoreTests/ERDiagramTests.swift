@@ -151,7 +151,7 @@ final class ERDiagramTests: XCTestCase {
         XCTAssertEqual(d.accDescr, "customers and their orders")
         XCTAssertTrue(d.leftToRight)
         let html = MarkdownHTML.render("```mermaid\n---\ntitle: Shop\n---\nerDiagram\n  A ||--o{ B : has\n```\n", context: MermaidMap.Context())
-        XCTAssertTrue(html.contains("<figure class=\"cmds-map er\">"), html)
+        XCTAssertTrue(html.contains("<figure class=\"cmds-map er\" data-er=\"0\" data-first=\"2\" data-count=\"5\" data-hash=\""), html)
         XCTAssertTrue(html.contains("<title>Shop</title>"))
     }
 
@@ -268,7 +268,7 @@ final class ERDiagramTests: XCTestCase {
         ```
         """
         let html = MarkdownHTML.render(markdown, context: MermaidMap.Context())
-        XCTAssertTrue(html.contains("<figure class=\"cmds-map er\">"), html)
+        XCTAssertTrue(html.contains("<figure class=\"cmds-map er\" data-er=\"0\" data-first=\"2\" data-count=\"7\" data-hash=\""), html)
         XCTAssertFalse(html.contains("<script"))
         XCTAssertFalse(html.contains("<img"))
         XCTAssertNil(html.range(of: #"<[^>]*\son\w+\s*="#, options: .regularExpression))
@@ -277,9 +277,52 @@ final class ERDiagramTests: XCTestCase {
         guard let svg = html.range(of: #"<svg[\s\S]*?</svg>"#, options: .regularExpression) else { return XCTFail(html) }
         let parser = XMLParser(data: Data(html[svg].utf8))
         XCTAssertTrue(parser.parse(), String(describing: parser.parserError))
-        XCTAssertTrue(html.contains("<li>B (one or more) to C (exactly one): javascript, non-identifying</li>"), html)
+        XCTAssertTrue(html.contains("<li data-r=\"1\" data-a=\"1\" data-b=\"2\">B (one or more) to C (exactly one): javascript, non-identifying</li>"), html)
+        XCTAssertTrue(html.contains("<g class=\"entity\" data-e=\"0\" data-name=\"A\">"), "the entity's id, not its shown name")
         XCTAssertTrue(html.contains("<th>Type</th>"))
         XCTAssertTrue(html.contains("class=\"rel dashed\""))
+    }
+
+    func testMovedBoxesStayWhereTheyWerePutAndLinesFollow() throws {
+        let (d, auto) = try layout("A ||--o{ B : has\nB ||--|{ C : holds\nA ||--o{ C : sees\nC ||--o{ C : parent")
+        var moved = auto
+        moved.arrange([0: ERPoint(x: 600, y: 400), 2: ERPoint(x: -50, y: .infinity)], diagram: d)
+        XCTAssertEqual(moved.boxes[0].x, 600)
+        XCTAssertEqual(moved.boxes[0].y, 400)
+        XCTAssertEqual(moved.boxes[2].x, auto.boxes[2].x, "an invalid point is ignored")
+        XCTAssertGreaterThanOrEqual(moved.width, 600 + moved.boxes[0].w)
+        XCTAssertGreaterThanOrEqual(moved.height, 400 + moved.boxes[0].h)
+        for line in moved.lines {
+            let rel = d.relationships[line.relationship]
+            XCTAssertTrue(Self.onEdge(line.points[0], moved.boxes[rel.from]), "line \(line.relationship) starts on its box")
+            XCTAssertTrue(Self.onEdge(line.points[line.points.count - 1], moved.boxes[rel.to]), "line \(line.relationship) ends on its box")
+            for p in line.points { XCTAssertTrue(p.x.isFinite && p.y.isFinite) }
+        }
+        // Clamped into the drawing.
+        var edge = auto
+        edge.arrange([1: ERPoint(x: 0, y: 0)], diagram: d)
+        XCTAssertEqual(edge.boxes[1].x, ERLayout.margin)
+    }
+
+    func testTheFileKeepsMovedBoxesPerDiagramByName() {
+        let markdown = "```mermaid\nerDiagram\n  A ||--o{ B : x\n```\n\n```mermaid\nerDiagram\n  A ||--o{ C : y\n```\n"
+        let plain = MarkdownHTML.render(markdown, context: MermaidMap.Context())
+        XCTAssertTrue(plain.contains("data-er=\"0\" data-first=\"2\" data-count=\"2\" data-hash=") && plain.contains("data-er=\"1\" data-first=\"7\" data-count=\"2\" data-hash="), plain)
+        XCTAssertFalse(plain.contains("data-arranged"))
+        let arranged = MarkdownHTML.render(markdown, context: MermaidMap.Context(arrangements: [1: ["A": ERPoint(x: 300, y: 250), "Gone": ERPoint(x: 1, y: 1)]]))
+        XCTAssertTrue(arranged.range(of: #"data-er="1" data-first="7" data-count="2" data-hash="[0-9a-f]+" data-arranged="""#, options: .regularExpression) != nil, arranged)
+        XCTAssertFalse(arranged.contains("data-er=\"0\" data-arranged"), "only the second diagram")
+        XCTAssertTrue(arranged.contains("<rect x=\"300\" y=\"250\""), arranged)
+        let names = MarkdownHTML.render(markdown, context: MermaidMap.Context(arrangements: [0: ["Gone": ERPoint(x: 1, y: 1)]]))
+        XCTAssertFalse(names.contains("data-arranged"), "a name no longer in the diagram moves nothing")
+    }
+
+    func testThePreviewScriptGetsItsLabelsAsData() {
+        let script = ERInteraction.script(labels: ["fit": "Fit \"</script>", "hint": "h"])
+        XCTAssertFalse(script.contains("__LABELS__"))
+        XCTAssertTrue(script.contains(#""fit":"Fit \"<\/script>""#) || script.contains(#""fit":"Fit \"</script>""#), "JSON-encoded")
+        XCTAssertFalse(script.contains("innerHTML"), "controls are built with DOM calls")
+        XCTAssertTrue(script.contains("messageHandlers.cmdsER"))
     }
 
     func testAnUnsupportedBlockStaysCodeWithANote() {
