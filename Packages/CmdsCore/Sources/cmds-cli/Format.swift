@@ -311,6 +311,40 @@ enum Format {
         }.joined()
     }
 
+    /// `cmds accounts share-config`: the home, then one line per account and item (#858). Lists of copies and
+    /// conflicts are cut after 10 names.
+    static func configSharing(_ plan: ConfigSharing.Plan, applied: Bool) -> String {
+        func names(_ list: [String]?) -> String {
+            let list = list ?? []
+            return list.prefix(10).joined(separator: ", ") + (list.count > 10 ? " and \(list.count - 10) more" : "")
+        }
+        var text = "Home: \(plan.home) (\(abbreviate(plan.homeFolder)))\n"
+        if plan.steps.isEmpty { return text + "Nothing to share: no other account has these items, or the home has none.\n" }
+        for step in plan.steps {
+            let head = "  \(step.account)  \(step.item): "
+            switch step.action {
+            case .none: text += head + "shared already" + (step.reason.map { " (\($0))" } ?? "") + "\n"
+            case .link: text += head + (applied ? "linked" : "link") + " to the home's\n"
+            case .moveAside:
+                text += head + "\(applied ? "renamed" : "rename") to \(step.backup ?? "") (kept), then \(applied ? "linked" : "link") to the home's"
+                if let copies = step.copies, !copies.isEmpty {
+                    text += "; \(applied ? "copied" : "copy") \(copies.count) into the home: \(names(copies))"
+                }
+                if let conflicts = step.conflicts, !conflicts.isEmpty {
+                    let one = conflicts.count == 1
+                    text += "; \(conflicts.count) \(one ? "differs" : "differ") from the home's and \(one ? (applied ? "was" : "is") : (applied ? "were" : "are")) not copied (see the kept folder): \(names(conflicts))"
+                }
+                text += "\n"
+            case .addImportFile: text += head + "\(applied ? "created" : "create") one that imports the home's\n"
+            case .addImportLine:
+                text += head + "\(applied ? "saved" : "save") a copy as \(step.backup ?? ""), then put the import line at its top\n"
+            case .keep: text += head + (step.reason ?? "left as it is") + "\n"
+            case .skip: text += head + "left alone — " + (step.reason ?? "") + "\n"
+            }
+        }
+        return text
+    }
+
     /// `cmds sync`: server, Bonjour, Bluetooth, SSH remote access, then one line per connection.
     /// `cmds sync devices`: one line per paired device (#114), times in `timeZone` (the Mac's).
     static func pairedDevices(_ devices: [SyncPairedDevice], timeZone: TimeZone = .current) -> String {

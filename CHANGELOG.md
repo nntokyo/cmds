@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `cmds accounts share-config` shares CLAUDE.md, agents, skills, commands and output styles from one home account with the other Claude accounts: folders become links to the home's (an account's own folder is renamed and kept, and what the home lacks is copied into it), and a CLAUDE.md imports the home's. It shows the plan first and changes something only with `--yes`; nothing is deleted, an own CLAUDE.md is changed only with `--add-import` after a copy is saved, and settings are not touched (#858).
+
+### Changed
+
+- `cmds accounts check-config` compares with the home account Share Configuration uses (`--home NAME`, else the account at `~/.claude`, else the first) (#858).
+
 ### Fixed
 
 - `cmds queue add`, `cmds team send` and the `queue.add` API refuse an instruction of more than 800 characters that starts with a Claude Code slash command (or one of your commands or skills), and say why: Claude Code took such a paste as pasted text and sent it as a message, so the command (a `/compact` with a long note) did not run (#895).

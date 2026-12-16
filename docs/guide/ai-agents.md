@@ -863,9 +863,10 @@ your answer. cmds only reads each account's `.claude.json` for this and never wr
 
 Each account reads its own `CLAUDE.md`, `agents`, `skills`, `commands`, `output-styles`, `settings.json` and plugins
 from its config directory, so after a switch the agent may follow other instructions. `cmds accounts check-config`
-compares every account with the first one whose folder exists and lists what is `differs`, `missing` or `extra`. A
-`CLAUDE.md` that only imports the first account's (`@…/CLAUDE.md`) counts as the same instructions (`shared`); one
-that imports it and adds lines of its own shows as `ownLines`. An item of the first account that is a link (dotfiles
+compares every account with the *home* account (`--home NAME`, else the account at `~/.claude`, else the first one
+whose folder exists) and lists what is `differs`, `missing` or `extra`. A
+`CLAUDE.md` that only imports the home's (`@…/CLAUDE.md`) counts as the same instructions (`shared`); one
+that imports it and adds lines of its own shows as `ownLines`. An item of the home that is a link (dotfiles
 kept elsewhere) is compared with what it points to. In `settings.json` only top-level key names are compared (the status line and hooks are left out); values
 are never printed. `--all` lists the items that are the same or shared too, `--json` gives the findings.
 
@@ -873,6 +874,25 @@ It only reads: nothing is copied, changed or deleted. Links inside the folders a
 read through, and large files and folders are reported as `tooLarge` instead of read. Finder's `.DS_Store` files are
 ignored. When an account switch happens, its notice names up to
 three instruction items that differ between the two accounts.
+
+#### Sharing the instructions
+
+`cmds accounts share-config` shows a plan for giving every account the home's instructions; with `--yes` it makes the
+plan again and carries it out. Nothing is deleted, and the only file changed in place is an own CLAUDE.md with
+`--add-import`, after a copy is saved:
+
+- `agents`, `skills`, `commands` and `output-styles` become links to the home's folders. A folder of the account's own
+  is renamed to `agents.before-cmds-<date>` (and so on) and kept; what it has that the home lacks is copied into the
+  home. A file the home has with other content is not copied: the plan lists it, and the kept folder still has it.
+- `CLAUDE.md` is never linked (an editor that saves by replacing the file would cut the link). An account without one
+  gets a `CLAUDE.md` that imports the home's (`@<home folder>/CLAUDE.md`). One with its own is left as it is;
+  `--add-import` saves a copy as `CLAUDE.md.before-cmds-<date>` and puts the import line at its top, so it keeps its
+  own lines below the home's.
+- `settings.json`, plugins, sign-ins and sessions are not touched (sessions are shared by `cmds accounts share`).
+
+Each step is checked again just before it is done: something that appeared meanwhile where a link was to go stops the
+run there, the steps before it stay done, and the command lists them. A home item that is itself a link into another
+account's folder is left alone, and links inside a folder are copied pointing where they pointed.
 
 ### Claude in Chrome with several accounts
 
