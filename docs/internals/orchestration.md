@@ -114,19 +114,33 @@ These live under Settings › Orchestration, with `cmds team recover on|off`:
 - After an `error` of kind `api` or `network` that has lasted N minutes (default 3), type a set line ("Please carry on from where you stopped.") once per error.
 - Dismiss Claude Code's rating survey.
 
-`login` and `limit` are left to `cmds accounts auto`. Permission prompts and questions are never answered by the app: they stay the manager's or the user's.
+`login` and `limit` are left to `cmds accounts auto`. The app never answers a prompt (see "Permission prompts" below).
 
 ### Phase 4: events and a skill
 
 - Stall notice, which already reports panes stuck on a question, undelivered instructions and idle panes to the pane its `toTag` names, gains `error`. Its notices stay free of pane text, so the manager is told rather than polling, without a new injection path.
 - A built-in skill, `orchestrate`, describes a manager loop with these tools: read the board, recover, decide (the manager's own consultations), send with a check time, follow up.
 
+## Permission prompts belong to the user
+
+A pane that `asks` is waiting for one of two different things, and the board says which (`ask`):
+- **`permission`**: the agent wants approval to run a tool, edit a file, run a command, or reach the network or another folder. Examples are Claude Code's "Do you want to proceed?" with its notice `notification_type: permission_prompt`, and Codex's approval screen.
+- **`question`**: the agent asks something about the work. Examples are Claude Code's AskUserQuestion choices and a plain question in its reply.
+
+Anything the rules cannot place is `unknown`, which is treated as `permission`.
+
+Rules:
+- **The user only.** A permission prompt is answered only by the user, at the pane. No team operation types into a pane while it shows one, and neither do the queue, recovery rules or schedules. A manager agent, or any other agent, answering it would hand approval from the user to another agent, bypassing the permission the agent's own settings require.
+- **Questions only.** A manager may answer a `question` (phase 2, `cmds team answer P "text"` or a choice number). The answer is refused unless the pane's prompt is a `question` at the moment it would be typed. Both the type and the prompt are checked again just before typing.
+- **No deliveries over a prompt.** `team send` and the queue hold an order while the pane `asks`, whatever the kind of prompt (`PaneQueueHold`: `needsInput`, `choiceOnScreen`). An order never lands on a permission prompt, where a digit or a Return would approve it.
+- **Recovery.** The only key the recovery rules press on a prompt is the dismissal of Claude Code's rating survey. It is recognised by its exact text, never by a choice that merely looks like it.
+
 ## Out of scope
 
 The app does not:
 - make decisions, or consult other agents for the manager (its own subagents do that);
 - type into a terminal except at an empty, settled prompt, or into an SSH pane;
-- approve permission prompts.
+- answer permission prompts, for anyone (only the user does).
 
 ## First release
 

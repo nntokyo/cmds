@@ -77,6 +77,7 @@ public struct TeamMember: Codable, Equatable, Sendable {
     public var state: MemberState
     public var since: Date              // when the pane entered `state`
     public var error: TurnError?        // set with state == .error
+    public var ask: AskKind?            // set with state == .asks (1.5)
     public var contextPercent: Double?  // from the status line / session file, where reported
     public var costUSD: Double?
     public var limits: [UsageLimit]?
@@ -94,6 +95,20 @@ public struct TeamBoardInfo: Codable, Sendable {
 ```
 
 A field that a kind cannot give stays nil. It is never filled with a guess.
+
+### 1.5 `AskKind`
+
+```swift
+public enum AskKind: String, Codable, Sendable { case permission, question, unknown }
+```
+
+| Kind | `permission` | `question` |
+|---|---|---|
+| Claude Code | the Notification hook's `notification_type` is `permission_prompt`; or on screen "Do you want to proceed?", "Do you want to make this edit", "Do you want to create", "Do you want to allow" | `notification_type` `elicitation_dialog`, or an AskUserQuestion choice on screen |
+| Codex | its approval screen ("Allow", "approve" choices for a command, a patch or network access) | a numbered choice that is not an approval |
+| agy, other agents | none known | none known |
+
+`unknown` covers every other `asks`, including any kind without rules. Every check treats `unknown` as `permission`. A new rule may only move a prompt from `unknown` to `question` when real screens show it is not an approval.
 
 ## 2. Rules (pure, in `TeamBoard`)
 
@@ -127,6 +142,8 @@ The app builds this from the pane, as `PaneQueueRunner` does for `PaneQueueHold`
 | 9 | terminal, foreground `other` | `working`, with `program` set (vim, a dev server or `tail -f` stay `working`: `since` and `program` tell the manager what it is) |
 | 10 | terminal, shell in front, the last finished command failed | `error` (`exit`, code), until another command finishes |
 | 11 | terminal | `idle` |
+
+Row 2 also sets `ask` (1.5).
 
 Row 1 comes first because Claude Code's limit screen is also a numbered choice. Without it, `asks` would hide the limit.
 
@@ -244,6 +261,7 @@ Who may see what:
 
 | Test | Covers |
 |---|---|
+| `AskKindTests` | Claude permission screens and `notification_type` values, AskUserQuestion, Codex approval screens; anything unmatched is `unknown` |
 | `TeamBoardTests` | every row of 2.2 for every kind; the limit screen (a numbered choice) is `error/limit`, not `asks`; SSH (`unknown` foreground); `stopped` after an agent exits, with a stale spinner title |
 | `AgentTurnErrorTests` | Claude screens: API 500/529, overloaded, connection error, sleep notice, expired login; 429 is a limit, not `api`; an error above a newer reply is not reported; no reply marker on screen; the input box is ignored |
 | `TeamLastLineTests` | Claude and Codex replies vs. tool rows; title topic; terminal title plus result; 100-character cut |
@@ -268,6 +286,13 @@ Who may see what:
 - a `terminal` member is typed into only when `PaneReadiness` finds an empty, settled prompt, and only for orders sent with `--terminal`, so text meant for an agent never runs as a shell command.
 
 SSH panes stay refused (`PaneTags`), as today.
+
+**Prompts.** An order is held while the member `asks`, for any `ask`. The existing holds `needsInput` and `choiceOnScreen` already do this, and they are kept for every kind phase 2 adds. Answering is a separate operation:
+- `team.answer` (`cmds team answer P "text"|N`, MCP `team_answer`) types only when `TeamBoard` says `asks` with `ask == .question`. It checks this again on the screen read just before typing, and gives up if the prompt changed in between.
+- `permission` and `unknown` are refused with "a permission prompt is the user's to answer". No parameter overrides this.
+- Answers are recorded in `orders.jsonl` like orders (`kind: answer`).
+
+Recovery rules and schedules follow the same rule: they never type into a pane whose `ask` is `permission` or `unknown`.
 
 At `checkAt` the outcome is decided:
 - `worked`: the target was `working` at some point after `typedAt` (`TeamTracker` history);
