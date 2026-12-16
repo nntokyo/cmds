@@ -62,7 +62,7 @@ extension CLI {
             let current = currentWorkspaceID(pane: ctx.envPane, started: ctx.envWorkspace) { workspaces }
             if let id = ctx.args[option: "workspace"] {
                 workspaces = workspaces.filter { $0.id == id }
-                guard !workspaces.isEmpty else { throw CLIError.failure("workspace not found: \(id)") }
+                guard !workspaces.isEmpty else { throw CLIError.failure(WorkspaceInfo.notFound(id, in: try perform { try result.decode([WorkspaceInfo].self) })) }
             }
             if ctx.json {
                 return ctx.printJSON(.array(workspaces.listeningPorts.map { workspace, port -> JSONValue in
@@ -921,7 +921,7 @@ extension CLI {
         }
         let titled = list.filter { $0.title == selector }
         guard titled.count == 1 else {
-            throw CLIError.failure(titled.isEmpty ? "workspace not found: \(selector)" : "several workspaces are titled \(selector)")
+            throw CLIError.failure(titled.isEmpty ? WorkspaceInfo.notFound(selector, in: list) : "several workspaces are titled \(selector)")
         }
         return titled[0].id
     }
