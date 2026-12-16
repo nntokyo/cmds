@@ -12,6 +12,8 @@ public enum StallNotice {
     public static let defaultInputMinutes = 10
     public static let defaultQueueMinutes = 15
     public static let defaultIdleMinutes = 10
+    /// An agent stopped on an error (the team board's `error`: api, network, login, limit) this long is told (#849).
+    public static let defaultErrorMinutes = 3
     /// 0 = idle agents are not told.
     public static let idleMinutesRange = 0...24 * 60
     /// A minute to a day.
@@ -41,11 +43,14 @@ public enum StallNotice {
         /// An agent that stays idle is told again every hour, like the other kinds. Off: one line each time an
         /// agent becomes idle (a night with every agent idle is one line per agent, not one per agent and hour).
         public var idleRepeat: Bool
+        /// An agent stopped on an error for this long is told; 0 = never.
+        public var errorMinutes: Int
 
         public init(enabled: Bool = false, toTag: String? = nil, inputMinutes: Int = StallNotice.defaultInputMinutes,
                     queueMinutes: Int = StallNotice.defaultQueueMinutes, idleMinutes: Int = StallNotice.defaultIdleMinutes,
-                    idleRepeat: Bool = false) {
+                    idleRepeat: Bool = false, errorMinutes: Int = StallNotice.defaultErrorMinutes) {
             self.idleRepeat = idleRepeat
+            self.errorMinutes = errorMinutes
             self.enabled = enabled
             self.toTag = toTag
             self.inputMinutes = inputMinutes
@@ -53,7 +58,7 @@ public enum StallNotice {
             self.idleMinutes = idleMinutes
         }
 
-        private enum CodingKeys: String, CodingKey { case enabled, toTag, inputMinutes, queueMinutes, idleMinutes, idleRepeat }
+        private enum CodingKeys: String, CodingKey { case enabled, toTag, inputMinutes, queueMinutes, idleMinutes, idleRepeat, errorMinutes }
 
         /// Lenient: a missing or odd field takes its default.
         public init(from decoder: Decoder) throws {
@@ -67,6 +72,8 @@ public enum StallNotice {
             let idle = (try? c.decodeIfPresent(Int.self, forKey: .idleMinutes)) ?? StallNotice.defaultIdleMinutes
             idleMinutes = StallNotice.idleMinutesRange.contains(idle) ? idle : StallNotice.defaultIdleMinutes
             idleRepeat = (try? c.decodeIfPresent(Bool.self, forKey: .idleRepeat)) ?? false
+            let error = (try? c.decodeIfPresent(Int.self, forKey: .errorMinutes)) ?? StallNotice.defaultErrorMinutes
+            errorMinutes = StallNotice.idleMinutesRange.contains(error) ? error : StallNotice.defaultErrorMinutes
         }
     }
 
@@ -77,6 +84,8 @@ public enum StallNotice {
         case undelivered
         /// The agent finished and waits at its prompt: nothing in progress, nothing asked.
         case idle
+        /// The agent stopped on an error (the team board's `error`; #849).
+        case error
     }
 
     /// Why, as one of a fixed set of words (never text from the pane).
@@ -92,6 +101,20 @@ public enum StallNotice {
         case unknown
         /// The agent has nothing in progress (kind `idle`).
         case idle
+        /// Kind `error`: the board's error kinds (`TurnError.Kind`), never the error's text.
+        case apiError = "api-error"
+        case networkError = "network-error"
+        case login
+        case limit
+
+        public init(error: TurnError.Kind) {
+            switch error {
+            case .api, .exit: self = .apiError
+            case .network: self = .networkError
+            case .login: self = .login
+            case .limit: self = .limit
+            }
+        }
 
         public init(hold: PaneQueueHold?) {
             switch hold {
@@ -137,6 +160,19 @@ public enum StallNotice {
         }
     }
 
+    /// An agent the team board reads as `error` now, and for how long.
+    public struct Erring: Equatable, Sendable {
+        public var pane: String
+        public var seconds: Int
+        public var kind: TurnError.Kind
+
+        public init(pane: String, seconds: Int, kind: TurnError.Kind) {
+            self.pane = pane
+            self.seconds = seconds
+            self.kind = kind
+        }
+    }
+
     /// The first instruction waiting for a pane.
     public struct Waiting: Equatable, Sendable {
         /// nil = the pane is not open.
@@ -160,24 +196,34 @@ public enum StallNotice {
     /// line cmds queued itself, and one per pane: an agent that asks for input is told as that, not also as the reason
     /// its instruction waits; an idle agent whose instruction is not typed in (text in its input box) is told as that
     /// instruction, not also as idle.
-    public static func stalls(asking: [Asking], waiting: [Waiting], idle: [Asking] = [], settings: Settings,
-                              toPane: String?) -> [Stall] {
+    public static func stalls(asking: [Asking], waiting: [Waiting], idle: [Asking] = [], errors: [Erring] = [],
+                              settings: Settings, toPane: String?) -> [Stall] {
         var found: [Stall] = []
         var askingPanes = Set<String>()
-        for a in asking where a.pane != toPane && a.seconds >= settings.inputMinutes * 60 {
+        // A pane in error is told as that and nothing else: Claude Code's limit menu is also a question on screen, and
+        // a kept instruction for it waits on that. The key leaves out the kind, so a change of error is not a new stall.
+        let erring = settings.errorMinutes > 0 ? Set(errors.map(\.pane)) : []
+        for e in errors where settings.errorMinutes > 0 && e.pane != toPane && e.seconds >= settings.errorMinutes * 60 {
+            found.append(Stall(pane: e.pane, kind: .error, minutes: e.seconds / 60, reason: Reason(error: e.kind),
+                               key: "\(e.pane):\(Kind.error.rawValue)"))
+        }
+        for a in asking where a.pane != toPane && !erring.contains(a.pane) && a.seconds >= settings.inputMinutes * 60 {
             askingPanes.insert(a.pane)
             found.append(Stall(pane: a.pane, kind: .needsInput, minutes: a.seconds / 60, reason: .permissionOrQuestion,
                                key: "\(a.pane):\(Kind.needsInput.rawValue)"))
         }
         for w in waiting where w.seconds >= settings.queueMinutes * 60 {
-            guard w.from != queueSource, w.tag != settings.toTag, w.pane == nil || w.pane != toPane else { continue }
+            guard w.from != queueSource, w.tag != settings.toTag, w.pane == nil || w.pane != toPane,
+                  !(w.pane.map(erring.contains) ?? false) else { continue }
             if let pane = w.pane, askingPanes.contains(pane), Reason(hold: w.hold) == .needsInput { continue }
             found.append(Stall(pane: w.pane, kind: .undelivered, minutes: w.seconds / 60, reason: Reason(hold: w.hold),
                                key: "\(w.pane ?? "tag:" + w.tag):\(Kind.undelivered.rawValue)"))
         }
         let undelivered = Set(found.filter { $0.kind == .undelivered }.compactMap(\.pane))
         for i in idle where settings.idleMinutes > 0 && i.pane != toPane && i.seconds >= settings.idleMinutes * 60 {
-            guard !undelivered.contains(i.pane), !askingPanes.contains(i.pane) else { continue }
+            // An agent stopped on an error waits at its prompt too: it is told as an error (once that lasts), not as idle.
+            guard !undelivered.contains(i.pane), !askingPanes.contains(i.pane),
+                  !errors.contains(where: { $0.pane == i.pane }) else { continue }
             found.append(Stall(pane: i.pane, kind: .idle, minutes: i.seconds / 60, reason: .idle,
                                key: "\(i.pane):\(Kind.idle.rawValue)"))
         }
@@ -250,6 +296,7 @@ public enum StallNotice {
         case .needsInput: state = "入力待ち"
         case .undelivered: state = "預けた指示が未達"
         case .idle: state = "待機中"
+        case .error: state = "エラーで停止"
         }
         return "cmds 詰まり通知: ペイン \(stall.pane ?? "-") / \(state) / \(stall.minutes) 分 / 理由 \(stall.reason.rawValue)"
     }

@@ -295,4 +295,47 @@ final class StallNoticeTests: XCTestCase {
         try Data("not json".utf8).write(to: url)
         XCTAssertEqual(StallNotice.loadSettings(from: url), StallNotice.Settings())
     }
+
+    // MARK: Errors (#849)
+
+    func testAnAgentStoppedOnAnErrorIsToldAsThatNotAsIdle() {
+        let settings = StallNotice.Settings(enabled: true, toTag: "tg", errorMinutes: 3)
+        let errors = [StallNotice.Erring(pane: "p2", seconds: 200, kind: .network),
+                      StallNotice.Erring(pane: "p3", seconds: 60, kind: .api)]
+        let idle = [StallNotice.Asking(pane: "p2", seconds: 900), StallNotice.Asking(pane: "p3", seconds: 900)]
+        let stalls = StallNotice.stalls(asking: [], waiting: [], idle: idle, errors: errors, settings: settings, toPane: "p1")
+        XCTAssertEqual(stalls.map(\.pane), ["p2"], "p3's error is too new to tell, and it is not idle either")
+        XCTAssertEqual(stalls.first?.kind, .error)
+        XCTAssertEqual(stalls.first?.reason, .networkError)
+        XCTAssertEqual(StallNotice.line(stalls[0]), "cmds 詰まり通知: ペイン p2 / エラーで停止 / 3 分 / 理由 network-error")
+    }
+
+    func testErrorsOffAndNeverAboutThePaneThatIsTold() {
+        let errors = [StallNotice.Erring(pane: "p1", seconds: 900, kind: .login), StallNotice.Erring(pane: "p2", seconds: 900, kind: .limit)]
+        let off = StallNotice.Settings(enabled: true, toTag: "tg", errorMinutes: 0)
+        XCTAssertTrue(StallNotice.stalls(asking: [], waiting: [], errors: errors, settings: off, toPane: "p1").isEmpty)
+        let on = StallNotice.Settings(enabled: true, toTag: "tg")
+        let stalls = StallNotice.stalls(asking: [], waiting: [], errors: errors, settings: on, toPane: "p1")
+        XCTAssertEqual(stalls.map(\.reason), [.limit])
+    }
+
+    func testErrorMinutesDecodeLeniently() throws {
+        let old = try JSONDecoder().decode(StallNotice.Settings.self, from: Data(#"{"enabled": true, "toTag": "t"}"#.utf8))
+        XCTAssertEqual(old.errorMinutes, StallNotice.defaultErrorMinutes, "a file from before #849")
+        let odd = try JSONDecoder().decode(StallNotice.Settings.self, from: Data(#"{"errorMinutes": -4}"#.utf8))
+        XCTAssertEqual(odd.errorMinutes, StallNotice.defaultErrorMinutes)
+    }
+
+    func testAPaneInErrorIsToldOnceNotAlsoAsAskingOrUndelivered() {
+        let settings = StallNotice.Settings(enabled: true, toTag: "tg")
+        let errors = [StallNotice.Erring(pane: "p2", seconds: 60, kind: .limit)]
+        let asking = [StallNotice.Asking(pane: "p2", seconds: 3600)]
+        let waiting = [StallNotice.Waiting(pane: "p2", tag: "t2", seconds: 3600, hold: .choiceOnScreen)]
+        XCTAssertTrue(StallNotice.stalls(asking: asking, waiting: waiting, errors: errors, settings: settings, toPane: "p1").isEmpty,
+                      "the limit menu is a question too: not told as one while the error is new")
+        let later = [StallNotice.Erring(pane: "p2", seconds: 600, kind: .api)]
+        let stalls = StallNotice.stalls(asking: asking, waiting: waiting, errors: later, settings: settings, toPane: "p1")
+        XCTAssertEqual(stalls.map(\.kind), [.error])
+        XCTAssertEqual(stalls.first?.key, "p2:error", "a change of error kind is the same stall")
+    }
 }

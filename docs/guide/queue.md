@@ -93,6 +93,7 @@ cmds stall notice on --to p3                 # tell pane p3 (off by default; --t
 cmds stall notice --input-minutes 5 --queue-minutes 20
 cmds stall notice --idle-minutes 30          # an agent with nothing to do (default 10; 0: not told)
 cmds stall notice --idle-repeat on           # tell about an idle agent every hour, not once
+cmds stall notice --error-minutes 5          # an agent stopped on an error (default 3; 0: not told)
 cmds stall notice off
 ```
 
@@ -106,10 +107,15 @@ When it is on, cmds looks at the panes once a minute and keeps one line for the 
 - an agent that finished its work and has waited at its prompt, with nothing in progress and nothing asked, for
   `--idle-minutes` (default 10; 0 turns only this kind off):
   「cmds 詰まり通知: ペイン p5 / 待機中 / 10 分 / 理由 idle」. So whoever hands out the work need not look at every
-  pane to find the ones with nothing to do.
+  pane to find the ones with nothing to do;
+- an agent stopped on an error for `--error-minutes` (default 3; 0 turns only this kind off): the `error` state of
+  [`cmds team`](team.md), an API or network error, a login that expired or a usage limit:
+  「cmds 詰まり通知: ペイン p4 / エラーで停止 / 3 分 / 理由 network-error」. It is told as that only: not also as idle,
+  asking (a usage limit's menu is a question too) or with an instruction not typed in. The minutes count from when the
+  notice first saw the error. Errors are read where cmds understands the agent's screen (Claude Code today).
 
 The line always has this form: the pane, the state, the minutes and one of a fixed set of reasons
-(`permission-or-question`; `idle`; for a kept instruction `busy`, `needs-input`, `typed-input`, `no-agent`, `other-program`,
+(`permission-or-question`; `idle`; `api-error`, `network-error`, `login`, `limit` for an error; for a kept instruction `busy`, `needs-input`, `typed-input`, `no-agent`, `other-program`,
 `other-input`, `pane-closed`, the reasons `cmds queue list` gives). Nothing from the pane's screen is in it. cmds
 never answers the question, never types into the stuck pane and never brings a window forward: the pane that is told
 decides what to do. A question or an instruction that stays stuck is told again every hour; an idle agent is told once each

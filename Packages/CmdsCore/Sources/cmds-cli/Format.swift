@@ -423,7 +423,8 @@ enum Format {
             out += "off (cmds stall notice on" + (s.toTag == nil ? " --to PANE)" : ")")
         }
         out += "\nafter   \(s.inputMinutes) min asking for input, \(s.queueMinutes) min with a kept instruction not typed in, "
-            + (s.idleMinutes > 0 ? "\(s.idleMinutes) min idle (\(s.idleRepeat ? "told every hour" : "told once"))" : "idle agents not told") + "\n"
+            + (s.idleMinutes > 0 ? "\(s.idleMinutes) min idle (\(s.idleRepeat ? "told every hour" : "told once"))" : "idle agents not told")
+            + ", " + (s.errorMinutes > 0 ? "\(s.errorMinutes) min stopped on an error" : "errors not told") + "\n"
         if status.stalls.isEmpty {
             out += "stalled none\n"
         } else {
@@ -433,6 +434,7 @@ enum Format {
                 case .needsInput: state = "asks for input"
                 case .undelivered: state = "kept instruction not typed in"
                 case .idle: state = "idle"
+                case .error: state = "stopped on an error"
                 }
                 out += (index == 0 ? "stalled " : "        ")
                     + "\(stall.pane ?? "-")  \(state)  \(stall.minutes) min  \(stall.reason.rawValue)\n"
