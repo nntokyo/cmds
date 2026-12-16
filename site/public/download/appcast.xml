@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.95.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.95.0</link>
-      <sparkle:version>119</sparkle:version>
-      <sparkle:shortVersionString>0.95.0</sparkle:shortVersionString>
+      <title>cmds 0.96.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.96.0</link>
+      <sparkle:version>120</sparkle:version>
+      <sparkle:shortVersionString>0.96.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 00:10:15 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 00:40:43 GMT</pubDate>
       <description><![CDATA[
 <h3>変更</h3>
 <ul>
-<li>cmds doctor：スケジュールの問題として数えるのは、オンのスケジュールと、ペインがなくなったために cmds がオフにしたスケジュールだけになりました。あなたがオフにしたものや、もう実行し終えた 1 回きりのものは動かないので数えません（スケジュールのウィンドウと cmds schedule list には今までどおり出ます）（#807）。</li>
+<li>CLI：ワークスペースを指定するところにペインの ID やタグを渡したとき（cmds close p12 など）、「ワークスペースが見つかりません」だけでなく、どのワークスペースのペインかと、ペインのコマンド（cmds close-pane など）を案内します（#810）。</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>cmds doctor: only schedules that are on, and those cmds turned off because their pane was gone, count as schedule problems; a schedule you turned off or a past one-time one never runs, and the Schedules window and cmds schedule list still show its problem (#807).</li>
+<li>CLI: a pane id or tag given where a workspace is expected (cmds close p12) says whose pane it is and points to the pane commands, instead of only "workspace not found" (#810).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.95.0/cmds-0.95.0.dmg" length="21126815" type="application/octet-stream" sparkle:edSignature="TZDZTPA8gU+2jnppCpKRjPIxpRxdRdeIT5BECosbYLfOFzXgI2m4Rwt//T2mRWE7OZyNqC/H9M0E3hWVVTvgCQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.96.0/cmds-0.96.0.dmg" length="21129059" type="application/octet-stream" sparkle:edSignature="79ICRWXh8tcS4EikbsW/UGZlv3FadkbD2f86a+gYvlyqnCKTtnGU3HWbx+TStxjVvs5MYef0lPQDsMKlGBQmCw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: RgZW5f0OZ1VeEYKA27Y4/VvHiJchG8p/6mXejy62YiQQVm/OyuCHoemsJq27lZtWGUiRbA+3iNqHrDXA7YFcBA==
-length: 2029
+edSignature: ejflv9/U9Kf7bcpIYtmOSQk0ewWBrVHuaIbF0jFnsgl0VZUmtyHGwJJN+4hReaskeMnLP5cwCUGkXtcMHmHDBw==
+length: 1831
 -->

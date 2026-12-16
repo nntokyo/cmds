@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.96.0] - 2026-12-16
+
 ### Changed
 
 - CLI: a pane id or tag given where a workspace is expected (`cmds close p12`) says whose pane it is and points to the pane commands, instead of only "workspace not found" (#810).
