@@ -43,6 +43,8 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 | [internals/orchestration-detail.md](internals/orchestration-detail.md) | Orchestration detailed design: types, state rules per member kind, `team.status`, files and tests |
 | [internals/account-switch.md](internals/account-switch.md) | Account switches (#858): what went wrong in a real switch, following Claude Code's session copies, never typing over unsent text, keeping background work and jobs, Codex/agy sign-ins, orchestration across a switch, reconnect backoff |
 | [internals/account-switch-detail.md](internals/account-switch-detail.md) | Detailed design of account switches: lineage, the account question, the input-line rule, notes, backoff, background commands, moving every pane, per-sign-in limits, tests |
+| [internals/devices.md](internals/devices.md) | Device simulators (#861): iOS Simulator and Android Emulator in cmds, screens in panes, apps, screenshots and logs for any agent, simulators only |
+| [internals/devices-detail.md](internals/devices-detail.md) | Detailed design of device simulators: device model and filters, process runner, the device pane, API/CLI/MCP, security checks, tests |
 | [internals/maps.md](internals/maps.md) | Diagrams (design): roadmaps, mind maps and ER diagrams as Mermaid `gantt`, `mindmap` and `erDiagram` blocks drawn in the preview, generated from issues, the team board and schemas |
 | [internals/maps-detail.md](internals/maps-detail.md) | Diagrams detailed design: syntax subsets, types, layout, links and escaping, files and tests |
 | [internals/localization.md](internals/localization.md) | String Catalogs, adding strings, what stays English, Japanese style |
