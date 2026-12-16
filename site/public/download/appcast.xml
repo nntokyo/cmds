@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.112.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.112.0</link>
-      <sparkle:version>136</sparkle:version>
-      <sparkle:shortVersionString>0.112.0</sparkle:shortVersionString>
+      <title>cmds 0.113.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.113.0</link>
+      <sparkle:version>137</sparkle:version>
+      <sparkle:shortVersionString>0.113.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 14:16:44 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 15:31:44 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>設定 › エージェント › オーケストレーション › 「自動で圧縮する」（既定はオフ）：コンテキストの使用率がしきい値を超えた Claude Code と Codex のエージェントに、5 分以上待機していて預けた指示がなく、そのペインでの入力もないときに、ペインのキューを通して /compact を打ち込みます。作業中や質問中、詰まり通知のペインには送らず、それぞれ 2 時間に 1 回までです。そのペイン自身から届いた使用率だけを使います。圧縮のあと、詰まり通知のペインに作業の要点を伝え直すよう知らせます（#865）。</li>
+<li>Markdown のプレビューで Mermaid の <code>erDiagram</code>（ER 図）を描けるようになりました。テーブルとその列（型・名前・PK/FK/UK・コメント）、カラスの足の記号による関係、実線と破線、ラベルを、上から下、または <code>direction LR</code> で左から右に描きます。VoiceOver 向けの文字版も付きます。描けない書き方のブロックは、行番号を添えてコードのまま表示します（#854）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Settings › Agents › Orchestration › Compact automatically (off by default): Claude Code and Codex agents over the context threshold get <code>/compact</code> through the pane's queue once they have been idle 5 minutes with nothing queued and no typing in their pane, at most once in 2 hours each, never in the stall notice's pane; only figures reported from the pane itself count. Afterwards the stall notice's pane is told to restate the agent's task (#865).</li>
+<li>The Markdown preview draws Mermaid <code>erDiagram</code> blocks: entities with their attributes (type, name, PK/FK/UK, comment), crow's-foot relationships with solid or dashed lines and labels, top to bottom or <code>direction LR</code>, with a text version for VoiceOver. Blocks outside the subset stay code with a note naming the line (#854).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.112.0/cmds-0.112.0.dmg" length="21689543" type="application/octet-stream" sparkle:edSignature="9UMYHt0QgCPod9tG7yfMh8Ca8tpEKZTLgs71EcN3Dkj45XbsnrbUSZEnz7NRidwj3azwF5S3nuHx3cn7fCwYBw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.113.0/cmds-0.113.0.dmg" length="21904327" type="application/octet-stream" sparkle:edSignature="+YJGheixwDABqnfgcxXc+9O1jylC5kncrIK9IYj4Q6UvZRQJ273stw89Lunx8N5xVOYz10+0/hS/z6YMaCORDA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: cqYckfaoqAXld0K69J5cEsXxKUZTy2iLiVpyOS/DfgtB3FMGfmy+rnzsmWHbvN33lIJvWKe1y5e1fChPJ4SvDw==
-length: 2490
+edSignature: hwi+u3yJyxQS6WhoMTjmMR7kXNVt4UaYaDhtef/NbDgacgSnxT4PIcbXL62wcP1IWrN+I60eSfP0De9YEeZcCg==
+length: 2178
 -->
