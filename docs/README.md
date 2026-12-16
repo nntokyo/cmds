@@ -40,6 +40,8 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 | [internals/files-sftp.md](internals/files-sftp.md) | Files panes on SSH hosts: the `ssh` command, the SFTP client, connections, transfers, the server's Trash |
 | [internals/orchestration.md](internals/orchestration.md) | Orchestration (design): one manager agent running a team of agent panes; team board, orders, recovery rules, events |
 | [internals/orchestration-detail.md](internals/orchestration-detail.md) | Orchestration detailed design: types, state rules per member kind, `team.status`, files and tests |
+| [internals/maps.md](internals/maps.md) | Diagrams (design): roadmaps, mind maps and ER diagrams as Mermaid `gantt`, `mindmap` and `erDiagram` blocks drawn in the preview, generated from issues, the team board and schemas |
+| [internals/maps-detail.md](internals/maps-detail.md) | Diagrams detailed design: syntax subsets, types, layout, links and escaping, files and tests |
 | [internals/localization.md](internals/localization.md) | String Catalogs, adding strings, what stays English, Japanese style |
 | [internals/testing.md](internals/testing.md) | Unit tests, isolated instances, sync and SSH end-to-end tests, device driver, UI tests, machine load |
 | [internals/release.md](internals/release.md) | Versions, signing, building a release |
