@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The stall notice tells about an agent stopped on an error (the `error` state of `cmds team`: API or network error, expired login, usage limit) after `--error-minutes` (default 3; 0: off), with the same fixed line and no pane text; such a pane is not also told as idle (#849).
+
 ## [0.105.0] - 2026-12-16
 
 ### Added

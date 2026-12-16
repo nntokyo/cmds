@@ -48,6 +48,17 @@ final class TeamBoardSource {
         return TeamBoardInfo(members: paneText ? members : members.map(\.withoutPaneText), at: now, paneText: paneText)
     }
 
+    /// Agents read as `error` now, by pane (the stall notice, once a minute; #849). Does not keep the board's timer
+    /// going. For how long is the caller's to count: the tracker's `since` is right only while it is sampled without a
+    /// gap.
+    func errors(now: Date) -> [String: TurnError.Kind] {
+        var found: [String: TurnError.Kind] = [:]
+        for member in sample(now: now, caller: nil) where member.kind.isAgent && member.state == .error {
+            if let error = member.error { found[member.pane] = error.kind }
+        }
+        return found
+    }
+
     private func startTimer() {
         guard timer == nil else { return }
         let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
