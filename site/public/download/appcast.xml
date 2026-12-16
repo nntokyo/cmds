@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.94.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.94.0</link>
-      <sparkle:version>118</sparkle:version>
-      <sparkle:shortVersionString>0.94.0</sparkle:shortVersionString>
+      <title>cmds 0.95.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.95.0</link>
+      <sparkle:version>119</sparkle:version>
+      <sparkle:shortVersionString>0.95.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Tue, 15 Dec 2026 23:13:10 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 00:10:15 GMT</pubDate>
       <description><![CDATA[
 <h3>変更</h3>
 <ul>
-<li>スケジュール：前回の実行があなたにしか直せないことで失敗したスケジュール（別のアカウントのセッションについての Claude Code の質問、サインインの失敗）は、スケジュールのウィンドウ、cmds schedule list、cmds doctor に「前回の実行はあなたの操作を待っています」と出ます。ほかの終わり方をした実行のあと、オフにしたとき、別のペインに向けたときに消えます（#804）。</li>
+<li>cmds doctor：スケジュールの問題として数えるのは、オンのスケジュールと、ペインがなくなったために cmds がオフにしたスケジュールだけになりました。あなたがオフにしたものや、もう実行し終えた 1 回きりのものは動かないので数えません（スケジュールのウィンドウと cmds schedule list には今までどおり出ます）（#807）。</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>Schedules: a schedule whose last run ended on what only you can fix shows "Its last run needs you" in the Schedules window, cmds schedule list and cmds doctor, until a run ends another way, it is turned off or it types into another pane (#804).</li>
+<li>cmds doctor: only schedules that are on, and those cmds turned off because their pane was gone, count as schedule problems; a schedule you turned off or a past one-time one never runs, and the Schedules window and cmds schedule list still show its problem (#807).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.94.0/cmds-0.94.0.dmg" length="21124507" type="application/octet-stream" sparkle:edSignature="l1YVokh+/771AOLVaxjxesPI3+7Jeuh0k0Hs3xhVbhUQdAquZt7I5ZVr7lcKtg/N/4T6068E1jUXUOvCrBSRDw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.95.0/cmds-0.95.0.dmg" length="21126815" type="application/octet-stream" sparkle:edSignature="TZDZTPA8gU+2jnppCpKRjPIxpRxdRdeIT5BECosbYLfOFzXgI2m4Rwt//T2mRWE7OZyNqC/H9M0E3hWVVTvgCQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: bLyP2XyXgD3lJajogjuPGYE0WR0JojP+VEPKGMkJCz0Ocvrm6iBbQfrHm/h8uPVGwPstUNfLshlGGkUaC5M/Cw==
-length: 2082
+edSignature: RgZW5f0OZ1VeEYKA27Y4/VvHiJchG8p/6mXejy62YiQQVm/OyuCHoemsJq27lZtWGUiRbA+3iNqHrDXA7YFcBA==
+length: 2029
 -->
