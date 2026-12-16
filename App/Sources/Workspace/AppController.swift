@@ -137,6 +137,8 @@ final class AppController {
     private(set) lazy var teamBoard = TeamBoardSource(controller: self)
     private(set) lazy var powerNotice = PowerNoticeRunner(controller: self)
     private(set) lazy var stallNotice = StallNoticeRunner(controller: self)
+    /// Opt-in automatic compaction (#865).
+    private(set) lazy var contextWatch = ContextWatchRunner(controller: self)
     let subagentSubject = PassthroughSubject<Void, Never>()
     /// Fires on the main actor when subagent cards changed (current action, tokens, elapsed time). Adding or
     /// dropping a subagent is a pane change in `changes` instead.

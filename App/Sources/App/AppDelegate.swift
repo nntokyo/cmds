@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = controller.teamBoard  // resumes the check times of `cmds team send` (#846)
         controller.powerNotice.start()
         controller.stallNotice.start()
+        controller.contextWatch.start()
         // Agents cut off by the quit (Resume Always): told to continue once resumed.
         controller.scheduleRunner.continueAfterRestart()
         // A hung main thread is sampled into <support dir>/hangs, and pings say it is busy.

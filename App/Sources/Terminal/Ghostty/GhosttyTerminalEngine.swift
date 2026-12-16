@@ -24,6 +24,7 @@ final class GhosttyTerminalSurface: TerminalSurface {
     weak var delegate: TerminalSurfaceDelegate?
     private let surfaceView: GhosttySurfaceView
     var view: NSView { surfaceView }
+    var lastKeyDownAt: Date? { surfaceView.lastKeyDownAt }
     private(set) var title: String
     private(set) var workingDirectory: String?
     private var closed = false
@@ -464,6 +465,7 @@ final class GhosttyTerminalSurface: TerminalSurface {
 @MainActor
 private final class FallbackSurface: TerminalSurface {
     weak var delegate: TerminalSurfaceDelegate?
+    var lastKeyDownAt: Date? { nil }
     let view: NSView
     private let textView: NSTextView
     var title: String { "error" }

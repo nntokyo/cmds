@@ -445,7 +445,11 @@ final class GhosttySurfaceView: NSView {
 
     // MARK: - Keyboard
 
+    /// When a person last pressed a key here (`TerminalSurface.lastKeyDownAt`, #865).
+    private(set) var lastKeyDownAt: Date?
+
     override func keyDown(with event: NSEvent) {
+        lastKeyDownAt = Date()
         guard let surface else {
             interpretKeyEvents([event])
             return
@@ -711,8 +715,8 @@ final class GhosttySurfaceView: NSView {
     }
 
     @objc func copy(_ sender: Any?) { _ = performBinding("copy_to_clipboard") }
-    @objc func paste(_ sender: Any?) { _ = performBinding("paste_from_clipboard") }
-    @objc func pasteAsPlainText(_ sender: Any?) { _ = performBinding("paste_from_clipboard") }
+    @objc func paste(_ sender: Any?) { lastKeyDownAt = Date(); _ = performBinding("paste_from_clipboard") }
+    @objc func pasteAsPlainText(_ sender: Any?) { lastKeyDownAt = Date(); _ = performBinding("paste_from_clipboard") }
     @objc override func selectAll(_ sender: Any?) { _ = performBinding("select_all") }
 
     // View › Bigger / Smaller / Actual Size: this pane only (Settings sets the default size of all panes).

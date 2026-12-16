@@ -63,6 +63,8 @@ extension TerminalSurfaceDelegate {
 @MainActor
 protocol TerminalSurface: AnyObject {
     var delegate: TerminalSurfaceDelegate? { get set }
+    /// When a person last pressed a key in this terminal (nil: not since it opened). Text cmds types does not count.
+    var lastKeyDownAt: Date? { get }
     /// The view to embed in a pane. Owned by the surface.
     var view: NSView { get }
     var title: String { get }

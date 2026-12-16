@@ -236,7 +236,7 @@ public enum StallNotice {
                                key: "\(a.pane):\(Kind.needsInput.rawValue)"))
         }
         for w in waiting where w.seconds >= settings.queueMinutes * 60 {
-            guard w.from != queueSource, w.tag != settings.toTag, w.pane == nil || w.pane != toPane,
+            guard w.from != queueSource, w.from != ContextWatch.queueSource, w.tag != settings.toTag, w.pane == nil || w.pane != toPane,
                   !(w.pane.map(erring.contains) ?? false) else { continue }
             if let pane = w.pane, askingPanes.contains(pane), Reason(hold: w.hold) == .needsInput { continue }
             found.append(Stall(pane: w.pane, kind: .undelivered, minutes: w.seconds / 60, reason: Reason(hold: w.hold),
@@ -336,6 +336,11 @@ public enum StallNotice {
             return "cmds 詰まり通知: ペイン \(stall.pane ?? "-") / コンテキスト \(stall.percent ?? 0)% / 理由 \(stall.reason.rawValue)"
         }
         return "cmds 詰まり通知: ペイン \(stall.pane ?? "-") / \(state) / \(stall.minutes) 分 / 理由 \(stall.reason.rawValue)"
+    }
+
+    /// The line for a member whose context cmds compacted (#865): restate its task to it. Fixed words only.
+    public static func compactedLine(pane: String) -> String {
+        "cmds 詰まり通知: ペイン \(pane) / コンテキストを圧縮しました / 理由 compacted（作業の要点を伝え直してください）"
     }
 
     // MARK: List file

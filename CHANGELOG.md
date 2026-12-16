@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Settings › Agents › Orchestration › Compact automatically (off by default): Claude Code and Codex agents over the context threshold get `/compact` through the pane's queue once they have been idle 5 minutes with nothing queued and no typing in their pane, at most once in 2 hours each, never in the stall notice's pane; only figures reported from the pane itself count. Afterwards the stall notice's pane is told to restate the agent's task (#865).
+
 ## [0.111.0] - 2026-12-16
 
 ### Changed
