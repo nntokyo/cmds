@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The stall notice tells every pane waiting at Claude Code's account question after an account switch in one line (reason `account-question`, with the panes and the longest wait), not one line per pane (#858).
 - When a pane hits its Claude account's limit after a `cmds team send` instruction went in, the instruction's check waits for the account switch (or the reset), then 10 minutes more, and says the turn stopped at the limit and whether the pane worked again after that; `cmds team orders` marks it (#858).
 - A schedule no longer types into a Claude Code pane whose account is at its limit while no account switch moves it: a prompt for the agent is kept for the pane (its queue holds it until a switch or the reset), and a session to continue waits for the switch or the reset, up to 8 hours (#858).
 

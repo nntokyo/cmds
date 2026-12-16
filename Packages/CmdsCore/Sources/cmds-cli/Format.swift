@@ -440,7 +440,7 @@ enum Format {
                 }
                 out += (index == 0 ? "stalled " : "        ")
                     + (stall.kind == .context ? "\(stall.pane ?? "-")  \(state)  \(stall.reason.rawValue)\n"
-                       : "\(stall.pane ?? "-")  \(state)  \(stall.minutes) min  \(stall.reason.rawValue)\n")
+                       : "\(stall.panes?.joined(separator: ",") ?? stall.pane ?? "-")  \(state)  \(stall.minutes) min  \(stall.reason.rawValue)\n")
             }
         }
         if let at = status.lastSentAt {

@@ -120,8 +120,9 @@ When it is on, cmds looks at the panes once a minute and keeps one line for the 
   again after its figure falls 10 points below the threshold and crosses it again. Agents that report no figure are
   not told ([team board](team.md#context-use)). `--context off` turns only this kind off.
 
-The line always has this form: the pane, the state, the minutes and one of a fixed set of reasons
-(`permission-or-question`; `idle`; `api-error`, `network-error`, `login`, `limit` for an error; for a kept instruction `busy`, `needs-input`, `typed-input`, `no-agent`, `other-program`,
+The line always has this form: the pane, the state, the minutes and one of a fixed set of reasons (for
+`account-question`: the panes and the longest wait)
+(`permission-or-question`; `account-question`, one line for every pane at Claude Code's account question after a switch, sent anew when the panes change; `idle`; `api-error`, `network-error`, `login`, `limit` for an error; for a kept instruction `busy`, `needs-input`, `typed-input`, `no-agent`, `other-program`,
 `other-input`, `pane-closed`, the reasons `cmds queue list` gives). Nothing from the pane's screen is in it. cmds
 never answers the question, never types into the stuck pane and never brings a window forward: the pane that is told
 decides what to do. A question or an instruction that stays stuck is told again every hour; an idle agent is told once each

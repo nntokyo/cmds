@@ -71,8 +71,13 @@ final class StallNoticeRunner {
     private func stalls(now: Date, record: Bool = false) -> [StallNotice.Stall] {
         let quiet = (try? controller.idlePanes(minutes: IdlePanes.minutesRange.lowerBound))?.panes ?? []
         // A prompt waiting in a pane an account switch moves is still told: only the person answers it (#858).
+        // Claude Code's account question while a switch resumes the pane is told for all such panes in one line.
         let asking = quiet.filter { $0.state == AgentActivity.needsInput.rawValue }
-            .map { StallNotice.Asking(pane: $0.pane, seconds: $0.idleSeconds) }
+            .map { quiet in
+                let change = controller.pane(id: quiet.pane)?.accountSwitch
+                return StallNotice.Asking(pane: quiet.pane, seconds: quiet.idleSeconds,
+                                          accountQuestion: change?.isResuming == true && change?.questionShown == true)
+            }
         // Only where cmds knows an agent runs: a shell is not an idle agent.
         // A pane whose session an account switch moves is not idle (#858).
         let idle = quiet.filter { $0.state == AgentActivity.idle.rawValue && $0.agent != nil

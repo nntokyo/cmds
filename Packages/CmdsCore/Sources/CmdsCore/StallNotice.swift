@@ -98,6 +98,9 @@ public enum StallNotice {
     /// Why, as one of a fixed set of words (never text from the pane).
     public enum Reason: String, Codable, Equatable, Sendable, CaseIterable {
         case permissionOrQuestion = "permission-or-question"
+        /// Claude Code asks which account's session to go on with, after an account switch resumed it (#858): only the
+        /// person answers it. All such panes are told in one stall (`Stall.panes`).
+        case accountQuestion = "account-question"
         case busy
         case needsInput = "needs-input"
         case typedInput = "typed-input"
@@ -141,7 +144,8 @@ public enum StallNotice {
     }
 
     public struct Stall: Codable, Equatable, Sendable {
-        /// The pane's id ("p12"); nil when the pane is not open (an instruction kept for a closed pane).
+        /// The pane's id ("p12"); nil when the pane is not open (an instruction kept for a closed pane), and for the one
+        /// `accountQuestion` stall of several panes (`panes`).
         public var pane: String?
         public var kind: Kind
         public var minutes: Int
@@ -150,9 +154,13 @@ public enum StallNotice {
         public var key: String
         /// Kind `context`: the figure, rounded.
         public var percent: Int?
+        /// Reason `accountQuestion`: every pane at the question (`pane` is nil), sorted.
+        public var panes: [String]?
 
-        public init(pane: String?, kind: Kind, minutes: Int, reason: Reason, key: String, percent: Int? = nil) {
+        public init(pane: String?, kind: Kind, minutes: Int, reason: Reason, key: String, percent: Int? = nil,
+                    panes: [String]? = nil) {
             self.percent = percent
+            self.panes = panes
             self.pane = pane
             self.kind = kind
             self.minutes = minutes
@@ -166,11 +174,21 @@ public enum StallNotice {
     public struct Asking: Equatable, Sendable {
         public var pane: String
         public var seconds: Int
+        /// It asks Claude Code's account question while an account switch resumes it (#858).
+        public var accountQuestion: Bool
 
-        public init(pane: String, seconds: Int) {
+        public init(pane: String, seconds: Int, accountQuestion: Bool = false) {
             self.pane = pane
             self.seconds = seconds
+            self.accountQuestion = accountQuestion
         }
+    }
+
+    /// The key of the one stall for the panes at the account question: with the panes, so a pane that comes to the
+    /// question later (or one answered) is told in a new line at once, and the old line, if still waiting, is taken
+    /// back (`stale`).
+    public static func accountQuestionKey(_ panes: [String]) -> String {
+        "account-question:\(panes.joined(separator: ",")):\(Kind.needsInput.rawValue)"
     }
 
     /// An agent the team board reads as `error` now, and for how long.
@@ -231,10 +249,21 @@ public enum StallNotice {
             found.append(Stall(pane: e.pane, kind: .error, minutes: e.seconds / 60, reason: Reason(error: e.kind),
                                key: "\(e.pane):\(Kind.error.rawValue)"))
         }
+        var atAccountQuestion: [Asking] = []
         for a in asking where a.pane != toPane && !erring.contains(a.pane) && a.seconds >= settings.inputMinutes * 60 {
             askingPanes.insert(a.pane)
+            // A switch of many panes brings many such questions at once: one line for all of them (#858).
+            if a.accountQuestion {
+                atAccountQuestion.append(a)
+                continue
+            }
             found.append(Stall(pane: a.pane, kind: .needsInput, minutes: a.seconds / 60, reason: .permissionOrQuestion,
                                key: "\(a.pane):\(Kind.needsInput.rawValue)"))
+        }
+        if let longest = atAccountQuestion.map(\.seconds).max() {
+            let panes = atAccountQuestion.map(\.pane).sorted()
+            found.append(Stall(pane: nil, kind: .needsInput, minutes: longest / 60, reason: .accountQuestion,
+                               key: accountQuestionKey(panes), panes: panes))
         }
         for w in waiting where w.seconds >= settings.queueMinutes * 60 {
             guard w.from != queueSource, w.from != ContextWatch.queueSource, w.tag != settings.toTag, w.pane == nil || w.pane != toPane,
@@ -335,6 +364,10 @@ public enum StallNotice {
         case .error: state = "エラーで停止"
         case .context:
             return "cmds 詰まり通知: ペイン \(stall.pane ?? "-") / コンテキスト \(stall.percent ?? 0)% / 理由 \(stall.reason.rawValue)"
+        }
+        if stall.reason == .accountQuestion, let panes = stall.panes {
+            return "cmds 詰まり通知: ペイン \(panes.joined(separator: ", "))（\(panes.count)個） / アカウントの質問待ち"
+                + " / 最長 \(stall.minutes) 分 / 理由 \(stall.reason.rawValue)"
         }
         return "cmds 詰まり通知: ペイン \(stall.pane ?? "-") / \(state) / \(stall.minutes) 分 / 理由 \(stall.reason.rawValue)"
     }

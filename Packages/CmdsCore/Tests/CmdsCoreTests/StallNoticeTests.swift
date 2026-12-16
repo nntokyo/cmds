@@ -24,6 +24,35 @@ final class StallNoticeTests: XCTestCase {
         XCTAssertTrue(stalls.allSatisfy { $0.kind == .needsInput && $0.reason == .permissionOrQuestion })
     }
 
+    func testPanesAtTheAccountQuestionAreOneLine() {
+        // #858: a switch of many panes; three wait at Claude Code's account question, one at a permission prompt.
+        let asking = [StallNotice.Asking(pane: "p3", seconds: 700, accountQuestion: true),
+                      StallNotice.Asking(pane: "p1", seconds: 900, accountQuestion: true),
+                      StallNotice.Asking(pane: "p2", seconds: 650, accountQuestion: true),
+                      StallNotice.Asking(pane: "p9", seconds: 800),
+                      StallNotice.Asking(pane: "p4", seconds: 60, accountQuestion: true)]
+        let waiting = [StallNotice.Waiting(pane: "p1", tag: "t1", seconds: 1200, hold: .needsInput)]
+        let stalls = StallNotice.stalls(asking: asking, waiting: waiting, settings: on, toPane: nil)
+        XCTAssertEqual(stalls.count, 2, "one line for the question, one for the permission prompt; p1's kept line not also")
+        let question = stalls.first { $0.reason == .accountQuestion }
+        XCTAssertEqual(question?.panes, ["p1", "p2", "p3"], "not p4: under the minutes")
+        XCTAssertNil(question?.pane)
+        XCTAssertEqual(question?.minutes, 15)
+        XCTAssertEqual(question?.key, StallNotice.accountQuestionKey(["p1", "p2", "p3"]))
+        XCTAssertEqual(question.map(StallNotice.line),
+                       "cmds 詰まり通知: ペイン p1, p2, p3（3個） / アカウントの質問待ち / 最長 15 分 / 理由 account-question")
+        XCTAssertEqual(stalls.first { $0.pane == "p9" }?.reason, .permissionOrQuestion)
+        // One more pane at the question: a new stall, told at once; the old line, if it still waits, is taken back.
+        let more = StallNotice.stalls(asking: asking + [StallNotice.Asking(pane: "p5", seconds: 610, accountQuestion: true)],
+                                      waiting: [], settings: on, toPane: nil)
+        let moreQuestion = more.first { $0.reason == .accountQuestion }
+        XCTAssertEqual(moreQuestion?.panes, ["p1", "p2", "p3", "p5"])
+        var state = StallNotice.State()
+        if let question { state.sent(question, at: Date(), line: "q1") }
+        XCTAssertEqual(StallNotice.stale(more, state: &state, waiting: ["q1"]), ["q1"])
+        XCTAssertEqual(StallNotice.due(more, state: &state, now: Date()).filter { $0.reason == .accountQuestion }.count, 1)
+    }
+
     func testKeptInstructionNotTypedInIsAStallWithItsReason() {
         let waiting = [StallNotice.Waiting(pane: "p1", tag: "t1", seconds: 14 * 60, hold: .typedInput),
                        .init(pane: "p2", tag: "t2", seconds: 15 * 60, hold: .typedInput),
