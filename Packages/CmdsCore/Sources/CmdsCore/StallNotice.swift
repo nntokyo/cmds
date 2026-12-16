@@ -96,7 +96,7 @@ public enum StallNotice {
         public init(hold: PaneQueueHold?) {
             switch hold {
             case .busy: self = .busy
-            case .needsInput: self = .needsInput
+            case .needsInput, .choiceOnScreen, .noInputBox: self = .needsInput
             case .typedInput: self = .typedInput
             case .agentNotRunning: self = .noAgent
             case .otherProgram: self = .otherProgram
@@ -171,7 +171,7 @@ public enum StallNotice {
         }
         for w in waiting where w.seconds >= settings.queueMinutes * 60 {
             guard w.from != queueSource, w.tag != settings.toTag, w.pane == nil || w.pane != toPane else { continue }
-            if let pane = w.pane, askingPanes.contains(pane), w.hold == .needsInput { continue }
+            if let pane = w.pane, askingPanes.contains(pane), Reason(hold: w.hold) == .needsInput { continue }
             found.append(Stall(pane: w.pane, kind: .undelivered, minutes: w.seconds / 60, reason: Reason(hold: w.hold),
                                key: "\(w.pane ?? "tag:" + w.tag):\(Kind.undelivered.rawValue)"))
         }

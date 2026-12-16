@@ -163,8 +163,12 @@ public struct PaneQueue: Codable, Equatable, Sendable {
 public enum PaneQueueHold: String, Codable, Sendable {
     /// The agent is working (or a subagent is, or its screen has not settled yet).
     case busy
-    /// The agent asks for input or permission, or shows a choice or a dialog instead of its input box.
+    /// The agent asks for input or permission (its hook says so).
     case needsInput
+    /// A numbered choice is on screen (a permission prompt, a question) (#824).
+    case choiceOnScreen
+    /// Claude Code's input box is not on screen: a dialog, or a screen cmds cannot read (#824).
+    case noInputBox
     /// The agent's input box holds text a person typed.
     case typedInput
     /// A shell is in the foreground: no agent runs in the pane.
@@ -179,7 +183,9 @@ public enum PaneQueueHold: String, Codable, Sendable {
     public var english: String {
         switch self {
         case .busy: return "the agent is working"
-        case .needsInput: return "the agent asks for input or permission, or shows a dialog"
+        case .needsInput: return "the agent asks for input or permission"
+        case .choiceOnScreen: return "the agent shows a numbered choice (a permission prompt or a question)"
+        case .noInputBox: return "the agent's input box is not on screen (a dialog, or a screen cmds cannot read)"
         case .typedInput: return "its input box holds typed text"
         case .agentNotRunning: return "no agent runs in the pane"
         case .otherProgram: return "another program runs in the pane"
@@ -244,7 +250,10 @@ public enum PaneQueueTiming {
         guard o.agent == .claude || o.agent == .codex else { return .otherProgram }
         if o.otherInputInProgress || o.accountSwitchInProgress || o.resumeQueued { return .otherInput }
         if o.activity == .busy || o.workingOnScreen || o.subagentRunning { return .busy }
-        if o.activity == .needsInput || o.choiceOnScreen || o.inputBoxMissing { return .needsInput }
+        // The screen first: it is what a person sees, and what tells a misreading apart (#818).
+        if o.choiceOnScreen { return .choiceOnScreen }
+        if o.inputBoxMissing { return .noInputBox }
+        if o.activity == .needsInput { return .needsInput }
         if o.inputHasText { return .typedInput }
         return .busy
     }

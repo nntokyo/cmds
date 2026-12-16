@@ -38,9 +38,9 @@ final class StallNoticeTests: XCTestCase {
     }
 
     func testEveryHoldHasAReasonWord() {
-        let holds: [PaneQueueHold] = [.busy, .needsInput, .typedInput, .agentNotRunning, .otherProgram, .otherInput, .paneNotFound]
+        let holds: [PaneQueueHold] = [.busy, .needsInput, .choiceOnScreen, .noInputBox, .typedInput, .agentNotRunning, .otherProgram, .otherInput, .paneNotFound]
         XCTAssertEqual(holds.map { StallNotice.Reason(hold: $0).rawValue },
-                       ["busy", "needs-input", "typed-input", "no-agent", "other-program", "other-input", "pane-closed"])
+                       ["busy", "needs-input", "needs-input", "needs-input", "typed-input", "no-agent", "other-program", "other-input", "pane-closed"])
     }
 
     func testThePaneThatIsToldIsNeverReported() {
@@ -61,6 +61,11 @@ final class StallNoticeTests: XCTestCase {
         let asking = [StallNotice.Asking(pane: "p1", seconds: 1200)]
         let held = StallNotice.Waiting(pane: "p1", tag: "t1", seconds: 1200, hold: .needsInput)
         XCTAssertEqual(StallNotice.stalls(asking: asking, waiting: [held], settings: on, toPane: nil).map(\.kind), [.needsInput])
+        // Held for the question as seen on screen (#824): still one line.
+        for hold in [PaneQueueHold.choiceOnScreen, .noInputBox] {
+            let seen = StallNotice.Waiting(pane: "p1", tag: "t1", seconds: 1200, hold: hold)
+            XCTAssertEqual(StallNotice.stalls(asking: asking, waiting: [seen], settings: on, toPane: nil).map(\.kind), [.needsInput])
+        }
         // A different reason is a second stall; so is a question that is not long enough yet.
         let typed = StallNotice.Waiting(pane: "p1", tag: "t1", seconds: 1200, hold: .typedInput)
         XCTAssertEqual(StallNotice.stalls(asking: asking, waiting: [typed], settings: on, toPane: nil).count, 2)
