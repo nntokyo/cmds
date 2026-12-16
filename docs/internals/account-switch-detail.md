@@ -201,8 +201,10 @@ deferred to after the reset when no switch can happen (`ContinueAtReset` exists 
 
 **As built (third release, part 3):** `MemberState.switching` with `TeamMember.switchingTo` (`cmds team` shows
 `switching→spare`), from `Pane.isSwitchingAccount` (in progress, or resuming without the account question: a pane
-showing the question reads `asks`, as only the person answers it). The stall notice leaves those panes out of asking
-and idle; their errors are not read (the state is not `error`). Not yet: `outcome .stoppedAtLimit` for orders, and the
+showing the question reads `asks`, as only the person answers it). A permission prompt, question or choice on screen
+reads `asks` too and is told by the stall notice; only idle leaves those panes out, and their errors are not read.
+Order checks count `switching` as work (a switch quits only an idle agent, so it follows the order's turn). Queue
+holds are still reported (`waiting`), with their reason. Not yet: `outcome .stoppedAtLimit` for orders, and the
 one summary line for panes waiting at the account question.
 
 - **TeamBoard:**

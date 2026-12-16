@@ -131,7 +131,7 @@ The app builds this from the pane, as `PaneQueueRunner` does for `PaneQueueHold`
 
 | # | Condition | State |
 |---|---|---|
-| 0 | an account switch moves the session (`Pane.isSwitchingAccount`: waiting for idle, quitting, or resuming without Claude Code's account question on screen; #858) | `switching` |
+| 0 | an account switch moves the session (`Pane.isSwitchingAccount`: waiting for idle, quitting, or resuming without Claude Code's account question on screen; #858): `asks` when activity is `needsInput` or a choice is on screen, else | `switching` |
 | 1 | agent kind, a usage or rate limit on screen (`ClaudeLimitDetector`) | `error` (`limit`) |
 | 2 | agent kind, activity `needsInput`, or a numbered choice on screen | `asks` |
 | 3 | agent kind, activity `busy` | `working` |

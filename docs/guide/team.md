@@ -57,7 +57,7 @@ The queue types it only at an empty input box, never over a question or a permis
 | `error/exit N` | — | the last command failed; it clears when another command finishes |
 | `idle` | waits for the next instruction | the shell waits at its prompt |
 | `stopped` | the agent exited; its shell is back | — |
-| `switching→NAME` | an [account switch](ai-agents.md#when-an-account-hits-its-limit) moves the session to the Claude account NAME (waiting for idle, quitting, resuming); nothing is typed into it meanwhile, and the stall notice leaves it out. While Claude Code asks the account question it shows `asks` instead: only you answer it | — |
+| `switching→NAME` | an [account switch](ai-agents.md#when-an-account-hits-its-limit) moves the session to the Claude account NAME (waiting for idle, quitting, resuming); nothing is typed into it meanwhile, and the stall notice does not count it as idle. A permission prompt, a question or Claude Code's account question in it shows as `asks` instead, and is told as usual: only you answer it | — |
 | `self` | the pane you ran `cmds team` in | |
 
 `for` is how long the pane has been in that state, kept while the board is in use (and for 15 minutes after).

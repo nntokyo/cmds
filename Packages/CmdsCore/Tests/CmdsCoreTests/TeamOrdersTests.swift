@@ -81,6 +81,9 @@ final class TeamOrdersTests: XCTestCase {
         XCTAssertFalse(TeamOrderBook.worked(history: [TeamTracker.Change(state: .working, at: t0),
                                                       TeamTracker.Change(state: .idle, at: t0.addingTimeInterval(30))], since: typed),
                        "work that ended before the order went in does not count")
+        XCTAssertTrue(TeamOrderBook.worked(history: [TeamTracker.Change(state: .idle, at: t0),
+                                                     TeamTracker.Change(state: .switching, at: typed.addingTimeInterval(5))], since: typed),
+                      "a switch quits only an idle agent: a switch after the order went in follows its turn (#858)")
     }
 
     func testCheckLineHasNoPaneText() {

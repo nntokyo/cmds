@@ -60,7 +60,14 @@ public enum TeamBoard {
 
     /// The state, first match wins (detail 2.2).
     public static func read(_ o: Observation) -> Reading {
-        if o.switching { return Reading(state: .switching) }
+        // A prompt that waits (a permission prompt, a question, a numbered choice) wins: only the person answers it,
+        // and the switch waits for it too (#858).
+        if o.switching {
+            if o.agentNow, o.activity == .needsInput || o.choiceOnScreen {
+                return Reading(state: .asks, ask: AskDetector.kind(o.kind, screen: o.screen))
+            }
+            return Reading(state: .switching)
+        }
         if o.kind.isAgent {
             if !o.agentNow {
                 // Rows 7 and 8: the agent that ran here is gone. With its shell in front it stopped; otherwise (an SSH

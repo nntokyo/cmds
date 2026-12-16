@@ -37,6 +37,13 @@ final class TeamBoardTests: XCTestCase {
             o.switching = true
             XCTAssertEqual(TeamBoard.read(o).state, .switching)
         }
+        // A prompt waiting in it wins: only the person answers it.
+        var asking = agent(activity: .needsInput)
+        asking.switching = true
+        XCTAssertEqual(TeamBoard.read(asking).state, .asks)
+        var choice = agent(activity: .idle, choice: true)
+        choice.switching = true
+        XCTAssertEqual(TeamBoard.read(choice).state, .asks)
         let member = TeamMember(pane: "p1", workspace: "w1", workspaceTitle: "api", kind: .claude, account: "work",
                                 switchingTo: "spare", state: .switching, since: Date())
         XCTAssertEqual(member.stateLabel, "switching→spare")
