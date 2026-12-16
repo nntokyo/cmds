@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.111.0] - 2026-12-16
+
 ### Changed
 
 - After an account switch the pane stays *resuming* until the session is back: nothing is typed into it meanwhile, and a restart in between resumes the session under the new account instead of moving it back to the account that started it. Claude Code's account question is recognized in both wordings ("This session belongs to another account", "Continue this session as …?") and left to you; the switch's continue note waits for your answer, and Exit or Change login offers the switch again (#858).
