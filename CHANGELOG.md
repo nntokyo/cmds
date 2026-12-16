@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.98.0] - 2026-12-16
+
 ### Fixed
 
 - Schedules and kept instructions: an earlier prompt that began "1. …", still on screen above Claude Code's input box, is no longer taken for a question; it kept cmds from typing into the pane until it scrolled away (#818).
