@@ -44,6 +44,6 @@ final class ClosedPanesTests: XCTestCase {
         XCTAssertNil(closed.shellExit("p5", after: 3, openedBy: "p2"), "only to the pane that opened it")
         closed.record(id: "p6", kind: .terminal, detail: nil)
         XCTAssertNil(closed.shellExit("p6", after: nil, openedBy: nil), "closed by the user: no exit to tell")
-        XCTAssertEqual(exit.summary, "the shell ended and the pane closed (its exit code is not known)")
+        XCTAssertEqual(exit.summary, "the shell ended (its exit code is not known)")
     }
 }

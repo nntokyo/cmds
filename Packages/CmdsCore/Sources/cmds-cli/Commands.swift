@@ -484,7 +484,7 @@ extension CLI {
                     one after its N-th finished command (N: `commandSeq` printed by `cmds send --json`), so a command that
                     already ended is not missed. Prints its exit code and duration and exits with that code (0 when the
                     shell gave none); after --timeout (default 600 s, at most 3600) it says so and exits 124. When the
-                    shell itself ends (`exit`) and the pane closes, it says so and exits 1 (the code is not known).
+                    shell itself ends (`exit`), it says so and exits 1 (the code is not known).
                     --lines N: then print the pane's last N lines (with scrollback, at most 2000), as the MCP tool
                     terminal_wait does; none when the command closed the pane.
                     --json: the API's answer, with those lines as "text".
