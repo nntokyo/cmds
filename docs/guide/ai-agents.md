@@ -795,6 +795,14 @@ Then, if you have accounts set up:
   (**Settings…** to share sessions). If the offered account hits its limit too before you click, the bar offers the
   next free one instead.
 - **Automatic** (Settings › Claude Accounts › Switch automatically, `cmds accounts auto on`): the same, without asking.
+  The other local panes running Claude Code on that account (or on an account signed in to the same Claude login)
+  move with it, each once it is idle, so no pane is left behind on a limited account. A pane that cannot move keeps a
+  bar that says why. One notification tells all of it: "“work” hit its limit. 4 panes move to “personal” once idle.
+  1 cannot move (p12: …)."
+
+While a pane's account is limited and no switch is moving it, [queued instructions](queue.md) and team orders for it
+wait (`cmds queue list`: "the pane's Claude account is at its limit"); they are typed once it has moved or the limit
+has reset, never into an agent that cannot answer.
 
 Switching to the next account in order that has not hit its limit, in that pane only:
 

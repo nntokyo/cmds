@@ -16,7 +16,8 @@ extension AppController {
 
     /// Offers (or, with `autoSwitch`, starts) moving the pane's session to the next free account. `notify` false:
     /// only refreshes the offer (after sharing, or when the chosen account is no longer free).
-    func offerAccountSwitch(_ pane: Pane, from: String?, notify: Bool = true, now: Date = Date()) {
+    /// `announceAuto` false: an automatic switch is started without its notification (`moveOtherPanes` tells it).
+    func offerAccountSwitch(_ pane: Pane, from: String?, notify: Bool = true, announceAuto: Bool = true, now: Date = Date()) {
         let target = nextAccount(after: from, now: now)
         let session = switchableSession(pane)
         let problem = switchProblem(pane, session: session, from: from, target: target)
@@ -29,8 +30,7 @@ extension AppController {
             pane.accountSwitch = change
             updateResumeBanner(pane)
             startAccountSwitchTimer()
-            raiseAttention(pane: pane, title: Self.accountLimitTitle,
-                           body: String(localized: "“\(fromName)” hit its limit. Continuing with “\(target.name)” once Claude Code is idle."))
+            if announceAuto { announceAutoSwitch(pane, from: from, to: target.name) }
             return
         }
         pane.accountSwitch = change
@@ -49,6 +49,61 @@ extension AppController {
             category = continueAtResetTime(pane) != nil ? Self.accountLimitLaterCategory : nil
         }
         raiseAttention(pane: pane, title: Self.accountLimitTitle, body: body, category: category, level: .warning)
+    }
+
+    private func announceAutoSwitch(_ pane: Pane, from: String?, to target: String) {
+        raiseAttention(pane: pane, title: Self.accountLimitTitle,
+                       body: String(localized: "“\(AccountSwitch.displayName(from))” hit its limit. Continuing with “\(target)” once Claude Code is idle."))
+    }
+
+    /// Every pane on an account moves together (#858, account-switch-detail.md section 7): `pane` hit the limit of
+    /// `from` and its automatic switch started; the other local panes running Claude Code on `from` (or an account
+    /// signed in to the same Claude account) move too, each once it is idle. A pane that cannot move keeps an offer
+    /// that says why. One notification tells all of it (the limited pane's own one included).
+    func moveOtherPanes(on from: String, with pane: Pane, now: Date = Date()) {
+        let limited = Set(([from] + accountsSharingSignIn(with: from).map(\.name)).map { $0.lowercased() })
+        var moving: [Pane] = []
+        var stuck: [(pane: Pane, problem: AccountSwitchProblem)] = []
+        for other in workspaces.flatMap(\.orderedPanes) where other !== pane {
+            guard other.kind == .terminal, other.ssh == nil, !other.isClosing, other.accountSwitch?.isBusy != true,
+                  let account = currentAccount(of: other), limited.contains(account.lowercased()),
+                  let terminal = other.terminal, let group = terminal.foregroundProcessGroupID,
+                  PaneProcessProbe.agentOnTerminal(of: group),
+                  other.agentSession?.agent == .claude || silentClaude(in: other) != nil else { continue }
+            let session = switchableSession(other)
+            // The limited pane's account: free, and not signed in to the same Claude account as any of `limited`.
+            let target = pane.accountSwitch?.to.flatMap { claudeAccounts.account(named: $0) }
+            if let problem = switchProblem(other, session: session, from: account, target: target) {
+                other.accountSwitch = AccountSwitch(from: account, to: target?.name, session: session, phase: .offered(problem: problem))
+                stuck.append((other, problem))
+            } else if let target {
+                var change = AccountSwitch(from: account, to: target.name, session: session, phase: .waitingForIdle)
+                change.automatic = true
+                other.accountSwitch = change
+                moving.append(other)
+            }
+            updateResumeBanner(other)
+        }
+        guard !moving.isEmpty || !stuck.isEmpty else {
+            if let to = pane.accountSwitch?.to { announceAutoSwitch(pane, from: from, to: to) }
+            return
+        }
+        if !moving.isEmpty { startAccountSwitchTimer() }
+        let fromName = AccountSwitch.displayName(from)
+        var parts: [String] = []
+        if let to = pane.accountSwitch?.to {
+            parts.append(moving.isEmpty ? String(localized: "Continuing with “\(to)” once Claude Code is idle.")
+                                        : String(localized: "\(moving.count + 1) panes move to “\(to)” once idle."))
+        }
+        if !stuck.isEmpty {
+            let list = stuck.map { "\($0.pane.id): \($0.problem.localized)" }.joined(separator: "; ")
+            parts.append(String(localized: "\(stuck.count) cannot move (\(list))."))
+        }
+        // Sentences follow each other with a space, except in Japanese (after 「。」).
+        let space = Bundle.main.preferredLocalizations.first == "ja" ? "" : " "
+        raiseAttention(pane: pane, title: Self.accountLimitTitle,
+                       body: ([String(localized: "“\(fromName)” hit its limit.")] + parts).joined(separator: space),
+                       level: stuck.isEmpty ? .info : .warning)
     }
 
     /// Reads, off the main thread, which instruction items (CLAUDE.md, agents, skills, commands, output styles) differ

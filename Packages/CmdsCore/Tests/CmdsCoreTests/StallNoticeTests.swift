@@ -38,9 +38,9 @@ final class StallNoticeTests: XCTestCase {
     }
 
     func testEveryHoldHasAReasonWord() {
-        let holds: [PaneQueueHold] = [.busy, .needsInput, .choiceOnScreen, .noInputBox, .typedInput, .agentNotRunning, .otherProgram, .otherInput, .paneNotFound]
+        let holds: [PaneQueueHold] = [.busy, .needsInput, .choiceOnScreen, .noInputBox, .typedInput, .agentNotRunning, .otherProgram, .otherInput, .paneNotFound, .accountLimited]
         XCTAssertEqual(holds.map { StallNotice.Reason(hold: $0).rawValue },
-                       ["busy", "needs-input", "needs-input", "needs-input", "typed-input", "no-agent", "other-program", "other-input", "pane-closed"])
+                       ["busy", "needs-input", "needs-input", "needs-input", "typed-input", "no-agent", "other-program", "other-input", "pane-closed", "limit"])
     }
 
     func testThePaneThatIsToldIsNeverReported() {

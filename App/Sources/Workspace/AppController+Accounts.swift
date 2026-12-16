@@ -345,6 +345,14 @@ extension AppController {
         "\(source.rawValue)|\(account ?? "")|"
     }
 
+    /// A local pane whose Claude account is at its limit, with no switch moving it: queued instructions and team orders
+    /// wait (`PaneQueueHold.accountLimited`, #858).
+    func isOnLimitedAccount(_ pane: Pane, now: Date = Date()) -> Bool {
+        guard pane.ssh == nil, pane.accountSwitch?.isBusy != true, let name = currentAccount(of: pane),
+              let account = claudeAccounts.account(named: name) else { return false }
+        return account.isLimited(at: now)
+    }
+
     private func handleLimitHit(_ pane: Pane, _ hit: ClaudeLimitHit, key: String, now: Date) {
         pane.seenLimitLines = pane.seenLimitLines.filter { $0.value > now }
         guard pane.seenLimitLines[key] == nil else { return }
@@ -369,7 +377,12 @@ extension AppController {
             saveClaudeAccounts()
             refreshOffers(to: from, except: pane, now: now)
         }
-        offerAccountSwitch(pane, from: from, now: now)
+        // With automatic switching, the other panes on the account move too, told in one notification (#858).
+        let together = claudeAccounts.autoSwitch && from != nil
+        offerAccountSwitch(pane, from: from, announceAuto: !together, now: now)
+        if together, pane.accountSwitch?.phase == .waitingForIdle, let from {
+            moveOtherPanes(on: from, with: pane, now: now)
+        }
     }
 
     /// `name` hit its limit: offers elsewhere to continue with it are worked out again (the next free account, or why

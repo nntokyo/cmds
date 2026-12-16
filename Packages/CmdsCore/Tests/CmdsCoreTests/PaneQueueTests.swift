@@ -185,6 +185,20 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertEqual(T.step(phase: .waiting, observation: resume, elapsed: 0), .hold(.otherInput))
     }
 
+    func testHoldsWhileThePanesAccountIsLimited() {
+        var limited = idle()
+        limited.paneAccountLimited = true
+        XCTAssertEqual(T.step(phase: .waiting, observation: limited, elapsed: 0), .hold(.accountLimited))
+        // A switch moving the pane: that hold is the one told.
+        limited.accountSwitchInProgress = true
+        XCTAssertEqual(T.step(phase: .waiting, observation: limited, elapsed: 0), .hold(.otherInput))
+        // A run's account is a different field: the queue does not read it.
+        var run = idle()
+        run.accountLimited = true
+        XCTAssertEqual(T.step(phase: .waiting, observation: run, elapsed: 0), .paste)
+        XCTAssertEqual(PaneQueueHold.accountLimited.rawValue, "accountLimited")
+    }
+
     func testReturnFollowsThePaste() {
         XCTAssertEqual(T.step(phase: .typing, observation: idle(), elapsed: 0.1), .wait)
         XCTAssertEqual(T.step(phase: .typing, observation: idle(), elapsed: ScheduleRunTiming.enterDelay), .enter)

@@ -177,6 +177,8 @@ public enum PaneQueueHold: String, Codable, Sendable {
     case otherProgram
     /// A schedule run uses the pane, an account switch is in progress or a resume is queued.
     case otherInput
+    /// The pane's Claude account is at its limit and no switch is moving it: the agent could not answer (#858).
+    case accountLimited
     /// No pane has the tag now (closed, or not restored).
     case paneNotFound
 
@@ -190,6 +192,7 @@ public enum PaneQueueHold: String, Codable, Sendable {
         case .agentNotRunning: return "no agent runs in the pane"
         case .otherProgram: return "another program runs in the pane"
         case .otherInput: return "a schedule run, account switch or resume is using the pane"
+        case .accountLimited: return "the pane's Claude account is at its limit (it waits for a switch or the reset)"
         case .paneNotFound: return "the pane is not open"
         }
     }
@@ -223,6 +226,8 @@ public enum PaneQueueTiming {
         switch phase {
         case .waiting:
             guard o.paneExists else { return .hold(.paneNotFound) }
+            // Not typed into an agent that cannot answer: it waits for a switch or the reset (#858).
+            if o.paneAccountLimited, !o.accountSwitchInProgress { return .hold(.accountLimited) }
             // Elapsed 0: an instruction outlasts `ScheduleRunTiming.idleWait`.
             let step = ScheduleRunTiming.step(state: .waitingForAgent, observation: o, elapsed: 0,
                                               expect: ScheduleRunTiming.Expectation(agent: nil))

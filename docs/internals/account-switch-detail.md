@@ -175,6 +175,20 @@ One summary notification: "“work” hit its limit: 11 panes move to “spare�
 progress. It holds queue items and team orders, with state `waiting(.accountLimited)`. Schedule runs into the pane are
 deferred to after the reset when no switch can happen (`ContinueAtReset` exists for that).
 
+**As built (third release, part 2):**
+- `AppController.moveOtherPanes(on:with:)` runs after `handleLimitHit` started the limited pane's automatic switch. It
+  takes local terminal panes whose current account is the limited one or shares its sign-in, with Claude Code on the
+  terminal (`agentOnTerminal`) and a Claude session or a silent Claude Code, and not already switching. Each gets the
+  limited pane's target (one destination for all). A pane with a `switchProblem` gets `.offered(problem:)`.
+- SSH panes are left out: their Claude Code runs under the remote Mac's accounts, not a local one.
+- One notification on the limited pane replaces its own ("“work” hit its limit. 4 panes move to “spare” once idle.
+  1 cannot move (p12: …)."); with no other pane, the usual one. `offerAccountSwitch(announceAuto: false)` skips it.
+- Holding: `ScheduleRunTiming.Observation.paneAccountLimited` (set by `PaneQueueRunner` from
+  `isOnLimitedAccount`, Claude Code panes only), separate from a run's `accountLimited`. `PaneQueueTiming.step` holds
+  with `PaneQueueHold.accountLimited` unless a switch is in progress (then `otherInput`). The stall notice reports it
+  as `limit`.
+- `cmds accounts` already lists the panes per account. Not yet: deferring schedule runs into a limited pane.
+
 ## 8. Orchestration (third release)
 
 - **TeamBoard:**
