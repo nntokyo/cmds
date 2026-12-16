@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- CLI: an unknown option names the closest one ("did you mean --name?") or lists the command's options when there are a few, instead of only "unknown option" (#821).
+
 ## [0.98.0] - 2026-12-16
 
 ### Fixed
