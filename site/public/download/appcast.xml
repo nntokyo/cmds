@@ -7,30 +7,42 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.116.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.116.0</link>
-      <sparkle:version>140</sparkle:version>
-      <sparkle:shortVersionString>0.116.0</sparkle:shortVersionString>
+      <title>cmds 0.117.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.117.0</link>
+      <sparkle:version>141</sparkle:version>
+      <sparkle:shortVersionString>0.117.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 19:19:38 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 20:13:54 GMT</pubDate>
       <description><![CDATA[
+<h3>追加</h3>
+<ul>
+<li>Claude のアカウントの間で指示を共有できるようになりました。設定 › Claude アカウント › 「設定を共有…」（または <code>cmds accounts share-config</code>）で、ホームアカウントの CLAUDE.md・agents・skills・commands・output-styles をほかのアカウントに渡します。先に計画を表示し、「共有」を選んだときだけ実行します。アカウント独自のフォルダは日付付きの名前で残し、ホームにないファイルはホームへコピーします。内容が違うファイルはコピーせず一覧に出します。何も削除せず、設定（settings.json）やサインインには触れません（#858）。</li>
+</ul>
 <h3>変更</h3>
 <ul>
-<li>予定（スケジュール）は、アカウントが上限に達した Claude Code のペインには、切り替えで移らない限り入力しません。agent への指示はそのペインのキューに預け、切り替えか上限の解除まで待たせます。会話の続きは、切り替えか解除を最長8時間待ちます（#858）。</li>
-<li><code>cmds team send</code> の指示のあとでペインがアカウントの上限に達したときは、確認を切り替え（または解除）のあと10分まで延ばし、上限で作業が止まったこと、その後ペインがまた作業したかを伝えます。<code>cmds team orders</code> にも印が付きます（#858）。</li>
-<li>詰まり通知は、アカウントの切り替えのあと Claude Code のアカウントの質問で待っているペインを、ペインごとではなく1行にまとめて伝えます（理由 <code>account-question</code>、ペインと最長の待ち時間つき）（#858）。</li>
+<li><code>cmds accounts check-config</code> は、設定の共有と同じホームアカウント（<code>--home</code>、なければ <code>~/.claude</code> のアカウント、なければ最初のアカウント）と比べます（#858）。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li><code>cmds queue add</code>・<code>cmds team send</code>・<code>queue.add</code> は、Claude Code のスラッシュコマンド（または自分のコマンドやスキル）で始まる800文字を超える指示を、理由を示して受け付けません。Claude Code はこれを貼り付けた文字として送るため、長い要点を付けた <code>/compact</code> などが動きませんでした（#895）。</li>
+</ul>
+<h3>Added</h3>
+<ul>
+<li>Share instructions between Claude accounts: Settings › Claude Accounts › Share Configuration… (or <code>cmds accounts share-config</code>) gives the other accounts the home account's CLAUDE.md, agents, skills, commands and output styles. It shows the plan first and shares only when you choose Share. An account's own folder is kept under a dated name and what the home lacks is copied into it; files that differ are listed, not copied. Nothing is deleted, and settings.json and sign-ins are not touched (#858).</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>A schedule no longer types into a Claude Code pane whose account is at its limit while no account switch moves it: a prompt for the agent is kept for the pane (its queue holds it until a switch or the reset), and a session to continue waits for the switch or the reset, up to 8 hours (#858).</li>
-<li>When a pane hits its Claude account's limit after a <code>cmds team send</code> instruction went in, the instruction's check waits for the account switch (or the reset), then 10 minutes more, and says the turn stopped at the limit and whether the pane worked again after that; <code>cmds team orders</code> marks it (#858).</li>
-<li>The stall notice tells every pane waiting at Claude Code's account question after an account switch in one line (reason <code>account-question</code>, with the panes and the longest wait), not one line per pane (#858).</li>
+<li><code>cmds accounts check-config</code> compares with the same home account as sharing (<code>--home</code>, else the account at <code>~/.claude</code>, else the first) (#858).</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li><code>cmds queue add</code>, <code>cmds team send</code> and <code>queue.add</code> refuse an instruction of more than 800 characters that starts with a Claude Code slash command (or one of your commands or skills), and say why: Claude Code sent such a paste as a message, so a <code>/compact</code> with a long note did not run (#895).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.116.0/cmds-0.116.0.dmg" length="21799225" type="application/octet-stream" sparkle:edSignature="kXvAtTZHeqx+7hiF4dJHl841fSArnDooFw0zNBQjUPs3fX9twAOHUeZRi6cQbLNl1FSgbIO+595Eb+M2bNnvBQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.117.0/cmds-0.117.0.dmg" length="21152329" type="application/octet-stream" sparkle:edSignature="d87h4NadDfV/mwNfqKYkFOgopKR9Fy7GIhKqtP3buxL7Bi2xp9t/t4ZUzFk//GEVWF2+k+6NUXSK56rS6cWQDQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: tUsDUWqZew/BTCB4UdL+G0NY34nyxbQKmEwrGmUbWOgEAEFqHjBLYLjGQw5U3CbaJS3wQhezRKXljE4X1hFPDQ==
-length: 3200
+edSignature: wjaNuZJ2rVi/EBP59irsvif/XU2b6kRxQZT8Rkn36FEMXvOJW1odPWvbRZWdV1G4EfzAZRGMNHiQdTTc3XLCAQ==
+length: 3902
 -->
