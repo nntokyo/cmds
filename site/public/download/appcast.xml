@@ -7,34 +7,34 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.107.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.107.0</link>
-      <sparkle:version>131</sparkle:version>
-      <sparkle:shortVersionString>0.107.0</sparkle:shortVersionString>
+      <title>cmds 0.108.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.108.0</link>
+      <sparkle:version>132</sparkle:version>
+      <sparkle:shortVersionString>0.108.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 09:35:49 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 10:37:22 GMT</pubDate>
       <description><![CDATA[
-<h3>追加</h3>
+<h3>修正</h3>
 <ul>
-<li>Markdown のプレビューが、Mermaid のロードマップ（gantt）とマインドマップ（mindmap）を図として描きます。Mermaid の決まりに合わせているので、GitHub で見るのと同じ図になります。#123 はそのリポジトリの Issue へのリンクになり、ライトとダークのどちらでも読めます。図には読み上げ・コピー・印刷用の文字版が付きます。正確に描けないブロックはコードのまま残し、理由と行番号を下に添えます。書き方は docs/guide/diagrams.md にあります（#853）。</li>
+<li>アカウントの切り替え（または再起動）のあと、再開したセッションに「続けて」と伝える処理が、そのセッションのペインの中だけで動くようにしました。ほかのペインを探したり新しいワークスペースを開いたりしないので、同じ会話を二つのエージェントが続けることはなくなります。ペインが Claude Code の写しで続けている場合は、そのペインに知らせて止まります（#858）。</li>
+<li>切り替えのあとのメモで、エージェントにまず CronList を確認させ、足りない予定だけを作り直すように伝えます。予定が二重にできません（#858）。</li>
+<li>スケジュールの指示やキューの指示を貼り付けたあと Return を押す前に、入力欄をもう一度読みます。貼り付けた文字以外（再開したセッションが戻した古い指示、途中で打たれた文字）があれば何も送らず、文字はそのまま残します（#858）。</li>
+<li>エージェントが動くペインからの <code>cmds send</code> と MCP の <code>terminal_send</code> は、ほかのペインが許可の確認・番号の選択肢・アカウントの質問を出している間は入力しません。それに答えるのは利用者だけです（#858）。</li>
+<li>リモートアクセス（中継ホスト経由の iOS 同期）：60 秒もたずに切れた ssh を失敗として数え、再試行の間隔を最大 5 分まで広げます。ネットワークの変化やスリープからの復帰では、予定の再試行の間に一度だけ早めに試します。これまではファイアウォールや遮断で止まった接続も 4 秒で「接続済み」と見なし、数秒ごとに接続し直していました（#858）。</li>
 </ul>
-<h3>改善</h3>
+<h3>Fixed</h3>
 <ul>
-<li>Markdown のプレビューを裏で描くようにしました。Mac でも iPhone・iPad でも、大きなファイルで画面が止まりません（#853）。</li>
-</ul>
-<h3>Added</h3>
-<ul>
-<li>The Markdown preview draws Mermaid roadmaps (gantt) and mind maps (mindmap) as diagrams, following Mermaid's rules so they match GitHub: #123 links to the repository's issues, Light and Dark both read well, and each diagram has a text version for VoiceOver, copy and print. A block cmds cannot draw exactly stays code with a note giving the reason and the line. See docs/guide/diagrams.md (#853).</li>
-</ul>
-<h3>Improved</h3>
-<ul>
-<li>Markdown previews render in the background on the Mac and on iPhone and iPad, so a large file no longer stalls the window (#853).</li>
+<li>After an account switch (or a restart), the run that tells a resumed session to continue stays in that session's pane: it no longer searches other panes or opens a workspace, so two agents never carry on the same conversation. When the pane went on with Claude Code's copy of the session, the pane is told and nothing else happens (#858).</li>
+<li>The note after a switch asks the agent to run CronList first and create only the missing scheduled jobs, so none is made twice (#858).</li>
+<li>Before pressing Return after a schedule's prompt or a queued instruction, cmds reads the agent's input box again: when it holds anything besides the pasted text (an old instruction a resumed session put back, text typed meanwhile), nothing is sent and the text stays (#858).</li>
+<li><code>cmds send</code> from a pane running an agent, and MCP <code>terminal_send</code>, no longer type into another pane while it shows a permission prompt, a numbered choice or the account question: only you answer those (#858).</li>
+<li>Remote access (iOS Sync through a relay host): ssh that ran under 60 seconds counts as a failed attempt and retries back off to 5 minutes, with one early try between scheduled ones on a network change or wake. A connection stuck at a firewall or a ban used to count as connected after 4 seconds, so ssh reconnected every few seconds (#858).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.107.0/cmds-0.107.0.dmg" length="21483421" type="application/octet-stream" sparkle:edSignature="1yFQlERLQl/YgzPZs4AsgOkTvc6pe8opWzLXSlxuksuH15F7P3x+1kqriuw4tZmRwZWcj4FLquZ9B0LwzY7FBg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.108.0/cmds-0.108.0.dmg" length="21503052" type="application/octet-stream" sparkle:edSignature="wEfhP1jkg7xPseU3U2g2JDgzupx/PR7zbWkW6ouDL5QoWIvxUOJVRlW+HAs3YKs0XKHH9mtu+fBcJ0c/JUZnCQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 1F1XSVMLhhon2M5Vk1UO24cdOIJ5UxBfztt7MQQwkNRwLutmLxLTkW8RjP20IlbDkvVWxxALAjOUtBGztrE2CA==
-length: 2700
+edSignature: +Kr5btfUu0XnY9h58h0/9jSfzhqi0vR7ssfZNW+4sIOO06zVv4NOSQGD8zNwQF2Bc67rAsKpJ3+n5XnIR78oBw==
+length: 4553
 -->
