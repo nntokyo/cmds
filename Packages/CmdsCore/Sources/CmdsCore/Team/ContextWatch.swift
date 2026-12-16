@@ -4,7 +4,8 @@ import Foundation
 ///
 /// One threshold (Settings › Agents › Orchestration, 80% by default) marks members on the team board and tells the
 /// stall-notice pane once per crossing. Only kinds that report a figure take part (Claude Code and agy status lines,
-/// Codex session file); a missing figure is never guessed. Pure rules; the app's `StallNoticeRunner` applies them.
+/// Codex session file); a missing figure is never guessed. Pure rules; the app's team board (`TeamBoardSource`) keeps the state, and the stall notice reads it from there,
+/// so both always agree.
 public enum ContextWatch {
     public static let defaultPercent = 80
     public static let percentRange = 50...95
@@ -26,21 +27,12 @@ public enum ContextWatch {
         return percent >= Double(threshold)
     }
 
-    /// The panes that are high now, with hysteresis: a pane joins at the threshold and leaves only below
-    /// `threshold - hysteresis`. A pane whose figure is missing (after `/clear`, before the first call, no longer an
-    /// agent) keeps its previous standing while it is still listed, and leaves when it is gone.
-    public static func high(figures: [String: Double?], previous: Set<String>, threshold: Int) -> Set<String> {
-        var result = Set<String>()
-        for (pane, figure) in figures {
-            guard let figure else {
-                if previous.contains(pane) { result.insert(pane) }
-                continue
-            }
-            if figure >= Double(threshold) || (previous.contains(pane) && figure >= Double(threshold) - hysteresis) {
-                result.insert(pane)
-            }
-        }
-        return result
+    /// Whether a pane is high now, with hysteresis: it becomes high at the threshold and stays high until its figure
+    /// falls below `threshold - hysteresis`. A missing figure (after `/clear`, a new session, no agent) is never high,
+    /// so an old figure is never carried over to a new session.
+    public static func isHigh(_ percent: Double?, wasHigh: Bool, threshold: Int) -> Bool {
+        guard let percent else { return false }
+        return percent >= Double(threshold) || (wasHigh && percent >= Double(threshold) - hysteresis)
     }
 
     /// The command that compacts an agent of this kind; nil where none is known (agy, other agent CLIs, terminals).

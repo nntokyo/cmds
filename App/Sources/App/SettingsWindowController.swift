@@ -807,7 +807,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         refreshChromeProblem()
         mcpCheckbox.state = MCPAutoRegistration.isEnabled ? .on : .off
         teamTextCheckbox.state = TeamBoardSource.paneTextForAgents ? .on : .off
-        contextPopup.selectItem(withTag: TeamBoardSource.contextThreshold)
+        contextPopup.selectItem(withTag: Int((Double(TeamBoardSource.contextThreshold) / 5).rounded()) * 5)
         for (item, checkbox) in sidebarItemCheckboxes { checkbox.state = settings.sidebar(item) ? .on : .off }
         for (option, checkbox) in menuBarOptionCheckboxes {
             checkbox.state = settings.menuBar(option) ? .on : .off

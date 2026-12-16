@@ -185,7 +185,7 @@ public enum StallNotice {
         }
     }
 
-    /// An agent whose context is high now (`ContextWatch.high`), with its figure.
+    /// An agent whose context is high now (the team board's `contextHigh`, with `ContextWatch`'s hysteresis), with its figure.
     public struct Full: Equatable, Sendable {
         public var pane: String
         public var percent: Double
@@ -255,7 +255,13 @@ public enum StallNotice {
             found.append(Stall(pane: f.pane, kind: .context, minutes: 0, reason: .contextHigh,
                                key: "\(f.pane):\(Kind.context.rawValue)", percent: Int(f.percent.rounded())))
         }
-        return found.sorted { ($0.minutes, $1.key) > ($1.minutes, $0.key) }
+        // Context lines first: they are told once and have no minutes, so lasting stalls must not crowd them out of
+        // `maxWaitingLines`.
+        return found.sorted {
+            let (a, b) = ($0.kind == .context, $1.kind == .context)
+            if a != b { return a }
+            return ($0.minutes, $1.key) > ($1.minutes, $0.key)
+        }
     }
 
     /// When each stall was last told (in memory: after a restart of cmds a lasting stall is told once more).

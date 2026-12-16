@@ -17,18 +17,14 @@ final class ContextWatchTests: XCTestCase {
     }
 
     func testHighWithHysteresis() {
-        var high = ContextWatch.high(figures: ["p1": 82, "p2": 60], previous: [], threshold: 80)
-        XCTAssertEqual(high, ["p1"])
-        // A small drop keeps it high; a figure missing for a while keeps its standing.
-        high = ContextWatch.high(figures: ["p1": 75, "p2": nil], previous: high, threshold: 80)
-        XCTAssertEqual(high, ["p1"])
-        high = ContextWatch.high(figures: ["p1": nil], previous: high, threshold: 80)
-        XCTAssertEqual(high, ["p1"])
-        // Below threshold − 10 (a compaction): it leaves, and may be told again on the next crossing.
-        high = ContextWatch.high(figures: ["p1": 30], previous: high, threshold: 80)
-        XCTAssertEqual(high, [])
-        // A pane no longer listed leaves.
-        XCTAssertEqual(ContextWatch.high(figures: [:], previous: ["p1"], threshold: 80), [])
+        XCTAssertTrue(ContextWatch.isHigh(82, wasHigh: false, threshold: 80))
+        XCTAssertFalse(ContextWatch.isHigh(75, wasHigh: false, threshold: 80))
+        // A small drop keeps it high; below threshold − 10 (a compaction) it is no longer high.
+        XCTAssertTrue(ContextWatch.isHigh(75, wasHigh: true, threshold: 80))
+        XCTAssertTrue(ContextWatch.isHigh(70, wasHigh: true, threshold: 80))
+        XCTAssertFalse(ContextWatch.isHigh(69.9, wasHigh: true, threshold: 80))
+        // A missing figure (a new session) is never high: no old figure is carried over.
+        XCTAssertFalse(ContextWatch.isHigh(nil, wasHigh: true, threshold: 80))
     }
 
     func testCompactCommandPerKind() {
@@ -70,5 +66,12 @@ final class ContextWatchTests: XCTestCase {
                                 since: Date(timeIntervalSince1970: 0), contextPercent: 85, contextHigh: true)
         let back = try JSONDecoder().decode(TeamMember.self, from: JSONEncoder().encode(member))
         XCTAssertEqual(back.contextHigh, true)
+    }
+
+    func testContextLinesComeFirst() {
+        let settings = StallNotice.Settings(enabled: true, toTag: "boss")
+        let stalls = StallNotice.stalls(asking: [.init(pane: "p3", seconds: 5 * 3600)], waiting: [],
+                                        full: [.init(pane: "p4", percent: 81)], settings: settings, toPane: nil)
+        XCTAssertEqual(stalls.map(\.kind), [.context, .needsInput])
     }
 }
