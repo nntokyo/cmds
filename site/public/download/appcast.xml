@@ -7,34 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.114.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.114.0</link>
-      <sparkle:version>138</sparkle:version>
-      <sparkle:shortVersionString>0.114.0</sparkle:shortVersionString>
+      <title>cmds 0.115.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.115.0</link>
+      <sparkle:version>139</sparkle:version>
+      <sparkle:shortVersionString>0.115.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 16:37:05 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 18:27:33 GMT</pubDate>
       <description><![CDATA[
-<h3>追加</h3>
-<ul>
-<li>Markdown のプレビューの ER 図を操作できるようになりました。拡大・縮小・全体表示と、背景のドラッグでの移動（⌘スクロールで拡大縮小）。テーブルをクリックすると、その関係と相手のテーブルを強調し、列と関係をすべて下に表示します。テーブルはドラッグ（または⌥矢印キー）で並べ替えられ、配置はファイルと図ごとに覚えます（Markdown は変えません。「配置を戻す」で元に戻ります）。「編集…」と「テーブルを追加…」では、名前・表示名・列・関係をシートで編集でき、その図の変わった行だけを書き換えます。改行コードやリンクはそのまま、⌘Zで取り消せます（#878）。</li>
-</ul>
 <h3>変更</h3>
 <ul>
-<li>アカウントの切り替えで、Claude Code がバックグラウンドで動かしているコマンドがあるときは、終わるのを最長30分待ってから Claude Code を終了します。バナーの「今すぐ切り替える」で待たずに切り替えられ、止まった可能性のあるコマンドは切り替え後のメモで伝えます（#858）。</li>
-</ul>
-<h3>Added</h3>
-<ul>
-<li>ER diagrams in the Markdown preview can be worked with: zoom, fit and pan (drag the background, ⌘-scroll to zoom). Click a table to highlight its relationships and see its attributes and relationships in full. Drag tables (or ⌥ arrow keys) to arrange them, remembered per file and diagram without changing the Markdown, with Reset Layout. Edit… and Add Table… edit a table's name, shown name, attributes and relationships in a sheet that rewrites only the changed lines of that diagram, keeping line endings and links; ⌘Z undoes (#878).</li>
+<li>アカウントの自動切り替えで、上限に達したアカウントの Claude Code が動くローカルのペインは、すべて一緒に移ります（それぞれ待機状態になってから）。移るペインと移れないペイン（とその理由）は1つの通知で伝えます。ペインのアカウントが上限で、切り替えが動いていない間は、キューの指示とチームへの指示を送らずに待ちます（#858）。</li>
+<li>チームボードで、アカウントの切り替えで会話を移しているペインを、待機中や作業中ではなく <code>switching→名前</code> と表示します。停滞の知らせでは待機中に数えません。許可の確認や質問が出ているときは、これまでどおり <code>asks</code> と表示して知らせます（#858）。</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>An account switch waits up to 30 minutes for the commands Claude Code left running in the background before quitting it. Switch Now on the banner goes ahead at once, and the note after the switch names commands that may have been stopped (#858).</li>
+<li>With automatic account switching, every local pane running Claude Code on the account that hit its limit moves with it (each once idle), and one notification lists the panes that move and the ones that cannot, with why. Queued instructions and team orders wait while a pane's account is limited and no switch is moving it (#858).</li>
+<li>The team board shows a pane whose session an account switch moves as <code>switching→NAME</code> instead of idle or working, and the stall notice does not count it as idle; a permission prompt or question in it still shows as <code>asks</code> and is told (#858).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.114.0/cmds-0.114.0.dmg" length="22088602" type="application/octet-stream" sparkle:edSignature="A2ljJPZHUSamzs+bazq9c46JMeDaErisw8YdRlo/uZ/IePe9KJTBYvwZdfIxrT9HpyB+pDL1t8Pbt9uz5k3+BA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.115.0/cmds-0.115.0.dmg" length="21815748" type="application/octet-stream" sparkle:edSignature="FgEkLXwcCwlAUPcQ7vrgXusAO+g6nuVzsswUz5NXMpovn8KEMSlZ9O1/XQ2MhY5dVwrS1JGvFKTa4L9Tis9JAQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: JBmR6Qmft3qgcolSmFHNjV8OP/ZupW76JiQfH4egT1uPdKdqQI2rVLIuze7ouHpdvcqNisbk0ANcF20dC2lGDQ==
-length: 3378
+edSignature: 5AQ8HwfchJkFj3WTCxKYVX6RMeg/Kvl/SOhLZjhPTnLzU2dyF4WrnM2DD/C+nkMhuizMXvz7ncEGRUiO1GS0Dg==
+length: 2790
 -->
