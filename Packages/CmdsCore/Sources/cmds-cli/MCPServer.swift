@@ -1015,8 +1015,9 @@ final class MCPServer {
                 "pane": .string(pane), "openedBy": envPane.json, "timeout": .number(timeout),
                 "after": commandSeqAtSend[pane].map { .number(Double($0)) },
             ], timeout + 15)
-            let text = try call("pane.read_text", ["pane": .string(pane), "openedBy": envPane.json,
-                                                   "scrollback": .number(Double(lines))], Self.requestTimeout)["text"]?.stringValue ?? ""
+            // Best-effort: the command may have closed the pane (`exit`); the result still counts (#833).
+            let text = (try? call("pane.read_text", ["pane": .string(pane), "openedBy": envPane.json,
+                                                     "scrollback": .number(Double(lines))], Self.requestTimeout))?["text"]?.stringValue ?? ""
             if result["timedOut"]?.boolValue == true {
                 return [Self.text("Still running after \(Int(timeout)) s (call terminal_wait again to keep waiting). Last lines:\n\(text)")]
             }

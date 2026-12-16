@@ -484,14 +484,18 @@ extension CLI {
                     one after its N-th finished command (N: `commandSeq` printed by `cmds send --json`), so a command that
                     already ended is not missed. Prints its exit code and duration and exits with that code (0 when the
                     shell gave none); after --timeout (default 600 s, at most 3600) it says so and exits 124.
-                    --lines N: then print the pane's last N lines (with scrollback), as the MCP tool terminal_wait does.
+                    --lines N: then print the pane's last N lines (with scrollback, at most 2000), as the MCP tool
+                    terminal_wait does; none when the command closed the pane.
                     --json: the API's answer, with those lines as "text".
                     """,
                 options: ["pane", "after", "timeout", "lines"]) { ctx in
             try ctx.args.expectPositionals(0...0, usage: "cmds wait [--pane P] [--after N] [--timeout S] [--lines N]")
             let timeout = Double(try ctx.args.int("timeout") ?? Int(FinishedCommand.defaultTimeout))
-            let lines = try ctx.args.int("lines")
-            if let lines, lines < 1 { throw CLIError.usage("--lines must be at least 1") }
+            var lines = try ctx.args.int("lines")
+            if let n = lines {
+                guard n >= 1 else { throw CLIError.usage("--lines must be at least 1") }
+                lines = min(n, MCPServer.maxReadLines)   // checked before the wait: the app refuses huge ones only after it
+            }
             var result = try ctx.call("pane.wait_command", [
                 "pane": ctx.pane.json, "after": try ctx.args.int("after").map { .number(Double($0)) },
                 "timeout": .number(timeout),
@@ -499,7 +503,8 @@ extension CLI {
             // The output that goes with the result, so no `cmds read` is needed after it (#833).
             var text: String?
             if let lines {
-                text = try ctx.call("pane.read_text", ["pane": ctx.pane.json, "scrollback": .number(Double(lines))])["text"]?.stringValue ?? ""
+                // Best-effort: the command may have closed the pane (`exit`), and its exit code matters more.
+                text = (try? ctx.call("pane.read_text", ["pane": ctx.pane.json, "scrollback": .number(Double(lines))]))?["text"]?.stringValue ?? ""
                 if case .object(var fields) = result { fields["text"] = .string(text ?? ""); result = .object(fields) }
             }
             func printLines() {
