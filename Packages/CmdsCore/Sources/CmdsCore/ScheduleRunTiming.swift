@@ -273,8 +273,13 @@ public enum ScheduleRunTiming {
     /// Claude Code shows a numbered choice with its selection marker (`❯ 1. Yes`): a permission prompt or a question
     /// such as "Do you trust the files in this folder?". Pasting and Return would answer it, so the run waits.
     /// Some of these raise no `Notification` hook (the trust question comes before any hook runs).
+    /// Claude Code hides its input box while it asks: with the box on screen, a numbered line above it is an earlier
+    /// prompt shown as `> 1. …`, not a question (#818). Rows in the box and below still count (the safe side: a dialog
+    /// drawn between rules like a box, or text typed as `1. …`, keeps cmds from typing).
     public static func showsChoice(screen: String) -> Bool {
-        screen.split(separator: "\n").contains { line in
+        let rows = screen.components(separatedBy: "\n")
+        let from = AgentInputBox.claudeBox(rows).map { $0.lowerBound } ?? 0
+        return rows[from...].contains { line in
             let trimmed = line.drop { $0 == " " || $0 == "│" || $0 == "┃" || $0 == "|" }
             guard let marker = trimmed.first, marker == "❯" || marker == ">" || marker == "›" else { return false }
             let rest = trimmed.dropFirst().drop { $0 == " " }
