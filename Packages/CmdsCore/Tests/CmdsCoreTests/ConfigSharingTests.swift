@@ -59,7 +59,9 @@ final class ConfigSharingTests: XCTestCase {
         XCTAssertEqual(byItem["spare/CLAUDE.md"]?.action, .addImportFile)
         XCTAssertNil(read("spare/CLAUDE.md"), "planning changes nothing")
 
-        let done = try ConfigSharing.apply(plan)
+        let outcome = ConfigSharing.apply(plan)
+        XCTAssertNil(outcome.failure)
+        let done = outcome.done
         XCTAssertEqual(done.first { $0.item == "agents" }?.copies, ["b.md", "sub"])
         XCTAssertEqual(done.first { $0.item == "agents" }?.conflicts, ["x.md"])
         // The own folder is kept under its backup name, untouched.
@@ -88,13 +90,13 @@ final class ConfigSharingTests: XCTestCase {
         let home = (name: "main", folder: path("main"))
         let kept = ConfigSharing.plan(accounts: accounts, home: home, now: now)
         XCTAssertEqual(kept.steps.map(\.action), [.keep])
-        try ConfigSharing.apply(kept)
+        ConfigSharing.apply(kept)
         XCTAssertEqual(read("spare/CLAUDE.md"), "my rules\n")
 
         let plan = ConfigSharing.plan(accounts: accounts, home: home, addImport: true, now: now)
         XCTAssertEqual(plan.steps.map(\.action), [.addImportLine])
         let backup = try XCTUnwrap(plan.steps.first?.backup)
-        try ConfigSharing.apply(plan)
+        XCTAssertNil(ConfigSharing.apply(plan).failure)
         XCTAssertEqual(read("spare/\(backup)"), "my rules\n")
         XCTAssertEqual(read("spare/CLAUDE.md"), "@\(path("main/CLAUDE.md"))\n\nmy rules\n")
         XCTAssertEqual(ConfigCheck.compare(accounts: accounts).first { $0.item == "CLAUDE.md" }?.state, .ownLines)
@@ -124,7 +126,9 @@ final class ConfigSharingTests: XCTestCase {
         XCTAssertEqual(byItem["spare/commands"]?.action, .link)
         // Something appeared where the link was to go: that step fails, nothing is replaced.
         try write("spare/commands/mine.md", "mine")
-        XCTAssertThrowsError(try ConfigSharing.apply(plan))
+        let outcome = ConfigSharing.apply(plan)
+        XCTAssertEqual(outcome.done.map(\.item), ["agents"], "the steps before the failure are reported")
+        XCTAssertNotNil(outcome.failure)
         XCTAssertEqual(read("spare/commands/mine.md"), "mine")
         XCTAssertEqual(read("elsewhere/agents/z.md"), "Z")
     }
@@ -135,8 +139,63 @@ final class ConfigSharingTests: XCTestCase {
         let home = (name: "main", folder: path("main"))
         let plan = ConfigSharing.plan(accounts: accounts, home: home, now: now)
         XCTAssertEqual(steps(plan)["spare/output-styles"]?.action, .moveAside)
-        try ConfigSharing.apply(plan)
+        XCTAssertNil(ConfigSharing.apply(plan).failure)
         XCTAssertEqual(read("main/output-styles/terse.md"), "T")
         XCTAssertEqual(read("spare/output-styles/terse.md"), "T", "through the link")
+    }
+
+    func testHomeLinkedIntoAnAccountIsLeftAlone() throws {
+        // Dotfiles style: the home's agents is a link to the other account's folder. Linking back would loop.
+        try write("spare/agents/a.md", "A")
+        try fm.createDirectory(atPath: path("main"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: path("main/agents"), withDestinationPath: path("spare/agents"))
+        let plan = ConfigSharing.plan(accounts: accounts, home: (name: "main", folder: path("main")), now: now)
+        XCTAssertEqual(plan.steps.map(\.action), [.skip])
+        XCTAssertNil(ConfigSharing.apply(plan).failure)
+        XCTAssertEqual(read("main/agents/a.md"), "A")
+    }
+
+    func testAccountsOnOneFolderArePlannedOnce() throws {
+        try write("main/agents/a.md", "A")
+        try write("spare/agents/b.md", "B")
+        let list = accounts + [("again", path("spare")), ("home-again", path("main"))]
+        let plan = ConfigSharing.plan(accounts: list, home: (name: "main", folder: path("main")), now: now)
+        XCTAssertEqual(plan.steps.map(\.account), ["spare"])
+        XCTAssertNil(ConfigSharing.apply(plan).failure)
+    }
+
+    func testLinksAreCopiedPointingWhereTheyPointed() throws {
+        try write("main/agents/a.md", "A")
+        try write("main/secret.txt", "HOME")
+        try write("spare/secret.txt", "SPARE")
+        try write("spare/agents/x.md", "X")
+        try fm.createSymbolicLink(atPath: path("spare/agents/l.md"), withDestinationPath: "../secret.txt")
+        // A link inside the home leads out of it: nothing is written through it.
+        try write("outside/notes/keep.md", "K")
+        try fm.createSymbolicLink(atPath: path("main/agents/notes"), withDestinationPath: path("outside/notes"))
+        try write("spare/agents/notes/new.md", "N")
+        let plan = ConfigSharing.plan(accounts: accounts, home: (name: "main", folder: path("main")), now: now)
+        XCTAssertEqual(plan.steps.first?.conflicts, ["notes"])
+        XCTAssertNil(ConfigSharing.apply(plan).failure)
+        XCTAssertEqual(read("main/agents/l.md"), "SPARE", "the link points at what it pointed at")
+        XCTAssertNil(read("outside/notes/new.md"))
+    }
+
+    func testImportLineIsWrittenInPlaceOnlyOverWhatWasRead() throws {
+        try write("main/CLAUDE.md", "home\n")
+        try write("spare/CLAUDE.md", "mine\n")
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path("spare/CLAUDE.md"))
+        let home = (name: "main", folder: path("main"))
+        let plan = ConfigSharing.plan(accounts: accounts, home: home, addImport: true, now: now)
+        XCTAssertNil(ConfigSharing.apply(plan).failure)
+        XCTAssertEqual((try fm.attributesOfItem(atPath: path("spare/CLAUDE.md"))[.posixPermissions] as? Int), 0o600)
+
+        let changed = ConfigSharing.Plan(home: "main", homeFolder: path("main"), steps: [
+            ConfigSharing.Step(account: "spare", item: "CLAUDE.md", path: path("spare/CLAUDE.md"), action: .addImportLine, backup: "b2"),
+        ])
+        try write("spare/CLAUDE.md", "edited\n")
+        XCTAssertNil(ConfigSharing.apply(changed).failure)
+        XCTAssertEqual(read("spare/b2"), "edited\n", "the copy is of what the file held when the step ran")
+        XCTAssertEqual(read("spare/CLAUDE.md"), "@\(path("main/CLAUDE.md"))\n\nedited\n")
     }
 }

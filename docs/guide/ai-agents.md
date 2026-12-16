@@ -877,8 +877,9 @@ three instruction items that differ between the two accounts.
 
 #### Sharing the instructions
 
-`cmds accounts share-config` shows a plan for giving every account the home's instructions; with `--yes` it carries
-it out. Nothing is deleted or overwritten:
+`cmds accounts share-config` shows a plan for giving every account the home's instructions; with `--yes` it makes the
+plan again and carries it out. Nothing is deleted, and the only file changed in place is an own CLAUDE.md with
+`--add-import`, after a copy is saved:
 
 - `agents`, `skills`, `commands` and `output-styles` become links to the home's folders. A folder of the account's own
   is renamed to `agents.before-cmds-<date>` (and so on) and kept; what it has that the home lacks is copied into the
@@ -890,7 +891,8 @@ it out. Nothing is deleted or overwritten:
 - `settings.json`, plugins, sign-ins and sessions are not touched (sessions are shared by `cmds accounts share`).
 
 Each step is checked again just before it is done: something that appeared meanwhile where a link was to go stops the
-run there, and the steps before it stay done.
+run there, the steps before it stay done, and the command lists them. A home item that is itself a link into another
+account's folder is left alone, and links inside a folder are copied pointing where they pointed.
 
 ### Claude in Chrome with several accounts
 

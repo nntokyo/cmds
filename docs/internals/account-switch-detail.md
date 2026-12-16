@@ -310,7 +310,7 @@ A failed link after a rename moves the folder back.
 **API:**
 - `account.config_check` (read only, local socket);
 - `account.share_config` with `plan` or `apply`, `home`, `items`, `settingsKeys`;
-- CLI `cmds accounts check-config`, `cmds accounts share-config [--home NAME] [--yes]`.
+- CLI `cmds accounts check-config [--home NAME]`, `cmds accounts share-config [--home NAME] [--add-import] [--yes]`.
 - `settingsKeys` must be named one by one; there is no "all".
 
 **As built (stage 1):** `ConfigSharing` (CmdsCore) with `home(accounts:named:)`, `plan(accounts:home:addImport:)` and
@@ -320,6 +320,12 @@ Settings window are stage 2. `apply` checks every step against the disk again: a
 rename whose target exists or a folder that changed kind fails that step; copies are worked out again while copying
 and returned. A home without the folder gets one (`mkdir`, no overwrite). `account.config_check` takes `home` too and
 uses the same default home (the account at `~/.claude`, else the first), so the check and the share agree.
+Review fixes: a home item that is a link into the account's folder is skipped (a loop otherwise); accounts on one
+folder are planned once; a folder is copied into the home before it is renamed and linked; links are copied pointing
+where they pointed (absolute) and the copy never goes through a link in the home; `apply` returns the steps done with
+the failure (`failure` in the API, an error after the steps in the CLI); the import line is written in place, only
+over what was read and backed up; a home path with white space gets no import line (unverified that `@` takes it).
+`--yes` plans again, so its steps can differ from a plan shown earlier.
 
 ## 11. Tests
 

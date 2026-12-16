@@ -108,6 +108,9 @@ extension CLI {
             if ctx.json { return ctx.printJSON(result) }
             let plan = try perform { try result.decode(ConfigSharing.Plan.self) }
             print(Format.configSharing(plan, applied: apply), terminator: "")
+            if let failure = result["failure"]?.stringValue {
+                throw CLIError.failure("stopped: \(failure) (the steps above were done)")
+            }
             if !apply, plan.steps.contains(where: { ![.none, .keep, .skip].contains($0.action) }) {
                 print("(nothing changed; run with --yes to do this)")
             }

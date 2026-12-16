@@ -132,20 +132,31 @@ final class APIServer {
                 let accounts: [(name: String, folder: String)] = controller.claudeAccounts.accounts.map { ($0.name, ClaudeAccounts.expandedPath($0.configDir)) }
                 Task { @MainActor in
                     await respond(id, to: connection) {
-                        let plan: ConfigSharing.Plan? = try await Task.detached(priority: .utility) {
-                            guard let home = try ConfigSharing.home(accounts: accounts, named: homeName) else { return nil }
-                            var plan = ConfigSharing.plan(accounts: accounts, home: home, addImport: addImport)
-                            if apply {
-                                do {
-                                    plan.steps = try ConfigSharing.apply(plan)
-                                } catch {
-                                    throw RPCError.invalidParams("\(error)")
-                                }
+                        let result: (ConfigSharing.Plan, String?)? = try await Task.detached(priority: .utility) {
+                            let found: (name: String, folder: String)?
+                            do {
+                                found = try ConfigSharing.home(accounts: accounts, named: homeName)
+                            } catch {
+                                throw RPCError.invalidParams("\(error)")
                             }
-                            return plan
+                            guard let home = found else { return nil }
+                            var plan = ConfigSharing.plan(accounts: accounts, home: home, addImport: addImport)
+                            var failure: String?
+                            if apply {
+                                // The steps done before a failure are returned with it, so the person sees what changed.
+                                let outcome = ConfigSharing.apply(plan)
+                                plan.steps = outcome.done
+                                failure = outcome.failure
+                            }
+                            return (plan, failure)
                         }.value
-                        guard let plan else { throw RPCError.invalidParams("no account folder exists; sign in with claude first") }
-                        return try JSONValue.from(plan)
+                        guard let (plan, failure) = result else { throw RPCError.invalidParams("no account folder exists; sign in with claude first") }
+                        var object = try JSONValue.from(plan)
+                        if let failure, case .object(var fields) = object {
+                            fields["failure"] = .string(failure)
+                            object = .object(fields)
+                        }
+                        return object
                     }
                 }
             case let method where VideoAPI.methods.contains(method):

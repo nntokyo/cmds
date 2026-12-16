@@ -337,7 +337,7 @@ enum Format {
                 text += "\n"
             case .addImportFile: text += head + "\(applied ? "created" : "create") one that imports the home's\n"
             case .addImportLine:
-                text += head + "\(applied ? "saved" : "save") a copy as \(step.backup ?? ""), then \(applied ? "put" : "put") the import line at its top\n"
+                text += head + "\(applied ? "saved" : "save") a copy as \(step.backup ?? ""), then put the import line at its top\n"
             case .keep: text += head + (step.reason ?? "left as it is") + "\n"
             case .skip: text += head + "left alone — " + (step.reason ?? "") + "\n"
             }
