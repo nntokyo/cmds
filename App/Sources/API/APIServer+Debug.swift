@@ -1,0 +1,601 @@
+import AppKit
+import Combine
+import WebKit
+import CmdsCore
+
+#if DEBUG
+/// The DEBUG-only `debug.*` methods: hooks for tests that drive the app without UI scripting (testing.md).
+extension APIServer {
+    /// Handles `method` if it is one of them; false otherwise.
+    func handleDebug(_ method: String, id: Int, params: Params, connection: SocketConnection) throws -> Bool {
+        switch method {
+        case "debug.preview_player":
+            // Tests only (#568): start a preview pane's video (`play: true`) and report whether it plays.
+            guard let preview = controller.pane(id: try params.required("pane"))?.preview else {
+                throw RPCError.invalidParams("not a preview pane")
+            }
+            if try params.bool("play") == true { preview.debugPlayVideo() }
+            connection.reply(id: id, result: ["rate": .number(Double(preview.debugVideoRate))])
+        case "debug.preview_snapshot":
+            // Tests only: picture of a preview pane even when the window is not on screen.
+            guard let preview = controller.pane(id: try params.required("pane"))?.preview else {
+                throw RPCError.invalidParams("not a preview pane")
+            }
+            if try params.bool("videoEditor") == true {
+                // The video editing bar (#562), filled in, in Light or Dark.
+                guard let png = preview.debugVideoEditorSnapshot(dark: try params.bool("dark") ?? false,
+                                                                 exportTo: try params.string("exportTo"),
+                                                                 join: try params.string("join")) else {
+                    throw RPCError.invalidParams("nothing to draw")
+                }
+                connection.reply(id: id, result: ["png_base64": .string(png.base64EncodedString())])
+                return true
+            }
+            // `dark`: the pane in the dark appearance (pages follow it through prefers-color-scheme), then back.
+            let dark = try params.bool("dark")
+            Task { @MainActor in
+                let before = preview.appearance
+                if let dark { preview.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
+                if dark != nil { try? await Task.sleep(nanoseconds: 400_000_000) }
+                await respond(id, to: connection) {
+                    ["png_base64": .string(try await preview.debugSnapshot().base64EncodedString()),
+                     "loads": .number(Double(preview.debugLoadCount))]
+                }
+                if dark != nil { preview.appearance = before }
+            }
+        case "debug.preview_er":
+            // Tests only (#878): `js` run in the ER diagram script's world (its result as JSON text), or a real
+            // mouse press at `x`,`y` (page coordinates) dragged through `path` [x1, y1, x2, y2, …] (`alt`, `meta`), or a
+            // scroll wheel there (`wheel`: lines).
+            guard let preview = controller.pane(id: try params.required("pane"))?.preview else {
+                throw RPCError.invalidParams("not a preview pane")
+            }
+            if try params.bool("undo") == true {
+                // As ⌘Z with the preview focused: `undo:` up the responder chain from the web view.
+                connection.reply(id: id, result: ["ok": .bool(preview.debugUndo())])
+                return true
+            }
+            if let sheet = try params.string("sheet") {
+                // The table editor: its state, or (`sheet` a JSON object of changes) changes typed in and Save.
+                let changes = sheet == "state" ? nil : (try? JSONSerialization.jsonObject(with: Data(sheet.utf8))) as? [String: String]
+                let state = ERTableEditor.debugState(apply: changes)
+                connection.reply(id: id, result: .object(state.mapValues { .string($0) }))
+                return true
+            }
+            if let js = try params.string("js") {
+                Task { @MainActor in
+                    let result = await preview.debugEREval(js)
+                    connection.reply(id: id, result: ["result": .string(result)])
+                }
+                return true
+            }
+            let x = try params.double("x") ?? 0, y = try params.double("y") ?? 0
+            let flat = try params.numbers("path") ?? []
+            let path = stride(from: 0, to: flat.count - 1, by: 2).map { CGPoint(x: flat[$0], y: flat[$0 + 1]) }
+            var modifiers: NSEvent.ModifierFlags = []
+            if try params.bool("alt") == true { modifiers.insert(.option) }
+            if try params.bool("meta") == true { modifiers.insert(.command) }
+            let wheel = try params.double("wheel").map { Int32($0) }
+            preview.debugMouse(at: CGPoint(x: x, y: y), path: path, modifiers: modifiers, wheel: wheel)
+            connection.reply(id: id, result: ["ok": .bool(true)])
+        case "debug.profiles":
+            // Tests only: the Login Profiles window. `action`: `state` (rows, the selected profile's users),
+            // `create` / `remove` (`profile`), `rename` (`profile`, `name`), `choose` (`workspace`, `profile`: a
+            // name, "" shared, absent automatic), `sites` (`profile`: the site names with data), `clearSites`
+            // (`profile`, `sites`).
+            let action = try params.string("action") ?? "state"
+            let profile = try params.string("profile")
+            Task { @MainActor in
+                await respond(id, to: connection) {
+                    let name: String? = (profile?.isEmpty ?? true) ? nil : profile
+                    @MainActor func store() throws -> WKWebsiteDataStore {
+                        guard let store = BrowserProfiles.existingStore(name, storeID: name.flatMap(BrowserProfiles.storeID(of:))) else {
+                            throw RPCError.notFound("no profile named \"\(name ?? "")\"")
+                        }
+                        return store
+                    }
+                    switch action {
+                    case "create": _ = try self.controller.createBrowserProfile(profile ?? "")
+                    case "remove": _ = try await self.controller.removeBrowserProfile(profile ?? "")
+                    case "rename": _ = try self.controller.renameBrowserProfile(profile ?? "", to: try params.required("name"))
+                    case "choose":
+                        let choice: String?? = profile.map { $0.isEmpty ? .some(nil) : .some($0) } ?? nil
+                        self.controller.chooseBrowserProfile(choice, forWorkspace: try params.required("workspace"))
+                    case "sites":
+                        return .array(await BrowserProfiles.sites(in: try store()).map { .string($0.name) })
+                    case "clearSites":
+                        let sites = try params.strings("sites") ?? []
+                        await BrowserProfiles.removeData(of: Set(sites), in: try store())
+                    default: break
+                    }
+                    var state = BrowserProfilesWindowController.shared.debugState
+                    if case .object(var object) = state {
+                        object["workspaces"] = .object(Dictionary(uniqueKeysWithValues: self.controller.workspaces.map { workspace in
+                            (workspace.id, workspace.chosenBrowserProfile.map { $0.map(JSONValue.string) ?? .string("") } ?? .null)
+                        }))
+                        state = .object(object)
+                    }
+                    return state
+                }
+            }
+        case "debug.passwords":
+            // Tests only (#503): a browser pane's password state (user names, never a password); `action`:
+            // `trust` (the capture script also takes scripted events), `submit` (`username`, `password`: as the
+            // user's sign-in), `fill` (`username`, without Touch ID),
+            // `save` (presses Save on the offer), `saved` (the Saved Passwords rows), `deleteAll` (this instance's
+            // items only: the Keychain namespace is per support folder).
+            // Password manager (Saved Passwords window), without Touch ID: `add` (`site`, `username`, `password`),
+            // `edit` (also `newSite`, `newUsername`), `import` (`csv`, `replace`: counts), `export` (`path`: how
+            // many; the file is 0600), `search` (`text`: the rows shown). Never returns a password.
+            let action = try params.string("action") ?? "state"
+            let manager = BrowserPasswordsWindowController.shared
+            func record(_ siteKey: String, _ userKey: String) throws -> PasswordRecord {
+                guard let site = PasswordSite(url: URL(string: try params.required(siteKey))) else {
+                    throw RPCError.invalidParams("not a site passwords are kept for")
+                }
+                return PasswordRecord(site: site, username: try params.string(userKey) ?? "", password: try params.string("password") ?? "")
+            }
+            switch action {
+            case "saved", "deleteAll", "search":
+                if action == "deleteAll" {
+                    for entry in BrowserPasswordStore.all() { BrowserPasswordStore.delete(entry) }
+                    NotificationCenter.default.post(name: BrowserPane.passwordsDidChange, object: nil)
+                }
+                manager.reload()
+                manager.debugSearch(action == "search" ? try params.string("text") ?? "" : "")
+                connection.reply(id: id, result: .array(manager.debugRows.map(JSONValue.string)))
+                return true
+            case "add", "edit":
+                let old = try record("site", "username")
+                let new = action == "edit" ? try record(params.string("newSite") == nil ? "site" : "newSite",
+                                                        params.string("newUsername") == nil ? "username" : "newUsername")
+                    : old
+                let ok = BrowserPasswordStore.update(BrowserPasswordStore.Entry(site: old.site, username: old.username), to: new)
+                NotificationCenter.default.post(name: BrowserPane.passwordsDidChange, object: nil)
+                connection.reply(id: id, result: .object(["ok": .bool(ok)]))
+                return true
+            case "import":
+                let parsed = try PasswordCSV.parse(try params.required("csv"))
+                let plan = BrowserPasswordStore.classify(parsed.records)
+                let saved = BrowserPasswordStore.save(plan.new + (try params.bool("replace") == true ? plan.changed : []))
+                NotificationCenter.default.post(name: BrowserPane.passwordsDidChange, object: nil)
+                connection.reply(id: id, result: .object(["saved": .number(Double(saved)), "changed": .number(Double(plan.changed.count)),
+                                                          "same": .number(Double(plan.same)), "skipped": .number(Double(parsed.skipped))]))
+                return true
+            case "export":
+                let count = try BrowserPasswordsWindowController.export(to: URL(fileURLWithPath: try params.required("path")))
+                connection.reply(id: id, result: .object(["count": .number(Double(count))]))
+                return true
+            default:
+                break
+            }
+            guard let browser = controller.pane(id: try params.required("pane"))?.browser else {
+                throw RPCError.invalidParams("not a browser pane")
+            }
+            let username = try params.string("username")
+            let password = try params.string("password")
+            // #508: `popup` true acts on the pane's first pop-up instead of its page.
+            let popup = try params.bool("popup") == true ? browser.pageDelegate.debugFirstPopupWebView : nil
+            Task { @MainActor in
+                await respond(id, to: connection) {
+                    switch action {
+                    case "trust": await browser.debugTrustScriptedPasswordEvents(in: popup)
+                    case "fill": await browser.fillPassword(username: username ?? "", authenticate: false, in: popup)
+                    case "save": browser.debugPressSave()
+                    case "fields": return await browser.debugSignInFields(in: popup)
+                    case "submit": await browser.debugSubmitSignIn(username: username ?? "", password: password ?? "", in: popup)
+                    default: break
+                    }
+                    return browser.debugPasswordState
+                }
+            }
+        case "debug.browser":
+            // Tests only: a browser pane's toolbar indicator and web view frame, and the pane drawn without its
+            // page (WebKit content does not draw this way; `browser.snapshot` has it); its pop-ups and the sheet a
+            // page waits for, answered with `answer` / `text` (BrowserPageDelegate.swift).
+            guard let browser = controller.pane(id: try params.required("pane"))?.browser else {
+                throw RPCError.invalidParams("not a browser pane")
+            }
+            let answer = try params.string("answer")
+            let text = try params.string("text")
+            // #338: the load error's notice (`loadErrorAction`: `reload` / `continue` presses its button), the find
+            // bar (`findAction`, `findText`: BrowserPane+Find.swift) and the WebContent process's pid.
+            let loadError = browser.debugLoadFailure(action: try params.string("loadErrorAction"))
+            browser.debugFindAction(try params.string("findAction"), text: try params.string("findText"))
+            // `customUserAgent`: Develop › User Agent › Custom…, the text typed and OK pressed (#627).
+            if let agent = try params.string("customUserAgent") { browser.debugCustomUserAgent(agent) }
+            var state = browser.debugState(answer: answer, text: text)
+            if case .object(var object) = state {
+                object["loadError"] = loadError
+                object["find"] = browser.debugFind
+                object["webProcessID"] = browser.debugWebProcessID
+                state = .object(object)
+            }
+            connection.reply(id: id, result: state)
+        case "debug.files":
+            // Tests only: drive a files pane (FilesPane+Debug.swift).
+            guard let files = controller.pane(id: try params.required("pane"))?.files else {
+                throw RPCError.invalidParams("not a files pane")
+            }
+            connection.reply(id: id, result: try files.debugPerform(params.value))
+        case "debug.compare":
+            // Tests only: the newest Compare and Sync window (FolderCompareWindowController).
+            guard let window = FolderCompareWindowController.latest else { throw RPCError.notFound("no Compare window") }
+            connection.reply(id: id, result: try window.debugPerform(params))
+        case "debug.transfers":
+            // Tests only: the queue with every job's log (TransferCenter+API).
+            connection.reply(id: id, result: TransferCenter.shared.debugState())
+        case "debug.files_snapshot":
+            guard let files = controller.pane(id: try params.required("pane"))?.files else {
+                throw RPCError.invalidParams("not a files pane")
+            }
+            connection.reply(id: id, result: ["png_base64": .string(try files.debugSnapshot().base64EncodedString())])
+        case "debug.schedule_proposal":
+            // Tests only (#551): agents' schedule proposals without the editor or notifications. `action`: list
+            // (default; with the pending run requests), save / cancel (`id`: as the editor's Save / Cancel, the
+            // proposal unchanged), run_now (`id`: a run request, as its Run Now), reset_limits (the per-pane limits).
+            let proposals = ScheduleProposals.shared
+            switch try params.string("action") ?? "list" {
+            case "save":
+                let proposalID = try params.required("id")
+                guard let proposal = proposals.proposal(id: proposalID) else { throw RPCError.notFound("no proposal \(proposalID)") }
+                // As the editor's Save: at the limit of schedules on, Save Off (#782).
+                var draft = proposal.draft
+                let problems = controller.scheduleRunner.problems(draft, excluding: nil, full: true)
+                if draft.enabled, !problems.isEmpty, problems.allSatisfy({ $0 == .tooManySchedules }) { draft.enabled = false }
+                let schedule = try proposals.accept(proposal, draft: draft, runner: controller.scheduleRunner)
+                connection.reply(id: id, result: ["schedule": .string(schedule.id)])
+            case "cancel":
+                proposals.finish(try params.required("id"))
+                connection.reply(id: id, result: [:])
+            case "run_now":
+                proposals.runRequested(id: try params.required("id"), controller: controller)
+                connection.reply(id: id, result: [:])
+            case "reset_limits":
+                proposals.debugResetLimits()
+                connection.reply(id: id, result: [:])
+            default:
+                connection.reply(id: id, result: ["pending": .array(proposals.pending.map { proposal in
+                    ["id": .string(proposal.id), "name": .string(proposal.draft.name), "pane": proposal.pane.map(JSONValue.string) ?? .null,
+                     "workspace": .string(proposal.workspace)]
+                }), "runRequests": .array(proposals.debugRunRequests)])
+            }
+        case "debug.schedule_clock":
+            // Tests only: move the schedule runner's clock by `offset` seconds (a simulated sleep), then check what
+            // fell due as after a wake (catch-up or missed).
+            guard case .number(let offset)? = params.value?["offset"], offset.isFinite, abs(offset) < 30 * 86400 else {
+                throw RPCError.invalidParams("offset must be a number of seconds")
+            }
+            controller.scheduleRunner.clockOffset = offset
+            // `wake`: as after NSWorkspace.didWakeNotification; `capture`: notifications kept, not shown.
+            if try params.bool("capture") == true { debugCapturesNotifications = true }
+            if try params.bool("wake") == true { controller.scheduleRunner.lastWakeAt = controller.scheduleRunner.now() }
+            controller.scheduleRunner.checkDue()
+            connection.reply(id: id, result: ["now": .number(controller.scheduleRunner.now().timeIntervalSince1970),
+                                              "notifications": .array(debugNotifications)])
+        case "debug.keep_awake":
+            // Tests only: `prevent_idle` sets cmds › Prevent Idle Sleep (an isolated instance keeps it in memory);
+            // the reply says which schedule assertion is held (#498).
+            if let prevent = try params.bool("prevent_idle") { KeepAwakeManager.shared.preventIdleSleep = prevent }
+            let manager = KeepAwakeManager.shared
+            connection.reply(id: id, result: ["prevent_idle": .bool(manager.preventIdleSleep),
+                                              "schedule_assertion": manager.scheduleAssertion.map(JSONValue.string) ?? .null,
+                                              "summary": .string(manager.status.summary)])
+        case "debug.power":
+            // Tests only: the power source the power notice reads (`on_battery`, `percent`); `clear` reads the
+            // Mac's again.
+            if try params.bool("clear") == true {
+                controller.powerNotice.simulated = nil
+            } else {
+                guard let onBattery = try params.bool("on_battery") else { throw RPCError.invalidParams("on_battery is required") }
+                controller.powerNotice.simulated = PowerNotice.Power(onBattery: onBattery, percent: try params.int("percent"))
+            }
+            connection.reply(id: id, result: try .from(controller.powerNotice.status()))
+        case "debug.stall":
+            // Tests only: the stall notice looks at the panes now instead of at its next minute.
+            controller.stallNotice.check()
+            connection.reply(id: id, result: try .from(controller.stallNotice.status()))
+        case "debug.shared_signin_site":
+            // Tests only: a local site (`domain`) whose cookie `cookie` counts as signed in, like X's auth_token.
+            BrowserPane.testSites = [SharedSignIn.Site(name: try params.required("name"), domains: [try params.required("domain")],
+                                                       cookies: [try params.required("cookie")])]
+            connection.reply(id: id, result: [:])
+        case "debug.browser_notice":
+            // Tests only: the notice a browser pane shows (its text), and with `move` its "Use This Workspace's Profile".
+            let browser = try controller.browser(paneID: try params.required("pane"))
+            if try params.bool("move") == true { browser.onUseWorkspaceProfile?() }
+            // `cancel`: the notice's Cancel, as a click (a download stops, #625).
+            if try params.bool("cancel") == true { browser.debugCancelNotice() }
+            connection.reply(id: id, result: ["notice": browser.debugNoticeText.map(JSONValue.string) ?? .null,
+                                              "profile": browser.profile.map(JSONValue.string) ?? .null])
+        case "debug.account_switch_finish":
+            // Tests only: the last step of an account switch for `pane` (Claude Code has quit): resume the pane's
+            // session under `to` and tell it to go on, as after a real limit (`from` hit it).
+            let pane = try controller.resolvePane(try params.required("pane"))
+            let change = AccountSwitch(from: try params.string("from"), to: try params.required("to"),
+                                       session: pane.agentSession, phase: .quitting)
+            controller.finishAccountSwitch(pane, change, now: Date())
+            connection.reply(id: id, result: ["account": pane.claudeAccount.map(JSONValue.string) ?? .null])
+        case "debug.block_main":
+            // Tests only: holds the main thread for `seconds` (at most 120), as a hang would (HangWatchdog).
+            guard case .number(let seconds)? = params.value?["seconds"], seconds > 0, seconds <= 120 else {
+                throw RPCError.invalidParams("seconds must be 1 to 120")
+            }
+            connection.reply(id: id, result: [:])
+            DispatchQueue.main.async { Thread.sleep(forTimeInterval: seconds) }
+        case "debug.drop_agent_usage":
+            // Tests only: the pane's agent usage goes as when a report without a pid gets too old
+            // (`unwatchedAgentTimeout`): the agent may still run, the pane still remembers its session.
+            let pane = try controller.resolvePane(try params.required("pane"))
+            pane.agentUsage = nil
+            pane.agentSource = nil
+            pane.agentSignals.hasUsage = false
+            connection.reply(id: id, result: ["session": pane.agentSession.map { .string($0.sessionID) } ?? .null])
+        case "debug.schedule_run_now_notice":
+            // Tests only: the missed notification's Run Now, as AppDelegate does it.
+            controller.scheduleRunner.runFromMissedNotice(id: try params.required("id"))
+            connection.reply(id: id, result: [:])
+        case "debug.recent_sessions":
+            // Tests only: File › Recent Agent Sessions' items, and `open` (index) as choosing one does.
+            connection.reply(id: id, result: RecentAgentSessionsMenu(controller: controller).debugPerform(params.value))
+        case "debug.close_alert":
+            // Tests only: what closing the workspace from the sidebar asks (nil: it closes without asking about a
+            // worktree), without showing it.
+            let workspace = try controller.resolveWorkspace(try params.string("id"))
+            guard let record = controller.worktreeToRemove(onClosing: workspace) else {
+                connection.reply(id: id, result: ["worktree": .null])
+                break
+            }
+            let alert = WorktreeCloseAlert.make(workspace: workspace, record: record)
+            connection.reply(id: id, result: ["worktree": .string(record.path), "text": .string(alert.informativeText),
+                                              "buttons": .array(alert.buttons.map { .string($0.title) })])
+        case "debug.find":
+            // Tests only: drive a terminal pane's find bar (TerminalFind+Debug.swift) without UI scripting.
+            let pane = try controller.resolvePane(try params.string("pane"))
+            guard pane.kind == .terminal, pane.terminal != nil else { throw RPCError.invalidParams("not a terminal pane") }
+            Task { @MainActor in
+                await respond(id, to: connection) { try await pane.find.debugPerform(params.value) }
+            }
+        case "debug.point":
+            // Tests only: Point at Element in a browser pane (BrowserPane+Point.swift) without the mouse.
+            guard let browser = controller.pane(id: try params.required("pane"))?.browser else {
+                throw RPCError.invalidParams("not a browser pane")
+            }
+            connection.reply(id: id, result: browser.debugPoint(action: try params.string("action"),
+                                                                text: try params.string("text")))
+        case "debug.palette":
+            // Tests only: the command palette (CommandPalette+Debug.swift).
+            connection.reply(id: id, result: try CommandPalette.debugPerform(params.value, controller: controller))
+        case "debug.pane_drag":
+            // Tests only: drop a pane on a pane's edge or centre, a sidebar row or outside the window (#218).
+            connection.reply(id: id, result: try PaneDragDebug.perform(params.value, controller: controller))
+        case "debug.tab_bar":
+            // Tests only: a tab bar driven with synthesized mouse events (TabBar+Debug.swift).
+            connection.reply(id: id, result: try TabBarDebug.perform(params.value, controller: controller))
+        case "debug.chat":
+            // Tests only (#593): a Claude Code pane's chat view; `show` true/false, `click_tool` an id, `earlier`;
+            // `type` into the message box, `send` it (Return), `pick` an option, `stop`.
+            let paneID = try params.string("pane"), show = try params.bool("show")
+            let type = try params.string("type"), send = try params.bool("send") ?? false
+            let pick = try params.int("pick"), stop = try params.bool("stop") ?? false
+            let clickTool = try params.string("click_tool"), earlier = try params.bool("earlier") ?? false
+            let snapshot = try params.bool("snapshot") ?? false, dark = try params.bool("dark") ?? false
+            // Snapshot options: `width` (pt, default 700), `top` (scrolled to the top, not the bottom), `copy`
+            // (each text's selection copied through its field editor, as ⌘C does, onto a private pasteboard).
+            let width = try params.int("width"), top = try params.bool("top") ?? false
+            let copyTexts = try params.bool("copy") ?? false, showAll = try params.bool("show_all") ?? false
+            let textSize = try params.string("text_size") // "bigger" / "smaller" / "actual", as ⌘+ / ⌘− / ⌘0
+            // `find`: text typed into the chat's find bar (opened as ⌘F does); `find_next`: ⌘G presses (negative: ⇧⌘G).
+            let findText = try params.string("find"), findNext = try params.int("find_next") ?? 0
+            // `keys`: "esc" / "up" / "down" pressed in the chat's window, through NSApp.sendEvent (monitors, the
+            // first responder's key handling), one after another.
+            let keys = try params.string("keys")
+            // `copy_buttons`: every copy button pressed (into a private pasteboard); `hover`: the snapshot as with
+            // the pointer over every message (its copy buttons shown).
+            let copyButtons = try params.bool("copy_buttons") ?? false, hover = try params.bool("hover") ?? false
+            // `export`: the conversation's Markdown written to this path, as Export Chat does.
+            let exportPath = try params.string("export")
+            // `paste_files` (paths) or `paste_png` (base64): pasted from a private pasteboard, never the clipboard.
+            let pasteFiles = try params.stringArray("paste_files"), pastePNG = try params.string("paste_png")
+            Task { @MainActor in
+                await respond(id, to: connection) {
+                    try await self.controller.debugChat(paneID: paneID, show: show, clickTool: clickTool, earlier: earlier,
+                                                        type: type, send: send, pick: pick, stop: stop,
+                                                        snapshot: snapshot, dark: dark,
+                                                        pasteFiles: pasteFiles, pastePNG: pastePNG,
+                                                        width: width, top: top, copyTexts: copyTexts, showAll: showAll, textSize: textSize,
+                                                        findText: findText, findNext: findNext, keys: keys,
+                                                        copyButtons: copyButtons, hover: hover, exportPath: exportPath)
+                }
+            }
+        case "debug.menubar_animation":
+            // Tests only: the menu bar item's spinner and pulse; `action` sleep/wake/resign/activate (#638).
+            guard let item = MenuBarStatusItem.shared else { throw RPCError.invalidParams("no menu bar item") }
+            connection.reply(id: id, result: item.debugAnimation(try params.string("action")))
+        case "debug.menubar_reply":
+            // Tests only: the menu bar's reply panel (MenuBarReplyPanel+Debug.swift, #213).
+            connection.reply(id: id, result: try MenuBarReplyPanel.debugPerform(params.value, controller: controller))
+        case "debug.assistant":
+            // Tests only: the voice assistant with text instead of the microphone (AssistantController+Debug.swift, #243).
+            guard #available(macOS 26.0, *), let assistant = AssistantController.shared else {
+                throw RPCError.invalidParams("the assistant needs macOS 26")
+            }
+            connection.reply(id: id, result: try assistant.debugPerform(params.value))
+        case "debug.sidebar_width":
+            // Tests only: the sidebar's width after moving its divider to `width` (omitted: as it is), the
+            // narrowest its content allows and its limits.
+            guard let window = controller.window?.windowController as? MainWindowController else {
+                throw RPCError.notFound("no main window")
+            }
+            connection.reply(id: id, result: .object(window.debugSidebarWidth(set: try params.double("width")).mapValues { .number($0) }))
+        case "debug.sidebar_port":
+            // Tests only: a click on port `index` (default 0) of a workspace's sidebar row (#171).
+            let workspace = try controller.resolveWorkspace(try params.string("workspace"))
+            let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
+            guard let port = sidebar?.debugClickPort(workspaceID: workspace.id, index: try params.int("index") ?? 0) else {
+                throw RPCError.notFound("no such port shown in the sidebar row of \(workspace.id)")
+            }
+            connection.reply(id: id, result: ["port": .number(Double(port))])
+        case "debug.project_confirm":
+            // Tests only: confirm the workspace's .cmds.json as Run in Workspace › Run Project Commands would.
+            let workspace = try controller.resolveWorkspace(try params.string("workspace"))
+            let (path, file) = try controller.projectFile(workspace: workspace)
+            AppSettings.shared.confirmedProjectFiles[path] = file.digest
+            connection.reply(id: id, result: ["path": .string(path)])
+        case "debug.page_snapshot":
+            // Tests only: the picture a phone gets for `requestFile` with `snapshot` (off screen).
+            let paneID: String = try params.required("pane")
+            let size = try params.string("size") ?? SyncPageSnapshot.asShown
+            Task { @MainActor in
+                await respond(id, to: connection) {
+                    let png = try await self.controller.pageSnapshot(paneID: paneID, size: size)
+                    return ["png_base64": .string(png.base64EncodedString())]
+                }
+            }
+        case "debug.open_link":
+            // Tests only: a ⌘-click on `link` in a terminal pane (no click, no window brought forward).
+            let pane = try controller.resolvePane(try params.required("pane"))
+            guard let terminal = pane.terminal else { throw RPCError.invalidParams("not a terminal pane") }
+            connection.reply(id: id, result: ["handled": .bool(pane.terminalSurface(terminal, openLink: try params.required("link")))])
+        case "debug.perf":
+            // Tests only (#689): section times and main-thread busy time since the last reset; `reset` starts again.
+            PerfProbe.startMainObserver()
+            connection.reply(id: id, result: try .from(PerfProbe.report(reset: try params.bool("reset") ?? false)))
+        case "debug.key_equivalent":
+            // Tests only: a key event handed to the main menu (no window brought forward); whether an item took it.
+            do {
+                let pressed = try MenuShortcuts.debugPress(try params.required("keys"))
+                connection.reply(id: id, result: ["handled": .bool(pressed.handled), "item": pressed.item.map(JSONValue.string) ?? .null])
+            } catch let error as MenuShortcuts.Failure {
+                throw RPCError.invalidParams(error.message)
+            }
+        case "debug.workspace_env":
+            // Tests only: set a workspace's variables as Save in Workspace › Environment Variables… would.
+            let workspace = try controller.resolveWorkspace(try params.string("workspace"))
+            try controller.setWorkspaceEnvironment(try params.required("text"), workspace: workspace)
+            connection.reply(id: id, result: try controller.workspaceEnvironmentInfo(workspaceID: workspace.id))
+        case "debug.pull_requests":
+            // Tests only: what the pull request monitor last got per worktree and branch.
+            connection.reply(id: id, result: controller.pullRequests.debugState)
+        case "debug.sidebar_row":
+            // Tests only: a workspace's sidebar row (expanded sidebar): its branch line, tooltip and picture.
+            let workspace = try controller.resolveWorkspace(try params.string("workspace"))
+            let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
+            guard let shown = sidebar?.debugRow(workspaceID: workspace.id) else {
+                throw RPCError.notFound("no sidebar row for \(workspace.id)")
+            }
+            connection.reply(id: id, result: .object([
+                "branch": shown.branch.map(JSONValue.string) ?? .null,
+                "branchToolTip": shown.branchToolTip.map(JSONValue.string) ?? .null,
+                "notification": shown.notification.map(JSONValue.string) ?? .null,
+                "png_base64": shown.png.map { .string($0.base64EncodedString()) } ?? .null,
+            ]))
+        case "debug.sidebar_account":
+            // Tests only (#284): the sidebar row's Claude account button and menu; `choose` picks an account,
+            // `cancel` cancels a switch that waits, for `pane` (default: the row's; #296).
+            let workspace = try controller.resolveWorkspace(try params.string("workspace"))
+            let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
+            guard let shown = sidebar?.debugAccount(workspaceID: workspace.id, paneID: try params.string("pane"),
+                                                    choose: try params.string("choose"),
+                                                    cancel: try params.bool("cancel") ?? false) else {
+                throw RPCError.notFound("no sidebar row for \(workspace.id)")
+            }
+            connection.reply(id: id, result: .object([
+                "button": shown.button.map(JSONValue.string) ?? .null,
+                "compact": .bool(shown.compact),
+                "items": .array(shown.items.map(JSONValue.string)),
+                "problem": shown.problem.map(JSONValue.string) ?? .null,
+            ]))
+        case "debug.memory":
+            // Tests only (#193): the "memory is short" notification text as it would be posted now, the sidebar's
+            // leftover row and a workspace's top processes (its usage tooltip), without waiting for pressure.
+            let leftovers = controller.leftoverProcesses()
+            let text = controller.memoryWarningText(controller.systemSample)
+            var result: [String: JSONValue] = [
+                "warningTitle": .string(text.title), "warningBody": .string(text.body),
+                "leftoverRow": leftovers.total == 0 ? .null : .string(LeftoverIndicator.title(leftovers)),
+            ]
+            if let workspaceID = try params.string("workspace") {
+                result["topProcesses"] = .array(controller.topProcessLines(workspaceID: workspaceID).map { .string($0) })
+            }
+            connection.reply(id: id, result: .object(result))
+        case "debug.offscreen_snapshot":
+            // Tests only: a window drawn off screen, never shown (nothing on the screen changes). `what`:
+            // `settings` (with `tab`; `dark`: in the dark appearance), or `schedule_editor` (with `schedule`, a Schedule; none: a new one).
+            let png: Data?
+            switch try params.string("what") {
+            case "settings":
+                guard let tab = try params.string("tab").flatMap(SettingsTab.init(rawValue:)) else {
+                    throw RPCError.invalidParams("tab must be a Settings tab")
+                }
+                png = SettingsWindowController.shared.debugOffscreenSnapshot(tab: tab, dark: try params.bool("dark") ?? false)
+            case "schedule_editor":
+                if let id = try params.string("proposal") {
+                    // An agent's pending proposal (#551), as Review opens it.
+                    guard let proposal = ScheduleProposals.shared.proposal(id: id) else { throw RPCError.notFound("no proposal \(id)") }
+                    png = ScheduleEditorController.debugSnapshot(proposal: proposal, dark: try params.bool("dark") ?? false)
+                    break
+                }
+                let schedule = try params.value?["schedule"].map { try $0.decode(Schedule.self) }
+                png = ScheduleEditorController.debugSnapshot(of: schedule, dark: try params.bool("dark") ?? false)
+            case "passwords", "profiles":
+                // The password and login profile managers (`dark`: in the dark appearance).
+                let manager: NSWindowController = try params.string("what") == "passwords"
+                    ? BrowserPasswordsWindowController.shared : BrowserProfilesWindowController.shared
+                (manager as? BrowserPasswordsWindowController)?.reload()
+                (manager as? BrowserProfilesWindowController)?.reload()
+                let dark = try params.bool("dark") ?? false
+                png = manager.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+            case "sidebar":
+                // The sidebar's rows (#525: group headers), drawn off screen (`dark`: in the dark appearance).
+                let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
+                png = sidebar?.debugRowsSnapshot(dark: try params.bool("dark") ?? false)
+            default:
+                throw RPCError.invalidParams("what must be settings, schedule_editor, passwords, profiles or sidebar")
+            }
+            guard let png else { throw RPCError.invalidParams("nothing to draw") }
+            // `windowsShown`: windows of this instance on screen besides the main one (should stay 0).
+            let shown = NSApp.windows.filter { $0.isVisible && $0 !== self.controller.window }.count
+            connection.reply(id: id, result: ["png_base64": .string(png.base64EncodedString()),
+                                              "windowsShown": .number(Double(shown))])
+        case "debug.settings_resize":
+            // Tests only (#597): Settings resized and every tab laid out, without showing the window.
+            let numbers = try params.numbers("size")
+            if let numbers, numbers.count != 2 { throw RPCError.invalidParams("size is [width, height]") }
+            let size = numbers.map { NSSize(width: $0[0], height: $0[1]) }
+            let tabs = SettingsWindowController.shared.debugResize(to: size)
+            connection.reply(id: id, result: .object(["tabs": .array(tabs.map { tab in
+                .object(["tab": .string(tab.tab), "width": .number(Double(tab.size.width)),
+                         "height": .number(Double(tab.size.height)), "scrolls": .bool(tab.scrolls),
+                         "ambiguous": .bool(tab.ambiguous)])
+            })]))
+        case "debug.show_settings":
+            // Tests only: opens cmds › Settings… (screenshots without UI scripting).
+            if let tab = try params.string("tab").flatMap(SettingsTab.init(rawValue:)) {
+                SettingsWindowController.shared.show(tab: tab)
+            } else {
+                SettingsWindowController.shared.showSettings(nil)
+            }
+            // A scrolled tab's rows from the top or the bottom, and the tab drawn off screen (#264).
+            if let scroll = try params.string("scroll") {
+                SettingsWindowController.shared.debugScroll(fraction: scroll == "bottom" ? 1 : Double(scroll) ?? 0)
+            }
+            // Settings › Assistant's Rate / Volume slider moved and let go (#634: the sample is said).
+            SettingsWindowController.shared.assistantPane.debugSlide(rate: try params.double("assistantRate"),
+                                                                     volume: try params.double("assistantVolume"))
+            let frame = SettingsWindowController.shared.window?.frame ?? .zero
+            var result: [String: JSONValue] = [
+                "window": .number(Double(SettingsWindowController.shared.window?.windowNumber ?? 0)),
+                "frame": .array([frame.minX, frame.minY, frame.width, frame.height].map { .number(Double($0)) }),
+            ]
+            if try params.bool("snapshot") == true {
+                result["png_base64"] = SettingsWindowController.shared.debugSnapshot().map { .string($0) } ?? .null
+            }
+            connection.reply(id: id, result: .object(result))
+        default:
+            return false
+        }
+        return true
+    }
+}
+#endif
