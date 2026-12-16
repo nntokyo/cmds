@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.105.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.105.0</link>
-      <sparkle:version>129</sparkle:version>
-      <sparkle:shortVersionString>0.105.0</sparkle:shortVersionString>
+      <title>cmds 0.106.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.106.0</link>
+      <sparkle:version>130</sparkle:version>
+      <sparkle:shortVersionString>0.106.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 06:19:51 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 06:48:20 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>cmds team send：エージェントへの指示を、記録つきで渡せます。指示は cmds queue add と同じきまりで、エージェントが空いたときにだけ入力され、入力欄に文字があるときや確認が画面に出ているときは入りません。だれがどのペインに何を渡し、いつ入ったかが記録され、cmds team orders で一覧できます。--check 分 をつけると、その時間に、指示が入ったか、ペインがそれに取りかかったか、いまどんな状態かを、送ったペインに知らせます。知らせには相手のペインの文字は入りません（#846）。</li>
+<li>詰まり通知（cmds stall notice）が、エラーで止まったエージェントも知らせます。cmds team で error と出る状態（API やネットワークのエラー、ログインの期限切れ、使用量の上限）が --error-minutes（既定 3 分、0 で知らせない）続くと、知らせ先のペインに「エラーで停止」の 1 行が届きます。ペインの画面の文字は入りません。同じペインを待機中や入力待ちとして重ねて知らせることはありません（#849）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>cmds team send: hand an agent an instruction with a record. It is typed by the same rules as cmds queue add (only when the agent is free, never over text in its input box or while a prompt is on screen), and cmds team orders lists who sent what to which pane and when it went in. With --check MINUTES, the sending pane is told then whether the instruction went in, whether the pane worked on it and how it stands, with no text from the other pane (#846).</li>
+<li>The stall notice (cmds stall notice) tells about an agent stopped on an error: when the error state of cmds team (an API or network error, an expired login, a usage limit) lasts --error-minutes (default 3; 0: off), the chosen pane gets one "stopped on an error" line, with no text from the pane. Such a pane is not also told as idle or asking (#849).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.105.0/cmds-0.105.0.dmg" length="21299830" type="application/octet-stream" sparkle:edSignature="iUwcgS7Z7jAGbuwCTpW7nKX4226cvnCKb2VWZ8pm7l6F/f5109aMFn80Qdek0Ql2V9LCF9x2aQqgQbjY2GwbBQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.106.0/cmds-0.106.0.dmg" length="21304760" type="application/octet-stream" sparkle:edSignature="AKE7/IZ3ekaEDjgbNShYQGMt9kPqZy3haKCR/sYbdrETUFo197J5dmMIqryE3dThymwwp9WT6jdQC9mVuQXWCQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: wth+ng9kE3Onbs7l4REYjMiFpQjGC7bzm1LG+DKZmXORfv98FQwVADH0kagP3WWI3xChUKTDymCesMTiIxALCw==
-length: 2449
+edSignature: /Vfuyh8lm9E7Pex5SsxV5V9kjAQs+pF36i6uiGekATC/C9TDwpMLyDks/IcM5H8HelRYidCKvrztcO7+h/0uBg==
+length: 2225
 -->
