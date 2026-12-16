@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - With automatic account switching, every local pane running Claude Code on the account that hit its limit moves with it (each once idle), and one notification lists the panes that move and the ones that cannot, with why. Queued instructions and team orders wait while a pane's account is limited and no switch is moving it (#858).
+- The team board shows a pane whose session an account switch moves as `switching→NAME` instead of idle or working, and the stall notice leaves it out until the switch is over (#858).
 
 ## [0.114.0] - 2026-12-17
 

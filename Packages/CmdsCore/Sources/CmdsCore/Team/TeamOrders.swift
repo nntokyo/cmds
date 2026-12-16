@@ -117,7 +117,9 @@ public struct TeamOrderBook: Codable, Sendable {
     /// state that began at or after `typedAt`, or was the state then (it started before the board saw it). The queue
     /// types only into a free agent, so work from then on is work on it (or on what it led to).
     public static func worked(history: [TeamTracker.Change], since typedAt: Date) -> Bool {
-        let busy: Set<MemberState> = [.working, .background]
+        // A switch quits Claude Code only once it is idle, and the queue types nothing during one: a switch after the
+        // order went in follows the turn the order started (#858).
+        let busy: Set<MemberState> = [.working, .background, .switching]
         if history.contains(where: { $0.at >= typedAt && busy.contains($0.state) }) { return true }
         return history.last { $0.at < typedAt }.map { busy.contains($0.state) } ?? false
     }

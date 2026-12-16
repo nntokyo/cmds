@@ -14,7 +14,8 @@ extension CLI {
                     a program runs, error after a failed command, else idle.
                     States: working, background (a subagent runs), asks/permission or asks/unknown (a prompt waits:
                     only the user answers a permission prompt), error/<kind> (api, network, login, limit, exit N),
-                    idle, stopped (the agent exited), self (this pane).
+                    idle, stopped (the agent exited), switching→NAME (an account switch moves the session to the
+                    Claude account NAME: nothing is typed into it meanwhile; wait), self (this pane).
                     --group G: only the workspaces of sidebar group G. Read only. --json for the API's answer.
                     """,
                 options: ["group"], flags: ["all"]) { ctx in
