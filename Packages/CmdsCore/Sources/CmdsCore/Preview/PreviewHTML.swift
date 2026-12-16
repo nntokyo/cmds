@@ -118,5 +118,35 @@ public enum PreviewHTML {
         table.diff tr.ctx td.code::before { content: " "; }
         table.diff tr.hunk td { background: var(--hunk-bg); color: var(--hunk-fg); }
         table.diff tr.meta td { color: var(--muted); }
+        figure.cmds-map { margin: 0 0 16px; overflow-x: auto; }
+        figure.cmds-map svg { max-width: none; font: 13px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+        figure.cmds-map.mindmap svg { max-width: 100%; height: auto; }
+        figure.cmds-map text { fill: var(--fg); }
+        figure.cmds-map a text { fill: var(--link); }
+        .cmds-map .edge { fill: none; stroke-width: 2; opacity: .7; }
+        .cmds-map .node rect, .cmds-map .node circle, .cmds-map .node path { stroke-width: 1.5; }
+        .cmds-map .node .under { fill: none; }
+        .cmds-map .root text { font-weight: 600; }
+        .cmds-map .l0 { --hue: #8250df; } .cmds-map .l1 { --hue: #0969da; } .cmds-map .l2 { --hue: #1a7f37; }
+        .cmds-map .l3 { --hue: #9a6700; } .cmds-map .l4 { --hue: #cf222e; } .cmds-map .l5 { --hue: #bf3989; }
+        @media (prefers-color-scheme: dark) {
+          .cmds-map .l0 { --hue: #a371f7; } .cmds-map .l1 { --hue: #4493f8; } .cmds-map .l2 { --hue: #3fb950; }
+          .cmds-map .l3 { --hue: #d29922; } .cmds-map .l4 { --hue: #f85149; } .cmds-map .l5 { --hue: #db61a2; } }
+        .cmds-map .edge { stroke: var(--hue); }
+        .cmds-map .node > rect, .cmds-map .node > circle, .cmds-map .node > path { fill: var(--code-bg); stroke: var(--hue); }
+        .cmds-map .gantt-title, .cmds-map .title { font-weight: 600; font-size: 15px; }
+        .cmds-map .section { font-weight: 600; fill: var(--muted); }
+        .cmds-map .axis { fill: var(--muted); font-size: 11px; }
+        .cmds-map .tick { stroke: var(--border); stroke-width: 1; }
+        .cmds-map .today { stroke: #cf222e; stroke-width: 2; }
+        .cmds-map .task rect, .cmds-map .task path { stroke-width: 1.5; }
+        .cmds-map .task.planned rect, .cmds-map .task.planned path { fill: var(--bg); stroke: var(--link); }
+        .cmds-map .task.active rect, .cmds-map .task.active path { fill: var(--link); stroke: var(--link); }
+        .cmds-map .task.done rect, .cmds-map .task.done path { fill: var(--muted); stroke: var(--muted); opacity: .55; }
+        .cmds-map .task.crit rect, .cmds-map .task.crit path { stroke: #cf222e; }
+        .cmds-map .task.crit rect.edge { fill: #cf222e; stroke: none; opacity: 1; }
+        .cmds-map-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+        .cmds-map-note { color: var(--muted); font-size: 12px; margin-top: -10px; }
+        @media print { figure.cmds-map { overflow: visible; } figure.cmds-map svg { max-width: 100%; height: auto; } }
         """
 }

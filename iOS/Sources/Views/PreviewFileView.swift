@@ -83,8 +83,8 @@ struct FilePreviewContent: View {
             switch entry {
             case .loaded(_, let mime, let data)?:
                 if showsText, !PreviewFileStore.isViewable(mime: mime) {
-                    if let html = Self.renderedHTML(name: name, data: data) {
-                        WebPageView(content: .html(html))
+                    if Self.isRendered(name: name) {
+                        RenderedPageView(name: name, data: data)
                     } else {
                         FileTextView(data: data)
                     }
@@ -127,8 +127,16 @@ struct FilePreviewContent: View {
         }
     }
 
-    /// Markdown and diffs as the Mac's preview pane renders them; nil for other text.
-    static func renderedHTML(name: String, data: Data) -> String? {
+    /// Markdown and diffs are rendered as the Mac's preview pane renders them; other text is shown as text.
+    static func isRendered(name: String) -> Bool {
+        switch PreviewFormat.forFile(name) {
+        case .markdown, .diff: return true
+        case .source, .quickLook: return false
+        }
+    }
+
+    /// Markdown and diffs as the Mac's preview pane renders them; nil for other text. Pure: runs off the main thread.
+    nonisolated static func renderedHTML(name: String, data: Data) -> String? {
         let text = String(decoding: data.prefix(PreviewFormat.maxRenderedBytes), as: UTF8.self)
         let page: String
         switch PreviewFormat.forFile(name) {
@@ -218,5 +226,35 @@ private struct PDFDocumentView: UIViewRepresentable {
         guard context.coordinator.data != data else { return }
         context.coordinator.data = data
         view.document = PDFDocument(data: data)
+    }
+}
+
+/// A rendered page (Markdown, diff), rendered once per content off the main thread: diagrams in a large file must not
+/// stall the phone (#853).
+private struct RenderedPageView: View {
+    let name: String
+    let data: Data
+    @State private var html: String?
+
+    var body: some View {
+        Group {
+            if let html {
+                WebPageView(content: .html(html))
+            } else {
+                ProgressView()
+            }
+        }
+        .task(id: RenderKey(name: name, data: data)) {
+            let name = name, data = data
+            let page = await Task.detached(priority: .userInitiated) {
+                FilePreviewContent.renderedHTML(name: name, data: data)
+            }.value
+            html = page ?? PreviewHTML.forPhoneScreen(PreviewHTML.page(title: name, bodyClass: "markdown", body: ""))
+        }
+    }
+
+    private struct RenderKey: Hashable {
+        var name: String
+        var data: Data
     }
 }

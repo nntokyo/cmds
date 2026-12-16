@@ -15,6 +15,7 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 | [guide/iphone.md](guide/iphone.md) | The iPhone/iPad companion: pairing (QR or manual), what it shows, local network / Bluetooth / SSH relay, troubleshooting |
 | [guide/schedules.md](guide/schedules.md) | Schedules: start a workspace or continue a Claude Code session at a time, on weekdays or when a limit resets; safety rules, missed runs, history |
 | [guide/team.md](guide/team.md) | Team board (`cmds team`, MCP `team_status`): every agent pane's state, usage and last line, for you or a manager agent; permission prompts stay yours |
+| [guide/diagrams.md](guide/diagrams.md) | Diagrams: Mermaid roadmaps (`gantt`) and mind maps (`mindmap`) drawn in the preview, as GitHub draws them, with issue links |
 | [guide/queue.md](guide/queue.md) | Kept instructions (`cmds queue`): hand work to a busy agent, typed in when it is free; `cmds idle`: panes with nothing in progress |
 | [guide/stall-notice.ja.md](guide/stall-notice.ja.md) | 詰まりの通知（`cmds stall`）を使う手順（日本語、1 枚）: 入れる 1 行、届く 1 行、理由の語、切り方 |
 | [guide/ai-agents.md](guide/ai-agents.md) | Claude Code hooks and status line, the MCP server, the cmds skill, Codex, usage and limits, resuming sessions, moving to a new version, agents on servers |

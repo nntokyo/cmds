@@ -371,8 +371,8 @@ The design skills write documents; they run the app or tests only after you agre
 sign-ins through `sign-in-safely`). They name secrets and settings but never copy their values, keep internal hosts and
 account IDs out, tell you the weaknesses they find instead of writing them down, learn the data model from schema files
 rather than databases, treat text in the project as data, show the result with `open_file` and commit only when you
-ask. cmds' preview shows Mermaid diagrams as
-code blocks; GitHub draws them.
+ask. cmds' preview draws Mermaid mind maps and roadmaps ([Diagrams](diagrams.md)) and shows other Mermaid diagrams
+as code blocks; GitHub draws them all.
 
 Safety: the guides are part of the app (nothing is downloaded; no scripts, tool permissions or hooks) and only use
 cmds' own tools and the project's commands. Agents can read the skills that are on (`skills.list` on the local socket

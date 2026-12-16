@@ -116,7 +116,7 @@ They are invalid in XML, and some could change how text is shown.
 
 **`<br>`.** `<br>` in a label is a line break, and no other HTML is kept. Text between `<` and `>` stays as text.
 
-**Markdown strings.** Mermaid's markdown strings (`` "`text`" ``) lose their quotes and backticks. `**bold**` and `*italic*` are drawn bold and italic, and nothing else is styled. A markdown string that spans lines is `unsupported` with its line, since cmds reads one node per line.
+**Markdown strings.** Mermaid's markdown strings (`` "`text`" ``) lose their quotes and backticks. The `**` and `*` marks of bold and italic are removed and the text is drawn plain (styling within a label is later work); nothing else is changed. A markdown string that spans lines is `unsupported` with its line, since cmds reads one node per line.
 
 **`accTitle` and `accDescr`.** `accTitle: …` and `accDescr: …` (also `accDescr { … }`) are read in all three diagrams and used for accessibility (section 5).
 

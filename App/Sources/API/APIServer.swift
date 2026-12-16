@@ -332,11 +332,17 @@ final class APIServer {
                     connection.reply(id: id, result: ["png_base64": .string(png.base64EncodedString())])
                     return
                 }
+                // `dark`: the pane in the dark appearance (pages follow it through prefers-color-scheme), then back.
+                let dark = try params.bool("dark")
                 Task { @MainActor in
+                    let before = preview.appearance
+                    if let dark { preview.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
+                    if dark != nil { try? await Task.sleep(nanoseconds: 400_000_000) }
                     await respond(id, to: connection) {
                         ["png_base64": .string(try await preview.debugSnapshot().base64EncodedString()),
                          "loads": .number(Double(preview.debugLoadCount))]
                     }
+                    if dark != nil { preview.appearance = before }
                 }
             case "debug.profiles":
                 // Tests only: the Login Profiles window. `action`: `state` (rows, the selected profile's users),
