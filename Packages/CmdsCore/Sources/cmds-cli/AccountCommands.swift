@@ -62,18 +62,20 @@ extension CLI {
             print(Format.shareSteps(steps, applied: apply), terminator: "")
             if !apply { print("(nothing changed; run with --yes to do this)") }
         },
-        Command(name: "accounts check-config", usage: "accounts check-config [--all] [--json]",
-                summary: "Compare each account's CLAUDE.md, agents, skills, commands, settings and plugins with the first account's (read only).",
+        Command(name: "accounts check-config", usage: "accounts check-config [--home NAME] [--all] [--json]",
+                summary: "Compare each account's CLAUDE.md, agents, skills, commands, settings and plugins with the home account's (read only).",
                 details: """
                     Claude Code reads its instructions from the config folder of the account it runs under, so a switch to an
                     account whose CLAUDE.md or agents differ changes what the agent is told. States: shared (a link to the
-                    first account's), same, ownLines (imports the first account's CLAUDE.md and adds lines), differs, missing,
+                    home's), same, ownLines (imports the home's CLAUDE.md and adds lines), differs, missing,
                     extra (only this account has it), tooLarge. settings.json is compared by top-level key (statusLine and
-                    hooks are left out); only key names are shown. --all lists items that are alike too. Nothing is changed.
+                    hooks are left out); only key names are shown. --all lists items that are alike too. The home is --home,
+                    else the account at ~/.claude, else the first (as for share-config). Nothing is changed.
                     """,
-                flags: ["all"]) { ctx in
-            try ctx.args.expectPositionals(0...0, usage: "cmds accounts check-config [--all]")
-            let result = try callNewMethod(ctx, "account.config_check", ["all": .bool(ctx.args.has("all"))], timeout: 60)
+                options: ["home"], flags: ["all"]) { ctx in
+            try ctx.args.expectPositionals(0...0, usage: "cmds accounts check-config [--home NAME] [--all]")
+            let result = try callNewMethod(ctx, "account.config_check", ["all": .bool(ctx.args.has("all")),
+                                                                        "home": ctx.args[option: "home"].json], timeout: 60)
             if ctx.json { return ctx.printJSON(result) }
             let findings = try perform { try (result["findings"] ?? .array([])).decode([ConfigCheck.Finding].self) }
             let home = result["home"]?.stringValue ?? ""
@@ -82,6 +84,32 @@ extension CLI {
             for finding in findings {
                 let keys = finding.keys.map { " (" + $0.joined(separator: ", ") + ")" } ?? ""
                 print("  \(finding.account)  \(finding.item)  \(finding.state.rawValue)\(keys)")
+            }
+        },
+        Command(name: "accounts share-config", usage: "accounts share-config [--home NAME] [--add-import] [--yes] [--json]",
+                summary: "Share CLAUDE.md, agents, skills, commands and output styles from one home account with the others.",
+                details: """
+                    The home is --home, else the account at ~/.claude, else the first. For every other account: agents/,
+                    skills/, commands/ and output-styles/ become links to the home's. A folder of its own is renamed to
+                    NAME.before-cmds-<date> first (kept, never deleted), then what it has that the home lacks is copied into
+                    the home; a file the home has with other content is not copied but listed as a conflict. An account
+                    without a CLAUDE.md gets one that imports the home's (@<home>/CLAUDE.md); one with its own is left as
+                    it is, or with --add-import gets the import line at its top after a copy is saved as
+                    CLAUDE.md.before-cmds-<date>. settings.json, plugins, sign-ins and sessions are not touched. Without
+                    --yes only shows what would be done.
+                    """,
+                options: ["home"], flags: ["yes", "add-import"]) { ctx in
+            try ctx.args.expectPositionals(0...0, usage: "cmds accounts share-config [--home NAME] [--add-import] [--yes]")
+            let apply = ctx.args.has("yes")
+            let result = try callNewMethod(ctx, "account.share_config", [
+                "home": ctx.args[option: "home"].json, "apply": .bool(apply),
+                "addImport": .bool(ctx.args.has("add-import")),
+            ], timeout: 120)
+            if ctx.json { return ctx.printJSON(result) }
+            let plan = try perform { try result.decode(ConfigSharing.Plan.self) }
+            print(Format.configSharing(plan, applied: apply), terminator: "")
+            if !apply, plan.steps.contains(where: { ![.none, .keep, .skip].contains($0.action) }) {
+                print("(nothing changed; run with --yes to do this)")
             }
         },
         Command(name: "accounts login", usage: "accounts login <name>",

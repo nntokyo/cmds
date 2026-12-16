@@ -103,15 +103,49 @@ final class APIServer {
             case "account.config_check":
                 // Read only, local socket only (#858): files are read off the main thread.
                 let all = try params.bool("all") ?? false
+                let homeName = try params.string("home")
                 let accounts: [(name: String, folder: String)] = controller.claudeAccounts.accounts.map { ($0.name, ClaudeAccounts.expandedPath($0.configDir)) }
                 Task { @MainActor in
                     await respond(id, to: connection) {
                         // Every file check off the main thread, the home's too (a stalled mount must not hold the app).
-                        let (home, findings) = await Task.detached(priority: .utility) {
-                            (accounts.first { ConfigCheck.isDirectory($0.folder, .default) }?.name ?? "",
-                             ConfigCheck.compare(accounts: accounts, all: all))
+                        let (home, findings) = try await Task.detached(priority: .utility) {
+                            // Compared with the home Share Configuration uses (`home`, else the account at ~/.claude,
+                            // else the first).
+                            let home: (name: String, folder: String)?
+                            do {
+                                home = try ConfigSharing.home(accounts: accounts, named: homeName)
+                            } catch {
+                                throw RPCError.invalidParams("\(error)")
+                            }
+                            let ordered = home.map { home in [home] + accounts.filter { $0.name != home.name } } ?? accounts
+                            return (home?.name ?? "", ConfigCheck.compare(accounts: ordered, all: all))
                         }.value
                         return try JSONValue.from(["home": .string(home), "findings": try JSONValue.from(findings)] as [String: JSONValue])
+                    }
+                }
+            case "account.share_config":
+                // Local socket only (#858): plans, and with apply links instruction folders to the home's and adds
+                // CLAUDE.md imports; never deletes or overwrites (ConfigSharing). Files off the main thread.
+                let apply = try params.bool("apply") ?? false
+                let addImport = try params.bool("addImport") ?? false
+                let homeName = try params.string("home")
+                let accounts: [(name: String, folder: String)] = controller.claudeAccounts.accounts.map { ($0.name, ClaudeAccounts.expandedPath($0.configDir)) }
+                Task { @MainActor in
+                    await respond(id, to: connection) {
+                        let plan: ConfigSharing.Plan? = try await Task.detached(priority: .utility) {
+                            guard let home = try ConfigSharing.home(accounts: accounts, named: homeName) else { return nil }
+                            var plan = ConfigSharing.plan(accounts: accounts, home: home, addImport: addImport)
+                            if apply {
+                                do {
+                                    plan.steps = try ConfigSharing.apply(plan)
+                                } catch {
+                                    throw RPCError.invalidParams("\(error)")
+                                }
+                            }
+                            return plan
+                        }.value
+                        guard let plan else { throw RPCError.invalidParams("no account folder exists; sign in with claude first") }
+                        return try JSONValue.from(plan)
                     }
                 }
             case let method where VideoAPI.methods.contains(method):

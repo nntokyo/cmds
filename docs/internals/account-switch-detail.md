@@ -313,6 +313,14 @@ A failed link after a rename moves the folder back.
 - CLI `cmds accounts check-config`, `cmds accounts share-config [--home NAME] [--yes]`.
 - `settingsKeys` must be named one by one; there is no "all".
 
+**As built (stage 1):** `ConfigSharing` (CmdsCore) with `home(accounts:named:)`, `plan(accounts:home:addImport:)` and
+`apply(_:)`. Step actions are `none`, `link`, `moveAside` (with `backup`, `copies`, `conflicts`), `addImportFile`,
+`addImportLine`, `keep` (an own CLAUDE.md without `--add-import`) and `skip`. Settings keys (`copySettingsKeys`) and the
+Settings window are stage 2. `apply` checks every step against the disk again: a link where something appeared, a
+rename whose target exists or a folder that changed kind fails that step; copies are worked out again while copying
+and returned. A home without the folder gets one (`mkdir`, no overwrite). `account.config_check` takes `home` too and
+uses the same default home (the account at `~/.claude`, else the first), so the check and the share agree.
+
 ## 11. Tests
 
 - **Continue runs (first release):**
