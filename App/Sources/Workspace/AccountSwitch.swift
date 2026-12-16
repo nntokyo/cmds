@@ -37,6 +37,15 @@ struct AccountSwitch {
     var lastQuitAt: Date?
     /// The pane's screen while waiting for idle, and since when it has looked like that.
     var screen = ScreenStability()
+    /// Idle, but with background commands running (`ClaudeBackgroundCommands`): since when, and how many. The switch
+    /// waits up to `ClaudeBackgroundCommands.waitLimit`, or until "Switch Now".
+    var backgroundSince: Date?
+    var backgroundCount = 0
+    /// When the agent's children were last looked at while waiting (`ClaudeBackgroundCommands.probeInterval`).
+    var lastBackgroundProbe: Date?
+    var switchNow = false
+    /// Background commands still running when Claude Code was quit: named in the continue note.
+    var stopped: [String] = []
 
     /// Claude Code showed its account question while resuming: the person answers it (the banner says so).
     var questionShown = false

@@ -749,7 +749,13 @@ cannot move (no session id from the status line, sessions not shared, an SSH pan
 sidebar shows the account as a person icon in its colour left of the workspace number (the name in its tooltip); click
 it for the same menu. With several Claude Code panes in a workspace, the menu has a section per pane (its task or pane
 id and its account), so each can be switched; the row shows the focused (else latest) one. While a switch waits for
-Claude Code to be idle the button shows `→ name` and the menu has **Cancel Switch** (as Cancel on the pane's banner). Once Claude Code has restarted with the new account
+Claude Code to be idle the button shows `→ name` and the menu has **Cancel Switch** (as Cancel on the pane's banner).
+**Background commands**: quitting Claude Code stops the commands it left running in the background (a dev server or
+a build started with `run_in_background`). An idle Claude Code with such commands is not quit at once: the banner
+says "when background commands end (2 running, up to 30 min)" and offers **Switch Now**. After 30 minutes, or with
+Switch Now, the switch goes on and the note it sends after the move names the commands that may have been stopped, so
+the agent can check whether they still run and start again what is needed. Only commands of Claude Code's Bash tool count; its MCP servers and other
+helpers do not. Once Claude Code has restarted with the new account
 there is nothing to cancel: choose the previous account to switch back.
 A pane where you start `claude` yourself gets the account whose folder matches
 the `CLAUDE_CONFIG_DIR` Claude Code reports through the status line (none set: the account using `~/.claude`, if

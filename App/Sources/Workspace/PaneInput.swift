@@ -111,29 +111,37 @@ enum PaneProcessProbe {
     /// The Claude Code process on the same terminal as `pid`: `pid` itself when it is one (a plain `claude` leads its
     /// process group), else the oldest one on that terminal unless `foregroundOnly`.
     static func claudeProcess(onTerminalOf pid: pid_t, foregroundOnly: Bool = false) -> ClaudeProcess? {
-        if agentKind(of: pid) == .claude { return claudeProcess(pid) }
+        guard let (found, startedAt) = claudeStart(onTerminalOf: pid, foregroundOnly: foregroundOnly) else { return nil }
+        let variable = ClaudeAccounts.configDirVariable
+        let configDir = environment(found, names: [variable])[variable].flatMap { $0.isEmpty ? nil : $0 }
+        return ClaudeProcess(pid: found, startedAt: startedAt, configDir: configDir)
+    }
+
+    /// `claudeProcess(onTerminalOf:)`'s pid without reading its environment (polled while a switch waits, #858).
+    static func claudePID(onTerminalOf pid: pid_t) -> pid_t? {
+        claudeStart(onTerminalOf: pid, foregroundOnly: false)?.pid
+    }
+
+    private static func claudeStart(onTerminalOf pid: pid_t, foregroundOnly: Bool) -> (pid: pid_t, startedAt: Date)? {
+        if agentKind(of: pid) == .claude { return kinfo(pid).map { (pid, startedAt($0)) } }
         guard !foregroundOnly, let info = kinfo(pid), info.kp_eproc.e_tdev != -1 else { return nil }
         let tty = info.kp_eproc.e_tdev
         let estimate = proc_listallpids(nil, 0)
         guard estimate > 0 else { return nil }
         var pids = [pid_t](repeating: 0, count: Int(estimate) + 64)
         let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
-        var found: ClaudeProcess?
+        var found: (pid: pid_t, startedAt: Date)?
         for candidate in pids.prefix(Int(max(0, count))) where candidate > 0 {
-            guard let other = kinfo(candidate), other.kp_eproc.e_tdev == tty, agentKind(of: candidate) == .claude,
-                  let process = claudeProcess(candidate) else { continue }
-            if found == nil || process.startedAt < found!.startedAt { found = process }
+            guard let other = kinfo(candidate), other.kp_eproc.e_tdev == tty, agentKind(of: candidate) == .claude else { continue }
+            let started = startedAt(other)
+            if found == nil || started < found!.startedAt { found = (candidate, started) }
         }
         return found
     }
 
-    private static func claudeProcess(_ pid: pid_t) -> ClaudeProcess? {
-        guard let info = kinfo(pid) else { return nil }
+    private static func startedAt(_ info: kinfo_proc) -> Date {
         let start = info.kp_proc.p_un.__p_starttime
-        let startedAt = Date(timeIntervalSince1970: TimeInterval(start.tv_sec) + TimeInterval(start.tv_usec) / 1_000_000)
-        let variable = ClaudeAccounts.configDirVariable
-        let configDir = environment(pid, names: [variable])[variable].flatMap { $0.isEmpty ? nil : $0 }
-        return ClaudeProcess(pid: pid, startedAt: startedAt, configDir: configDir)
+        return Date(timeIntervalSince1970: TimeInterval(start.tv_sec) + TimeInterval(start.tv_usec) / 1_000_000)
     }
 
     private static func isAgent(_ pid: pid_t) -> Bool { agentKind(of: pid) != nil }
@@ -197,6 +205,22 @@ enum PaneProcessProbe {
         return buffer.withUnsafeBytes { raw in
             ProcessArguments.parse(UnsafeRawBufferPointer(rebasing: raw[0..<size]), maxArguments: 0,
                                    environmentNames: names)?.environment ?? [:]
+        }
+    }
+
+    /// Commands Claude Code's Bash tool left running (`ClaudeBackgroundCommands`): the agent's children of that shape,
+    /// whatever their age (a `run_in_background` dev server started a second ago counts), summarized for the note. A
+    /// child whose arguments cannot be read is skipped.
+    static func backgroundCommands(agentPID: pid_t) -> [String] {
+        var children = [pid_t](repeating: 0, count: 256)
+        let count = children.withUnsafeMutableBufferPointer {
+            proc_listchildpids(agentPID, $0.baseAddress, Int32($0.count * MemoryLayout<pid_t>.size))
+        }
+        guard count > 0 else { return [] }
+        return children.prefix(Int(count)).compactMap { child in
+            guard child > 0 else { return nil }
+            let args = arguments(child)
+            return ClaudeBackgroundCommands.isBashTool(args) ? ClaudeBackgroundCommands.summary(args) : nil
         }
     }
 

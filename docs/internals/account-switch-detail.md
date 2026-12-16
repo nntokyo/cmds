@@ -127,16 +127,38 @@ is the pane's lineage when the run is planned and is refreshed each step. Search
 
 ## 6. Background commands before quitting (third release)
 
-`PaneProcessProbe.backgroundCommands(agentPID:)` lists the agent's descendant processes that are not MCP servers.
-- MCP servers are the children started within 15 s of the agent, plus those whose command line matches its MCP
-  configuration.
-- Claude Code's footer "N background task(s)" is a second signal, when present.
+`PaneProcessProbe.backgroundCommands(agentPID:)` lists the agent's children that are Claude Code Bash tool commands
+(`ClaudeBackgroundCommands.isBashTool`): a shell `sh|bash|zsh -c` whose script sources Claude Code's
+`shell-snapshots/snapshot-…` file, or (no snapshot) has `eval '…'` followed by `< /dev/null && pwd -P >| ` (the
+cwd file). Their age does not matter: idle, Claude Code runs no foreground command, so even a `run_in_background`
+dev server started a second ago counts (a command just ending is gone at the next look). A child whose arguments
+cannot be read is skipped.
+- As shipped this replaces the planned "not an MCP server" rule (children started within 15 s of the agent): a live
+  Claude Code also has MCP servers started later, a language server, `caffeinate` and MCP wrapper shells as children,
+  and none of them has the Bash tool's shape. Hooks and the status line are assumed not to have it either: Claude
+  Code does not run them through the snapshot shell. A command a Bash command detached (`nohup … &`, reparented to
+  launchd) is not seen.
+- Claude Code's footer is not read: version 2.1.348 has no fixed "N background task(s)" text to match.
+- The note's summary is the command text, the `eval '…'` part of the script (from the first `&& eval '`, else the
+  first `eval '`: the command may contain `eval '` itself, the prelude does not), unquoted, one line, cut to 60
+  characters; a backtick in it becomes `'` in the note.
 
-The switch's `waitingForIdle` waits while the list is not empty, up to `backgroundWaitMinutes` (setting; default 30;
-0: do not wait). Then:
-- The banner shows "Waiting for 2 background commands (up to 30 min)…" with "Switch Now".
-- On a timeout or "Switch Now", the note names the cut-off commands (command name and first argument, cut to 60
-  characters).
+The switch's `waitingForIdle` waits while the list is not empty, up to `ClaudeBackgroundCommands.waitLimit` (30
+minutes from the first idle look that found commands; time Claude Code spends busy meanwhile counts; no setting yet,
+"Switch Now" ends the wait).
+- While waiting, the idle checks (conversation left behind, the agent's pid, its children) run at most every
+  `ClaudeBackgroundCommands.probeInterval` (3 s), not every tick; the agent's pid is found without reading its
+  environment (`PaneProcessProbe.claudePID(onTerminalOf:)`).
+- The banner shows "Switching to “spare” when background commands end (2 running, up to 30 min)…" with "Switch Now"
+  and Cancel; after Switch Now it shows the plain switching text.
+- Before quitting after a wait, the accounts are looked at again (as `continueAccountSwitch` does): a target that hit
+  its limit or failed to sign in meanwhile is not quit for (`offerAccountSwitch` again; for an automatic switch with
+  notification, so it may go on with the next account, the time waited still counting); an automatic switch whose
+  account is no longer limited is dropped (not after Switch Now).
+- On a timeout or "Switch Now", the note after the switch names the commands that were still running ("may have been
+  stopped"; it tells the agent to check whether they still run, processes and ports, before starting them again).
+  When the switch fails after the quit (`finishAccountSwitch`: sessions not shared, no session), the warning names
+  them instead.
 
 ## 7. Moving every pane of a limited account (third release)
 

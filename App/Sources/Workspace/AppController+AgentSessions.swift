@@ -419,7 +419,8 @@ extension AppController {
     /// Works out off the main thread what `pane`'s session is told once resumed (`ResumeNote`: continue, and its
     /// scheduled jobs from the transcript), then has the schedule runner type it when the agent is idle. Local Claude
     /// Code only; nothing for a restart of an idle session without jobs.
-    func prepareResumeNote(_ pane: Pane, session: AgentSession, reason: ResumeNote.Reason, cutOff: Bool) {
+    func prepareResumeNote(_ pane: Pane, session: AgentSession, reason: ResumeNote.Reason, cutOff: Bool,
+                           stopped: [String] = []) {
         guard session.agent == .claude, session.host == nil else { return }
         let sessionID = session.sessionID, configDir = session.configDir
         let title = reason == .restart
@@ -431,7 +432,7 @@ extension AppController {
             guard AgentResume.hasConversation(session) else { return }
             let path = ClaudeTurnState.transcriptPath(sessionID: sessionID, configDir: configDir)
             let jobs = path.map { ResumeNote.jobs(transcriptLines: ResumeNote.jobLines(path: $0), now: Date()) } ?? []
-            let note = ResumeNote.prompt(reason: reason, cutOff: cutOff, jobs: jobs)
+            let note = ResumeNote.prompt(reason: reason, cutOff: cutOff, jobs: jobs, stopped: stopped)
             await MainActor.run { [weak self, weak pane] in
                 guard let self, let pane, !pane.isClosing, let note else { return }
                 pane.continueNote = note

@@ -35,8 +35,9 @@ public enum ResumeNote {
     public static let maxPromptCharacters = 200
     public static let maxJobs = 5
 
-    /// The note, one line; nil when there is nothing to say.
-    public static func prompt(reason: Reason, cutOff: Bool, jobs: [Job]) -> String? {
+    /// The note, one line; nil when there is nothing to say. `stopped`: background commands the switch's quit cut off
+    /// (`ClaudeBackgroundCommands.summary`).
+    public static func prompt(reason: Reason, cutOff: Bool, jobs: [Job], stopped: [String] = []) -> String? {
         var parts: [String] = []
         switch reason {
         case .restart:
@@ -45,6 +46,12 @@ public enum ResumeNote {
                                 : "cmds was restarted, and this session was resumed.")
         case .accountSwitch(let from, let to):
             parts.append("cmds moved this session to the Claude account “\(to)” because “\(from)” hit its limit. Continue where you left off.")
+            if !stopped.isEmpty {
+                // A backtick in a command would end the code span early.
+                let named = stopped.prefix(maxJobs)
+                    .map { "`\(oneLine($0).replacingOccurrences(of: "`", with: "'"))`" }.joined(separator: "; ")
+                parts.append("Background commands were still running when the switch quit Claude Code, so they may have been stopped (\(named)\(stopped.count > maxJobs ? "; …" : "")): check whether they still run (processes, ports) before starting them again, and what they finished.")
+            }
         }
         let shown = jobs.prefix(maxJobs)
         let crons = shown.compactMap { job -> String? in
