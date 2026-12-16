@@ -147,15 +147,38 @@ final class TeamBoardSource {
 
     private func checkOrders(_ due: [TeamOrder], members: [TeamMember], now: Date) {
         guard let controller else { return }
-        for order in due {
+        for var order in due {
             let member = members.first { $0.tag == order.toTag }
             let target = member.flatMap { controller.pane(id: $0.pane) }
+            // A turn that stopped at the account limit: checked once the switch (or the reset) let the pane go on (#858).
+            let held = target.map { $0.isSwitchingAccount || controller.isOnLimitedAccount($0, now: now) } ?? false
+            let hit = target?.limitHitAt
+            let history = tracker.history(pane: member?.pane ?? order.toPane)
+            let ended = hit.flatMap { hit in order.typedAt.map { TeamOrderBook.turnEnded(history: history, typedAt: $0, before: hit) } } ?? false
+            let workedSinceHit = hit.map { target?.agentSignals.workedSince($0) ?? false } ?? false
+            switch TeamOrderBook.limitCheckStep(order, limitHitAt: hit, turnEnded: ended, workedSinceHit: workedSinceHit,
+                                                paneHeld: held, now: now) {
+            case .putOff(let until, let settling):
+                orders.putOff(id: order.id, until: until, settling: settling, at: now)
+                continue
+            case .check(let stopped):
+                if stopped, order.stoppedAtLimit != true {
+                    orders.markStoppedAtLimit(id: order.id)
+                    order.stoppedAtLimit = true
+                }
+            }
             // The pane's own signals (hooks, title, screen) say whether it worked after Return; the board's history
-            // covers the time it was in use.
-            let worked = order.outcome == .delivered || order.typedAt.map { typedAt in
-                (target?.agentSignals.workedSince(typedAt) ?? false)
-                    || TeamOrderBook.worked(history: tracker.history(pane: member?.pane ?? order.toPane), since: typedAt)
-            } ?? false
+            // covers the time it was in use. After a limit: work since then (the switch's `switching` does not count
+            // as work on the order); not known after a restart or with the pane closed, so not claimed.
+            let worked: Bool
+            if order.stoppedAtLimit == true {
+                worked = workedSinceHit
+            } else {
+                worked = order.outcome == .delivered || order.typedAt.map { typedAt in
+                    (target?.agentSignals.workedSince(typedAt) ?? false)
+                        || TeamOrderBook.worked(history: tracker.history(pane: member?.pane ?? order.toPane), since: typedAt)
+                } ?? false
+            }
             let line = TeamOrderBook.checkLine(order, member: member, worked: worked, now: now)
             // Told through the sender's own queue, only while an agent runs there: a note left in a shell would be typed
             // into whatever agent starts there later. Otherwise it stays on the record (`cmds team orders`).

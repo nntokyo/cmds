@@ -368,6 +368,8 @@ extension AppController {
         let limit = hit.limit(now: now)
         // At least the usage window: a line Claude Code keeps showing after the reset is not a new limit.
         pane.seenLimitLines[key] = max(limit.resetsAt, now.addingTimeInterval(Self.limitLineMemory))
+        // Only a limit that stops a turn: the whole account's usage limit (not a rate limit or one model's window).
+        if hit.kind == .usageLimit, limit.coversWholeAccount { pane.limitHitAt = now }
         if hit.kind == .usageLimit, pane.agentSignals.workedSince(now.addingTimeInterval(-Self.limitHitRecentWork)) {
             var info: [String: Any] = ["panes": [pane.id]]
             if let resetsAt = hit.resetsAt { info["resetsAt"] = resetsAt }
