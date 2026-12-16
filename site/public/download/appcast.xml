@@ -7,28 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.111.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.111.0</link>
-      <sparkle:version>135</sparkle:version>
-      <sparkle:shortVersionString>0.111.0</sparkle:shortVersionString>
+      <title>cmds 0.112.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.112.0</link>
+      <sparkle:version>136</sparkle:version>
+      <sparkle:shortVersionString>0.112.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 13:29:18 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 14:16:44 GMT</pubDate>
       <description><![CDATA[
-<h3>変更</h3>
+<h3>追加</h3>
 <ul>
-<li>アカウントの切り替えのあと、会話が戻るまでペインは「再開中」になります。その間はペインに何も打ち込まず、途中で cmds が再起動しても、会話は切り替え先のアカウントで再開します（会話を始めたアカウントへ戻しません）。Claude Code のアカウントの質問（「This session belongs to another account」と「Continue this session as …?」の両方）を見分け、答えはあなたに任せます。続きを伝える知らせはあなたが答えるのを待ち、Exit や Change login を選ぶと切り替えをもう一度勧めます（#858）。</li>
-<li>Claude Code が別のログインで会話をコピー（新しい id）して続けたとき、cmds はコピーへ会話を追いかけます。続きの知らせ、次の切り替え、再起動がコピーに届き、別の会話として飛ばしません（#858）。</li>
+<li>設定 › エージェント › オーケストレーション › 「自動で圧縮する」（既定はオフ）：コンテキストの使用率がしきい値を超えた Claude Code と Codex のエージェントに、5 分以上待機していて預けた指示がなく、そのペインでの入力もないときに、ペインのキューを通して /compact を打ち込みます。作業中や質問中、詰まり通知のペインには送らず、それぞれ 2 時間に 1 回までです。そのペイン自身から届いた使用率だけを使います。圧縮のあと、詰まり通知のペインに作業の要点を伝え直すよう知らせます（#865）。</li>
 </ul>
-<h3>Changed</h3>
+<h3>Added</h3>
 <ul>
-<li>After an account switch the pane stays <em>resuming</em> until the session is back: nothing is typed into it meanwhile, and a restart in between resumes the session under the new account instead of moving it back to the account that started it. Claude Code's account question is recognized in both wordings ("This session belongs to another account", "Continue this session as …?") and left to you; the switch's continue note waits for your answer, and Exit or Change login offers the switch again (#858).</li>
-<li>cmds follows a conversation into the copies Claude Code makes of it under another login (a new session id), so continue notes, later switches and restarts reach the copy instead of skipping it as another session (#858).</li>
+<li>Settings › Agents › Orchestration › Compact automatically (off by default): Claude Code and Codex agents over the context threshold get <code>/compact</code> through the pane's queue once they have been idle 5 minutes with nothing queued and no typing in their pane, at most once in 2 hours each, never in the stall notice's pane; only figures reported from the pane itself count. Afterwards the stall notice's pane is told to restate the agent's task (#865).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.111.0/cmds-0.111.0.dmg" length="21762087" type="application/octet-stream" sparkle:edSignature="fqyOJm2m9vOljhPD/D5S9fVGxbEFUhn0Qpgqw2cNGrm6tUJdw2TdqdJusKktvFubMdkimkz5moq1pddLCeJoBA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.112.0/cmds-0.112.0.dmg" length="21689543" type="application/octet-stream" sparkle:edSignature="9UMYHt0QgCPod9tG7yfMh8Ca8tpEKZTLgs71EcN3Dkj45XbsnrbUSZEnz7NRidwj3azwF5S3nuHx3cn7fCwYBw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: jPKX/7fngJI10RsNBxbH4HrqjvjBysCrmeTk81R8c+GPa01/lscHt2Cv/g9qAgty+fdFkMvP/H2N+VrueUElBQ==
-length: 3008
+edSignature: cqYckfaoqAXld0K69J5cEsXxKUZTy2iLiVpyOS/DfgtB3FMGfmy+rnzsmWHbvN33lIJvWKe1y5e1fChPJ4SvDw==
+length: 2490
 -->
