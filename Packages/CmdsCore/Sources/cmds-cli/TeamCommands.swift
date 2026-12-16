@@ -27,6 +27,48 @@ extension CLI {
             if ctx.json { return ctx.printJSON(result) }
             print(Format.team(try perform { try result.decode(TeamBoardInfo.self) }), terminator: "")
         },
+        Command(name: "team send", usage: "team send (--pane P | --workspace TITLE) [--check MINUTES] <text…|->",
+                summary: "Hand an agent an instruction with a record (and a check time): `cmds queue add` for a manager.",
+                details: """
+                    Kept like `cmds queue add`: typed into Claude Code or Codex in that pane only when the agent is free,
+                    never over text in its input box and never while any prompt is on screen (only the user answers a
+                    permission prompt). Also recorded: who sent it (this pane), to which pane, its first line, when it
+                    went in and how. --check MINUTES (\(TeamOrderBook.checkRange.lowerBound) to \(TeamOrderBook.checkRange.upperBound)): at that time this pane is
+                    told, through its own queue, whether the instruction went in, whether the pane worked on it and how
+                    it stands now (ids, the workspace's name, states and minutes; never the other pane's text).
+                    List the records with `cmds team orders`.
+                    """,
+                options: ["pane", "workspace", "check"]) { ctx in
+            let usage = "usage: cmds team send (--pane P | --workspace TITLE) [--check MINUTES] <text…|->"
+            guard !ctx.args.positionals.isEmpty else { throw CLIError.usage(usage) }
+            let pane = ctx.args[option: "pane"], workspace = ctx.args[option: "workspace"]
+            guard (pane == nil) != (workspace == nil) else {
+                throw CLIError.usage("name the pane with --pane P or --workspace TITLE (one of them)")
+            }
+            let check = try ctx.args.int("check")
+            if let check, !TeamOrderBook.checkRange.contains(check) {
+                throw CLIError.usage("--check expects minutes from \(TeamOrderBook.checkRange.lowerBound) to \(TeamOrderBook.checkRange.upperBound)")
+            }
+            let text = ctx.args.positionals == ["-"] ? readStandardInput() : ctx.args.positionals.joined(separator: " ")
+            let result = try callNewMethod(ctx, "team.send", [
+                "pane": pane.map { .string($0) }, "workspace": workspace.map { .string($0) }, "text": .string(text),
+                "from": ctx.envPane.map { .string($0) }, "checkMinutes": check.map { .number(Double($0)) },
+            ])
+            if ctx.json { return ctx.printJSON(result) }
+            let order = try perform { try result.decode(TeamOrder.self) }
+            let position = result["position"]?.intValue ?? 1
+            let checkText = order.checkAt.map { " (check at \(Format.clock($0)))" } ?? ""
+            print("\(order.id) kept for \(order.toPane), #\(position) in its queue\(checkText)")
+        },
+        Command(name: "team orders", usage: "team orders",
+                summary: "List the instructions handed out with `cmds team send`: to whom, how they ended, their checks.",
+                details: "Newest first, the last \(TeamOrderBook.capacity). Read only. --json for the API's answer.") { ctx in
+            try ctx.args.expectPositionals(0...0, usage: "cmds team orders")
+            let result = try callNewMethod(ctx, "team.orders", [:])
+            if ctx.json { return ctx.printJSON(result) }
+            let orders = try perform { try (result["orders"] ?? .array([])).decode([TeamOrder].self) }
+            print(Format.teamOrders(orders), terminator: "")
+        },
     ]
 }
 
@@ -62,6 +104,23 @@ extension Format {
         }.joined()
         if !info.paneText { out += "(last lines are left out: Settings › Orchestration allows them for agents)\n" }
         return out
+    }
+
+    static func teamOrders(_ orders: [TeamOrder]) -> String {
+        guard !orders.isEmpty else { return "No instructions sent with `cmds team send`.\n" }
+        return orders.map { o in
+            let check: String
+            if let at = o.checkedAt { check = "checked \(clock(at))" } else if let at = o.checkAt { check = "check \(clock(at))" } else { check = "no check" }
+            let typed = o.typedAt.map { " at \(clock($0))" } ?? ""
+            return "\(o.id)  \(clock(o.queuedAt))  \(o.from ?? "-") → \(o.toPane) (\(o.toWorkspace))  \(o.outcome.rawValue)\(typed)  \(check)  \(o.summary)\n"
+        }.joined()
+    }
+
+    /// `14:03` today, `12-15 14:03` before.
+    static func clock(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = Calendar.current.isDateInToday(date) ? "HH:mm" : "MM-dd HH:mm"
+        return formatter.string(from: date)
     }
 
     /// `3m`, `2h05m`, `<1m`.

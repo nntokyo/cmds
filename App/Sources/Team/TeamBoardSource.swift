@@ -20,9 +20,17 @@ final class TeamBoardSource {
     private var otherAgentNames: [String: String] = [:]
     private var timer: Timer?
     private var lastRequest: Date?
+    /// `cmds team send` records and their check times (#846).
+    private(set) var orders = TeamOrderBook()
+    private let ordersURL = TeamOrderBook.url()
+    /// Seconds between looks at the check times: only dates are compared; panes are read when a check is due.
+    static let orderInterval: TimeInterval = 15
+    private var orderTimer: Timer?
 
     init(controller: AppController) {
         self.controller = controller
+        if case .loaded(let book) = TeamOrderBook.load(from: ordersURL) { orders = book }
+        startOrderTimerIfNeeded()
     }
 
     static var paneTextForAgents: Bool { UserDefaults.standard.bool(forKey: paneTextForAgentsKey) }
@@ -57,6 +65,101 @@ final class TeamBoardSource {
             return
         }
         _ = sample(now: Date(), caller: nil)
+    }
+
+    // MARK: Orders (#846)
+
+    /// `team.send`: a kept instruction (the queue decides when it may be typed: every rule of `PaneQueueHold` holds) plus
+    /// its record. `checkMinutes`: tell `from` how the pane stands then.
+    func send(text: String, paneID: String?, workspaceTitle: String?, from: String?, checkMinutes: Int?) throws -> (TeamOrder, Int) {
+        guard let controller else { throw RPCError.invalidParams("cmds is shutting down") }
+        // The sender by tag: pane ids are given again after a restart, tags are kept (PaneTags).
+        var fromTag: String?
+        if let from {
+            guard let fromPane = controller.pane(id: from), AppController.isScheduleTarget(fromPane) else {
+                throw RPCError.invalidParams("from must be a local terminal pane: \(from)")
+            }
+            fromTag = controller.scheduleTag(for: fromPane)
+        }
+        if let checkMinutes, !TeamOrderBook.checkRange.contains(checkMinutes) {
+            throw RPCError.invalidParams("check must be \(TeamOrderBook.checkRange.lowerBound) to \(TeamOrderBook.checkRange.upperBound) minutes")
+        }
+        let (item, pane, position) = try controller.paneQueue.add(text: text, paneID: paneID, workspaceTitle: workspaceTitle, from: from)
+        let now = Date()
+        let workspace = controller.workspace(id: pane.workspaceID)?.displayTitle ?? ""
+        let order = TeamOrder(id: item.id, from: from, fromTag: fromTag, toTag: item.paneTag, toPane: pane.id, toWorkspace: workspace,
+                              text: text, queuedAt: now, checkAt: checkMinutes.map { now.addingTimeInterval(TimeInterval($0) * 60) })
+        orders.add(order)
+        saveOrders()
+        startOrderTimerIfNeeded()
+        return (order, position)
+    }
+
+    /// The queue says how a kept instruction ended (`PaneQueueRunner.end`, `cancel`). `typedAt`: when Return was pressed.
+    func queueItemEnded(id: String, _ outcome: PaneQueue.Outcome, at: Date, typedAt: Date? = nil) {
+        guard orders.orders.contains(where: { $0.id == id }) else { return }
+        orders.ended(id: id, outcome, at: at, typedAt: typedAt)
+        saveOrders()
+    }
+
+    private func startOrderTimerIfNeeded() {
+        guard orderTimer == nil, orders.hasOpenChecks else { return }
+        let timer = Timer(timeInterval: Self.orderInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.orderTick() }
+        }
+        timer.tolerance = 5
+        RunLoop.main.add(timer, forMode: .common)
+        orderTimer = timer
+    }
+
+    private func orderTick() {
+        guard orders.hasOpenChecks else {
+            orderTimer?.invalidate()
+            orderTimer = nil
+            return
+        }
+        let now = Date()
+        // One being typed now is checked on a later look, once the queue knows how it went.
+        let due = orders.due(at: now).filter { !(controller?.paneQueue.isTyping(id: $0.id) ?? false) }
+        guard !due.isEmpty else { return }
+        checkOrders(due, members: sample(now: now, caller: nil), now: now)
+    }
+
+    private func checkOrders(_ due: [TeamOrder], members: [TeamMember], now: Date) {
+        guard let controller else { return }
+        for order in due {
+            let member = members.first { $0.tag == order.toTag }
+            let target = member.flatMap { controller.pane(id: $0.pane) }
+            // The pane's own signals (hooks, title, screen) say whether it worked after Return; the board's history
+            // covers the time it was in use.
+            let worked = order.outcome == .delivered || order.typedAt.map { typedAt in
+                (target?.agentSignals.workedSince(typedAt) ?? false)
+                    || TeamOrderBook.worked(history: tracker.history(pane: member?.pane ?? order.toPane), since: typedAt)
+            } ?? false
+            let line = TeamOrderBook.checkLine(order, member: member, worked: worked, now: now)
+            // Told through the sender's own queue, only while an agent runs there: a note left in a shell would be typed
+            // into whatever agent starts there later. Otherwise it stays on the record (`cmds team orders`).
+            var told = false
+            if let fromTag = order.fromTag, let sender = members.first(where: { $0.tag == fromTag }),
+               sender.kind.isAgent, sender.state != .stopped {
+                do {
+                    _ = try controller.paneQueue.add(text: line, paneID: sender.pane, from: nil)
+                    told = true
+                } catch {
+                    scheduleLog.error("team order check: cannot tell \(sender.pane, privacy: .public): \(String(describing: error), privacy: .public)")
+                }
+            }
+            orders.checked(id: order.id, note: line, told: told, at: now)
+        }
+        saveOrders()
+    }
+
+    private func saveOrders() {
+        do {
+            try orders.save(to: ordersURL)
+        } catch {
+            scheduleLog.error("team orders: cannot save: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// Every open terminal pane as a member, in sidebar order; updates the tracker.

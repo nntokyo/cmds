@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // After the restore: a catch-up run may need the session's pane.
         controller.scheduleRunner.start()
         controller.paneQueue.start()
+        _ = controller.teamBoard  // resumes the check times of `cmds team send` (#846)
         controller.powerNotice.start()
         controller.stallNotice.start()
         // Agents cut off by the quit (Resume Always): told to continue once resumed.

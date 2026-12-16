@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `cmds team send` and `cmds team orders`: hand an agent an instruction through the queue with a record of who sent what to whom and how it went in; `--check MINUTES` tells the sender then whether it went in, whether the pane worked on it and how the pane stands, with no pane text (#846).
+
 ## [0.104.0] - 2026-12-16
 
 ### Added
