@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- CLI: `cmds schedule add` with words outside its options (a name without `--name`, an unquoted `--send` text) says where they belong, instead of only the usage line (#813).
+
 ## [0.96.0] - 2026-12-16
 
 ### Changed

@@ -15,6 +15,16 @@ extension CLI {
                    --send TEXT|- --to shell|agent [--pane P | --workspace TITLE]
         """
 
+    /// The usage error for words outside `cmds schedule add`'s options (#813).
+    static func scheduleAddStrayWords(_ words: [String], hasName: Bool) -> String {
+        let quoted = words.joined(separator: " ")
+        if !hasName, words.count == 1 {
+            return "unexpected \"\(quoted)\": the name goes in --name (cmds schedule add --name \"\(quoted)\" TRIGGER ACTION; see --help)"
+        }
+        return "unexpected \"\(quoted)\": put a text with spaces in quotes (--send \"…\", --prompt \"…\"), "
+            + "the name in --name (see --help)"
+    }
+
     static let scheduleCommands: [Command] = [
         Command(name: "schedule", usage: "schedule [list]",
                 summary: "List schedules: when they run next and how the last run ended.",
@@ -66,7 +76,11 @@ extension CLI {
                       cmds schedule add --name "Codex goes on" --after-codex-limit --repeat --send continue --to agent
                     """,
                 options: scheduleValueOptions, flags: scheduleFlags) { ctx in
-            try ctx.args.expectPositionals(0...0, usage: "cmds schedule add --name NAME TRIGGER ACTION (see --help)")
+            // A word outside the options: say what it would be, instead of guessing (a stray word of an unquoted
+            // --send text is no name) (#813).
+            if !ctx.args.positionals.isEmpty {
+                throw CLIError.usage(scheduleAddStrayWords(ctx.args.positionals, hasName: ctx.args[option: "name"] != nil))
+            }
             let options = try parseScheduleOptions(ctx)
             let draft = try scheduleDraft(options, envPane: ctx.envPane) { method, params in try ctx.call(method, params) }
             let result = try ctx.call("schedule.add", ["schedule": draft, "pane": ctx.envPane.json])
