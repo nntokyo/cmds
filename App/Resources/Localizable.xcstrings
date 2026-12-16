@@ -1,6 +1,46 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Claude Code exited before continuing the session. Resume it again?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Codeが会話を続ける前に終了しました。もう一度再開しますか？"
+          }
+        }
+      }
+    },
+    "The resumed session did not come back. Resume it again?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再開した会話が戻ってきませんでした。もう一度再開しますか？"
+          }
+        }
+      }
+    },
+    "Continuing with “%@”: answer Claude Code’s question in the pane.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”で続けています：ペインでClaude Codeの質問に答えてください。"
+          }
+        }
+      }
+    },
+    "Continuing with “%@”: waiting for Claude Code…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”で続けています：Claude Codeを待っています…"
+          }
+        }
+      }
+    },
     " %@ in": {
       "comment": "after Tokens: input tokens",
       "localizations": {

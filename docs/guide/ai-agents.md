@@ -802,6 +802,19 @@ Switching to the next account in order that has not hit its limit, in that pane 
    account, and once Claude Code is idle cmds tells it to go on, and to create again the jobs it had scheduled
    ([What a resumed session is told](#what-a-resumed-session-is-told)).
 
+Until the session is back the pane is *resuming*: the bar says "waiting for Claude Code", nothing is typed into the
+pane (queued instructions and schedule runs wait), and if cmds restarts meanwhile it resumes the session under the
+next account again, never under the account that started it.
+
+When the session was started under another Claude login, Claude Code asks first — "This session belongs to another
+account" or "Continue this session as …?". That is an account and data decision (the other organization's admins may
+be able to read the conversation), so **cmds never answers it**: the bar says "answer Claude Code's question in the
+pane", and the run that tells the session to go on waits for your answer (up to a day). If you continue, Claude Code
+may go on in a copy of the session with a new id; cmds follows the conversation into the copy (it reads the copy's
+records for the id it came from), so the run goes there and a later switch or restart resumes the copy. If you pick
+**Exit Claude Code** or **Change login**, the bar offers the switch again. After a day without the session coming back
+it is offered again too.
+
 When every other account is limited too, the bar offers **Continue at 15:01** (the notification **Continue When It
 Resets**): a [schedule](schedules.md) types `continue` into the session one minute after the account's reset.
 

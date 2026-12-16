@@ -231,6 +231,12 @@ extension ScheduleRunner {
         // Not a numbered choice: told by its text (#787).
         o.otherAccountQuestion = waitsToType && o.foreground == .agent
             && ClaudeFolderTrust.otherAccountQuestion(screen: terminal.visibleText())
+        // A switch resuming the session, and Claude Code's copies of it in the pane (#858).
+        o.accountResuming = pane.accountSwitch?.isResuming == true
+        if case .continueSession(let action) = run.schedule.action, action.ownPaneOnly {
+            run.expect.lineage = Set(pane.sessionLineage)
+            o.lineagePending = pane.lineageCheck != nil
+        }
         o.sinceStartDialog = run.startDialogAt.map { now.timeIntervalSince($0) }
         o.sinceChoice = run.choiceAt.map { now.timeIntervalSince($0) }
         o.untilNextRun = schedules.first { $0.id == run.schedule.id && $0.enabled }?.nextFireAt
@@ -417,7 +423,10 @@ extension ScheduleRunner {
         guard run.record.state == .waitingForAgent, run.expect.startsAgent, run.expect.agent == .claude,
               run.trustAnswerable != false, run.trustAnswers < 2,
               run.trustAnsweredAt.map({ now.timeIntervalSince($0) >= 5 }) ?? true,
-              let shown = ClaudeFolderTrust.question(screen: terminal.visibleText()),
+              case let screen = terminal.visibleText(),
+              // Never while Claude Code's account question shows: that one is the person's (#858).
+              ClaudeSessionOwner.accountQuestion(screen: screen) == nil,
+              let shown = ClaudeFolderTrust.question(screen: screen),
               let session = pane.resumeOffer ?? pane.agentSession, let folder = session.cwd,
               ClaudeFolderTrust.names(shown, folder: folder) else { return false }
         if let known = run.trustAnswerable { return known }

@@ -6,6 +6,11 @@ import Foundation
 public enum ClaudeAccountSwitchTiming {
     /// How often a switch in progress is checked.
     public static let tickInterval: TimeInterval = 0.3
+    /// A switch resuming the session (#858) is looked at this often, and offered again after `resumingLimit`.
+    public static let resumingCheckInterval: TimeInterval = 1
+    public static let resumingLimit: TimeInterval = 24 * 3600
+    /// Claude Code running this long without the account question and without reporting ends the resuming phase.
+    public static let resumingQuietLimit: TimeInterval = 5 * 60
     /// The screen must not change for this long before Claude Code counts as idle.
     public static let idleTime: TimeInterval = 2
     /// Ctrl-C, as typed into the pane.

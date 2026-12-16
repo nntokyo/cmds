@@ -21,8 +21,11 @@ extension ScheduleRunner {
             run.record.pane = own.id
             let holds = sessionRecord(id, agent: action.agent, in: own) != nil
             if let usage = own.agentUsage, usage.agent == action.agent, let running = usage.sessionID {
-                // The agent reports its session: another id is Claude Code's copy (or another session).
-                guard running == id else { return finish(run, .skipped, .sessionMovedOn) }
+                // The agent reports its session or Claude Code's copy of it (the pane's lineage, #858); another id is
+                // another session.
+                guard running == id || own.sessionLineage.contains(running) || own.lineageCheck == running else {
+                    return finish(run, .skipped, .sessionMovedOn)
+                }
             } else if own.agentUsage == nil, !holds {
                 // Nothing running and nothing to resume (dismissed, or the agent exited and was forgotten).
                 return finish(run, .skipped, .agentNotRunning)
@@ -60,8 +63,10 @@ extension ScheduleRunner {
         let id = action.sessionID
         guard claim(pane, for: run) else { return }
         if let usage = pane.agentUsage {
-            // (a) Running: only the same session, under the run's account (else an automatic switch moved it).
-            guard usage.agent == action.agent, usage.sessionID == id else { return finish(run, .skipped, .differentSession) }
+            // (a) Running: only the same session (or, for a run made for this pane, its copy), under the run's account
+            // (else an automatic switch moved it).
+            let copy = action.ownPaneOnly && usage.sessionID.map { pane.sessionLineage.contains($0) || pane.lineageCheck == $0 } == true
+            guard usage.agent == action.agent, usage.sessionID == id || copy else { return finish(run, .skipped, .differentSession) }
             if action.agent == .claude, let wanted = run.record.account, let current = controller.currentAccount(of: pane),
                current.caseInsensitiveCompare(wanted) != .orderedSame {
                 return finish(run, .skipped, .movedToOtherAccount)

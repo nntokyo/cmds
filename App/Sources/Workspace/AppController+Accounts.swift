@@ -122,7 +122,7 @@ extension AppController {
     func removeAccount(name: String) throws {
         let account = try account(named: name)
         claudeAccounts.accounts.removeAll { $0.name == account.name }
-        for pane in workspaces.flatMap(\.orderedPanes) where pane.accountSwitch?.to == account.name && pane.accountSwitch?.isInProgress == false {
+        for pane in workspaces.flatMap(\.orderedPanes) where pane.accountSwitch?.to == account.name && pane.accountSwitch?.isBusy == false {
             dismissAccountSwitch(pane)
         }
         // Panes no longer show (or save) an account cmds does not know (#44). Their shells keep the config directory
@@ -356,7 +356,7 @@ extension AppController {
             if let resetsAt = hit.resetsAt { info["resetsAt"] = resetsAt }
             NotificationCenter.default.post(name: Self.agentLimitHit, object: nil, userInfo: info)
         }
-        guard !claudeAccounts.accounts.isEmpty, pane.accountSwitch?.isInProgress != true else { return }
+        guard !claudeAccounts.accounts.isEmpty, pane.accountSwitch?.isBusy != true else { return }
         let from = currentAccount(of: pane)
         if let from, let index = claudeAccounts.accounts.firstIndex(where: { $0.name == from }) {
             // Accounts signed in to the same Claude account have hit the same limit.
@@ -376,7 +376,7 @@ extension AppController {
     /// there is none), so Continue never moves a session to an account that is limited.
     private func refreshOffers(to name: String, except pane: Pane, now: Date) {
         for other in workspaces.flatMap(\.orderedPanes) where other !== pane {
-            guard let change = other.accountSwitch, !change.isInProgress, change.to == name else { continue }
+            guard let change = other.accountSwitch, !change.isBusy, change.to == name else { continue }
             offerAccountSwitch(other, from: change.from, notify: false, now: now)
         }
     }

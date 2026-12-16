@@ -107,6 +107,10 @@ struct SessionState: Codable {
         /// continue after resuming (`ScheduleRunner.continueAfterRestart`). Added later: absent (an older cmds saved it)
         /// means unknown, and the transcript's last turn tells (`ClaudeTurnState`).
         var interrupted: Bool? = nil
+        /// An account switch was resuming this session (#858): restored, it is resumed under `to` again. Added later.
+        var switchResuming: AccountSwitch.Saved? = nil
+        /// The pane's lineage (`Pane.sessionLineage`), oldest first. Added later.
+        var lineage: [String]? = nil
     }
 
     /// The tiled view (several workspaces side by side). Added later: older sessions lack it, older versions ignore it.

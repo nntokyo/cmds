@@ -30,6 +30,8 @@ public enum ScheduleRunTiming {
     /// Waiting for a person to answer what a just started agent asks before its session begins (the folder trust
     /// question after an account switch, a sign-in).
     public static let startDialogWait: TimeInterval = 12 * 3600
+    /// How long a run waits for the person to answer the account question while a switch resumes the session.
+    public static let accountQuestionWait: TimeInterval = 24 * 3600
     /// Waiting for a limited account's reset.
     public static let accountWait: TimeInterval = 8 * 3600
     /// Waiting to see Claude Code start working after Return.
@@ -79,6 +81,12 @@ public enum ScheduleRunTiming {
         public var trustQuestionAnswerable = false
         /// Claude Code asks what to do with a session of another account (#787).
         public var otherAccountQuestion = false
+        /// The pane's account switch is resuming the session (`AccountSwitch.Phase.resuming`, #858): the account
+        /// question there is waited through (the person answers it), not a failure.
+        public var accountResuming = false
+        /// The pane reported a new session id whose transcript is still being checked for being a copy of its
+        /// conversation (`SessionLineage`): the run waits rather than skipping it as another session.
+        public var lineagePending = false
         /// Claude Code answered the prompt that its sign-in failed (its transcript, since Return, #790).
         public var loginExpiredSinceEnter = false
         /// The agent's working line is on screen (`PaneReadiness.showsWorking`).
@@ -125,6 +133,14 @@ public enum ScheduleRunTiming {
         /// time passed meanwhile or comes right after): the agent is not running yet, and the run waits `resumeWait`
         /// for it to be resumed.
         public var awaitsResume: Bool
+        /// The pane's lineage (`SessionLineage`): Claude Code's copies of `sessionID`, which count as it (runs cmds
+        /// makes for its pane after a switch or a restart; refreshed on every step).
+        public var lineage: Set<String> = []
+
+        /// Whether a session the pane reports is the one the run is for.
+        public func expects(_ id: String) -> Bool {
+            id == sessionID || lineage.contains(id)
+        }
 
         public init(agent: AgentKind? = .claude, sessionID: String? = nil, startsAgent: Bool = false, ownsPane: Bool = false,
                     awaitsResume: Bool = false) {
@@ -190,7 +206,8 @@ public enum ScheduleRunTiming {
             if let wanted = expect.agent, let seen = o.agent, seen != wanted {
                 return .skip(wanted == .codex ? .notCodex : .notClaude)
             }
-            if (o.sessionID ?? o.rememberedSessionID) == expected { return .useRunningAgent }
+            if let seen = o.sessionID ?? o.rememberedSessionID, expect.expects(seen) { return .useRunningAgent }
+            if o.lineagePending { return .wait }
             if o.sessionID != nil { return .skip(.differentSession) }
         }
         // Never type a command into a running agent.
@@ -230,10 +247,15 @@ public enum ScheduleRunTiming {
         }
         // Only a person can choose there; waiting hours for it skipped every firing in between unnoticed (#787).
         // Told apart from the same words shown as output by the missing input box (#787, review).
-        if o.otherAccountQuestion, o.inputBoxMissing, o.agent == .claude || o.agent == nil { return .fail(.sessionOfOtherAccount) }
+        // While a switch resumes the session, the person answers it: the run waits (#858).
+        if o.otherAccountQuestion, o.inputBoxMissing, o.agent == .claude || o.agent == nil {
+            return o.accountResuming && elapsed < accountQuestionWait ? .wait : .fail(.sessionOfOtherAccount)
+        }
         if let expected = expect.sessionID {
             if let seen = o.sessionID ?? o.rememberedSessionID {
-                if seen != expected { return .skip(.differentSession) }
+                if seen != expected, !expect.expects(seen) {
+                    return o.lineagePending ? .wait : .skip(.differentSession)
+                }
             } else {
                 // Typing only into the session the run is for: wait for Claude Code to report it. It reports nothing
                 // while it asks something first (the folder trust question under a new account): a person answers

@@ -59,4 +59,75 @@ public enum ClaudeSessionOwner {
                 && ClaudeSessionSharing.transcriptReachable(sessionID: sessionID, configDir: $0.configDir, home: home)
         }
     }
+
+    /// The question Claude Code asks, in place of its input box, when it resumes a session another login started
+    /// (#787, #858). An account and data decision (the other organization's admins may be able to read the
+    /// conversation): like a permission prompt, cmds never answers it.
+    public enum AccountQuestion: String, Equatable, Sendable {
+        /// "This session belongs to another account": Exit Claude Code, Change login, Copy to … and continue.
+        case belongsToAnother = "belongs-to-another"
+        /// "Continue this session as …?" (Claude Code 2.1.3xx): Continue, Continue and don't ask again, Change login,
+        /// Exit Claude Code.
+        case continueAs = "continue-as"
+    }
+
+    /// Rows below the title the selected option is looked for in.
+    static let questionRows = 24
+
+    /// The account question on `screen` (a pane's visible rows), nil for any other screen. One detector for both
+    /// wordings: the title as a line of its own (not words quoted in output), then within the next rows one of its
+    /// options with the selection marker. Its text (it names an e-mail address) is never kept: only the kind.
+    public static func accountQuestion(screen: String) -> AccountQuestion? {
+        let lines = screen.split(separator: "\n", omittingEmptySubsequences: false).map(unframed)
+        guard let title = lines.lastIndex(where: { kind(title: $0) != nil }), let kind = kind(title: lines[title])
+        else { return nil }
+        // The selected option and at least one other of its options (a line typed or echoed with `❯` is alone).
+        let rows = lines[(title + 1)...].prefix(questionRows)
+        guard rows.contains(where: { selectedOption($0, of: kind) }),
+              rows.filter({ option($0, of: kind, selected: false) }).count >= 2 else { return nil }
+        return kind
+    }
+
+    /// The question shown in place of Claude Code's input box: words that merely look like it above a box are output.
+    public static func accountQuestionShown(screen: String) -> Bool {
+        accountQuestion(screen: screen) != nil && AgentInputBox.state(rows: screen.components(separatedBy: "\n")) == .missing
+    }
+
+    private static func kind(title line: String) -> AccountQuestion? {
+        if line == "This session belongs to another account" { return .belongsToAnother }
+        // In a narrow pane the account wraps to the next row.
+        if line == "Continue this session as" || line.hasPrefix("Continue this session as ") { return .continueAs }
+        return nil
+    }
+
+    /// `❯ Exit Claude Code`, `❯ 2. Change login`: an option of `kind` with the selection marker.
+    private static func selectedOption(_ line: String, of kind: AccountQuestion) -> Bool {
+        option(line, of: kind, selected: true)
+    }
+
+    /// An option line of `kind`: with the selection marker, or (`selected` false) with or without it.
+    private static func option(_ line: String, of kind: AccountQuestion, selected: Bool) -> Bool {
+        var rest = Substring(line)
+        if let marker = rest.first, marker == "❯" || marker == "›" {
+            rest = rest.dropFirst()
+        } else if selected {
+            return false
+        }
+        var option = rest.drop { $0 == " " }
+        // A numbered list (`1. Continue`).
+        let digits = option.prefix { $0.isNumber }
+        if !digits.isEmpty, option.dropFirst(digits.count).first == "." {
+            option = option.dropFirst(digits.count + 1).drop { $0 == " " }
+        }
+        if option == "Exit Claude Code" || option == "Change login" { return true }
+        switch kind {
+        case .belongsToAnother: return option.hasPrefix("Copy to ")
+        case .continueAs: return option == "Continue" || option.hasPrefix("Continue ") || option.hasPrefix("Continue,")
+        }
+    }
+
+    /// A row without the dialog's border and surrounding blanks.
+    private static func unframed(_ line: Substring) -> String {
+        line.trimmingCharacters(in: CharacterSet(charactersIn: " │┃|\t"))
+    }
 }

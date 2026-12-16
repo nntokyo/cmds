@@ -53,7 +53,7 @@ extension AppController {
     /// The session remembered for the pane is from before this Claude Code started: not the one running.
     private func forgetStaleSession(_ pane: Pane, _ silent: SilentClaude) {
         let account = ClaudeAccounts.account(forConfigDir: silent.process.configDir, in: claudeAccounts.accounts)?.name
-        if pane.claudeAccount != account, pane.accountSwitch?.isInProgress != true {
+        if pane.claudeAccount != account, pane.accountSwitch?.isBusy != true {
             pane.claudeAccount = account
             emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id))
             scheduleSave()
