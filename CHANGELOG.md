@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.116.0] - 2026-12-17
+
 ### Changed
 
 - The stall notice tells every pane waiting at Claude Code's account question after an account switch in one line (reason `account-question`, with the panes and the longest wait), not one line per pane (#858).
