@@ -15592,6 +15592,176 @@
         }
       }
     },
+    "Copy Settings…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を写す…"
+          }
+        }
+      }
+    },
+    "Copy settings.json keys you tick from one account to another (nothing is ticked at first)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選んだ settings.json のキーを、あるアカウントから別のアカウントに写します（最初は何も選ばれていません）"
+          }
+        }
+      }
+    },
+    "Nothing was copied: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何も写していません：%@"
+          }
+        }
+      }
+    },
+    "Copied to “%@”: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」に写しました：%2$@"
+          }
+        }
+      }
+    },
+    "The previous file was saved as %@.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元のファイルは %@ として残しました。"
+          }
+        }
+      }
+    },
+    "Copy settings between accounts": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントの間で設定を写す"
+          }
+        }
+      }
+    },
+    "Tick the settings.json keys to copy; each is set to the From account’s value in the To account. Keys marked “check first” change what runs, what is allowed or which sign-in is used. A copy of the To account’s file is saved first. The status line is not copied: Set Up for cmds writes each account’s own.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写す settings.json のキーにチェックを入れてください。それぞれ「写し元」の値が「写し先」に入ります。「要確認」と出るキーは、動くもの・許可・サインインの方法を変えます。写し先のファイルは先にコピーを残します。ステータスラインは写しません（「cmds用に設定…」がアカウントごとに書きます）。"
+          }
+        }
+      }
+    },
+    "From:": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写し元："
+          }
+        }
+      }
+    },
+    "To:": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写し先："
+          }
+        }
+      }
+    },
+    "Choose two different accounts.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別々のアカウントを 2 つ選んでください。"
+          }
+        }
+      }
+    },
+    "Reading…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込み中…"
+          }
+        }
+      }
+    },
+    "The two settings.json files have the same keys and values (the status line aside).": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 つの settings.json は同じキーと値です（ステータスラインを除く）。"
+          }
+        }
+      }
+    },
+    "%lld of %lld differing keys can be copied; keys only in To are left as they are.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "違うキー %2$lld 個のうち %1$lld 個を写せます。写し先にしかないキーはそのままです。"
+          }
+        }
+      }
+    },
+    "only in To; left as it is": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写し先にだけある（そのまま）"
+          }
+        }
+      }
+    },
+    "differs": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "値が違う"
+          }
+        }
+      }
+    },
+    "not in To yet": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写し先にまだない"
+          }
+        }
+      }
+    },
+    "%@ · check first": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 要確認"
+          }
+        }
+      }
+    },
     "The prompt must be at most 8 KB.": {
       "localizations": {
         "ja": {

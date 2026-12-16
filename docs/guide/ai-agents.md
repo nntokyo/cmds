@@ -900,6 +900,10 @@ writes each account's own), and marks the keys that change what runs, what is al
 (keys sorted, JSON's own spacing), with the other keys' values unchanged; a file that repeats a key, is a link or is
 not a JSON object is left alone.
 
+In Settings › Claude Accounts, **Copy Settings…** does the same in a sheet: choose From and To (To starts as the
+selected account), tick the keys to copy and choose Copy. Nothing is ticked at first; keys that change what runs, what
+is allowed or the sign-in say "check first", and keys only in To are shown but cannot be ticked.
+
 Each step is checked again just before it is done: something that appeared meanwhile where a link was to go stops the
 run there, the steps before it stay done, and the command lists them. A home item that is itself a link into another
 account's folder is left alone, and links inside a folder are copied pointing where they pointed.
