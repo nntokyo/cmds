@@ -918,6 +918,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func recoveryToggled() {
         AppSettings.shared.defaults.set(recoveryCheckbox.state == .on, forKey: Recovery.enabledKey)
+        // Off: lines still waiting are taken back now, not at the runner's next minute.
+        AppController.shared.recovery.check()
     }
 
     @objc private func teamTextToggled() {

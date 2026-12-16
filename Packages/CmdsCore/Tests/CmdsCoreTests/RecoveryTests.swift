@@ -35,6 +35,16 @@ final class RecoveryTests: XCTestCase {
         XCTAssertEqual(track.errorSince, due.addingTimeInterval(30))
     }
 
+    func testOldScreensAndFreshProcessesAreNotAnswered() {
+        XCTAssertNil(Recovery.errorOnScreen(.api, inputBox: .missing), "scrolled back: the rows are history")
+        XCTAssertEqual(Recovery.errorOnScreen(.api, inputBox: .empty), .api)
+        var track = Recovery.Track()
+        Recovery.observe(&track, error: .network, now: start)
+        var pane = claude
+        pane.workedSinceStart = false
+        XCTAssertFalse(Recovery.shouldAnswer(track, pane: pane, now: start.addingTimeInterval(600)))
+    }
+
     func testLoginLimitAndExitAreNotAnswered() {
         for kind in [TurnError.Kind.login, .limit, .exit] {
             var track = Recovery.Track()

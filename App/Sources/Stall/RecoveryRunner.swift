@@ -39,10 +39,11 @@ final class RecoveryRunner {
 
     func check(now: Date = Date()) {
         guard Self.enabled else {
-            // Turned off: nothing more is typed, and lines still waiting are taken back.
+            // Turned off: nothing more is typed, and lines still waiting are taken back. The lines sent stay
+            // counted (`maxPerWindow`), so turning it off and on does not start the hour again.
             for entry in queued.values { try? controller.paneQueue.cancel(id: entry.item) }
             queued = [:]
-            tracks = [:]
+            tracks = tracks.mapValues { Recovery.Track(sent: $0.sent) }
             return
         }
         let errors = controller.teamBoard.stallReading(now: now).errors
@@ -50,17 +51,21 @@ final class RecoveryRunner {
         for pane in controller.workspaces.flatMap(\.orderedPanes) where pane.kind == .terminal && !pane.isClosing {
             open.insert(pane.id)
             var track = tracks[pane.id] ?? Recovery.Track()
-            Recovery.observe(&track, error: errors[pane.id], process: pane.terminal?.foregroundProcessGroupID, now: now)
+            let box = pane.terminal.map { AgentInputBox.state(rows: $0.visibleText().components(separatedBy: "\n")) } ?? .missing
+            let group = pane.terminal?.foregroundProcessGroupID
+            Recovery.observe(&track, error: Recovery.errorOnScreen(errors[pane.id], inputBox: box), process: group, now: now)
             followQueued(pane, errorNow: track.errorSince != nil, now: now)
             defer { tracks[pane.id] = track }
             guard queued[pane.id] == nil else { continue }
             // The kind is checked below from the process in front (the board's error rows are Claude Code's).
+            let started = group.flatMap(PaneProcessProbe.startDate(of:)) ?? .distantFuture
             let state = Recovery.Pane(kind: .claude, local: pane.ssh == nil,
                                       queued: controller.paneQueue.waitingCount(for: pane),
-                                      sinceTyping: pane.terminal?.lastKeyDownAt.map { now.timeIntervalSince($0) })
+                                      sinceTyping: pane.terminal?.lastKeyDownAt.map { now.timeIntervalSince($0) },
+                                      workedSinceStart: pane.agentSignals.workedSince(started))
             // Claude Code runs in front now (a report may be older than the process in the pane).
             guard Recovery.shouldAnswer(track, pane: state, now: now),
-                  let group = pane.terminal?.foregroundProcessGroupID, PaneProcessProbe.agentKind(of: group) == .claude,
+                  let group, PaneProcessProbe.agentKind(of: group) == .claude,
                   let added = try? controller.paneQueue.add(text: Recovery.line, paneID: pane.id, from: Recovery.queueSource)
             else { continue }
             Recovery.answered(&track, at: now)
@@ -69,6 +74,17 @@ final class RecoveryRunner {
         }
         tracks = tracks.filter { open.contains($0.key) }
         queued = queued.filter { open.contains($0.key) }
+    }
+
+    /// Asked by the queue just before it types a line of this rule: the line still fits (the queue acts within
+    /// seconds, this runner once a minute). Not when the setting was turned off, a person typed or the agent worked
+    /// since it was queued, or the pane no longer shows an API or network error with its input box.
+    func stillWanted(_ item: PaneQueue.Item, in pane: Pane, now: Date = Date()) -> Bool {
+        guard Self.enabled, !((pane.terminal?.lastKeyDownAt ?? .distantPast) > item.createdAt),
+              !pane.agentSignals.workedSince(item.createdAt) else { return false }
+        let box = pane.terminal.map { AgentInputBox.state(rows: $0.visibleText().components(separatedBy: "\n")) } ?? .missing
+        let error = Recovery.errorOnScreen(controller.teamBoard.stallReading(now: now).errors[pane.id], inputBox: box)
+        return error.map(Recovery.answers) ?? false
     }
 
     /// A queued line: typed or ended (forgotten), or still waiting (taken back once it is no longer wanted).

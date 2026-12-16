@@ -208,6 +208,10 @@ final class PaneQueueRunner {
             break
         case .paste:
             guard let terminal else { return }
+            // A recovery line (#904) only while the error it answers is still there.
+            if item.from == Recovery.queueSource, let pane, !controller.recovery.stillWanted(item, in: pane, now: now) {
+                return end(item, .cancelled, now: now)
+            }
             holds[tag] = nil
             // One paste (bracketed when the agent asks for it), so line breaks stay in the text; Return follows (#762).
             terminal.pastePrompt(item.text)

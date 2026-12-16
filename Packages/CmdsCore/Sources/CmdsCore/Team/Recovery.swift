@@ -19,6 +19,12 @@ public enum Recovery {
     /// `PaneQueue.Item.from` of the lines this rule queues.
     public static let queueSource = "cmds:recover"
 
+    /// An error counts only while the agent's input box is on screen: a pane scrolled back into its history shows old
+    /// rows, which may hold an error that is over.
+    public static func errorOnScreen(_ error: TurnError.Kind?, inputBox: AgentInputBox.State) -> TurnError.Kind? {
+        inputBox == .missing ? nil : error
+    }
+
     /// The error kinds the rule answers: the others are a sign-in (the person's) or a limit (account switching).
     public static func answers(_ kind: TurnError.Kind) -> Bool { kind == .api || kind == .network }
 
@@ -33,10 +39,11 @@ public enum Recovery {
         /// The agent process the current error was seen in: another process is another error.
         public var process: Int32?
 
-        public init(errorSince: Date? = nil, answered: Bool = false, sent: [Date] = []) {
+        public init(errorSince: Date? = nil, answered: Bool = false, sent: [Date] = [], process: Int32? = nil) {
             self.errorSince = errorSince
             self.answered = answered
             self.sent = sent
+            self.process = process
         }
     }
 
@@ -65,18 +72,22 @@ public enum Recovery {
         public var queued: Int
         /// How long ago a person last typed into the pane (nil: not since cmds started).
         public var sinceTyping: TimeInterval?
+        /// The agent process in front was seen working since it started: the error came from one of its turns, not
+        /// from an earlier session's screen left above a new one.
+        public var workedSinceStart: Bool
 
-        public init(kind: MemberKind, local: Bool, queued: Int, sinceTyping: TimeInterval?) {
+        public init(kind: MemberKind, local: Bool, queued: Int, sinceTyping: TimeInterval?, workedSinceStart: Bool = true) {
             self.kind = kind
             self.local = local
             self.queued = queued
             self.sinceTyping = sinceTyping
+            self.workedSinceStart = workedSinceStart
         }
     }
 
     /// Whether to queue the line now (the setting is on).
     public static func shouldAnswer(_ track: Track, pane: Pane, now: Date) -> Bool {
-        guard pane.kind == .claude, pane.local, pane.queued == 0, let since = track.errorSince, !track.answered,
+        guard pane.kind == .claude, pane.local, pane.workedSinceStart, pane.queued == 0, let since = track.errorSince, !track.answered,
               now.timeIntervalSince(since) >= afterError,
               (pane.sinceTyping ?? .infinity) >= noTypingFor else { return false }
         return track.sent.filter { now.timeIntervalSince($0) < window }.count < maxPerWindow
