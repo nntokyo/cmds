@@ -318,3 +318,28 @@ The settings key is `orchestration.recovery`:
 
 - `StallNotice.Kind` gains `error`. The existing `idle` kind and `toTag` destination are reused, with no second "manager" setting. Like every stall notice, it names panes, states and minutes and carries no pane text.
 - A built-in skill, `orchestrate`, describes a manager loop with `team_status`, `team_send` and the notices.
+
+### Context use (#865)
+
+Settings, in `UserDefaults` (offered in the app only; not a security boundary, see the overview):
+- `orchestration.contextPercent`: Int, default 80, clamped to 50...95;
+- `orchestration.autoCompact`: Bool, default false. It works whether or not the stall notice is on; the notice lines need the stall notice on.
+
+Pure rules in CmdsCore, `ContextWatch`:
+- `isHigh(percent:threshold:)`: `percent >= threshold`; a nil figure is never high, and does not change the crossing state (after `/clear`, or before the first call).
+- `compactCommand(kind:)`: `.claude` → `/compact Keep the current task, decisions, open work and next steps.`; `.codex` → `/compact`; every other kind → nil.
+- `Crossing` per pane: `armed` → `high` (crossed; a `context` notice is queued) → `compacting` (only when the queued command's outcome is delivered) → `armed` again when a compaction is detected, or when the figure is below `threshold - 10` (hysteresis: small drops do not re-notify). A new agent session in the pane also re-arms it.
+- Only figures reported by the pane's own agent process (the report's pid is the pane's agent) move the crossing. Another process reporting for that pane is shown on the board but never triggers a notice or a compaction.
+- `shouldCompact`: enabled; a command exists for the kind; state `high`; the state is `idle` from the agent's hooks for at least `compactIdleMinutes` (5); `queued == 0`; no keyboard input in that pane for 5 minutes (tracked per pane); a local pane; not the stall notice's `toTag` pane; no automatic compaction of the pane in the last 2 hours; fewer than 3 attempts this crossing and 30 minutes since the last one.
+
+`TeamMember` gains `contextHigh: Bool?` (nil where the kind reports no figure). The CLI marks it with `!` after the percentage.
+
+`StallNotice.Kind` gains `context` and `compacted`; `Reason` gains `context-high` and `compacted`. Their lines carry the pane, the percentage and the fixed words, never pane text. `StallNotice.Settings` gains `contextNotice: Bool` (default true). One line per crossing or compaction; the hourly repeat does not apply. Queue items `from: cmds:compact` are never reported as `undelivered`.
+
+Compaction detection: Claude Code's `PreCompact` hook (manual or auto; cmds adds it to the hooks it installs, alongside the existing ones), Codex's compaction event in its session file, or the delivered `cmds:compact` item followed by the agent going busy and back to idle. Each gives one `compacted` line, unless the pane is the `toTag` pane itself.
+
+The app side (`ContextWatchRunner`, on the stall notice's timer but not gated by it) reads the board's members, advances each pane's `Crossing`, queues notice lines and compaction commands with `PaneQueue`. An item held longer than 10 minutes is cancelled and counts as an attempt. On launch, leftover `cmds:compact` items are withdrawn, as `cmds:stall` lines are, and the crossing state starts at `armed` for every pane (at most one repeated notice after a restart, no repeated command).
+
+Before shipping, check on real screens that a pasted `/compact` runs the command in Codex and Claude Code (not sent to the model as text), and that Codex's approval overlay is never read as `idle`.
+
+Tests: `ContextWatchTests` (threshold and hysteresis, nil figures, per-kind commands, crossing states, foreign-pid reports ignored, no compaction while working/asking/queued/typing/SSH/manager pane, attempts and 2-hour cap); `StallNoticeTests` (the two kinds' lines carry no pane text; `cmds:compact` items not undelivered); `TeamCommandTests` (the `!` mark); an isolated-instance check with a fake status line at 85%.

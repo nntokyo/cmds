@@ -121,6 +121,32 @@ These live under Settings › Orchestration, with `cmds team recover on|off`:
 - Stall notice, which already reports panes stuck on a question, undelivered instructions and idle panes to the pane its `toTag` names, gains `error`. Its notices stay free of pane text, so the manager is told rather than polling, without a new injection path.
 - A built-in skill, `orchestrate`, describes a manager loop with these tools: read the board, recover, decide (the manager's own consultations), send with a check time, follow up.
 
+### Context use (#865)
+
+A member whose context is nearly full is about to compact itself mid-task, or to lose track. The manager should hear of it while the member is between tasks, so it can compact it and restate the task. One threshold, **80%** by default (Settings › Agents › Orchestration, 50 to 95), drives three things:
+
+- **Board.** `cmds team` marks the `ctx` figure at or above the threshold (`83%!`); `team_status` and `--json` carry `contextHigh`. The legend explains the mark.
+- **Notice.** The stall notice gains the kind `context`: "p12 context 83%". It is told once each time a member crosses the threshold, through the existing stall-notice path to its `toTag` pane, with no pane text. It is told again only after the figure has fallen below the threshold and crossed it again.
+- **Automatic compaction (opt-in, off).** With Settings › Agents › Orchestration › "Compact idle agents at the threshold" on, cmds types the kind's compaction command into a member at or above the threshold. It does this only when all of these hold:
+  - the kind has a known command: Claude Code `/compact Keep the current task, decisions, open work and next steps.`, Codex `/compact`;
+  - the member has been `idle` for at least 5 minutes, as its agent reports it (hooks), not read from the screen alone: not `working`, `background`, `asks` or `error`;
+  - nothing is queued for it, and nobody typed into the pane in the last 5 minutes;
+  - it is a local pane (SSH members get the warning and the notice only), and not the pane the stall notice tells (the manager compacts itself);
+  - the figure came from the pane's own agent process, and the pane has not been compacted automatically in the last 2 hours.
+
+  The command goes through the queue (`from: cmds:compact`), so every typing rule applies: never while the agent works or asks, and never over text in its input box. It is tried at most 3 times per crossing, 30 minutes apart.
+- **After a compaction.** When a member compacts, by cmds' command or by the agent's own automatic compaction, the stall-notice pane is told "p12 was compacted: restate its task and key points" (kind `compacted`, no pane text). Compaction is detected from the agent itself (Claude Code's `PreCompact` hook, Codex's compaction event, or the delivered command), not from the figure, which may not change until the next turn.
+- **Not a security boundary.** The setting is offered in the app only, not through the socket or the CLI. A process with the user's rights could still change the app's preferences, so the guard that matters is the queue's typing rules, which hold for every line cmds types.
+
+Kinds report context differently:
+
+| Kind | Figure | Board and notice | Compaction |
+|---|---|---|---|
+| Claude Code | status line (`context_window.used_percentage`) | yes | `/compact` with focus instructions |
+| Codex | session file (tokens and window) | yes | `/compact` |
+| Antigravity CLI (`agy`) | status line | yes | none known: warning and notice only |
+| other agent CLIs, terminals | none | left empty, never guessed | none |
+
 ## Permission prompts belong to the user
 
 A pane that `asks` is waiting for one of two different things, and the board says which (`ask`):
