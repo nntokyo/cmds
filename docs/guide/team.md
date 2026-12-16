@@ -52,6 +52,31 @@ By default it leaves out `last` and the text of errors, which are text other pan
 
 Any program you run can read any pane with `cmds read`, so this setting is about what agents are shown, not a lock.
 
+## Handing out work: `cmds team send`
+
+```sh
+cmds team send --pane p12 --check 30 "Fix the failing login test, then run the suite"
+cmds team orders
+```
+
+`cmds team send` works like [`cmds queue add`](queue.md):
+- The instruction is typed into Claude Code or Codex only when the agent is free.
+- It is never typed over text in the input box, and never while any prompt is on screen. Only you answer a permission prompt.
+
+It also keeps a record: who sent it (the pane you ran it in), to which pane, its first line, when it went in and how. `cmds team orders` lists the last 200 records.
+
+With `--check MINUTES` (1 to 1440), the sending pane is told at that time, through its own queue, how things stand. The note says:
+- whether the instruction went in, or was taken out or not finished;
+- whether the pane was seen working since;
+- the pane's state now.
+
+The note carries ids, states and minutes, never the other pane's text or even the workspace's title (it can be a folder name the pane chose).
+
+Rules for when the note is delivered:
+- It goes to the sending pane only while an agent runs there. A note left in a shell would be typed into whatever agent starts there later, so then it stays on the record only (`cmds team orders`).
+- The sender and the target are found by their tags, so a check still reaches them after cmds restarts.
+- A check due while cmds was closed runs when cmds opens again.
+
 ## Related
 
 - [Kept instructions](queue.md): hand an agent work for when it is free; `cmds idle` lists panes with nothing in progress.

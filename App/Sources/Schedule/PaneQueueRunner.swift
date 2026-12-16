@@ -83,6 +83,11 @@ final class PaneQueueRunner {
         return (item, pane, queue.position(of: item.id) ?? 1)
     }
 
+    /// `id` is being pasted or confirmed now (its outcome is not known yet).
+    func isTyping(id: String) -> Bool {
+        deliveries.values.contains { $0.itemID == id && $0.phase != .waiting }
+    }
+
     /// Takes a waiting instruction out. Not one that is being typed.
     func cancel(id: String) throws {
         guard let item = queue.items.first(where: { $0.id == id }) else { throw RPCError.notFound("instruction not found: \(id)") }
@@ -93,6 +98,7 @@ final class PaneQueueRunner {
         // (the first may be pasted and waiting for its Return or its confirmation; it must not be typed again).
         let first = queue.head(of: item.paneTag)?.id == id
         queue.end(id: id, .cancelled, now: Date())
+        controller.teamBoard.queueItemEnded(id: id, .cancelled, at: Date())
         if first {
             deliveries[item.paneTag] = nil
             holds[item.paneTag] = nil
@@ -210,7 +216,7 @@ final class PaneQueueRunner {
             delivery.enterAt = now
             move(&delivery, to: .confirming, now: now)
         case .end(let outcome):
-            end(item, outcome, now: now)
+            end(item, outcome, now: now, typedAt: delivery.enterAt)
         }
     }
 
@@ -220,8 +226,9 @@ final class PaneQueueRunner {
         delivery.screen.reset()
     }
 
-    private func end(_ item: PaneQueue.Item, _ outcome: PaneQueue.Outcome, now: Date) {
+    private func end(_ item: PaneQueue.Item, _ outcome: PaneQueue.Outcome, now: Date, typedAt: Date? = nil) {
         queue.end(id: item.id, outcome, now: now)
+        controller.teamBoard.queueItemEnded(id: item.id, outcome, at: now, typedAt: typedAt)
         holds[item.paneTag] = nil
         save()
         scheduleLog.info("pane queue: \(item.id, privacy: .public) \(outcome.rawValue, privacy: .public)")

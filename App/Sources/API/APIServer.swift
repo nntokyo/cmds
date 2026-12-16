@@ -935,6 +935,18 @@ final class APIServer {
             return try .from(controller.teamBoard.info(all: try params.bool("all") ?? false, group: try params.string("group"),
                                                        caller: try params.string("pane"),
                                                        forAgent: try params.bool("forAgent") ?? false))
+        case "team.send":
+            // #846. Local socket only: a kept instruction plus its record; the queue's rules decide when it is typed.
+            let (order, position) = try controller.teamBoard.send(
+                text: try params.required("text"), paneID: try params.string("pane"),
+                workspaceTitle: try params.string("workspace"), from: try params.string("from"),
+                checkMinutes: try params.int("checkMinutes"))
+            var answer = try JSONValue.from(order)
+            if case .object(var fields) = answer { fields["position"] = .number(Double(position)); answer = .object(fields) }
+            return answer
+        case "team.orders":
+            // #846. Local socket only.
+            return .object(["orders": try .from(Array(controller.teamBoard.orders.orders.reversed()))])
         case "agent.idle":
             // Local socket only (not in RemoteAPIPolicy.allowedMethods).
             return try .from(controller.idlePanes(minutes: try params.int("minutes")))
