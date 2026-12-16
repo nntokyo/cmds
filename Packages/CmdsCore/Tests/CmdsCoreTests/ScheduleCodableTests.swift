@@ -536,6 +536,11 @@ final class ScheduleValidationTests: XCTestCase {
         XCTAssertEqual(problems(.tag("t1a2b3c4d"), "make\ntest", .shell), [.commandInvalid])
         XCTAssertEqual(problems(.tag("t1a2b3c4d"), "x\u{1b}[201~rm -rf ~", .agent), [.promptInvalid])
         XCTAssertEqual(problems(.tag("t1a2b3c4d"), String(repeating: "a", count: 8 * 1024 + 1), .agent), [.promptTooLong])
+        // A slash command an agent would take as pasted text is refused (#895); a short one is fine.
+        XCTAssertEqual(problems(.tag("t1a2b3c4d"), "/compact keep the task", .agent), [])
+        let long = "/compact " + String(repeating: "k", count: 800)
+        XCTAssertEqual(problems(.tag("t1a2b3c4d"), long, .agent), [.promptPastedCommand(SlashCommands.pastedCommandProblem(long)!)])
+        XCTAssertEqual(problems(.tag("t1a2b3c4d"), long, .shell), [.commandInvalid], "a shell command is checked as a command")
     }
 
     func testPhase2Creation() {

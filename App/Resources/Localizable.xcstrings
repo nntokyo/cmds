@@ -15392,6 +15392,16 @@
         }
       }
     },
+    "A slash command in the prompt must be one line of at most 800 characters: a longer one arrives as pasted text and does not run.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロンプトのスラッシュコマンドは1行・800文字以内にしてください。長いと貼り付けた文字として届き、コマンドとして動きません。"
+          }
+        }
+      }
+    },
     "The prompt must be at most 8 KB.": {
       "localizations": {
         "ja": {

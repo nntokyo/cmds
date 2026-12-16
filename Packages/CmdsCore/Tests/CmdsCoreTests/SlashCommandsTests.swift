@@ -150,4 +150,27 @@ final class SlashCommandsTests: XCTestCase {
         XCTAssertNil(SlashCommands.typedName(in: "/compact now"))
         XCTAssertNil(SlashCommands.typedName(in: "hello"))
     }
+
+    func testPastedCommandProblem() {
+        let max = SlashCommands.maxPastedCommandLength
+        // Not a slash command: any length, any lines.
+        XCTAssertNil(SlashCommands.pastedCommandProblem(String(repeating: "a", count: 2000)))
+        XCTAssertNil(SlashCommands.pastedCommandProblem("see /usr/bin\nand more"))
+        XCTAssertNil(SlashCommands.pastedCommandProblem("/usr/bin/env is a path " + String(repeating: "a", count: 900)),
+                     "a path is not a command name")
+        // At the limit it is typed; one more character and it collapses.
+        let atLimit = "/compact " + String(repeating: "k", count: max - 9)
+        XCTAssertEqual(atLimit.utf16.count, max)
+        XCTAssertNil(SlashCommands.pastedCommandProblem(atLimit))
+        XCTAssertNotNil(SlashCommands.pastedCommandProblem(atLimit + "k"))
+        // Counted in UTF-16 units, as Claude Code counts: an emoji is two.
+        XCTAssertNotNil(SlashCommands.pastedCommandProblem("/compact " + String(repeating: "k", count: max - 10) + "😀"))
+        XCTAssertNil(SlashCommands.pastedCommandProblem("/compact " + String(repeating: "あ", count: max - 9)))
+        // Leading blank lines and spaces are dropped as the paste drops them; line breaks are refused.
+        XCTAssertNotNil(SlashCommands.pastedCommandProblem("\n  /compact " + String(repeating: "k", count: max)))
+        XCTAssertNotNil(SlashCommands.pastedCommandProblem("/compact keep\nthe task"))
+        XCTAssertNil(SlashCommands.pastedCommandProblem("/compact keep the task\n\n"), "trailing blank lines are dropped")
+        XCTAssertEqual(SlashCommands.pastedCommandProblem("/compact a\nb")?.hasPrefix("/compact has line breaks"), true)
+        XCTAssertNil(SlashCommands.pastedCommandProblem("/"))
+    }
 }

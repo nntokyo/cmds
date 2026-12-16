@@ -34,6 +34,9 @@ public enum ScheduleProblem: Equatable, Sendable {
     case promptWithoutCommand
     case promptInvalid
     case promptTooLong
+    /// A prompt that starts with a slash command an agent would take as pasted text, so it does not run (#895): the
+    /// reason from `SlashCommands.pastedCommandProblem`.
+    case promptPastedCommand(String)
     case agentUnsupported
     case sessionIDInvalid
     /// A Codex session with an account (cmds has Claude accounts only).
@@ -97,6 +100,7 @@ public enum ScheduleProblem: Equatable, Sendable {
         case .promptWithoutCommand: return "a prompt needs a command that starts Claude Code"
         case .promptInvalid: return "the prompt must not be empty or contain control characters other than line breaks and tabs"
         case .promptTooLong: return "the prompt must be at most \(ScheduleLimits.maxPromptBytes / 1024) KB"
+        case .promptPastedCommand(let reason): return reason
         case .agentUnsupported: return "only Claude Code and Codex sessions can be continued"
         case .sessionIDInvalid: return "the session id is not valid"
         case .accountWithCodex: return "a Codex session has no account"
@@ -288,6 +292,7 @@ public enum ScheduleValidation {
         let invalid = prompt.unicodeScalars.contains { isControl($0) && $0 != "\n" && $0 != "\t" }
         if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || invalid { problems.append(.promptInvalid) }
         if prompt.utf8.count > ScheduleLimits.maxPromptBytes { problems.append(.promptTooLong) }
+        if let reason = SlashCommands.pastedCommandProblem(prompt) { problems.append(.promptPastedCommand(reason)) }
         return problems
     }
 

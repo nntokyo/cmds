@@ -74,6 +74,7 @@ enum ScheduleText {
         case .promptWithoutCommand: return String(localized: "A prompt needs a command that starts Claude Code.")
         case .promptInvalid: return String(localized: "The prompt must not be empty or contain control characters.")
         case .promptTooLong: return String(localized: "The prompt must be at most 8 KB.")
+        case .promptPastedCommand: return String(localized: "A slash command in the prompt must be one line of at most 800 characters: a longer one arrives as pasted text and does not run.")
         case .agentUnsupported: return String(localized: "Only Claude Code and Codex sessions can be continued.")
         case .sessionIDInvalid: return String(localized: "Choose a session.")
         case .accountWithCodex: return String(localized: "A Codex session has no account.")

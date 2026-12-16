@@ -145,7 +145,9 @@ A schedule types only where it may, and only once:
 - **Limits.** At most 50 schedules on at once (schedules that are off, such as one-time schedules that have run,
   do not count; 200 kept in all), one active run per schedule, five runs at work at once (more wait for a slot, up
   to 30 minutes) and one typing per pane. A prompt
-  is at most 8 KB (line breaks and tabs, no other control characters); a command is one line of at most 1 KB.
+  is at most 8 KB (line breaks and tabs, no other control characters); a command is one line of at most 1 KB. A prompt
+  that starts with a slash command (`/compact …`) must be one line of at most 800 characters: Claude Code takes a
+  longer paste as pasted text and sends it as a message, so the command would not run (#895).
 - **Local only.** `schedule.*` is refused on the sockets of SSH panes, so a server cannot create schedules.
 - **Visible origin.** Schedules made with the CLI or the socket API (for example by an agent) are marked in the
   window, with the pane that made them. They run without asking, like `cmds send` would.

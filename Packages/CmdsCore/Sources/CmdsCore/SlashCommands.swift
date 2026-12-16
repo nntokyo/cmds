@@ -306,3 +306,30 @@ public enum SlashCommands {
         return String(decoding: data, as: UTF8.self)
     }
 }
+
+// MARK: Pasted slash commands (#895)
+
+extension SlashCommands {
+    /// Claude Code shows a paste longer than this many characters (UTF-16 units, as JavaScript counts) collapsed as
+    /// `[Pasted text #1]`, and a line that starts with such a token is sent as a message: the command does not run.
+    /// Measured with Claude Code 2.1.349: 800 characters stay typed, 801 collapse.
+    public static let maxPastedCommandLength = 800
+
+    /// Why an instruction pasted into an agent (a queued instruction, `team send`, a schedule's prompt) would not run
+    /// as the slash command it starts with; nil when it is no slash command or runs as one. It must be one line of at
+    /// most `maxPastedCommandLength` characters: a longer one, or one with line breaks, can arrive as pasted text.
+    public static func pastedCommandProblem(_ text: String) -> String? {
+        guard let pasted = ChatMessageText.pasteable(text) else { return nil }
+        let line = pasted.drop { $0 == " " || $0 == "\t" }
+        guard line.range(of: #"^/[A-Za-z][A-Za-z0-9_:.-]*(\s|$)"#, options: .regularExpression) != nil else { return nil }
+        let name = line.prefix { !$0.isWhitespace }
+        if line.contains("\n") {
+            return "\(name) has line breaks: an agent can take it as pasted text and send it as a message, so the command does not run; write it on one line"
+        }
+        let length = String(line).utf16.count
+        if length > maxPastedCommandLength {
+            return "\(name) is \(length) characters: an agent takes more than \(maxPastedCommandLength) pasted characters as pasted text and sends it as a message, so the command does not run; shorten it"
+        }
+        return nil
+    }
+}
