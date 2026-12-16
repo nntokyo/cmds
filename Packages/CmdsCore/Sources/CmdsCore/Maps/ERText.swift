@@ -74,6 +74,7 @@ public enum ERText {
             }
         }
         var lines = ["```mermaid", "erDiagram"]
+        if let comment = schema.comment { lines.append("  %% " + text(comment)) }
         lines += body
         if !schema.notRead.isEmpty {
             var listed = Array(schema.notRead.prefix(notReadShown))

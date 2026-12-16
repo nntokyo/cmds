@@ -45,6 +45,9 @@ public struct DatabaseSchema: Equatable, Sendable {
     /// Notes for the person running the command (printed to stderr, never into the diagram).
     public var warnings: [String]
 
+    /// A note written as a comment line at the top of the diagram ("built from migrations").
+    public var comment: String?
+
     public init(tables: [Table] = [], notRead: [String] = [], warnings: [String] = []) {
         self.tables = tables; self.notRead = notRead; self.warnings = warnings
     }
@@ -68,13 +71,28 @@ public struct DatabaseSchema: Equatable, Sendable {
     /// A table's real name as SQLite matches names: the exact name, else the one equal without regard to ASCII case
     /// (SQLite folds only A–Z, so `Ä` and `ä` are two tables).
     public func realName(_ name: String) -> String? {
-        if tables.contains(where: { $0.name == name }) { return name }
-        let folded = DatabaseSchema.asciiFolded(name)
-        return tables.first { DatabaseSchema.asciiFolded($0.name) == folded }?.name
+        NameLookup(tables.map(\.name)).real(name)
+    }
+
+    /// Real table names by name, as `realName` finds them, in constant time.
+    struct NameLookup {
+        private var exact: Set<String> = []
+        private var folded: [String: String] = [:]
+
+        init(_ names: [String]) {
+            for name in names {
+                exact.insert(name)
+                let key = DatabaseSchema.asciiFolded(name)
+                if folded[key] == nil { folded[key] = name }
+            }
+        }
+
+        func real(_ name: String) -> String? { exact.contains(name) ? name : folded[DatabaseSchema.asciiFolded(name)] }
     }
 
     static func asciiFolded(_ name: String) -> String {
-        String(String.UnicodeScalarView(name.unicodeScalars.map { ("A"..."Z").contains($0) ? Unicode.Scalar($0.value + 32)! : $0 }))
+        guard name.unicodeScalars.contains(where: { ("A"..."Z").contains($0) }) else { return name }
+        return String(String.UnicodeScalarView(name.unicodeScalars.map { ("A"..."Z").contains($0) ? Unicode.Scalar($0.value + 32)! : $0 }))
     }
 
     /// Only the key columns: primary, unique and foreign-key columns.
