@@ -5951,6 +5951,16 @@
         }
       }
     },
+    "Waiting to reconnect; retrying in %lld s": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再接続を待っています。%lld秒後に再試行します"
+          }
+        }
+      }
+    },
     "Disconnected (%@); retrying in %lld s": {
       "localizations": {
         "en": {
@@ -12689,6 +12699,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "自分のClaude Codeアカウントを複数登録し、上限に達したら次のアカウントでセッションを続けます。"
+          }
+        }
+      }
+    },
+    "The pane went on with another session, so nothing was resumed elsewhere.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペインが別のセッションで続けていたため、ほかの場所では何も再開しませんでした。"
           }
         }
       }

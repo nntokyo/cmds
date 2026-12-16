@@ -7,6 +7,21 @@ extension ScheduleRunner {
     func beginContinue(_ run: ActiveScheduleRun, _ action: ContinueSession, account: ClaudeAccount?, now: Date) {
         let id = action.sessionID
         let pane: Pane
+        // Runs cmds makes after a switch or a restart (#858): that pane only. Searching elsewhere, or opening a
+        // workspace, would resume the session a second time while its pane goes on with Claude Code's copy of it.
+        if action.ownPaneOnly {
+            guard let tag = action.paneTag, case .pane(let paneID) = controller.resolveScheduleTarget(.tag(tag)),
+                  let own = controller.workspaces.flatMap(\.orderedPanes).first(where: { $0.id == paneID }),
+                  AppController.isScheduleTarget(own) else {
+                return finish(run, .skipped, .paneNotFound)
+            }
+            let running = own.agentUsage.map { $0.agent == action.agent && $0.sessionID == id }
+            guard running ?? (sessionRecord(id, agent: action.agent, in: own) != nil) else {
+                return finish(run, .skipped, .sessionMovedOn)
+            }
+            pane = own
+            return continueIn(pane, run, action, account: account, now: now)
+        }
         switch sessionPane(action) {
         case .pane(let found):
             pane = found
@@ -26,6 +41,13 @@ extension ScheduleRunner {
                         expect: ScheduleRunTiming.Expectation(agent: action.agent, sessionID: id, startsAgent: true, ownsPane: true),
                         now: now)
         }
+        continueIn(pane, run, action, account: account, now: now)
+    }
+
+    /// The session is in `pane` (running, remembered or offered): (a) prompt it, or (b) resume it there first.
+    private func continueIn(_ pane: Pane, _ run: ActiveScheduleRun, _ action: ContinueSession, account: ClaudeAccount?,
+                            now: Date) {
+        let id = action.sessionID
         guard claim(pane, for: run) else { return }
         if let usage = pane.agentUsage {
             // (a) Running: only the same session, under the run's account (else an automatic switch moved it).
@@ -133,7 +155,8 @@ extension ScheduleRunner {
                                       trigger: .once(at: now),
                                       action: .continueSession(ContinueSession(agent: session.agent, sessionID: session.sessionID,
                                                                                cwd: session.cwd, prompt: prompt,
-                                                                               paneTag: controller.scheduleTag(for: pane))),
+                                                                               paneTag: controller.scheduleTag(for: pane),
+                                                                               ownPaneOnly: true)),
                                       late: .skip, notify: .failures, warn: false)
             let schedule = Schedule(id: "resume-\(pane.id)", draft: draft, origin: .app, createdAt: now)
             startRun(schedule, cause: .manual, dueAt: now)

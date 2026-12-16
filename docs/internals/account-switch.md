@@ -212,7 +212,8 @@ cmds treats an account's config folder as two kinds of things:
   shortens it.
 - A change of network or a wake from sleep allows one early try, at most once per backoff period. It is skipped while an
   ssh is still connecting. Then the backoff goes on from where it was.
-- The status says when the next try is. "Reconnect now" (the user's action) is always allowed.
+- The status says when the next try is. Changing the settings, or turning remote access off and on (the person's
+  action), starts afresh.
 
 ## Security
 

@@ -3005,6 +3005,16 @@
         }
       }
     },
+    "The pane went on with another session, so nothing was resumed elsewhere." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペインが別のセッションで続けていたため、ほかの場所では何も再開しませんでした。"
+          }
+        }
+      }
+    },
     "Several panes hold the session." : {
       "localizations" : {
         "ja" : {

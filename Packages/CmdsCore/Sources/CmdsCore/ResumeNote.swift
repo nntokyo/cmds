@@ -51,7 +51,14 @@ public enum ResumeNote {
             guard case .cron(let schedule) = job.kind else { return nil }
             return "`\(schedule)`: “\(oneLine(job.prompt))”"
         }
-        if !crons.isEmpty {
+        if !crons.isEmpty, case .accountSwitch = reason {
+            // A switch may resume the session as Claude Code's copy of it, which may or may not carry the jobs
+            // (#858): look first, so none is created twice.
+            parts.append("Your scheduled jobs were in the session before the switch ("
+                         + crons.joined(separator: "; ") + "). Run CronList first and create with CronCreate only the ones that are missing. "
+                         + "Or move them to cmds schedules, which outlive restarts and type each prompt into this pane: "
+                         + "`cmds schedule from-session --apply` (then CronDelete the ones it moved, if you created them again).")
+        } else if !crons.isEmpty {
             parts.append("Your scheduled jobs ended with the old Claude Code process (they lived only in the session): create them again with CronCreate as before ("
                          + crons.joined(separator: "; ") + "), then check them with CronList. "
                          + "Or move them to cmds schedules, which outlive restarts and type each prompt into this pane: "

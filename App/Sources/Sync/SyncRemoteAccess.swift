@@ -46,7 +46,9 @@ final class SyncRemoteAccess {
     private var process: Process?
     /// Settings and ports the running ssh was started for.
     private var running: (settings: SyncRemote.Settings, syncPort: UInt16)?
-    private var failures = 0
+    private var backoff = SyncRemote.Backoff()
+    /// When the running ssh was started (`DispatchTime`, so sleep does not count as time connected).
+    private var launchedAt: UInt64?
     private var restartTimer: DispatchWorkItem?
     private var settleTimer: DispatchWorkItem?
     private var stderrTail = ""
@@ -76,7 +78,7 @@ final class SyncRemoteAccess {
         guard new != settings else { return }
         settings = new
         save()
-        failures = 0
+        backoff.reset()
         reconcile()
         didChange()
     }
@@ -143,7 +145,24 @@ final class SyncRemoteAccess {
                 return fail("cannot listen on loopback: \(error)")
             }
         }
+        // A restart asked for now (the sync server or the network changed) waits out the backoff, but for one early
+        // try per wait: ssh must not knock every few seconds on a server that bans such addresses (#858).
+        let now = Self.uptime()
+        guard backoff.mayLaunchNow(now: now) else {
+            let delay = backoff.nextAllowed - now
+            status = LocalizedStatus("Waiting to reconnect; retrying in \(Int(delay.rounded(.up))) s")
+            let timer = DispatchWorkItem { [weak self] in self?.launchSSH() }
+            restartTimer = timer
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: timer)
+            didChange()
+            return
+        }
         launchSSH()
+    }
+
+    /// Seconds on a clock that stops while the Mac sleeps.
+    private static func uptime() -> TimeInterval {
+        TimeInterval(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000
     }
 
     private func launchSSH() {
@@ -187,6 +206,7 @@ final class SyncRemoteAccess {
             return fail("cannot run ssh: \(error.localizedDescription)")
         }
         self.process = process
+        launchedAt = DispatchTime.now().uptimeNanoseconds
         if let info = bsdInfo(process.processIdentifier) {
             let record = SyncRemote.SSHRecord(pid: process.processIdentifier, startSeconds: info.pbi_start_tvsec,
                                               startMicroseconds: info.pbi_start_tvusec)
@@ -207,17 +227,17 @@ final class SyncRemoteAccess {
     }
 
     private func sshExited(status: Int32) {
-        let wasUp = isForwarding
+        let ranFor = launchedAt.map { TimeInterval(DispatchTime.now().uptimeNanoseconds &- $0) / 1_000_000_000 } ?? 0
+        launchedAt = nil
         process = nil
         isForwarding = false
         settleTimer?.cancel()
         settleTimer = nil
         try? FileManager.default.removeItem(at: pidURL)
-        failures = wasUp ? 0 : failures + 1
+        let delay = backoff.exited(ranFor: ranFor, now: Self.uptime(), jitter: Double.random(in: 0.8...1))
         let detail = stderrTail.split(whereSeparator: \.isNewline).last.map(String.init) ?? "exit \(status)"
         syncLog.notice("remote: ssh exited (\(status, privacy: .public)): \(detail, privacy: .public)")
         guard wanted != nil else { return stop(status: LocalizedStatus("Off")) }
-        let delay = SyncRemote.restartDelay(failures: wasUp ? 0 : failures - 1)
         self.status = LocalizedStatus("Disconnected (\(detail)); retrying in \(Int(delay)) s")
         let timer = DispatchWorkItem { [weak self] in self?.launchSSH() }
         restartTimer = timer

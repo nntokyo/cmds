@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- After an account switch (or a restart), the run that tells a resumed session to continue stays in that session's pane: it no longer searches other panes or opens a new workspace. Claude Code resumes a session started under another account as a copy with a new id, and the run used to resume the original a second time elsewhere, so two agents carried on the same conversation (#858).
+- The note after an account switch asks the agent to run CronList first and create only the scheduled jobs that are missing, so none is created twice (#858).
+- Remote access (iOS Sync through a relay host): ssh that ran under 60 seconds now counts as a failed attempt, retries back off to 5 minutes, and a network change or sync restart gets one early try per wait. A connection hanging at a firewall or a ban used to count as connected after 4 seconds, so ssh retried every few seconds and kept a server-side ban from expiring (#858).
+
 ## [0.107.0] - 2026-12-16
 
 ### Added

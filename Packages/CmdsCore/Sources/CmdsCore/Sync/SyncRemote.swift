@@ -92,8 +92,51 @@ public enum SyncRemote {
         return args
     }
 
-    /// Delay before restarting ssh after `failures` consecutive failures (2 s doubling to 60 s).
-    public static func restartDelay(failures: Int) -> TimeInterval {
-        min(60, 2 * pow(2, Double(max(0, min(failures, 10)))))
+    /// Delay before restarting ssh after `failures` consecutive failures: 2 s doubling to 5 minutes, times
+    /// `jitter` (0.8 to 1: it only shortens the delay, so the cap holds). A long cap matters when the server bans
+    /// addresses that keep connecting (fail2ban, #858): a ban only expires while nobody knocks.
+    public static func restartDelay(failures: Int, jitter: Double = 1) -> TimeInterval {
+        min(maxRestartDelay, 2 * pow(2, Double(max(0, min(failures, 10))))) * min(1, max(0.8, jitter))
+    }
+
+    public static let maxRestartDelay: TimeInterval = 300
+
+    /// When ssh may be started again (#858). Times are seconds on a clock that stops during sleep (`DispatchTime`).
+    public struct Backoff: Equatable, Sendable {
+        /// ssh that ran this long was connected: its exit starts the delays again from the shortest. Anything
+        /// shorter counts as a failed attempt, even when the forward looked up after `settleTime`: a connection
+        /// hanging at a firewall or a ban stays alive for seconds before it fails.
+        public static let upAfter: TimeInterval = 60
+
+        public private(set) var failures = 0
+        /// No launch before this, except the one early try of the current wait.
+        public private(set) var nextAllowed: TimeInterval = 0
+        /// The current wait already had its early try (a network change, the sync server restarting).
+        public private(set) var earlyTryUsed = false
+
+        public init() {}
+
+        /// ssh exited after running `ranFor` seconds; returns how long to wait before the next try.
+        public mutating func exited(ranFor: TimeInterval, now: TimeInterval, jitter: Double = 1) -> TimeInterval {
+            failures = ranFor >= Self.upAfter ? 0 : failures + 1
+            let delay = SyncRemote.restartDelay(failures: max(0, failures - 1), jitter: jitter)
+            nextAllowed = now + delay
+            earlyTryUsed = false
+            return delay
+        }
+
+        /// Whether a launch asked for now (not by the restart timer) may go ahead: after the wait, or as the wait's
+        /// one early try. Repeated asks in one wait (path monitors fire several updates per change) get no more.
+        public mutating func mayLaunchNow(now: TimeInterval) -> Bool {
+            if now >= nextAllowed { return true }
+            guard !earlyTryUsed else { return false }
+            earlyTryUsed = true
+            return true
+        }
+
+        /// The person changed the settings or asked to reconnect: start afresh.
+        public mutating func reset() {
+            self = Backoff()
+        }
     }
 }

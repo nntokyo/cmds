@@ -39,7 +39,9 @@ final class SyncRemoteTests: XCTestCase {
     func testRestartBackoff() {
         XCTAssertEqual(SyncRemote.restartDelay(failures: 0), 2)
         XCTAssertEqual(SyncRemote.restartDelay(failures: 2), 8)
-        XCTAssertEqual(SyncRemote.restartDelay(failures: 100), 60)
+        XCTAssertEqual(SyncRemote.restartDelay(failures: 100), 300)
+        XCTAssertEqual(SyncRemote.restartDelay(failures: 100, jitter: 0.5), 240, "jitter only shortens, at most by a fifth")
+        XCTAssertEqual(SyncRemote.restartDelay(failures: 100, jitter: 3), 300, "never past the cap")
     }
 
     func testIdleState() {
@@ -82,5 +84,38 @@ final class SyncRemoteTests: XCTestCase {
         for _ in 0..<3 { fds.append(try SyncLoopback.connect(port: server.port) { _ in }) }
         wait(for: [accepted], timeout: 5)
         fds.forEach { close($0) }
+    }
+
+    /// A connection hanging at a ban stays alive a few seconds: that is a failure, so retries slow down (#858).
+    func testBackoffCountsShortRunsAsFailures() {
+        var backoff = SyncRemote.Backoff()
+        var now = 1_000.0
+        var delays: [TimeInterval] = []
+        for _ in 0..<10 {
+            now += 5  // ssh ran 5 s, past the old 4 s settle time
+            delays.append(backoff.exited(ranFor: 5, now: now))
+            now += delays.last!
+        }
+        XCTAssertEqual(delays, [2, 4, 8, 16, 32, 64, 128, 256, 300, 300])
+        XCTAssertEqual(backoff.failures, 10)
+        _ = backoff.exited(ranFor: SyncRemote.Backoff.upAfter, now: now)
+        XCTAssertEqual(backoff.failures, 0, "a connection that stayed up starts afresh")
+    }
+
+    /// Network changes and sync-server restarts get one early try per wait, however many updates arrive.
+    func testOneEarlyTryPerWait() {
+        var backoff = SyncRemote.Backoff()
+        for _ in 0..<5 { _ = backoff.exited(ranFor: 1, now: 100) }
+        let wait = backoff.nextAllowed
+        XCTAssertEqual(wait, 100 + 32)
+        XCTAssertTrue(backoff.mayLaunchNow(now: 101), "the wait's early try")
+        XCTAssertFalse(backoff.mayLaunchNow(now: 102))
+        XCTAssertFalse(backoff.mayLaunchNow(now: 120))
+        XCTAssertTrue(backoff.mayLaunchNow(now: wait), "after the wait")
+        _ = backoff.exited(ranFor: 1, now: 200)
+        XCTAssertTrue(backoff.mayLaunchNow(now: 201), "a new wait has its own early try")
+        backoff.reset()
+        XCTAssertEqual(backoff.failures, 0)
+        XCTAssertTrue(backoff.mayLaunchNow(now: 0))
     }
 }

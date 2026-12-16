@@ -37,6 +37,22 @@ final class ScheduleCodableTests: XCTestCase {
         XCTAssertFalse(decoded.isFromNewerVersion)
     }
 
+    /// Runs made after a switch or a restart stay in their pane (#858); older files decode without the flag.
+    func testOwnPaneOnly() throws {
+        let plain = ContinueSession(sessionID: "abc", paneTag: "t0000beef")
+        XCTAssertNil(try json(plain)["ownPaneOnly"], "written only when set, so older builds read the file as before")
+        var own = plain
+        own.ownPaneOnly = true
+        XCTAssertEqual(try json(own)["ownPaneOnly"] as? Bool, true)
+        let decoded = try JSONDecoder().decode(ContinueSession.self, from: JSONEncoder().encode(own))
+        XCTAssertTrue(decoded.ownPaneOnly)
+        let old = try JSONDecoder().decode(ContinueSession.self, from: Data(#"{"sessionID":"abc","prompt":"continue"}"#.utf8))
+        XCTAssertFalse(old.ownPaneOnly)
+        let odd = try JSONDecoder().decode(ContinueSession.self, from: Data(#"{"sessionID":"abc","ownPaneOnly":"yes"}"#.utf8))
+        XCTAssertFalse(odd.ownPaneOnly, "a bad value is ignored, not fatal")
+        XCTAssertEqual(ScheduleReason.sessionMovedOn.english, "the pane went on with another session (nothing was resumed elsewhere)")
+    }
+
     func testFileFormat() throws {
         let object = try json(morning)
         XCTAssertEqual(object["createdAt"] as? Double, 1_793_000_000)
