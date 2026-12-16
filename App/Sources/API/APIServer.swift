@@ -365,6 +365,41 @@ final class APIServer {
                     }
                     if dark != nil { preview.appearance = before }
                 }
+            case "debug.preview_er":
+                // Tests only (#878): `js` run in the ER diagram script's world (its result as JSON text), or a real
+                // mouse press at `x`,`y` (page coordinates) dragged through `path` [x1, y1, x2, y2, …] (`alt`, `meta`), or a
+                // scroll wheel there (`wheel`: lines).
+                guard let preview = controller.pane(id: try params.required("pane"))?.preview else {
+                    throw RPCError.invalidParams("not a preview pane")
+                }
+                if try params.bool("undo") == true {
+                    // As ⌘Z with the preview focused: `undo:` up the responder chain from the web view.
+                    connection.reply(id: id, result: ["ok": .bool(preview.debugUndo())])
+                    return
+                }
+                if let sheet = try params.string("sheet") {
+                    // The table editor: its state, or (`sheet` a JSON object of changes) changes typed in and Save.
+                    let changes = sheet == "state" ? nil : (try? JSONSerialization.jsonObject(with: Data(sheet.utf8))) as? [String: String]
+                    let state = ERTableEditor.debugState(apply: changes)
+                    connection.reply(id: id, result: .object(state.mapValues { .string($0) }))
+                    return
+                }
+                if let js = try params.string("js") {
+                    Task { @MainActor in
+                        let result = await preview.debugEREval(js)
+                        connection.reply(id: id, result: ["result": .string(result)])
+                    }
+                    return
+                }
+                let x = try params.double("x") ?? 0, y = try params.double("y") ?? 0
+                let flat = try params.numbers("path") ?? []
+                let path = stride(from: 0, to: flat.count - 1, by: 2).map { CGPoint(x: flat[$0], y: flat[$0 + 1]) }
+                var modifiers: NSEvent.ModifierFlags = []
+                if try params.bool("alt") == true { modifiers.insert(.option) }
+                if try params.bool("meta") == true { modifiers.insert(.command) }
+                let wheel = try params.double("wheel").map { Int32($0) }
+                preview.debugMouse(at: CGPoint(x: x, y: y), path: path, modifiers: modifiers, wheel: wheel)
+                connection.reply(id: id, result: ["ok": .bool(true)])
             case "debug.profiles":
                 // Tests only: the Login Profiles window. `action`: `state` (rows, the selected profile's users),
                 // `create` / `remove` (`profile`), `rename` (`profile`, `name`), `choose` (`workspace`, `profile`: a

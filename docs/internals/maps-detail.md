@@ -322,6 +322,79 @@ The rules follow Mermaid 11's `erDiagram` grammar. Keywords are matched case-ins
 - **Self relations:** a loop on the box's right side (the bottom with `direction LR`), several loops on one box side by side 36 px apart (the box grows to fit them), each label beside its loop (in its own row below with `direction LR`), with room kept for them before the next box.
 - **Cost:** O(n log n) per pass, for n entities plus relationships plus dummy points.
 
+## 5.1 Working with an ER diagram (#878)
+
+A drawn ER diagram can be explored and arranged; the Mermaid text stays the source.
+
+**Where the code runs.**
+- Pages still run no script (`allowsContentJavaScript` off).
+- The app adds its own script, `ERInteraction.source`, as a `WKUserScript` in the content world `cmds-preview`, main frame only, with a script message handler `cmdsER` in that world only. A page cannot call the handler or the script's `window.cmdsER`.
+- The script reads only the data attributes `ERDrawing` writes:
+  - `data-er` (the block's ordinal among the file's ER diagrams) and `data-arranged` on the figure;
+  - `data-e` and `data-name` (the entity's id, escaped) on each entity;
+  - `data-r`, `data-a` and `data-b` (relationship, from and to) on lines, end marks, labels and the text twin's items.
+- It builds its controls with DOM calls and `textContent`, never HTML strings. Its labels are localized by the app and put in as JSON.
+
+**What it does** (for a diagram at the top level of a file; a page reached another way gets no controls).
+- **Controls above the figure:** − / + (zoom by 1.25, 10–400 %), the percentage, Fit (the whole diagram in the pane width and 75 % of its height), Actual Size, and Reset Layout (only when boxes were moved).
+- **The view** is a box with scrollbars (at most 75 % of the window's height). Dragging the background pans it, and ⌘ or Ctrl with the scroll wheel zooms around the pointer. Pinching still magnifies the whole page.
+- **A click on a table** (or Return/Space on it; tables are in the tab order) shows its relationships. Its lines, end marks and labels and the tables at their other ends stay; the rest is dimmed. A panel under the view shows the table's text twin (every attribute in full) and its relationships. A second click, Esc, the panel's ×, or a click on the background clears it.
+- **Dragging a table** (or ⌥ arrow keys: 10 px, ⇧ 50 px) moves it. While dragging, its lines are faint. On release, the script sends `{op: "move", er, name, x, y}` (clamped to 0–20,000).
+- **State across reloads** is kept by diagram ordinal and table id: zoom, scroll, the table shown and the table with keyboard focus (so ⌥ arrows go on moving it). A table no longer there is not shown.
+
+**What the app keeps.**
+- `ERArrangementStore` keeps the moved box by file (resolved path), ordinal and entity id, in `er-arrangements.json` in the support folder. The Markdown file is never written.
+- It checks every message:
+  - the ordinal is 0–9,999;
+  - the name is not empty and at most 500 characters;
+  - the point is finite and in 0–20,000;
+  - at most 2,000 entities per diagram and 200 files (the least recently arranged go first).
+- Then it renders the page again. The script's state is read before the reload and put back after it: zoom, scroll and the table shown. A reload because the file changed keeps it too.
+- `{op: "reset", er}` drops the diagram's moved boxes.
+
+**Drawing with moved boxes (`ERLayout.arrange`).**
+- The automatic layout comes first; moved boxes are then put at their points (at least the margin from the top and left). Entities not moved keep their automatic place.
+- Then every line between two boxes is drawn again:
+  - out of the facing sides, vertically when the boxes are further apart vertically than across;
+  - with one bend halfway, and its label on the middle piece;
+  - with the ends on one side spread along it, ordered by where the other box is.
+- A self relation's loop and label move with their box. The drawing grows to hold everything.
+- Moved boxes can overlap other boxes, or a line can cross one: the person arranged them.
+- An id no longer in the diagram moves nothing. An entity renamed in the text goes back to its automatic place; one renamed in the sheet keeps its place.
+
+**Not covered:** diagrams inside lists or quotes are not drawn at all; mind maps and roadmaps get no controls yet.
+
+**Editing from the diagram** changes the text.
+- **Where it starts:** **Edit…** in a table's panel, or **Add Table…** above the figure. The script sends `{op: "edit", er, first, count, hash, name}`: the block's content lines (1-based, from `data-first` and `data-count`), its fingerprint when drawn (`data-hash`, FNV-1a over the trimmed lines), and the entity id, empty for a new table.
+- **Which file:** the pane takes the script's messages only while the page on screen is its file (`shownPath`, set when a load finishes): a click on the old page while another file loads does nothing.
+- **The sheet:** the app's own sheet (`ERTableEditor`) edits:
+  - the name and shown name (alias);
+  - attributes: type, name, PK/FK/UK, comment;
+  - relationships: this table's end, solid or dashed, the other end, the other table and the label.
+- **Writing it** (`ERTextEdit.apply`):
+  - Only changed lines are rewritten, keeping their indentation.
+  - A removed attribute or relationship loses its line. New attributes go before the table's last `}`, or in a new block. New tables and relationships go after the block's last line.
+  - A rename rewrites the table's declaration lines and every relationship line naming it. Its moved box keeps its place.
+  - Names, aliases and labels are quoted when Mermaid would read them otherwise; `"` and line breaks are refused.
+- **The file** (`ERFileText`): read as bytes (at most 8 MB, UTF-8), split into lines that keep their own endings and the byte-order mark. Only the block's lines are replaced; new lines take the ending of the block's first line. It is written over the same file (the path's symlinks resolved), so links, extended attributes, hard links and permissions stay.
+- **What it refuses:**
+  - a file that is not UTF-8, is over 8 MB, or has a lone carriage return (the renderer counts it as a line break);
+  - the line before `first` not opening a fence whose language is exactly `mermaid`, or the line after the block not closing it (a fence the file ends in is fine);
+  - a block whose fingerprint differs from the drawn one (the diagram changed and the preview has not redrawn yet);
+  - the block's lines differing at Save from those the sheet opened on (text changed elsewhere in the file is kept);
+  - a name already taken;
+  - a result `ERDiagram.parse` refuses, or one that does not read back with the table as edited.
+  - The reason shows in the sheet, which stays open.
+- **Undo:** ⌘Z (the web view's undo manager) writes the file back as it was, only while it is still as the edit left it (else an alert says so); redo puts the edit back under the same rule.
+- **Other rules:**
+  - Rows the person did not change are not rewritten. A rename keeps each relationship's label as written (`<br>`, `#quot;`).
+  - The alias goes on the table's first declaration, and later declarations lose theirs (the last one would win).
+  - New lines are indented like the diagram's first line that is not a `%%` comment.
+  - The refusal texts from `ERTextEdit` and the parser are English, as the parser's notes under refused blocks are.
+- **Known limits:**
+  - The write is in place, not atomic; a crash during the write could leave the file cut.
+  - Moved boxes are kept by diagram ordinal, so an ER diagram added above another moves its boxes to the new one when names match.
+
 ## 6. Links and the repository's address
 
 **Escaping.** Every label goes through `PreviewHTML.escape` after the characters in section 3 are removed.

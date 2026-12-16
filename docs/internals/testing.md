@@ -114,7 +114,12 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   screen (web content via WKWebView's snapshot; Quick Look's out-of-process view stays blank) and how often it has
   loaded its file (`cmds open page.html`: `loads` must stay put while nothing changes, and go up by one for an append,
   a `touch` and an atomic save, not for a `cat`; Quick Look reading the file used to reload it in a loop), and
-  `debug.files_snapshot {pane}` the same for a files pane. `debug.files {pane, action?, …}` drives a files pane
+  `debug.files_snapshot {pane}` the same for a files pane. `debug.preview_er {pane, …}` drives a Markdown preview's ER diagrams (#878):
+  `js` runs in the diagram script's world and returns its result as JSON text; `x`, `y` (page coordinates) with an
+  optional `path` [x1, y1, x2, y2, …] (`alt`, `meta`) sends real mouse events to the web view (a click, or a drag);
+  `wheel` scrolls there; `undo: true` sends `undo:` up the responder chain as ⌘Z does; `sheet` gives the table
+  editor's state (`"state"`), a picture of it (`{"png": "light"|"dark"}`), or types changes (`name`, `comment0`,
+  `addAttribute`, `removeRelationship0`) and presses Save. `debug.files {pane, action?, …}` drives a files pane
   without UI scripting and returns its folder, rows, selection, Git states and status line: `select {names}`,
   `copyToOther`, `moveToOther`, `newFolder`, `rename {name, newName}`, `paste {paths, move?}`, `hidden {on?}`,
   `follow {on?}`, `preview`, `open` (as Return), `terminal`, `back`, `forward`, `up`; `conflict` (`keepBoth`/`replace`/`skip`/`stop`)

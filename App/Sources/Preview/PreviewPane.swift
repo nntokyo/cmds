@@ -117,6 +117,38 @@ final class PreviewPane: NSView {
     #if DEBUG
     /// Tests only (#568): play the pane's video; its playback rate (0 = paused).
     func debugPlayVideo() { playerView?.player?.play() }
+
+    func debugUndo() -> Bool { webView?.tryToPerform(Selector(("undo:")), with: nil) ?? false }
+
+    /// Tests only (#878): runs `js` in the ER script's world; the result as JSON text.
+    func debugEREval(_ js: String) async -> String {
+        guard let webView else { return "null" }
+        let result = try? await webView.evaluateJavaScript("JSON.stringify((() => { \(js) })())", in: nil, contentWorld: Self.erWorld)
+        return result as? String ?? "null"
+    }
+
+    /// Tests only (#878): a real mouse press at (x, y) in the page's coordinates, dragged through `path`, released at the
+    /// last point, with `modifiers`; or a scroll wheel there (`wheel`: lines, up negative).
+    func debugMouse(at start: CGPoint, path: [CGPoint], modifiers: NSEvent.ModifierFlags, wheel: Int32?) {
+        guard let webView, let window = webView.window else { return }
+        func event(_ type: NSEvent.EventType, _ p: CGPoint) -> NSEvent? {
+            let inWindow = webView.convert(NSPoint(x: p.x, y: webView.isFlipped ? p.y : webView.bounds.height - p.y), to: nil)
+            return NSEvent.mouseEvent(with: type, location: inWindow, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+                                      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                      pressure: type == .leftMouseUp ? 0 : 1)
+        }
+        if let wheel {
+            let inWindow = webView.convert(NSPoint(x: start.x, y: webView.isFlipped ? start.y : webView.bounds.height - start.y), to: nil)
+            guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: wheel, wheel2: 0, wheel3: 0) else { return }
+            cg.location = CGPoint(x: inWindow.x, y: window.frame.height - inWindow.y)
+            cg.flags = CGEventFlags(rawValue: UInt64(modifiers.rawValue))
+            if let scroll = NSEvent(cgEvent: cg) { webView.scrollWheel(with: scroll) }
+            return
+        }
+        if let down = event(.leftMouseDown, start) { webView.mouseDown(with: down) }
+        for p in path { if let drag = event(.leftMouseDragged, p) { webView.mouseDragged(with: drag) } }
+        if let up = event(.leftMouseUp, path.last ?? start) { webView.mouseUp(with: up) }
+    }
     var debugVideoRate: Float { playerView?.player?.rate ?? -1 }
 
     /// Tests only: the editing bar open (and filled in), drawn off screen in Light or Dark; with `exportTo`, an
@@ -140,7 +172,136 @@ final class PreviewPane: NSView {
         playerView?.player = nil
         editorBar?.tearDown()
         webView?.navigationDelegate = nil
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: ERInteraction.handlerName,
+                                                                               contentWorld: Self.erWorld)
         webView?.stopLoading()
+    }
+
+    // MARK: - ER diagrams (#878)
+
+    /// The world of the preview's own script: pages run no script, and could not reach this one if they did.
+    static let erWorld = WKContentWorld.world(name: ERInteraction.worldName)
+
+    private static var erLabels: [String: String] {
+        ["zoomOut": String(localized: "Zoom Out"), "zoomIn": String(localized: "Zoom In"),
+         "fit": String(localized: "Fit"), "actual": String(localized: "Actual Size"),
+         "reset": String(localized: "Reset Layout"),
+         "resetHelp": String(localized: "Put every box back where cmds lays it out"),
+         "hint": String(localized: "Click a table to see its relationships · drag a table to move it (⌥ arrow keys) · ⌘-scroll to zoom"),
+         "close": String(localized: "Close"), "edit": String(localized: "Edit…"), "add": String(localized: "Add Table…")]
+    }
+
+    /// The preview script's state (zoom, scroll, the table shown) before a reload, put back after it.
+    fileprivate var pendingERState: String?
+    /// The file whose page is on screen (set when its load finishes), and the one loading: the script's messages are
+    /// only taken while they are the pane's file, so a click on the old page while another file loads does nothing.
+    fileprivate var shownPath: String?
+    fileprivate var loadingPath: String?
+    private var erMessagesApply: Bool { renderMode == .markdown && shownPath == path && (loadingPath == nil || loadingPath == path) }
+
+    func erMoved(ordinal: Int, name: String, to point: ERPoint) {
+        guard erMessagesApply, ERArrangementStore.shared.move(fileAt: path, ordinal: ordinal, name: name, to: point) else { return }
+        renderHTML(keepScroll: true)
+    }
+
+    func erReset(ordinal: Int) {
+        guard erMessagesApply else { return }
+        ERArrangementStore.shared.reset(fileAt: path, ordinal: ordinal)
+        renderHTML(keepScroll: true)
+    }
+
+    /// Edits a table (`table` empty: adds one) of the ER diagram on `lines` (1-based file lines of the block's
+    /// content) in the app's sheet, then writes only that block back. The block must still be the one drawn (`hash`)
+    /// when the sheet opens, and unchanged when it saves.
+    func erEdit(ordinal: Int, lines range: Range<Int>, hash: String, table: String) {
+        guard erMessagesApply, let window else { return }
+        // The real file behind a link: written in place, so links, extended attributes and hard links stay.
+        let target = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        guard let file = Self.readFileText(target), let block = file.mermaidBlock(range) else {
+            return erProblem(String(localized: "This diagram cannot be edited here: the file is not UTF-8 text, is larger than 8 MB, or its lines changed."))
+        }
+        guard ERTextEdit.fingerprint(block) == hash else {
+            return erProblem(String(localized: "The diagram changed since it was drawn. Try again once the preview shows it."))
+        }
+        let original: ERTextEdit.Table?
+        if table.isEmpty {
+            original = nil
+        } else {
+            switch ERTextEdit.table(named: table, in: block, firstLine: range.lowerBound) {
+            case .failure(let refusal): return erProblem(refusal.message)
+            case .success(let found): original = found
+            }
+        }
+        let names = ERTextEdit.tableNames(block, firstLine: range.lowerBound)
+        let fileName = target.lastPathComponent
+        ERTableEditor.present(on: window, table: original, otherTables: names, fileName: fileName) { [weak self] edited in
+            guard let self else { return nil }
+            guard let now = Self.readFileText(target), now.mermaidBlock(range) == block else {
+                return String(localized: "The diagram's lines in the file changed since this sheet opened. Cancel and try again.")
+            }
+            let newLines: [String]
+            switch ERTextEdit.apply(edited, original: original, to: block, firstLine: range.lowerBound) {
+            case .failure(let refusal): return refusal.message
+            case .success(let result): newLines = result
+            }
+            let before = Self.fileData(target) ?? Data()
+            let after = now.replacing(range, with: newLines)
+            if let problem = Self.writeInPlace(after, to: target) { return problem }
+            if let original, original.name != edited.name {
+                ERArrangementStore.shared.rename(fileAt: self.path, ordinal: ordinal, from: original.name, to: edited.name)
+            }
+            let undo = self.webView?.undoManager ?? self.window?.undoManager
+            undo?.registerUndo(withTarget: self) { pane in pane.restoreFile(target, to: before, ifStill: after) }
+            undo?.setActionName(original == nil ? String(localized: "Add Table") : String(localized: "Edit Table"))
+            return nil
+        }
+    }
+
+    private func erProblem(_ text: String) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Cannot Edit the Diagram")
+        alert.informativeText = text
+        alert.beginSheetModal(for: window)
+    }
+
+    /// Undo of a table edit: only while the file is still as the edit left it (then redo is offered).
+    private func restoreFile(_ target: URL, to old: Data, ifStill written: Data) {
+        guard Self.fileData(target) == written else {
+            return erProblem(String(localized: "The file changed after the edit, so it was not undone."))
+        }
+        if let problem = Self.writeInPlace(old, to: target) { return erProblem(problem) }
+        let undo = webView?.undoManager ?? window?.undoManager
+        undo?.registerUndo(withTarget: self) { pane in pane.restoreFile(target, to: written, ifStill: old) }
+    }
+
+    private nonisolated static func fileData(_ url: URL) -> Data? {
+        guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= ERFileText.maxBytes else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    private nonisolated static func readFileText(_ url: URL) -> ERFileText? { fileData(url).flatMap(ERFileText.init) }
+
+    /// Writes over the file's own bytes (same file, so its links, attributes and permissions stay); a message if not.
+    private nonisolated static func writeInPlace(_ data: Data, to url: URL) -> String? {
+        do {
+            let handle = try FileHandle(forUpdating: url)
+            defer { try? handle.close() }
+            try handle.seek(toOffset: 0)
+            try handle.write(contentsOf: data)
+            try handle.truncate(atOffset: UInt64(data.count))
+            try handle.synchronize()
+            return nil
+        } catch {
+            return String(localized: "The file could not be written: \(error.localizedDescription)")
+        }
+    }
+
+    fileprivate func restoreERState() {
+        guard let state = pendingERState else { return }
+        pendingERState = nil
+        webView?.evaluateJavaScript("window.cmdsER && window.cmdsER.restore(JSON.parse(\(Self.jsString(state))))",
+                                    in: nil, in: Self.erWorld) { _ in }
     }
 
     // MARK: - Loading
@@ -273,13 +434,14 @@ final class PreviewPane: NSView {
         let generation = renderGeneration
         let notice = String(localized: "Showing the first \(PreviewFormat.maxRenderedBytes / 1024 / 1024) MB.")
         let base = PreviewSchemeHandler.baseURL(forDocumentAt: path)
+        let arrangements = mode == .markdown ? ERArrangementStore.shared.arrangements(forFileAt: path) : [:]
         // Reading, the repository's issue links (per render, so a pane reused for another file never keeps the old
         // repository's) and rendering run off the main thread: a large file or a slow volume must not stall the window.
         renderTask?.cancel()
         let work = Task.detached(priority: .userInitiated) {
             let issueBase = mode == .markdown ? GitRemote.issueBase(forFileAt: path) : nil
             return PreviewPane.renderPage(mode: mode, path: path, title: title, notice: notice,
-                                          context: MermaidMap.Context(issueBase: issueBase))
+                                          context: MermaidMap.Context(issueBase: issueBase, arrangements: arrangements))
         }
         renderTask = work
         Task { @MainActor [weak self] in
@@ -306,7 +468,9 @@ final class PreviewPane: NSView {
     }
 
     private func show(_ page: String, in view: WKWebView, base: URL?, keepScroll: Bool) {
+        loadingPath = path
         guard keepScroll else {
+            pendingERState = nil
             view.loadHTMLString(page, baseURL: base)
             return
         }
@@ -314,7 +478,12 @@ final class PreviewPane: NSView {
             MainActor.assumeIsolated {
                 guard let self, let view, view === self.webView else { return }
                 self.pendingScroll = value as? Double
-                view.loadHTMLString(page, baseURL: base)
+                view.evaluateJavaScript("window.cmdsER ? JSON.stringify(window.cmdsER.state()) : null", in: nil,
+                                        in: Self.erWorld) { [weak self, weak view] result in
+                    guard let self, let view, view === self.webView else { return }
+                    self.pendingERState = (try? result.get()) as? String
+                    view.loadHTMLString(page, baseURL: base)
+                }
             }
         }
     }
@@ -376,6 +545,11 @@ final class PreviewPane: NSView {
         configuration.websiteDataStore = .nonPersistent()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.setURLSchemeHandler(PreviewSchemeHandler(), forURLScheme: PreviewSchemeHandler.scheme)
+        // ER diagrams: the app's own script in its own world (page scripts stay off).
+        let controller = configuration.userContentController
+        controller.add(ERMessageHandler(self), contentWorld: Self.erWorld, name: ERInteraction.handlerName)
+        controller.addUserScript(WKUserScript(source: ERInteraction.script(labels: Self.erLabels), injectionTime: .atDocumentEnd,
+                                              forMainFrameOnly: true, in: Self.erWorld))
         let view = WKWebView(frame: bounds, configuration: configuration)
         view.allowsMagnification = true
         view.setValue(false, forKey: "drawsBackground")
@@ -580,6 +754,9 @@ extension PreviewPane: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        shownPath = loadingPath
+        loadingPath = nil
+        restoreERState()
         restoreScroll()
     }
 

@@ -48,6 +48,17 @@ struct ERDiagram: Equatable {
     var leftToRight = false
     var accTitle: String?
     var accDescr: String?
+    /// Where each part is in the file (line numbers), for edits from the diagram (#878).
+    var source = Source()
+
+    struct Source: Equatable {
+        /// Per entity: the lines that declare it (`NAME`, `NAME {`, `NAME["x"]`), and the closing `}` of each block.
+        var declarations: [[Int]] = []
+        var closes: [[Int]] = []
+        /// Per entity, per attribute; per relationship.
+        var attributes: [[Int]] = []
+        var relationships: [Int] = []
+    }
 
     // MARK: Parsing
 
@@ -105,6 +116,9 @@ struct ERDiagram: Equatable {
             items += 1
             guard items <= limit else { return .failure(.tooLarge) }
             diagram.entities.append(Entity(name: name))
+            diagram.source.declarations.append([])
+            diagram.source.closes.append([])
+            diagram.source.attributes.append([])
             index[name] = diagram.entities.count - 1
             return .success(diagram.entities.count - 1)
         }
@@ -126,6 +140,7 @@ struct ERDiagram: Equatable {
             if trimmed.contains(":::") { return .failure(.unsupported(line: line.number, "classes (:::)")) }
             if let open = block {
                 if trimmed == "}" {
+                    diagram.source.closes[open.entity].append(line.number)
                     block = nil
                     continue
                 }
@@ -135,6 +150,7 @@ struct ERDiagram: Equatable {
                     items += 1
                     guard items <= limit else { return .failure(.tooLarge) }
                     diagram.entities[open.entity].attributes.append(attribute)
+                    diagram.source.attributes[open.entity].append(line.number)
                 }
                 continue
             }
@@ -173,6 +189,7 @@ struct ERDiagram: Equatable {
                 let found = entity(declared.name, line: line.number)
                 guard case .success(let at) = found else { return found.map { _ in diagram } }
                 if !alias.isEmpty { diagram.entities[at].alias = alias }
+                diagram.source.declarations[at].append(line.number)
                 if declared.opens { block = (at, line.number) }
                 continue
             }
@@ -188,6 +205,7 @@ struct ERDiagram: Equatable {
                 guard items <= limit else { return .failure(.tooLarge) }
                 diagram.relationships.append(Relationship(from: a, to: b, fromEnd: parsed.fromEnd, toEnd: parsed.toEnd,
                                                           identifying: parsed.identifying, label: parsed.label))
+                diagram.source.relationships.append(line.number)
             }
         }
         if let open = block { return .failure(.unsupported(line: open.line, "a block left open")) }
@@ -653,7 +671,11 @@ enum ERDrawing {
     static let columnGap = 12.0
     static let commentLimit = 40
 
-    static func figure(_ diagram: ERDiagram, title: String?, context: MermaidMap.Context, measure: TextMeasure) -> String {
+    /// `ordinal`: the block's place among the file's ER diagrams (0, 1, …), which the preview's own script uses to
+    /// keep a box moved by hand (`context.arrangements`). Data attributes (`data-e`, `data-r`, …) tie the drawing's
+    /// parts to entities and relationships for that script (#878); they hold indexes and the escaped entity name only.
+    static func figure(_ diagram: ERDiagram, title: String?, context: MermaidMap.Context, measure: TextMeasure,
+                       ordinal: Int = 0, lines: (first: Int, count: Int, hash: String)? = nil) -> String {
         let n = MermaidMap.n
         let esc = MermaidMap.escape
         // Box sizes and attribute columns.
@@ -670,21 +692,27 @@ enum ERDrawing {
         }
         var labelWidths: [Int: Double] = [:]
         for (r, rel) in diagram.relationships.enumerated() { labelWidths[r] = labelWidth(rel, measure: measure) }
-        let layout = ERLayout(diagram, sizes: sizes, labelWidths: labelWidths)
+        var layout = ERLayout(diagram, sizes: sizes, labelWidths: labelWidths)
+        var fixed: [Int: ERPoint] = [:]
+        if let arranged = context.arrangements[ordinal] {
+            for (i, entity) in diagram.entities.enumerated() { if let p = arranged[entity.name], p.isValid { fixed[i] = p } }
+        }
+        layout.arrange(fixed, diagram: diagram)
         var svg = ""
         // Lines first, then their end marks, boxes and labels over them.
         for line in layout.lines {
             let rel = diagram.relationships[line.relationship]
             let d = line.points.enumerated().map { "\($0.offset == 0 ? "M" : "L")\(n($0.element.x)) \(n($0.element.y))" }.joined()
-            svg += "<path class=\"rel\(rel.identifying ? "" : " dashed")\" d=\"\(d)\"/>"
+            let tie = "data-r=\"\(line.relationship)\" data-a=\"\(rel.from)\" data-b=\"\(rel.to)\""
+            svg += "<path class=\"rel\(rel.identifying ? "" : " dashed")\" \(tie) d=\"\(d)\"/>"
             if line.points.count >= 2 {
-                svg += mark(rel.fromEnd, at: line.points[0], toward: line.points[1])
-                svg += mark(rel.toEnd, at: line.points[line.points.count - 1], toward: line.points[line.points.count - 2])
+                svg += mark(rel.fromEnd, at: line.points[0], toward: line.points[1], tie: tie)
+                svg += mark(rel.toEnd, at: line.points[line.points.count - 1], toward: line.points[line.points.count - 2], tie: tie)
             }
         }
         for (i, entity) in diagram.entities.enumerated() {
             let box = layout.boxes[i]
-            var group = "<g class=\"entity\">"
+            var group = "<g class=\"entity\" data-e=\"\(i)\" data-name=\"\(esc(entity.name))\">"
             let shown = MermaidMap.cut(entity.shown)
             if shown != entity.shown || entity.alias != nil {
                 group += "<title>\(esc(entity.alias != nil ? "\(entity.shown) (\(entity.name))" : entity.shown))</title>"
@@ -712,12 +740,13 @@ enum ERDrawing {
             let label = shownLabel(rel)
             guard !label.isEmpty else { continue }
             let w = labelWidth(rel, measure: measure)
-            svg += "<g class=\"rel-label\"><rect x=\"\(n(line.label.x - w / 2))\" y=\"\(n(line.label.y - 9))\" width=\"\(n(w))\" height=\"18\" rx=\"3\"/>"
+            svg += "<g class=\"rel-label\" data-r=\"\(line.relationship)\" data-a=\"\(rel.from)\" data-b=\"\(rel.to)\"><rect x=\"\(n(line.label.x - w / 2))\" y=\"\(n(line.label.y - 9))\" width=\"\(n(w))\" height=\"18\" rx=\"3\"/>"
                 + "<text x=\"\(n(line.label.x))\" y=\"\(n(line.label.y + 4))\" text-anchor=\"middle\">\(esc(label))</text></g>"
         }
         let name = diagram.accTitle ?? title ?? "ER diagram: \(diagram.entities.count) entit\(diagram.entities.count == 1 ? "y" : "ies")"
         let desc = diagram.accDescr.map { "<desc>\(esc($0))</desc>" } ?? ""
-        return "<figure class=\"cmds-map er\">"
+        let at = lines.map { " data-first=\"\($0.first)\" data-count=\"\($0.count)\" data-hash=\"\($0.hash)\"" } ?? ""
+        return "<figure class=\"cmds-map er\" data-er=\"\(ordinal)\"\(at)\(fixed.isEmpty ? "" : " data-arranged=\"\"")>"
             + "<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" viewBox=\"0 0 \(n(layout.width)) \(n(layout.height))\" width=\"\(n(layout.width))\" height=\"\(n(layout.height))\">"
             + "<title>\(esc(name))</title>\(desc)\(svg)</svg>"
             + "<div class=\"cmds-map-text\">\(twin(diagram))</div></figure>\n"
@@ -739,7 +768,8 @@ enum ERDrawing {
     }
 
     /// The crow's-foot mark of an end at `point` (on the box), the line leaving towards `toward`.
-    static func mark(_ end: ERDiagram.Relationship.End, at point: (x: Double, y: Double), toward: (x: Double, y: Double)) -> String {
+    static func mark(_ end: ERDiagram.Relationship.End, at point: (x: Double, y: Double), toward: (x: Double, y: Double),
+                     tie: String = "") -> String {
         let n = MermaidMap.n
         let dx = toward.x - point.x, dy = toward.y - point.y
         let length = max(0.001, (dx * dx + dy * dy).squareRoot())
@@ -767,15 +797,15 @@ enum ERDrawing {
             d = "M\(n(left.0)) \(n(left.1))L\(n(tip.0)) \(n(tip.1))L\(n(right.0)) \(n(right.1))M\(n(middle.0)) \(n(middle.1))L\(n(tip.0)) \(n(tip.1))"
             if end == .oneOrMore { d += bar(16) } else { extra = circle(20) }
         }
-        return "<g class=\"mark\"><path d=\"\(d)\"/>\(extra)</g>"
+        return "<g class=\"mark\"\(tie.isEmpty ? "" : " " + tie)><path d=\"\(d)\"/>\(extra)</g>"
     }
 
     /// The hidden text twin: a table per entity and a list of relationships, every label whole.
     static func twin(_ diagram: ERDiagram) -> String {
         let esc = { (text: String) in MermaidMap.escape(text).replacingOccurrences(of: "\n", with: " ") }
         var html = ""
-        for entity in diagram.entities {
-            html += "<table><caption>\(esc(entity.shown))\(entity.alias != nil ? " (\(esc(entity.name)))" : "")</caption>"
+        for (i, entity) in diagram.entities.enumerated() {
+            html += "<table data-e=\"\(i)\"><caption>\(esc(entity.shown))\(entity.alias != nil ? " (\(esc(entity.name)))" : "")</caption>"
             if !entity.attributes.isEmpty {
                 html += "<tr><th>Type</th><th>Name</th><th>Keys</th><th>Comment</th></tr>"
                 for a in entity.attributes {
@@ -786,12 +816,128 @@ enum ERDrawing {
         }
         if !diagram.relationships.isEmpty {
             html += "<ul>"
-            for rel in diagram.relationships {
+            for (r, rel) in diagram.relationships.enumerated() {
                 let a = diagram.entities[rel.from].shown, b = diagram.entities[rel.to].shown
-                html += "<li>\(esc(a)) (\(rel.fromEnd.words)) to \(esc(b)) (\(rel.toEnd.words)): \(esc(rel.label))\(rel.identifying ? "" : ", non-identifying")</li>"
+                html += "<li data-r=\"\(r)\" data-a=\"\(rel.from)\" data-b=\"\(rel.to)\">\(esc(a)) (\(rel.fromEnd.words)) to \(esc(b)) (\(rel.toEnd.words)): \(esc(rel.label))\(rel.identifying ? "" : ", non-identifying")</li>"
             }
             html += "</ul>"
         }
         return html
+    }
+}
+
+// MARK: - Arranged by hand (#878)
+
+/// Where the person dragged an entity's box (its top-left corner, in the drawing's coordinates). Kept by the app per
+/// file and diagram, by entity name; the Mermaid text is not changed.
+public struct ERPoint: Codable, Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public init(x: Double, y: Double) { self.x = x; self.y = y }
+
+    /// Coordinates a stored point may have (a corrupt or hostile file must not make a drawing huge).
+    public static let range = 0.0...20_000.0
+    public var isValid: Bool { x.isFinite && y.isFinite && Self.range.contains(x) && Self.range.contains(y) }
+}
+
+extension ERLayout {
+    /// The layout with the boxes in `fixed` (entity index → top-left) moved there and every line drawn again between
+    /// the boxes as they now stand: out of the facing sides, with one bend halfway (a self loop moves with its box).
+    mutating func arrange(_ fixed: [Int: ERPoint], diagram: ERDiagram) {
+        guard !fixed.isEmpty else { return }
+        let m = Self.margin
+        var moved = boxes
+        for (v, p) in fixed where moved.indices.contains(v) && p.isValid {
+            moved[v].x = max(m, p.x)
+            moved[v].y = max(m, p.y)
+        }
+        // Self loops and their labels follow their box.
+        lines = lines.map { line in
+            let rel = diagram.relationships[line.relationship]
+            guard rel.from == rel.to else { return line }
+            let dx = moved[rel.from].x - boxes[rel.from].x, dy = moved[rel.from].y - boxes[rel.from].y
+            var copy = line
+            copy.points = line.points.map { ($0.x + dx, $0.y + dy) }
+            copy.label = (line.label.x + dx, line.label.y + dy)
+            return copy
+        }
+        boxes = moved
+
+        enum Side { case top, bottom, left, right }
+        // Which sides a line leaves and enters by: vertical when the boxes are apart vertically more than across.
+        func sides(_ a: Box, _ b: Box) -> (Side, Side) {
+            let gapDown = b.y - (a.y + a.h), gapUp = a.y - (b.y + b.h)
+            let gapRight = b.x - (a.x + a.w), gapLeft = a.x - (b.x + b.w)
+            let vertical = max(gapDown, gapUp), horizontal = max(gapRight, gapLeft)
+            if vertical >= 24 && vertical >= horizontal || horizontal < 24 && vertical > horizontal {
+                return gapDown >= gapUp ? (.bottom, .top) : (.top, .bottom)
+            }
+            return gapRight >= gapLeft ? (.right, .left) : (.left, .right)
+        }
+        func centre(_ b: Box) -> (x: Double, y: Double) { (b.x + b.w / 2, b.y + b.h / 2) }
+        // Ends per box side, ordered by where the other box is, spread along the side.
+        struct End { var line: Int; var start: Bool; var toward: Double }
+        var ends: [String: [End]] = [:]
+        var chosen: [Int: (Side, Side)] = [:]
+        for (i, line) in lines.enumerated() {
+            let rel = diagram.relationships[line.relationship]
+            guard rel.from != rel.to else { continue }
+            let a = boxes[rel.from], b = boxes[rel.to]
+            let s = sides(a, b)
+            chosen[i] = s
+            let horizontalSide = { (side: Side) in side == .top || side == .bottom }
+            ends["\(rel.from)-\(s.0)", default: []].append(End(line: i, start: true, toward: horizontalSide(s.0) ? centre(b).x : centre(b).y))
+            ends["\(rel.to)-\(s.1)", default: []].append(End(line: i, start: false, toward: horizontalSide(s.1) ? centre(a).x : centre(a).y))
+        }
+        var port: [String: (x: Double, y: Double)] = [:]  // "line-start|end" → point
+        for (key, list) in ends {
+            let parts = key.split(separator: "-")
+            guard let v = Int(parts[0]) else { continue }
+            let box = boxes[v]
+            let sorted = list.sorted { $0.toward < $1.toward }
+            for (k, end) in sorted.enumerated() {
+                let t = Double(k + 1) / Double(sorted.count + 1)
+                let p: (x: Double, y: Double)
+                switch parts[1] {
+                case "top": p = (box.x + box.w * t, box.y)
+                case "bottom": p = (box.x + box.w * t, box.y + box.h)
+                case "left": p = (box.x, box.y + box.h * t)
+                default: p = (box.x + box.w, box.y + box.h * t)
+                }
+                port["\(end.line)-\(end.start)"] = p
+            }
+        }
+        for (i, s) in chosen {
+            guard let p = port["\(i)-true"], let q = port["\(i)-false"] else { continue }
+            let vertical = s.0 == .top || s.0 == .bottom
+            let points: [(x: Double, y: Double)]
+            let label: (x: Double, y: Double)
+            if vertical {
+                let mid = (p.y + q.y) / 2
+                points = [p, (p.x, mid), (q.x, mid), q]
+                label = ((p.x + q.x) / 2, mid)
+            } else {
+                let mid = (p.x + q.x) / 2
+                points = [p, (mid, p.y), (mid, q.y), q]
+                label = (mid, (p.y + q.y) / 2)
+            }
+            lines[i].points = points
+            lines[i].label = label
+        }
+        // The drawing grows to hold everything (boxes never go above or left of the margin).
+        var right = 0.0, bottom = 0.0
+        for b in boxes { right = max(right, b.x + b.w); bottom = max(bottom, b.y + b.h) }
+        for line in lines {
+            for p in line.points { right = max(right, p.x); bottom = max(bottom, p.y) }
+            right = max(right, line.label.x + line.labelWidth / 2)
+            bottom = max(bottom, line.label.y + Self.labelHeight / 2)
+        }
+        // Labels stay inside the drawing.
+        for i in lines.indices {
+            lines[i].label.x = max(lines[i].label.x, lines[i].labelWidth / 2 + 2)
+            lines[i].label.y = max(lines[i].label.y, Self.labelHeight / 2 + 2)
+        }
+        width = right + m
+        height = bottom + m
     }
 }

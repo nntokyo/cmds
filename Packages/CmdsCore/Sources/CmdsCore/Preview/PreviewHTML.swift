@@ -157,8 +157,30 @@ public enum PreviewHTML {
         .cmds-map .mark circle { fill: var(--bg); stroke: var(--fg); stroke-width: 1.3; }
         .cmds-map .rel-label rect { fill: var(--bg); }
         .cmds-map .rel-label text { font-size: 12px; }
+        figure.cmds-map.er[data-ready] { overflow: visible; }
+        .er-bar { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+        .er-bar button { flex: none; white-space: nowrap; font: inherit; color: var(--fg); background: var(--code-bg); border: 1px solid var(--border); border-radius: 5px; padding: 1px 8px; min-width: 26px; }
+        .er-bar button:hover { border-color: var(--muted); }
+        .er-bar button:focus-visible, .cmds-map .entity:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+        .er-pct { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+        .er-hint { min-width: 0; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .er-view { overflow: auto; max-height: 75vh; border: 1px solid var(--border); border-radius: 6px; cursor: grab; }
+        .er-view.panning { cursor: grabbing; }
+        .er-view svg { display: block; }
+        figure.er[data-ready] .entity { cursor: pointer; }
+        figure.er.dragging .entity { cursor: grabbing; }
+        .cmds-map .moving { opacity: .15; }
+        figure.er.focused svg [data-e]:not(.on), figure.er.focused svg [data-r]:not(.on) { opacity: .18; }
+        .cmds-map .entity.chosen > rect:first-of-type { stroke: var(--link); stroke-width: 2.5; }
+        .cmds-map .rel.on { stroke: var(--link); stroke-width: 2; }
+        .er-detail { position: relative; margin-top: 8px; padding: 8px 32px 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--code-bg); font-size: 13px; }
+        .er-detail table { margin: 0 0 6px; }
+        .er-detail caption { text-align: left; font-weight: 600; padding-bottom: 4px; }
+        .er-detail ul { margin: 4px 0 0; }
+        .er-edit { float: right; margin: 0 0 4px 8px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 1px 10px; }
+        .er-close { position: absolute; top: 4px; right: 6px; border: none; background: none; color: var(--muted); font-size: 16px; }
         .cmds-map-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
         .cmds-map-note { color: var(--muted); font-size: 12px; margin-top: -10px; }
-        @media print { figure.cmds-map { overflow: visible; } figure.cmds-map svg { max-width: 100%; height: auto; } }
+        @media print { figure.cmds-map { overflow: visible; } figure.cmds-map svg { max-width: 100%; height: auto; } .er-bar, .er-detail { display: none; } .er-view { max-height: none; overflow: visible; border: none; } }
         """
 }

@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - An account switch waits for the commands Claude Code left running in the background (its Bash tool's `run_in_background`) before quitting it, up to 30 minutes; the banner offers Switch Now, and the note after the switch names the commands that may have been stopped (#858).
 
+### Added
+
+- ER diagrams in the Markdown preview can be explored and arranged: zoom, fit and pan; click a table to highlight its relationships and see its attributes and relationships in full; drag tables (or ⌥ arrow keys) to arrange them, kept per file without changing the Markdown, with Reset Layout; edit a table's name, attributes and relationships, or add a table, in a sheet that rewrites only the changed lines of that diagram (⌘Z undoes) (#878).
+
 ## [0.113.0] - 2026-12-17
 
 ### Added
