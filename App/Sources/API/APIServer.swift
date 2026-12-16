@@ -1211,7 +1211,7 @@ final class APIServer {
             try controller.swapPanes(a: try params.required("a"), b: try params.required("b"))
         case "pane.send_text":
             try controller.sendText(paneID: try params.string("pane"), text: try params.required("text"),
-                                    openedBy: try params.string("openedBy"))
+                                    openedBy: try params.string("openedBy"), caller: try params.string("caller"))
             // The commands finished so far: `pane.wait_command` with `after` waits for the one just typed.
             return ["commandSeq": .number(Double(try controller.resolvePane(try params.string("pane")).lastCommand?.seq ?? 0))]
         case "pane.read_text":

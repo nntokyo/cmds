@@ -237,9 +237,10 @@ cmds treats an account's config folder as two kinds of things:
    - a switch's continue run stays in its pane (problem 2);
    - the input box read again before Return, and the raw-send guard (3);
    - the note's CronList wording (part of 4);
-   - the reconnect backoff (6);
-   - the configuration check (5), read only, in `cmds accounts`, Settings and the switch's warning.
+   - the reconnect backoff (6).
 2. **Next:**
+   - the configuration check (5), read only, in `cmds accounts`, Settings and the switch's warning (moved here so the
+     first fixes ship sooner);
    - the *resuming* phase, saved;
    - lineage;
    - the account question with both wordings, waiting through it, and the Exit / Change login outcome.

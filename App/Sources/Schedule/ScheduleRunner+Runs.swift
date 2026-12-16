@@ -22,6 +22,9 @@ final class ActiveScheduleRun {
     /// The pane's screen and since when it has looked like that (reset on every state change).
     var screen = ScreenStability()
     var enterAt: Date?
+    /// The prompt pasted and not yet sent, and since when Return waits for the box to hold only it (#858).
+    var pasted: String?
+    var returnHeldSince: Date?
     /// The transcript of the Claude Code session the prompt went to, once found (#790).
     var transcriptPath: String?
     /// Since when the run waits for another run to finish with its pane (`ScheduleRunner.claim`).
@@ -94,6 +97,9 @@ extension ScheduleRunner {
             if let account = action.account { return account }
             // "When work resets": the session continues under work (if it moved to another account, it is skipped).
             if let triggerAccount { return triggerAccount }
+            // Its pane only (#858): the session may run there as Claude Code's copy under the new account, while the
+            // history still names the old one, whose limit could keep the run waiting for hours.
+            if action.ownPaneOnly { return ownPane(action)?.claudeAccount }
             switch sessionPane(action) {
             case .pane(let pane):
                 return pane.claudeAccount ?? sessionRecord(action.sessionID, agent: .claude, in: pane)?.account
@@ -152,7 +158,7 @@ extension ScheduleRunner {
             scheduleLog.info("run \(run.record.id, privacy: .public): the session already runs in the pane, no resume typed")
             move(run, to: .waitingForAgent, now: now)
         case .enter:
-            pressReturn(run, now: now)
+            pressReturn(run, agent: observation.agent, now: now)
         case .answerTrust:
             answerTrust(run, now: now)
         case .succeed(let reason):
@@ -367,11 +373,22 @@ extension ScheduleRunner {
         // One paste (bracketed when Claude Code asks for it), so line breaks stay in the prompt; Return follows.
         // `sendText` would turn each line break into Return and send the prompt in pieces (#762).
         terminal.pastePrompt(prompt)
+        run.pasted = prompt
         move(run, to: .typing, now: now)
     }
 
-    private func pressReturn(_ run: ActiveScheduleRun, now: Date) {
+    private func pressReturn(_ run: ActiveScheduleRun, agent: AgentKind?, now: Date) {
         guard let terminal = terminal(of: run) else { return finish(run, .failed, .paneClosed) }
+        // Read the box again (#858): text a resumed agent put back, or a person typed, after the paste would be sent
+        // with it. A few seconds for the screen to settle, then the run fails with the text left in place.
+        if let pasted = run.pasted, !terminal.mayPressReturn(after: pasted, agent: agent) {
+            let since = run.returnHeldSince ?? now
+            run.returnHeldSince = since
+            if now.timeIntervalSince(since) < ScheduleRunTiming.returnCheckGrace { return }
+            scheduleLog.notice("run \(run.record.id, privacy: .public): input box changed before Return, not sent")
+            return finish(run, .failed, .inputChanged)
+        }
+        run.pasted = nil
         terminal.sendText("\r")
         run.enterAt = now
         move(run, to: .confirming, now: now)

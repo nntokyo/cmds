@@ -145,4 +145,23 @@ extension TerminalSurface {
         guard let message = ChatMessageText.pasteable(text) else { return }
         pasteText(message)
     }
+
+    /// Whether the agent's input box holds just `text` as `pastePrompt` pasted it, read before Return (#858).
+    func pasteCheck(_ text: String) -> AgentInputBox.PasteCheck {
+        let pasted = ChatMessageText.pasteable(text) ?? text
+        if let rows = visibleStyledRows() {
+            return AgentInputBox.check(pasted: pasted, rows: rows.map(\.text), runs: rows.map(\.runs))
+        }
+        return AgentInputBox.check(pasted: pasted, rows: visibleText().components(separatedBy: "\n"))
+    }
+
+    /// Return may follow a paste: the box holds only it, or (Codex) no box cmds can read. Claude Code with no box
+    /// shows a dialog, which Return would answer.
+    func mayPressReturn(after text: String, agent: AgentKind?) -> Bool {
+        switch pasteCheck(text) {
+        case .matches: return true
+        case .differs: return false
+        case .unknown: return agent != nil && agent != .claude
+        }
+    }
 }

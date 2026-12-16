@@ -950,6 +950,8 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
     case ambiguousSession
     /// An `ownPaneOnly` run: its pane went on with another session (#858).
     case sessionMovedOn
+    /// The agent's input box held more than the pasted prompt when Return was due: nothing was sent (#858).
+    case inputChanged
     case movedToOtherAccount
     case notClaude
     case notCodex
@@ -1018,6 +1020,7 @@ public enum ScheduleReason: String, Codable, CaseIterable, Sendable {
         case .differentSession: return "the pane was running a different session"
         case .ambiguousSession: return "several panes hold the session"
         case .sessionMovedOn: return "the pane went on with another session (nothing was resumed elsewhere)"
+        case .inputChanged: return "the input box held other text when Return was due, so nothing was sent (the text is still there)"
         case .movedToOtherAccount: return "the session had moved to another account"
         case .notClaude: return "the agent in the pane is not Claude Code"
         case .notCodex: return "the agent in the pane is not Codex"

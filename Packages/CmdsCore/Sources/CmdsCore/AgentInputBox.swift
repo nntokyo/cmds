@@ -40,6 +40,72 @@ public enum AgentInputBox {
         return containsTypedText(rows[row], runs: runs?[safe: row], skippingMark: true) ? .typed : .empty
     }
 
+    /// Whether the box holds exactly `pasted`, read just before cmds presses Return after pasting it (#858): text a
+    /// resumed agent put back, or a person typed, between the paste and Return must not be sent with it.
+    /// - `.matches`: the box's text is the paste (white space aside: the box wraps long lines), or Claude Code shows it
+    ///   collapsed (`[Pasted text #1 +12 lines]`) and nothing else, or the box shows the paste's last lines with its
+    ///   first ones scrolled away (`↑ N more`).
+    /// - `.differs`: anything else in the box (more text, other text, a part of it).
+    /// - `.unknown`: no box on screen.
+    /// - Codex: its prompt row and the rows under it, up to a blank row, must start with the paste. Rows under the
+    ///   input may be its own hints, so text after the paste is not told apart there; text before it is.
+    public enum PasteCheck: Equatable, Sendable { case matches, differs, unknown }
+
+    public static func check(pasted: String, rows: [String], runs: [[StyleRun]]? = nil) -> PasteCheck {
+        let want = squeezed(pasted)
+        if let box = claudeBox(rows) {
+            let scrolled = claudeBoxScrolled(rows, box: box) || rows[box.upperBound].contains("↓")
+                || rows[box.lowerBound - 1].contains("↑")
+            let text = squeezed(box.enumerated().map { offset, row in
+                visibleText(rows[row], runs: runs?[safe: row], skippingMark: offset == 0 && !claudeBoxScrolled(rows, box: box))
+            }.joined())
+            if text == want, !scrolled { return .matches }
+            // Claude Code collapses a long paste into one token: only cmds' own paste can be in it, and nothing else.
+            if !scrolled, text.range(of: #"^\[Pastedtext#\d+(\+\d+lines)?\]$"#, options: .regularExpression) != nil,
+               pasted.count > 200 || pasted.contains("\n") {
+                return .matches
+            }
+            // Earlier lines scrolled away: the rows shown must be the paste's last part, and the paste long enough to
+            // need scrolling. Text put before the paste would be in the hidden part; cmds cannot see it (named in the
+            // guide), but text after it, or a different end, is caught.
+            if scrolled, !text.isEmpty, want.hasSuffix(text), want.count > text.count { return .matches }
+            return .differs
+        }
+        guard let row = codexRow(rows) else { return .unknown }
+        let below = rows[row...].prefix { !$0.allSatisfy(\.isWhitespace) }
+        let text = squeezed(below.enumerated().map { offset, line in
+            visibleText(line, runs: runs?[safe: row + offset], skippingMark: offset == 0)
+        }.joined())
+        return text.hasPrefix(want) && !want.isEmpty ? .matches : .differs
+    }
+
+    /// The row's characters that are not drawn as a placeholder, without the prompt mark when `skippingMark`.
+    static func visibleText(_ row: String, runs: [StyleRun]?, skippingMark: Bool) -> String {
+        var column = 0
+        var markSkipped = !skippingMark
+        var text = ""
+        for character in row {
+            let width = TerminalCells.width(of: character)
+            defer { column += width }
+            if !markSkipped {
+                if character.isWhitespace { continue }
+                markSkipped = true
+                continue
+            }
+            if let runs, let style = runs.first(where: { $0.column <= column && column < $0.end })?.style,
+               isPlaceholder(style), !style.attributes.contains(.inverse) {
+                continue
+            }
+            text.append(character)
+        }
+        return text
+    }
+
+    /// Text without any white space: the box wraps a long line anywhere and indents its later rows.
+    static func squeezed(_ text: String) -> String {
+        String(text.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.map(Character.init))
+    }
+
     public static func hasTypedText(rows: [String], runs: [[StyleRun]]? = nil) -> Bool {
         state(rows: rows, runs: runs) == .typed
     }

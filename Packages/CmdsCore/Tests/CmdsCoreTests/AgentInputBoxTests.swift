@@ -152,4 +152,53 @@ final class AgentInputBoxTests: XCTestCase {
         let placeholder = ["• Done.", "", "› Ask Codex to do anything", "", "  gpt-5 · 12% context left"]
         XCTAssertFalse(AgentInputBox.hasTypedText(rows: placeholder, runs: runs(placeholder, [2: [StyleRun(column: 2, length: 25, style: faint)]])))
     }
+
+    // MARK: Read again before Return (#858)
+
+    func testPasteCheckMatchesOnlyCmdsOwnText() {
+        let note = "cmds moved this session to the Claude account “spare”. Continue where you left off."
+        XCTAssertEqual(AgentInputBox.check(pasted: note, rows: claude(["❯ " + note])), .matches)
+        // Wrapped across rows, later rows indented.
+        let wrapped = claude(["❯ cmds moved this session to the Claude account “spare”.", "  Continue where you left off."])
+        XCTAssertEqual(AgentInputBox.check(pasted: note, rows: wrapped), .matches)
+        // Text put back before or after the paste, or a part of it.
+        XCTAssertEqual(AgentInputBox.check(pasted: note, rows: claude(["❯ old instruction from 15:05 " + note])), .differs)
+        XCTAssertEqual(AgentInputBox.check(pasted: note, rows: claude(["❯ " + note + " yes"])), .differs)
+        XCTAssertEqual(AgentInputBox.check(pasted: "rm -rf build", rows: claude(["❯ rm -rf"])), .differs, "a prefix is not the paste")
+        XCTAssertEqual(AgentInputBox.check(pasted: "continue", rows: claude(["❯ "])), .differs, "the paste did not arrive")
+        // No box: a dialog (the account question) took its place.
+        XCTAssertEqual(AgentInputBox.check(pasted: note, rows: ["This session belongs to another account", "❯ Exit Claude Code"]), .unknown)
+    }
+
+    func testPasteCheckWithPlaceholderAndCursor() {
+        let rows = claude(["❯ continue Try \"fix lint\""])
+        let placeholderStart = 11
+        let styled = runs(rows, [3: [StyleRun(column: placeholderStart, length: 29, style: faint)]])
+        XCTAssertEqual(AgentInputBox.check(pasted: "continue", rows: rows, runs: styled), .matches, "grey suggestion text is not in the box")
+        XCTAssertEqual(AgentInputBox.check(pasted: "continue", rows: rows), .differs, "without styles, all text counts")
+        let cursorRows = claude(["❯ continue "])
+        let cursor = runs(cursorRows, [3: [StyleRun(column: 2, length: 1, style: inverse)]])
+        XCTAssertEqual(AgentInputBox.check(pasted: "continue", rows: cursorRows, runs: cursor), .matches, "the cursor over a typed letter is text")
+    }
+
+    func testPasteCheckCollapsedAndScrolled() {
+        let long = (1...12).map { "line \($0) of a long note" }.joined(separator: "\n")
+        XCTAssertEqual(AgentInputBox.check(pasted: long, rows: claude(["❯ [Pasted text #1 +12 lines]"])), .matches)
+        XCTAssertEqual(AgentInputBox.check(pasted: long, rows: claude(["❯ hi [Pasted text #1 +12 lines]"])), .differs)
+        XCTAssertEqual(AgentInputBox.check(pasted: "short", rows: claude(["❯ [Pasted text #1]"])), .differs, "a short paste is never collapsed")
+        let scrolledRows = ["⏺ Done.", "", "──── ↑ 9 more " + String(repeating: "─", count: 40), "  line 11 of a long note",
+                            "  line 12 of a long note", rule, "  ⏵⏵ auto"]
+        XCTAssertEqual(AgentInputBox.check(pasted: long, rows: scrolledRows), .matches, "the paste's last lines")
+        var other = scrolledRows
+        other[4] = "  line 12 of a long note and more"
+        XCTAssertEqual(AgentInputBox.check(pasted: long, rows: other), .differs)
+    }
+
+    func testPasteCheckCodex() {
+        let rows = ["• Ran tests", "", "› continue", "", "  ⏎ send   ⌃J newline"]
+        XCTAssertEqual(AgentInputBox.check(pasted: "continue", rows: rows), .matches)
+        var typed = rows
+        typed[2] = "› old text continue"
+        XCTAssertEqual(AgentInputBox.check(pasted: "continue", rows: typed), .differs)
+    }
 }

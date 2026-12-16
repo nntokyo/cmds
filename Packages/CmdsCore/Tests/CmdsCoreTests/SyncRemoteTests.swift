@@ -92,30 +92,64 @@ final class SyncRemoteTests: XCTestCase {
         var now = 1_000.0
         var delays: [TimeInterval] = []
         for _ in 0..<10 {
+            backoff.launched(now: now)
             now += 5  // ssh ran 5 s, past the old 4 s settle time
-            delays.append(backoff.exited(ranFor: 5, now: now))
+            delays.append(backoff.ended(now: now))
             now += delays.last!
         }
         XCTAssertEqual(delays, [2, 4, 8, 16, 32, 64, 128, 256, 300, 300])
         XCTAssertEqual(backoff.failures, 10)
-        _ = backoff.exited(ranFor: SyncRemote.Backoff.upAfter, now: now)
+        backoff.launched(now: now)
+        backoff.ended(now: now + SyncRemote.Backoff.upAfter)
         XCTAssertEqual(backoff.failures, 0, "a connection that stayed up starts afresh")
     }
 
-    /// Network changes and sync-server restarts get one early try per wait, however many updates arrive.
-    func testOneEarlyTryPerWait() {
+    /// Network changes, wakes and sync-server restarts: one early try between two tries on schedule, and a failed
+    /// early try earns no other (review of #858).
+    func testOneEarlyTryBetweenScheduledTries() {
         var backoff = SyncRemote.Backoff()
-        for _ in 0..<5 { _ = backoff.exited(ranFor: 1, now: 100) }
+        var now = 100.0
+        for _ in 0..<5 { now = max(now, backoff.nextAllowed); backoff.launched(now: now); now += 1; backoff.ended(now: now) }
         let wait = backoff.nextAllowed
-        XCTAssertEqual(wait, 100 + 32)
-        XCTAssertTrue(backoff.mayLaunchNow(now: 101), "the wait's early try")
-        XCTAssertFalse(backoff.mayLaunchNow(now: 102))
-        XCTAssertFalse(backoff.mayLaunchNow(now: 120))
-        XCTAssertTrue(backoff.mayLaunchNow(now: wait), "after the wait")
-        _ = backoff.exited(ranFor: 1, now: 200)
-        XCTAssertTrue(backoff.mayLaunchNow(now: 201), "a new wait has its own early try")
+        XCTAssertEqual(wait, now + 32)
+        XCTAssertTrue(backoff.mayLaunchNow(now: now + 1), "the wait's early try")
+        backoff.launched(now: now + 1)
+        backoff.ended(now: now + 2)  // the early try failed at once
+        for t in stride(from: now + 3, to: backoff.nextAllowed, by: 1) {
+            XCTAssertFalse(backoff.mayLaunchNow(now: t), "a flapping network gets nothing more before the scheduled try (\(t))")
+        }
+        let scheduled = backoff.nextAllowed
+        XCTAssertTrue(backoff.mayLaunchNow(now: scheduled))
+        backoff.launched(now: scheduled)
+        backoff.ended(now: scheduled + 1)
+        XCTAssertTrue(backoff.mayLaunchNow(now: scheduled + 2), "after a try on schedule, the next wait has its early try")
+    }
+
+    /// No early try when the scheduled one is close anyway.
+    func testNoEarlyTryNearTheScheduledOne() {
+        var backoff = SyncRemote.Backoff()
+        backoff.launched(now: 0)
+        backoff.ended(now: 1)  // waits 2 s
+        XCTAssertFalse(backoff.mayLaunchNow(now: 1.5))
+        XCTAssertTrue(backoff.mayLaunchNow(now: 3))
+    }
+
+    /// A sync server restarting every few seconds stops ssh each time: each stop is an attempt (review of #858).
+    func testStoppedRunsCount() {
+        var backoff = SyncRemote.Backoff()
+        var now = 0.0
+        var launches = 0
+        while now < 600 {
+            if backoff.mayLaunchNow(now: now) {
+                backoff.launched(now: now)
+                launches += 1
+            }
+            now += 3
+            if backoff.launchedAt != nil { backoff.ended(now: now) }  // stopped by the restart
+        }
+        XCTAssertLessThanOrEqual(launches, 20, "not one every 3 s (\(launches))")
         backoff.reset()
         XCTAssertEqual(backoff.failures, 0)
-        XCTAssertTrue(backoff.mayLaunchNow(now: 0))
+        XCTAssertTrue(backoff.mayLaunchNow(now: now))
     }
 }
