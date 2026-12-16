@@ -7,26 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.110.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.110.0</link>
-      <sparkle:version>134</sparkle:version>
-      <sparkle:shortVersionString>0.110.0</sparkle:shortVersionString>
+      <title>cmds 0.111.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.111.0</link>
+      <sparkle:version>135</sparkle:version>
+      <sparkle:shortVersionString>0.111.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 12:41:34 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 13:29:18 GMT</pubDate>
       <description><![CDATA[
-<h3>追加</h3>
+<h3>変更</h3>
 <ul>
-<li><code>cmds accounts check-config</code>：Claude の各アカウントの指示（CLAUDE.md、agents、skills、commands、output styles、settings.json のキー名、plugins）を最初のアカウントと比べ、違うもの・ないもの・多いものを示します。読むだけで、ファイルを書き換えたり消したりしません。中身や設定の値は出しません。アカウントの切り替えの知らせには、違う指示を三つまで書き添えます（#858）。</li>
+<li>アカウントの切り替えのあと、会話が戻るまでペインは「再開中」になります。その間はペインに何も打ち込まず、途中で cmds が再起動しても、会話は切り替え先のアカウントで再開します（会話を始めたアカウントへ戻しません）。Claude Code のアカウントの質問（「This session belongs to another account」と「Continue this session as …?」の両方）を見分け、答えはあなたに任せます。続きを伝える知らせはあなたが答えるのを待ち、Exit や Change login を選ぶと切り替えをもう一度勧めます（#858）。</li>
+<li>Claude Code が別のログインで会話をコピー（新しい id）して続けたとき、cmds はコピーへ会話を追いかけます。続きの知らせ、次の切り替え、再起動がコピーに届き、別の会話として飛ばしません（#858）。</li>
 </ul>
-<h3>Added</h3>
+<h3>Changed</h3>
 <ul>
-<li><code>cmds accounts check-config</code> compares each Claude account's instructions (CLAUDE.md, agents, skills, commands, output styles, settings key names, plugins) with the first account's and lists what differs, is missing or is extra. It only reads: no file is changed or deleted, and no contents or values are shown. The notice after an account switch names up to three instruction items that differ (#858).</li>
+<li>After an account switch the pane stays <em>resuming</em> until the session is back: nothing is typed into it meanwhile, and a restart in between resumes the session under the new account instead of moving it back to the account that started it. Claude Code's account question is recognized in both wordings ("This session belongs to another account", "Continue this session as …?") and left to you; the switch's continue note waits for your answer, and Exit or Change login offers the switch again (#858).</li>
+<li>cmds follows a conversation into the copies Claude Code makes of it under another login (a new session id), so continue notes, later switches and restarts reach the copy instead of skipping it as another session (#858).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.110.0/cmds-0.110.0.dmg" length="21726002" type="application/octet-stream" sparkle:edSignature="bpAOIvpaP6tSP/Ic6lsZVsdoKRB3TfqW5vJAXecvUiyFr8F6PgJ7wnWLW7DyGxZHONF6yBaz6sVwzFDcgmMKBA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.111.0/cmds-0.111.0.dmg" length="21762087" type="application/octet-stream" sparkle:edSignature="fqyOJm2m9vOljhPD/D5S9fVGxbEFUhn0Qpgqw2cNGrm6tUJdw2TdqdJusKktvFubMdkimkz5moq1pddLCeJoBA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: zL5uzebRg3OQZa3/JzJvvzSBYipRScWu1dVTBaAyVcjy+TsHJMCunAwvuB7tNSCHCCDvHW61Ju9UMcBWxXDzDA==
-length: 2250
+edSignature: jPKX/7fngJI10RsNBxbH4HrqjvjBysCrmeTk81R8c+GPa01/lscHt2Cv/g9qAgty+fdFkMvP/H2N+VrueUElBQ==
+length: 3008
 -->
