@@ -350,10 +350,16 @@ extension AppController {
     /// Only the account the pane's Claude Code reported (never the default-folder guess), only a limit of the whole
     /// account, and not once the pane's Claude Code has worked since the limit was seen (it is not limited after all).
     func isOnLimitedAccount(_ pane: Pane, now: Date = Date()) -> Bool {
+        paneAccountLimit(pane, now: now) != nil
+    }
+
+    /// The limit `isOnLimitedAccount` goes by, for when it resets.
+    func paneAccountLimit(_ pane: Pane, now: Date = Date()) -> ClaudeAccountLimit? {
         guard pane.ssh == nil, pane.accountSwitch?.isBusy != true, let name = pane.claudeAccount,
               let account = claudeAccounts.account(named: name), account.isLimited(at: now),
-              let limit = account.limit, limit.coversWholeAccount else { return false }
-        return !pane.agentSignals.workedSince(limit.detectedAt)
+              let limit = account.limit, limit.coversWholeAccount,
+              !pane.agentSignals.workedSince(limit.detectedAt) else { return nil }
+        return limit
     }
 
     private func handleLimitHit(_ pane: Pane, _ hit: ClaudeLimitHit, key: String, now: Date) {

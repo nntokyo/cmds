@@ -73,8 +73,8 @@ public enum ScheduleRunTiming {
         public var accountLimited = false
         public var accountFreeIn: TimeInterval?
         public var accountSwitchInProgress = false
-        /// The pane queue only: the pane's own Claude account is limited and no switch is moving it (#858). A run's
-        /// account is `accountLimited`.
+        /// The pane's own Claude account is limited and no switch is moving it (#858); for a run, `accountFreeIn` is
+        /// then how long until its reset. A run's own account (for the workspace it opens) is `accountLimited`.
         public var paneAccountLimited = false
         public var resumeQueued = false
         /// The agent shows a choice (a permission prompt, the folder trust question): `showsChoice(screen:)`.
@@ -275,6 +275,16 @@ public enum ScheduleRunTiming {
                 let waited = min(elapsed, o.sinceStartDialog ?? elapsed)
                 return waited >= agentStartTimeout ? .fail(.agentDidNotStart) : .wait
             }
+        }
+        // The pane's Claude account is at its limit and no switch moves it (#858): the prompt would only get the limit
+        // error. Waited for the switch or the reset within `accountWait`; the schedule's next run takes over when it
+        // comes round first. (A message for the agent is kept for the pane instead: its queue holds it the same way.)
+        if o.paneAccountLimited, !o.accountSwitchInProgress, o.agent == .claude {
+            if !expect.ownsPane, let left = o.untilNextRun, left <= handOverLead, left > -handOverLead {
+                return .skip(.accountStillLimited)
+            }
+            guard let freeIn = o.accountFreeIn, elapsed + freeIn <= accountWait else { return .fail(.accountStillLimited) }
+            return .wait
         }
         let idle: Bool
         switch o.agent {

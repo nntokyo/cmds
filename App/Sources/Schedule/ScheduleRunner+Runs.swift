@@ -38,6 +38,8 @@ final class ActiveScheduleRun {
     var trustAnswerable: Bool?
     /// Returns pressed on it, and when last: a Return lost while Claude Code was not reading yet is tried once more.
     var trustAnswers = 0
+    /// The run waited because its pane's Claude account was limited (#858).
+    var heldByPaneLimit = false
     var trustAnsweredAt: Date?
 
     init(record: ScheduleRun, schedule: Schedule, now: Date) {
@@ -140,6 +142,15 @@ extension ScheduleRunner {
         guard active.contains(where: { $0 === run }) else { return }
         yieldToQueuedResume(run, now: now)
         let observation = observe(run, now: now)
+        if observation.paneAccountLimited {
+            // A message for the agent waits in the pane's queue, which holds it until a switch or the reset (#858).
+            if keepForPane(run) { return }
+            run.heldByPaneLimit = true
+        } else if run.heldByPaneLimit {
+            // The switch moved the pane, or the limit reset: the waits for the agent are timed from now.
+            run.heldByPaneLimit = false
+            run.stateSince = now
+        }
         let decision = ScheduleRunTiming.step(state: run.record.state, observation: observation,
                                               elapsed: now.timeIntervalSince(run.stateSince), expect: run.expect)
         switch decision {
@@ -214,6 +225,11 @@ extension ScheduleRunner {
                                    enterAt: run.enterAt, now: now)
         // An instruction kept for the pane is being typed (`PaneQueueRunner`): wait for it.
         o.otherInputInProgress = controller.paneQueue.isTyping(in: pane)
+        // The pane's Claude account is at its limit and no switch moves it (#858).
+        if run.record.state == .waitingForAgent, o.agent == .claude, let limit = controller.paneAccountLimit(pane, now: now) {
+            o.paneAccountLimited = true
+            o.accountFreeIn = limit.resetsAt.timeIntervalSince(now)
+        }
         if run.record.state == .waitingForAgent, o.foreground == .agent, o.choiceOnScreen || o.inputBoxMissing {
             run.startDialogAt = now
             if o.choiceOnScreen { run.choiceAt = now }
