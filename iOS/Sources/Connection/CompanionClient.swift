@@ -461,8 +461,13 @@ final class CompanionClient {
                 pendingPairingCode = nil
                 status = .failed(message: info.localizedMessage)
             default:
-                previewFiles.requestFailed(info.message) // per-request error; connection stays up
-                chats.requestFailed()
+                // Per-request error; the connection stays up. Macs that name the request: only that one fails.
+                if info.request == "requestChat" {
+                    chats.requestFailed()
+                } else {
+                    previewFiles.requestFailed(info.message)
+                    if info.request == nil { chats.requestFailed() }
+                }
             }
             if info.code.isAuthFailure {
                 diagnostics.failed(linkPath, "Mac refused: \(info.code.rawValue)")

@@ -40,7 +40,7 @@ extension SyncServer {
         if let before = request.before {
             // Show Earlier: from what was read for the followed pane.
             guard let follow = client.chatFollow, follow.paneID == request.paneID, follow.opened else {
-                return sendError(.badRequest, "follow the pane's chat first", to: client)
+                return sendError(.badRequest, "follow the pane's chat first", to: client, request: "requestChat")
             }
             // Always the page before what the phone has now (a reset may have moved it since it asked).
             _ = before
@@ -54,7 +54,7 @@ extension SyncServer {
             return
         }
         guard let pane = AppController.shared.pane(id: request.paneID) else {
-            return sendPaneNotFound(request.paneID, to: client)
+            return sendPaneNotFound(request.paneID, to: client, request: "requestChat")
         }
         client.chatFollow = follow(pane)
         startChatTimer()

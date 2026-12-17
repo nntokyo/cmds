@@ -208,9 +208,13 @@ public enum ServerMessage: Equatable, Sendable {
     public struct ErrorInfo: Codable, Equatable, Sendable {
         public var code: SyncErrorCode
         public var message: String
-        public init(code: SyncErrorCode, message: String) {
+        /// The type of the request refused (`requestChat`), when the Mac names it; nil from older Macs and for the
+        /// rest, which a phone takes as its file request's (`requestFile`), as before.
+        public var request: String?
+        public init(code: SyncErrorCode, message: String, request: String? = nil) {
             self.code = code
             self.message = message
+            self.request = request
         }
     }
 

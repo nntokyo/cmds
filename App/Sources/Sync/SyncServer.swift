@@ -664,7 +664,9 @@ final class SyncServer {
             guard allowsSignIns(client) else { return }
             actOnSignIns(action, from: client)
         case .requestChat(let request):
-            guard client.wantsChat else { return sendError(.badRequest, "chat not announced", to: client) }
+            guard client.wantsChat else {
+                return sendError(.badRequest, "chat not announced", to: client, request: "requestChat")
+            }
             requestChat(request, from: client)
         case .chatAction(let action):
             guard client.wantsChat else { return sendError(.badRequest, "chat not announced", to: client) }
@@ -1105,13 +1107,14 @@ final class SyncServer {
         client.connection.send(data, thenClose: close)
     }
 
-    func sendPaneNotFound(_ paneID: String, to client: Client) {
-        sendError(.notFound, "pane not found: \(paneID.prefix(64))", to: client)
+    func sendPaneNotFound(_ paneID: String, to client: Client, request: String? = nil) {
+        sendError(.notFound, "pane not found: \(paneID.prefix(64))", to: client, request: request)
     }
 
-    func sendError(_ code: SyncErrorCode, _ message: String, to client: Client, close: Bool = false) {
+    func sendError(_ code: SyncErrorCode, _ message: String, to client: Client, close: Bool = false,
+                   request: String? = nil) {
         if close { client.closing = true }
-        send(.error(.init(code: code, message: message)), to: client, close: close)
+        send(.error(.init(code: code, message: message, request: request)), to: client, close: close)
     }
 
     private func broadcast(_ message: ServerMessage) {

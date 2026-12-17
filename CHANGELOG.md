@@ -9,7 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- iPhone chat: Show Earlier no longer keeps loading when the Mac refuses the request; it can be tapped again (#999).
+- iPhone chat: Show Earlier no longer keeps loading when the Mac refuses the request; it can be tapped again (#999). The Mac now
+  names the refused request in its error, so a refused chat request no longer fails a file preview that is loading
+  on the phone (#1001).
 
 ## [0.141.0] - 2026-12-18
 
