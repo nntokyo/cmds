@@ -49,6 +49,7 @@ extension DeviceService {
         guard live[paneID] == nil else { return }
         let preview = AppController.shared.pane(id: paneID)?.preview
         preview?.noticeBar.show(nil)
+        preview?.liveDevice = (device.name, device.runtime, file.path)
         installPointer(device, file: file.path, in: preview, paneID: paneID)
         liveDevices[paneID] = device
         live[paneID] = Task { [weak self] in
@@ -152,7 +153,12 @@ extension DeviceService {
         let devices = await list()
         guard showing(file, in: paneID) != nil, live[paneID] == nil else { return }
         let matches = devices.filter { Self.liveStem($0.id) == stem }
-        guard let device = matches.first(where: { $0.id == stem }) ?? matches.first(where: { $0.state == .booted }) ?? matches.first else {
+        let found = matches.first(where: { $0.id == stem }) ?? matches.first(where: { $0.state == .booted }) ?? matches.first
+        // A restored view is named by its device even while stopped (#987).
+        if let found, let preview = AppController.shared.pane(id: paneID)?.preview, preview.path == file {
+            preview.liveDevice = (found.name, found.runtime, file)
+        }
+        guard let device = found else {
             showStopped(paneID: paneID, file: file, text: String(localized: "Live view stopped: the device is no longer available.", comment: "Device live view notice (#919)"))
             return
         }

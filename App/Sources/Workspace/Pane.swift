@@ -321,11 +321,11 @@ final class Pane {
         browser = nil
         files = nil
         self.preview = preview
-        title = preview.fileName
+        title = preview.displayName
         container = PaneContainerView(paneID: id, content: preview)
         preview.onStateChange = { [weak self, unowned preview] in
             guard let self else { return }
-            self.title = preview.fileName
+            self.title = preview.displayName
             self.controller?.paneDidChange(self)
         }
         preview.onMapAction = { [weak self] action, path in self?.controller?.confirmMapAction(action, file: path) }
