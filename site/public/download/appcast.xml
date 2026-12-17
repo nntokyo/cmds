@@ -7,34 +7,31 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.130.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.130.0</link>
-      <sparkle:version>154</sparkle:version>
-      <sparkle:shortVersionString>0.130.0</sparkle:shortVersionString>
+      <title>cmds 0.131.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.131.0</link>
+      <sparkle:version>155</sparkle:version>
+      <sparkle:shortVersionString>0.131.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 13:08:03 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 16:36:27 GMT</pubDate>
       <description><![CDATA[
-<h3>追加</h3>
+<h2>cmds 0.131.0</h2>
 <ul>
-<li>マインドマップやロードマップの項目にペインのタグ（<code>@t1a2b3c4d</code>）を書くと、プレビューでリンクになります。クリックすると、どのファイルの何行目か、送り先のペインとエージェント、送る文面を示して確認します（既定のボタンはキャンセル）。「送信」でそのペインの待ち行列に入り、Claude Code か Codex の手が空いたときに入力されます。見えない文字を含むもの、500 文字を超えるもの、<code>!</code> や <code>/</code> で始まるものはリンクになりません（#852）。</li>
+<li>Android エミュレーターのライブ画面をクリックするとタップ、ドラッグするとスワイプになります。</li>
+<li>デバイスのライブ画面に Flutter のホットリロード／ホットリスタートのボタンを追加しました（そのデバイスの <code>flutter run</code> を動かしているペインに r / R を入力します）。</li>
+<li>SSH ペインで Return を押しても 10 秒間何も返ってこないとき、「接続が切れているかもしれません」と表示し、再接続できるようにしました。ssh の設定は変えません。</li>
+<li><code>cmds team map</code> のマップで、注文のノードをクリックするとその注文の記録を表示します（表示のみ）。</li>
 </ul>
-<h3>セキュリティ</h3>
 <ul>
-<li>プレビューで、制御文字を含むリンク先を捨てるようにしました。ブラウザがその文字を取り除くため、相対リンクに見せかけて別の種類のリンクが通る恐れがありました（#852）。</li>
-</ul>
-<h3>Added</h3>
-<ul>
-<li>A mind map node or roadmap task whose label names a pane by its tag (<code>@t1a2b3c4d</code>) is a link in the preview. Clicking it asks first, showing the file and line, the pane and its agent, and the exact text (Cancel is the default); Send queues the text for that pane, typed into Claude Code or Codex when free. Labels with invisible characters, over 500 characters, or starting with <code>!</code> or <code>/</code> are not links (#852).</li>
-</ul>
-<h3>Security</h3>
-<ul>
-<li>The preview drops link targets that contain control characters: the browser removes them, so such a target could pass as a relative link and become another scheme (#852).</li>
+<li>In an Android emulator's live view, a click taps the emulator and a drag swipes.</li>
+<li>Flutter Hot Reload and Hot Restart for a device's live view: they type r or R into the pane whose <code>flutter run</code> drives that device.</li>
+<li>An SSH pane whose host stops answering Return for 10 seconds says so and offers Reconnect. No ssh options are changed.</li>
+<li>In a map from <code>cmds team map</code>, clicking an order node shows that order's record (read only).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.130.0/cmds-0.130.0.dmg" length="23129977" type="application/octet-stream" sparkle:edSignature="n9zCE3eumuQziO0T7nn0WaEtY5pR1BW6hUqrgElMrDpEwAHILCOwDrIom6SYnDfxUwgs2MjXP/goUVatxNLmCA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.131.0/cmds-0.131.0.dmg" length="23174464" type="application/octet-stream" sparkle:edSignature="2WhEYyx7qrg1I3uPIVGNGFFx3/6uGV+6geRqpMf1w4NT5GpI0YzlXGC/vCQSAOEXqO/VDpnxPm8bpcJWbMgfCA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 00Kgsxu3/YAOn9XUJekm6SlvILx96slZPZuGwsr+2nijZzOdY8VVxsmJ1hhbBhMcKGd/wO6Z3WfbsApG8T/IDA==
-length: 2917
+edSignature: Ft5eLInVcUB/aK1iykDwH788rLZlyZc5QOORkIDtX9g0LzRc7YTBwG0z5VYg+c5ObPMRcGEesUplZZS8s3UCDg==
+length: 2571
 -->
