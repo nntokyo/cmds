@@ -9,8 +9,8 @@ path it takes ([internals/sync-protocol.md](../internals/sync-protocol.md)).
 
 ## Requirements
 
-- iPhone or iPad with iOS/iPadOS 17 or later. The app is not on the App Store; build and install it from source
-  (scheme `CmdsCompanion`, see the [README](../../README.md#build-from-source)).
+- iPhone or iPad with iOS/iPadOS 17 or later. The app is on the App Store (id6828885265); you can also build and
+  install it from source (scheme `CmdsCompanion`, see the [README](../../README.md#build-from-source)).
 - The Mac app with **cmds › Enable iOS Sync** on (the default). The Mac listens on port 47823 (or a free port if that
   one is taken) and advertises itself with Bonjour.
 - For the first pairing, the phone and the Mac must reach each other directly: same network, or Bluetooth when you
@@ -60,6 +60,14 @@ If a phone is lost, revoke it on the Mac: a paired phone can type into every ter
   release after 0.50.0 on the Mac): a header with the group's name, how many workspaces it has and, in orange, how
   many need you; collapsed as on the Mac. Tap a header to open or close it on the phone (the Mac's sidebar stays as
   it is).
+- **Chat** (#593, with a cmds release after 0.139.0 on the Mac): a pane running Claude Code or Antigravity has
+  **Terminal / Chat** at the top. Chat shows the conversation as the Mac's chat view does (View › Show as Chat): your
+  messages, the agent's replies, its tool calls (tap one for its result) and its thinking, the latest 200 items first
+  and **Show Earlier** for more. Write in the message box and tap the arrow: the Mac sends it as its own chat view
+  does, only while the agent waits at its prompt. When the agent asks a numbered question its options are buttons;
+  while it works, the red Stop button ends its turn. The note above the box says why it cannot send now (a question,
+  text already in the agent's own input, not at its prompt); switch to Terminal for those. A link in a reply opens in
+  Safari when you tap it.
 - **Panes**: each terminal's live screen, with pinch to zoom; it follows the cursor row. Colours and bold, italic,
   underlined or inverse text are shown as on the Mac (with a cmds release after 0.12.0 on the Mac; earlier ones send
   plain text), also in the earlier output above the screen. Swipe down for earlier output

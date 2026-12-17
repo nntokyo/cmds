@@ -26,12 +26,30 @@ struct PaneView: View {
             } else if pane.kind == .browser {
                 BrowserPaneView(pane: pane)
             } else {
-                TerminalScreenView(paneID: pane.id, snapshot: client.screens[pane.id],
-                                   attention: client.needsAttention(pane))
-                TerminalInputBar(paneID: pane.id)
+                if offersChat {
+                    Picker("View", selection: $showsChat) {
+                        Text("Terminal").tag(false)
+                        Text("Chat").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .accessibilityIdentifier("pane.chatToggle")
+                }
+                if offersChat, showsChat {
+                    ChatPaneView(pane: pane)
+                } else {
+                    TerminalScreenView(paneID: pane.id, snapshot: client.screens[pane.id],
+                                       attention: client.needsAttention(pane))
+                    TerminalInputBar(paneID: pane.id)
+                }
             }
         }
     }
+
+    /// Chat (#593): panes running Claude Code or Antigravity, with a Mac that sends chats.
+    @State private var showsChat = false
+    private var offersChat: Bool { pane.kind == .terminal && pane.chat != nil && client.macSendsChats }
 }
 
 // MARK: - Screen rendering

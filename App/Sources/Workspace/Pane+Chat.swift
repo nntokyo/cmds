@@ -279,19 +279,25 @@ extension AppController {
     /// (`chatComposerState`); Return only if the box then holds the text, still in its normal mode with no question
     /// (a permission dialog that came up meanwhile would take Return as Yes; `ChatSendGate.mayPressReturn`).
     /// Otherwise the text stays in the agent's input, unsent, and the chat says so.
-    func chatSend(_ pane: Pane, _ text: String) -> Bool {
+    /// `sent`: after the paste, whether Return was pressed (the phone's chat, #593).
+    func chatSend(_ pane: Pane, _ text: String, sent: ((Bool) -> Void)? = nil) -> Bool {
         pane.terminal?.noteHumanInput()
         guard pane.chatComposerState.blocked == nil, let terminal = pane.terminal,
               let message = ChatMessageText.pasteable(text) else { return false }
         terminal.pasteText(message)
         DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [weak pane] in
-            guard let pane else { return }
-            if pane.chatMayPressReturn(message) {
+            guard let pane else {
+                sent?(false)
+                return
+            }
+            let mayPress = pane.chatMayPressReturn(message)
+            if mayPress {
                 pane.terminal?.sendText("\r")
             } else {
                 pane.chatView?.composer.showUnsent()
             }
             pane.chatView?.updateComposer()
+            sent?(mayPress)
         }
         return true
     }

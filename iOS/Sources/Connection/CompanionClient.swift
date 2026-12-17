@@ -50,11 +50,13 @@ final class CompanionClient {
     let previewFiles = PreviewFileStore()
     /// The folders of files panes browsed on the phone (`SyncFeature.filesBrowse`, #26).
     let folders = FolderBrowserStore()
+    /// Agents' conversations shown as chats (`SyncFeature.chat`, #593).
+    let chats = ChatStore()
     /// Optional protocol additions this build understands (`hello.features`).
     static let features = [SyncFeature.previewPanes, SyncFeature.scrollbackStream, SyncFeature.filesPanes,
                            SyncFeature.styles, SyncFeature.schedules, SyncFeature.scheduleActions,
                            SyncFeature.filesBrowse, SyncFeature.pageSnapshots, SyncFeature.assistant,
-                           SyncFeature.signIns]
+                           SyncFeature.signIns, SyncFeature.chat]
     /// Panes that raised a `notification` and have not been viewed since.
     private(set) var unreadPaneIDs: Set<String> = []
     private(set) var unreadWorkspaceIDs: Set<String> = []
@@ -110,6 +112,8 @@ final class CompanionClient {
     var macHasAssistant: Bool { macFeatures.contains(SyncFeature.assistant) }
     /// The Mac lists its saved passwords and login profiles (`SyncFeature.signIns`): ⋯ › Sign-ins is offered only then.
     var macSharesSignIns: Bool { macFeatures.contains(SyncFeature.signIns) }
+    /// The Mac sends panes' chats (`SyncFeature.chat`, #593): a pane running Claude Code or Antigravity offers Chat.
+    var macSendsChats: Bool { macFeatures.contains(SyncFeature.chat) }
     /// The latest request to the Mac's assistant and how it went (`askAssistant`); nil until one is made.
     var assistantExchange: AssistantExchange?
     /// The connected Mac lists the folders of files panes (`SyncFeature.filesBrowse`); else a files pane shows its
@@ -436,6 +440,7 @@ final class CompanionClient {
             historyMirror.connected(streams: streamsHistory)
             publishHistories()
             if !subscribedPaneIDs.isEmpty { send(.subscribe(.init(paneIDs: subscribedPaneIDs))) }
+            if macSendsChats, let request = chats.reconnected() { send(request) }
             startPinging()
             if !ProcessInfo.processInfo.arguments.contains("-noNotify") {
                 AttentionNotifier.shared.requestAuthorizationIfNeeded()
@@ -474,6 +479,7 @@ final class CompanionClient {
             unreadWorkspaceIDs.formIntersection(Set(state.workspaces.map(\.id)))
             previewFiles.retain(paneIDs: live)
             folders.retain(paneIDs: live)
+            chats.retain(paneIDs: live)
             for gone in screens.keys where !live.contains(gone) {
                 screens[gone] = nil
                 mirror.remove(paneID: gone)
@@ -547,6 +553,12 @@ final class CompanionClient {
         case .listing(let listing):
             folders.receive(listing)
 
+        case .chat(let chat):
+            chats.receive(chat)
+
+        case .chatActionResult(let result):
+            chats.receive(result)
+
         case .pong:
             break // `lastInbound` was updated on arrival; that is all a pong is for
         }
@@ -594,6 +606,41 @@ final class CompanionClient {
 
     private func send(_ message: ClientMessage) {
         transport?.send(message)
+    }
+
+    // MARK: Chats (`SyncFeature.chat`, #593)
+
+    /// Shows `paneID`'s chat: its latest page, then its changes while it stays open.
+    func openChat(_ paneID: String) {
+        guard status.isLive, macSendsChats else { return }
+        if let request = chats.open(paneID) { send(request) }
+    }
+
+    func closeChat(_ paneID: String) {
+        guard let request = chats.close(paneID) else { return }
+        if status.isLive { send(request) }
+    }
+
+    func loadEarlierChat(_ paneID: String) {
+        guard status.isLive, let request = chats.earlier(paneID) else { return }
+        send(request)
+    }
+
+    /// The message, sent as the Mac's chat view sends it (pasted, Return once the agent shows it).
+    func sendChat(_ text: String, to paneID: String) {
+        guard status.isLive, macSendsChats else { return }
+        send(chats.action(.send, paneID: paneID, text: text))
+    }
+
+    /// An option of the agent's question.
+    func pickChat(_ option: SyncChatComposer.Option, question: String?, in paneID: String) {
+        guard status.isLive, macSendsChats else { return }
+        send(chats.action(.pick, paneID: paneID, option: option, question: question))
+    }
+
+    func stopChat(_ paneID: String) {
+        guard status.isLive, macSendsChats else { return }
+        send(chats.action(.stop, paneID: paneID))
     }
 
     // MARK: Sign-ins (`SyncFeature.signIns`)
