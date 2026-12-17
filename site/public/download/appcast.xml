@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.133.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.133.0</link>
-      <sparkle:version>157</sparkle:version>
-      <sparkle:shortVersionString>0.133.0</sparkle:shortVersionString>
+      <title>cmds 0.134.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.134.0</link>
+      <sparkle:version>158</sparkle:version>
+      <sparkle:shortVersionString>0.134.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 17:44:02 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 18:57:11 GMT</pubDate>
       <description><![CDATA[
-<h3>セキュリティ</h3>
+<h3>変更</h3>
 <ul>
-<li><code>cmds send</code> は、エージェントのペインで動くプログラムが自分のペイン番号を隠したり別のペインを名乗ったりしても、ほかのペインの許可を求める画面や質問の上には入力しません。<code>cmds send</code> と <code>terminal_send</code> は、スクロールで戻した古い表示ではなく、ペインの今の画面を見て判断します（#965）。</li>
+<li><code>cmds read --lines N</code> と MCP の <code>terminal_read</code> は、ペインの画面より上に行がないために画面の分しか返せないとき、そのことを書き添えます。Claude Code・vim・less のように画面全体を使うプログラムはスクロールバックを残さないので、3000 行を頼んでも返るのは 1 画面分です（#969）。</li>
 </ul>
-<h3>Security</h3>
+<h3>Changed</h3>
 <ul>
-<li><code>cmds send</code> refuses to type over another pane's permission prompt or question also when the calling process runs in an agent's pane but leaves out its pane id or declares another one. <code>cmds send</code> and <code>terminal_send</code> read the pane's live rows rather than a view scrolled back over old output (#965).</li>
+<li><code>cmds read --lines N</code> and the MCP tool <code>terminal_read</code> say when they return only the screen because the pane has no rows above it. Full-screen programs such as Claude Code, vim and less keep no scrollback, so asking for 3000 lines there gives one screenful (#969).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.133.0/cmds-0.133.0.dmg" length="23222585" type="application/octet-stream" sparkle:edSignature="e8iXGLq4SWl1u5AI80x1b80ztZMgh679AaVaE27hK+Euuk7Y351HG8ofhu6E9o5VzABgEngpgD70RwGCOktbAA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.134.0/cmds-0.134.0.dmg" length="23226234" type="application/octet-stream" sparkle:edSignature="dEwkCK4p0LPXmmDq3oEvlHVapQRG+OUthUagbdQK9nwsKoQ3eaGLCBznCN1NtbuUuH0CFlVDKtZaetoI8ScTBg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: XC4w+5U5d5S9jhaOMsn1WNllJyC7RgzaRJux3DLmJEW7e+ktZckE899DNcbNa2J2kj0qoJDia10AGBk06LpADQ==
-length: 2110
+edSignature: gnyUN7YyaV2BJQN8njsMip0vxYWOTnIPqNBggcQHiIBlbTqssOPjFPEvTeLZ7XPuBasVMsX+HHW50UJCSLMkAQ==
+length: 2014
 -->
