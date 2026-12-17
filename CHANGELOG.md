@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Images in a preview pane zoom: pinch, **View › Bigger / Smaller** (⌘+ / ⌘-) or a double-click, up to 800% with scrolling; **Actual Size** (⌘0) or another double-click switches between fitted and one point per pixel. Before, a large picture could only be seen shrunk to the pane (#919).
+- Images in a preview pane zoom: pinch, **View › Bigger / Smaller** (⌘+ / ⌘-) or a double-click, up to 800% with scrolling; **Actual Size** (⌘0) or a double-click shows one point per pixel, and fits the picture again when it is already at that size. Before, a large picture could only be seen shrunk to the pane (#919).
 
 ## [0.123.0] - 2026-12-17
 

@@ -212,12 +212,15 @@ final class PreviewPane: NSView {
             // In-process (unlike Quick Look's remote view): animated GIFs play, and snapshots/tests can see it.
             guard let image = NSImage(contentsOfFile: path), image.isValid else { return showQuickLook(url) }
             let view = imageView ?? makeImageView()
+            // The same picture saved again keeps its zoom; another file (or this one after other content) fits.
+            let keepZoom = keepScroll && content === view
             if content !== view { setContent(view) }
             // High-DPI files report a small point size; show them at one point per pixel (scaled down to fit).
             if let rep = image.representations.first, rep.pixelsWide > Int(image.size.width) {
                 image.size = NSSize(width: rep.pixelsWide, height: rep.pixelsHigh)
             }
-            view.image = image
+            view.setImage(image, keepZoom: keepZoom)
+            view.imageView.setAccessibilityLabel(fileName)
         case .video:
             showVideo(url)
         case .quickLook:

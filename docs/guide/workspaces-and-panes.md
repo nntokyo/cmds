@@ -774,8 +774,9 @@ saves; a deleted file shows a placeholder until it is back).
 
 - Images in an image view; PDF, video, Office documents and text/code via Quick Look.
 - Images open fitted to the pane (never enlarged past their pixels). Pinch, **View › Bigger / Smaller** (⌘+ / ⌘-) or
-  a double-click zoom them (up to 800%, scrolling when larger than the pane); **Actual Size** (⌘0) or another
-  double-click switches between fitted and one point per pixel. Saving the same file again keeps the zoom.
+  a double-click (or a two-finger double-tap) zoom them (up to 800%, scrolling when larger than the pane): **Actual
+  Size** (⌘0) and the double-click show one point per pixel, and fit the picture again when it is already at that
+  size. Saving the same file again keeps the zoom; another file opens fitted.
 - Markdown rendered GitHub style (light/dark, local images from the file's folder; scripts are disabled).
 - Unified diffs (`.diff`, `.patch`, or `cmds open --diff`) coloured with line numbers.
 - Text that is not UTF-8 is read as Shift_JIS, EUC-JP, ISO-2022-JP or UTF-16 (with its byte order mark) when it is one

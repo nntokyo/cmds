@@ -24,9 +24,11 @@ final class ZoomingImageView: NSScrollView {
         imageView.imageScaling = .scaleAxesIndependently
         imageView.animates = true
         imageView.isEditable = false
-        imageView.setAccessibilityLabel(String(localized: "Image", comment: "Preview pane: the picture shown (#919)"))
         imageView.onDoubleClick = { [weak self] in self?.toggleActualSize() }
         documentView = imageView
+        // A pinch takes over from fitting as soon as it starts, so a layout pass during the gesture does not undo it.
+        NotificationCenter.default.addObserver(self, selector: #selector(userMagnified),
+                                               name: NSScrollView.willStartLiveMagnifyNotification, object: self)
         NotificationCenter.default.addObserver(self, selector: #selector(userMagnified),
                                                name: NSScrollView.didEndLiveMagnifyNotification, object: self)
     }
@@ -34,16 +36,16 @@ final class ZoomingImageView: NSScrollView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    var image: NSImage? {
-        get { imageView.image }
-        set {
-            let sizeChanged = newValue?.size != imageView.image?.size
-            imageView.image = newValue
-            imageView.frame = NSRect(origin: .zero, size: newValue?.size ?? .zero)
-            // A new picture fits again; the same file saved again keeps the zoom the user chose.
-            if sizeChanged { fits = true }
-            if fits { fit() } else { updateMinimum() }
-        }
+    var image: NSImage? { imageView.image }
+
+    /// Shows `image`. `keepZoom`: the same file saved again keeps the zoom the user chose (when its size is the
+    /// same); another file, or this one opened again, fits again.
+    func setImage(_ image: NSImage, keepZoom: Bool) {
+        let sameSize = image.size == imageView.image?.size
+        imageView.image = image
+        imageView.frame = NSRect(origin: .zero, size: image.size)
+        if !(keepZoom && sameSize) { fits = true }
+        if fits { fit() } else { updateMinimum() }
     }
 
     /// The magnification that shows the whole picture, at most one point per pixel.
@@ -87,14 +89,18 @@ final class ZoomingImageView: NSScrollView {
         let now = magnification
         let fitted = fittedMagnification
         let next = Self.steps.last { $0 < now - 0.001 } ?? minMagnification
+        guard next < now - 0.001 else { return } // already as small as it goes
         // Stepping down past the fitted size lands on it (the size the picture opened at).
         if now > fitted + 0.001, next <= fitted { fit() } else { zoom(to: next) }
     }
 
-    /// Fitted ↔ one point per pixel (pictures that already fit at full size stay as they are).
+    /// One point per pixel; at that size already, fitted again (pictures that fit at full size simply fit).
     func toggleActualSize() {
-        if fits, fittedMagnification < 0.999 { zoom(to: 1) } else { fit() }
+        if abs(magnification - 1) > 0.001, fittedMagnification < 0.999 { zoom(to: 1) } else { fit() }
     }
+
+    /// A two-finger double-tap does what a double-click does.
+    override func smartMagnify(with event: NSEvent) { toggleActualSize() }
 
     @objc private func userMagnified() { fits = false }
 
