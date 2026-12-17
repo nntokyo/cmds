@@ -15762,6 +15762,28 @@
         }
       }
     },
+    "Check apps on devices": {
+      "comment" : "Settings › Skills (#861)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリを端末で確かめる"
+          }
+        }
+      }
+    },
+    "Before calling a mobile app done, the agent installs it on an iOS simulator or Android emulator, launches it, looks at the screen, uses it (Android) and reads its log, then stops the devices it started.": {
+      "comment" : "Settings › Skills (#861)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スマホのアプリができたと言う前に、エージェントが iOS シミュレーターか Android エミュレーターに入れて起動し、画面を見て、操作し（Android）、ログを読みます。自分で起動した端末は最後に止めます。"
+          }
+        }
+      }
+    },
     "Manage other agents": {
       "comment" : "Settings › Skills (#838)",
       "localizations": {

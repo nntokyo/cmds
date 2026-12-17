@@ -164,7 +164,7 @@ final class MCPServerTests: XCTestCase {
                        ["browser_open", "browser_profile", "browser_navigate", "browser_url", "browser_eval", "browser_snapshot", "browser_set_viewport",
                         "browser_console", "browser_source", "browser_seo", "browser_snapshot_tree", "browser_click", "browser_fill", "browser_upload", "browser_sign_in", "browser_wait_for",
                         "browser_network", "browser_point", "browser_responsive", "browser_watch", "open_file", "device_list", "device_boot", "device_shutdown", "device_show", "device_install", "device_launch", "device_terminate",
-                        "device_open_url", "device_screenshot", "device_record", "device_logs", "video_info", "video_frames", "video_edit", "video_status", "terminal_split", "terminal_read", "terminal_send", "terminal_wait", "list_panes",
+                        "device_open_url", "device_screenshot", "device_record", "device_tap", "device_swipe", "device_type", "device_key", "device_ui", "device_logs", "video_info", "video_frames", "video_edit", "video_status", "terminal_split", "terminal_read", "terminal_send", "terminal_wait", "list_panes",
                         "list_ports", "system_stats", "list_processes", "close_pane", "set_status", "list_agents", "team_status", "notify_user",
                         "list_schedules", "propose_schedule", "request_schedule_run", "list_workspaces", "create_workspace",
                         "set_workspace_group", "track_issue", "skill"])

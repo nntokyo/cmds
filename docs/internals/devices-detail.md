@@ -100,6 +100,10 @@ public struct DeviceInfo: Codable, Equatable, Sendable {
 | `device.screenshot` | `cmds device screenshot <id> [--out F]` | `device_screenshot` | returns the path; MCP also returns the image |
 | `device.record` | `cmds device record <id> [--seconds N] [--out F]` | `device_record` | a fixed 1–180 s: iOS `simctl io recordVideo --codec=h264` stopped with SIGINT (simctl finishes the file on it); Android `screenrecord --time-limit N` to `/sdcard`, `adb pull`, then the device copy removed. Written in a private temporary folder and moved into place; one recording per device at a time; returns the path |
 | `device.logs` | `cmds device logs <id> [--app X] [--lines N] [--follow]` | `device_logs` | snapshot ≤ 500 lines; `--follow` in a pane |
+| `device.ui` | `cmds device ui <id>` | `device_ui` | Android: `uiautomator dump` to a file of cmds' own in `/data/local/tmp` (removed after; leftovers of a slow dump removed before), read with `exec-out cat`, ≤ 16 MB; `AndroidUITree` lists elements with text, a description, an id or a click/scroll action, ≤ 400 lines, the app's text, class names and ids flattened to one line and ≤ 120 characters, password text hidden; the raw dump is not returned (it holds password fields' text) |
+| `device.tap` / `device.swipe` | `cmds device tap <id> <x> <y>`, `swipe … [--ms N]` | `device_tap`, `device_swipe` | Android: `input tap` / `input swipe`; coordinates 0–20000, duration 1–10000 ms (`AndroidInput`) |
+| `device.type` | `cmds device type <id> <text>` | `device_type` | Android: `input text` as one single-quoted word for the device's shell; spaces sent as `%s`; printable ASCII only, ≤ 1000 characters, a literal `%s` refused |
+| `device.key` | `cmds device key <id> <key>` | `device_key` | Android: `input keyevent`; names, `KEYCODE_[A-Z0-9_]+` or 0–400 |
 
 Names resolve case-insensitively to one device, or the command fails and lists the candidates. Not in
 `RemoteAPIPolicy.allowedMethods` (SSH-pane sockets get 403), like `pane.split`.
