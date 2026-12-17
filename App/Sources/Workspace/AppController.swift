@@ -453,16 +453,34 @@ final class AppController {
     /// and a terminal outside cmds. A caller cannot type into another pane while it asks something only the person
     /// answers (#858): a guard against an agent answering a permission prompt by mistake, not a boundary (a process
     /// that hides its pane is not stopped).
-    func sendText(paneID: String?, text: String, openedBy: String? = nil, caller: String? = nil) throws {
+    /// `peer`: the calling process (the socket's peer, #965). When it runs in an agent's pane, the call is that agent's
+    /// whatever `caller` says: leaving out CMDS_PANE_ID, or declaring the target's own pane, does not get it past.
+    func sendText(paneID: String?, text: String, openedBy: String? = nil, caller: String? = nil, peer: pid_t? = nil) throws {
         try checkOpener(paneID, openedBy)
         let terminal = try terminal(for: paneID)
-        // MCP is always an agent; the CLI only when its pane runs one (a person's `cmds send` in a shell is theirs).
-        let agentCaller = openedBy ?? caller.flatMap { pane(id: $0)?.agentUsage != nil ? $0 : nil }
-        if let from = agentCaller, try resolvePane(paneID).id != from,
-           AgentPromptOptions.asksThePerson(screen: terminal.visibleText()) {
-            throw RPCError.invalidParams("the pane shows a question only the user answers (a permission prompt, a choice or an account question); nothing was typed")
+        let target = try resolvePane(paneID)
+        // The live rows: a view scrolled back over old output does not show the prompt that waits (#965).
+        if AgentPromptOptions.asksThePerson(screen: terminal.liveScreenText() ?? terminal.visibleText()) {
+            // MCP is always an agent. Otherwise the process that really calls decides first: one running in an agent's
+            // pane is that agent, whatever pane it declares; only when it runs in none does the declared pane count,
+            // and then only when that pane runs an agent (a person's `cmds send` in a shell is theirs).
+            let declared = caller.flatMap { pane(id: $0)?.agentUsage != nil ? $0 : nil }
+            let agentCaller = openedBy ?? peer.flatMap { agentPane(runningProcess: $0)?.id } ?? declared
+            if let from = agentCaller, target.id != from {
+                throw RPCError.invalidParams("the pane shows a question only the user answers (a permission prompt, a choice or an account question); nothing was typed")
+            }
         }
         terminal.sendText(text)
+    }
+
+    /// The pane running an agent whose terminal `pid` runs in (a process started from that agent, its shell commands).
+    func agentPane(runningProcess pid: pid_t) -> Pane? {
+        for workspace in workspaces {
+            for pane in workspace.orderedPanes where pane.kind == .terminal && pane.agentUsage != nil {
+                if PaneProcessProbe.runs(pid, inTerminalOf: pane) { return pane }
+            }
+        }
+        return nil
     }
 
     /// An instruction or reply for an agent as one paste, line breaks inside it (`TerminalSurface.pastePrompt`); the
