@@ -93,6 +93,12 @@ final class ChatStore {
         }
     }
 
+    /// The Mac answered a request with an error (errors carry no request id): Show Earlier may be asked again
+    /// instead of loading for good (the Mac refuses it while it follows no chat, e.g. right after it restarted one).
+    func requestFailed() {
+        for key in chats.keys where chats[key]?.loadingEarlier == true { chats[key]?.loadingEarlier = false }
+    }
+
     /// A new connection: open chats are asked for again (the Mac follows none yet).
     func reconnected() -> ClientMessage? {
         pending.removeAll()

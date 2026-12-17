@@ -462,6 +462,7 @@ final class CompanionClient {
                 status = .failed(message: info.localizedMessage)
             default:
                 previewFiles.requestFailed(info.message) // per-request error; connection stays up
+                chats.requestFailed()
             }
             if info.code.isAuthFailure {
                 diagnostics.failed(linkPath, "Mac refused: \(info.code.rawValue)")

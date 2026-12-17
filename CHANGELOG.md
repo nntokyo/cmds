@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- iPhone chat: Show Earlier no longer keeps loading when the Mac refuses the request; it can be tapped again (#999).
+
 ## [0.141.0] - 2026-12-18
 
 ### Fixed
