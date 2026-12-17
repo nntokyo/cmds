@@ -102,6 +102,18 @@ final class APIServer {
                 Task { @MainActor in
                     await respond(id, to: connection) { try await DeviceAPI.perform(method, params, caller: caller) }
                 }
+            case "team.answer":
+                // #838. Local socket only: a manager answers Claude Code's question (never a permission prompt). `from`
+                // counts only when the caller really runs in that pane.
+                let pane = try params.required("pane"), question = try params.required("question")
+                let choice = try params.int("choice"), text = try params.string("text")
+                guard (choice == nil) != (text == nil) else { throw RPCError.invalidParams("give choice or text (one of them)") }
+                let caller = callerPane(try params.string("from"), connection)
+                Task { @MainActor in
+                    await respond(id, to: connection) {
+                        try await self.controller.teamAnswer(paneID: pane, question: question, choice: choice, text: text, from: caller)
+                    }
+                }
             case "account.config_check":
                 // Read only, local socket only (#858): files are read off the main thread.
                 let all = try params.bool("all") ?? false

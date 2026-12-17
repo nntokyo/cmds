@@ -60,7 +60,7 @@ final class SkillCatalogTests: XCTestCase {
         for id in ["REQ-01", "F-01", "SC-01", "API-01"] { XCTAssertTrue(basic.body.contains(id), id) }
     }
 
-    /// #838 phase 4: the manager skill is off until turned on and keeps prompts the user's.
+    /// #838 phase 4: the manager skill is off until turned on and keeps permission prompts the user's.
     func testOrchestrateSkill() throws {
         let skill = try XCTUnwrap(SkillCatalog.skill(named: "orchestrate"))
         XCTAssertFalse(skill.recommended)
@@ -73,7 +73,10 @@ final class SkillCatalogTests: XCTestCase {
         XCTAssertFalse(skill.body.contains("cmds send --pane"))
         XCTAssertTrue(skill.body.contains("`terminal_send`"))
         // Only states the board prints, and the notice's reasons as it writes them.
-        XCTAssertFalse(skill.body.contains("asks/question"))
+        XCTAssertTrue(skill.body.contains("asks/question"))
+        // Questions only through `cmds team answer`, which refuses permission prompts.
+        XCTAssertTrue(skill.body.contains("`cmds team answer --pane P --question"))
+        XCTAssertTrue(skill.body.contains("only `asks/question`, and only with `cmds team answer`"))
         for reason in StallNotice.Reason.allCases { XCTAssertTrue(skill.body.contains("`\(reason.rawValue)`"), reason.rawValue) }
         XCTAssertTrue(skill.body.contains("`compacted`"))
     }

@@ -58,7 +58,7 @@ The queue types it only at an empty input box, never over a question or a permis
 | `working` | a turn runs (hooks or the title's spinner); for an agent CLI without either, its screen keeps changing | a program other than the shell runs; `last` names it |
 | `background` | the turn is over, a Claude Code subagent still runs | — |
 | `asks/permission` | it asks to run a tool, edit a file or run a command. **Only you answer it**, at the pane: nothing cmds or another agent sends goes in while it shows | — |
-| `asks/question` | Claude Code asks you to pick an answer (its AskUserQuestion choice: `Ask · …` above the options). A permission prompt is never read as one | — |
+| `asks/question` | Claude Code asks you to pick an answer (its AskUserQuestion choice: `Ask · …` above the options). The table's last column shows the question and its options. A manager agent may answer it with `cmds team answer` (below). A permission prompt is never read as one | — |
 | `asks/unknown` | a prompt cmds cannot place, treated as a permission prompt | — |
 | `error/api`, `error/network`, `error/login`, `error/limit` | the last turn ended in an API error (5xx, overloaded), a network error, an expired sign-in or a usage or rate limit. Claude Code: read from its screen. Codex: from its session file (the error its last turn ended with, until a new turn starts; anything that is not a limit, sign-in or connection problem, such as an unknown model, shows as `error/api` with Codex's message). The Antigravity CLI: not yet | — |
 | `error/exit N` | — | the last command failed; it clears when another command finishes |
@@ -116,9 +116,20 @@ Rules for when the note is delivered:
 
 Settings › Agents › Orchestration › **Carry on after API and network errors** (off by default; in the app only): a Claude Code agent that the board has shown as `error/api` or `error/network` for 3 minutes (checked once a minute, so 3 to 4) gets "Please carry on from where you stopped." through its queue, once per error and at most 3 times an hour per pane. Only an error of the agent running now counts (it must have worked since it started), and only while its input box is on screen (not while the pane is scrolled back). Like every queued line it goes in only at an empty input box, never over a prompt, and not when you have typed in the pane in the 3 minutes before; just before it is typed it is checked again, and dropped when the error is gone, you typed or the agent worked meanwhile. With the stall notice on, these errors are told to its pane only if they last 14 minutes, after the rule has had its turn. `error/login` and `error/limit` are left to you and to [account switching](ai-agents.md#when-an-account-hits-its-limit).
 
+## Answering a question: `cmds team answer`
+
+```sh
+cmds team answer --pane P --question "Which color do you prefer?" --choice 2
+cmds team answer --pane P --question "Which color do you prefer?" --text "Teal, to match the logo"
+```
+
+This answers Claude Code's question (`asks/question`) in another pane: option N, or words of your own typed into "Type something else". It works only on a question with a single choice. With several questions or check boxes, answer at the pane. `--question` is the question or its heading as `cmds team` shows it. If the pane now asks something else, nothing is typed.
+
+Before each key and before Return, cmds reads the screen again. It sends nothing more when the prompt is no longer that question, someone is typing in the pane, or cmds is already typing into it. A permission prompt (`asks/permission`, `asks/unknown`) is refused with no way around it: only you answer those.
+
 ## A manager agent
 
-Turn on **Settings › Skills › Manage other agents** (the `orchestrate` skill) for an agent you want to keep the others moving. It reads the board, hands out work with `cmds team send --check`, acts on the stall notice's lines (turn the notice on for its pane: `cmds stall notice on --to P`) sends `/compact` to an agent whose context is marked (unless cmds compacts automatically) and restates its task afterwards. It never answers a prompt in another pane or types into one: permission prompts stay yours.
+Turn on **Settings › Skills › Manage other agents** (the `orchestrate` skill) for an agent you want to keep the others moving. It reads the board, hands out work with `cmds team send --check`, acts on the stall notice's lines (turn the notice on for its pane: `cmds stall notice on --to P`) sends `/compact` to an agent whose context is marked (unless cmds compacts automatically) and restates its task afterwards. It answers Claude Code's questions with `cmds team answer` only when your instructions or its task settle the answer, and otherwise tells you. It never answers any other prompt or types into another pane: permission prompts stay yours.
 
 ## Related
 

@@ -12,8 +12,8 @@ extension CLI {
                     its state and for how long, context, cost, account limits (5h/7d), instructions waiting for it
                     (`cmds queue`) and the start of its last reply. --all adds every other terminal pane: working while
                     a program runs, error after a failed command, else idle.
-                    States: working, background (a subagent runs), asks/permission or asks/unknown (a prompt waits:
-                    only the user answers a permission prompt), error/<kind> (api, network, login, limit, exit N),
+                    States: working, background (a subagent runs), asks/question (Claude Code asks; `cmds team answer`),
+                    asks/permission or asks/unknown (a prompt waits: only the user answers a permission prompt), error/<kind> (api, network, login, limit, exit N),
                     idle, stopped (the agent exited), switching→NAME (an account switch moves the session to the
                     Claude account NAME: nothing is typed into it meanwhile; wait), self (this pane).
                     --group G: only the workspaces of sidebar group G. Read only. --json for the API's answer.
@@ -70,6 +70,34 @@ extension CLI {
             let checkText = order.checkAt.map { " (check at \(Format.clock($0)))" } ?? ""
             print("\(order.id) kept for \(order.toPane), #\(position) in its queue\(checkText)")
         },
+        Command(name: "team answer", usage: "team answer --pane P --question TEXT (--choice N | --text TEXT)",
+                summary: "Answer a Claude Code question (asks/question) in another pane: an option, or your own words.",
+                details: """
+                    Only Claude Code's question choice (AskUserQuestion) with one question and one choice, while the
+                    board shows the pane as asks/question; `cmds team --json` gives its text and options. Never a
+                    permission prompt (asks/permission, asks/unknown): only the user answers those, and nothing
+                    overrides that. --question: the question's text (or heading) as the board showed it; the answer is
+                    refused when the pane shows another one. --choice N picks option N with the cursor (a digit would
+                    be typed as text there); --text types one line into "Type something else". The screen is checked
+                    again before each key and before Return. Refused while someone types in the pane, cmds types into
+                    it, or the pane is this one.
+                    """,
+                options: ["pane", "question", "choice", "text"]) { ctx in
+            let usage = "usage: cmds team answer --pane P --question TEXT (--choice N | --text TEXT)"
+            try ctx.args.expectPositionals(0...0, usage: usage)
+            guard let pane = ctx.args[option: "pane"], let question = ctx.args[option: "question"] else {
+                throw CLIError.usage(usage)
+            }
+            let choice = try ctx.args.int("choice"), text = ctx.args[option: "text"]
+            guard (choice == nil) != (text == nil) else { throw CLIError.usage("give --choice N or --text TEXT (one of them)") }
+            let result = try callNewMethod(ctx, "team.answer", [
+                "pane": .string(pane), "question": .string(question),
+                "choice": choice.map { .number(Double($0)) }, "text": text.map { .string($0) },
+                "from": ctx.envPane.map { .string($0) },
+            ])
+            if ctx.json { return ctx.printJSON(result) }
+            print("answered \(result["pane"]?.stringValue ?? pane): \(result["answer"]?.stringValue ?? "")")
+        },
         Command(name: "team orders", usage: "team orders",
                 summary: "List the instructions handed out with `cmds team send`: to whom, how they ended, their checks.",
                 details: "Newest first, the last \(TeamOrderBook.capacity). Read only. --json for the API's answer.") { ctx in
@@ -109,7 +137,11 @@ extension Format {
                 "\(m.queued)",
             ]
             if devices { row.append(m.devices.map { String($0.joined(separator: ", ").prefix(40)) } ?? "-") }
-            row.append(lastColumn ? m.last ?? "" : "")
+            // A question: its text and options, what `cmds team answer` needs.
+            let question = m.question.map { q in
+                "? " + (q.text ?? q.heading) + "  " + q.options.map { "\($0.number). \($0.label)" }.joined(separator: "  ")
+            }
+            row.append(lastColumn ? question ?? m.last ?? "" : "")
             rows.append(row)
         }
         let widths = (0..<header.count - 1).map { column in rows.map { $0[column].count }.max() ?? 0 }

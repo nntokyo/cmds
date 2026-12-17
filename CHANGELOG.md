@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `cmds team answer --pane P --question TEXT (--choice N | --text TEXT)` answers Claude Code's question in another pane
+  (one question, one choice). The screen is checked again before every key and before Return. A permission prompt is
+  refused. The board's `question` gives the text and options, and the Manage other agents skill uses it when the task
+  settles the answer (#838).
+
 ### Fixed
 
 - Picking an option of a Claude Code question (AskUserQuestion) from the menu bar's reply panel, the chat view or the

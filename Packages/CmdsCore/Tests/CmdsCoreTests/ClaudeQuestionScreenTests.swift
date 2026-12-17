@@ -99,4 +99,16 @@ final class ClaudeQuestionScreenTests: XCTestCase {
         XCTAssertNil(ClaudeQuestionScreen.parse(Self.single.replacingOccurrences(of: Self.rule, with: "────")
             + "\n" + String(repeating: "x", count: 100)))
     }
+
+    func testBoardQuestionIsPaneText() throws {
+        let question = TeamQuestion(try XCTUnwrap(ClaudeQuestionScreen.parse(Self.single)))
+        XCTAssertEqual(question.options.count, 4)
+        XCTAssertEqual(question.ownAnswer, 4)
+        XCTAssertTrue(question.answerable)
+        XCTAssertFalse(TeamQuestion(try XCTUnwrap(ClaudeQuestionScreen.parse(Self.several))).answerable)
+        var member = TeamMember(pane: "p1", workspace: "w1", workspaceTitle: "w", kind: .claude, state: .asks,
+                                since: Date(), ask: .question)
+        member.question = question
+        XCTAssertNil(member.withoutPaneText.question)
+    }
 }

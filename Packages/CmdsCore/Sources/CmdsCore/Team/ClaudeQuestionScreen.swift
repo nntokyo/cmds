@@ -24,7 +24,7 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
     public var severalQuestions: Bool
     /// Options with a check box (`[ ]`, `[✔]`).
     public var multipleChoice: Bool
-    /// "Type something else" holds text being written (the hint says "enter to submit").
+    /// The cursor is on "Type something else", which takes text (the hint says "enter to submit"): typed or not.
     public var editingOwnAnswer: Bool
     public var question: String?
     public var options: [AgentPromptOptions.Option]

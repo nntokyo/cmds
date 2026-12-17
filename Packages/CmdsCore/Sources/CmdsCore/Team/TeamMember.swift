@@ -104,6 +104,8 @@ public struct TeamMember: Codable, Equatable, Sendable {
     public var lastCommand: FinishedCommand?
     /// Simulators and emulators this pane's programs used last and that still run (#861, `DeviceUsers`), by name.
     public var devices: [String]?
+    /// Claude Code's question while the pane `asks/question` (#838): what `cmds team answer` needs. Pane text.
+    public var question: TeamQuestion?
     public var isSelf: Bool
 
     public init(pane: String, tag: String? = nil, workspace: String, workspaceTitle: String, group: String? = nil,
@@ -142,6 +144,7 @@ public struct TeamMember: Codable, Equatable, Sendable {
         var copy = self
         copy.last = nil
         copy.error?.line = nil
+        copy.question = nil
         return copy
     }
 
@@ -152,6 +155,30 @@ public struct TeamMember: Codable, Equatable, Sendable {
         if state == .asks, let ask { return "asks/\(ask.rawValue)" }
         if state == .switching, let switchingTo { return "switching→\(switchingTo)" }
         return state.rawValue
+    }
+}
+
+/// A question on an agent's screen (`ClaudeQuestionScreen`), as the board shows it.
+public struct TeamQuestion: Codable, Equatable, Sendable {
+    public struct Option: Codable, Equatable, Sendable {
+        public var number: Int
+        public var label: String
+    }
+
+    public var heading: String
+    public var text: String?
+    public var options: [Option]
+    /// The option for an answer of one's own ("Type something else"): `team answer --text` types into it.
+    public var ownAnswer: Int?
+    /// One question with one choice, nothing typed yet: the only form `team answer` takes.
+    public var answerable: Bool
+
+    public init(_ screen: ClaudeQuestionScreen) {
+        heading = screen.heading
+        text = screen.question
+        options = screen.options.map { Option(number: $0.number, label: $0.label) }
+        ownAnswer = screen.ownAnswerNumber
+        answerable = screen.isSimpleChoice
     }
 }
 
