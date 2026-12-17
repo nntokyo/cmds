@@ -92,6 +92,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   tall, not at most 540 pt. Whether the edges resize the window cannot be read from code (AppKit decides from the
   constraints when the pointer reaches an edge; 0.62.0 passed every check above and still did not resize, #600):
   drag an edge of the shown window, with the test instance in front.
+  `debug.map_action {pane, index?}` (#852) returns a preview pane's map actions (`text`, `tag`, `line`) and, with `index`,
+  sends a DOM click to that `cmds-map-action` link in the page (the path a mouse click takes); read and answer the
+  sheet it opens with `debug.close_confirm` (`answer`, `button` 0 = Cancel, 1 = Send).
   `debug.title_buttons {width?, press?}` returns the focused pane's title bar buttons as they are now
   (`{"shown": [{title, enabled, on}], "overflow": [titles moved to the … menu], "more": [the … menu's titles, "—" for
   separators], "png_base64"}`, the row drawn off screen, #953); `width` lays them out as if the window left them that

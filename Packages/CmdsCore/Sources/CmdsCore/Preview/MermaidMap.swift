@@ -49,6 +49,8 @@ public enum MermaidMap {
         public var bytes = 0
         /// ER diagram blocks seen so far: the next one's ordinal (`ERDrawing.figure`).
         public var erBlocks = 0
+        /// Labels that name a pane, in the order they were drawn: `cmds-map-action:N` links index this (#852 phase 4).
+        public var actions: [MapAction] = []
         public init() {}
     }
 
@@ -122,17 +124,27 @@ public enum MermaidMap {
         case .mindmap:
             switch MindMap.parse(lines, limit: room) {
             case .failure(let failure): return .failure(failure)
-            case .success(let map):
+            case .success(var map):
                 guard budget.items + map.nodes.count <= maxItemsPerDocument else { return .failure(.tooLarge) }
                 budget.items += map.nodes.count
+                for index in map.nodes.indices {
+                    guard let action = MapAction.make(label: map.nodes[index].label, line: map.nodes[index].line) else { continue }
+                    map.nodes[index].action = budget.actions.count
+                    budget.actions.append(action)
+                }
                 html = MindMapDrawing.figure(map, title: title, context: context, measure: measure)
             }
         case .gantt:
             switch Roadmap.parse(lines, limit: room) {
             case .failure(let failure): return .failure(failure)
-            case .success(let roadmap):
+            case .success(var roadmap):
                 guard budget.items + roadmap.tasks.count <= maxItemsPerDocument else { return .failure(.tooLarge) }
                 budget.items += roadmap.tasks.count
+                for index in roadmap.tasks.indices {
+                    guard let action = MapAction.make(label: roadmap.tasks[index].label, line: roadmap.tasks[index].line) else { continue }
+                    roadmap.tasks[index].action = budget.actions.count
+                    budget.actions.append(action)
+                }
                 html = RoadmapDrawing.figure(roadmap, title: title, context: context, measure: measure)
             }
         case .erDiagram:

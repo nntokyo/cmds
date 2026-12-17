@@ -323,7 +323,12 @@ final class PreviewPane: NSView {
     /// Renders that finished after a newer one started are dropped (#853: Markdown is rendered off the main thread).
     private var renderGeneration = 0
     /// The render in progress; cancelled when a newer one starts, so edits in a row do not pile up work.
-    private var renderTask: Task<String, Never>?
+    private var renderTask: Task<(html: String, actions: [MapAction]), Never>?
+    /// The map actions of the page shown (`cmds-map-action:N` links index them, #852 phase 4), and of the one loading.
+    private(set) var mapActions: [MapAction] = []
+    private var loadingMapActions: [MapAction] = []
+    /// A map label naming a pane was clicked: the owner asks before keeping it for that pane (#852 phase 4).
+    var onMapAction: ((MapAction, String) -> Void)?
 
     func renderHTML(keepScroll: Bool) {
         let mode = renderMode
@@ -348,22 +353,24 @@ final class PreviewPane: NSView {
         Task { @MainActor [weak self] in
             let page = await work.value
             guard let self, generation == self.renderGeneration, let view = self.webView else { return }
-            self.show(page, in: view, base: base, keepScroll: keepScroll)
+            self.loadingMapActions = page.actions
+            self.show(page.html, in: view, base: base, keepScroll: keepScroll)
         }
     }
 
     private nonisolated static func renderPage(mode: RenderMode, path: String, title: String, notice: String,
-                                               context: MermaidMap.Context) -> String {
+                                               context: MermaidMap.Context) -> (html: String, actions: [MapAction]) {
         let source = readText(path)
         if let problem = source.problem {
             // Not a blank page: say why (no permission, a folder macOS protects, the file is gone), #919.
             let text = String(localized: "cmds cannot read this file: \(problem)", comment: "Preview of an unreadable file (#919)")
-            return PreviewHTML.page(title: title, bodyClass: "markdown",
-                                    body: "<p style=\"padding:8px 0;color:var(--muted)\">\(PreviewHTML.escape(text))</p>")
+            return (PreviewHTML.page(title: title, bodyClass: "markdown",
+                                     body: "<p style=\"padding:8px 0;color:var(--muted)\">\(PreviewHTML.escape(text))</p>"), [])
         }
         var html: String
+        var actions: [MapAction] = []
         switch mode {
-        case .markdown: html = MarkdownHTML.page(source.text, title: title, context: context)
+        case .markdown: (html, actions) = MarkdownHTML.pageWithActions(source.text, title: title, context: context)
         case .diff: html = DiffHTML.page(source.text, title: title)
         case .source: html = SourceHTML.page(source.text, title: title)
         default:
@@ -377,8 +384,9 @@ final class PreviewPane: NSView {
                             at: body.upperBound)
             }
         }
-        guard source.truncated else { return html }
-        return html.replacingOccurrences(of: "</body>", with: "<p style=\"padding:8px 16px;color:var(--muted)\">\(PreviewHTML.escape(notice))</p></body>")
+        guard source.truncated else { return (html, actions) }
+        return (html.replacingOccurrences(of: "</body>", with: "<p style=\"padding:8px 16px;color:var(--muted)\">\(PreviewHTML.escape(notice))</p></body>"),
+                actions)
     }
 
     private func show(_ page: String, in view: WKWebView, base: URL?, keepScroll: Bool) {
@@ -645,6 +653,12 @@ extension PreviewPane: WKNavigationDelegate {
             return
         }
         decisionHandler(.cancel)
+        if url.scheme?.lowercased() == MapAction.scheme {
+            // Only an index into the shown page's own list; a page still loading has no links to click yet.
+            guard let index = MapAction.index(of: url), mapActions.indices.contains(index), let shownPath else { return NSSound.beep() }
+            onMapAction?(mapActions[index], shownPath)
+            return
+        }
         switch url.scheme?.lowercased() {
         case "http", "https", "mailto":
             NSWorkspace.shared.open(url)
@@ -675,6 +689,7 @@ extension PreviewPane: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         shownPath = loadingPath
         loadingPath = nil
+        mapActions = loadingMapActions
         restoreERState()
         restoreScroll()
     }

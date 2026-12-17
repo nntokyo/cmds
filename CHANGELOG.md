@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A mind map node or roadmap task whose label names a pane by its tag (`@t1a2b3c4d`) is a link in the preview. Clicking
+  it asks first, in a sheet showing the file and line, the pane the tag names now and the text; **Send** keeps the text
+  (the label without the tag) for that pane like `cmds team send`, so it is typed only into Claude Code or Codex when
+  free. Cancel is the default button, and a pane running anything else or a tag no pane has is refused (#852).
+
 ## [0.129.0] - 2026-12-17
 
 ### Added

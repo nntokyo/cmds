@@ -698,6 +698,8 @@ For both:
 
 ### Phase 4: from a map to work
 
+**Status:** labels naming a pane are links with the confirmation sheet and Send (`MapAction`, `PreviewPane.onMapAction`, `AppController+MapActions.swift`). Team map order links are not done yet.
+
 **Tags.** A node or task label can name a pane by tag: `@t` followed by 8 lowercase hex digits, checked with `ScheduleIDs.isValid`.
 
 **Links.** Only for such labels, the preview draws an action link `cmds-map-action:N`:

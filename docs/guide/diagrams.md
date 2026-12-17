@@ -94,6 +94,24 @@ cmds map done plan.md a2
 - **`cmds map done FILE ID`** adds `done` to the `gantt` task whose id is ID, the value before its start date (`Login page :a1, 2026-12-01, 3d`). Tasks are named by id, never by label. A task already done is left as it is.
 - **Nothing is guessed:** a label or id that matches no node or task, or several, writes nothing and names the lines. The edited map must read back the same way the preview reads it (for `done`: with the same dates), and the file is written in place only when it has not changed since it was read.
 
+### Sending a map item to an agent
+
+A mind map node or roadmap task whose label names a pane by its tag (`@t` and 8 hex digits, as `cmds tag` or
+`cmds ls` show it) is a link in the preview:
+
+```mermaid
+mindmap
+  root((Release 0.130))
+    Write the release notes @t1a2b3c4d
+```
+
+Clicking it never types anything by itself. cmds asks first, in a sheet that shows the file and line the text comes from,
+the pane the tag names now (its id, workspace and agent) and the text, which is the label without the tag. **Cancel**
+is the default button. **Send** keeps the text for that pane like `cmds team send` (with no sender): it is typed only
+into Claude Code or Codex, only when the agent is free, never over a question or text being typed, and it shows in
+`cmds team orders` and `cmds queue list`. A pane running something else, or a tag no open pane has, is refused in
+the sheet.
+
 ## ER diagram
 
 ````markdown
@@ -165,6 +183,6 @@ Diagrams inside lists or quotes are not drawn. Put them at the top level of the 
 ## Safety and access
 
 - **Nothing in a diagram runs.** cmds builds the drawing from the parsed text, the page runs no scripts, and all text is escaped. The ER diagram controls are cmds' own script, kept apart from the page. It can only tell cmds that a table moved or which table to edit; cmds checks that, and edits happen in cmds' own sheet.
-- **Links** go only to `https`/`http` addresses (with any user name or password removed) and to the repository's issues.
+- **Links** go only to `https`/`http` addresses (with any user name or password removed), to the repository's issues, and, for labels that name a pane, to cmds' own question before anything is sent. Such a link carries only the item's number on the page; a link written in the file with that form is plain text.
 - **Each diagram has a text version** for VoiceOver, copying, find and printing: a list for a mind map, a table for a roadmap, and a table per entity plus a list of relationships for an ER diagram. Long labels are cut in the drawing but whole in the text version.
 - **Comment markers:** the lines `<!-- cmds:NAME -->` and `<!-- /cmds:NAME -->` (used by `cmds er`, `cmds roadmap` and `cmds team map`) are hidden. Any other HTML comment is shown, so a file cannot hide text from you.

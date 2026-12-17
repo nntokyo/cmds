@@ -125,3 +125,15 @@ extension PreviewPane {
                                     in: nil, in: Self.erWorld) { _ in }
     }
 }
+
+#if DEBUG
+extension PreviewPane {
+    /// Tests only (`debug.map_action`): a DOM click on the page's `index`-th map action link, in the app's own world.
+    func debugClickMapAction(_ index: Int) {
+        let selector = "a[href=\"\(MapAction.scheme):\(index)\"]"
+        // A mouse event, not `click()`: the drawn link is an SVG element, which has no `click()`.
+        let script = "document.querySelector(\(Self.jsString(selector)))?.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window}))"
+        webView?.evaluateJavaScript(script, in: nil, in: Self.erWorld) { _ in }
+    }
+}
+#endif
