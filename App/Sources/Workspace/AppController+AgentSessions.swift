@@ -448,6 +448,8 @@ extension AppController {
                            stopped: [String] = []) {
         guard session.agent == .claude, session.host == nil else { return }
         let sessionID = session.sessionID, configDir = session.configDir
+        // When the old process was stopped: as cmds quit for a restart (#980); a switch quits Claude Code just now.
+        let endedAt = reason == .restart ? SessionStore.lastSavedAt : Date()
         let title = reason == .restart
             ? String(localized: "Continue after cmds restarted", comment: "schedule history: an agent cut off by a restart was told to continue")
             : String(localized: "Continue after the account switch", comment: "schedule history: an agent moved to another Claude account was told to continue")
@@ -456,10 +458,21 @@ extension AppController {
             // id, so a run for this id would only be skipped as "a different session" (#722). Nothing to continue.
             guard AgentResume.hasConversation(session) else { return }
             let path = ClaudeTurnState.transcriptPath(sessionID: sessionID, configDir: configDir)
-            let jobs = path.map { ResumeNote.jobs(transcriptLines: ResumeNote.jobLines(path: $0), now: Date()) } ?? []
-            let note = ResumeNote.prompt(reason: reason, cutOff: cutOff, jobs: jobs, stopped: stopped)
+            var jobs = path.map { ResumeNote.jobs(transcriptLines: ResumeNote.jobLines(path: $0), now: Date(), endedAt: endedAt) } ?? []
+            // An account switch names what its quit cut off from the processes (`stopped`); otherwise (a restart, or a
+            // restart while a switch was resuming) only the transcript tells (#980).
+            if !stopped.isEmpty {
+                jobs.removeAll { if case .background = $0.kind { return true } else { return false } }
+            }
+            let found = jobs
             await MainActor.run { [weak self, weak pane] in
-                guard let self, let pane, !pane.isClosing, let note else { return }
+                guard let self, let pane, !pane.isClosing else { return }
+                var jobs = found
+                // A one-time job or a wait with a known end time: cmds wakes the session then (#980).
+                for index in jobs.indices where jobs[index].restorable(now: Date()) {
+                    jobs[index].restored = self.restoreWakeUp(jobs[index], pane: pane, session: session)
+                }
+                guard let note = ResumeNote.prompt(reason: reason, cutOff: cutOff, jobs: jobs, stopped: stopped) else { return }
                 pane.continueNote = note
                 pane.continueTitle = title
                 pane.continueAfterResume = true
@@ -470,6 +483,39 @@ extension AppController {
 }
 
 extension AppController {
+    /// A one-time schedule that types `job.wakeLine` into `pane`'s session at `job.dueAt` (#980), in place of a
+    /// session-only one-time job or a background wait that died with the old process. Once per session, time and line:
+    /// a second restart before then finds it already there. True when the schedule exists.
+    func restoreWakeUp(_ job: ResumeNote.Job, pane: Pane, session: AgentSession) -> Bool {
+        guard let due = job.dueAt else { return false }
+        let line = job.wakeLine()
+        let exists = scheduleRunner.schedules.contains { schedule in
+            guard schedule.enabled, case .once(let at) = schedule.trigger, abs(at.timeIntervalSince(due)) < 1,
+                  case .continueSession(let action) = schedule.action else { return false }
+            return action.sessionID == session.sessionID && action.prompt == line
+        }
+        if exists { return true }
+        let what: String
+        switch job.kind {
+        case .once(let cron): what = cron
+        default: what = String(localized: "wait", comment: "schedule name: a background wait cut off by a restart")
+        }
+        let name = String(String(localized: "Wake-up after restart (\(what))",
+                                 comment: "schedule name: cmds wakes a session at the time of a job or wait a restart cut off").prefix(ScheduleLimits.maxNameLength))
+        let draft = ScheduleDraft(name: name, trigger: .once(at: due),
+                                  action: .continueSession(ContinueSession(agent: session.agent, sessionID: session.sessionID,
+                                                                           cwd: session.cwd, prompt: line, pane: pane.id,
+                                                                           ownPaneOnly: true)),
+                                  notify: .failures, warn: false)
+        do {
+            _ = try scheduleRunner.add(draft, origin: .app)
+            return true
+        } catch {
+            scheduleLog.error("wake-up after restart not restored: \(String(describing: error), privacy: .public)")
+            return false
+        }
+    }
+
     /// `agent.resume_notes`: per remembered local Claude Code session, whether it counts as cut off and the note it
     /// would get after a restart (null: nothing to say). Read only.
     /// `schedule.session_jobs`: the session-only recurring `CronCreate` jobs the pane's local Claude Code session holds

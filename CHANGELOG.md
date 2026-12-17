@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A cmds restart (an update, for example) no longer loses an agent's waits silently. A resumed Claude Code session is
+  now also told about its one-time `CronCreate` jobs and the commands it left running in the background, and when
+  their time is known (a one-time job, a `sleep` until a time) cmds wakes the session itself then with a one-time
+  schedule that outlives restarts and Mac sleep. One-time jobs are kept this way after an account switch too. A
+  `/loop`'s wake-up is named with the time it was due (#980).
+
 ## [0.136.0] - 2026-12-18
 
 ### Fixed
