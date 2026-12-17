@@ -123,7 +123,7 @@ cmds team answer --pane P --question "Which color do you prefer?" --choice 2 --l
 cmds team answer --pane P --question "Which color do you prefer?" --text "Teal, to match the logo"
 ```
 
-It is off until you turn on Settings › Agents › Orchestration › **Let a managing agent answer agents’ questions**. Agents often ask a question to confirm an action with you, so turn it on only for a managing agent you trust. It runs only from an agent in a cmds pane, and never for that agent's own question.
+It is off until you turn on Settings › Agents › Orchestration › **Let a managing agent answer agents’ questions**. It applies to every cmds pane, not one agent, and agents often ask a question to confirm an action with you: turn it on only when you trust every agent in your panes to answer for you. It runs only from a cmds pane, and never for a question in the pane it runs from.
 
 This answers Claude Code's question (`asks/question`) in another pane: option N, or words of your own typed into "Type something else". It works only on a question with a single choice. With several questions or check boxes, answer at the pane. `--question` is the question's text as `cmds team` shows it (its heading when it has none), and `--label` is option N's label. If the pane now asks something else, or option N reads differently, nothing is typed.
 

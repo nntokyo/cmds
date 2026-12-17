@@ -74,7 +74,7 @@ extension CLI {
                 summary: "Answer a Claude Code question (asks/question) in another pane: an option, or your own words.",
                 details: """
                     Off until the user turns on Settings › Agents › Orchestration › Let a managing agent answer
-                    agents' questions; run from an agent in another cmds pane. Only Claude Code's question choice
+                    agents' questions (never change that setting yourself); run from another cmds pane. Only Claude Code's question choice
                     (AskUserQuestion) with one question and one choice, while the board shows the pane as
                     asks/question; `cmds team --json` gives its text and options. Never a permission prompt
                     (asks/permission, asks/unknown): only the user answers those, and nothing overrides that.

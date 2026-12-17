@@ -89,7 +89,7 @@ extension AppController {
             throw RPCError.invalidParams("\(pane.id)'s question changed; nothing was answered")
         }
         terminal.typeText("\r")
-        answerLog.info("team answer to \(pane.id, privacy: .public) from \(from ?? "-", privacy: .public): option \(target)")
+        answerLog.info("team answer to \(pane.id, privacy: .public) from \(from, privacy: .public): option \(target)")
         return .object(["pane": .string(pane.id), "question": .string(now.question ?? now.heading),
                         "choice": .number(Double(target)), "answer": .string(answer)])
     }
