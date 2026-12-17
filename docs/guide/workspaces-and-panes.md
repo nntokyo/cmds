@@ -133,7 +133,8 @@ browser, preview, files), title and an orange icon when it needs attention.
   at most 1 MB, an icon on another site only from the usual web ports; a plain-`http` site's icon on its own site is
   fetched by the page).
 - **VoiceOver** reads the tab bar as tabs: each one's title (with “needs attention”), whether it is shown, and its
-  folder or address as help; VO-Space shows a tab, the Actions menu (VO-⌘-Space) has Close Tab, and **⌄** (All Tabs)
+  folder or address as help; VO-Space shows a tab (VoiceOver stays on the tab bar), the Actions menu (VO-⌘-Space) has Close Tab, VO-Shift-M
+  opens the tab's right-click menu, and **⌄** (All Tabs)
   and **+** (New Tab) are buttons.
 - **Right-click a tab** for Close Tab, Close Other Tabs, Close Tabs to the Right (both ask first when they would end
   several terminals), Duplicate Tab (the same page with its device size, responsive view and file watch; the same

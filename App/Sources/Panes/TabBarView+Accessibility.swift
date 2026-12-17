@@ -14,6 +14,19 @@ final class TabBarAccessibilityElement: NSAccessibilityElement {
     let part: Part
     private weak var bar: TabBarView?
 
+    /// A tab was shown or closed from VoiceOver: the tab bars are rebuilt for it (new views), so after the rebuild
+    /// VoiceOver is moved onto the new bar's shown tab (`WorkspaceContentViewController.rebuild`).
+    /// Only for a rebuild that follows soon (pressing the tab already shown rebuilds nothing).
+    private static var voiceOverActionAt: Date?
+
+    static func noteVoiceOverAction() { voiceOverActionAt = Date() }
+
+    /// True once, for the first rebuild within a second of a VoiceOver action.
+    static func takeVoiceOverAction() -> Bool {
+        defer { voiceOverActionAt = nil }
+        return voiceOverActionAt.map { Date().timeIntervalSince($0) < 1 } ?? false
+    }
+
     init(part: Part, bar: TabBarView) {
         self.part = part
         self.bar = bar
@@ -80,9 +93,16 @@ final class TabBarAccessibilityElement: NSAccessibilityElement {
     override func accessibilityPerformPress() -> Bool {
         guard let bar else { return false }
         switch part {
-        case .tab(let id): bar.onSelect?(id)
-        case .overflow: if let rect = bar.overflowRect { bar.showOverflowMenu(below: rect) } else { return false }
-        case .newTab: bar.onNewTab?()
+        case .tab(let id):
+            Self.noteVoiceOverAction()
+            bar.onSelect?(id)
+        case .overflow:
+            guard let rect = bar.overflowRect else { return false }
+            // The menu tracks until it closes: answer VoiceOver's press first.
+            DispatchQueue.main.async { [weak bar] in bar?.showOverflowMenu(below: rect) }
+        case .newTab:
+            Self.noteVoiceOverAction()
+            bar.onNewTab?()
         }
         return true
     }
@@ -91,9 +111,21 @@ final class TabBarAccessibilityElement: NSAccessibilityElement {
         guard case .tab(let id) = part else { return nil }
         return [NSAccessibilityCustomAction(name: String(localized: "Close Tab")) { [weak bar] in
             guard let bar else { return false }
+            TabBarAccessibilityElement.noteVoiceOverAction()
             bar.onClose?(id)
             return true
         }]
+    }
+
+    /// VO-Shift-M: the tab's right-click menu (Close Other Tabs, Duplicate Tab…), after answering VoiceOver.
+    override func accessibilityPerformShowMenu() -> Bool {
+        guard let bar, let index = tabIndex, bar.visible.contains(index) else { return false }
+        DispatchQueue.main.async { [weak bar] in
+            guard let bar, bar.tabs.indices.contains(index), let menu = bar.tabMenu(index) else { return }
+            let rect = bar.tabRect(index)
+            menu.popUp(positioning: nil, at: NSPoint(x: rect.minX, y: rect.maxY + 2), in: bar)
+        }
+        return true
     }
 }
 
@@ -103,7 +135,8 @@ extension TabBarView {
         var parts: [TabBarAccessibilityElement.Part] = visible.compactMap { tabs.indices.contains($0) ? .tab(paneID: tabs[$0].paneID) : nil }
         if overflowRect != nil { parts.append(.overflow) }
         parts.append(.newTab)
-        // The same objects while the parts stay, so VoiceOver keeps its place when titles change.
+        // The same objects while the parts stay (titles and attention change in place; a new tab list or shown tab
+        // comes with a new bar).
         let kept = Dictionary(accessibilityElementsCache.map { ($0.partKey, $0) }, uniquingKeysWith: { first, _ in first })
         let elements = parts.map { kept[TabBarAccessibilityElement.key($0)] ?? TabBarAccessibilityElement(part: $0, bar: self) }
         accessibilityElementsCache = elements
@@ -129,4 +162,11 @@ extension TabBarAccessibilityElement {
     }
 
     var partKey: String { Self.key(part) }
+}
+
+extension TabBarView {
+    /// The shown tab's element, for moving VoiceOver onto it.
+    var selectedAccessibilityElement: TabBarAccessibilityElement? {
+        accessibilityParts().first { $0.part == .tab(paneID: selectedID ?? "") }
+    }
 }

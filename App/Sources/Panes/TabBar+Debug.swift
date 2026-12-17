@@ -65,6 +65,8 @@ enum TabBarDebug {
             let parts = bar.accessibilityParts()
             guard let index, parts.indices.contains(index) else { throw RPCError.invalidParams("index must name an element") }
             if params?["action"]?.stringValue == "axPress" {
+                // ⌄ pops a real menu: use `overflow` to read it.
+                guard parts[index].part != .overflow else { throw RPCError.invalidParams("use action overflow for ⌄") }
                 result["done"] = .bool(parts[index].accessibilityPerformPress())
             } else {
                 guard let close = parts[index].accessibilityCustomActions()?.first else { throw RPCError.notFound("no action") }

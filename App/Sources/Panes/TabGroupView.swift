@@ -122,19 +122,20 @@ final class TabBarView: NSView, NSDraggingSource {
 
     func update(tabs: [TabItem], selected: String?, active: Bool) {
         guard tabs != self.tabs || selected != selectedID || active != self.active else { return }
-        let changed = tabs.map(\.paneID) != self.tabs.map(\.paneID) || selected != selectedID
         self.tabs = tabs
         selectedID = selected
         self.active = active
         updateVisibleRange()
         needsDisplay = true
         toolTip = nil
-        if changed { NSAccessibility.post(element: self, notification: .layoutChanged) }
     }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        let before = visible
         updateVisibleRange()
+        // Other tabs (or ⌄) became VoiceOver's children.
+        if visible != before, window != nil { NSAccessibility.post(element: self, notification: .layoutChanged) }
     }
 
     // MARK: Geometry
@@ -411,6 +412,12 @@ final class TabBarView: NSView, NSDraggingSource {
     // Right-click: the tab's commands.
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let index = index(at: convert(event.locationInWindow, from: nil)) else { return nil }
+        return tabMenu(index)
+    }
+
+    /// A tab's commands (right-click, or VoiceOver's Show Menu).
+    func tabMenu(_ index: Int) -> NSMenu? {
+        guard tabs.indices.contains(index) else { return nil }
         let tab = tabs[index]
         let menu = NSMenu()
         func add(_ title: String, _ command: TabCommand, enabled: Bool = true) {

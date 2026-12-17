@@ -102,7 +102,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   (the ⌄ menu; `choose` shows a tab), `resize {width}`, `suspension {run?}` (each browser tab's hidden / unused
   seconds, `canSuspend`, `fromForm`, `suspended`; `run: true` checks and suspends now), `axPress {index}` /
   `axClose {index}` (VoiceOver's press, or a tab's Close Tab action, on the bar's accessibility child at `index`;
-  #919). Returns the tabs, titles, shown and visible range, which have an icon, the focused pane and `accessibility`
+  not ⌄, whose menu would pop up: read it with `overflow`; #919). Returns the tabs, titles, shown and visible range, which have an icon, the focused pane and `accessibility`
   (each child's role, subrole, label, value, help, actions and whether it is on screen). Dragging still needs a real mouse.
 - Tab suspension: `defaults write <suite> BrowserSuspendTabsMinutes -int 1`, open two browser tabs, wait two minutes:
   the background one reports `suspended` (in `workspace.list` once suspended; `debug.tab_bar … suspension` shows why

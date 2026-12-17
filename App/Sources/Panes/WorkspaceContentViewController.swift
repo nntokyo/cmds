@@ -319,6 +319,14 @@ final class WorkspaceContentViewController: NSViewController {
         if isFirstResponderInside || view.window?.firstResponder === view.window {
             controller.focusedPane?.focus()
         }
+        if TabBarAccessibilityElement.takeVoiceOverAction() {
+            // A tab shown, added or closed from VoiceOver: its bar is new, so put VoiceOver on its shown tab (#919).
+            view.layoutSubtreeIfNeeded()
+            if let window = view.window, let paneID = controller.focusedPane?.id,
+               let element = tabBar(forPane: paneID)?.selectedAccessibilityElement {
+                NSAccessibility.post(element: window, notification: .layoutChanged, userInfo: [.uiElements: [element]])
+            }
+        }
     }
 
     private func makeWorkspaceView(_ workspace: Workspace, root: SplitNode) -> NSView {
