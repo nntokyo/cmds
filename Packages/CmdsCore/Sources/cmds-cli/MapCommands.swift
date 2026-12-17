@@ -150,6 +150,8 @@ extension CLI {
                     milestone when issues have them. --title T names the chart.
                     Prints a ```mermaid block; --out FILE and --marker NAME (default roadmap) as in `cmds er`.
                     Titles are written as text, never as Mermaid syntax.
+                    --every SECONDS (60 to 86400, with --out) writes it again at that interval until Ctrl-C; a failure
+                    on the first run stops it, later ones are reported.
                     """,
                 options: ["repo", "project", "owner", "start-field", "target-field", "label", "state", "limit", "title", "out", "marker", "every"]) { ctx in try repeating(ctx) { ctx in
             try ctx.args.expectPositionals(0...0, usage: roadmapUsage)
@@ -223,6 +225,7 @@ extension CLI {
                     otherwise workspaces are their ids and groups are numbered.
                     Prints a ```mermaid block; --out FILE and --marker NAME (default team) as in `cmds er`. It
                     describes this Mac's panes: keep the file outside a repository you share.
+                    --every SECONDS (60 to 86400, with --out) writes it again at that interval until Ctrl-C.
                     """,
                 options: ["group", "out", "marker", "every"], flags: ["all"]) { ctx in try repeating(ctx) { ctx in
             try ctx.args.expectPositionals(0...0, usage: teamMapUsage)
@@ -318,27 +321,50 @@ extension CLI {
     }
 
     /// `--every N` (#852 phase 3): runs `body` now and then every N seconds (60 to 86,400) until interrupted, in this
-    /// CLI, not as an app timer; a later run that fails is reported and the next one still comes (the first run's failure ends it). Needs `--out`. Without
-    /// `--every`, runs `body` once.
+    /// CLI, not as an app timer; a later run that fails is reported and the next one still comes (the first run's
+    /// failure ends it). Needs `--out`. Without `--every`, runs `body` once.
     static func repeating(_ ctx: Context, _ body: (Context) throws -> Void) throws {
-        guard let text = ctx.args[option: "every"] else { return try body(ctx) }
-        guard let seconds = Int(text), (60...86_400).contains(seconds) else { throw CLIError.usage("--every: seconds, 60 to 86400") }
+        guard ctx.args[option: "every"] != nil else { return try body(ctx) }
+        guard let seconds = try ctx.args.int("every"), (60...86_400).contains(seconds) else {
+            throw CLIError.usage("--every: seconds, 60 to 86400")
+        }
         guard ctx.args[option: "out"] != nil else { throw CLIError.usage("--every needs --out FILE") }
-        let clock = DateFormatter()
-        clock.dateFormat = "HH:mm:ss"
-        var first = true
-        while true {
-            do {
-                try body(ctx)
-            } catch {
-                // The first run's error ends it (a wrong option, gh not signed in); later ones are reported.
-                if first { throw error }
-                printError("\(clock.string(from: Date())) \((error as? CLIError)?.message ?? "\(error)")")
+        try Repeater(seconds: seconds).run { try body(ctx) }
+    }
+
+    /// The loop of `--every`, with its clock and sleep replaceable for tests.
+    struct Repeater {
+        var seconds: Int
+        var now: () -> Date = Date.init
+        /// Sleeps at most this long at a time, so the wall-clock deadline is kept across the Mac's sleep (a sleep is
+        /// measured in uptime, which stops while the Mac sleeps).
+        var sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
+        var report: (String) -> Void = { line in print(line); fflush(stdout) }
+        var reportError: (String) -> Void = { printError($0) }
+        /// Runs before stopping; nil: forever (tests stop after some runs).
+        var runs: Int? = nil
+
+        func run(_ body: () throws -> Void) throws {
+            let clock = DateFormatter()
+            clock.dateFormat = "HH:mm:ss"
+            var deadline = now()
+            var count = 0
+            while runs.map({ count < $0 }) ?? true {
+                // Each run's temporary Foundation objects go with it (a loop may run for days).
+                do {
+                    try autoreleasepool { try body() }
+                } catch {
+                    // The first run's error ends it (a wrong option, gh not signed in); later ones are reported.
+                    if count == 0 { throw error }
+                    reportError("\(clock.string(from: now())) \((error as? CLIError)?.message ?? "\(error)")")
+                }
+                count += 1
+                // From the start of the run, so runs do not drift; one missed while the Mac slept runs once on waking.
+                deadline = max(deadline.addingTimeInterval(TimeInterval(seconds)), now())
+                report("next at \(clock.string(from: deadline)) (every \(seconds) s; Ctrl-C stops)")
+                guard runs.map({ count < $0 }) ?? true else { break }
+                while now() < deadline { sleep(min(deadline.timeIntervalSince(now()), 30)) }
             }
-            first = false
-            print("next at \(clock.string(from: Date().addingTimeInterval(TimeInterval(seconds)))) (every \(seconds) s; Ctrl-C stops)")
-            fflush(stdout)
-            Thread.sleep(forTimeInterval: TimeInterval(seconds))
         }
     }
 
@@ -356,7 +382,15 @@ extension CLI {
             print(lines.joined(separator: "\n"))
             return
         }
-        switch MapFile.replaceBlock(path: absolutePath(out), marker: marker, with: lines) {
+        // Ctrl-C waits for the write to end, so a file written in place is never left half done (`--every`).
+        var block = sigset_t(), previous = sigset_t()
+        sigemptyset(&block)
+        sigaddset(&block, SIGINT)
+        sigaddset(&block, SIGTERM)
+        sigprocmask(SIG_BLOCK, &block, &previous)
+        let written = MapFile.replaceBlock(path: absolutePath(out), marker: marker, with: lines)
+        sigprocmask(SIG_SETMASK, &previous, nil)
+        switch written {
         case .failure(let failure): throw CLIError.failure(failure.message)
         case .success(let outcome):
             switch outcome {
