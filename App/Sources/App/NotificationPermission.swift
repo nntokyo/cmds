@@ -1,9 +1,9 @@
 import AppKit
 import UserNotifications
 
-/// Whether macOS shows cmds's notifications (#919). Refreshed at launch, whenever cmds comes to the front (the
-/// person may have changed it in System Settings meanwhile) and when Settings opens, so `notify_user` can say that
-/// nothing appeared and Settings can point to the switch.
+/// Whether macOS shows cmds's notifications (#919). Settings' note uses the value kept here (refreshed at launch,
+/// whenever cmds comes to the front and when Settings opens); `notify_user` reads it afresh at each call
+/// (`bannersOff()`), as the person changes it in System Settings while cmds is in the background.
 @MainActor
 final class NotificationPermission {
     static let shared = NotificationPermission()
@@ -14,16 +14,20 @@ final class NotificationPermission {
     private(set) var alertsOff = false
 
     func refresh() {
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
-            let off = settings.authorizationStatus == .denied
-                || (settings.authorizationStatus == .authorized && settings.alertStyle == .none)
-            Task { @MainActor in
-                let permission = NotificationPermission.shared
-                guard permission.alertsOff != off else { return }
-                permission.alertsOff = off
-                NotificationCenter.default.post(name: Self.didChange, object: nil)
-            }
+        Task { _ = await bannersOff() }
+    }
+
+    /// Reads the setting now: true when a notification posted now shows no banner (also while the person has not
+    /// answered macOS's first question yet). Updates `alertsOff` for Settings on the way.
+    func bannersOff() async -> Bool {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        let off = settings.authorizationStatus == .denied
+            || (settings.authorizationStatus == .authorized && settings.alertStyle == .none)
+        if alertsOff != off {
+            alertsOff = off
+            NotificationCenter.default.post(name: Self.didChange, object: nil)
         }
+        return off || settings.authorizationStatus == .notDetermined
     }
 
     /// System Settings › Notifications at cmds's own entry.

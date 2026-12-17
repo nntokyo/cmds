@@ -10834,13 +10834,13 @@
         }
       }
     },
-    "Notifications from cmds are turned off in System Settings, so finished commands, agents' messages, schedules and memory warnings show only in the cmds window.": {
+    "Notifications from cmds are turned off in System Settings, so finished commands, agents' messages, schedules and memory warnings show no banner on this Mac: only in the cmds window (and on a connected iPhone).": {
       "comment": "Settings › General › Terminal (#919)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "システム設定で cmds の通知がオフになっているため、コマンドの終了、エージェントからの知らせ、スケジュール、メモリの警告は cmds のウインドウの中にだけ表示されます。"
+            "value": "システム設定で cmds の通知がオフになっているため、コマンドの終了、エージェントからの知らせ、スケジュール、メモリの警告はこの Mac ではバナーで表示されず、cmds のウインドウの中（と接続中の iPhone）にだけ表示されます。"
           }
         }
       }

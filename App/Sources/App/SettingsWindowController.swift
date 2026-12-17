@@ -51,7 +51,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let chromeAccessButton = NSButton(title: String(localized: "Open Privacy Settings…", comment: "Settings › Browser › Bookmarks without access"), target: nil, action: nil)
     private var chromeObserver: NSObjectProtocol?
     /// Shown only while macOS does not show cmds's notifications (#919).
-    private let notificationsOffNote = SettingsWindowController.note(String(localized: "Notifications from cmds are turned off in System Settings, so finished commands, agents' messages, schedules and memory warnings show only in the cmds window.", comment: "Settings › General › Terminal (#919)"))
+    private let notificationsOffNote = SettingsWindowController.note(String(localized: "Notifications from cmds are turned off in System Settings, so finished commands, agents' messages, schedules and memory warnings show no banner on this Mac: only in the cmds window (and on a connected iPhone).", comment: "Settings › General › Terminal (#919)"))
     private let notificationsButton = NSButton(title: String(localized: "Open Notification Settings…", comment: "Settings › General › Terminal (#919)"), target: nil, action: nil)
     private var notificationsObserver: NSObjectProtocol?
     /// Settings › Sidebar: what the rows and the footer show (#107).

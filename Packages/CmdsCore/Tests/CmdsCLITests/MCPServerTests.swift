@@ -1121,7 +1121,7 @@ final class MCPImageTests: XCTestCase {
         XCTAssertEqual(MCPServer.notifyReply(spoken: "queued", notification: "posted"),
                        "Told the user (sidebar, notification) and the assistant reads it out.")
         let off = MCPServer.notifyReply(spoken: "off", notification: "off")
-        XCTAssertTrue(off.contains("no notification appeared"))
+        XCTAssertTrue(off.contains("no notification banner appeared"))
         XCTAssertTrue(off.hasSuffix("."))
         XCTAssertTrue(MCPServer.notifyReply(spoken: "tooSoon", notification: "notNeeded").contains("not read out"))
         XCTAssertFalse(MCPServer.notifyReply(spoken: nil, notification: "notNeeded").contains("notification)"))

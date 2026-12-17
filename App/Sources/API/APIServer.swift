@@ -404,6 +404,20 @@ final class APIServer {
                 Task { @MainActor in
                     await respond(id, to: connection) { try await self.controller.sessionJobs(paneID: pane) }
                 }
+            case "agent.notify_user":
+                // #551 (`notify_user`): `notify`, then read out by the assistant. Local socket only: an SSH pane's
+                // server may light its ring (`notify`) but never speak on this Mac. macOS's notification setting is
+                // read first, so the reply says whether a banner could appear (#919).
+                let pane = try params.string("pane"), title = try params.string("title")
+                let body: String = try params.required("body"), level = try notificationLevel(params)
+                let speak = try params.bool("speak") ?? true
+                Task { @MainActor in
+                    let bannersOff = await NotificationPermission.shared.bannersOff()
+                    await respond(id, to: connection) {
+                        try self.controller.notifyUser(paneID: pane, title: title, body: body, level: level, speak: speak,
+                                                       bannersOff: bannersOff)
+                    }
+                }
             case "events.subscribe":
                 subscribe(connection)
                 connection.reply(id: id, result: ["subscribed": true])
@@ -477,12 +491,6 @@ final class APIServer {
         case "agent.overview":
             // #551 (`list_agents`). Local socket only (not in RemoteAPIPolicy.allowedMethods).
             return try .from(AgentOverview.info(controller))
-        case "agent.notify_user":
-            // #551 (`notify_user`): `notify`, then read out by the assistant. Local socket only: an SSH pane's server
-            // may light its ring (`notify`) but never speak on this Mac.
-            return try controller.notifyUser(paneID: try params.string("pane"), title: try params.string("title"),
-                                             body: try params.required("body"), level: try notificationLevel(params),
-                                             speak: try params.bool("speak") ?? true)
         case "team.status":
             // #839. Local socket only (not in RemoteAPIPolicy.allowedMethods): an SSH server's agent never reads the
             // Mac's team. `forAgent` (the MCP server) gets pane text only with the user's setting.

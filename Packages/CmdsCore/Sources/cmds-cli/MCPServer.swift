@@ -77,13 +77,13 @@ final class MCPServer {
     }
 
     /// notify_user's answer from the app's `spoken` and `notification` (#919; absent from older apps: the old
-    /// wording). `off`: macOS does not show cmds's notifications, so the agent must not believe a banner appeared.
+    /// wording). `off`: macOS shows no banner for cmds, so the agent must not believe one appeared.
     static func notifyReply(spoken: String?, notification: String?) -> String {
         let told: String
         switch notification {
         case "off":
-            told = "Told the user in the cmds window only (sidebar, your pane's ring): cmds notifications are turned off "
-                + "in macOS System Settings, so no notification appeared"
+            told = "Told the user in the cmds window (sidebar, your pane's ring; a connected iPhone gets it too), but "
+                + "no notification banner appeared on the Mac: cmds's notifications are turned off in macOS System Settings"
         case "notNeeded": told = "Told the user (sidebar; they are looking at cmds, so no notification was needed)"
         default: told = "Told the user (sidebar, notification)"
         }
