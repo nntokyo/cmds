@@ -175,7 +175,8 @@ final class CodexSessionWatcher: @unchecked Sendable {
             guard let state = files[path] else { continue }
             result.paths[paneID] = path
             let id = CodexRollout.sessionID(fromPath: path) ?? state.meta?.id
-            result.usage[paneID] = state.snapshot.usage(sessionID: id, fallbackDate: state.modified)
+            result.usage[paneID] = state.snapshot.usage(sessionID: id, fallbackDate: state.modified,
+                                                        processStarted: panes[paneID]?.started)
         }
         for candidate in candidates {
             guard let state = files[candidate.path] else { continue }

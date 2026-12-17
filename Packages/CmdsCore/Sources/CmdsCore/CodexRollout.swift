@@ -37,6 +37,8 @@ public enum CodexRollout {
         /// The last turn event read: a turn started (`.started`) or ended, with its error if it failed (#919); nil
         /// when none was read (a merge keeps the older one).
         public var turn: Turn?
+        /// When `turn` was written.
+        public var turnDate: Date?
 
         public init() {}
 
@@ -81,18 +83,24 @@ public enum CodexRollout {
             } else if let reached = newer.limitReached {
                 limitReached = reached
             }
-            turn = newer.turn ?? turn
+            if newer.turn != nil {
+                turn = newer.turn
+                turnDate = newer.turnDate
+            }
             plan = newer.plan ?? plan
             model = newer.model ?? model
             effort = newer.effort ?? effort
         }
 
-        /// Pane usage; nil until the session reported tokens.
-        public func usage(sessionID: String?, fallbackDate: Date) -> AgentUsage? {
-            guard hasUsage else { return nil }
+        /// Pane usage; nil until the session reported tokens or a turn failed. `processStarted`: when the pane's
+        /// Codex started; a turn error written before (the run a resume appends to) is not this run's (#919).
+        public func usage(sessionID: String?, fallbackDate: Date, processStarted: Date? = nil) -> AgentUsage? {
+            var error = turnError
+            if let processStarted, let turnDate, turnDate < processStarted { error = nil }
+            guard hasUsage || error != nil else { return nil }
             var usage = AgentUsage(agent: .codex, model: model, effort: effort, sessionID: sessionID,
-                                   limits: limits, plan: plan, updatedAt: usageDate ?? fallbackDate)
-            usage.turnError = turnError
+                                   limits: limits, plan: plan, updatedAt: usageDate ?? turnDate ?? fallbackDate)
+            usage.turnError = error
             if let last {
                 let inContext = max(0, last.total &- last.reasoning)
                 usage.contextTokens = inContext
@@ -309,6 +317,7 @@ public enum CodexRollout {
             guard let payload = entry.payload else { return }
             if let type = payload.type?.value, turnStartTypes.contains(type) {
                 snapshot.turn = .started
+                snapshot.turnDate = date
                 return
             }
             if let type = payload.type?.value, errorEventTypes.contains(type) {
@@ -316,7 +325,10 @@ public enum CodexRollout {
                 let error = turnError(in: payload)
                 // A turn that ends without an error after an `error` event (Codex retried and went on) has none;
                 // an `error` event alone counts until the turn ends.
-                if type == "task_complete" || error != nil { snapshot.turn = .ended(error) }
+                if type == "task_complete" || error != nil {
+                    snapshot.turn = .ended(error)
+                    snapshot.turnDate = date
+                }
                 return
             }
             guard payload.type?.value == "token_count" else { return }
@@ -359,6 +371,9 @@ public enum CodexRollout {
         switch code {
         case usageLimitExceededCode: kind = .limit
         case "unauthorized": kind = .login
+        // codex-cli 0.165 sends a 401 as `other`: "… unauthorized (401) …".
+        case "other" where (message ?? "").lowercased().contains("401") || (message ?? "").lowercased().contains("unauthorized"):
+            kind = .login
         case "http_connection_failed", "response_stream_connection_failed", "response_stream_disconnected",
              "response_too_many_failed_attempts":
             kind = .network

@@ -260,4 +260,17 @@ final class CodexLimitReachedTests: XCTestCase {
         o.activity = .busy
         XCTAssertEqual(TeamBoard.read(o).state, .working)
     }
+
+    func testTurnErrorWithoutFiguresAndAfterAResume() throws {
+        // The first turn failed before any token_count: still shown.
+        let first = parse([Self.modelNotFound])
+        XCTAssertEqual(first.usage(sessionID: "s", fallbackDate: event)?.turnError?.kind, .api)
+        // A resumed Codex (started after the error was written): the earlier run's error is not shown.
+        let resumedAt = utc("2026-11-10T20:00:00Z")
+        XCTAssertNil(first.usage(sessionID: "s", fallbackDate: event, processStarted: resumedAt))
+        XCTAssertNotNil(first.usage(sessionID: "s", fallbackDate: event, processStarted: utc("2026-11-10T19:00:00Z")))
+        // A 401 written as `other`.
+        let unauthorized = #"{"timestamp":"2026-11-10T19:50:00.000Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"t","error":{"message":"unexpected status 401 Unauthorized","codex_error_info":"other"}}}"#
+        XCTAssertEqual(parse([unauthorized]).turnError?.kind, .login)
+    }
 }
