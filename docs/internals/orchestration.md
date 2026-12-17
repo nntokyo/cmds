@@ -67,7 +67,7 @@ The kind decides the rules, while the board's fields and states stay the same fo
     `PaneQueueTiming.shellStep` pastes a command only into the pane's own shell (`PaneProcessProbe.isOwnShell`: the
     foreground group leader's parent is cmds' `login` or cmds) while libghostty's prompt state (cmds' patch 0003,
     `ghostty_surface_prompt_state`: OSC 133 marks) says the cursor is at an empty command line, the screen has settled
-    (`PaneReadiness.isShellReady`), no agent is on the terminal and nothing else types; Return only after
+    (`PaneReadiness.promptSettleTime`, whatever the prompt ends in), no agent is on the terminal and nothing else types; Return only after
     `PaneReadiness.shellLineCheck` finds the text before the cursor ending with it (blanks aside); delivered on the
     shell integration's next finished command (OSC 133;D) or another program in front. New holds: `agentInPane`,
     `notAtPrompt`, `notOwnShell`, `noShellIntegration`. Other agent CLIs are still not typed into.

@@ -76,12 +76,13 @@ once and never again. `cmds queue cancel ID` takes out one that still waits.
 (#841).
 
 ```sh
-cmds queue add --pane p7 --shell -- npm test -- --watch=false
+cmds queue add --pane p7 --shell 'npm test -- --watch=false'
 ```
 
 - It is typed only into **the pane's own shell** (the one the pane started, not a script, `bash`, `sudo -s` or `su`
   started from it) when that shell itself reports an **empty command line** through its shell integration (the
-  prompt marks cmds' terminal sets up for zsh and bash), the screen has settled, no agent is on the terminal, nobody
+  prompt marks cmds' terminal sets up for zsh and for a bash other than macOS's own `/bin/bash`, which gets no
+  integration and so always waits), the screen has settled, no agent is on the terminal, nobody
   is typing in the pane (also an input method's unfinished composition), and no schedule run, account switch or
   resume uses the pane. A script waiting in `read` behind a line that looks like a prompt, a program on the alternate
   screen, text a person typed anywhere in the command line and an unfinished one (after a trailing `\`, in a heredoc
@@ -98,7 +99,8 @@ cmds queue add --pane p7 --shell -- npm test -- --watch=false
   otherwise `unconfirmed` after 20 s.
 - One line, at most 2,000 characters, no tabs or control characters, given as one quoted argument so its quoting and
   operators are kept (`cmds queue add --pane P --shell 'make && make test'`), or `-` to read it. A right prompt
-  (zsh's `RPROMPT`) does not count as typed text. Several commands for a pane run one after another, each when the previous one is done.
+  (zsh's `RPROMPT`) does not count as typed text. A prompt theme that redraws itself later without new prompt marks
+  (some asynchronous ones) can make the line look typed in: the command then waits rather than being typed. Several commands for a pane run one after another, each when the previous one is done.
 - The two kinds never mix: an instruction without `--shell` is never typed into a shell, and a shell command never into
   an agent. Local panes only (SSH panes stay out).
 
