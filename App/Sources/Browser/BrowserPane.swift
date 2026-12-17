@@ -331,11 +331,17 @@ final class BrowserPane: NSView {
             """
         // The page's eval check comes first, so nothing of the script has run when it falls back.
         let commits = pageDelegate.commits
-        let result = try await webView.callScript(body, arguments: ["__cmdsScript": script], in: .page, until: deadline,
+        let result: Any?
+        do {
+            result = try await webView.callScript(body, arguments: ["__cmdsScript": script], in: .page, until: deadline,
                                                   abandonWhen: { [weak self] in
                                                       guard let self else { return true }
                                                       return self.pageDelegate.commits != commits
+                                                          || self.pageDelegate.shownDialog != nil
                                                   })
+        } catch is PageScriptCutOff where pageDelegate.shownDialog != nil {
+            throw dialogWaiting()
+        }
         if let refused = result as? [String: Any], refused["cmdsNoEval"] as? Bool == true {
             return try await evaluateWithoutEval(script, until: deadline)
         }

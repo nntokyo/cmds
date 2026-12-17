@@ -30,6 +30,14 @@ public struct ConsoleEntry: Codable, Equatable, Sendable {
         case error
         /// A promise rejected with nobody handling it.
         case rejection
+        /// An `alert` / `confirm` / `prompt` of the page and how it was answered, written by cmds (#919: an agent's click
+        /// in a pane that is not on screen gets its dialog cancelled, and must be able to see that).
+        case dialog
+        /// A download the page started, finished or failed, with the file's path, written by cmds (#919).
+        case download
+
+        /// The sources a page's script may report; `dialog` and `download` only come from cmds itself.
+        public static let fromPage: Set<Source> = [.console, .error, .rejection]
     }
 
     /// Increasing per pane; `browser.console {since}` returns newer entries (`--follow`).
@@ -59,7 +67,8 @@ public struct ConsoleEntry: Codable, Equatable, Sendable {
     public init?(message: [String: Any]) {
         guard let raw = message["level"] as? String, let level = Level(rawValue: raw),
               let text = message["text"] as? String else { return nil }
-        self.init(level: level, source: (message["source"] as? String).flatMap(Source.init(rawValue:)) ?? .console,
+        let source = (message["source"] as? String).flatMap(Source.init(rawValue:)).flatMap { Source.fromPage.contains($0) ? $0 : nil }
+        self.init(level: level, source: source ?? .console,
                   text: String(text.prefix(ConsoleBuffer.maxTextLength)),
                   time: (message["time"] as? NSNumber).map { $0.doubleValue / 1000 } ?? Date().timeIntervalSince1970,
                   url: (message["url"] as? String).map { String($0.prefix(ConsoleBuffer.maxURLLength)) },
@@ -73,7 +82,12 @@ public struct ConsoleEntry: Codable, Equatable, Sendable {
         let parts = calendar.dateComponents([.hour, .minute, .second], from: Date(timeIntervalSince1970: time))
         let clock = String(format: "%02d:%02d:%02d", parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0)
         let label = level.rawValue.padding(toLength: 5, withPad: " ", startingAt: 0)
-        let prefix = source == .rejection ? "Unhandled rejection: " : ""
+        let prefix = switch source {
+        case .rejection: "Unhandled rejection: "
+        case .dialog: "Dialog: "
+        case .download: "Download: "
+        case .console, .error: ""
+        }
         return "\(clock) \(label)  \(prefix)\(text)" + (location.map { " (\($0))" } ?? "")
     }
 }

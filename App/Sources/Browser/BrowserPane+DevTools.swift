@@ -41,10 +41,24 @@ extension BrowserPane {
         consoleDrawer?.setNeedsRefresh()
     }
 
+    /// An entry cmds writes itself (a page's dialog, a download, #919), so agents reading `browser.console` see it.
+    func noteConsole(_ source: ConsoleEntry.Source, level: ConsoleEntry.Level, _ text: String, url: URL? = nil) {
+        consoleBuffer.append(ConsoleEntry(level: level, source: source, text: String(text.prefix(ConsoleBuffer.maxTextLength)),
+                                          time: Date().timeIntervalSince1970,
+                                          url: (url ?? webView.url).map { String($0.absoluteString.prefix(ConsoleBuffer.maxURLLength)) }))
+        consoleDrawer?.setNeedsRefresh()
+    }
+
     func receiveNetwork(_ records: [[String: Any]]) {
         for record in records {
             if let entry = NetworkEntry(message: record) { networkBuffer.append(entry) }
         }
+    }
+
+    /// The error for an agent's script stopped by a dialog of the page that waits for the person (#919).
+    func dialogWaiting() -> RPCError {
+        RPCError(code: 409, message: "the page is showing \(pageDelegate.shownDialog ?? "a dialog") and waits for an answer in "
+                 + "the pane; the action itself ran. Ask the person to answer it; browser_console shows the answer afterwards")
     }
 
     /// `browser.network`.
@@ -216,7 +230,10 @@ extension BrowserPane {
         let raw: Any?
         do {
             let until = deadline ?? Date(timeIntervalSinceNow: BrowserEval.defaultTimeout)
-            raw = try await (frame ?? webView).callScript(wrapped, arguments: arguments, in: world ?? .defaultClient, until: until)
+            raw = try await (frame ?? webView).callScript(wrapped, arguments: arguments, in: world ?? .defaultClient, until: until,
+                                                          abandonWhen: { [weak self] in self?.pageDelegate.shownDialog != nil })
+        } catch is PageScriptCutOff {
+            throw dialogWaiting()
         } catch is PageScriptTimeout {
             if deadline != nil { throw PageScriptTimeout() }
             throw await scriptTimedOut(after: BrowserEval.defaultTimeout)

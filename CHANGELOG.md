@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The `cmds` command no longer asks "is the app running?" when a sandbox or the socket's permissions refused the
   connection (as in an agent's sandboxed commands): it says the process may not use the socket and how to run it.
   Other failures name the reason without guessing (#919).
+- An agent's click or script that makes the page show an alert, confirm or prompt returns at once, saying which
+  dialog waits for the person, instead of waiting 30 seconds and reloading the page. Dialogs (also the ones cancelled
+  because the pane was not on screen) and downloads with their file paths now appear in the pane's console
+  (`browser_console`, `cmds browser console`), so agents can see them (#919).
 
 ## [0.124.0] - 2026-12-17
 
