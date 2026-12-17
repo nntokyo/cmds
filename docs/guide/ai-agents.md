@@ -626,6 +626,19 @@ gone. cmds remembers per terminal pane the agent session that ran there and offe
   session that was started but never given a prompt has no transcript yet (Claude Code writes it at the first
   prompt), so `--resume` would only say "No conversation found": cmds types `cd '<dir>' && claude` (with the
   account's `CLAUDE_CONFIG_DIR`) instead, and `cmds sessions` shows that command.
+- **Options it was started with** (local panes, #919): the command repeats the options of the agent's process that
+  shape the session, so a session started with `claude --dangerously-skip-permissions --model opus` comes back the
+  same way (`claude --dangerously-skip-permissions --model opus --resume <id>`), after a restart and after an
+  [account switch](#when-an-account-hits-its-limit). Claude Code: `--dangerously-skip-permissions`,
+  `--allow-dangerously-skip-permissions`, `--permission-mode`, `--model`, `--fallback-model`, `--agent`,
+  `--add-dir`, `--verbose`, `--chrome`, `--no-chrome`, `--ide`. Codex (`codex resume <options> <id>`): `--yolo`,
+  `--dangerously-bypass-approvals-and-sandbox`, `--search`, `-m`/`--model`,
+  `-s`/`--sandbox`, `-a`/`--ask-for-approval`, `-p`/`--profile`, `--add-dir` and `-c key=value`. Only values made of
+  letters, digits and `. _ : / @ + - [ ]` (bracketed ones are quoted), or an absolute folder that every shell quotes
+  the same way, are kept; anything else (a prompt, `-p` print mode, other options, `--resume` itself) is left out.
+  They are saved with the session in `session.json` (`flags`) and checked again when read back; they are read again
+  whenever another agent process runs the session in the pane (a resume typed by hand without
+  `--dangerously-skip-permissions` stays without it). `cmds sessions` shows the command with them.
 - **When**: the shell must be the pane's foreground process, its screen settled, and the cursor right after a prompt
   ending in `$ # % > ❯ ➜ λ »` with nothing typed (a half-typed command line waits; a prompt ending in another
   character never resumes by itself: Cancel and type the command shown by `cmds sessions`). A pane that runs Claude

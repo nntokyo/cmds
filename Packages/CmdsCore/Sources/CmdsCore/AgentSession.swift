@@ -25,9 +25,13 @@ public struct AgentSession: Codable, Equatable, Sendable {
     /// command passes as `CLAUDE_CONFIG_DIR` (absolute). nil: the shell's own environment.
     public var account: String?
     public var configDir: String?
+    /// Options the agent was started with that its resume command repeats (`AgentLaunchFlags`, #919), in their typed
+    /// form; nil: none, or not known (an SSH pane, a session from before).
+    public var flags: [String]?
 
     public init(agent: AgentKind, sessionID: String, cwd: String? = nil, host: String? = nil, title: String? = nil,
-                model: String? = nil, lastSeen: Date = Date(), account: String? = nil, configDir: String? = nil) {
+                model: String? = nil, lastSeen: Date = Date(), account: String? = nil, configDir: String? = nil,
+                flags: [String]? = nil) {
         self.agent = agent
         self.sessionID = sessionID
         self.cwd = cwd
@@ -37,10 +41,11 @@ public struct AgentSession: Codable, Equatable, Sendable {
         self.lastSeen = lastSeen
         self.account = account
         self.configDir = configDir
+        self.flags = AgentLaunchFlags.validated(agent: agent, saved: flags)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case agent, sessionID, cwd, host, title, model, lastSeen, account, configDir
+        case agent, sessionID, cwd, host, title, model, lastSeen, account, configDir, flags
     }
 
     /// Fails for records that cannot be resumed (unknown agent, malformed id), so callers can drop them.
@@ -62,6 +67,8 @@ public struct AgentSession: Codable, Equatable, Sendable {
         account = c.lenientString(.account)
         // Typed into a shell: only a directory every shell quotes the same way (else resumed without it).
         configDir = c.lenientString(.configDir).flatMap { $0.hasPrefix("/") && AgentResume.quotedPath($0) != nil ? $0 : nil }
+        // Typed into a shell too: only options that pass `AgentLaunchFlags` again (else resumed without them).
+        flags = AgentLaunchFlags.validated(agent: agent, saved: try? c.decodeIfPresent([String].self, forKey: .flags))
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -75,6 +82,7 @@ public struct AgentSession: Codable, Equatable, Sendable {
         try c.encode(lastSeen.timeIntervalSince1970, forKey: .lastSeen)
         try c.encodeIfPresent(account, forKey: .account)
         try c.encodeIfPresent(configDir, forKey: .configDir)
+        try c.encodeIfPresent(flags, forKey: .flags)
     }
 
     /// `Claude Code session "Fix login" (Opus, 3 h ago)`-style one-liner for banners and the CLI.
@@ -200,11 +208,13 @@ public enum AgentResume {
     public static func command(for session: AgentSession, home: String = NSHomeDirectory()) -> String? {
         guard isValidSessionID(session.sessionID) else { return nil }
         let resume: String
+        // The options it was started with (#919), checked again: they are typed too.
+        let flags = AgentLaunchFlags.validated(agent: session.agent, saved: session.flags).map { $0.joined(separator: " ") + " " } ?? ""
         switch session.agent {
         case .claude:
             guard let claude = claudeCommand(configDir: session.configDir, home: home) else { return nil }
-            resume = "\(claude) --resume \(session.sessionID)"
-        case .codex: resume = "codex resume \(session.sessionID)"
+            resume = "\(claude) \(flags)--resume \(session.sessionID)"
+        case .codex: resume = "codex resume \(flags)\(session.sessionID)"
         case .antigravity: resume = "agy --resume \(session.sessionID)"
         case .other: return nil
         }
@@ -216,7 +226,10 @@ public enum AgentResume {
     /// conversation to continue. nil for other agents and SSH panes.
     public static func startCommand(for session: AgentSession, home: String = NSHomeDirectory()) -> String? {
         guard session.agent == .claude, session.host == nil,
-              let start = claudeCommand(configDir: session.configDir, home: home) else { return nil }
+              var start = claudeCommand(configDir: session.configDir, home: home) else { return nil }
+        if let flags = AgentLaunchFlags.validated(agent: .claude, saved: session.flags) {
+            start += " " + flags.joined(separator: " ")
+        }
         guard let cwd = session.cwd, let quoted = quotedPath(cwd) else { return start }
         return "cd \(quoted) && \(start)"
     }

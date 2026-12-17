@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Resuming a Claude Code or Codex session (after a restart, an account switch or a schedule's Continue) repeats the options the agent was started with, such as `--dangerously-skip-permissions`, `--model` or Codex's `--yolo`, instead of coming back with the defaults; only listed options with plain values are typed (#919).
+
 - Queued instructions, team orders and schedule runs wait while a Codex pane's account has used up its usage limit, as they do for a limited Claude account, instead of being typed into Codex only to be refused; `cmds queue list` says "the pane's agent account is at its limit" (#919).
 
 ## [0.122.0] - 2026-12-17
