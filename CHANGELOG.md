@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.141.0] - 2026-12-18
+
 ### Fixed
 
 - Team orders sent from an agent's pane without `CMDS_PANE_ID` record that pane as the sender, so `--check` tells it
