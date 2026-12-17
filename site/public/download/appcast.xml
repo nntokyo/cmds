@@ -7,28 +7,30 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.127.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.127.0</link>
-      <sparkle:version>151</sparkle:version>
-      <sparkle:shortVersionString>0.127.0</sparkle:shortVersionString>
+      <title>cmds 0.128.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.128.0</link>
+      <sparkle:version>152</sparkle:version>
+      <sparkle:shortVersionString>0.128.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 09:27:05 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 12:08:20 GMT</pubDate>
       <description><![CDATA[
-<h3>修正</h3>
+<h3>追加</h3>
 <ul>
-<li>シェルが終わってなくなったペイン（自分で閉じたものではないもの）に向けたスケジュール、預けた指示、チームへの依頼が、エージェントの会話を新しいペインで再開すると、そのペインに引き継がれるようになりました。スケジュールを一つずつ付け替える必要はありません（#919）。</li>
-<li>システム設定で cmds の通知がオフになっているとき、設定 › 一般にそのことと通知設定を開くボタンが表示されます。エージェントの <code>notify_user</code> にも、Mac にバナーが出なかったことを伝えるようになりました（#919）。</li>
+<li><code>cmds map add FILE --under LABEL TEXT</code> で Markdown ファイル内の Mermaid マインドマップに項目を足し、<code>cmds map done FILE ID</code> でガントのタスクを完了にできます。ファイルを書き直さずに、人もエージェントも地図を最新に保てます（#852）。</li>
+<li><code>cmds roadmap</code> と <code>cmds team map</code> に <code>--every 秒数</code>（60〜86,400、<code>--out</code> と一緒に）が付きました。止めるまでその間隔で地図を書き直すので、横のプレビューがいつも最新になります（#852）。</li>
+<li>チームボードに、どのペインがどの iOS シミュレータ・Android エミュレータを使っているかが出ます。<code>cmds team</code> の devices 列、<code>team.status</code> の <code>devices</code>、チームマップのペインの下に表示されます（#861）。</li>
 </ul>
-<h3>Fixed</h3>
+<h3>Added</h3>
 <ul>
-<li>Schedules, kept instructions and team orders aimed at a pane that was lost because its shell ended (not closed by you) follow its agent's conversation to the new pane it is resumed in, instead of each schedule having to be pointed at it by hand (#919).</li>
-<li>When cmds's notifications are turned off in System Settings, Settings › General says so, with a button to the notification settings, and an agent's <code>notify_user</code> is told that no banner appeared on the Mac (#919).</li>
+<li><code>cmds map add FILE --under LABEL TEXT</code> adds a node to a Mermaid mind map in a Markdown file, and <code>cmds map done FILE ID</code> marks a gantt task done, so people and agents can keep a map current without rewriting the file (#852).</li>
+<li><code>cmds roadmap</code> and <code>cmds team map</code> take <code>--every SECONDS</code> (60 to 86,400, with <code>--out</code>) to write the map again at that interval until stopped, so a preview beside it stays current (#852).</li>
+<li>The team board shows which pane uses which iOS simulator or Android emulator: a devices column in <code>cmds team</code>, <code>devices</code> in <code>team.status</code>, and entries under the pane in the team map (#861).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.127.0/cmds-0.127.0.dmg" length="23005370" type="application/octet-stream" sparkle:edSignature="vN2dvQg8Qhot1RfhP8pGBw/xDmX1HewUvJS4zIh3uNv0C+g4e6IyW49BtRxA3gZxgBEu4pCdoPhsXtrBRiJMBQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.128.0/cmds-0.128.0.dmg" length="23094568" type="application/octet-stream" sparkle:edSignature="iPHub3MBXFKXf0+/BNwd828nKDU/QpHEtADqb4chnlQJ5bBKoLD0KPWYJ4Go4nxGz1cca6AwVTUnfAkznNiaCQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ZCgo7zbCoGK0F4gOdj8E/YK/aj9C0ZGuAVxDrukGLejdNz2FpAWoSD420R81o8dar6i4nzMH4b7kvxuXdJyqAA==
-length: 2526
+edSignature: otymVkgClvDLT6G1XSt4p6h+8ARnZb2a6lK7Pc41000kvy2Mqs+AQoHaW+djG7Sap5oKdBDvoxbjVx4bccVyBA==
+length: 2980
 -->
