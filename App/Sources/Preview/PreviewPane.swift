@@ -74,6 +74,7 @@ final class PreviewPane: NSView {
         path = newPath
         forcedFormat = format
         noticeBar.show(nil)
+        devicePointer = nil
         load()
         DeviceService.shared.previewOpened(self)
         onStateChange?()
@@ -484,8 +485,20 @@ final class PreviewPane: NSView {
         return view
     }
 
+    #if DEBUG
+    /// Tests only (`debug.device_pointer`): whether clicks go to a device, and a press on the picture.
+    var debugTakesPointer: Bool { imageView?.imageView.onPointer != nil }
+    func debugPress(from start: CGPoint, to end: CGPoint) { imageView?.imageView.debugPress(from: start, to: end) }
+    #endif
+
+    /// Clicks and drags on the picture go to an Android emulator (its live view, #861); nil: a plain picture.
+    var devicePointer: ((DevicePointer) -> Void)? {
+        didSet { imageView?.imageView.onPointer = devicePointer }
+    }
+
     private func makeImageView() -> ZoomingImageView {
         let view = ZoomingImageView()
+        view.imageView.onPointer = devicePointer
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         imageView = view

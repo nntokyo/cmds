@@ -10610,6 +10610,17 @@
         }
       }
     },
+    "Click to tap the device, drag to swipe.": {
+      "comment": "Android emulator live view tooltip (#861)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリックでデバイスをタップ、ドラッグでスワイプします。"
+          }
+        }
+      }
+    },
     "Not Now": {
       "localizations": {
         "ja": {

@@ -47,7 +47,15 @@ extension DeviceService {
 
     private func startLive(_ device: DeviceInfo, file: URL, paneID: String, first: Data) {
         guard live[paneID] == nil else { return }
-        AppController.shared.pane(id: paneID)?.preview?.noticeBar.show(nil)
+        let preview = AppController.shared.pane(id: paneID)?.preview
+        preview?.noticeBar.show(nil)
+        // Android: a click on the picture taps the emulator, a drag swipes (#861). The iOS Simulator takes no input
+        // from tools, so its view stays a picture.
+        if device.platform == .android {
+            preview?.devicePointer = { [weak self] gesture in
+                Task { await self?.pointer(gesture, on: device, file: file.path, paneID: paneID) }
+            }
+        }
         live[paneID] = Task { [weak self] in
             var last = SHA256.hash(data: first)
             var failures = 0
@@ -77,6 +85,7 @@ extension DeviceService {
             }
             guard let self else { return }
             self.live[paneID] = nil
+            if self.showing(file.path, in: paneID) != nil { AppController.shared.pane(id: paneID)?.preview?.devicePointer = nil }
             // The pane now shows another device's live file (`device show` into this pane, a click): that file's
             // own loop could not start while this one held the pane.
             if let preview = AppController.shared.pane(id: paneID)?.preview, preview.path != file.path,
@@ -89,6 +98,22 @@ extension DeviceService {
             if !Task.isCancelled, self.showing(file.path, in: paneID) != nil {
                 await self.explainStop(paneID: paneID, file: file.path, deviceID: device.id, name: device.name)
             }
+        }
+    }
+
+    /// A tap or swipe from the live view, sent only while that view still runs in the pane: a beep when it fails.
+    private func pointer(_ gesture: DevicePointer, on device: DeviceInfo, file: String, paneID: String) async {
+        guard live[paneID] != nil, showing(file, in: paneID) != nil else { return NSSound.beep() }
+        let action: InputAction
+        switch gesture {
+        case .tap(let x, let y): action = .tap(x: x, y: y)
+        case .swipe(let x1, let y1, let x2, let y2, let ms): action = .swipe(x1: x1, y1: y1, x2: x2, y2: y2, milliseconds: ms)
+        }
+        do {
+            try await input(device.id, action)
+        } catch {
+            deviceLog.info("live view \(paneID, privacy: .public) input failed: \(String(describing: error), privacy: .public)")
+            NSSound.beep()
         }
     }
 

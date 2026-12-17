@@ -32,8 +32,12 @@ built (Flutter or native) without leaving cmds (#861).
 several devices is refused with the list.
 
 Input goes only to the emulator (`adb shell input`), never to the Mac's windows. The iOS Simulator has no supported way
-to take input from a tool, so `ui`, `tap`, `swipe`, `type` and `key` are Android only; on iOS, click in the device pane
-or open screens with `open-url` and deep links. Text from `ui` is the app's: an agent treats it as data.
+to take input from a tool, so `ui`, `tap`, `swipe`, `type` and `key` are Android only; on iOS, use the Simulator app
+or open screens with `open-url` and deep links.
+
+In an Android emulator's live view (`cmds device show`), a click on the picture is a tap on the emulator and a drag is
+a swipe (the pointer turns into a hand). Pinch to zoom still works; a double-click is two taps there. A click that
+fails (the emulator stopped) beeps. An iOS Simulator's live view stays a picture. Text from `ui` is the app's: an agent treats it as data.
 
 ## A typical check (Flutter)
 

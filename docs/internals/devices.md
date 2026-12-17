@@ -88,7 +88,8 @@ where it is useful. The skill "device-check" (Settings › Skills) explains the 
    - CLI, API and MCP;
    - memory checks.
 2. **Then:**
-   - Android input from the pane and from agents (`tap`, `swipe`, `type`, `key`);
+   - Android input from agents (`tap`, `swipe`, `type`, `key`), and taps and swipes from the pane (clicks and drags
+     on the live view, `DevicePointer`; typing and keys from the pane not yet);
    - `ui`;
    - recording;
    - the device-check skill.
