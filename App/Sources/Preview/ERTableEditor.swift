@@ -40,6 +40,12 @@ final class ERTableEditor: NSObject {
         build()
     }
 
+    private static let keyHelp = [
+        "PK": String(localized: "Primary key", comment: "ER table editor: PK checkbox tooltip (#919)"),
+        "FK": String(localized: "Foreign key", comment: "ER table editor: FK checkbox tooltip (#919)"),
+        "UK": String(localized: "Unique key", comment: "ER table editor: UK checkbox tooltip (#919)"),
+    ]
+
     private static let ends: [(ERTextEdit.End, String)] = [
         (.exactlyOne, String(localized: "exactly one")), (.zeroOrOne, String(localized: "zero or one")),
         (.oneOrMore, String(localized: "one or more")), (.zeroOrMore, String(localized: "zero or more")),
@@ -82,6 +88,8 @@ final class ERTableEditor: NSObject {
         attributeRows.orientation = .vertical
         attributeRows.alignment = .leading
         attributeRows.spacing = 4
+        stack.addArrangedSubview(captionLabel(String(localized: "type · name · keys · comment",
+                                                     comment: "ER table editor: what the fields of each attribute row are (#919)")))
         stack.addArrangedSubview(attributeRows)
         for a in original?.attributes ?? [] { addAttributeRow(a) }
 
@@ -89,10 +97,7 @@ final class ERTableEditor: NSObject {
         relationshipRows.orientation = .vertical
         relationshipRows.alignment = .leading
         relationshipRows.spacing = 4
-        let caption = NSTextField(labelWithString: String(localized: "This table's end · line · the other table's end · other table · label"))
-        caption.font = .systemFont(ofSize: 11)
-        caption.textColor = .secondaryLabelColor
-        stack.addArrangedSubview(caption)
+        stack.addArrangedSubview(captionLabel(String(localized: "This table's end · line · the other table's end · other table · label")))
         stack.addArrangedSubview(relationshipRows)
         for r in original?.relationships ?? [] { addRelationshipRow(r) }
 
@@ -136,6 +141,13 @@ final class ERTableEditor: NSObject {
         window.initialFirstResponder = nameField
     }
 
+    private func captionLabel(_ text: String) -> NSTextField {
+        let caption = NSTextField(labelWithString: text)
+        caption.font = .systemFont(ofSize: 11)
+        caption.textColor = .secondaryLabelColor
+        return caption
+    }
+
     private func header(_ text: String, add: Selector) -> NSView {
         let label = NSTextField(labelWithString: text)
         label.font = .boldSystemFont(ofSize: 12)
@@ -150,6 +162,7 @@ final class ERTableEditor: NSObject {
     private func field(_ value: String, width: CGFloat, placeholder: String) -> NSTextField {
         let field = NSTextField(string: value)
         field.placeholderString = placeholder
+        field.setAccessibilityLabel(placeholder)
         field.widthAnchor.constraint(equalToConstant: width).isActive = true
         return field
     }
@@ -170,6 +183,7 @@ final class ERTableEditor: NSObject {
         let keys = ["PK", "FK", "UK"].map { key -> NSButton in
             let box = NSButton(checkboxWithTitle: key, target: nil, action: nil)
             box.state = a?.keys.contains(key) == true ? .on : .off
+            box.toolTip = Self.keyHelp[key]
             return box
         }
         let comment = field(a?.comment ?? "", width: 200, placeholder: String(localized: "comment"))
@@ -209,6 +223,7 @@ final class ERTableEditor: NSObject {
         other.addItems(withObjectValues: otherTables)
         other.stringValue = r?.other ?? ""
         other.placeholderString = String(localized: "other table")
+        other.setAccessibilityLabel(other.placeholderString)
         other.widthAnchor.constraint(equalToConstant: 140).isActive = true
         let label = field(r?.label ?? "", width: 140, placeholder: String(localized: "label"))
         let remove = removeButton(#selector(removeRelationship(_:)))

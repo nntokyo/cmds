@@ -149,6 +149,9 @@ enum MindMapDrawing {
     static let paddingY = 6.0
     static let columnGap = 48.0
     static let rowGap = 12.0
+    /// A narrow pane shrinks a mind map only to this share of its natural size, then scrolls sideways, so the
+    /// 13 px text stays readable (#919).
+    static let minimumScale = 0.75
 
     static func figure(_ map: MindMap, title: String?, context: MermaidMap.Context, measure: TextMeasure) -> String {
         let nodes = map.nodes
@@ -257,7 +260,7 @@ enum MindMapDrawing {
         let name = map.accTitle ?? title ?? nodes.first.map { "Mind map: " + MermaidMap.cut($0.label, 60) } ?? "Mind map"
         let desc = map.accDescr.map { "<desc>\(MermaidMap.escape($0))</desc>" } ?? ""
         return "<figure class=\"cmds-map mindmap\">"
-            + "<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" viewBox=\"0 0 \(n(width)) \(n(height))\" width=\"\(n(width))\" height=\"\(n(height))\">"
+            + "<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" viewBox=\"0 0 \(n(width)) \(n(height))\" width=\"\(n(width))\" height=\"\(n(height))\" style=\"min-width: \(n(width * Self.minimumScale))px\">"
             + "<title>\(MermaidMap.escape(name))</title>\(desc)\(svg)</svg>"
             + "<div class=\"cmds-map-text\">\(twin(map, index: 0, context: context))</div></figure>\n"
     }

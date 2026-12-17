@@ -85,6 +85,8 @@ final class VideoEditorBar: NSView {
         fitPopup.addItems(withTitles: [String(localized: "Fit (bars)", comment: "Video frame fit (#562)"),
                                        String(localized: "Fill (crop)", comment: "Video frame fit (#562)")])
         volumeSlider.controlSize = .small
+        volumeSlider.toolTip = String(localized: "Video volume", comment: "Video editing bar: volume of the clip's own sound (#919)")
+        volumeSlider.setAccessibilityLabel(volumeSlider.toolTip)
         volumeLabel.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         volumeLabel.textColor = .secondaryLabelColor
         volumeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -94,6 +96,7 @@ final class VideoEditorBar: NSView {
                            self, #selector(clearMusic))
         musicSlider.controlSize = .small
         musicSlider.toolTip = String(localized: "Music volume", comment: "Video editing bar (#562)")
+        musicSlider.setAccessibilityLabel(musicSlider.toolTip)
         targetPopup.addItems(withTitles: [String(localized: "MP4 (H.264)", comment: "Video export format (#562)"),
                                           String(localized: "MP4 (HEVC, smaller)", comment: "Video export format (#562)"),
                                           String(localized: "MOV", comment: "Video export format (#562)"),

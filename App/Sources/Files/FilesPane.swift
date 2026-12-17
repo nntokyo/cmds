@@ -532,7 +532,6 @@ final class FilesPane: NSView {
         pathControl.controlSize = .small
         pathControl.font = .systemFont(ofSize: 11)
         pathControl.isEditable = false
-        pathControl.focusRingType = .none
         pathControl.target = self
         pathControl.action = #selector(pathClicked)
         pathControl.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

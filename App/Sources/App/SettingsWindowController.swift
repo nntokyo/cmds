@@ -723,7 +723,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         label.textColor = .secondaryLabelColor
-        label.preferredMaxLayoutWidth = 300
+        label.preferredMaxLayoutWidth = 440
         return label
     }
 

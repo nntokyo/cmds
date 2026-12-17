@@ -206,7 +206,6 @@ final class BrowserConsoleView: NSView, NSTextFieldDelegate {
         input.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         input.isBordered = false
         input.drawsBackground = false
-        input.focusRingType = .none
         input.delegate = self
         input.target = self
         input.action = #selector(run)
