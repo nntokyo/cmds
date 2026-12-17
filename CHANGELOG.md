@@ -9,9 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
-- `cmds send` and `terminal_send` refuse to type over another pane's permission prompt or question also when the
-  calling process runs in an agent's pane but leaves out its pane id, and they read the pane's live rows rather than a
-  view scrolled back over old output (#965).
+- `cmds send` refuses to type over another pane's permission prompt or question also when the calling process runs
+  in an agent's pane but leaves out its pane id or declares another one. `cmds send` and `terminal_send` read the
+  pane's live rows rather than a view scrolled back over old output (#965).
 
 ## [0.132.0] - 2026-12-18
 

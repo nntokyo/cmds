@@ -454,17 +454,21 @@ final class AppController {
     /// answers (#858): a guard against an agent answering a permission prompt by mistake, not a boundary (a process
     /// that hides its pane is not stopped).
     /// `peer`: the calling process (the socket's peer, #965). When it runs in an agent's pane, the call is that agent's
-    /// whatever `caller` says, so leaving out CMDS_PANE_ID does not make an agent a person.
+    /// whatever `caller` says: leaving out CMDS_PANE_ID, or declaring the target's own pane, does not get it past.
     func sendText(paneID: String?, text: String, openedBy: String? = nil, caller: String? = nil, peer: pid_t? = nil) throws {
         try checkOpener(paneID, openedBy)
         let terminal = try terminal(for: paneID)
-        // MCP is always an agent; the CLI only when its pane runs one (a person's `cmds send` in a shell is theirs).
-        let declared = caller.flatMap { pane(id: $0)?.agentUsage != nil ? $0 : nil }
-        let agentCaller = openedBy ?? declared ?? peer.flatMap { agentPane(runningProcess: $0)?.id }
+        let target = try resolvePane(paneID)
         // The live rows: a view scrolled back over old output does not show the prompt that waits (#965).
-        if let from = agentCaller, try resolvePane(paneID).id != from,
-           AgentPromptOptions.asksThePerson(screen: terminal.liveScreenText() ?? terminal.visibleText()) {
-            throw RPCError.invalidParams("the pane shows a question only the user answers (a permission prompt, a choice or an account question); nothing was typed")
+        if AgentPromptOptions.asksThePerson(screen: terminal.liveScreenText() ?? terminal.visibleText()) {
+            // MCP is always an agent. Otherwise the process that really calls decides first: one running in an agent's
+            // pane is that agent, whatever pane it declares; only when it runs in none does the declared pane count,
+            // and then only when that pane runs an agent (a person's `cmds send` in a shell is theirs).
+            let declared = caller.flatMap { pane(id: $0)?.agentUsage != nil ? $0 : nil }
+            let agentCaller = openedBy ?? peer.flatMap { agentPane(runningProcess: $0)?.id } ?? declared
+            if let from = agentCaller, target.id != from {
+                throw RPCError.invalidParams("the pane shows a question only the user answers (a permission prompt, a choice or an account question); nothing was typed")
+            }
         }
         terminal.sendText(text)
     }
