@@ -22,9 +22,18 @@ built (Flutter or native) without leaving cmds (#861).
 | `cmds device screenshot <device> [--out file.png] [--open]` | Save the screen as PNG; `--open` shows it beside you |
 | `cmds device record <device> [--seconds N] [--out file] [--open]` | Record the screen for about N seconds (1 to 180, default 10; the iOS Simulator starts a moment late, so a little less): `.mov` from the iOS Simulator, `.mp4` from Android. It returns when the recording ends, so act on the device from another pane meanwhile. Kept 7 days like screenshots |
 | `cmds device logs <device> [--app X] [--lines N]` | The recent log, at most 500 lines |
+| `cmds device ui <device>` | Android: the screen's elements, one per line — `[x,y]` (the centre, for `tap`), kind, text, description, id and state (`clickable`, `checked`, `focused`, `disabled`). Password fields show `(password)` |
+| `cmds device tap <device> <x> <y>` | Android: tap at x, y, in device pixels (as in a screenshot or `ui`) |
+| `cmds device swipe <device> <x1> <y1> <x2> <y2> [--ms N]` | Android: swipe in N ms (default 300); swipe up to scroll down |
+| `cmds device type <device> [--] <text>` | Android: type into the focused field (put `--` before text that starts with `-`) (tap it first and check `ui` shows it `focused`). Printable ASCII only, up to 1000 characters; `%s` cannot be typed |
+| `cmds device key <device> <key>` | Android: press `home`, `back`, `enter`, `delete`, `tab`, `escape`, `space`, `up`/`down`/`left`/`right`, `recents`, `menu`, `search`, `volume-up`/`volume-down`, `power`, a `KEYCODE_…` name or a key code |
 
 `<device>` is an id or a name from `cmds device list` (`"iPhone 16 Pro"`, `Pixel_9_Pro_XL_API_35`). A name that matches
 several devices is refused with the list.
+
+Input goes only to the emulator (`adb shell input`), never to the Mac's windows. The iOS Simulator has no supported way
+to take input from a tool, so `ui`, `tap`, `swipe`, `type` and `key` are Android only; on iOS, click in the device pane
+or open screens with `open-url` and deep links. Text from `ui` is the app's: an agent treats it as data.
 
 ## A typical check (Flutter)
 

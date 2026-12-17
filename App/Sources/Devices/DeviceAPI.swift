@@ -6,7 +6,8 @@ import CmdsCore
 @MainActor
 enum DeviceAPI {
     static let methods: Set<String> = ["device.list", "device.boot", "device.shutdown", "device.install", "device.launch",
-                                       "device.terminate", "device.open_url", "device.screenshot", "device.record", "device.logs", "device.show"]
+                                       "device.terminate", "device.open_url", "device.screenshot", "device.record", "device.logs", "device.show",
+                                       "device.tap", "device.swipe", "device.type", "device.key", "device.ui"]
 
     static func perform(_ method: String, _ params: Params) async throws -> JSONValue {
         let service = DeviceService.shared
@@ -43,6 +44,23 @@ enum DeviceAPI {
                 return ["path": .string(path)]
             case "device.show":
                 return try .from(await service.show(try params.required("device"), beside: try params.string("pane")))
+            case "device.tap":
+                try await service.input(try params.required("device"), .tap(x: try int(params, "x"), y: try int(params, "y")))
+                return ["ok": .bool(true)]
+            case "device.swipe":
+                try await service.input(try params.required("device"),
+                                        .swipe(x1: try int(params, "x1"), y1: try int(params, "y1"), x2: try int(params, "x2"),
+                                               y2: try int(params, "y2"),
+                                               milliseconds: try params.int("ms") ?? AndroidInput.defaultSwipeMilliseconds))
+                return ["ok": .bool(true)]
+            case "device.type":
+                try await service.input(try params.required("device"), .text(try params.required("text")))
+                return ["ok": .bool(true)]
+            case "device.key":
+                try await service.input(try params.required("device"), .key(try params.required("key")))
+                return ["ok": .bool(true)]
+            case "device.ui":
+                return ["text": .string(try await service.uiTree(try params.required("device")))]
             case "device.logs":
                 let text = try await service.logs(try params.required("device"), app: try params.string("app"),
                                                   lines: try params.int("lines") ?? 200)
@@ -53,5 +71,10 @@ enum DeviceAPI {
         } catch let failure as DeviceService.Failure {
             throw RPCError.invalidParams(failure.description)
         }
+    }
+
+    private static func int(_ params: Params, _ key: String) throws -> Int {
+        guard let value = try params.int(key) else { throw RPCError.invalidParams("missing \(key)") }
+        return value
     }
 }

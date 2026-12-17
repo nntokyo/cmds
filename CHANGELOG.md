@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Android emulators take input from agents and scripts: `cmds device ui` lists the screen's elements with where to tap, and `cmds device tap`, `swipe`, `type` and `key` act on them (MCP `device_ui`, `device_tap`, `device_swipe`, `device_type`, `device_key`). Input goes only to the emulator (#861).
+- Settings › Skills › Check apps on devices (`device-check`, off by default): the agent installs the app it built on a simulator or emulator, launches it, looks at the screen, uses it and reads its log before calling it done, then stops the devices it started (#861).
+
 ### Fixed
 
 - The device list shows an Android emulator's API level for every AVD, read from its `.ini`, not only for AVDs named `…_API_NN` (#914).

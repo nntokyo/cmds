@@ -2,6 +2,15 @@ import CmdsCore
 import Foundation
 
 extension MCPServer {
+    /// A whole number of device pixels, 0 to `AndroidInput.maxCoordinate`.
+    private func pixel(_ arguments: JSONValue, _ key: String) throws -> JSONValue {
+        guard case .number(let value)? = arguments[key], value == value.rounded(),
+              (0...Double(AndroidInput.maxCoordinate)).contains(value) else {
+            throw ToolError(message: "\(key) must be a whole number of pixels, 0 to \(AndroidInput.maxCoordinate)")
+        }
+        return .number(value)
+    }
+
     /// The device_* (simulators, emulators) and video_* tools; nil for another tool.
     func runDeviceOrVideoTool(_ name: String, _ arguments: JSONValue) throws -> [JSONValue]? {
         switch name {
@@ -57,6 +66,31 @@ extension MCPServer {
             let path = try call("device.record", ["device": .string(try argument(arguments, "device")), "seconds": .number(Double(seconds))],
                                 TimeInterval(seconds + 270))["path"]?.stringValue ?? ""
             return [Self.text("Recording (\(seconds) s): \(path)")]
+        case "device_tap":
+            _ = try call("device.tap", ["device": .string(try argument(arguments, "device")),
+                                        "x": try pixel(arguments, "x"), "y": try pixel(arguments, "y")], 60)
+            return [Self.text("Tapped.")]
+        case "device_swipe":
+            var params: [String: JSONValue] = ["device": .string(try argument(arguments, "device"))]
+            for key in ["x1", "y1", "x2", "y2"] { params[key] = try pixel(arguments, key) }
+            if let raw = arguments["ms"], raw != .null {
+                guard case .number(let ms) = raw, ms == ms.rounded(), (1...Double(AndroidInput.maxSwipeMilliseconds)).contains(ms) else {
+                    throw ToolError(message: "ms must be a whole number from 1 to \(AndroidInput.maxSwipeMilliseconds)")
+                }
+                params["ms"] = .number(ms)
+            }
+            _ = try call("device.swipe", params, 60)
+            return [Self.text("Swiped.")]
+        case "device_type":
+            guard let text = arguments["text"]?.stringValue else { throw ToolError(message: "missing argument: text") }
+            _ = try call("device.type", ["device": .string(try argument(arguments, "device")), "text": .string(text)], 60)
+            return [Self.text("Typed.")]
+        case "device_key":
+            _ = try call("device.key", ["device": .string(try argument(arguments, "device")), "key": .string(try argument(arguments, "key"))], 60)
+            return [Self.text("Pressed.")]
+        case "device_ui":
+            let text = try call("device.ui", ["device": .string(try argument(arguments, "device"))], 120)["text"]?.stringValue ?? ""
+            return [Self.text(text)]
         case "device_logs":
             var params: [String: JSONValue] = ["device": .string(try argument(arguments, "device"))]
             if let app = arguments["app"]?.stringValue, !app.isEmpty { params["app"] = .string(app) }
