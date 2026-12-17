@@ -7,42 +7,36 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.120.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.120.0</link>
-      <sparkle:version>144</sparkle:version>
-      <sparkle:shortVersionString>0.120.0</sparkle:shortVersionString>
+      <title>cmds 0.121.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.121.0</link>
+      <sparkle:version>145</sparkle:version>
+      <sparkle:shortVersionString>0.121.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 01:00:37 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 02:14:13 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>GitHub の issue からロードマップ（Mermaid の <code>gantt</code>）を書く <code>cmds roadmap</code> を加えました。開始日と目標日は GitHub Project の日付の項目から読みます（<code>--project N</code>）。閉じた issue は完了、始まった issue は進行中として描き、<code>--label</code> ごと、またはマイルストーンごとに分けます。issue の題名は文字として書き、図の書き方としては読まれません（#852）。</li>
-<li>チームボードをマインドマップとして書く <code>cmds team map</code> を加えました。グループ、エージェントのペインとその状態、まだ届いていない指示を描きます。ペインから読んだ文字は書きません。ワークスペースとグループの名前は、設定 › エージェント の「ほかのペインの最後の行をエージェントに見せる」がオンのときだけ書きます（#852）。</li>
-<li>シミュレーターやエミュレーターの画面を 1〜180 秒録画する <code>cmds device record</code>（MCP の <code>device_record</code>）を加えました。iOS Simulator は <code>.mov</code>、Android は <code>.mp4</code> で、<code>--out</code> でファイルを指定しなければ cmds の保存フォルダに 7 日間置きます（#861）。</li>
+<li>Android エミュレーターをエージェントやスクリプトから操作できるようになりました。<code>cmds device ui</code> が画面の要素を、タップする位置・文字・状態とともに一覧にし、<code>cmds device tap</code>・<code>swipe</code>・<code>type</code>・<code>key</code> でタップ・スワイプ・文字の入力・キー操作をします（MCP の <code>device_ui</code>、<code>device_tap</code>、<code>device_swipe</code>、<code>device_type</code>、<code>device_key</code>）。操作が届くのはエミュレーターだけで、Mac のウインドウには届きません。パスワード欄の中身は表示しません（#861）。</li>
+<li>設定 › スキル に「アプリを端末で確かめる」（<code>device-check</code>、最初はオフ）を加えました。エージェントは作ったアプリをシミュレーターかエミュレーターに入れて起動し、画面を見て、操作し、ログを読んでから「できた」と伝え、自分で起動した端末を止めます（#861）。</li>
 </ul>
 <h3>修正</h3>
 <ul>
-<li>ハードウェアキーのない Android エミュレーターで <code>cmds device launch</code> がアプリを起動できなかった不具合を直しました（#861）。</li>
-<li>cmds が起動した Android エミュレーターは、止めるときに Quick Boot の状態を保存しなくなりました。AVD はそのままに保たれます（#861）。</li>
-<li>プレビューの図で、issue へのリンクは書かれたままの <code>#123</code> からだけ作るようにしました。<code>#35;</code> と書いた <code>#</code> はリンクになりません（#852）。</li>
+<li>端末の一覧で、名前に <code>API_NN</code> が入っていない Android の AVD にも API の版を出すようにしました。AVD の <code>.ini</code> から読みます（#914）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li><code>cmds roadmap</code> writes a roadmap (Mermaid <code>gantt</code>) of a repository's GitHub issues with the start and target dates of a GitHub Project (<code>--project N</code>): closed issues are done, started ones active, with sections per <code>--label</code> or milestone. Titles are written as text, never syntax (#852).</li>
-<li><code>cmds team map</code> writes the team board as a mind map: groups, agent panes with their states, and their waiting instructions. Nothing read from a pane is written, and workspace and group names only when Settings › Agents › Orchestration › Show agents the panes' last lines is on (#852).</li>
-<li><code>cmds device record</code> (MCP <code>device_record</code>) records a simulator's or emulator's screen for 1 to 180 seconds: <code>.mov</code> from the iOS Simulator, <code>.mp4</code> from Android, kept in cmds' support folder for 7 days unless <code>--out</code> names a file (#861).</li>
+<li>Android emulators take input from agents and scripts: <code>cmds device ui</code> lists the screen's elements with where to tap, their text and state, and <code>cmds device tap</code>, <code>swipe</code>, <code>type</code> and <code>key</code> act on them (MCP <code>device_ui</code>, <code>device_tap</code>, <code>device_swipe</code>, <code>device_type</code>, <code>device_key</code>). Input goes only to the emulator, never to the Mac's windows, and password fields' text is not shown (#861).</li>
+<li>Settings › Skills › Check apps on devices (<code>device-check</code>, off by default): the agent installs the app it built on a simulator or emulator, launches it, looks at the screen, uses it and reads its log before calling it done, then stops the devices it started (#861).</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li><code>cmds device launch</code> starts apps on Android emulators without hardware keys (#861).</li>
-<li>An Android emulator started by cmds no longer saves its Quick Boot state when it stops, so the AVD is left as it was (#861).</li>
-<li>Diagrams in the preview link an issue only from a <code>#123</code> written as such: a <code>#</code> written as the code <code>#35;</code> no longer links (#852).</li>
+<li>The device list shows an Android emulator's API level for every AVD, read from its <code>.ini</code>, not only for AVDs named <code>…_API_NN</code> (#914).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.120.0/cmds-0.120.0.dmg" length="24318079" type="application/octet-stream" sparkle:edSignature="V9EaPwV/OFnQUIsNNHvqT/LUQcTuzNsLqXTkoxl7kCarorn1aBjD0NiHWRsWDpbqf1TWWXUlT5dFnvCtN17xDw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.121.0/cmds-0.121.0.dmg" length="24393416" type="application/octet-stream" sparkle:edSignature="Yv3LeXyniy6EUFBjOBJRQnh7bD7L0N1OVQL/bHWz08GKQFXp7y6/r9tvW/KRi/jZJnNqnnCJRTzOa8e9D7C5Ag=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: jH5pWJ22/x/1BWDGZ9dTHr9Wj4rGkEhB+zHs6pljRJibZktY0DdqfJXFv5jMtRwq1r9XFRTKBAAlpyK/rfQkCQ==
-length: 4715
+edSignature: t8rs/7AginBd8cmnTqeOck9p2rdxy3XzLO7efbsPOu14us7VatKGT3CFEBYto4ZK6l4rP5mO8/ktZelV4Hw/BQ==
+length: 3636
 -->
