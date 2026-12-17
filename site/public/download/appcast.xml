@@ -7,26 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.138.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.138.0</link>
-      <sparkle:version>162</sparkle:version>
-      <sparkle:shortVersionString>0.138.0</sparkle:shortVersionString>
+      <title>cmds 0.139.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.139.0</link>
+      <sparkle:version>163</sparkle:version>
+      <sparkle:shortVersionString>0.139.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 21:52:58 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 22:18:29 GMT</pubDate>
       <description><![CDATA[
-<h3>追加</h3>
+<h3>修正</h3>
 <ul>
-<li>順番待ちの指示（<code>cmds queue add</code>、<code>cmds team send</code>、地図からの送信）と予約の指示を、Antigravity CLI（<code>agy</code>）のペインにも送れるようになりました（これまでは断っていました）。チャット表示と同じように agy の画面を読み、入力欄が空で作業中でなく、画面が落ち着いたときだけ入力します。Return は、入力欄にその指示が見えているときだけ押します。<code>/</code>・<code>@</code>・<code>!</code> で始まる指示は、agy が候補の一覧を開いて Return がその選択になりうるため、agy のペインには送りません（#841）。</li>
+<li>メニューバーの返信パネルで、エージェントの質問の長い選択肢を最大 3 行まで折り返して表示するようにしました。「今後は確認しない」のような選択肢が 1 行で切れ、何を許すのかが読めなかった問題を直しました（#985）。</li>
+<li>デバイスのライブ表示（<code>cmds device show</code>）の見出し・サイドバー・<code>cmds ls</code> に、内部のファイル名（<code>live-&lt;UDID&gt;.png</code>）ではなく機種名を表示するようにしました。見出しには OS も表示します。再起動後に止まっている表示も同じです（#987）。</li>
 </ul>
-<h3>Added</h3>
+<h3>Fixed</h3>
 <ul>
-<li>Kept instructions (<code>cmds queue add</code>, <code>cmds team send</code>, a map's send action) and schedule prompts can now go to a pane running the Antigravity CLI (<code>agy</code>), which cmds refused before. cmds reads agy's screen as the chat view does: it types only at agy's empty input box when agy is not working and its screen has settled, and presses Return only while agy's input box shows the text. Text for agy starting with <code>/</code>, <code>@</code> or <code>!</code> is refused, since agy opens a list there that Return could pick from (#841).</li>
+<li>The menu bar's reply panel shows a long choice of an agent's question whole, on up to three lines. A permission option such as "Yes, and don't ask again for … commands in …" was cut to one line, hiding what it allows from then on (#985).</li>
+<li>A device live view (<code>cmds device show</code>) is named by its device in its header, the sidebar and <code>cmds ls</code>, with its OS in the header, also while stopped after a restart, instead of <code>live-&lt;UDID&gt;.png</code> (#987).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.138.0/cmds-0.138.0.dmg" length="23263481" type="application/octet-stream" sparkle:edSignature="PS9ONhntAohhZ8kvpZUK9EiAWcbiVHH0NbB0YRd4JVdp57Zu0gCAvd2tnsQKPGUbiq3uXowPp8AbfNEoDJUHBA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.139.0/cmds-0.139.0.dmg" length="23269060" type="application/octet-stream" sparkle:edSignature="1+8PAIYipfA4vDy2js0ONnxaYJgvTgnLj5eRfk7zU5D+xtUy1DX4VZLXnEjfU3ZhppmP8U9E8KP6QwH8oMp4Cg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: yS03We3vDx7BUpuRBr/VvC2AzN6cj9YKHyUNLY/U2enjXcjxlOQl1dTaesLR9rycY9Q4PuMDOYjm40K8UlazBA==
-length: 2605
+edSignature: 4SkTgNi47QZOVAU6XQdsMCD2skYLj+M8FrgRx/v1dUYPcg+Q4Ok8MbE8PLEth1xp7ZJD5CTm5QfNl7YK+6dRCQ==
+length: 2499
 -->
