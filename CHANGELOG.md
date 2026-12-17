@@ -7,6 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Buttons for the focused pane at the right of the window's title bar, so no pane command needs a shortcut: split
+  right and down, new tab, browser and files panes always, and to their left only what the focused pane can do now and
+  does not show in its own bar, menu commands without a shortcut included (find, zoom, show as chat, export scrollback,
+  resume session; a files pane's preview, edit, rename, trash and other-pane copy, move and compare). A … button lists
+  what does not fit the window, the whole Pane menu and Close Pane. Tooltips name each command with its shortcut
+  (#953).
+
+### Changed
+
+- **Pane › Files › Copy to Other Pane** and **Move to Other Pane** are available only when the workspace has a second
+  files pane, instead of showing an error (#953).
+
 ## [0.128.0] - 2026-12-17
 
 ### Added

@@ -110,6 +110,24 @@ pane: Needs Input, then Working, Idle, Stopped. Plain shells get no state.
   **Settings › General › Ask before closing panes that are still running something** turns it back on. Agents and
   scripts that close panes (`cmds close`, `close_pane`) are never asked.
 
+### Buttons in the title bar
+
+The right of the window's title bar has buttons for the focused pane, so no pane command needs a shortcut. Hover one to
+see its name and shortcut (your own, if you changed it with `cmds shortcuts set`).
+
+- Always there, at the right: **Split Right**, **Split Down**, **New Tab**, **Open Browser Split** and **New Files
+  Pane**, then **…**.
+- To their left, only what the focused pane can do now and does not already show in its own bar, including menu
+  commands that have no shortcut: **Find**, **Zoom Pane** (blue while zoomed), **Jump to Latest Attention**; for a
+  terminal **Show as Chat** (Claude Code), **Export Scrollback**, **Resume Agent Session** and **Install Remote
+  Helper** (SSH); for a files pane **Reload Folder**, **New Folder**, **Go to Folder**, **Connect to Server**, and with
+  a selection **Show in Preview Pane**, **Edit**, **Rename**, **Move to Trash**, and **Copy / Move to Other Pane** and
+  **Compare and Sync** when the workspace has a second files pane; **Reload Preview** for a preview and **Reconnect
+  SSH** for a disconnected SSH pane. A browser's back, forward, reload, developer tools, reload on file changes and
+  point-at-element buttons, and a files pane's back, forward, up, folder tree, hidden files, follow and terminal
+  buttons stay in the pane.
+- **…** lists the buttons that did not fit the window's width, the whole **Pane** menu and **Close Pane**.
+
 ### Tabs
 
 Several panes can share one place of the layout as tabs; a tab bar above them shows each tab's icon (terminal,

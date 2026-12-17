@@ -15,6 +15,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private var subscription: AnyCancellable?
     private var usageSubscription: AnyCancellable?
     private var mouseMonitor: Any?
+    /// The focused pane's command buttons in the title bar (#953).
+    private(set) var paneButtons: PaneTitleButtons?
 
     init(controller: AppController) {
         self.controller = controller
@@ -126,6 +128,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             window?.title = "cmds"
             window?.subtitle = ""
         }
+    }
+
+    /// Puts the focused pane's command buttons at the right of the title bar (#953); after the main menu is built,
+    /// since the buttons take their titles, shortcuts and states from its items.
+    func installPaneButtons(router: CommandRouter) {
+        guard paneButtons == nil, let window else { return }
+        let buttons = PaneTitleButtons(router: router) { [weak self] in
+            guard let self, let window = self.window else { return 0 }
+            let sidebarWidth = self.sidebarItem.isCollapsed ? 0 : self.sidebar.view.frame.width
+            return window.frame.width - sidebarWidth - PaneTitleButtons.titleRoom
+        } focusedIsBrowser: { [weak self] in
+            self?.controller.focusedPane?.browser != nil
+        }
+        window.addTitlebarAccessoryViewController(buttons)
+        paneButtons = buttons
     }
 
     func toggleSidebar() {

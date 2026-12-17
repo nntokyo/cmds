@@ -650,8 +650,10 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         case #selector(filesToggleFollow(_:)):
             menuItem.state = focusedFiles?.followsTerminal == true ? .on : .off
             return focusedFiles != nil
-        case #selector(filesCopyToOtherPane(_:)), #selector(filesMoveToOtherPane(_:)),
-             #selector(filesMoveToTrash(_:)), #selector(filesPreview(_:)):
+        case #selector(filesCopyToOtherPane(_:)), #selector(filesMoveToOtherPane(_:)):
+            // Only with a second files pane in the workspace (#953: the title bar offers what can be done).
+            return focusedFiles?.selectedEntries.isEmpty == false && focusedFiles?.otherPane?() != nil
+        case #selector(filesMoveToTrash(_:)), #selector(filesPreview(_:)):
             return focusedFiles?.selectedEntries.isEmpty == false
         case #selector(filesCompare(_:)):
             return focusedFiles?.otherPane?() != nil
