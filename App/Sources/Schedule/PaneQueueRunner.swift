@@ -55,7 +55,8 @@ final class PaneQueueRunner {
 
     /// Keeps `text` for the pane (`paneID` nil: the focused one). The pane gets a tag, so it is found after a restart.
     /// `workspaceTitle` instead: the only terminal pane of the workspace with that title.
-    func add(text: String, paneID: String?, workspaceTitle: String? = nil, from: String?) throws
+    /// `shell`: a one-line shell command for the pane's shell, typed only at its empty prompt (#841).
+    func add(text: String, paneID: String?, workspaceTitle: String? = nil, from: String?, shell: Bool = false) throws
         -> (item: PaneQueue.Item, pane: Pane, position: Int) {
         let pane: Pane
         if let workspaceTitle {
@@ -73,12 +74,12 @@ final class PaneQueueRunner {
         }
         // An agent whose input box cmds cannot read (Antigravity, an unknown CLI): the instruction would wait forever
         // as "another program runs in the pane", so it is refused now (#919).
-        if let kind = Self.unreadableAgent(in: pane) {
+        if !shell, let kind = Self.unreadableAgent(in: pane) {
             throw RPCError.invalidParams(PaneQueue.Problem.unsupportedAgent(kind).message)
         }
         let item: PaneQueue.Item
         do {
-            item = try queue.add(text: text, paneTag: controller.scheduleTag(for: pane), from: from, now: Date())
+            item = try queue.add(text: text, paneTag: controller.scheduleTag(for: pane), from: from, shell: shell, now: Date())
         } catch let problem as PaneQueue.Problem {
             throw RPCError.invalidParams(problem.message)
         }
@@ -133,10 +134,12 @@ final class PaneQueueRunner {
             return PaneQueueList.Entry(id: item.id, pane: pane?.id,
                                        workspaceTitle: pane.flatMap { controller.workspace(id: $0.workspaceID)?.title },
                                        text: item.text, createdAt: formatter.string(from: item.createdAt), position: position,
-                                       hold: position == 1 ? (pane == nil ? .paneNotFound : holds[item.paneTag]) : nil)
+                                       hold: position == 1 ? (pane == nil ? .paneNotFound : holds[item.paneTag]) : nil,
+                                       shell: item.isShellCommand)
         }
         let recent = queue.recent.map {
-            PaneQueueList.Ended(id: $0.id, pane: pane(tag: $0.paneTag)?.id, outcome: $0.outcome, endedAt: formatter.string(from: $0.endedAt))
+            PaneQueueList.Ended(id: $0.id, pane: pane(tag: $0.paneTag)?.id, outcome: $0.outcome, endedAt: formatter.string(from: $0.endedAt),
+                                leftAtPrompt: $0.leftAtPrompt == true)
         }
         return PaneQueueList(waiting: waiting, recent: recent)
     }
@@ -254,7 +257,11 @@ final class PaneQueueRunner {
         } else {
             observation.paneExists = false
         }
-        switch PaneQueueTiming.step(phase: delivery.phase, observation: observation, elapsed: now.timeIntervalSince(delivery.since)) {
+        if item.isShellCommand, let pane, let enterAt = delivery.enterAt, let last = pane.lastCommand, last.finishedAt >= enterAt {
+            observation.shellCommandSeen = true
+        }
+        switch PaneQueueTiming.step(phase: delivery.phase, observation: observation, elapsed: now.timeIntervalSince(delivery.since),
+                                    shell: item.isShellCommand) {
         case .hold(let hold):
             holds[tag] = hold
         case .wait:
@@ -270,21 +277,25 @@ final class PaneQueueRunner {
             terminal.pastePrompt(item.text)
             move(&delivery, to: .typing, now: now)
         case .enter:
-            guard let terminal else { return end(item, .failed, now: now) }
-            // Read the box again before Return (#858): only the pasted instruction may be sent.
-            let check = terminal.returnCheck(after: item.text, agent: observation.agent)
+            guard let terminal else { return end(item, .failed, now: now, leftAtPrompt: item.isShellCommand) }
+            // Read the box again before Return (#858): only the pasted instruction may be sent. A shell command: the
+            // prompt line must end with it (#841).
+            let check = item.isShellCommand ? terminal.shellReturnCheck(after: item.text)
+                : terminal.returnCheck(after: item.text, agent: observation.agent)
             if !check.go {
                 let since = delivery.returnHeldSince ?? now
                 delivery.returnHeldSince = since
                 if now.timeIntervalSince(since) < check.grace { return }
                 scheduleLog.notice("queue: input box changed before Return in \(tag, privacy: .public), not sent")
-                return end(item, .failed, now: now)
+                return end(item, .failed, now: now, leftAtPrompt: item.isShellCommand)
             }
             terminal.sendText("\r")
             delivery.enterAt = now
             move(&delivery, to: .confirming, now: now)
         case .end(let outcome):
-            end(item, outcome, now: now, typedAt: delivery.enterAt)
+            // A shell command that fails while typing was pasted and not sent.
+            end(item, outcome, now: now, typedAt: delivery.enterAt,
+                leftAtPrompt: item.isShellCommand && outcome == .failed && delivery.phase == .typing)
         }
     }
 
@@ -294,8 +305,9 @@ final class PaneQueueRunner {
         delivery.screen.reset()
     }
 
-    private func end(_ item: PaneQueue.Item, _ outcome: PaneQueue.Outcome, now: Date, typedAt: Date? = nil) {
-        queue.end(id: item.id, outcome, now: now)
+    private func end(_ item: PaneQueue.Item, _ outcome: PaneQueue.Outcome, now: Date, typedAt: Date? = nil,
+                     leftAtPrompt: Bool = false) {
+        queue.end(id: item.id, outcome, now: now, leftAtPrompt: leftAtPrompt)
         controller.teamBoard.queueItemEnded(id: item.id, outcome, at: now, typedAt: typedAt)
         holds[item.paneTag] = nil
         save()
@@ -327,6 +339,12 @@ extension Pane {
             || terminal.lastKeyDownAt.map { now.timeIntervalSince($0) < ScheduleRunTiming.personTypingQuiet } == true
         if foreground == .shell, let group, checksAgentOnTerminal {
             o.agentOnTerminal = PaneProcessProbe.agentOnTerminal(of: group)
+        }
+        // For queued shell commands (#841): the pane's own shell, and its prompt as the shell reported it.
+        if foreground == .shell, let group {
+            o.ownShell = PaneProcessProbe.isOwnShell(group)
+            o.shellPrompt = terminal.shellPromptState
+            o.shellIntegration = lastCommand != nil || o.shellPrompt?.atPrompt == true
         }
         if foreground == .agent {
             // Which agent: its process, else what it reports.
@@ -372,9 +390,10 @@ enum PaneQueueAPI {
     static func perform(_ method: String, _ params: Params, runner: PaneQueueRunner) throws -> JSONValue? {
         switch method {
         case "queue.add":
-            let (item, pane, position) = try runner.add(text: try params.required("text"), paneID: try params.string("pane"),
+            let (text, shell) = try instructionOrCommand(params)
+            let (item, pane, position) = try runner.add(text: text, paneID: try params.string("pane"),
                                                         workspaceTitle: try params.string("workspace"),
-                                                        from: try params.string("from"))
+                                                        from: try params.string("from"), shell: shell)
             return ["id": .string(item.id), "pane": .string(pane.id), "position": .number(Double(position))]
         case "queue.list":
             return try .from(runner.list())
@@ -383,6 +402,17 @@ enum PaneQueueAPI {
             return nil
         default:
             throw RPCError.methodNotFound(method)
+        }
+    }
+
+    /// `text` (an instruction for an agent) or `command` (a shell command, #841), one of them. A shell command never
+    /// comes as `text`, so an older app, which only knows `text`, refuses it instead of typing it into an agent.
+    static func instructionOrCommand(_ params: Params) throws -> (text: String, shell: Bool) {
+        let command = try params.string("command"), text = try params.string("text")
+        switch (text, command) {
+        case (let text?, nil): return (text, false)
+        case (nil, let command?): return (command, true)
+        default: throw RPCError.invalidParams("give either text (an instruction) or command (a shell command)")
         }
     }
 }

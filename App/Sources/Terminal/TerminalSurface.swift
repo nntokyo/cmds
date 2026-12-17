@@ -99,6 +99,8 @@ protocol TerminalSurface: AnyObject {
     /// The app maps it to the pty's tty to find every process running in the pane (CPU/memory, ports):
     /// macOS hides the environment of Apple platform binaries such as /bin/zsh, so CMDS_* is not enough.
     var foregroundProcessGroupID: pid_t? { get }
+    /// The shell's prompt state at the cursor from its integration's marks (#841); nil if unknown.
+    var shellPromptState: ShellPromptState? { get }
     /// Plain text of scrollback + screen, capped to `maxLines` from the bottom.
     func scrollbackText(maxLines: Int) -> String
     /// Where the viewport is in the whole screen (history + active area), read now; nil if unknown. (`TerminalScrollbar`
@@ -166,6 +168,20 @@ extension TerminalSurface {
     /// before `grace` seconds of waiting have passed: then the delivery fails. An empty box is a paste not drawn yet
     /// (a long session redraws slowly); other text, or Claude Code without its box (a dialog Return would answer),
     /// fails sooner.
+    /// A queued shell command (#841): Return only when the cursor's line (with the rows it wrapped from) ends with the
+    /// command as pasted; not drawn yet waits `returnDrawGrace`, anything else fails after `returnCheckGrace`.
+    func shellReturnCheck(after text: String) -> (go: Bool, grace: TimeInterval) {
+        let rows = visibleText().components(separatedBy: "\n")
+        guard let cursor = cursorPosition, cursor.row >= 0, cursor.row < rows.count else {
+            return (false, ScheduleRunTiming.returnCheckGrace)
+        }
+        switch PaneReadiness.shellLineCheck(rows: rows, cursorRow: cursor.row, cursorCol: cursor.col, command: text) {
+        case .matches: return (true, 0)
+        case .empty: return (false, ScheduleRunTiming.returnDrawGrace)
+        case .differs: return (false, ScheduleRunTiming.returnCheckGrace)
+        }
+    }
+
     func returnCheck(after text: String, agent: AgentKind?) -> (go: Bool, grace: TimeInterval) {
         switch pasteCheck(text) {
         case .matches: return (true, 0)

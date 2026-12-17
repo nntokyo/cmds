@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `cmds queue add --shell` and `cmds team send --shell` keep a one-line shell command for a terminal pane, typed one
+  after another. A command goes only into the pane's own shell (not a script, nested or root shell started from it)
+  when the shell itself reports an empty command line through its shell integration: never into an agent, a running
+  program, a script waiting in `read` or text a person typed. Return follows only when the prompt line ends with the
+  command; `cmds queue list` marks shell commands with `$` and says when a failed one may have left its text on the
+  prompt line (#841).
+
 ### Fixed
 
 - A pane no longer disappears, with its workspace and the schedules aimed at it, when its shell is killed while an

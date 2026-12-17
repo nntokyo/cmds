@@ -1,0 +1,157 @@
+From: RYO <info@n-n.tokyo>
+Subject: [PATCH] apprt/embedded: ghostty_surface_prompt_state, the shell's
+ prompt state at the cursor
+
+An embedder that types a command for someone (cmds queues shell commands
+for a terminal pane) has to know that the shell is at an empty command
+line. Reading the screen cannot tell: output ending in "%", ">" or "#"
+from a script waiting in `read`, or a root shell without integration,
+looks like a prompt. The terminal already tracks the shell
+integration's semantic prompt marks (OSC 133): Terminal.cursorIsAtPrompt
+and the cursor's semantic content (input after OSC 133;B), and each
+cell's semantic content; the C API does not expose them.
+
+ghostty_surface_prompt_state returns them under the renderer state mutex,
+like ghostty_surface_scrollbar: at_prompt (false on the alternate screen
+and without shell integration), in_input (the cursor is in the command
+line the shell reported) and input_cells, the input cells of the command line holding text other
+than spaces: the cursor's row, the rows above it up to its primary
+prompt's row (soft wraps and continuation lines after a backslash, in a
+heredoc or an open quote) and the input rows below it, at most 64 each
+way, so text a person typed anywhere in the line counts. On the cursor's
+row, when the cursor is on an empty cell and the text right of it ends in
+the last two columns, that text is a right-aligned right prompt (zsh's
+RPROMPT, drawn after OSC 133;B) and does not count.
+
+cmds carries this on Ghostty b2c78c9bd9bc after
+0002-embedded-read-text-vt.patch (scripts/build-ghostty.sh applies it
+for the build and reverts it afterwards).
+---
+diff --git a/include/ghostty.h b/include/ghostty.h
+--- a/include/ghostty.h
++++ b/include/ghostty.h
+@@ -539,6 +539,20 @@
+   uint64_t pruned;
+ } ghostty_surface_scrollbar_s;
+ 
++// Shell prompt state at the cursor (ghostty_surface_prompt_state), from the
++// shell integration's semantic prompt marks (OSC 133): whether the cursor is
++// at a prompt (never on the alternate screen), whether it is in the command
++// line the shell reported (after OSC 133;B), and how many input cells of that
++// command line hold text other than spaces: from the row its prompt starts on
++// (continuation lines included) to the last input row below the cursor, not
++// counting a right prompt (text right of an empty cursor cell that ends in
++// the last two columns).
++typedef struct {
++  bool at_prompt;
++  bool in_input;
++  uint32_t input_cells;
++} ghostty_surface_prompt_s;
++
+ // Config types
+ 
+ // config.Path
+@@ -1254,6 +1268,7 @@
+                                                  ghostty_text_s*);
+ GHOSTTY_API void ghostty_surface_free_text(ghostty_surface_t, ghostty_text_s*);
+ GHOSTTY_API ghostty_surface_scrollbar_s ghostty_surface_scrollbar(ghostty_surface_t);
++GHOSTTY_API ghostty_surface_prompt_s ghostty_surface_prompt_state(ghostty_surface_t);
+ 
+ #ifdef __APPLE__
+ GHOSTTY_API void ghostty_surface_set_display_id(ghostty_surface_t, uint32_t);
+diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
+--- a/src/apprt/embedded.zig
++++ b/src/apprt/embedded.zig
+@@ -1610,6 +1610,13 @@
+         }
+     };
+ 
++    // ghostty_surface_prompt_s
++    const SurfacePrompt = extern struct {
++        at_prompt: bool,
++        in_input: bool,
++        input_cells: u32,
++    };
++
+     // ghostty_surface_scrollbar_s
+     const SurfaceScrollbar = extern struct {
+         total: u64,
+@@ -2016,6 +2023,78 @@
+         ptr.deinit();
+     }
+ 
++    /// The shell's prompt state at the cursor, read now under the renderer
++    /// state mutex: at a prompt (Terminal.cursorIsAtPrompt, false on the
++    /// alternate screen and without shell integration), in the command line
++    /// the shell reported (the cursor's semantic content is input, after OSC
++    /// 133;B), and the input cells of that command line holding text other
++    /// than spaces: on the cursor's row, the rows above it up to the one its
++    /// prompt starts on (soft-wrapped rows and continuation lines, as after a
++    /// trailing backslash, in a heredoc or an open quote) and the input rows
++    /// below it, at most 64 each way. An embedder that types for someone can
++    /// then do it only at an empty command line the shell itself reported,
++    /// not at output that only looks like a prompt (a script's `read`, a
++    /// shell without integration).
++    export fn ghostty_surface_prompt_state(surface: *Surface) SurfacePrompt {
++        surface.core_surface.renderer_state.mutex.lockUncancelable(global.io());
++        defer surface.core_surface.renderer_state.mutex.unlock(global.io());
++        const t = surface.core_surface.renderer_state.terminal;
++        if (t.screens.active_key == .alternate) return .{ .at_prompt = false, .in_input = false, .input_cells = 0 };
++        const cursor = &t.screens.active.cursor;
++        var count: u32 = 0;
++        var pin: ?terminal.Pin = cursor.page_pin.*;
++        var rows: usize = 0;
++        while (pin) |p| : (rows += 1) {
++            count += promptInputCells(p, if (rows == 0) cursor.x else null);
++            // The command line starts on its primary prompt's row.
++            if (p.rowAndCell().row.semantic_prompt == .prompt or rows >= 64) break;
++            pin = p.up(1);
++        }
++        pin = cursor.page_pin.*.down(1);
++        rows = 0;
++        while (pin) |p| : (rows += 1) {
++            const n = promptInputCells(p, null);
++            if (n == 0 or rows >= 64) break;
++            count += n;
++            pin = p.down(1);
++        }
++        return .{
++            .at_prompt = t.cursorIsAtPrompt(),
++            .in_input = cursor.semantic_content == .input,
++            .input_cells = count,
++        };
++    }
++
++    /// Input cells of a row holding text other than a space. On the cursor's
++    /// row (`cursor_x`), when the cursor is on an empty cell and the text
++    /// right of it ends in the last two columns, that text is a right prompt
++    /// drawn after the command line (zsh's RPROMPT, right-aligned), not typed.
++    fn promptInputCells(p: terminal.Pin, cursor_x: ?usize) u32 {
++        const cells = p.cells(.all);
++        var end: usize = cells.len;
++        if (cursor_x) |cx| {
++            if (cx < cells.len and !isTypedText(cells[cx])) {
++                var i: usize = cells.len;
++                while (i > cx + 1) {
++                    i -= 1;
++                    if (isTypedText(cells[i])) {
++                        if (i + 2 >= cells.len) end = cx + 1;
++                        break;
++                    }
++                }
++            }
++        }
++        var count: u32 = 0;
++        for (cells[0..end]) |cell| {
++            if (cell.semantic_content == .input and isTypedText(cell)) count += 1;
++        }
++        return count;
++    }
++
++    fn isTypedText(cell: terminal.Cell) bool {
++        return cell.hasText() and cell.codepoint() != ' ';
++    }
++
+     /// The scrollbar of the active screen, read now: the total rows of the
+     /// screen (scrollback and active area), the row offset of the
+     /// viewport's top and the viewport's height. The scrollbar action

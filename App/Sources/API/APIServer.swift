@@ -491,10 +491,11 @@ final class APIServer {
                                                        forAgent: try params.bool("forAgent") ?? false))
         case "team.send":
             // #846. Local socket only: a kept instruction plus its record; the queue's rules decide when it is typed.
+            let (text, shell) = try PaneQueueAPI.instructionOrCommand(params)
             let (order, position) = try controller.teamBoard.send(
-                text: try params.required("text"), paneID: try params.string("pane"),
+                text: text, paneID: try params.string("pane"),
                 workspaceTitle: try params.string("workspace"), from: try params.string("from"),
-                checkMinutes: try params.int("checkMinutes"))
+                checkMinutes: try params.int("checkMinutes"), shell: shell)
             var answer = try JSONValue.from(order)
             if case .object(var fields) = answer { fields["position"] = .number(Double(position)); answer = .object(fields) }
             return answer

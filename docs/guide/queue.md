@@ -70,6 +70,40 @@ once and never again. `cmds queue cancel ID` takes out one that still waits.
 
 `cmds send` is unchanged: it types at once, whatever the pane is doing.
 
+### Shell commands for a terminal pane
+
+`--shell` keeps a one-line shell command for a pane with no agent: a dev server's pane, a build or test terminal
+(#841).
+
+```sh
+cmds queue add --pane p7 --shell 'npm test -- --watch=false'
+```
+
+- It is typed only into **the pane's own shell** (the one the pane started, not a script, `bash`, `sudo -s` or `su`
+  started from it) when that shell itself reports an **empty command line** through its shell integration (the
+  prompt marks cmds' terminal sets up for zsh and for a bash other than macOS's own `/bin/bash`, which gets no
+  integration and so always waits), the screen has settled, no agent is on the terminal, nobody
+  is typing in the pane (also an input method's unfinished composition), and no schedule run, account switch or
+  resume uses the pane. A script waiting in `read` behind a line that looks like a prompt, a program on the alternate
+  screen, text a person typed anywhere in the command line and an unfinished one (after a trailing `\`, in a heredoc
+  or an open quote) all keep it waiting (`waits: another program runs in the pane`, `an agent runs in the pane`, `the shell is not at an
+  empty prompt yet`, `a person is typing…`, `the shell in front is not the pane's own`, `the pane's shell does not report its prompt (shell
+  integration is off)`).
+- Return follows only when the line before the cursor ends with the command as pasted (blanks aside; a suggestion your
+  shell draws after the cursor does not count); otherwise it `failed` and Return is not pressed. Its text may then
+  still be on the prompt line, not run: `cmds queue list` says so, and cmds does not clear the line for you.
+- `cmds queue list` shows shell commands with `$ ` before the text.
+- A cmds from before this feature cannot read a queue file that holds a shell command: it sets the file aside and
+  starts empty, rather than typing the command into an agent.
+- `delivered` when the shell integration reports the command finished, or another program came to the front;
+  otherwise `unconfirmed` after 20 s.
+- One line, at most 2,000 characters, no tabs or control characters, given as one quoted argument so its quoting and
+  operators are kept (`cmds queue add --pane P --shell 'make && make test'`), or `-` to read it. A right prompt
+  (zsh's `RPROMPT`) does not count as typed text. A prompt theme that redraws itself later without new prompt marks
+  (some asynchronous ones) can make the line look typed in: the command then waits rather than being typed. Several commands for a pane run one after another, each when the previous one is done.
+- The two kinds never mix: an instruction without `--shell` is never typed into a shell, and a shell command never into
+  an agent. Local panes only (SSH panes stay out).
+
 ## On battery
 
 A closed lid on battery stops every agent in the middle of its turn. cmds can tell them first:

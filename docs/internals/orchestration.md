@@ -62,10 +62,15 @@ The kind decides the rules, while the board's fields and states stay the same fo
   - another agent CLI is typed into once its screen has settled and no choice is on screen;
   - a terminal only at an empty, settled prompt (`PaneReadiness`), never while a program runs.
   - SSH panes stay out until their state can be read.
-  - Terminals (#841): a first version (queued one-line shell commands, tag `archive/queue-shell-commands`) was
-    parked after review. Screen rules cannot tell the pane's own shell from a shell script or a root shell in the
-    foreground, nor an empty line from text a person typed. It needs the shell integration's prompt state
-    (OSC 133;A/B/C; only D reaches cmds today) and the pane's own shell process first.
+  - As built (#841, terminals): a queue item is an agent instruction or, with `shell`, a one-line shell command, and
+    the two never cross (a shell command is saved as `command`, so older cmds cannot read it as an instruction).
+    `PaneQueueTiming.shellStep` pastes a command only into the pane's own shell (`PaneProcessProbe.isOwnShell`: the
+    foreground group leader's parent is cmds' `login` or cmds) while libghostty's prompt state (cmds' patch 0003,
+    `ghostty_surface_prompt_state`: OSC 133 marks) says the cursor is at an empty command line, the screen has settled
+    (`PaneReadiness.promptSettleTime`, whatever the prompt ends in), no agent is on the terminal and nothing else types; Return only after
+    `PaneReadiness.shellLineCheck` finds the text before the cursor ending with it (blanks aside); delivered on the
+    shell integration's next finished command (OSC 133;D) or another program in front. New holds: `agentInPane`,
+    `notAtPrompt`, `notOwnShell`, `noShellIntegration`. Other agent CLIs are still not typed into.
 - **Recovery rules** (phase 3) are per kind and off unless that kind has one. A terminal has none: the app never re-runs a failed command by itself.
 
 Panes cmds does not host are not members: an editor's own agent window, or a desktop app. Their agents can still take part by running in a cmds pane, or by calling the cmds CLI.
