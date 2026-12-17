@@ -6,6 +6,34 @@ import CmdsCore
 #if DEBUG
 /// The DEBUG-only `debug.*` methods: hooks for tests that drive the app without UI scripting (testing.md).
 extension APIServer {
+    private func closeConfirmDebug(_ params: Params) throws -> JSONValue {
+        guard let delegate = NSApp.delegate as? AppDelegate, let window = delegate.windowController.window else {
+            throw RPCError.invalidParams("no main window")
+        }
+        switch try params.string("action") ?? "state" {
+        case "state": break
+        case "pane": delegate.router.closePane(nil)
+        case "workspace": delegate.router.closeWorkspace(nil)
+        case "answer":
+            guard let sheet = window.attachedSheet else { throw RPCError.invalidParams("no question is shown") }
+            let button = try params.int("button") ?? 0
+            window.endSheet(sheet, returnCode: NSApplication.ModalResponse(rawValue: NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + button))
+        default: throw RPCError.invalidParams("action must be state, pane, workspace or answer")
+        }
+        func texts(_ view: NSView) -> [String] {
+            ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(texts)
+        }
+        let panes = controller.workspaces.flatMap(\.orderedPanes).map { pane in
+            JSONValue.object(["id": .string(pane.id), "busy": .bool(pane.closingEndsWork)])
+        }
+        return .object([
+            "sheet": window.attachedSheet?.contentView.map { .array(texts($0).filter { !$0.isEmpty }.map(JSONValue.string)) } ?? .null,
+            "panes": .array(panes),
+            "workspaces": .number(Double(controller.workspaces.count)),
+            "quit": .array(delegate.quitEnds().map(JSONValue.string)),
+        ])
+    }
+
     /// Handles `method` if it is one of them; false otherwise.
     func handleDebug(_ method: String, id: Int, params: Params, connection: SocketConnection) throws -> Bool {
         switch method {
@@ -366,6 +394,10 @@ extension APIServer {
             }
             connection.reply(id: id, result: browser.debugPoint(action: try params.string("action"),
                                                                 text: try params.string("text")))
+        case "debug.close_confirm":
+            // Tests only (#919): run ⌘W / ⌘⇧W through the menu commands, read and answer the question they show, and
+            // the list the quit question would show. `action`: state (default), pane, workspace, answer (`button`).
+            connection.reply(id: id, result: try closeConfirmDebug(params))
         case "debug.palette":
             // Tests only: the command palette (CommandPalette+Debug.swift).
             connection.reply(id: id, result: try CommandPalette.debugPerform(params.value, controller: controller))

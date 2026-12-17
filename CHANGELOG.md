@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- ⌘W, ⇧⌘W, a tab's × and the sidebar's close ask first when a coding agent, another program or an SSH session still runs in the pane, not only for agents the sidebar recognised; **Don't ask again** and a checkbox in Settings › General turn it off and on (#919).
+- Quitting lists everything it ends: agent sessions, terminals running a program or an SSH session, file transfers and browser downloads (#919).
+
 ### Fixed
 
 - Design and accessibility polish (#919):

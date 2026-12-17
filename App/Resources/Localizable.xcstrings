@@ -1,6 +1,127 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ and %lld more": {
+      "comment": "Asking before closing busy panes (#919): three pane names and how many others",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ほか %2$lld 個"
+          }
+        }
+      }
+    },
+    "“%@”": {
+      "comment": "A pane's name in quotes (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」"
+          }
+        }
+      }
+    },
+    "Something is still running in %@. Closing ends it.": {
+      "comment": "Asking before closing busy panes (#919): the list names the panes",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ではまだ動いているものがあります。閉じると終了します。"
+          }
+        }
+      }
+    },
+    "Don't ask again": {
+      "comment": "Asking before closing busy panes (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次回から確認しない"
+          }
+        }
+      }
+    },
+    "%lld AI agent sessions (you can resume them later from the saved sessions)": {
+      "comment": "Quit question list item (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI エージェントのセッション %lld 個（保存したセッションから、あとで再開できます）"
+          }
+        }
+      }
+    },
+    "%lld terminals running a program or an SSH session": {
+      "comment": "Quit question list item (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プログラムや SSH 接続が動いているターミナル %lld 個"
+          }
+        }
+      }
+    },
+    "%lld file transfers (not resumed later)": {
+      "comment": "Quit question list item (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルの転送 %lld 件（あとで再開されません）"
+          }
+        }
+      }
+    },
+    "%lld browser downloads (not resumed later)": {
+      "comment": "Quit question list item (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラウザのダウンロード %lld 件（あとで再開されません）"
+          }
+        }
+      }
+    },
+    "Quitting ends:": {
+      "comment": "Quit question, followed by a list (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了すると、次のものが止まります："
+          }
+        }
+      }
+    },
+    "Ask before closing panes that are still running something": {
+      "comment": "Settings › General › Terminal (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだ何かが動いているペインを閉じる前に確認する"
+          }
+        }
+      }
+    },
+    "⌘W, ⌘⇧W, a tab's × and the sidebar ask first when an agent, another program or an SSH session runs there. Agents and scripts closing panes are never asked.": {
+      "comment": "Settings › General › Terminal (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘W、⌘⇧W、タブの ×、サイドバーで閉じるとき、エージェントやほかのプログラム、SSH 接続が動いていれば先に確認します。エージェントやスクリプトがペインを閉じるときは確認しません。"
+          }
+        }
+      }
+    },
     "Video volume": {
       "comment": "Video editing bar: volume of the clip's own sound (#919)",
       "localizations": {
@@ -1666,16 +1787,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "<h1>が%lld個あります（通常は1つ）"
-          }
-        }
-      }
-    },
-    "%lld AI agent sessions are running in cmds. Quitting ends them; you can resume them later from the saved sessions.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "cmds の中で AI エージェントのセッションが %lld 件動いています。終了すると中断されます（保存されたセッションから後で再開できます）。"
           }
         }
       }
@@ -11474,17 +11585,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ターミナルで実行中のプログラムは終了します。ワークスペースとペインは再起動後に復元されます。"
-          }
-        }
-      }
-    },
-    "Programs running in their terminals will be ended.": {
-      "comment": "Tab context menu",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ターミナルで実行中のプログラムは終了します。"
           }
         }
       }

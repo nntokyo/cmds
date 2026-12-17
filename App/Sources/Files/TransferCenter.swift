@@ -159,6 +159,9 @@ final class TransferCenter {
         queue.clearFinished()
     }
 
+    /// Jobs not finished yet (waiting or running): the quit question counts them (#919).
+    var unfinishedCount: Int { queue.snapshots.filter { !$0.state.isFinished }.count }
+
     /// App quit: stop every job (each removes its own partial file when it gets to it) and close connections.
     func shutdown() {
         queue.cancelAll()

@@ -23,6 +23,9 @@ final class BrowserDownloads: NSObject, WKDownloadDelegate {
 
     private var items: [ObjectIdentifier: Item] = [:]
 
+    /// Downloads still running: the quit question counts them (#919).
+    var unfinishedCount: Int { items.count }
+
     func start(_ download: WKDownload, for pane: BrowserPane?) {
         download.delegate = self
         items[ObjectIdentifier(download)] = Item(download: download, pane: pane)

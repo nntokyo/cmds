@@ -825,20 +825,9 @@ final class SidebarViewController: NSViewController {
             WorktreeCloseAlert.present(workspace: workspace, record: record, in: view.window, controller: controller)
             return
         }
-        guard workspace.agentActivity != .none, let window = view.window else {
-            try? controller.closeWorkspace(id: id)
-            return
-        }
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Close “\(workspace.displayTitle)”?")
-        alert.informativeText = String(localized: "A coding agent is running in this workspace. Closing it ends the agent and its terminals.")
-        alert.addButton(withTitle: String(localized: "Close Workspace"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.beginSheetModal(for: window) { [weak self] response in
-            MainActor.assumeIsolated {
-                if response == .alertFirstButtonReturn { try? self?.controller.closeWorkspace(id: id) }
-            }
-        }
+        // Asks when an agent, another program or an SSH session still runs in one of its panes (#919).
+        controller.confirmClosing(workspace.orderedPanes, title: String(localized: "Close “\(workspace.displayTitle)”?"),
+                                  window: view.window) { [weak self] in try? self?.controller.closeWorkspace(id: id) }
     }
 
     /// Shows a rename sheet for the workspace (default: the selected one).

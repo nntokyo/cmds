@@ -93,6 +93,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   constraints when the pointer reaches an edge; 0.62.0 passed every check above and still did not resize, #600):
   drag an edge of the shown window, with the test instance in front.
 - Launch the binary directly; `open` does not pass the environment reliably.
+- `debug.close_confirm {action?, button?}` (DEBUG builds, #919) runs ⌘W (`pane`) or ⇧⌘W (`workspace`) through the
+  menu commands, or answers the question they show (`answer`, `button` 0 = Close, 1 = Cancel); returns the question's
+  texts (`sheet`), each pane's `busy` (what makes ⌘W ask) and the lines the quit question would list (`quit`).
 - `debug.tab_bar {pane, action?, index?, choose?, width?}` (DEBUG builds) drives the tab bar of `pane`'s group with
   synthesized mouse events through its own handlers: `state` (default), `click`, `middleClick`, `close` (the ×),
   `menu` (the context menu's titles; `choose` runs one — Close Other Tabs over terminals opens a modal alert), `overflow`

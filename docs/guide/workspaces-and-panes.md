@@ -101,7 +101,12 @@ pane: Needs Input, then Working, Idle, Stopped. Plain shells get no state.
 - **Pane › Split Right** (⌘D) / **Split Down** (⇧⌘D) opens a terminal next to the focused pane, in that pane's
   directory. Drag the divider to resize.
 - ⌥⌘ + arrow keys move the focus; **View › Zoom Pane** (⇧⌘↩) shows one pane alone until toggled back.
-- ⌘W closes the focused pane, ⇧⌘W the workspace.
+- ⌘W closes the focused pane, ⇧⌘W the workspace. When a coding agent, another program (a build, a dev server) or an
+  SSH session still runs there, they ask first, naming the panes (so do a tab's ×, a middle click, **Close Other Tabs**
+  and **Close Tabs to the Right**; an idle shell, tmux, screen or zellij never asks, and logging out or restarting the
+  Mac asks only about agents); **Don't ask again** turns that off, and
+  **Settings › General › Ask before closing panes that are still running something** turns it back on. Agents and
+  scripts that close panes (`cmds close`, `close_pane`) are never asked.
 
 ### Tabs
 

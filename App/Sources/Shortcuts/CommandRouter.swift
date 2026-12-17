@@ -47,14 +47,18 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         RemoteHelperInstaller.confirmAndInstall(pane: pane, window: windowController?.window)
     }
 
-    @objc func closePane(_ sender: Any?) { try? controller.closePane(id: nil) }
+    @objc func closePane(_ sender: Any?) {
+        // Asks first when the pane is still running something (#919).
+        guard let pane = controller.focusedPane else { return }
+        let id = pane.id
+        controller.confirmClosing([pane], title: String(localized: "Close “\(pane.title)”?", comment: "Asking before closing a busy pane (#919)"),
+                                  window: windowController?.window) { [weak self] in try? self?.controller.closePane(id: id) }
+    }
+
     @objc func closeWorkspace(_ sender: Any?) {
-        // A worktree cmds created: ask whether to remove it too.
-        if let workspace = controller.selectedWorkspace, controller.worktreeToRemove(onClosing: workspace) != nil {
-            windowController?.sidebar.confirmClose(workspaceID: workspace.id)
-            return
-        }
-        try? controller.closeWorkspace(id: nil)
+        // Asks about a worktree cmds created, or about panes still running something (#919).
+        guard let workspace = controller.selectedWorkspace else { return }
+        windowController?.sidebar.confirmClose(workspaceID: workspace.id)
     }
 
     // MARK: Find and command palette

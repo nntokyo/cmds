@@ -37,6 +37,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let passwordAuthCheckbox = NSButton(checkboxWithTitle: String(localized: "Ask for Touch ID or your password before filling", comment: "Settings › Browser › Passwords"), target: nil, action: nil)
     private let savedPasswordsButton = NSButton(title: String(localized: "Saved Passwords…"), target: nil, action: nil)
     private let loginProfilesButton = NSButton(title: String(localized: "Login Profiles…", comment: "Settings › Browser › Sign-ins: opens the profile manager"), target: nil, action: nil)
+    private let confirmCloseCheckbox = NSButton(checkboxWithTitle: String(localized: "Ask before closing panes that are still running something", comment: "Settings › General › Terminal (#919)"), target: nil, action: nil)
     private let memoryWarningCheckbox = NSButton(checkboxWithTitle: String(localized: "Warn when memory is short"), target: nil, action: nil)
     private let browserTabsCheckbox = NSButton(checkboxWithTitle: String(localized: "Open new pages in tabs", comment: "Settings › Browser"), target: nil, action: nil)
     private let workspaceProfilesCheckbox = NSButton(checkboxWithTitle: String(localized: "Separate sign-ins per workspace", comment: "Settings › Browser: each workspace's own login profile"), target: nil, action: nil)
@@ -242,6 +243,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         teamTextCheckbox.target = self
         teamTextCheckbox.action = #selector(teamTextToggled)
         memoryWarningCheckbox.target = self
+        confirmCloseCheckbox.target = self
+        confirmCloseCheckbox.action = #selector(confirmCloseToggled)
         memoryWarningCheckbox.action = #selector(memoryWarningToggled)
         offerPasswordsCheckbox.target = self
         offerPasswordsCheckbox.action = #selector(offerPasswordsToggled)
@@ -316,6 +319,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "Layered over your Ghostty config. View › Bigger / Smaller / Actual Size (⌘+ / ⌘− / ⌘0) change only the focused pane."))],
             [Self.label(String(localized: "Notify when a command finishes:", comment: "Settings › General › Terminal")), longCommandPopup],
             [NSGridCell.emptyContentView, Self.note(String(localized: "When a command that ran at least that long ends in a pane you are not looking at (a build, tests, a deploy): the pane's ring, the sidebar and, with cmds in the background, a notification; failures say so. Needs the shell integration (on by default for zsh, bash and fish). Not in panes where a coding agent runs: its hooks notify.", comment: "Settings › General › Terminal"))],
+            [NSGridCell.emptyContentView, confirmCloseCheckbox],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "⌘W, ⌘⇧W, a tab's × and the sidebar ask first when an agent, another program or an SSH session runs there. Agents and scripts closing panes are never asked.", comment: "Settings › General › Terminal (#919)"))],
             [Self.header(String(localized: "Preview")), NSGridCell.emptyContentView],
             [Self.label(String(localized: "Preview zoom:")), previewZoomPopup],
             [Self.header(String(localized: "Files", comment: "Settings › General: section (files panes)")), NSGridCell.emptyContentView],
@@ -792,6 +797,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         menuBarCheckbox.state = settings.showInMenuBar ? .on : .off
         inspectableCheckbox.state = settings.browserInspectable ? .on : .off
         memoryWarningCheckbox.state = settings.memoryWarning ? .on : .off
+        confirmCloseCheckbox.state = AppController.confirmsClosingBusyPanes ? .on : .off
         offerPasswordsCheckbox.state = settings.offerToSavePasswords ? .on : .off
         scheduleAwakeCheckbox.state = settings.scheduleKeepAwake ? .on : .off
         passwordAuthCheckbox.state = settings.passwordFillNeedsAuthentication ? .on : .off
@@ -954,6 +960,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     @objc private func treeExcludedChanged() {
         let text = treeExcludedField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         if text != settings.treeExcludedText { settings.treeExcludedText = text }
+    }
+
+    @objc private func confirmCloseToggled() {
+        UserDefaults.standard.set(confirmCloseCheckbox.state == .on, forKey: AppController.confirmClosingBusyPanesKey)
     }
 
     @objc private func memoryWarningToggled() {

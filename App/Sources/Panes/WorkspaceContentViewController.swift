@@ -452,7 +452,11 @@ final class WorkspaceContentViewController: NSViewController {
             let bar = TabBarView()
             let workspaceID = workspace.id
             bar.onSelect = { [weak self] paneID in try? self?.controller.selectTab(paneID: paneID) }
-            bar.onClose = { [weak self] paneID in try? self?.controller.closePane(id: paneID) }
+            bar.onClose = { [weak self] paneID in
+                guard let self, let pane = self.controller.pane(id: paneID) else { return }
+                self.controller.confirmClosing([pane], title: String(localized: "Close “\(pane.title)”?", comment: "Asking before closing a busy pane (#919)"),
+                                               window: self.view.window) { [weak self] in try? self?.controller.closePane(id: paneID) }
+            }
             bar.onNewTab = { [weak self, weak node] in
                 guard let self, let shownID = node?.paneID else { return }
                 _ = try? self.controller.newTab(paneID: shownID)
