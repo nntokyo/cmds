@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.128.0] - 2026-12-17
+
 ### Added
 
 - `cmds map add FILE --under LABEL TEXT` adds a node to a Mermaid mind map in a Markdown file, and `cmds map done FILE
