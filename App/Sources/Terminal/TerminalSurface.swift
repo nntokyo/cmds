@@ -65,6 +65,8 @@ protocol TerminalSurface: AnyObject {
     var delegate: TerminalSurfaceDelegate? { get set }
     /// When a person last pressed a key in this terminal (nil: not since it opened). Text cmds types does not count.
     var lastKeyDownAt: Date? { get }
+    /// That key was Return on its own (not committing an input method's text): SSH panes watch for its echo (#919).
+    var lastKeyWasReturn: Bool { get }
     /// An input method holds text being composed (Japanese before it is committed): it is not on the screen yet.
     var isComposing: Bool { get }
     /// A person typed here through another way in (the iPhone, the menu bar's reply, a chat pane, the assistant):

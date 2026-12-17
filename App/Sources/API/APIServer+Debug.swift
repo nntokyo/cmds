@@ -515,6 +515,28 @@ extension APIServer {
             // Tests only (#689): section times and main-thread busy time since the last reset; `reset` starts again.
             PerfProbe.startMainObserver()
             connection.reply(id: id, result: try .from(PerfProbe.report(reset: try params.bool("reset") ?? false)))
+        case "debug.terminal_key":
+            // Tests only (#919): a key press in a terminal pane through its view's own `keyDown` (`key`: "return",
+            // "tab" or one character; none: only report). Returns whether the SSH no-answer bar is up.
+            guard let pane = controller.pane(id: try params.required("pane")), let terminal = pane.terminal else {
+                throw RPCError.invalidParams("not a terminal pane")
+            }
+            if let key = try params.string("key"), let window = terminal.view.window {
+                let (code, text): (UInt16, String) = switch key {
+                case "return": (36, "\r")
+                case "tab": (48, "\t")
+                default: (0, key)
+                }
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: window.windowNumber, context: nil, characters: text,
+                                                charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) {
+                    terminal.view.keyDown(with: event)
+                }
+            }
+            // `reconnect`: presses the bar's Reconnect.
+            if try params.bool("reconnect") == true { (pane.container.banner as? SSHNoAnswerBannerView)?.onReconnect?() }
+            connection.reply(id: id, result: .object(["noAnswerBar": .bool(pane.container.banner is SSHNoAnswerBannerView),
+                                                      "watching": .bool(pane.sshAnswer.since != nil)]))
         case "debug.key_equivalent":
             // Tests only: a key event handed to the main menu (no window brought forward); whether an item took it.
             do {

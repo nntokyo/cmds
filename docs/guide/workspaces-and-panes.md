@@ -860,6 +860,12 @@ with default OpenSSH settings ([server requirements](../internals/ssh.md#server-
 - When `ssh` exits the pane stays with its last screen under an overlay "Disconnected — ssh HOST" with
   **Reconnect (⌘R)** (also Return or `cmds reconnect [pane]`) and **Close Pane**. Reconnecting runs the same command
   with a new remote socket path.
+- A connection that died without `ssh` noticing (the Mac slept, the network changed) still looks live, as cmds adds
+  no keepalive options to your `ssh` (so it still rides out short outages as before). Instead, when you press Return
+  and nothing on the screen changes for 10 seconds, the pane says "No answer from HOST for 10 s. The connection may be
+  lost." with **Reconnect** (ends that `ssh` and starts it again) and **Dismiss**. Only Return counts: other keys can
+  rightly change nothing (Tab with no completion, an input method composing text). The bar goes when the host
+  answers. With `ControlMaster`, Reconnect may reuse the same dead master connection until it times out.
 - Session restore keeps SSH panes (host + last remote cwd). On launch they show "Not connected — ssh HOST" with
   **Connect (⌘R)** and never connect by themselves.
 

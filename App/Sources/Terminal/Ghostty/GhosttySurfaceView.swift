@@ -449,8 +449,13 @@ final class GhosttySurfaceView: NSView {
     private(set) var lastKeyDownAt: Date?
     func noteHumanInput() { lastKeyDownAt = Date() }
 
+    /// The last key pressed was Return (or Enter) on its own, not one that commits an input method's text.
+    private(set) var lastKeyWasReturn = false
+
     override func keyDown(with event: NSEvent) {
         lastKeyDownAt = Date()
+        lastKeyWasReturn = (event.keyCode == 36 || event.keyCode == 76) && !hasMarkedText()
+            && event.modifierFlags.intersection([.command, .control, .option]).isEmpty
         guard let surface else {
             interpretKeyEvents([event])
             return

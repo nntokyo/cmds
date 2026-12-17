@@ -96,6 +96,10 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   sends a DOM click to that `cmds-map-action` link in the page (the path a mouse click takes); read and answer the
   sheet it opens with `debug.close_confirm` (`answer`, `button` 0 = Cancel, 1 = Send). With `order` instead, it clicks that team
   map order link (`orders` lists the page's order ids); its read-only record sheet has one button (0).
+  `debug.terminal_key {pane, key?, reconnect?}` (#919) presses `return`, `tab` or one character in a terminal pane
+  through its view's `keyDown`, and with `reconnect` presses the SSH no-answer bar's Reconnect; returns `noAnswerBar`
+  and `watching`. A fake `ssh` first in the test instance's `PATH` (a small program in raw mode that echoes until a
+  flag file exists) stands for a host that stops answering.
   `debug.device_pointer {pane, x?, y?, x2?, y2?}` (#861) presses a device live view's picture at pixel (x, y) and
   releases at (x2, y2), as window events through the picture's own mouse handling; returns `takesPointer` and the
   `lastGesture` decided (check the emulator with `adb exec-out screencap -p`).
