@@ -98,8 +98,23 @@ final class ClientSocketTests: XCTestCase {
 
     func testNotRunning() {
         XCTAssertThrowsError(try CmdsClient(socketPath: "/tmp/cmds-missing-\(getpid()).sock")) { error in
-            guard case .notRunning? = error as? CmdsClient.ClientError else { return XCTFail("\(error)") }
+            guard case .notRunning(_, _, let code)? = error as? CmdsClient.ClientError else { return XCTFail("\(error)") }
+            XCTAssertEqual(code, ENOENT)
+            XCTAssertTrue("\(error)".hasSuffix("is the app running?"))
         }
+    }
+
+    /// #919: a sandbox refusing the socket is not "the app is not running".
+    func testConnectErrorsSayWhy() {
+        let denied = CmdsClient.ClientError.notRunning(path: "/s.sock", reason: "Operation not permitted", code: EPERM)
+        XCTAssertFalse(denied.description.contains("is the app running"))
+        XCTAssertTrue(denied.description.contains("sandbox"))
+        let refused = CmdsClient.ClientError.notRunning(path: "/s.sock", reason: "Connection refused", code: ECONNREFUSED)
+        XCTAssertTrue(refused.description.hasSuffix("is the app running?"))
+        let long = CmdsClient.ClientError.notRunning(path: "/s.sock", reason: "File name too long", code: ENAMETOOLONG)
+        XCTAssertTrue(long.description.contains("too long"))
+        let other = CmdsClient.ClientError.notRunning(path: "/s.sock", reason: "Bad", code: EIO)
+        XCTAssertFalse(other.description.contains("is the app running"))
     }
 }
 

@@ -4,8 +4,9 @@ import Foundation
 /// Not thread-safe; use one client per thread.
 public final class CmdsClient {
     public enum ClientError: Error, CustomStringConvertible {
-        /// The app is not running (no socket or nobody listening).
-        case notRunning(path: String, reason: String)
+        /// Cannot reach the app: no socket or nobody listening (`code` ENOENT / ECONNREFUSED), or this process may not
+        /// use the socket (EPERM / EACCES: a sandbox around an agent's commands, file permissions), or another `code`.
+        case notRunning(path: String, reason: String, code: Int32 = 0)
         case connectionClosed
         case timedOut
         case invalidResponse(String)
@@ -13,7 +14,20 @@ public final class CmdsClient {
 
         public var description: String {
             switch self {
-            case .notRunning(let path, let reason): return "cannot connect to cmds at \(path) (\(reason)); is the app running?"
+            case .notRunning(let path, let reason, let code):
+                switch code {
+                case EPERM, EACCES:
+                    // The app may well be running: saying "is the app running?" sent people (and agents) to restart it.
+                    return "cannot connect to cmds at \(path) (\(reason)): this process may not use cmds' socket. "
+                        + "A sandbox around the command (such as an agent's) or the socket's permissions refused it; "
+                        + "run the command outside the sandbox, as the user who runs cmds"
+                case ENAMETOOLONG:
+                    return "cannot connect to cmds at \(path): the socket path is too long (at most 103 bytes)"
+                case ENOENT, ECONNREFUSED, 0:
+                    return "cannot connect to cmds at \(path) (\(reason)); is the app running?"
+                default:
+                    return "cannot connect to cmds at \(path) (\(reason))"
+                }
             case .connectionClosed: return "connection closed by cmds"
             case .timedOut: return "timed out waiting for cmds"
             case .invalidResponse(let detail): return "invalid response from cmds: \(detail)"
@@ -40,7 +54,7 @@ public final class CmdsClient {
             try UnixSocket.connect(fd, path: socketPath)
         } catch let failure as UnixSocket.Failure {
             Darwin.close(fd)
-            throw ClientError.notRunning(path: socketPath, reason: String(cString: strerror(failure.code)))
+            throw ClientError.notRunning(path: socketPath, reason: String(cString: strerror(failure.code)), code: failure.code)
         }
         UnixSocket.setReceiveTimeout(fd, timeout)
     }
