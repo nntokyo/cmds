@@ -20,6 +20,7 @@ built (Flutter or native) without leaving cmds (#861).
 | `cmds device terminate <device> <bundle-id\|package>` | Stop an app |
 | `cmds device open-url <device> <url>` | Open a web page or a deep link |
 | `cmds device screenshot <device> [--out file.png] [--open]` | Save the screen as PNG; `--open` shows it beside you |
+| `cmds device record <device> [--seconds N] [--out file] [--open]` | Record the screen for about N seconds (1 to 180, default 10; the iOS Simulator starts a moment late, so a little less): `.mov` from the iOS Simulator, `.mp4` from Android. It returns when the recording ends, so act on the device from another pane meanwhile. Kept 7 days like screenshots |
 | `cmds device logs <device> [--app X] [--lines N]` | The recent log, at most 500 lines |
 
 `<device>` is an id or a name from `cmds device list` (`"iPhone 16 Pro"`, `Pixel_9_Pro_XL_API_35`). A name that matches

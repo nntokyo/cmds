@@ -6,7 +6,7 @@ import CmdsCore
 @MainActor
 enum DeviceAPI {
     static let methods: Set<String> = ["device.list", "device.boot", "device.shutdown", "device.install", "device.launch",
-                                       "device.terminate", "device.open_url", "device.screenshot", "device.logs", "device.show"]
+                                       "device.terminate", "device.open_url", "device.screenshot", "device.record", "device.logs", "device.show"]
 
     static func perform(_ method: String, _ params: Params) async throws -> JSONValue {
         let service = DeviceService.shared
@@ -36,6 +36,11 @@ enum DeviceAPI {
                 let out = try params.string("out")
                 if let out, !(out.hasPrefix("/") || out.hasPrefix("~")) { throw RPCError.invalidParams("out must be absolute") }
                 return ["path": .string(try await service.screenshot(try params.required("device"), out: out))]
+            case "device.record":
+                let out = try params.string("out")
+                if let out, !(out.hasPrefix("/") || out.hasPrefix("~")) { throw RPCError.invalidParams("out must be absolute") }
+                let path = try await service.record(try params.required("device"), seconds: try params.int("seconds") ?? 10, out: out)
+                return ["path": .string(path)]
             case "device.show":
                 return try .from(await service.show(try params.required("device"), beside: try params.string("pane")))
             case "device.logs":
