@@ -62,7 +62,9 @@ extension DeviceService {
         case .android:
             let (adb, s) = try adbArgs(device)
             guard arguments.isEmpty else { throw Failure.tool("launch arguments are for iOS apps only") }
-            _ = try checked(await Self.run(adb, s + ["shell", "monkey", "-p", id, "-c", "android.intent.category.LAUNCHER", "1"],
+            // `--pct-syskeys 0`: on an AVD without hardware keys monkey refuses its default system-key share (exit 251).
+            _ = try checked(await Self.run(adb, s + ["shell", "monkey", "-p", id, "-c", "android.intent.category.LAUNCHER",
+                                                     "--pct-syskeys", "0", "1"],
                                            timeout: 60), "adb launch")
             return "\(id) started"
         }
