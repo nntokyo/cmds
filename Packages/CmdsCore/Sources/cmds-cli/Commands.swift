@@ -543,6 +543,10 @@ extension CLI {
             if ctx.json { return ctx.printJSON(result) }
             let text = result["text"]?.stringValue ?? ""
             print(text, terminator: text.hasSuffix("\n") ? "" : "\n")
+            // Fewer lines than asked because nothing is above the screen (#969): say so on stderr.
+            if let note = PaneReadNote.noScrollback(asked: scrollback ?? lines, history: result["history"]?.intValue, text: text) {
+                FileHandle.standardError.write(Data(("note: " + note + "\n").utf8))
+            }
         },
         Command(name: "notify", usage: "notify [--title T] [--pane P] [--level L] <body…>",
                 summary: "Light the pane's attention ring and show the text in the sidebar.",

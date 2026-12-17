@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `cmds read --lines N` and the MCP tool `terminal_read` say when they return only the screen because the pane has
+  no rows above it. Full-screen programs such as Claude Code, vim and less keep no scrollback, so asking for 3000
+  lines there gives one screenful (#969).
+
 ## [0.133.0] - 2026-12-18
 
 ### Security

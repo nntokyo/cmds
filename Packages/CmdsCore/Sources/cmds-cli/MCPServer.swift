@@ -445,7 +445,11 @@ final class MCPServer {
                 "pane": .string(pane), "openedBy": envPane.json, "scrollback": lines.map { .number(Double($0)) },
             ], Self.requestTimeout)
             let text = result["text"]?.stringValue ?? ""
-            return [Self.text(text.isEmpty ? "(the pane shows no text)" : text)]
+            var reply = text.isEmpty ? "(the pane shows no text)" : text
+            if let note = PaneReadNote.noScrollback(asked: lines, history: result["history"]?.intValue, text: text) {
+                reply += (reply.hasSuffix("\n") ? "" : "\n") + "(" + note + ")"
+            }
+            return [Self.text(reply)]
         case "terminal_send":
             let pane = try ownTerminalPane(try argument(arguments, "pane"), for: .send)
             let enter = arguments["enter"]?.boolValue == true
