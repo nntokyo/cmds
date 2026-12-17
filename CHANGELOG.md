@@ -24,8 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (Copy Line), Show Script, and "Do not ask again for this folder". cmds still never edits your script, and stays
   quiet when it cannot read it (`npx …`, unreadable files). `bash ~/script.sh`, quoted paths and `$HOME` are now
   read as the script (#919).
-- The stall notice no longer stops without a word when the pane it tells is closed: while panes stall, a
-  notification says so once, with the command to choose another pane (#919).
+- The stall notice no longer stops without a word when the pane it tells is closed (or cannot be typed into): after
+  two minutes of other panes stalling, a notification says so once, with the command to choose another pane; it is
+  taken back when the pane is open again, another one is chosen or the notice is turned off (#919).
 
 ## [0.124.0] - 2026-12-17
 
