@@ -167,6 +167,10 @@ final class AppController {
     var selectedWorkspace: Workspace? { selectedWorkspaceID.flatMap(workspace(id:)) }
     var focusedPane: Pane? { selectedWorkspace?.focusedPane }
 
+    /// Text a person sent to `paneID` some other way than its keyboard (the iPhone, the menu bar's reply, the
+    /// assistant): counts as their typing, so queued text, schedules and recovery lines wait (#919).
+    func noteHumanInput(paneID: String) { pane(id: paneID)?.terminal?.noteHumanInput() }
+
     func workspace(id: String) -> Workspace? { workspaces.first { $0.id == id } }
 
     /// Every selection change goes through here: choosing a workspace outside the tiled set leaves the tiled view.

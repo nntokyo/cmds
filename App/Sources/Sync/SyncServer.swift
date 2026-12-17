@@ -682,6 +682,8 @@ final class SyncServer {
             return
         }
         guard spendInput(size, from: client) else { return }
+        // A person typing on the phone counts as typing here: nothing queued is pasted over it (#919).
+        AppController.shared.noteHumanInput(paneID: input.paneID)
         // Keystrokes from the phone are typed (no bracketed paste). Multi-line text from the line field (or pasted
         // into the terminal view) is one paste, line breaks inside it, as on the Mac: `sendText` would take each line
         // break as Return and send it to an agent line by line (#767). Text with other control characters (keys from

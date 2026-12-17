@@ -288,6 +288,8 @@ extension Pane {
         let (foreground, group) = inputForeground(terminal, now: now)
         let screen = terminal.visibleText()
         o.pane = inputObservation(terminal, screen: screen, foreground: foreground, stability: &stability, now: now)
+        o.personTyping = terminal.isComposing
+            || terminal.lastKeyDownAt.map { now.timeIntervalSince($0) < ScheduleRunTiming.personTypingQuiet } == true
         if foreground == .shell, let group, checksAgentOnTerminal {
             o.agentOnTerminal = PaneProcessProbe.agentOnTerminal(of: group)
         }

@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Queued instructions, schedules and recovery lines are not pasted while a person types in the pane: during Japanese input not yet committed, within 10 seconds of a key press, and after text sent from the iPhone, the menu bar's reply or the assistant (#919).
 - Design and accessibility polish (#919):
   - The video bar's volume sliders have names for VoiceOver.
   - The ER table editor names its fields for VoiceOver, explains PK, FK and UK, and has a caption row above the attributes.

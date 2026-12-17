@@ -140,6 +140,15 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertEqual(T.step(phase: .waiting, observation: idle(), elapsed: day), .paste)
     }
 
+    func testHoldsWhileAPersonIsTypingOrComposing() {
+        var typing = idle()
+        typing.personTyping = true // a key a moment ago, or Japanese not yet committed (#919)
+        XCTAssertEqual(T.step(phase: .waiting, observation: typing, elapsed: 0), .hold(.typedInput))
+        XCTAssertEqual(ScheduleRunTiming.step(state: .waitingForAgent, observation: typing, elapsed: 0), .wait)
+        typing.personTyping = false
+        XCTAssertEqual(T.step(phase: .waiting, observation: typing, elapsed: 0), .paste)
+    }
+
     func testHoldsWhileAPersonHasTypedText() {
         var typed = idle()
         typed.inputHasText = true

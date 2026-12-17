@@ -71,6 +71,7 @@ extension MenuBarReplyPanel {
     /// a schedule's prompt: Return in the same burst would land in the paste); no text: Return only.
     func reply(_ text: String) {
         guard let paneID else { return }
+        controller.noteHumanInput(paneID: paneID) // a person's reply (#919)
         if text.isEmpty { return type("\r") }
         try? controller.pastePrompt(paneID: paneID, text: text)
         DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [controller] in
@@ -81,6 +82,7 @@ extension MenuBarReplyPanel {
 
     private func type(_ text: String) {
         guard let paneID else { return }
+        controller.noteHumanInput(paneID: paneID)
         try? controller.typeText(paneID: paneID, text: text)
         refreshSoon()
     }

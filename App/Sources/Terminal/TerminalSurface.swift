@@ -65,6 +65,11 @@ protocol TerminalSurface: AnyObject {
     var delegate: TerminalSurfaceDelegate? { get set }
     /// When a person last pressed a key in this terminal (nil: not since it opened). Text cmds types does not count.
     var lastKeyDownAt: Date? { get }
+    /// An input method holds text being composed (Japanese before it is committed): it is not on the screen yet.
+    var isComposing: Bool { get }
+    /// A person typed here through another way in (the iPhone, the menu bar's reply, a chat pane, the assistant):
+    /// counts as a key press for `lastKeyDownAt` (#919). Not for text cmds types by itself.
+    func noteHumanInput()
     /// The view to embed in a pane. Owned by the surface.
     var view: NSView { get }
     var title: String { get }

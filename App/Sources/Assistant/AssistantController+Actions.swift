@@ -45,6 +45,7 @@ extension AssistantController {
         assistantLog.info("assistant runs a confirmed action in \(action.workspaceID ?? "new", privacy: .public)/\(action.paneID ?? "-", privacy: .public)")
         guard let paneID = action.paneID, let pane = controller.pane(id: paneID), pane.workspaceID == action.workspaceID,
               pane.terminal != nil else { return false }
+        pane.terminal?.noteHumanInput() // the person confirmed it: as their own typing (#919)
         do {
             switch action.kind {
             case .choose:
