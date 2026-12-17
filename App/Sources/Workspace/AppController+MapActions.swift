@@ -22,7 +22,10 @@ extension AppController {
         // has exited must not make a shell look like Claude Code).
         let agent: AgentKind?
         if let group = pane.terminal?.foregroundProcessGroupID {
-            agent = PaneProcessProbe.agentKind(of: group)
+            // `agy -p` or `agy update` is a command that ends, not agy waiting for input.
+            agent = PaneProcessProbe.agentKind(of: group).flatMap {
+                $0 == .antigravity && !PaneProcessProbe.isInteractiveAntigravity(group) ? nil : $0
+            }
         } else {
             agent = pane.agentUsage?.agent
         }

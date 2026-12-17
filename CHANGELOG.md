@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Kept instructions (`cmds queue add`, `cmds team send`, a map's send action) and schedule prompts can now go to a pane
   running the Antigravity CLI (`agy`), which cmds refused before. cmds reads agy's screen as the chat view does: it
   types only at agy's empty input box when agy is not working and its screen has settled, and presses Return only
-  while agy's input row starts with the text (#841).
+  while agy's input box shows the text. Text for agy starting with `/`, `@` or `!` is refused, since agy opens a list
+  there that Return could pick from (#841).
 
 ## [0.137.0] - 2026-12-18
 

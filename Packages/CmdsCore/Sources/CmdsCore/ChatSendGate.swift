@@ -67,6 +67,12 @@ public enum ChatSendGate {
             guard verdict(rows: rows, runs: runs, agent: agent) == .typed, !antigravityWorking(rows: rows),
                   let box = AgentInputBox.claudeBox(rows), !AgentInputBox.claudeBoxScrolled(rows, box: box) else { return false }
             let shown = rows[box.lowerBound].drop { $0 == " " }.dropFirst().drop { $0 == " " }
+            // A long message: agy shows its last rows under "↑ 4 more lines" (#841). They must be the message's end.
+            if shown.hasPrefix("↑"), shown.hasSuffix("more lines") || shown.hasSuffix("more line") {
+                let tail = rows[(box.lowerBound + 1)..<box.upperBound].joined()
+                let end = squeezed(tail)
+                return end.count >= startLength && squeezed(message).hasSuffix(end)
+            }
             let first = message.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
             let start = first.trimmingCharacters(in: .whitespaces).prefix(startLength)
             return !start.isEmpty && shown.hasPrefix(start)
@@ -97,6 +103,9 @@ public enum ChatSendGate {
             return total + max(1, (width + columns - 1) / columns)
         }
     }
+
+    /// `text` without its whitespace: a wrapped or indented row compares with the message as typed.
+    static func squeezed(_ text: String) -> String { String(text.filter { !$0.isWhitespace }) }
 
     /// How much of the message's first line must open Codex's input row: short enough to fit a narrow pane's row.
     static let startLength = 16

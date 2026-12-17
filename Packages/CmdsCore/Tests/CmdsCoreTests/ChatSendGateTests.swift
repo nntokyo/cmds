@@ -135,4 +135,20 @@ final class ChatSendGateTests: XCTestCase {
                      "  ↑/↓ Navigate · enter Confirm"]
         XCTAssertEqual(ChatSendGate.verdict(rows: trust, agent: .antigravity), .notAtPrompt)
     }
+
+    /// agy 1.6 shows a long message's last rows under "↑ 4 more lines" (#841): Return when they end the message.
+    func testAntigravityLongMessage() {
+        let agyRule = String(repeating: "─", count: 60)
+        let message = "Read the notes and reply.\n" + (0..<6).map { "Note \($0): filler text long enough to wrap." }.joined(separator: "\n")
+        let long = [agyRule, "> ↑ 3 more lines", "  Note 3: filler text long enough to", "  wrap.",
+                    "  Note 4: filler text long enough to wrap.", "  Note 5: filler text long enough to", "  wrap.",
+                    agyRule, "                         auto · Gemini 4 Neon · high"]
+        XCTAssertEqual(ChatSendGate.verdict(rows: long, agent: .antigravity), .typed)
+        XCTAssertTrue(ChatSendGate.mayPressReturn(rows: long, agent: .antigravity, message: message))
+        // Other text in the box (a person's, or another message): not sent.
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: long, agent: .antigravity, message: "Another message\nNote 5: other"))
+        var edited = long
+        edited[6] = "  wrap. and more"
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: edited, agent: .antigravity, message: message))
+    }
 }

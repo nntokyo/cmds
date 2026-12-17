@@ -28,7 +28,9 @@ A pane that runs another agent CLI whose input box cmds does not read (Gemini CL
 once, with the reason, instead of keeping the instruction forever (#919); `cmds team send` says the same.
 The Antigravity CLI (`agy`) is read by its screen, as the [chat view](ai-agents.md) reads it (#841): it is typed into
 only when its input box is on screen, empty and in its normal mode, its last line is not "esc to cancel" (it works)
-and its screen has not changed for 5 seconds; Return only while its own input row starts with the instruction.
+and its screen has not changed for 5 seconds; Return only while its input box shows the instruction (its start, or
+for a long one the end agy shows under "↑ N more lines"). Text for agy that starts with `/`, `@` or `!` is refused: agy
+opens its command list, file picker or shell mode there, and Return could pick from the list instead of sending it.
 
 ### When it is typed
 

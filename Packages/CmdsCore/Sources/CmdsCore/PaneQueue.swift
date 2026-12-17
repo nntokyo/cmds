@@ -109,6 +109,9 @@ public struct PaneQueue: Codable, Equatable, Sendable {
         case queueFull
         /// The pane runs an agent cmds cannot tell is free (its input box is not read), #919.
         case unsupportedAgent(AgentKind)
+        /// Text for the Antigravity CLI that starts with `/`, `@` or `!` (#841): agy opens its command list, file picker or
+        /// shell mode there, and Return could pick an entry of it instead of sending the text.
+        case antigravityCommand
         /// A shell command must be one line (#841).
         case shellLineBreak
         case shellTooLong
@@ -125,6 +128,9 @@ public struct PaneQueue: Codable, Equatable, Sendable {
                 let name = kind == .antigravity ? "Antigravity (agy)" : "this agent (Gemini CLI, Aider, opencode…)"
                 return "cmds cannot tell when \(name) is free to take an instruction, so it does not type into it; "
                     + "instructions can be kept for Claude Code, Codex and Antigravity panes"
+            case .antigravityCommand:
+                return "the Antigravity CLI takes text starting with /, @ or ! as a command, a file or a shell command, "
+                    + "and Return could pick from its list instead; start the instruction with a word"
             case .shellLineBreak: return "a shell command is one line (no line breaks or tabs)"
             case .shellTooLong: return "a shell command is at most \(PaneQueue.maxShellCommandLength) characters"
             }
@@ -343,6 +349,10 @@ public enum PaneQueueTiming {
     /// The agents whose input box cmds reads, so it knows when to type (#919: others are refused at `add`). The
     /// Antigravity CLI by its screen (`ChatSendGate`, #841): its box, and "esc to cancel" while it works.
     public static func typesInto(_ agent: AgentKind) -> Bool { agent == .claude || agent == .codex || agent == .antigravity }
+    /// `text` would open one of agy's lists or modes (`PaneQueue.Problem.antigravityCommand`).
+    public static func opensAntigravityList(_ text: String) -> Bool {
+        text.first { !$0.isWhitespace }.map { "/@!".contains($0) } ?? false
+    }
     /// A shell command (#841): pasted only when a shell is in front at an empty prompt that has settled, with no agent
     /// on the terminal and nothing else typing; Return only while the shell is still in front (the runner also checks
     /// that the prompt line ends with the command). Delivered when the shell integration reports a command finished

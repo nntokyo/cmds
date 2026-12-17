@@ -138,7 +138,7 @@ public enum ScheduleRunTiming {
 
     /// What the run expects of its pane.
     public struct Expectation: Equatable, Sendable {
-        /// The agent the prompt is for; nil = Claude Code or Codex (`sendText`).
+        /// The agent the prompt is for; nil = Claude Code, Codex or the Antigravity CLI (`sendText`).
         public var agent: AgentKind?
         /// The session the prompt is for; nil = whatever agent the run started (or the pane runs).
         public var sessionID: String?

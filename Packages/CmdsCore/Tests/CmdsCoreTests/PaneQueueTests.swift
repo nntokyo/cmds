@@ -126,6 +126,11 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertTrue(PaneQueueTiming.typesInto(.antigravity), "#841: read by its screen, as the chat view does")
         XCTAssertFalse(PaneQueueTiming.typesInto(.other), "#919: refused at add instead of waiting forever")
         XCTAssertTrue(PaneQueue.Problem.unsupportedAgent(.other).message.contains("Antigravity panes"))
+        // agy's command list, file picker and shell mode (#841).
+        XCTAssertTrue(PaneQueueTiming.opensAntigravityList("/compact"))
+        XCTAssertTrue(PaneQueueTiming.opensAntigravityList("  @notes.md read this"))
+        XCTAssertTrue(PaneQueueTiming.opensAntigravityList("!ls"))
+        XCTAssertFalse(PaneQueueTiming.opensAntigravityList("read /tmp/notes and @ mention"))
     }
 
     /// The Antigravity CLI (#841) reports no turns: typed into once its screen has settled with its box empty, held

@@ -77,6 +77,9 @@ final class PaneQueueRunner {
         if !shell, let kind = Self.unreadableAgent(in: pane) {
             throw RPCError.invalidParams(PaneQueue.Problem.unsupportedAgent(kind).message)
         }
+        if !shell, PaneQueueTiming.opensAntigravityList(text), Self.runsAntigravity(pane) {
+            throw RPCError.invalidParams(PaneQueue.Problem.antigravityCommand.message)
+        }
         let item: PaneQueue.Item
         do {
             item = try queue.add(text: text, paneTag: controller.scheduleTag(for: pane), from: from, shell: shell, now: Date())
@@ -100,6 +103,12 @@ final class PaneQueueRunner {
         }
         if PaneProcessProbe.otherAgentName(of: group) != nil { return .other }
         return nil
+    }
+
+    /// The interactive Antigravity CLI is in front in `pane` (else what its agent last reported, when that cannot be read).
+    static func runsAntigravity(_ pane: Pane) -> Bool {
+        guard let group = pane.terminal?.foregroundProcessGroupID else { return pane.agentUsage?.agent == .antigravity }
+        return PaneProcessProbe.isInteractiveAntigravity(group)
     }
 
     /// `id` is being pasted or confirmed now (its outcome is not known yet).
