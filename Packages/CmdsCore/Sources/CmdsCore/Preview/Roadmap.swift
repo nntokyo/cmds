@@ -41,7 +41,7 @@ struct Roadmap: Equatable {
         var weekendStartsFriday = false
         var ids: [String: DayNumber] = [:]
         var previousEnd: DayNumber?
-        var pending: [(line: Int, label: String, tags: Set<String>, values: [String])] = []
+        var pending: [(line: Int, label: String, tags: Set<String>, values: [String], issue: Int?)] = []
         var description: (line: Int, lines: [String])?
         for line in lines {
             if description != nil {
@@ -100,7 +100,8 @@ struct Roadmap: Equatable {
             } else if word == "section" {
                 section = MermaidMap.cleanLabel(String(text.dropFirst(7)).trimmingCharacters(in: .whitespaces))
             } else if let colon = text.firstIndex(of: ":") {
-                let label = MermaidMap.cleanLabel(String(text[..<colon]).trimmingCharacters(in: .whitespaces))
+                let rawLabel = String(text[..<colon]).trimmingCharacters(in: .whitespaces)
+                let label = MermaidMap.cleanLabel(rawLabel)
                 var data = String(text[text.index(after: colon)...])
                 if let stop = data.firstIndex(where: { $0 == ";" || $0 == "#" }) { data = String(data[..<stop]) }
                 var values = data.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -113,7 +114,8 @@ struct Roadmap: Equatable {
                 if let unknown = values.first(where: { ["vert"].contains($0.lowercased()) || $0.lowercased().hasPrefix("until ") }) {
                     return .failure(.unsupported(line: line.number, "“\(MermaidMap.cut(unknown, 30))” in a task"))
                 }
-                pending.append((line.number, label, tags, values))
+                // An issue is a `#123` written as such; `#35;123` is a coded `#` and links nowhere.
+                pending.append((line.number, label, tags, values, MermaidMap.issue(in: rawLabel)))
                 guard pending.count <= limit else { return .failure(.tooLarge) }
                 // Resolved below, once every keyword (excludes, inclusiveEndDates) is known.
                 map.tasks.append(Task(id: nil, label: label, section: section, start: DayNumber(0), end: DayNumber(0)))
@@ -179,7 +181,7 @@ struct Roadmap: Equatable {
             map.tasks[index].active = task.tags.contains("active")
             map.tasks[index].critical = task.tags.contains("crit")
             map.tasks[index].milestone = task.tags.contains("milestone")
-            map.tasks[index].issue = MermaidMap.issue(in: task.label)
+            map.tasks[index].issue = task.issue
         }
         let first = map.tasks.map(\.start).min()!, last = map.tasks.map(\.end).max()!
         guard last.value - first.value <= maxSpanDays else { return .failure(.spanTooLong(line: pending[0].line)) }
