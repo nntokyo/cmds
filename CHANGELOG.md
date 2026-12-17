@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Picking an option of a Claude Code question (AskUserQuestion) from the menu bar's reply panel, the chat view or the
+  assistant now picks it. Before, the option's number went into "Type something else" as text. Permission prompts
+  still take the number (#962).
+
+### Changed
+
+- The team board reports a Claude Code question as `asks/question` instead of `asks/unknown`. Permission prompts stay
+  the user's (#962, #838).
+
 ## [0.131.0] - 2026-12-17
 
 ### Added

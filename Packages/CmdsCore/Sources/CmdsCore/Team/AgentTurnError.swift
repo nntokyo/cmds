@@ -63,8 +63,8 @@ public enum AgentTurnError {
     }
 }
 
-/// Which kind of answer a pane that asks waits for (#839). Only what real screens show is called a `question`; anything
-/// else is `unknown`, which every check treats as a permission prompt.
+/// Which kind of answer a pane that asks waits for (#839). Only what real screens show is called a `question` (Claude
+/// Code's AskUserQuestion selector, #838); anything else is `unknown`, which every check treats as a permission prompt.
 public enum AskDetector {
     /// Claude Code's permission prompts ("Do you want to proceed?", "Do you want to make this edit to …").
     static let claudePermission = [
@@ -80,6 +80,8 @@ public enum AskDetector {
         let lower = screen.lowercased()
         switch kind {
         case .claude where claudePermission.contains(where: lower.contains): return .permission
+        // Its AskUserQuestion selector, recognised in full from a real screen (`ClaudeQuestionScreen`).
+        case .claude where ClaudeQuestionScreen.parse(screen) != nil: return .question
         case .codex where codexPermission.contains(where: lower.contains): return .permission
         default: return .unknown
         }

@@ -58,6 +58,7 @@ The queue types it only at an empty input box, never over a question or a permis
 | `working` | a turn runs (hooks or the title's spinner); for an agent CLI without either, its screen keeps changing | a program other than the shell runs; `last` names it |
 | `background` | the turn is over, a Claude Code subagent still runs | — |
 | `asks/permission` | it asks to run a tool, edit a file or run a command. **Only you answer it**, at the pane: nothing cmds or another agent sends goes in while it shows | — |
+| `asks/question` | Claude Code asks you to pick an answer (its AskUserQuestion choice: `Ask · …` above the options). A permission prompt is never read as one | — |
 | `asks/unknown` | a prompt cmds cannot place, treated as a permission prompt | — |
 | `error/api`, `error/network`, `error/login`, `error/limit` | the last turn ended in an API error (5xx, overloaded), a network error, an expired sign-in or a usage or rate limit. Claude Code: read from its screen. Codex: from its session file (the error its last turn ended with, until a new turn starts; anything that is not a limit, sign-in or connection problem, such as an unknown model, shows as `error/api` with Codex's message). The Antigravity CLI: not yet | — |
 | `error/exit N` | — | the last command failed; it clears when another command finishes |
