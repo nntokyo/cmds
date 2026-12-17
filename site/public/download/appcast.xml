@@ -7,42 +7,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.122.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.122.0</link>
-      <sparkle:version>146</sparkle:version>
-      <sparkle:shortVersionString>0.122.0</sparkle:shortVersionString>
+      <title>cmds 0.123.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.123.0</link>
+      <sparkle:version>147</sparkle:version>
+      <sparkle:shortVersionString>0.123.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 03:50:16 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 04:53:49 GMT</pubDate>
       <description><![CDATA[
-<h3>変更</h3>
-<ul>
-<li>⌘W、⇧⌘W、タブの ×、「ほかのタブを閉じる」、サイドバーで閉じるとき、エージェントやほかのプログラム（ビルド、開発サーバーなど）、SSH 接続が動いていれば、先にペインの名前を挙げて確認します。何も動いていないシェルや tmux は確認しません。「次回から確認しない」と 設定 › 一般 のチェックで切り替えられます。エージェントやスクリプトがペインを閉じるときは確認しません（#919）。</li>
-<li>終了するとき、止まるものを一覧にします。エージェントのセッション、プログラムや SSH 接続が動いているターミナル、ファイルの転送、ブラウザのダウンロードです。ログアウトや再起動のときは、これまでどおりエージェントだけを確認します（#919）。</li>
-<li><code>cmds queue add</code> と <code>cmds team send</code> は、Antigravity（<code>agy</code>）や Gemini CLI・Aider・opencode など、入力欄を cmds が読めないエージェントのペインには、理由を示してその場で断ります。これまでは受け付けたまま、いつまでも待っていました（#919）。</li>
-</ul>
 <h3>修正</h3>
 <ul>
-<li>人が入力しているあいだは、予約した指示・スケジュール・自動の続行を貼り付けません。日本語を変換している途中、キーを押してから 10 秒以内、iPhone・メニューバーの返信・チャットのメッセージ欄・アシスタントから送った直後が対象です（#919）。</li>
-<li>プレビューで Shift_JIS・EUC-JP・ISO-2022-JP・UTF-16 のテキストを文字化けさせずに表示し、どの文字コードで読んだかを示します。読めないファイルは白紙やアイコンではなく、理由を表示します（#919）。</li>
-<li>デザインとアクセシビリティの手直し：動画の音量スライダーと ER 図の表の編集欄に読み上げ用の名前を付け、PK・FK・UK に説明と見出しの行を足しました。ファイル一覧のパスにキーボードのフォーカスの枠を戻しました。ダークモードでロードマップの赤を見やすくし、狭いペインのマインドマップは 75% より小さくせず横にスクロールします（#919）。</li>
-</ul>
-<h3>Changed</h3>
-<ul>
-<li>⌘W, ⇧⌘W, a tab's ×, Close Other Tabs and the sidebar's close ask first, naming the panes, when a coding agent, another program (a build, a dev server) or an SSH session still runs there; an idle shell or tmux never asks. <strong>Don't ask again</strong> and a checkbox in Settings › General turn it off and on. Agents and scripts closing panes are never asked (#919).</li>
-<li>Quitting lists everything it ends: agent sessions, terminals running a program or an SSH session, file transfers and browser downloads. Logging out or restarting asks only about agents, as before (#919).</li>
-<li><code>cmds queue add</code> and <code>cmds team send</code> refuse, with the reason, a pane running Antigravity (<code>agy</code>) or another agent CLI whose input box cmds does not read (Gemini CLI, Aider, opencode…), instead of keeping the instruction forever (#919).</li>
+<li>Codex のペインのアカウントが利用上限に達しているあいだは、予約した指示・チームへの指示・スケジュールを打ち込まずに待ちます。Claude のアカウントと同じ扱いです。これまでは Codex に打ち込まれ、断られていました（#919）。</li>
+<li>Claude Code と Codex のセッションを再開するとき（再起動のあと、アカウントの切り替え、スケジュールの「続ける」）、起動したときのオプション（<code>--dangerously-skip-permissions</code>、<code>--model</code>、Codex の <code>--yolo</code> など）を付けて再開します。決まったオプションと安全な値だけを引き継ぎます（#919）。</li>
+<li>チームボードと止まったペインのお知らせに、Codex のターンのエラー（接続、ログイン、上限、モデルなど）を Codex のメッセージとともに表示します。これまで失敗した Codex は待機中に見えていました（#919）。</li>
+<li>ペインを閉じると、そのペイン宛てに予約していた指示を取り消します。開いていないペイン宛ての指示は 1 日で取り消します。これまではいつまでも残っていました（#919）。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Queued instructions, schedules and recovery lines are not pasted while a person types in the pane: Japanese not yet committed, a key in the last 10 seconds, or text just sent from the iPhone, the menu bar's reply, a chat pane or the assistant (#919).</li>
-<li>Preview panes read Shift_JIS, EUC-JP, ISO-2022-JP and UTF-16 text, saying which, and say why a file cannot be read instead of showing a blank page or an icon (#919).</li>
-<li>Design and accessibility polish: VoiceOver names for the video volume sliders and the ER table editor's fields, PK/FK/UK explained with a caption row, the focus ring back on the files pane's path bar, a brighter red for the roadmap in Dark mode, and mind maps that scroll instead of shrinking below 75% in narrow panes (#919).</li>
+<li>Queued instructions, team orders and schedule runs wait while a Codex pane's account is at its usage limit, as for a limited Claude account, instead of being typed into Codex only to be refused (#919).</li>
+<li>Resuming a Claude Code or Codex session (after a restart, an account switch or a schedule's Continue) repeats the options it was started with, such as <code>--dangerously-skip-permissions</code>, <code>--model</code> or Codex's <code>--yolo</code>; only listed options with plain values are kept (#919).</li>
+<li>The team board and the stall notice show Codex's turn errors (connection, sign-in, limit, model…) with Codex's message; a failed Codex turn used to look idle (#919).</li>
+<li>Instructions kept for a pane are cancelled when the pane is closed, and a day after they were added when their pane is not open, instead of waiting forever (#919).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.122.0/cmds-0.122.0.dmg" length="24417112" type="application/octet-stream" sparkle:edSignature="x3XLoWdal1rC2tEngilOg0FKwgsUaqXCYeeFm+yw4ji2jmqHmg1m3oZaVR73iNy9zKAAF7S2uTY3IkEcLV+ZAQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.123.0/cmds-0.123.0.dmg" length="24454324" type="application/octet-stream" sparkle:edSignature="WT5uCAcsZR9NjYhgmQAm99tx8bv7C9hjH054sIbgxEjO8P4xAAmW7drKz09CG9uy0Q6zAYDUMUI9PdyWnQYPCw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: zNz73L8wNDQR79DZ8lZQUgmUjj3u9hiZUe94vC3wUL9Q+Nb7oHv82V/ymmtMe/i2zcFR6ms4r8kLFa3M9Q1lDQ==
-length: 5413
+edSignature: BwODOvlTE9hfyAl2CwiVZymJW6d7/3xtPp1AL3Ri7jpQCFY6BAER1CV15C4kgdjldPbA+gwued60b5nglcP7CA==
+length: 3480
 -->
