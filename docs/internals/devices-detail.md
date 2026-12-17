@@ -60,6 +60,13 @@ public struct DeviceInfo: Codable, Equatable, Sendable {
 
 `DevicePane` is a new pane kind, `device`, saved with the device id. It shows the screen and a small toolbar.
 
+> **As built (#861 first release, #919):** `device show` opens a preview pane of `live-<id>.png` in the screenshots
+> folder, rewritten about once a second while the pane is on screen. When screenshots fail (at once when the device is
+> no longer running; each live screenshot waits at most 10 s), a line under the pane's header says the view stopped and
+> why, with a Resume button. A pane restored after cmds restarts resumes by itself when its device runs, else shows
+> that line. DEBUG builds with `CMDS_DEBUG_LIVE_VISIBLE=1` treat the pane as on screen, so a test instance kept behind
+> other windows still runs the loop.
+
 - **iOS:** Apple gives no supported live stream. `simctl io <udid> screenshot --type=png -` (stdout) is polled while the
   pane is visible:
   - 4 frames a second when the frame changed in the last 2 s, otherwise 1 a second;

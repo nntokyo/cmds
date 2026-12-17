@@ -120,7 +120,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   loaded its file (`cmds open page.html`: `loads` must stay put while nothing changes, and go up by one for an append,
   a `touch` and an atomic save, not for a `cat`; Quick Look reading the file used to reload it in a loop; with
   `imageZoom` `bigger` / `smaller` / `actual` / `double` it zooms a picture first, as the View menu or a double-click,
-  and adds `magnification` and `fits`, #919), and
+  and adds `magnification` and `fits`, #919; with `pressNotice` it presses the button of the line under the header,
+  and the reply adds that line's `notice` text, such as a stopped device live view's, #919), and
   `debug.files_snapshot {pane}` the same for a files pane. `debug.preview_er {pane, …}` drives a Markdown preview's ER diagrams (#878):
   `js` runs in the diagram script's world and returns its result as JSON text; `x`, `y` (page coordinates) with an
   optional `path` [x1, y1, x2, y2, …] (`alt`, `meta`) sends real mouse events to the web view (a click, or a drag);

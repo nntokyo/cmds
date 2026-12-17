@@ -100,7 +100,7 @@ extension DeviceService {
     }
 
     /// The screen as PNG data.
-    func screenshotData(_ device: DeviceInfo) async throws -> Data {
+    func screenshotData(_ device: DeviceInfo, timeout: TimeInterval = 30) async throws -> Data {
         switch device.platform {
         case .ios:
             // simctl takes "-" as a file name (in its working folder), not as standard output: write a private
@@ -110,12 +110,12 @@ extension DeviceService {
                                                     attributes: [.posixPermissions: 0o700])
             defer { try? FileManager.default.removeItem(at: folder) }
             let file = folder.appendingPathComponent("screen.png")
-            _ = try checked(await Self.run(Self.xcrun, ["simctl", "io", device.id, "screenshot", "--type=png", file.path], timeout: 30),
+            _ = try checked(await Self.run(Self.xcrun, ["simctl", "io", device.id, "screenshot", "--type=png", file.path], timeout: timeout),
                             "simctl screenshot")
             return try Data(contentsOf: file)
         case .android:
             let (adb, s) = try adbArgs(device)
-            let out = await Self.run(adb, s + ["exec-out", "screencap", "-p"], timeout: 30, limit: 64 << 20)
+            let out = await Self.run(adb, s + ["exec-out", "screencap", "-p"], timeout: timeout, limit: 64 << 20)
             _ = try checked(Output(status: out.status, stdout: Data(), stderr: out.stderr, timedOut: out.timedOut), "adb screencap")
             return out.stdout
         }
