@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.139.0] - 2026-12-18
+
 ### Fixed
 
 - A device live view (`cmds device show`) is named by its device ("iPhone 16") in its header, the sidebar and
