@@ -713,6 +713,7 @@ final class SyncServer {
             return
         }
         let text = String(decoding: bytes, as: UTF8.self)
+        AppController.shared.noteHumanInput(paneID: key.paneID) // a key from the phone's key bar (#919)
         perform(client) { try AppController.shared.sendText(paneID: key.paneID, text: text) }
     }
 

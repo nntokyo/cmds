@@ -40,7 +40,8 @@ extension CLI {
                 summary: "List the instructions waiting for panes, why each pane's next one waits, and the last ones typed.",
                 details: """
                     One line per waiting instruction: id, pane, workspace, place in the pane's queue, why the next one is
-                    not typed yet (the agent is working, asks for input, its input box holds typed text, no agent runs in
+                    not typed yet (the agent is working, asks for input, a person is typing or its input box holds typed
+                    text, no agent runs in
                     the pane, the pane is not open…) and the start of its text. Then the last instructions that left the
                     queue: delivered (the agent was seen starting on it), unconfirmed (typed, not seen starting), failed
                     (the agent left before Return) or cancelled. --json for the full texts.

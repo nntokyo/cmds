@@ -21,6 +21,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     /// An option of the question picked: the question as its buttons showed it, and the option's number.
     var onPick: ((AgentPromptOptions, Int) -> Void)?
     var onStop: (() -> Void)?
+    /// A person typed in the box (Japanese being composed included): the pane counts it as typing (#919).
+    var onTyping: (() -> Void)?
     /// The agent's name in the placeholder and notes ("Claude Code", "Codex").
     var agentName = "Claude Code" {
         didSet { placeholder.stringValue = String(localized: "Message \(agentName)", comment: "chat view (#593): placeholder of the message box; %@ is the agent (Claude Code, Codex)") }
@@ -291,6 +293,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     func textDidChange(_ notification: Notification) {
+        if !textView.string.isEmpty || textView.hasMarkedText() { onTyping?() }
         updateCommands()
         placeholder.isHidden = !textView.string.isEmpty
         updateSendEnabled()

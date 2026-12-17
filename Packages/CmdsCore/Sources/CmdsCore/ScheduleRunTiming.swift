@@ -15,9 +15,9 @@ import Foundation
 public enum ScheduleRunTiming {
     /// How often active runs are checked.
     public static let tickInterval: TimeInterval = ClaudeAccountSwitchTiming.tickInterval
-    /// Waiting for a shell prompt.
     /// How long after a person's last key press nothing is pasted (`Observation.personTyping`, #919).
     public static let personTypingQuiet: TimeInterval = 10
+    /// Waiting for a shell prompt.
     public static let shellReadyTimeout: TimeInterval = 60
     /// Waiting for Claude Code to start after its command was typed.
     public static let agentStartTimeout: TimeInterval = 120

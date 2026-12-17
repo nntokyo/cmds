@@ -245,6 +245,7 @@ extension AppController {
             guard let self, let pane else { return }
             self.chatStop(pane)
         }
+        view.composer.onTyping = { [weak pane] in pane?.terminal?.noteHumanInput() }
         view.currentSessionKey = { [weak pane] in pane?.chatSource?.key }
         // Another session here now (`/clear`, `/new`, a new `claude`, an account switch, Codex started after Claude
         // Code): its file once it exists; the old one stays until then. No session any more: back to the terminal.
@@ -279,6 +280,7 @@ extension AppController {
     /// (a permission dialog that came up meanwhile would take Return as Yes; `ChatSendGate.mayPressReturn`).
     /// Otherwise the text stays in the agent's input, unsent, and the chat says so.
     func chatSend(_ pane: Pane, _ text: String) -> Bool {
+        pane.terminal?.noteHumanInput()
         guard pane.chatComposerState.blocked == nil, let terminal = pane.terminal,
               let message = ChatMessageText.pasteable(text) else { return false }
         terminal.pasteText(message)

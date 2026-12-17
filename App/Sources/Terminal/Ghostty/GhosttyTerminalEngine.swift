@@ -25,7 +25,12 @@ final class GhosttyTerminalSurface: TerminalSurface {
     private let surfaceView: GhosttySurfaceView
     var view: NSView { surfaceView }
     var lastKeyDownAt: Date? { surfaceView.lastKeyDownAt }
-    var isComposing: Bool { surfaceView.hasMarkedText() }
+    /// Only while the terminal has the keyboard: marked text left behind when the view lost it (a workspace switch
+    /// does not always tell the input method) must not hold the pane for ever (#919 review).
+    var isComposing: Bool {
+        guard let window = surfaceView.window, window.isKeyWindow, window.firstResponder === surfaceView else { return false }
+        return surfaceView.hasMarkedText()
+    }
     func noteHumanInput() { surfaceView.noteHumanInput() }
     private(set) var title: String
     private(set) var workingDirectory: String?
