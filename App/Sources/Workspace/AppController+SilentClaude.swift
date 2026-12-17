@@ -39,15 +39,19 @@ extension AppController {
     func checkSilentClaudes(now: Date = Date()) {
         guard now.timeIntervalSince(Self.silentClaudeCheckedAt) >= 30 else { return }
         Self.silentClaudeCheckedAt = now
-        var offer: (pane: Pane, silent: SilentClaude)?
+        var offer: (pane: Pane, silent: SilentClaude, kind: ClaudeAccountSetup.Offer)?
         for pane in workspaces.flatMap(\.orderedPanes) {
             guard let silent = silentClaude(in: pane, foregroundOnly: true, now: now) else { continue }
             forgetStaleSession(pane, silent)
-            if offer == nil, !Self.silentClaudeOffered.contains(silent.configDir), needsSetUp(silent.configDir) {
-                offer = (pane, silent)
+            if offer == nil, !Self.silentClaudeOffered.contains(silent.configDir), let kind = setUpOffer(silent.configDir) {
+                offer = (pane, silent, kind)
             }
         }
-        if let offer { offerSilentClaudeSetUp(offer.pane, offer.silent) }
+        guard let offer else { return }
+        switch offer.kind {
+        case .setUp: offerSilentClaudeSetUp(offer.pane, offer.silent)
+        case .ownStatusLine(let script): explainOwnStatusLine(offer.pane, offer.silent, script: script)
+        }
     }
 
     /// The session remembered for the pane is from before this Claude Code started: not the one running.
@@ -63,11 +67,80 @@ extension AppController {
         forgetAgentSession(pane)
     }
 
-    /// The folder's settings lack cmds' status line, and Set Up can add it (a status line of the user's own is left
-    /// to the user).
-    private func needsSetUp(_ configDir: String) -> Bool {
-        guard let state = ClaudeAccountSetup.state(of: ClaudeAccount(name: "_", configDir: configDir)) else { return false }
-        return state.statusLine == .missing && state.canAdd
+    /// Set Up when the folder's settings lack cmds' status line; an explanation when the status line is the person's
+    /// own and does not report (#919: such folders used to be passed over without a word).
+    /// Only for people who use Claude accounts in cmds (a plain terminal user is never asked), and not for a folder
+    /// whose explanation they turned off.
+    private func setUpOffer(_ configDir: String) -> ClaudeAccountSetup.Offer? {
+        guard !claudeAccounts.accounts.isEmpty else { return nil }
+        let offer = ClaudeAccountSetup.offer(for: ClaudeAccountSetup.state(of: ClaudeAccount(name: "_", configDir: configDir)))
+        if case .ownStatusLine = offer, Self.ownStatusLineSilenced.contains(configDir) { return nil }
+        return offer
+    }
+
+    /// Folders whose own-status-line explanation the person turned off ("Do not ask again for this folder").
+    private static let ownStatusLineSilencedKey = "ownStatusLineSilencedFolders"
+    private static var ownStatusLineSilenced: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: ownStatusLineSilencedKey) ?? []) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: ownStatusLineSilencedKey) }
+    }
+
+    /// Once per folder and run: cmds does not edit a status line of the person's own, so it says what to add, copies
+    /// the line, and shows the settings file.
+    private func explainOwnStatusLine(_ pane: Pane, _ silent: SilentClaude, script: String) {
+        guard CmdsEnv.supportDirectoryOverride() == nil, !Self.silentClaudeAlertShown else { return }
+        Self.silentClaudeOffered.insert(silent.configDir)
+        let folder = (silent.configDir as NSString).abbreviatingWithTildeInPath
+        let scriptPath = ClaudeAccounts.expandedPath(script)
+        let place = workspace(id: pane.workspaceID).map { $0.displayTitle } ?? pane.id
+        let alert = Self.ownStatusLineAlert(place: place, folder: folder, script: script)
+        Self.silentClaudeAlertShown = true
+        let configDir = silent.configDir
+        let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            Self.silentClaudeAlertShown = false
+            if alert.suppressionButton?.state == .on { Self.ownStatusLineSilenced.insert(configDir) }
+            switch response {
+            case .alertFirstButtonReturn:
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(ClaudeAccountSetup.ownStatusLineAddition, forType: .string)
+            case .alertSecondButtonReturn:
+                // The script beside the Claude pane, without taking the keyboard; Finder when that cannot be done.
+                if (try? self?.openFile(paneID: pane.id, path: scriptPath, focus: false, recordOpener: false)) == nil {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: scriptPath)])
+                }
+            default:
+                break
+            }
+        }
+        if let window, window.isVisible {
+            alert.beginSheetModal(for: window, completionHandler: handle)
+        } else {
+            handle(alert.runModal())
+        }
+    }
+
+    static func ownStatusLineAlert(place: String, folder: String, script: String) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Claude Code in “\(place)” has a status line of its own", comment: "#919: the place")
+        alert.informativeText = String(localized: """
+            The status line of \(folder) runs \(script), which does not pass the session to cmds, so cmds sees no \
+            session, usage or limit there and cannot move the session to another account. cmds does not change your \
+            script: add this line to it, after it reads its input (input=$(cat)), then start Claude Code again.
+            """, comment: "#919: the folder, the script")
+        let line = NSTextField(wrappingLabelWithString: ClaudeAccountSetup.ownStatusLineAddition)
+        line.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        line.isSelectable = true
+        line.setAccessibilityLabel(String(localized: "Line to add to the status-line script", comment: "#919"))
+        let width: CGFloat = 380
+        let height = line.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 1000)).height ?? 48
+        line.frame = NSRect(x: 0, y: 0, width: width, height: ceil(height) + 4)
+        alert.accessoryView = line
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = String(localized: "Do not ask again for this folder", comment: "#919")
+        alert.addButton(withTitle: String(localized: "Copy Line", comment: "#919: copies the status-line addition"))
+        alert.addButton(withTitle: String(localized: "Show Script", comment: "#919: shows the status-line script"))
+        alert.addButton(withTitle: String(localized: "Not Now"))
+        return alert
     }
 
     private func offerSilentClaudeSetUp(_ pane: Pane, _ silent: SilentClaude) {

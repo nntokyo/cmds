@@ -27,11 +27,15 @@ public enum ClaudeAccountSetup {
         public var missingHooks: [String]
         /// `settings.json` exists and is not a JSON object: nothing is changed.
         public var unreadable = false
+        /// For `.own`: the status line's script, read and found without cmds' line (as written in the command). nil
+        /// when cmds cannot tell (no script file, as `npx …`; unreadable or too large): then it does not nag (#919).
+        public var ownScript: String?
 
-        public init(statusLine: StatusLine, missingHooks: [String], unreadable: Bool = false) {
+        public init(statusLine: StatusLine, missingHooks: [String], unreadable: Bool = false, ownScript: String? = nil) {
             self.statusLine = statusLine
             self.missingHooks = missingHooks
             self.unreadable = unreadable
+            self.ownScript = ownScript
         }
 
         public var isComplete: Bool { !unreadable && statusLine == .reports && missingHooks.isEmpty }
@@ -60,6 +64,28 @@ public enum ClaudeAccountSetup {
         }
     }
 
+    /// What cmds offers for a Claude Code that runs in a pane without reporting (#919).
+    public enum Offer: Equatable, Sendable {
+        /// No status line: Set Up adds cmds'.
+        case setUp
+        /// A status line script of the person's own, read and found without cmds' line: they add it (cmds never
+        /// edits it). `script` as written in the command.
+        case ownStatusLine(script: String)
+    }
+
+    /// nil: nothing to offer (it reports, or settings.json cannot be read, or there is no folder).
+    public static func offer(for state: State?) -> Offer? {
+        guard let state, !state.unreadable else { return nil }
+        switch state.statusLine {
+        case .missing: return state.canAdd ? .setUp : nil
+        case .own: return state.ownScript.map { .ownStatusLine(script: $0) }
+        case .reports: return nil
+        }
+    }
+
+    /// The line a status-line script adds after it reads its input (docs/guide/ai-agents.md, "Usage and limits").
+    public static let ownStatusLineAddition = #"[ -n "$CMDS_PANE_ID" ] && command -v cmds >/dev/null 2>&1 && printf '%s' "$input" | cmds hook claude-status >/dev/null 2>&1"#
+
     public static func settingsPath(of account: ClaudeAccount, home: String = NSHomeDirectory()) -> String {
         ClaudeAccounts.expandedPath(account.configDir, home: home) + "/settings.json"
     }
@@ -79,17 +105,58 @@ public enum ClaudeAccountSetup {
         guard let object = try? JSONSerialization.jsonObject(with: settings) as? [String: Any] else {
             return State(statusLine: .missing, missingHooks: hookEvents, unreadable: true)
         }
-        return State(statusLine: statusLine(object["statusLine"], readScript: readScript), missingHooks: missingHooks(object["hooks"]))
+        let line = statusLine(object["statusLine"], readScript: readScript)
+        return State(statusLine: line.state, missingHooks: missingHooks(object["hooks"]), ownScript: line.ownScript)
     }
 
-    private static func statusLine(_ value: Any?, readScript: (String) -> String?) -> StatusLine {
+    private static func statusLine(_ value: Any?, readScript: (String) -> String?) -> (state: StatusLine, ownScript: String?) {
         guard let command = (value as? [String: Any])?["command"] as? String,
-              !command.trimmingCharacters(in: .whitespaces).isEmpty else { return .missing }
-        if command.contains(statusCommand) { return .reports }
-        // A script: its first word is the file.
-        let path = command.trimmingCharacters(in: .whitespaces).split(separator: " ").first.map(String.init) ?? ""
-        if let text = readScript(path), text.contains(statusCommand) { return .reports }
-        return .own
+              !command.trimmingCharacters(in: .whitespaces).isEmpty else { return (.missing, nil) }
+        if command.contains(statusCommand) { return (.reports, nil) }
+        guard let path = scriptPath(in: command), let text = readScript(path) else { return (.own, nil) }
+        return text.contains(statusCommand) ? (.reports, nil) : (.own, path)
+    }
+
+    /// Interpreters a status-line command may name before its script (`bash ~/.claude/statusline.sh`).
+    static let interpreters: Set<String> = ["bash", "sh", "zsh", "fish", "dash", "node", "python", "python3", "ruby", "perl", "bun", "deno"]
+
+    /// The script file a status-line command runs: its first word, or the word after an interpreter and its options;
+    /// quotes removed, `$HOME` / `${HOME}` as `~`. nil for anything else (`npx pkg`, `sh -c '…'`).
+    public static func scriptPath(in command: String) -> String? {
+        var words = shellWords(command)
+        guard var first = words.first else { return nil }
+        if interpreters.contains((first as NSString).lastPathComponent) {
+            words.removeFirst()
+            if words.first == "-c" { return nil }
+            while let word = words.first, word.hasPrefix("-") { words.removeFirst() }
+            guard let next = words.first else { return nil }
+            first = next
+        }
+        for home in ["$HOME/", "${HOME}/"] where first.hasPrefix(home) { first = "~/" + first.dropFirst(home.count) }
+        guard first.hasPrefix("/") || first.hasPrefix("~/") else { return nil }
+        return first
+    }
+
+    /// Words split at unquoted spaces, single and double quotes removed (no escapes beyond `\ `).
+    static func shellWords(_ text: String) -> [String] {
+        var words: [String] = [], current = "", quote: Character?, escaped = false, started = false
+        for character in text {
+            if escaped { current.append(character); escaped = false; continue }
+            if character == "\\", quote != "'" { escaped = true; started = true; continue }
+            if let open = quote {
+                if character == open { quote = nil } else { current.append(character) }
+                continue
+            }
+            if character == "'" || character == "\"" { quote = character; started = true; continue }
+            if character == " " || character == "\t" {
+                if started { words.append(current); current = ""; started = false }
+                continue
+            }
+            current.append(character)
+            started = true
+        }
+        if started { words.append(current) }
+        return words
     }
 
     private static func missingHooks(_ value: Any?) -> [String] {
