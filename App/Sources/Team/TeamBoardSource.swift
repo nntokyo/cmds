@@ -45,6 +45,8 @@ final class TeamBoardSource {
         let now = Date()
         lastRequest = now
         startTimer()
+        // A device stopped outside cmds leaves the board at the next look, not after two hours (#861).
+        DeviceService.shared.refreshUsersIfStale(now: now)
         let paneText = !forAgent || Self.paneTextForAgents
         let members = sample(now: now, caller: caller).filter { member in
             (all || member.kind.isAgent) && (group == nil || member.group == group)

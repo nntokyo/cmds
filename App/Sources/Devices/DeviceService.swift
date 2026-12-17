@@ -16,8 +16,11 @@ final class DeviceService {
     var recording: Set<String> = []
     /// Which pane used which device last, for the team board (#861).
     private(set) var users = DeviceUsers()
-    /// The last listing, so a use is noted without running simctl and adb again.
-    private var lastList: [DeviceInfo] = []
+    /// The device each query resolved to last, so a use is credited to the device the call acted on (#861).
+    private var resolved: [String: DeviceInfo] = [:]
+    /// When the last listing finished, and whether one runs now (`refreshUsersIfStale`).
+    private var listedAt = Date.distantPast
+    private var listing = false
 
     enum Failure: Error, CustomStringConvertible {
         case toolMissing(String)
@@ -182,9 +185,12 @@ final class DeviceService {
     // MARK: List
 
     func list() async -> [DeviceInfo] {
+        let startedAt = Date()
+        listing = true
+        defer { listing = false }
         async let ios = listIOS()
         async let android = listAndroid()
-        let (iosDevices, androidDevices) = await (ios, android)
+        let ((iosDevices, iosAnswered), (androidDevices, androidAnswered)) = await (ios, android)
         // A simulator cmds booted that is no longer running (the person shut it down) is not cmds' any more: if they
         // boot it again themselves, cmds must not shut it down at quit (review of #861).
         if !iosDevices.isEmpty {
@@ -201,47 +207,59 @@ final class DeviceService {
                 : started.android.contains { "avd:" + $0.avd == device.id }
             return device
         }
-        lastList = devices
-        // A platform whose tool gave nothing (missing, timed out) says nothing about its devices.
-        let listed = Set(devices.map(\.platform))
-        let running = Set(devices.filter { $0.state == .booted || $0.state == .booting }.map(\.id))
-        users.keep(running: running.union(users.uses.keys.filter { id in
-            !listed.contains(id.hasPrefix("avd:") ? .android : .ios)
-        }))
+        // A platform whose tools did not answer says nothing about its devices (#861 review).
+        users.apply(listing: devices, answered: Set([iosAnswered ? .ios : nil, androidAnswered ? .android : nil].compactMap { $0 }),
+                    startedAt: startedAt)
+        listedAt = Date()
         return devices
     }
 
-    /// A `device.*` call from `pane` succeeded (#861): the device it named is that pane's on the team board, or no
-    /// one's after `shutdown`. Resolved in the last listing (every call lists first).
+    /// A `device.*` call from `pane` succeeded (#861): the device its query resolved to is that pane's on the team
+    /// board, or no one's after `shutdown`. A pane closed during the call gets nothing.
     func noteUse(_ query: String, pane: String, shutdown: Bool) {
-        guard case .one(let device) = DeviceList.resolve(query, in: lastList) else { return }
-        if shutdown { users.forget(device: device.id) } else { users.note(device: device.id, name: device.name, pane: pane, at: Date()) }
+        guard let device = resolved[query] else { return }
+        if shutdown { users.forget(device: device.id); return }
+        guard AppController.shared.pane(id: pane) != nil else { return }
+        users.note(device, pane: pane, at: Date())
+    }
+
+    /// The team board is read: list again in the background when a device is in use and the last listing is older
+    /// than 30 s, so a device the person stopped leaves the board without another device command.
+    func refreshUsersIfStale(now: Date = Date()) {
+        guard !users.uses.isEmpty, !listing, now.timeIntervalSince(listedAt) > 30 else { return }
+        listing = true
+        Task { _ = await self.list() }
     }
 
     func paneClosed(_ pane: String) {
         users.forget(pane: pane)
     }
 
-    private func listIOS() async -> [DeviceInfo] {
+    /// `answered`: simctl listed (a failure lists nothing, which says nothing about running devices).
+    private func listIOS() async -> (devices: [DeviceInfo], answered: Bool) {
         let output = await Self.run(Self.xcrun, ["simctl", "list", "devices", "available", "--json"], timeout: 20)
-        return output.status == 0 ? DeviceList.parseSimctl(json: output.stdout) : []
+        return output.status == 0 ? (DeviceList.parseSimctl(json: output.stdout), true) : ([], false)
     }
 
-    private func listAndroid() async -> [DeviceInfo] {
-        guard let emulator = Self.emulator else { return [] }
+    /// `answered`: adb listed its devices and named every one, so an AVD shown shut down is (#861 review).
+    private func listAndroid() async -> (devices: [DeviceInfo], answered: Bool) {
+        guard let emulator = Self.emulator else { return ([], false) }
         let avds = DeviceList.parseAVDs(String(decoding: await Self.run(emulator, ["-list-avds"], timeout: 15).stdout, as: UTF8.self))
-        guard !avds.isEmpty else { return [] }
+        guard !avds.isEmpty else { return ([], false) }
         var running: [String: String] = [:]
+        var answered = false
         if let adb = Self.adb {
-            let serials = DeviceList.parseADB(String(decoding: await Self.run(adb, ["devices", "-l"], timeout: 10).stdout, as: UTF8.self))
+            let list = await Self.run(adb, ["devices", "-l"], timeout: 10)
+            answered = list.status == 0
+            let serials = DeviceList.parseADB(String(decoding: list.stdout, as: UTF8.self))
             for serial in serials {
                 let name = await Self.run(adb, ["-s", serial, "emu", "avd", "name"], timeout: 5)
-                if let avd = DeviceList.parseAVDName(String(decoding: name.stdout, as: UTF8.self)) { running[serial] = avd }
+                if let avd = DeviceList.parseAVDName(String(decoding: name.stdout, as: UTF8.self)) { running[serial] = avd } else { answered = false }
             }
         }
         // Off the main actor: an AVD folder may be on a slow volume.
         let levels = await Task.detached { Self.avdAPILevels(avds) }.value
-        return DeviceList.androidDevices(avds: avds, running: running, apiLevels: levels)
+        return (DeviceList.androidDevices(avds: avds, running: running, apiLevels: levels), answered)
     }
 
     /// Each AVD's API level from its `<name>.ini` in the first AVD folder that has one (#914). At most 64 KB is read
@@ -267,7 +285,10 @@ final class DeviceService {
 
     func resolve(_ query: String) async throws -> DeviceInfo {
         switch DeviceList.resolve(query, in: await list()) {
-        case .one(let device): return device
+        case .one(let device):
+            if resolved.count >= 64 { resolved.removeAll() }
+            resolved[query] = device
+            return device
         case .none: throw Failure.notFound(query)
         case .several(let devices): throw Failure.ambiguous(query, devices)
         }

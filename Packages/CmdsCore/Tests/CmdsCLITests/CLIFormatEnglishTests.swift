@@ -152,6 +152,8 @@ final class CLIFormatEnglishTests: XCTestCase {
         let lines = Format.team(TeamBoardInfo(members: members, at: at)).split(separator: "\n")
         XCTAssertTrue(lines[0].contains("queue  devices"), String(lines[0]))
         XCTAssertTrue(lines[1].contains("Pixel 9, iPhone 17"), String(lines[1]))
-        XCTAssertTrue(lines[2].hasSuffix(" -") || lines[2].contains(" -  "), String(lines[2]))
+        let column = lines[0].distance(from: lines[0].startIndex, to: lines[0].range(of: "devices")!.lowerBound)
+        XCTAssertEqual(String(lines[2].dropFirst(column - 1).prefix(2)), " -", String(lines[2]))
+        XCTAssertTrue(lines[1].dropFirst(column).hasPrefix("Pixel 9"), String(lines[1]))
     }
 }

@@ -11,8 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The team board shows which pane uses which iOS simulator or Android emulator: `cmds team` has a `devices` column
   when a pane's agent or script used one through `cmds device` or the MCP `device_*` tools, `team.status` members carry
-  `devices`, and the team map lists them under the pane. Only calls made from the pane itself count; a device is freed
-  when it is shut down or stops, when the pane closes, or after two hours without use (#861).
+  `devices`, and the team map lists them under the pane. Only calls made from the pane itself count (not from inside
+  tmux or screen); a device is freed when it is shut down, when the board finds it stopped (it lists the devices again
+  when read, at most every 30 s), when the pane closes, or after two hours without use (#861).
 
 ## [0.127.0] - 2026-12-17
 

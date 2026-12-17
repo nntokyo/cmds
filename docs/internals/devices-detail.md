@@ -118,8 +118,13 @@ Names resolve case-insensitively to one device, or the command fails and lists t
 **Who uses which device (team board):** every `device.*` call may carry `from`, the caller's pane (the CLI and the MCP
 server send `CMDS_PANE_ID`). It counts only when the connecting process runs in that local pane's terminal
 (`PaneProcessProbe.runs`), so another pane or a process outside cmds cannot claim a device for a pane. A successful call
-makes the device that pane's (`DeviceUsers`: one user per device, the last); a shutdown frees it whoever asks; a
-listing that shows it stopped, the pane closing or two hours without use free it too. `team.status` members carry
+makes the device that pane's (`DeviceUsers`: one user per device, the last, credited by the device the call's query
+resolved to); a shutdown frees it whoever asks. A listing frees a device it shows stopped only when that platform's
+tools answered (simctl; adb listing and naming every serial, since a timeout or an offline serial lists a running
+emulator as shut down) and the device was not used after the listing started. Reading the board lists again in the
+background when a device is in use and the last listing is over 30 s old. The pane closing (or closing during the
+call) and two hours without use free it too. Programs inside tmux, screen or zellij hold the multiplexer's pty, not the
+pane's, so their calls are not credited. `team.status` members carry
 `devices` (names), `cmds team` shows a `devices` column when a pane has one, and the team map lists them under the
 pane (names only when the map may show workspace names).
 
