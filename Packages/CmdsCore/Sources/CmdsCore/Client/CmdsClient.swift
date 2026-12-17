@@ -20,7 +20,7 @@ public final class CmdsClient {
                     // The app may well be running: saying "is the app running?" sent people (and agents) to restart it.
                     return "cannot connect to cmds at \(path) (\(reason)): this process may not use cmds' socket. "
                         + "A sandbox around the command (such as an agent's) or the socket's permissions refused it; "
-                        + "run the command outside the sandbox, as the user who runs cmds"
+                        + "run the command outside the sandbox (or allow cmds' socket in the sandbox's settings), as the user who runs cmds"
                 case ENAMETOOLONG:
                     return "cannot connect to cmds at \(path): the socket path is too long (at most 103 bytes)"
                 case ENOENT, ECONNREFUSED, 0:
@@ -49,7 +49,12 @@ public final class CmdsClient {
     /// Connects immediately. `timeout` bounds each wait for a response (`nil` = wait forever).
     public init(socketPath: String = CmdsEnv.defaultSocketPath(), timeout: TimeInterval? = 60) throws {
         self.socketPath = socketPath
-        fd = try UnixSocket.makeStreamSocket()
+        do {
+            fd = try UnixSocket.makeStreamSocket()
+        } catch let failure as UnixSocket.Failure {
+            // A sandbox can refuse the socket itself, not only the connection.
+            throw ClientError.notRunning(path: socketPath, reason: String(cString: strerror(failure.code)), code: failure.code)
+        }
         do {
             try UnixSocket.connect(fd, path: socketPath)
         } catch let failure as UnixSocket.Failure {
