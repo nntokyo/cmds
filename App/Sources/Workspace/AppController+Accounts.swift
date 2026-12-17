@@ -353,6 +353,24 @@ extension AppController {
         paneAccountLimit(pane, now: now) != nil
     }
 
+    /// A pane running Codex whose account has used up a usage window (or had a turn refused at its limit) that has not
+    /// reset: queued instructions, team orders and schedule runs wait instead of getting the limit error (#919).
+    /// The newer of the pane's own figures and Codex's account limits (`AgentLimits.paneHold`; the account's only for a
+    /// local pane: an SSH host has its own sign-in); not once the pane's Codex has worked since those figures (it is
+    /// not limited after all; the turn that ran into the limit may still look busy for a moment, hence
+    /// `codexLimitSettle`).
+    func paneCodexLimit(_ pane: Pane, now: Date = Date()) -> (blocked: AgentLimits.Blocked, since: Date)? {
+        guard let usage = pane.agentUsage, usage.agent == .codex else { return nil }
+        let own = usage.limits.isEmpty ? nil
+            : AgentLimits(agent: .codex, limits: usage.limits, plan: usage.plan, updatedAt: usage.updatedAt)
+        let account = pane.ssh == nil ? agentLimitsByKind[.codex] : nil
+        guard let hold = AgentLimits.paneHold(own: own, account: account, now: now),
+              !pane.agentSignals.workedSince(hold.since.addingTimeInterval(Self.codexLimitSettle)) else { return nil }
+        return hold
+    }
+
+    static let codexLimitSettle: TimeInterval = 60
+
     /// The limit `isOnLimitedAccount` goes by, for when it resets.
     func paneAccountLimit(_ pane: Pane, now: Date = Date()) -> ClaudeAccountLimit? {
         guard pane.ssh == nil, pane.accountSwitch?.isBusy != true, let name = pane.claudeAccount,

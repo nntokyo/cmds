@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Queued instructions, team orders and schedule runs wait while a Codex pane's account has used up its usage limit, as they do for a limited Claude account, instead of being typed into Codex only to be refused; `cmds queue list` says "the pane's agent account is at its limit" (#919).
+
 ## [0.122.0] - 2026-12-17
 
 ### Changed

@@ -169,4 +169,53 @@ final class CodexLimitReachedTests: XCTestCase {
         XCTAssertNil(first.active(at: later))
         XCTAssertNotNil(again.active(at: later))
     }
+
+    // MARK: Blocked (#919)
+
+    func testBlockedOnlyByAUsedUpWindowThatHasNotReset() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let later = now.addingTimeInterval(3600), latest = now.addingTimeInterval(7200)
+        func limits(_ windows: [UsageLimit], updated: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> AgentLimits {
+            AgentLimits(agent: .codex, limits: windows, updatedAt: updated)
+        }
+        // Room left in every window: not blocked.
+        XCTAssertNil(limits([UsageLimit(id: UsageLimit.fiveHour, usedPercent: 99, resetsAt: later)]).blocked(at: now))
+        // A used-up window: until its reset; two of them: until the later one.
+        XCTAssertEqual(limits([UsageLimit(id: UsageLimit.fiveHour, usedPercent: 100, resetsAt: later)]).blocked(at: now),
+                       .until(later))
+        XCTAssertEqual(limits([UsageLimit(id: UsageLimit.fiveHour, usedPercent: 100, resetsAt: later),
+                               UsageLimit(id: UsageLimit.sevenDay, usedPercent: 100, resetsAt: latest)]).blocked(at: now),
+                       .until(latest))
+        // Reset since: free again.
+        XCTAssertNil(limits([UsageLimit(id: UsageLimit.fiveHour, usedPercent: 100, resetsAt: later)])
+            .blocked(at: later.addingTimeInterval(1)))
+        // A refused turn without a reset time: blocked, time unknown, until `unknownResetLifetime` has passed.
+        let refused = limits([UsageLimit(id: UsageLimit.usageLimit, usedPercent: 100)])
+        XCTAssertEqual(refused.blocked(at: now), .unknown)
+        XCTAssertNil(refused.blocked(at: now.addingTimeInterval(AgentLimits.unknownResetLifetime + 1)))
+        XCTAssertNil(AgentLimits.Blocked.unknown.resetsAt)
+    }
+
+    func testPaneHoldGoesByTheNewestFigures() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let reset = now.addingTimeInterval(3600)
+        // The pane's last token_count had room; the account's refusal came after it: held (the refusal is newer).
+        let own = AgentLimits(agent: .codex, limits: [UsageLimit(id: UsageLimit.fiveHour, usedPercent: 97, resetsAt: reset)],
+                              updatedAt: now.addingTimeInterval(-600))
+        let refused = AgentLimits(agent: .codex, limits: [UsageLimit(id: UsageLimit.fiveHour, usedPercent: 100, resetsAt: reset)],
+                                  updatedAt: now.addingTimeInterval(-60))
+        let hold = try XCTUnwrap(AgentLimits.paneHold(own: own, account: refused, now: now))
+        XCTAssertEqual(hold.blocked, .until(reset))
+        XCTAssertEqual(hold.since, refused.updatedAt)
+        // Old used-up figures of the pane, newer account figures with room: not held.
+        XCTAssertNil(AgentLimits.paneHold(own: refused, account: AgentLimits(agent: .codex, limits: own.limits, updatedAt: now),
+                                          now: now))
+        // Only one side known.
+        XCTAssertNotNil(AgentLimits.paneHold(own: refused, account: nil, now: now))
+        XCTAssertNil(AgentLimits.paneHold(own: nil, account: nil, now: now))
+        // No reset time: held for `unknownResetRetry`, then one try is let through.
+        let unknown = AgentLimits(agent: .codex, limits: [UsageLimit(id: UsageLimit.usageLimit, usedPercent: 100)], updatedAt: now)
+        XCTAssertEqual(AgentLimits.paneHold(own: nil, account: unknown, now: now)?.blocked, .unknown)
+        XCTAssertNil(AgentLimits.paneHold(own: nil, account: unknown, now: now.addingTimeInterval(AgentLimits.unknownResetRetry + 1)))
+    }
 }
