@@ -119,17 +119,19 @@ Settings › Agents › Orchestration › **Carry on after API and network error
 ## Answering a question: `cmds team answer`
 
 ```sh
-cmds team answer --pane P --question "Which color do you prefer?" --choice 2
+cmds team answer --pane P --question "Which color do you prefer?" --choice 2 --label "Green"
 cmds team answer --pane P --question "Which color do you prefer?" --text "Teal, to match the logo"
 ```
 
-This answers Claude Code's question (`asks/question`) in another pane: option N, or words of your own typed into "Type something else". It works only on a question with a single choice. With several questions or check boxes, answer at the pane. `--question` is the question or its heading as `cmds team` shows it. If the pane now asks something else, nothing is typed.
+It is off until you turn on Settings › Agents › Orchestration › **Let a managing agent answer agents’ questions**. Agents often ask a question to confirm an action with you, so turn it on only for a managing agent you trust. It runs only from an agent in a cmds pane, and never for that agent's own question.
 
-Before each key and before Return, cmds reads the screen again. It sends nothing more when the prompt is no longer that question, someone is typing in the pane, or cmds is already typing into it. A permission prompt (`asks/permission`, `asks/unknown`) is refused with no way around it: only you answer those.
+This answers Claude Code's question (`asks/question`) in another pane: option N, or words of your own typed into "Type something else". It works only on a question with a single choice. With several questions or check boxes, answer at the pane. `--question` is the question's text as `cmds team` shows it (its heading when it has none), and `--label` is option N's label. If the pane now asks something else, or option N reads differently, nothing is typed.
+
+cmds reads the screen before the keys, after them, and before Return. It sends nothing more when the prompt is no longer that question, someone is typing in the pane, or cmds is already typing into it. A permission prompt (`asks/permission`, `asks/unknown`) is refused with no way around it: only you answer those.
 
 ## A manager agent
 
-Turn on **Settings › Skills › Manage other agents** (the `orchestrate` skill) for an agent you want to keep the others moving. It reads the board, hands out work with `cmds team send --check`, acts on the stall notice's lines (turn the notice on for its pane: `cmds stall notice on --to P`) sends `/compact` to an agent whose context is marked (unless cmds compacts automatically) and restates its task afterwards. It answers Claude Code's questions with `cmds team answer` only when your instructions or its task settle the answer, and otherwise tells you. It never answers any other prompt or types into another pane: permission prompts stay yours.
+Turn on **Settings › Skills › Manage other agents** (the `orchestrate` skill) for an agent you want to keep the others moving. It reads the board, hands out work with `cmds team send --check`, acts on the stall notice's lines (turn the notice on for its pane: `cmds stall notice on --to P`) sends `/compact` to an agent whose context is marked (unless cmds compacts automatically) and restates its task afterwards. With the setting above on, it answers Claude Code's questions with `cmds team answer` only when your instructions or its task settle the answer and the question does not ask to approve an action; otherwise it tells you. It never answers any other prompt or types into another pane: permission prompts stay yours.
 
 ## Related
 

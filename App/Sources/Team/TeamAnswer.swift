@@ -9,18 +9,32 @@ private let answerLog = Logger(subsystem: "tokyo.n-n.cmds", category: "team-answ
 /// anything the rules cannot place (`AskDetector`): those stay the user's. Every step reads the live screen again
 /// first, and Return goes only when the screen shows what is about to be sent.
 extension AppController {
+    /// Settings › Agents › Orchestration › Let a managing agent answer agents’ questions (off by default).
+    static let teamAnswerKey = "orchestration.teamAnswer"
+    static var teamAnswerEnabled: Bool { AppSettings.shared.defaults.bool(forKey: teamAnswerKey) }
+
     /// Characters a typed answer may have.
     static let answerTextLimit = 500
     /// Reads while waiting for a key to show (every `answerCheckInterval`, about 3 s in all).
     static let answerCheckInterval: TimeInterval = 0.15
     static let answerChecks = 20
 
-    func teamAnswer(paneID: String, question: String, choice: Int?, text: String?, from: String?) async throws -> JSONValue {
+    /// `from`: the caller's pane, verified (`APIServer.callerPane`); `peer`: the calling process. `label`: the option's
+    /// label as the board showed it (with `choice`).
+    func teamAnswer(paneID: String, question: String, choice: Int?, label: String?, text: String?, from: String?,
+                    peer: pid_t?) async throws -> JSONValue {
+        guard Self.teamAnswerEnabled else {
+            throw RPCError.invalidParams("answering other agents' questions is off (Settings › Agents › Orchestration); the user answers them")
+        }
+        // Only an agent in another cmds pane: the caller proves which pane it runs in.
+        guard let from else { throw RPCError.invalidParams("team answer runs from an agent in a cmds pane (from)") }
         let pane = try resolvePane(paneID)
         guard AppController.isScheduleTarget(pane), pane.ssh == nil else {
             throw RPCError.invalidParams("answers go to local terminal panes only")
         }
-        if let from, from == pane.id { throw RPCError.invalidParams("a pane does not answer its own question") }
+        if from == pane.id || peer.map({ PaneProcessProbe.runs($0, inTerminalOf: pane) }) == true {
+            throw RPCError.invalidParams("a pane does not answer its own question")
+        }
         if let text { try Self.checkAnswerText(text) }
         let wanted = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !wanted.isEmpty else { throw RPCError.invalidParams("question is required: its text as the board shows it") }
@@ -33,6 +47,9 @@ extension AppController {
         if let choice {
             guard first.options.contains(where: { $0.number == choice }), choice != first.ownAnswerNumber else {
                 throw RPCError.invalidParams("no option \(choice) (options: \(first.options.filter { $0.number != first.ownAnswerNumber }.map { "\($0.number)" }.joined(separator: ", ")); own words: --text)")
+            }
+            guard let label, first.options.first(where: { $0.number == choice })?.label == label else {
+                throw RPCError.invalidParams("option \(choice) is not labelled as given (label: as the board shows it)")
             }
             target = choice
         } else {
@@ -66,7 +83,9 @@ extension AppController {
         }
         // The last look before Return: still the same question, the cursor on the answer, nobody else typing.
         let last = try answerableQuestion(pane, question: wanted, typing: text != nil)
-        guard Self.fixedLabels(last, own: first.ownAnswerNumber) == fixed, last.options.first(where: \.selected)?.number == target else {
+        guard Self.fixedLabels(last, own: first.ownAnswerNumber) == fixed,
+              let selected = last.options.first(where: \.selected), selected.number == target,
+              text.map({ Self.sameWords(selected.label, $0) }) ?? true else {
             throw RPCError.invalidParams("\(pane.id)'s question changed; nothing was answered")
         }
         terminal.typeText("\r")
@@ -96,8 +115,9 @@ extension AppController {
         guard AskDetector.kind(.claude, screen: text) == .question, let screen = ClaudeQuestionScreen.parse(text) else {
             throw RPCError.invalidParams("\(pane.id) does not show a question (a permission prompt is the user's to answer)")
         }
-        guard screen.question == question || screen.heading == question else {
-            throw RPCError.invalidParams("\(pane.id) asks something else now: \(screen.question ?? screen.heading)")
+        // The question itself (its heading only when it has no text): headings are short and repeat.
+        guard (screen.question ?? screen.heading) == question else {
+            throw RPCError.invalidParams("\(pane.id) asks something else now")
         }
         guard !screen.severalQuestions, !screen.multipleChoice, screen.editingOwnAnswer == typing else {
             throw RPCError.invalidParams("\(pane.id)'s question changed; answer it at the pane")
@@ -133,6 +153,10 @@ extension AppController {
         let bad: Set<Unicode.GeneralCategory> = [.control, .format, .lineSeparator, .paragraphSeparator]
         guard !text.unicodeScalars.contains(where: { bad.contains($0.properties.generalCategory) }) else {
             throw RPCError.invalidParams("text must be one line without control characters")
+        }
+        // A trailing backslash makes Claude Code's input take Return as a new line.
+        guard !text.trimmingCharacters(in: .whitespaces).hasSuffix("\\") else {
+            throw RPCError.invalidParams("text must not end with a backslash")
         }
     }
 

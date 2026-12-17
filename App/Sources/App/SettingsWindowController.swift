@@ -28,6 +28,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// Settings › Agents › Orchestration: the context threshold (#865).
     private let contextPopup = NSPopUpButton()
     private let autoCompactCheckbox = NSButton(checkboxWithTitle: String(localized: "Compact automatically", comment: "Settings › Agents › Orchestration (#865)"), target: nil, action: nil)
+    private let teamAnswerCheckbox = NSButton(checkboxWithTitle: String(localized: "Let a managing agent answer agents’ questions", comment: "Settings › Agents › Orchestration (#838)"), target: nil, action: nil)
     private let recoveryCheckbox = NSButton(checkboxWithTitle: String(localized: "Carry on after API and network errors", comment: "Settings › Agents › Orchestration (#904)"), target: nil, action: nil)
     private let menuBarCheckbox = NSButton(checkboxWithTitle: String(localized: "Show in menu bar"), target: nil, action: nil)
     private let inspectableCheckbox = NSButton(checkboxWithTitle: String(localized: "Allow Safari's Web Inspector"), target: nil, action: nil)
@@ -242,6 +243,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         contextPopup.action = #selector(contextThresholdChanged)
         autoCompactCheckbox.target = self
         autoCompactCheckbox.action = #selector(autoCompactToggled)
+        teamAnswerCheckbox.target = self
+        teamAnswerCheckbox.action = #selector(teamAnswerToggled)
         recoveryCheckbox.target = self
         recoveryCheckbox.action = #selector(recoveryToggled)
         teamTextCheckbox.target = self
@@ -387,6 +390,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "Claude Code and Codex agents over the threshold get /compact typed in once they have been idle 5 minutes with an empty input box, nothing queued and no typing in their pane: never while they work or ask, never in the stall notice’s pane, at most once in 2 hours each. With the stall notice on, its pane is told to restate the agent’s task afterwards.", comment: "Settings › Agents › Orchestration (#865)"))],
             [NSGridCell.emptyContentView, recoveryCheckbox],
             [NSGridCell.emptyContentView, Self.note(String(localized: "A Claude Code agent stopped on an API or network error for 3 minutes gets “Please carry on from where you stopped.” typed in, once per error and at most 3 times an hour: only at an empty input box, never over a prompt or while you type. Sign-in errors and limits are left to you and to account switching.", comment: "Settings › Agents › Orchestration (#904)"))],
+            [NSGridCell.emptyContentView, teamAnswerCheckbox],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "An agent in a cmds pane may answer a Claude Code question shown in another pane with `cmds team answer`: one question with one choice, checked on screen again before Return. Permission prompts are never answered. Off: only you answer questions. Agents often ask a question to confirm an action with you, so turn this on only for a managing agent you trust.", comment: "Settings › Agents › Orchestration (#838)"))],
             [Self.label(String(localized: "Claude accounts:")), accountsButton],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Several of your own Claude Code accounts: when one hits its limit, continue the session with the next."))],
             [Self.label(String(localized: "Antigravity limits:", comment: "Settings › Agents")), agySetupButton],
@@ -840,6 +845,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         contextPopup.selectItem(withTag: Int((Double(TeamBoardSource.contextThreshold) / 5).rounded()) * 5)
         autoCompactCheckbox.state = ContextWatchRunner.enabled ? .on : .off
         recoveryCheckbox.state = RecoveryRunner.enabled ? .on : .off
+        teamAnswerCheckbox.state = AppController.teamAnswerEnabled ? .on : .off
         for (item, checkbox) in sidebarItemCheckboxes { checkbox.state = settings.sidebar(item) ? .on : .off }
         for (option, checkbox) in menuBarOptionCheckboxes {
             checkbox.state = settings.menuBar(option) ? .on : .off
@@ -935,6 +941,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func autoCompactToggled() {
         AppSettings.shared.defaults.set(autoCompactCheckbox.state == .on, forKey: ContextWatch.autoCompactKey)
+    }
+
+    @objc private func teamAnswerToggled() {
+        AppSettings.shared.defaults.set(teamAnswerCheckbox.state == .on, forKey: AppController.teamAnswerKey)
     }
 
     @objc private func recoveryToggled() {

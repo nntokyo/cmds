@@ -77,6 +77,8 @@ final class SkillCatalogTests: XCTestCase {
         // Questions only through `cmds team answer`, which refuses permission prompts.
         XCTAssertTrue(skill.body.contains("`cmds team answer --pane P --question"))
         XCTAssertTrue(skill.body.contains("only `asks/question`, and only with `cmds team answer`"))
+        // Questions that ask to approve an action stay the user's.
+        XCTAssertTrue(skill.body.contains("asks to approve an action"))
         for reason in StallNotice.Reason.allCases { XCTAssertTrue(skill.body.contains("`\(reason.rawValue)`"), reason.rawValue) }
         XCTAssertTrue(skill.body.contains("`compacted`"))
     }

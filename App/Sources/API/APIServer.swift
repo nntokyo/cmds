@@ -106,12 +106,13 @@ final class APIServer {
                 // #838. Local socket only: a manager answers Claude Code's question (never a permission prompt). `from`
                 // counts only when the caller really runs in that pane.
                 let pane = try params.required("pane"), question = try params.required("question")
-                let choice = try params.int("choice"), text = try params.string("text")
+                let choice = try params.int("choice"), text = try params.string("text"), label = try params.string("label")
                 guard (choice == nil) != (text == nil) else { throw RPCError.invalidParams("give choice or text (one of them)") }
-                let caller = callerPane(try params.string("from"), connection)
+                let caller = callerPane(try params.string("from"), connection), peer = connection.peerPID
                 Task { @MainActor in
                     await respond(id, to: connection) {
-                        try await self.controller.teamAnswer(paneID: pane, question: question, choice: choice, text: text, from: caller)
+                        try await self.controller.teamAnswer(paneID: pane, question: question, choice: choice, label: label,
+                                                             text: text, from: caller, peer: peer)
                     }
                 }
             case "account.config_check":

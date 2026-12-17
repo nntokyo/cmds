@@ -70,29 +70,35 @@ extension CLI {
             let checkText = order.checkAt.map { " (check at \(Format.clock($0)))" } ?? ""
             print("\(order.id) kept for \(order.toPane), #\(position) in its queue\(checkText)")
         },
-        Command(name: "team answer", usage: "team answer --pane P --question TEXT (--choice N | --text TEXT)",
+        Command(name: "team answer", usage: "team answer --pane P --question TEXT (--choice N --label LABEL | --text TEXT)",
                 summary: "Answer a Claude Code question (asks/question) in another pane: an option, or your own words.",
                 details: """
-                    Only Claude Code's question choice (AskUserQuestion) with one question and one choice, while the
-                    board shows the pane as asks/question; `cmds team --json` gives its text and options. Never a
-                    permission prompt (asks/permission, asks/unknown): only the user answers those, and nothing
-                    overrides that. --question: the question's text (or heading) as the board showed it; the answer is
-                    refused when the pane shows another one. --choice N picks option N with the cursor (a digit would
-                    be typed as text there); --text types one line into "Type something else". The screen is checked
-                    again before each key and before Return. Refused while someone types in the pane, cmds types into
-                    it, or the pane is this one.
+                    Off until the user turns on Settings › Agents › Orchestration › Let a managing agent answer
+                    agents' questions; run from an agent in another cmds pane. Only Claude Code's question choice
+                    (AskUserQuestion) with one question and one choice, while the board shows the pane as
+                    asks/question; `cmds team --json` gives its text and options. Never a permission prompt
+                    (asks/permission, asks/unknown): only the user answers those, and nothing overrides that.
+                    Don't answer a question that asks to approve an action or says it needs the user: tell the user.
+                    --question: the question's text as the board shows it (its heading when it has none); refused when
+                    the pane asks something else. --choice N with --label: option N, which must still read LABEL,
+                    picked with the cursor (a digit would be typed as text there); --text types one line into "Type
+                    something else". The screen is read before the keys, after them and before Return. Refused while
+                    someone types in the pane, cmds types into it, or the pane is this one.
                     """,
-                options: ["pane", "question", "choice", "text"]) { ctx in
-            let usage = "usage: cmds team answer --pane P --question TEXT (--choice N | --text TEXT)"
+                options: ["pane", "question", "choice", "label", "text"]) { ctx in
+            let usage = "usage: cmds team answer --pane P --question TEXT (--choice N --label LABEL | --text TEXT)"
             try ctx.args.expectPositionals(0...0, usage: usage)
             guard let pane = ctx.args[option: "pane"], let question = ctx.args[option: "question"] else {
                 throw CLIError.usage(usage)
             }
             let choice = try ctx.args.int("choice"), text = ctx.args[option: "text"]
             guard (choice == nil) != (text == nil) else { throw CLIError.usage("give --choice N or --text TEXT (one of them)") }
+            let label = ctx.args[option: "label"]
+            if choice != nil, label == nil { throw CLIError.usage("--choice needs --label: the option's label as `cmds team` shows it") }
             let result = try callNewMethod(ctx, "team.answer", [
                 "pane": .string(pane), "question": .string(question),
-                "choice": choice.map { .number(Double($0)) }, "text": text.map { .string($0) },
+                "choice": choice.map { .number(Double($0)) }, "label": label.map { .string($0) },
+                "text": text.map { .string($0) },
                 "from": ctx.envPane.map { .string($0) },
             ])
             if ctx.json { return ctx.printJSON(result) }

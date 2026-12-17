@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Let a managing agent answer agents’ questions": {
+      "comment": "Settings › Agents › Orchestration (#838)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まとめ役のエージェントがほかのエージェントの質問に答えられるようにする"
+          }
+        }
+      }
+    },
+    "An agent in a cmds pane may answer a Claude Code question shown in another pane with `cmds team answer`: one question with one choice, checked on screen again before Return. Permission prompts are never answered. Off: only you answer questions. Agents often ask a question to confirm an action with you, so turn this on only for a managing agent you trust.": {
+      "comment": "Settings › Agents › Orchestration (#838)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cmds のペインのエージェントが、別のペインの Claude Code の質問に `cmds team answer` で答えられます（質問が一つで選択肢を一つ選ぶものだけ。Return の前に画面を確かめ直します）。許可を求める画面には答えません。オフのときは、質問に答えるのはあなただけです。エージェントは操作の前の確認に質問を使うことが多いため、信頼できるまとめ役のエージェントのときだけオンにしてください。"
+          }
+        }
+      }
+    },
     "cmds cannot read this file: %@": {
       "comment": "Preview of an unreadable file (#919)",
       "localizations": {
