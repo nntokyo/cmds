@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   ID` marks a gantt task done by its id, so people and agents can keep a map up to date without rewriting the file. A
   label or id must match exactly one node or task, text is written as text, and the edited map must read back as the
   preview reads it before the file is changed (#852).
+- `cmds roadmap` and `cmds team map` take `--every SECONDS` (60 to 86,400, with `--out`) to write the map again at
+  that interval until stopped, so a preview beside it stays current. It runs in the terminal that started it, never as
+  an app timer (#852).
 - The team board shows which pane uses which iOS simulator or Android emulator: `cmds team` has a `devices` column
   when a pane's agent or script used one through `cmds device` or the MCP `device_*` tools, `team.status` members carry
   `devices`, and the team map lists them under the pane. Only calls made from the pane itself count (not from inside

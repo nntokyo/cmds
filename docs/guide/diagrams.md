@@ -77,6 +77,10 @@ Issue titles are written as text: a title such as `Section 2: fix` or one holdin
 - **Where to keep it:** the map describes this Mac's panes. `--out FILE` (marker `team`) is best kept outside any repository you share.
 - **Devices:** the simulators and emulators a pane uses are listed under it (their names only when names are shown).
 
+### Keeping a generated map up to date
+
+`--every SECONDS` (60 to 86,400, with `--out`) makes `cmds roadmap` or `cmds team map` write the file again at that interval until you stop it (Ctrl-C), for example in a terminal pane beside its preview: `cmds team map --out ~/team.md --every 120`. It runs in that terminal, not in the app: cmds itself never runs `gh` or reads the repository on its own. A run that fails after the first is reported and the next one still comes; a failure on the first run stops it.
+
 ### Small edits from the command line
 
 Two commands let you or an agent change a map without rewriting the file. An open preview of the file redraws when it changes.
