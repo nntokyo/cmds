@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.137.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.137.0</link>
-      <sparkle:version>161</sparkle:version>
-      <sparkle:shortVersionString>0.137.0</sparkle:shortVersionString>
+      <title>cmds 0.138.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.138.0</link>
+      <sparkle:version>162</sparkle:version>
+      <sparkle:shortVersionString>0.138.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 21:18:05 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 21:52:58 GMT</pubDate>
       <description><![CDATA[
-<h3>修正</h3>
+<h3>追加</h3>
 <ul>
-<li>cmds の再起動（アップデートなど）で、エージェントの待ちが知らないうちに消えることがなくなりました。再開した Claude Code のセッションには、1 回だけの予約（<code>CronCreate</code>）や裏で動かしていたコマンドのことも伝えます。時刻が分かるもの（1 回だけの予約、ある時刻までの <code>sleep</code>）は、その時刻に cmds がペインを起こします。この予約は再起動や Mac のスリープをまたいでも残ります。<code>/loop</code> の次の起床は、予定の時刻とともに伝えます（#980）。</li>
+<li>順番待ちの指示（<code>cmds queue add</code>、<code>cmds team send</code>、地図からの送信）と予約の指示を、Antigravity CLI（<code>agy</code>）のペインにも送れるようになりました（これまでは断っていました）。チャット表示と同じように agy の画面を読み、入力欄が空で作業中でなく、画面が落ち着いたときだけ入力します。Return は、入力欄にその指示が見えているときだけ押します。<code>/</code>・<code>@</code>・<code>!</code> で始まる指示は、agy が候補の一覧を開いて Return がその選択になりうるため、agy のペインには送りません（#841）。</li>
 </ul>
-<h3>Fixed</h3>
+<h3>Added</h3>
 <ul>
-<li>A cmds restart (an update, for example) no longer loses an agent's waits silently. A resumed Claude Code session is also told about its one-time <code>CronCreate</code> jobs and the commands it left running in the background, and when their time is known (a one-time job, a <code>sleep</code> until a time) cmds wakes the session itself then, with a schedule that outlives restarts and Mac sleep. A <code>/loop</code>'s wake-up is named with the time it was due (#980).</li>
+<li>Kept instructions (<code>cmds queue add</code>, <code>cmds team send</code>, a map's send action) and schedule prompts can now go to a pane running the Antigravity CLI (<code>agy</code>), which cmds refused before. cmds reads agy's screen as the chat view does: it types only at agy's empty input box when agy is not working and its screen has settled, and presses Return only while agy's input box shows the text. Text for agy starting with <code>/</code>, <code>@</code> or <code>!</code> is refused, since agy opens a list there that Return could pick from (#841).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.137.0/cmds-0.137.0.dmg" length="23260556" type="application/octet-stream" sparkle:edSignature="UKkkBLK0z5gVNHY/AyyoCsKxTIvrBiZe0Paa+no8/MEbK6bsnFDz3o4sw36/tz9kWtMmo+Cv9qKurqYWB+HkCA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.138.0/cmds-0.138.0.dmg" length="23263481" type="application/octet-stream" sparkle:edSignature="PS9ONhntAohhZ8kvpZUK9EiAWcbiVHH0NbB0YRd4JVdp57Zu0gCAvd2tnsQKPGUbiq3uXowPp8AbfNEoDJUHBA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: PTUfbfPa/WqC2oDT4j+8g0V0GcvIGQj05shHXuKhUQITuxyiYcbkGVRSoU5QWjC+JWtd9wpNR7bLdWVgENdVDA==
-length: 2439
+edSignature: yS03We3vDx7BUpuRBr/VvC2AzN6cj9YKHyUNLY/U2enjXcjxlOQl1dTaesLR9rycY9Q4PuMDOYjm40K8UlazBA==
+length: 2605
 -->
