@@ -1089,15 +1089,10 @@ final class AppController {
         let pane: Pane
         switch kind {
         case .terminal:
-            // The workspace's own variables first (#174 G23): cmds' own (`CMDS_*`, PATH) are set over them.
-            var environment = workspaceVariables(workspace).merging(terminalEnvironment(paneID: id, workspaceID: workspace.id)) { $1 }
-            // An account on the default directory is plain `claude` (`ClaudeAccounts.isDefaultConfigDir`, #360).
-            if let account, !ClaudeAccounts.isDefaultConfigDir(account.configDir) {
-                environment[ClaudeAccounts.configDirVariable] = ClaudeAccounts.expandedPath(account.configDir)
-            }
-            let config = TerminalLaunchConfig(workingDirectory: cwd, command: command, environment: environment)
+            let config = localLaunchConfig(paneID: id, workspace: workspace, cwd: cwd, command: command, account: account)
             pane = Pane(id: id, workspaceID: workspace.id, terminal: TerminalEngineProvider.shared.makeSurface(config: config))
             pane.claudeAccount = account?.name
+            pane.startedWithCommand = command?.isEmpty == false
             pane.browserProfile = profile
             if pane.workingDirectory == nil { pane.workingDirectory = cwd }
         case .browser:
@@ -1125,6 +1120,18 @@ final class AppController {
         pane.controller = self
         workspace.panes[id] = pane
         return pane
+    }
+
+    /// How a local terminal pane starts (a new pane, or a new shell in a pane whose shell was cut off, #942).
+    func localLaunchConfig(paneID: String, workspace: Workspace, cwd: String?, command: String?,
+                           account: ClaudeAccount?) -> TerminalLaunchConfig {
+        // The workspace's own variables first (#174 G23): cmds' own (`CMDS_*`, PATH) are set over them.
+        var environment = workspaceVariables(workspace).merging(terminalEnvironment(paneID: paneID, workspaceID: workspace.id)) { $1 }
+        // An account on the default directory is plain `claude` (`ClaudeAccounts.isDefaultConfigDir`, #360).
+        if let account, !ClaudeAccounts.isDefaultConfigDir(account.configDir) {
+            environment[ClaudeAccounts.configDirVariable] = ClaudeAccounts.expandedPath(account.configDir)
+        }
+        return TerminalLaunchConfig(workingDirectory: cwd, command: command, environment: environment)
     }
 
     func terminalEnvironment(paneID: String, workspaceID: String) -> [String: String] {

@@ -16,6 +16,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   command; `cmds queue list` marks shell commands with `$` and says when a failed one may have left its text on the
   prompt line (#841).
 
+### Fixed
+
+- A pane no longer disappears, with its workspace and the schedules aimed at it, when its shell is killed while an
+  agent is running in it: the pane stays, a new shell starts in it and the agent's session is offered for resuming
+  (resumed by itself under Resume Agent Sessions › Always), as after a restart of cmds. A plain `exit` still closes
+  the pane (#942).
+
 ## [0.125.0] - 2026-12-17
 
 ### Fixed
