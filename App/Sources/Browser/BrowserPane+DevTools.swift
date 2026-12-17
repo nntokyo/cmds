@@ -56,9 +56,15 @@ extension BrowserPane {
     }
 
     /// The error for an agent's script stopped by a dialog of the page that waits for the person (#919).
-    func dialogWaiting() -> RPCError {
-        RPCError(code: 409, message: "the page is showing \(pageDelegate.shownDialog ?? "a dialog") and waits for an answer in "
-                 + "the pane; the action itself ran. Ask the person to answer it; browser_console shows the answer afterwards")
+    /// `ran`: the dialog came up while the script ran (a click that opened it); else the dialog was up before, and the
+    /// script was not run at all.
+    func dialogWaiting(_ dialog: String?, ran: Bool) -> RPCError {
+        let what = dialog ?? "a dialog"
+        return RPCError(code: 409, message: ran
+            ? "the page is showing \(what) and waits for an answer in the pane; the action itself ran. Ask the person to "
+                + "answer it (browser_wait_for waits meanwhile); browser_console shows the answer afterwards"
+            : "the page is showing \(what) and waits for an answer in the pane, so nothing was run. Ask the person to "
+                + "answer it, then try again")
     }
 
     /// `browser.network`.
@@ -188,8 +194,10 @@ extension BrowserPane {
             let arguments: [String: Any] = ["selector": selector ?? NSNull(), "text": text ?? NSNull(),
                                             "timeout": round * 1000]
             do {
+                // A dialog of the page does not end the wait: the person answering it may be what it waits for.
                 let result = try await runPageScript(PageScripts.waitFor, arguments,
-                                                     until: Date(timeIntervalSinceNow: round + Self.waitRoundGrace))
+                                                     until: Date(timeIntervalSinceNow: round + Self.waitRoundGrace),
+                                                     abandonOnDialog: false)
                 if result["found"]?.boolValue == true, case .object(var object) = result {
                     object["elapsed"] = .number((Date().timeIntervalSince(started) * 1000).rounded())
                     return .object(object)
@@ -223,17 +231,27 @@ extension BrowserPane {
     /// `frame`: another web view of the pane (a responsive view's frame) instead of `webView`.
     func runPageScript(_ body: String, _ arguments: [String: Any],
                        until deadline: Date? = nil, in world: WKContentWorld? = nil,
-                       on frame: WKWebView? = nil) async throws -> JSONValue {
+                       on frame: WKWebView? = nil, abandonOnDialog: Bool = true) async throws -> JSONValue {
         // `value` is an argument of fill, so the result has another name.
         let wrapped = "const __cmdsResult = await (async () => {\n\(body)\n})();\n"
             + "return __cmdsResult === undefined ? null : JSON.stringify(__cmdsResult);"
         let raw: Any?
+        let target = frame ?? webView
+        // A page blocked in its dialog would only queue the script, to run after the answer (maybe on the next page).
+        if abandonOnDialog, let dialog = pageDelegate.shownDialog(in: target) { throw dialogWaiting(dialog, ran: false) }
         do {
             let until = deadline ?? Date(timeIntervalSinceNow: BrowserEval.defaultTimeout)
-            raw = try await (frame ?? webView).callScript(wrapped, arguments: arguments, in: world ?? .defaultClient, until: until,
-                                                          abandonWhen: { [weak self] in self?.pageDelegate.shownDialog != nil })
+            var abandon: (@MainActor () -> Bool)?
+            if abandonOnDialog {
+                abandon = { [weak self, weak target] in
+                    guard let self, let target else { return true }
+                    return self.pageDelegate.shownDialog(in: target) != nil
+                }
+            }
+            raw = try await target.callScript(wrapped, arguments: arguments, in: world ?? .defaultClient, until: until,
+                                              abandonWhen: abandon)
         } catch is PageScriptCutOff {
-            throw dialogWaiting()
+            throw dialogWaiting(pageDelegate.shownDialog(in: target), ran: true)
         } catch is PageScriptTimeout {
             if deadline != nil { throw PageScriptTimeout() }
             throw await scriptTimedOut(after: BrowserEval.defaultTimeout)

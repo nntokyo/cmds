@@ -30,9 +30,11 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     private var pendingURL: URL?
     private var popups: [BrowserPopupWindow] = []
     private var sheets: [PendingSheet] = []
-    /// The page's dialog on screen now, as `confirm("…")` (#919): an agent's script waiting on it gives up at once
-    /// (`BrowserPane.runPageScript`) instead of timing out and reloading the page.
-    private(set) var shownDialog: String?
+    /// The page dialogs on screen now, per web view, as `confirm("…")` (#919): an agent's script in that web view
+    /// gives up at once (`BrowserPane.runPageScript`) instead of timing out and reloading the page.
+    private var shownDialogs: [ObjectIdentifier: String] = [:]
+
+    func shownDialog(in webView: WKWebView) -> String? { shownDialogs[ObjectIdentifier(webView)] }
     /// Files an agent gives the next file dialog of the page (`browser.upload` via the dialog): answered without a
     /// panel, once, until `until`, and only for a dialog of the page's own origin.
     private var armedFiles: ArmedFiles?
@@ -173,7 +175,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         let alert = dialog(message: message, frame: frame)
         alert.addButton(withTitle: String(localized: "OK"))
         present(alert, for: webView, describing: Self.describe("alert", message)) { [weak self] response in
-            self?.noteDialog("alert", message, frame: frame, answer: response.map { $0 == .cancel ? nil : "OK" } ?? nil, closed: response == .cancel)
+            self?.noteDialog("alert", message, frame: frame, answer: response.map { $0 == .cancel ? nil : "OK" } ?? nil, closed: response == .cancel, in: webView)
             completionHandler()
         }
     }
@@ -184,7 +186,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         alert.addButton(withTitle: String(localized: "OK"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         present(alert, for: webView, describing: Self.describe("confirm", message)) { [weak self] response in
-            self?.noteDialog("confirm", message, frame: frame, answer: Self.answer(response), closed: response == .cancel)
+            self?.noteDialog("confirm", message, frame: frame, answer: Self.answer(response), closed: response == .cancel, in: webView)
             completionHandler(response == .alertFirstButtonReturn)
         }
     }
@@ -200,14 +202,17 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         alert.window.initialFirstResponder = field
         present(alert, for: webView, describing: Self.describe("prompt", prompt)) { [weak self] response in
             // What the person typed stays out of the log.
-            self?.noteDialog("prompt", prompt, frame: frame, answer: Self.answer(response), closed: response == .cancel)
+            self?.noteDialog("prompt", prompt, frame: frame, answer: Self.answer(response), closed: response == .cancel, in: webView)
             completionHandler(response == .alertFirstButtonReturn ? field.stringValue : nil)
         }
     }
 
     /// The dialog in the pane's console (#919): an agent that clicked in a pane that is not on screen learns that the
     /// page asked something and that cmds answered Cancel (an alert: dismissed) without showing it.
-    private func noteDialog(_ kind: String, _ message: String, frame: WKFrameInfo, answer: String?, closed: Bool = false) {
+    private func noteDialog(_ kind: String, _ message: String, frame: WKFrameInfo, answer: String?, closed: Bool = false,
+                            in webView: WKWebView) {
+        // A responsive view's other frames get the same dialog as the main one, which the person answers.
+        if pane?.responsiveView?.isFollowing(webView) == true { return }
         let quoted = Self.describe(kind, message)
         let text = if closed {
             "\(quoted) closed by cmds (the page was reloaded or the pane closed); answered \(kind == "alert" ? "OK" : "Cancel")"
@@ -219,7 +224,10 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         pane?.noteConsole(.dialog, level: answer == nil ? .warn : .info, text, url: frame.request.url)
     }
 
-    static func describe(_ kind: String, _ message: String) -> String { "\(kind)(\"\(message.prefix(500))\")" }
+    static func describe(_ kind: String, _ message: String) -> String {
+        let text = message.prefix(500).replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\"", with: "\\\"")
+        return "\(kind)(\"\(text)\")"
+    }
 
     /// OK or Cancel; nil when cmds answered (not shown, or closed with `.cancel`).
     private static func answer(_ response: NSApplication.ModalResponse?) -> String? {
@@ -244,9 +252,10 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     private func present(_ alert: NSAlert, for webView: WKWebView, describing: String? = nil,
                          answer: @escaping (NSApplication.ModalResponse?) -> Void) {
         guard let window = sheetWindow(for: webView) else { return answer(nil) }
-        if let describing { shownDialog = describing }
+        let key = ObjectIdentifier(webView)
+        if let describing { shownDialogs[key] = describing }
         let pending = PendingSheet(window: window, sheet: alert.window, alert: alert) { [weak self] response in
-            if describing != nil { self?.shownDialog = nil }
+            if describing != nil { self?.shownDialogs[key] = nil }
             answer(response)
         }
         alert.beginSheetModal(for: window, completionHandler: track(pending))

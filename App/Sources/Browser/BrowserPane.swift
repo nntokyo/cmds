@@ -300,6 +300,9 @@ final class BrowserPane: NSView {
             return try await evaluateJavaScript(script, until: deadline)
         } catch is PageScriptTimeout {
             throw await scriptTimedOut(after: timeout)
+        } catch is PageScriptCutOff where pageDelegate.shownDialog(in: webView) != nil {
+            // The fallback for pages that refuse eval (`evaluateWithoutEval`) stops the same way.
+            throw dialogWaiting(pageDelegate.shownDialog(in: webView), ran: true)
         }
     }
 
@@ -331,16 +334,17 @@ final class BrowserPane: NSView {
             """
         // The page's eval check comes first, so nothing of the script has run when it falls back.
         let commits = pageDelegate.commits
+        if let dialog = pageDelegate.shownDialog(in: webView) { throw dialogWaiting(dialog, ran: false) }
         let result: Any?
         do {
             result = try await webView.callScript(body, arguments: ["__cmdsScript": script], in: .page, until: deadline,
                                                   abandonWhen: { [weak self] in
                                                       guard let self else { return true }
                                                       return self.pageDelegate.commits != commits
-                                                          || self.pageDelegate.shownDialog != nil
+                                                          || self.pageDelegate.shownDialog(in: self.webView) != nil
                                                   })
-        } catch is PageScriptCutOff where pageDelegate.shownDialog != nil {
-            throw dialogWaiting()
+        } catch is PageScriptCutOff where pageDelegate.shownDialog(in: webView) != nil {
+            throw dialogWaiting(pageDelegate.shownDialog(in: webView), ran: true)
         }
         if let refused = result as? [String: Any], refused["cmdsNoEval"] as? Bool == true {
             return try await evaluateWithoutEval(script, until: deadline)
@@ -433,6 +437,7 @@ final class BrowserPane: NSView {
                 """, in: .page, until: deadline, abandonWhen: { [weak self] in
                                                       guard let self else { return true }
                                                       return self.pageDelegate.commits != commits
+                                                          || self.pageDelegate.shownDialog(in: self.webView) != nil
                                                   })
             if let thrown = result as? [String: Any], let message = thrown["cmdsThrew"] as? String {
                 return .failure(NSError(domain: WKError.errorDomain, code: WKError.javaScriptExceptionOccurred.rawValue,

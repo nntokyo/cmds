@@ -24,6 +24,11 @@ public struct ConsoleEntry: Codable, Equatable, Sendable {
     }
 
     public enum Source: String, Codable, Sendable {
+        /// A source this version does not know (a newer app) reads as `console`: one entry must not empty the list.
+        public init(from decoder: Decoder) throws {
+            self = Source(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .console
+        }
+
         /// `console.log()` and friends.
         case console
         /// An uncaught exception (`window` `error` event).
