@@ -664,7 +664,9 @@ final class SyncServer {
             guard allowsSignIns(client) else { return }
             actOnSignIns(action, from: client)
         case .requestChat(let request):
-            guard client.wantsChat else { return sendError(.badRequest, "chat not announced", to: client) }
+            guard client.wantsChat else {
+                return sendError(.badRequest, "chat not announced", to: client, request: "requestChat")
+            }
             requestChat(request, from: client)
         case .chatAction(let action):
             guard client.wantsChat else { return sendError(.badRequest, "chat not announced", to: client) }
