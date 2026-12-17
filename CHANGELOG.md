@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `cmds agents` and the other status-line figures no longer show ">200k" next to a context of 0 tokens. Claude Code
+  keeps that flag from the last request until the next one, so right after `/clear` or `/compact` it contradicted the
+  new count; it is now shown only when the context is over 200k tokens or its size is unknown (#977).
+
 ## [0.135.0] - 2026-12-18
 
 ### Fixed

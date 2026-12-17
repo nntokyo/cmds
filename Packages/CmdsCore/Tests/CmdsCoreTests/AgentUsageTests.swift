@@ -143,6 +143,13 @@ final class ClaudeStatusLineTests: XCTestCase {
         XCTAssertEqual(AgentFormat.statusLine(usage),
                        "ctx 53% 527k/1M >200k │ $117.99 ($34.53/h) │ ⏱ 3h25m api 3h40m(107%) │ +17642 -330 │ cache ●98%")
         XCTAssertEqual(AgentFormat.summary(usage), "Claude Opus · ctx 53% · $117.99 · 5h 40%")
+        // A flag left from the last request contradicts a context just cleared (#977).
+        var cleared = usage
+        cleared.contextTokens = 0
+        cleared.contextUsedPercent = 0
+        XCTAssertTrue(AgentFormat.statusLine(cleared).hasPrefix("ctx 0% 0/1M │"))
+        cleared.contextTokens = nil
+        XCTAssertTrue(AgentFormat.statusLine(cleared).hasPrefix("ctx 0% >200k │"))
         let encoded = String(decoding: try JSONEncoder().encode(usage), as: UTF8.self)
         XCTAssertFalse(encoded.contains("secret"))
     }
