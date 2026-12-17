@@ -69,6 +69,8 @@ final class Pane {
     var resumeScreen = ScreenStability()
     /// When the pane's terminal was created (the shell needs a moment to print its prompt).
     var terminalStartedAt = Date()
+    /// When cmds last started a new shell here because the old one was cut off under an agent (#942).
+    var shellRestartedAt: Date?
     /// Last `remote.location` from the remote shell's prompt hook (SSH panes).
     var lastPromptReportAt: Date?
     /// The lastSeen of `agentSession` as last saved, to save again only now and then.
@@ -545,6 +547,7 @@ extension Pane: TerminalSurfaceDelegate {
             controller?.sshDidDisconnect(self)
             return
         }
+        if controller?.restartCutOffShell(self) == true { return }
         controller?.surfaceDidClose(self)
     }
 

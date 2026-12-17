@@ -615,6 +615,11 @@ gone. cmds remembers per terminal pane the agent session that ran there and offe
   - *Always*: resumes every remembered session by itself once the pane's shell prompt is ready. A local Claude Code
     session is then told, once, what it needs to go on (see [What a resumed session is told](#what-a-resumed-session-is-told)).
   - *Never*: forgets them.
+  - **A shell cut off under its agent** (#942): when the shell of a local pane ends while its agent is still running
+    there (the agent's title is still up; something outside killed or hung up the shell), the pane does not close.
+    It keeps its id, tag, workspace and schedules, a new shell starts in it, and the session is offered (or resumed)
+    the same way. A plain `exit` at the prompt still closes the pane, and a pane whose new shell ends again within a
+    minute closes too.
   - A Claude Code session saved under an account signed in with a different Claude login than the one that owns it
     (Claude Code records its owner in the transcript) is offered under the account signed in as the owner; under
     another login Claude Code would only ask "This session belongs to another account" (#790). Only owner records
