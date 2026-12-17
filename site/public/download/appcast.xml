@@ -7,30 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.128.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.128.0</link>
-      <sparkle:version>152</sparkle:version>
-      <sparkle:shortVersionString>0.128.0</sparkle:shortVersionString>
+      <title>cmds 0.129.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.129.0</link>
+      <sparkle:version>153</sparkle:version>
+      <sparkle:shortVersionString>0.129.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 12:08:20 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 12:39:57 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li><code>cmds map add FILE --under LABEL TEXT</code> で Markdown ファイル内の Mermaid マインドマップに項目を足し、<code>cmds map done FILE ID</code> でガントのタスクを完了にできます。ファイルを書き直さずに、人もエージェントも地図を最新に保てます（#852）。</li>
-<li><code>cmds roadmap</code> と <code>cmds team map</code> に <code>--every 秒数</code>（60〜86,400、<code>--out</code> と一緒に）が付きました。止めるまでその間隔で地図を書き直すので、横のプレビューがいつも最新になります（#852）。</li>
-<li>チームボードに、どのペインがどの iOS シミュレータ・Android エミュレータを使っているかが出ます。<code>cmds team</code> の devices 列、<code>team.status</code> の <code>devices</code>、チームマップのペインの下に表示されます（#861）。</li>
+<li>ウィンドウのタイトルバーの右に、フォーカス中のペイン用のボタンが並びます。ショートカットを覚えていなくても使えます。右分割・下分割・新規タブ・ブラウザ・ファイル一覧はいつも表示し、その左にペインの種類ごとの命令（検索、ズーム、スクロールバックの書き出し、ファイル一覧ならプレビュー・編集・名前変更・新規フォルダ・もう一方へコピー／移動・比較・ゴミ箱など）を決まった位置に並べます。ショートカットのないメニューの命令も含みます。セッションの再開やチャット表示などは使えるときだけ出ます。入りきらないものと Pane メニュー全体は「…」から選べます（#953）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li><code>cmds map add FILE --under LABEL TEXT</code> adds a node to a Mermaid mind map in a Markdown file, and <code>cmds map done FILE ID</code> marks a gantt task done, so people and agents can keep a map current without rewriting the file (#852).</li>
-<li><code>cmds roadmap</code> and <code>cmds team map</code> take <code>--every SECONDS</code> (60 to 86,400, with <code>--out</code>) to write the map again at that interval until stopped, so a preview beside it stays current (#852).</li>
-<li>The team board shows which pane uses which iOS simulator or Android emulator: a devices column in <code>cmds team</code>, <code>devices</code> in <code>team.status</code>, and entries under the pane in the team map (#861).</li>
+<li>Buttons for the focused pane at the right of the window's title bar, so no pane command needs a shortcut: split right and down, new tab, browser and files panes always; the focused pane's own commands in fixed places (find, zoom, export scrollback; a files pane's preview, edit, rename, new folder, other-pane copy and move, compare, trash…), menu commands without a shortcut included; resume, show as chat and similar only while they apply. What does not fit, and the whole Pane menu, are in the … menu (#953).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.128.0/cmds-0.128.0.dmg" length="23094568" type="application/octet-stream" sparkle:edSignature="iPHub3MBXFKXf0+/BNwd828nKDU/QpHEtADqb4chnlQJ5bBKoLD0KPWYJ4Go4nxGz1cca6AwVTUnfAkznNiaCQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.129.0/cmds-0.129.0.dmg" length="22748317" type="application/octet-stream" sparkle:edSignature="+V7NbzL3sDoNRtZ7i4GMKqE9O7hPAQS8AFpoBVO8aMPpTQZtJRFSyAQR4Q/LzuVW4LtXypLjoWecS9rUkhsZAQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: otymVkgClvDLT6G1XSt4p6h+8ARnZb2a6lK7Pc41000kvy2Mqs+AQoHaW+djG7Sap5oKdBDvoxbjVx4bccVyBA==
-length: 2980
+edSignature: GL++X2zYf+JkaW7Fp63F1hD8FcZFqs5xJgYb0uQGXJmQE7JfbN395IFtD4gbQSJSSsQYNxlun57YqWTYbKErDg==
+length: 2667
 -->
