@@ -15,6 +15,8 @@ struct Roadmap: Equatable {
         var critical = false
         var milestone = false
         var issue: Int?
+        /// The line it was read from (`cmds map done`, #852 phase 3).
+        var line = 0
     }
 
     var title: String?
@@ -182,6 +184,7 @@ struct Roadmap: Equatable {
             map.tasks[index].critical = task.tags.contains("crit")
             map.tasks[index].milestone = task.tags.contains("milestone")
             map.tasks[index].issue = task.issue
+            map.tasks[index].line = task.line
         }
         let first = map.tasks.map(\.start).min()!, last = map.tasks.map(\.end).max()!
         guard last.value - first.value <= maxSpanDays else { return .failure(.spanTooLong(line: pending[0].line)) }

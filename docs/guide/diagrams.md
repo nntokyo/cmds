@@ -75,6 +75,20 @@ Issue titles are written as text: a title such as `Section 2: fix` or one holdin
 - **Nothing read from a pane** is written: no last lines and no error text.
 - **Names:** workspace and group names are written only when Settings › Agents › Orchestration › "Show agents the panes' last lines" is on. Otherwise workspaces are shown by id and groups are numbered.
 - **Where to keep it:** the map describes this Mac's panes. `--out FILE` (marker `team`) is best kept outside any repository you share.
+- **Devices:** the simulators and emulators a pane uses are listed under it (their names only when names are shown).
+
+### Small edits from the command line
+
+Two commands let you or an agent change a map without rewriting the file. An open preview of the file redraws when it changes.
+
+```
+cmds map add plan.md --under "Ideas" "Live team map"
+cmds map done plan.md a2
+```
+
+- **`cmds map add FILE --under LABEL TEXT`** adds TEXT to a `mindmap` as the last child of the node labelled exactly LABEL (as the preview shows it), after the `::icon(…)` and `:::class` lines that belong to the node before it, and indented as the node's other children (else one step deeper, in the map's own tabs or spaces). TEXT is written as text, never as Mermaid syntax, except that an issue number such as `#123` stays a link. A TEXT that starts with `-` goes after `--`.
+- **`cmds map done FILE ID`** adds `done` to the `gantt` task whose id is ID, the value before its start date (`Login page :a1, 2026-12-01, 3d`). Tasks are named by id, never by label. A task already done is left as it is.
+- **Nothing is guessed:** a label or id that matches no node or task, or several, writes nothing and names the lines. The edited map must read back the same way the preview reads it (for `done`: with the same dates), and the file is written in place only when it has not changed since it was read.
 
 ## ER diagram
 

@@ -13,6 +13,8 @@ struct MindMap: Equatable {
         var parent: Int?
         var children: [Int] = []
         var depth: Int
+        /// The line it was read from (`cmds map add`, #852 phase 3).
+        var line = 0
     }
 
     /// Nodes in file order; the root is the first.
@@ -76,7 +78,7 @@ struct MindMap: Equatable {
             }
             let label = MermaidMap.cleanLabel(node.label)
             var entry = Node(label: label, shape: node.shape, issue: MermaidMap.issue(in: node.label), url: Self.url(in: label),
-                             parent: nil, depth: 0)
+                             parent: nil, depth: 0, line: line.number)
             if nodes.isEmpty {
                 rootIndent = indent
             } else {

@@ -42,6 +42,27 @@ public enum MapFile {
             }
             return .success(.created)
         }
+        return rewrite(path: path, beforeWrite: beforeWrite) { text in
+            switch replacing(in: text, marker: marker, with: block) {
+            case .failure(let failure): return .failure(Failure("\(path): \(failure.message)"))
+            case .success(nil): return .success(nil)
+            case .success(let changed?): return .success(changed)
+            }
+        }
+    }
+
+    /// Changes an existing Markdown file with `change` (nil: leave it), with `replaceBlock`'s care: UTF-8 only, at
+    /// most 8 MB, a byte order mark kept, written in place (links stay) only when the file is still what was read and
+    /// there is room. Used by `cmds map add` / `map done` (#852 phase 3).
+    public static func rewrite(path: String, _ change: (String) -> Result<(text: String, outcome: Outcome)?, Failure>)
+        -> Result<Outcome, Failure> {
+        rewrite(path: path, beforeWrite: {}, change)
+    }
+
+    static func rewrite(path: String, beforeWrite: () -> Void,
+                        _ change: (String) -> Result<(text: String, outcome: Outcome)?, Failure>) -> Result<Outcome, Failure> {
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: path) else { return .failure(Failure("no such file: \(path)")) }
         let target = url.resolvingSymlinksInPath()
         guard (try? target.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
             return .failure(Failure("not a regular file: \(path)"))
@@ -54,8 +75,8 @@ public enum MapFile {
             return .failure(Failure("\(path) is not UTF-8 text"))
         }
         let result: (text: String, outcome: Outcome)
-        switch replacing(in: text, marker: marker, with: block) {
-        case .failure(let failure): return .failure(Failure("\(path): \(failure.message)"))
+        switch change(text) {
+        case .failure(let failure): return .failure(failure)
         case .success(nil): return .success(.unchanged)
         case .success(let changed?): result = changed
         }
