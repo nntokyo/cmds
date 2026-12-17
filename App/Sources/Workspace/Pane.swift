@@ -322,6 +322,7 @@ final class Pane {
             self.title = preview.fileName
             self.controller?.paneDidChange(self)
         }
+        preview.onMapAction = { [weak self] action, path in self?.controller?.confirmMapAction(action, file: path) }
     }
 
     init(id: String, workspaceID: String, files: FilesPane) {

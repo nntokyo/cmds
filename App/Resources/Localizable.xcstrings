@@ -10401,6 +10401,94 @@
         }
       }
     },
+    "From the map in %@, line %lld. The text is that file’s own.": {
+      "comment": "Map action sheet (#852): where the instruction comes from",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ の地図（%2$lld 行目）から。文面はそのファイルに書かれたものです。"
+          }
+        }
+      }
+    },
+    "No open terminal pane has the tag %@.": {
+      "comment": "Map action sheet (#852): the label names a tag no pane has",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タグ %@ の開いているターミナルペインはありません。"
+          }
+        }
+      }
+    },
+    "Not sent": {
+      "comment": "Map action sheet (#852): nothing was kept",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送っていません"
+          }
+        }
+      }
+    },
+    "Pane %@ in “%@” does not run Claude Code or Codex now. A map can send only to those.": {
+      "comment": "Map action sheet (#852): the named pane runs no agent the queue types into",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%2$@」のペイン %1$@ では、いま Claude Code も Codex も動いていません。地図から送れるのはこの 2 つだけです。"
+          }
+        }
+      }
+    },
+    "Send this to pane %@?": {
+      "comment": "Map action sheet (#852): title",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペイン %@ にこれを送りますか？"
+          }
+        }
+      }
+    },
+    "To: pane %@ (%@) in “%@”, %@. It waits until the agent is free.": {
+      "comment": "Map action sheet (#852): the pane it goes to, resolved from the tag now",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送り先：「%3$@」のペイン %1$@（%2$@）、%4$@。エージェントの手が空くまで待ってから入力します。"
+          }
+        }
+      }
+    },
+    "It is number %lld in the pane’s queue. See it with cmds team orders.": {
+      "comment": "Map action sheet (#852): where the queued instruction is",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペインの待ち行列の %lld 番目です。cmds team orders で確認できます。"
+          }
+        }
+      }
+    },
+    "Kept for pane %@": {
+      "comment": "Map action sheet (#852): the instruction was queued",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペイン %@ に預けました"
+          }
+        }
+      }
+    },
     "Not Now": {
       "localizations": {
         "ja": {

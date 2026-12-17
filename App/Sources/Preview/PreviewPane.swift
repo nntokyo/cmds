@@ -323,7 +323,29 @@ final class PreviewPane: NSView {
     /// Renders that finished after a newer one started are dropped (#853: Markdown is rendered off the main thread).
     private var renderGeneration = 0
     /// The render in progress; cancelled when a newer one starts, so edits in a row do not pile up work.
-    private var renderTask: Task<String, Never>?
+    private var renderTask: Task<RenderedPage, Never>?
+
+    /// A rendered page with its map actions (#852 phase 4).
+    struct RenderedPage {
+        var html: String
+        var actions: [MapAction] = []
+        var nonce = ""
+    }
+
+    /// The map actions of a page, the random part of its links and the file it was read from.
+    struct PageMap {
+        var actions: [MapAction]
+        var nonce: String
+        var path: String
+    }
+
+    /// The map of the page shown (`cmds-map-action:NONCE-N` links index it, #852 phase 4). Set when that page's own
+    /// load finishes (`pendingMaps`, by navigation), so a click never resolves against another render's list.
+    private(set) var shownMap = PageMap(actions: [], nonce: "", path: "")
+    var mapActions: [MapAction] { shownMap.actions }
+    private var pendingMaps: [ObjectIdentifier: PageMap] = [:]
+    /// A map label naming a pane was clicked: the owner asks before keeping it for that pane (#852 phase 4).
+    var onMapAction: ((MapAction, String) -> Void)?
 
     func renderHTML(keepScroll: Bool) {
         let mode = renderMode
@@ -348,22 +370,25 @@ final class PreviewPane: NSView {
         Task { @MainActor [weak self] in
             let page = await work.value
             guard let self, generation == self.renderGeneration, let view = self.webView else { return }
-            self.show(page, in: view, base: base, keepScroll: keepScroll)
+            self.show(page.html, map: PageMap(actions: page.actions, nonce: page.nonce, path: path), generation: generation,
+                      in: view, base: base, keepScroll: keepScroll)
         }
     }
 
     private nonisolated static func renderPage(mode: RenderMode, path: String, title: String, notice: String,
-                                               context: MermaidMap.Context) -> String {
+                                               context: MermaidMap.Context) -> RenderedPage {
         let source = readText(path)
         if let problem = source.problem {
             // Not a blank page: say why (no permission, a folder macOS protects, the file is gone), #919.
             let text = String(localized: "cmds cannot read this file: \(problem)", comment: "Preview of an unreadable file (#919)")
-            return PreviewHTML.page(title: title, bodyClass: "markdown",
-                                    body: "<p style=\"padding:8px 0;color:var(--muted)\">\(PreviewHTML.escape(text))</p>")
+            return RenderedPage(html: PreviewHTML.page(title: title, bodyClass: "markdown",
+                                                       body: "<p style=\"padding:8px 0;color:var(--muted)\">\(PreviewHTML.escape(text))</p>"))
         }
         var html: String
+        var actions: [MapAction] = []
+        var nonce = ""
         switch mode {
-        case .markdown: html = MarkdownHTML.page(source.text, title: title, context: context)
+        case .markdown: (html, actions, nonce) = MarkdownHTML.pageWithActions(source.text, title: title, context: context)
         case .diff: html = DiffHTML.page(source.text, title: title)
         case .source: html = SourceHTML.page(source.text, title: title)
         default:
@@ -377,15 +402,20 @@ final class PreviewPane: NSView {
                             at: body.upperBound)
             }
         }
-        guard source.truncated else { return html }
-        return html.replacingOccurrences(of: "</body>", with: "<p style=\"padding:8px 16px;color:var(--muted)\">\(PreviewHTML.escape(notice))</p></body>")
+        guard source.truncated else { return RenderedPage(html: html, actions: actions, nonce: nonce) }
+        return RenderedPage(html: html.replacingOccurrences(of: "</body>", with: "<p style=\"padding:8px 16px;color:var(--muted)\">\(PreviewHTML.escape(notice))</p></body>"),
+                            actions: actions, nonce: nonce)
     }
 
-    private func show(_ page: String, in view: WKWebView, base: URL?, keepScroll: Bool) {
+    private func show(_ page: String, map: PageMap, generation: Int, in view: WKWebView, base: URL?, keepScroll: Bool) {
         loadingPath = path
+        func load() {
+            // The page's map goes with its own navigation (a later render's list never applies to it).
+            if let navigation = view.loadHTMLString(page, baseURL: base) { pendingMaps[ObjectIdentifier(navigation)] = map }
+        }
         guard keepScroll else {
             pendingERState = nil
-            view.loadHTMLString(page, baseURL: base)
+            load()
             return
         }
         view.evaluateJavaScript("window.scrollY") { [weak self, weak view] value, _ in
@@ -394,9 +424,10 @@ final class PreviewPane: NSView {
                 self.pendingScroll = value as? Double
                 view.evaluateJavaScript("window.cmdsER ? JSON.stringify(window.cmdsER.state()) : null", in: nil,
                                         in: Self.erWorld) { [weak self, weak view] result in
-                    guard let self, let view, view === self.webView else { return }
+                    // A newer render started meanwhile: this page is not shown.
+                    guard let self, let view, view === self.webView, generation == self.renderGeneration else { return }
                     self.pendingERState = (try? result.get()) as? String
-                    view.loadHTMLString(page, baseURL: base)
+                    load()
                 }
             }
         }
@@ -645,6 +676,15 @@ extension PreviewPane: WKNavigationDelegate {
             return
         }
         decisionHandler(.cancel)
+        if url.scheme?.lowercased() == MapAction.scheme {
+            // Only an index into the shown page's own list; a page still loading has no links to click yet.
+            let map = shownMap
+            guard let index = MapAction.index(of: url, nonce: map.nonce), map.actions.indices.contains(index) else {
+                return NSSound.beep()
+            }
+            onMapAction?(map.actions[index], map.path)
+            return
+        }
         switch url.scheme?.lowercased() {
         case "http", "https", "mailto":
             NSWorkspace.shared.open(url)
@@ -675,6 +715,9 @@ extension PreviewPane: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         shownPath = loadingPath
         loadingPath = nil
+        // The finished page's own map; maps of loads that never finished are dropped with it.
+        shownMap = navigation.flatMap { pendingMaps[ObjectIdentifier($0)] } ?? PageMap(actions: [], nonce: "", path: "")
+        pendingMaps.removeAll()
         restoreERState()
         restoreScroll()
     }

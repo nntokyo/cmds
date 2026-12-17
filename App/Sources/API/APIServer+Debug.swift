@@ -627,6 +627,19 @@ extension APIServer {
             let shown = NSApp.windows.filter { $0.isVisible && $0 !== self.controller.window }.count
             connection.reply(id: id, result: ["png_base64": .string(png.base64EncodedString()),
                                               "windowsShown": .number(Double(shown))])
+        case "debug.map_action":
+            // Tests only (#852 phase 4): clicks the `index`-th `cmds-map-action` link of a preview pane's page with a
+            // real DOM click (the navigation path a mouse click takes); read and answer the sheet with
+            // `debug.close_confirm`. Returns the actions of the page shown.
+            guard let preview = controller.pane(id: try params.required("pane"))?.preview else {
+                throw RPCError.invalidParams("not a preview pane")
+            }
+            if let index = try params.int("index") {
+                preview.debugClickMapAction(index)
+            }
+            connection.reply(id: id, result: .object(["actions": .array(preview.mapActions.map {
+                .object(["text": .string($0.text), "tag": .string($0.tag), "line": .number(Double($0.line))])
+            })]))
         case "debug.title_buttons":
             // Tests only (#953): the focused pane's buttons in the title bar as they are now (title, enabled, on),
             // the commands moved to the … menu, and the row drawn off screen.

@@ -44,6 +44,9 @@ public enum PreviewHTML {
     public static func safeURL(_ raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        // Control characters (tab, newline, C0, DEL) anywhere: the browser drops them from a URL, so `\u{1}javascript:`
+        // or `cmds-map-\naction:` would pass the scheme check below as a relative link and then become that scheme.
+        guard !trimmed.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else { return nil }
         if let colon = trimmed.firstIndex(of: ":"),
            trimmed[..<colon].range(of: #"^[A-Za-z][A-Za-z0-9+.-]*$"#, options: .regularExpression) != nil {
             let scheme = trimmed[..<colon].lowercased()
