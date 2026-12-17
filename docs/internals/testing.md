@@ -80,8 +80,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   anything on the screen changing, prefer `cmds rpc debug.offscreen_snapshot '{"what": "settings", "tab": "agents"}'`
   or `{"what": "schedule_editor", "schedule": {…a Schedule…}}` (none: a new schedule), or `{"what": "passwords" |
   "profiles", "dark": true}` (the password and login profile managers, in either appearance), or `{"what":
-  "menubar_reply", "workspace": "w…", "dark": true}` (the menu bar's reply panel for that workspace, its question's
-  options included, #985; `debug.menubar_reply` `open` shows it on screen instead): the window is built and drawn
+  "menubar_reply", "workspace": "w…", "dark": true, "screenHeight": 770}` (the menu bar's reply panel for that
+  workspace, its question's options included, #985; `screenHeight`: as on a screen that tall, #990; `debug.menubar_reply` `open` shows it on screen instead): the window is built and drawn
   off screen in the light appearance, never shown; `png_base64` is the picture and `windowsShown` the number of this
   instance's windows on screen besides the main one (stays 0). `{"tab": "assistant"}`
   picks a tab; the Assistant tab scrolls (at most 540 pt, less on a small screen, #264): `scroll: "top"|"bottom"` or a fraction such as `"0.3"`

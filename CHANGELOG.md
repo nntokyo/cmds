@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The menu bar's reply panel fits the screen with many long choices: the screen mirror gets shorter first, then the
+  choices (three lines, two, one) (#990).
+
 ## [0.139.0] - 2026-12-18
 
 ### Fixed
