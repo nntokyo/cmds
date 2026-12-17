@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.136.0] - 2026-12-18
+
 ### Fixed
 
 - `cmds agents`, the sidebar's agent details and the phone no longer show ">200k" next to a context of 0 tokens.
