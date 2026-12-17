@@ -55,7 +55,8 @@ final class PaneQueueRunner {
 
     /// Keeps `text` for the pane (`paneID` nil: the focused one). The pane gets a tag, so it is found after a restart.
     /// `workspaceTitle` instead: the only terminal pane of the workspace with that title.
-    func add(text: String, paneID: String?, workspaceTitle: String? = nil, from: String?) throws
+    /// `shell`: a one-line shell command for the pane's shell, typed only at its empty prompt (#841).
+    func add(text: String, paneID: String?, workspaceTitle: String? = nil, from: String?, shell: Bool = false) throws
         -> (item: PaneQueue.Item, pane: Pane, position: Int) {
         let pane: Pane
         if let workspaceTitle {
@@ -73,7 +74,7 @@ final class PaneQueueRunner {
         }
         let item: PaneQueue.Item
         do {
-            item = try queue.add(text: text, paneTag: controller.scheduleTag(for: pane), from: from, now: Date())
+            item = try queue.add(text: text, paneTag: controller.scheduleTag(for: pane), from: from, shell: shell, now: Date())
         } catch let problem as PaneQueue.Problem {
             throw RPCError.invalidParams(problem.message)
         }
@@ -201,7 +202,11 @@ final class PaneQueueRunner {
         } else {
             observation.paneExists = false
         }
-        switch PaneQueueTiming.step(phase: delivery.phase, observation: observation, elapsed: now.timeIntervalSince(delivery.since)) {
+        if item.isShellCommand, let pane, let enterAt = delivery.enterAt, let last = pane.lastCommand, last.finishedAt >= enterAt {
+            observation.shellCommandSeen = true
+        }
+        switch PaneQueueTiming.step(phase: delivery.phase, observation: observation, elapsed: now.timeIntervalSince(delivery.since),
+                                    shell: item.isShellCommand) {
         case .hold(let hold):
             holds[tag] = hold
         case .wait:
@@ -218,8 +223,10 @@ final class PaneQueueRunner {
             move(&delivery, to: .typing, now: now)
         case .enter:
             guard let terminal else { return end(item, .failed, now: now) }
-            // Read the box again before Return (#858): only the pasted instruction may be sent.
-            let check = terminal.returnCheck(after: item.text, agent: observation.agent)
+            // Read the box again before Return (#858): only the pasted instruction may be sent. A shell command: the
+            // prompt line must end with it (#841).
+            let check = item.isShellCommand ? terminal.shellReturnCheck(after: item.text)
+                : terminal.returnCheck(after: item.text, agent: observation.agent)
             if !check.go {
                 let since = delivery.returnHeldSince ?? now
                 delivery.returnHeldSince = since
@@ -319,7 +326,8 @@ enum PaneQueueAPI {
         case "queue.add":
             let (item, pane, position) = try runner.add(text: try params.required("text"), paneID: try params.string("pane"),
                                                         workspaceTitle: try params.string("workspace"),
-                                                        from: try params.string("from"))
+                                                        from: try params.string("from"),
+                                                        shell: try params.bool("shell") ?? false)
             return ["id": .string(item.id), "pane": .string(pane.id), "position": .number(Double(position))]
         case "queue.list":
             return try .from(runner.list())

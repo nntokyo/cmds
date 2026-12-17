@@ -161,6 +161,20 @@ extension TerminalSurface {
     /// before `grace` seconds of waiting have passed: then the delivery fails. An empty box is a paste not drawn yet
     /// (a long session redraws slowly); other text, or Claude Code without its box (a dialog Return would answer),
     /// fails sooner.
+    /// A queued shell command (#841): Return only when the cursor's line (with the rows it wrapped from) ends with the
+    /// command as pasted; not drawn yet waits `returnDrawGrace`, anything else fails after `returnCheckGrace`.
+    func shellReturnCheck(after text: String) -> (go: Bool, grace: TimeInterval) {
+        let rows = visibleText().components(separatedBy: "\n")
+        guard let cursor = cursorPosition, cursor.row >= 0, cursor.row < rows.count else {
+            return (false, ScheduleRunTiming.returnCheckGrace)
+        }
+        switch PaneReadiness.shellLineCheck(rows: rows, cursorRow: cursor.row, cursorCol: cursor.col, command: text) {
+        case .matches: return (true, 0)
+        case .empty: return (false, ScheduleRunTiming.returnDrawGrace)
+        case .differs: return (false, ScheduleRunTiming.returnCheckGrace)
+        }
+    }
+
     func returnCheck(after text: String, agent: AgentKind?) -> (go: Bool, grace: TimeInterval) {
         switch pasteCheck(text) {
         case .matches: return (true, 0)

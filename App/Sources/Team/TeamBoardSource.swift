@@ -91,7 +91,8 @@ final class TeamBoardSource {
 
     /// `team.send`: a kept instruction (the queue decides when it may be typed: every rule of `PaneQueueHold` holds) plus
     /// its record. `checkMinutes`: tell `from` how the pane stands then.
-    func send(text: String, paneID: String?, workspaceTitle: String?, from: String?, checkMinutes: Int?) throws -> (TeamOrder, Int) {
+    func send(text: String, paneID: String?, workspaceTitle: String?, from: String?, checkMinutes: Int?,
+              shell: Bool = false) throws -> (TeamOrder, Int) {
         guard let controller else { throw RPCError.invalidParams("cmds is shutting down") }
         // The sender by tag: pane ids are given again after a restart, tags are kept (PaneTags).
         var fromTag: String?
@@ -104,7 +105,8 @@ final class TeamBoardSource {
         if let checkMinutes, !TeamOrderBook.checkRange.contains(checkMinutes) {
             throw RPCError.invalidParams("check must be \(TeamOrderBook.checkRange.lowerBound) to \(TeamOrderBook.checkRange.upperBound) minutes")
         }
-        let (item, pane, position) = try controller.paneQueue.add(text: text, paneID: paneID, workspaceTitle: workspaceTitle, from: from)
+        let (item, pane, position) = try controller.paneQueue.add(text: text, paneID: paneID, workspaceTitle: workspaceTitle, from: from,
+                                                                  shell: shell)
         let now = Date()
         let workspace = controller.workspace(id: pane.workspaceID)?.displayTitle ?? ""
         let order = TeamOrder(id: item.id, from: from, fromTag: fromTag, toTag: item.paneTag, toPane: pane.id, toWorkspace: workspace,

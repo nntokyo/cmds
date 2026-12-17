@@ -494,7 +494,7 @@ final class APIServer {
             let (order, position) = try controller.teamBoard.send(
                 text: try params.required("text"), paneID: try params.string("pane"),
                 workspaceTitle: try params.string("workspace"), from: try params.string("from"),
-                checkMinutes: try params.int("checkMinutes"))
+                checkMinutes: try params.int("checkMinutes"), shell: try params.bool("shell") ?? false)
             var answer = try JSONValue.from(order)
             if case .object(var fields) = answer { fields["position"] = .number(Double(position)); answer = .object(fields) }
             return answer

@@ -96,6 +96,8 @@ public enum ScheduleRunTiming {
         public var workingOnScreen = false
         /// After Return: Claude Code was seen working (busy, or its `UserPromptSubmit` hook).
         public var promptSubmitted = false
+        /// After Return of a queued shell command (#841): the shell integration reported a command finished since.
+        public var shellCommandSeen = false
         /// The agent's input box holds text a person typed (`AgentInputBox.hasTypedText`).
         public var inputHasText = false
         /// Claude Code's input box is not on screen (`AgentInputBox.State.missing`): it shows a dialog or a question,

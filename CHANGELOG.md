@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `cmds queue add --shell` and `cmds team send --shell` keep a one-line shell command for a terminal pane: it is typed only when the pane's shell is in front at an empty, settled prompt (never into an agent, a running program or text a person typed), one after another, and Return only when the prompt line ends with the command (#841).
+
 ## [0.121.0] - 2026-12-17
 
 ### Added

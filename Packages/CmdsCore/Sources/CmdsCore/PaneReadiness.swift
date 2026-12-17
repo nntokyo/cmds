@@ -56,6 +56,34 @@ public enum PaneReadiness {
             && o.screenUnchangedFor >= codexIdleTime
     }
 
+    public enum ShellLineCheck: Equatable, Sendable { case matches, empty, differs }
+
+    /// Before Return of a queued shell command (#841): whether the text before the cursor ends with `command`. The
+    /// cursor's row is read only up to the cursor (a suggestion drawn after it, as zsh-autosuggestions does, is not
+    /// typed text); a long command wraps, so the rows above are joined to it as they are. `empty`: still a bare prompt
+    /// (the paste is not drawn yet).
+    public static func shellLineCheck(rows: [String], cursorRow: Int, cursorCol: Int, command: String) -> ShellLineCheck {
+        guard cursorRow >= 0, cursorRow < rows.count else { return .differs }
+        // The cursor's column counts cells (a wide character takes two).
+        var text = ""
+        var cells = 0
+        for character in rows[cursorRow] {
+            guard cells < cursorCol else { break }
+            text.append(character)
+            cells += TerminalCells.width(of: character)
+        }
+        var index = cursorRow - 1
+        while text.count < command.count + 200, index >= 0 {
+            text = rows[index] + text
+            index -= 1
+        }
+        if text.hasSuffix(command) { return .matches }
+        if AgentResume.isAtEmptyPrompt(screen: rows[...cursorRow].joined(separator: "\n"), cursor: (cursorRow, cursorCol)) {
+            return .empty
+        }
+        return .differs
+    }
+
     /// The last lines of an agent's screen show it working: Claude Code and Codex both show "esc to interrupt" next
     /// to their working indicator. Only the bottom lines count (older output higher up may quote the words).
     public static func showsWorking(screen: String) -> Bool {

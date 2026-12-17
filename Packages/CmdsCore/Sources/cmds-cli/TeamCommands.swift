@@ -28,7 +28,7 @@ extension CLI {
             if ctx.json { return ctx.printJSON(result) }
             print(Format.team(try perform { try result.decode(TeamBoardInfo.self) }), terminator: "")
         },
-        Command(name: "team send", usage: "team send (--pane P | --workspace TITLE) [--check MINUTES] <text…|->",
+        Command(name: "team send", usage: "team send (--pane P | --workspace TITLE) [--check MINUTES] [--shell] <text…|->",
                 summary: "Hand an agent an instruction with a record (and a check time): `cmds queue add` for a manager.",
                 details: """
                     Kept like `cmds queue add`: typed into Claude Code or Codex in that pane only when the agent is free,
@@ -38,10 +38,12 @@ extension CLI {
                     told, through its own queue, whether the instruction went in, whether the pane worked on it and how
                     it stands now (ids, the workspace's name, states and minutes; never the other pane's text).
                     List the records with `cmds team orders`.
+                    --shell: a one-line shell command for a terminal pane, typed only at its shell's empty, settled
+                    prompt (as `cmds queue add --shell`); put it after `--` when it has words starting with `-`.
                     """,
-                options: ["pane", "workspace", "check"]) { ctx in
-            let usage = "usage: cmds team send (--pane P | --workspace TITLE) [--check MINUTES] <text…|->"
-            guard !ctx.args.positionals.isEmpty else { throw CLIError.usage(usage) }
+                options: ["pane", "workspace", "check"], flags: ["shell"]) { ctx in
+            let usage = "usage: cmds team send (--pane P | --workspace TITLE) [--check MINUTES] [--shell] <text…|->"
+            guard !ctx.args.positionals.isEmpty || !(ctx.args.rest ?? []).isEmpty else { throw CLIError.usage(usage) }
             let pane = ctx.args[option: "pane"], workspace = ctx.args[option: "workspace"]
             guard (pane == nil) != (workspace == nil) else {
                 throw CLIError.usage("name the pane with --pane P or --workspace TITLE (one of them)")
@@ -50,10 +52,14 @@ extension CLI {
             if let check, !TeamOrderBook.checkRange.contains(check) {
                 throw CLIError.usage("--check expects minutes from \(TeamOrderBook.checkRange.lowerBound) to \(TeamOrderBook.checkRange.upperBound)")
             }
-            let text = ctx.args.positionals == ["-"] ? readStandardInput() : ctx.args.positionals.joined(separator: " ")
+            let words = ctx.args.positionals + (ctx.args.rest ?? [])
+            let text = words == ["-"] ? readStandardInput() : words.joined(separator: " ")
+            let shell = ctx.args.has("shell")
             let result = try callNewMethod(ctx, "team.send", [
-                "pane": pane.map { .string($0) }, "workspace": workspace.map { .string($0) }, "text": .string(text),
+                "pane": pane.map { .string($0) }, "workspace": workspace.map { .string($0) },
+                "text": .string(shell ? text.trimmingCharacters(in: .newlines) : text),
                 "from": ctx.envPane.map { .string($0) }, "checkMinutes": check.map { .number(Double($0)) },
+                "shell": shell ? .bool(true) : nil,
             ])
             if ctx.json { return ctx.printJSON(result) }
             let order = try perform { try result.decode(TeamOrder.self) }

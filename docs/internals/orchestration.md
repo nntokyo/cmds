@@ -62,6 +62,11 @@ The kind decides the rules, while the board's fields and states stay the same fo
   - another agent CLI is typed into once its screen has settled and no choice is on screen;
   - a terminal only at an empty, settled prompt (`PaneReadiness`), never while a program runs.
   - SSH panes stay out until their state can be read.
+  - As built (#841, terminals): a queue item is an agent instruction or, with `shell`, a one-line shell command, and
+    the two never cross. `PaneQueueTiming.shellStep` pastes a command only at `PaneReadiness.isShellReady` with no
+    agent on the terminal and nothing else typing; Return only after `PaneReadiness.shellLineCheck` finds the text
+    before the cursor ending with it; delivered on the shell integration's next finished command (OSC 133;D) or another
+    program in front. New holds: `agentInPane`, `notAtPrompt`. Other agent CLIs are still not typed into.
 - **Recovery rules** (phase 3) are per kind and off unless that kind has one. A terminal has none: the app never re-runs a failed command by itself.
 
 Panes cmds does not host are not members: an editor's own agent window, or a desktop app. Their agents can still take part by running in a cmds pane, or by calling the cmds CLI.
@@ -123,7 +128,7 @@ As built (#904, first part): Settings › Agents › Orchestration › "Carry on
 - Stall notice, which already reports panes stuck on a question, undelivered instructions and idle panes to the pane its `toTag` names, gains `error`. Its notices stay free of pane text, so the manager is told rather than polling, without a new injection path.
 - A built-in skill, `orchestrate`, describes a manager loop with these tools: read the board, recover, decide (the manager's own consultations), send with a check time, follow up.
 
-As built: the `error` notice shipped with #849; the `orchestrate` skill (Settings › Skills › Manage other agents, off by default) is in `SkillCatalog+Skills.swift`. Until phase 3's recovery rules exist, it has the manager send the carry-on line itself with `cmds team send`, and, since `team answer` is not built, it leaves every prompt (questions too) to the user.
+As built: the `error` notice shipped with #849; the `orchestrate` skill (Settings › Skills › Manage other agents, off by default) is in `SkillCatalog+Skills.swift`. It has the manager send the carry-on line itself with `cmds team send` unless the user turned on phase 3's recovery rule (#905), and, since `team answer` is not built, it leaves every prompt (questions too) to the user.
 
 ### Context use (#865)
 

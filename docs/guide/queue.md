@@ -57,6 +57,28 @@ once and never again. `cmds queue cancel ID` takes out one that still waits.
 
 `cmds send` is unchanged: it types at once, whatever the pane is doing.
 
+### Shell commands for a terminal pane
+
+`--shell` keeps a one-line shell command for a pane with no agent: a dev server's pane, a build or test terminal
+(#841).
+
+```sh
+cmds queue add --pane p7 --shell -- npm test -- --watch=false
+```
+
+- It is typed only when the pane's shell is in the foreground at an **empty prompt that has settled**, with no agent
+  on the terminal, and no schedule run, account switch or resume using the pane. While a program or an agent runs
+  there, or the prompt holds text a person typed, it waits (`waits: another program runs in the pane`, `an agent runs
+  in the pane`, `the shell is not at an empty prompt yet`).
+- Return follows only when the line before the cursor ends with the command as pasted (a suggestion your shell draws
+  after the cursor does not count); otherwise it `failed` and nothing more is typed.
+- `delivered` when the shell integration reports the command finished, or another program came to the front;
+  otherwise `unconfirmed` after 20 s.
+- One line, at most 2,000 characters, no tabs or control characters. Put the command after `--` when it has words
+  starting with `-`. Several commands for a pane run one after another, each when the previous one is done.
+- The two kinds never mix: an instruction without `--shell` is never typed into a shell, and a shell command never into
+  an agent. Local panes only (SSH panes stay out).
+
 ## On battery
 
 A closed lid on battery stops every agent in the middle of its turn. cmds can tell them first:
