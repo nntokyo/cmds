@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.140.0] - 2026-12-18
+
 ### Added
 
 - iPhone and iPad: a pane running Claude Code or Antigravity shows its conversation as a chat (Terminal / Chat), with
