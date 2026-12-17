@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.133.0] - 2026-12-18
+
 ### Security
 
 - `cmds send` refuses to type over another pane's permission prompt or question also when the calling process runs
