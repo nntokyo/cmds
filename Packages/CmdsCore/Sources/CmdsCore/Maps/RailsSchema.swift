@@ -262,8 +262,13 @@ public enum RailsSchema {
                 }
                 if first.is("{"), tokens.last?.is("}") == true {
                     var options: [String: Value] = [:]
-                    for part in split(Array(tokens[1..<(tokens.count - 1)])) where part.count >= 2 && part[0].kind == .key {
-                        if part[1].kind != .punct { options[part[0].text] = value(Array(part.dropFirst())) }
+                    for part in split(Array(tokens[1..<(tokens.count - 1)])) where part.count >= 2 {
+                        // `type: :string`, or `:type => :string`.
+                        if part[0].kind == .key, part[1].kind != .punct { options[part[0].text] = value(Array(part.dropFirst())) }
+                        if part.count >= 4, part[0].kind == .symbol || part[0].kind == .string, part[1].is("="), part[2].is(">"),
+                           part[3].kind != .punct {
+                            options[part[0].text] = value(Array(part.dropFirst(3)))
+                        }
                     }
                     return .hash(options)
                 }

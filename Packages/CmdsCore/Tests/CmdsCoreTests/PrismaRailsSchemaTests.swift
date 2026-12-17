@@ -223,7 +223,7 @@ final class RailsSchemaTests: XCTestCase {
               t.bigint "shop_id", null: false
               t.bigint "id", null: false
             end
-            create_table "items", id: { type: :string, limit: 36 }, force: :cascade do |t|
+            create_table "items", id: { :type => :string, limit: 36 }, force: :cascade do |t|
               t.bigint "shop_id"
               t.bigint "order_id"
               t.virtual "total", type: :decimal, as: "1", stored: true

@@ -568,7 +568,7 @@ Issue titles from strangers, folder names and table names are text, never syntax
 - `SQLite format 3\0` in its first 16 bytes: SQLite;
 - the extension `.prisma`: Prisma;
 - the extension `.rb`: Rails;
-- a folder: Prisma when it holds `.prisma` files (subfolders too, not `migrations`), else Rails when it holds `schema.rb` (`db/`), else a migrations folder;
+- a folder: Rails when it holds `schema.rb` (`db/`); else Prisma when a `.prisma` file is at its top (then its subfolders are read too, not `migrations` or `node_modules`; a `.prisma` file deeper down, such as vendored code, does not count); else a migrations folder;
 - anything else: SQL.
 
 `-` reads stdin and stops at 20 MB plus 1 byte.

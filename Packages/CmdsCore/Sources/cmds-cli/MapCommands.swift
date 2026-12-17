@@ -43,8 +43,12 @@ extension CLI {
             }
         }
         if isFolder.boolValue {
-            // A Prisma schema in several files (prisma/schema, subfolders too), else a Rails db folder, else migrations.
-            let prisma = prismaFiles(in: path)
+            // A Rails db folder; a Prisma schema in several files (a .prisma file at the top, then subfolders too); else
+            // migrations. A .prisma file deeper down (vendored code) does not make a folder Prisma's.
+            let rails = (path as NSString).appendingPathComponent("schema.rb")
+            if FileManager.default.fileExists(atPath: rails) { return RailsSchema.read(try text(rails).text) }
+            let top = (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []
+            let prisma = top.contains { $0.lowercased().hasSuffix(".prisma") && !$0.hasPrefix(".") } ? prismaFiles(in: path) : []
             if !prisma.isEmpty {
                 var texts: [String] = []
                 var total = 0
@@ -55,8 +59,6 @@ extension CLI {
                 }
                 return PrismaSchema.read(files: texts)
             }
-            let rails = (path as NSString).appendingPathComponent("schema.rb")
-            if FileManager.default.fileExists(atPath: rails) { return RailsSchema.read(try text(rails).text) }
             switch SQLDDL.migrations(folder: path) {
             case .failure(let failure): throw CLIError.failure(failure.message)
             case .success(let schema): return schema
