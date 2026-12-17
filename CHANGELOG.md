@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- iPhone and iPad: a pane running Claude Code or Antigravity shows its conversation as a chat (Terminal / Chat), with
+  Show Earlier, a message box that sends as the Mac's chat view does, the agent's questions as buttons and Stop (#593).
+  The Mac sends it to phones that ask (sync feature `chat`; the protocol version stays the same).
+
 ### Fixed
 
 - The menu bar's reply panel fits the screen with many long choices: the screen mirror gets shorter first, then the

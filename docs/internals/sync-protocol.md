@@ -146,7 +146,7 @@ Mac should answer `error{badRequest}`). Optional fields are omitted when nil.
 
 | type | fields | notes |
 |---|---|---|
-| `hello` | `protocolVersion:Int, deviceName:String, deviceID?:String, pairingCode?:String, token?:String, features?:[String]` | First message, sent only after the TLS handshake passed the pin check. The token saved with that pin, or the 6-digit code while pairing. `features`: optional additions the phone understands (`SyncFeature`): `"preview"` (see "Preview panes"), `"files"` (see "Files panes"), `"scrollbackStream"` (see "Scrollback"), `"styles"` (see "Styles"), `"schedules"` (see "Schedules"), `"scheduleActions"` (see "Schedules"), `"filesBrowse"` (see "Files panes"), `"pageSnapshots"` (see "Pictures of pages"), `"assistant"` (see "Assistant"), `"signIns"` (see "Sign-ins"). The Mac lists what it answers in `welcome.features`. |
+| `hello` | `protocolVersion:Int, deviceName:String, deviceID?:String, pairingCode?:String, token?:String, features?:[String]` | First message, sent only after the TLS handshake passed the pin check. The token saved with that pin, or the 6-digit code while pairing. `features`: optional additions the phone understands (`SyncFeature`): `"preview"` (see "Preview panes"), `"files"` (see "Files panes"), `"scrollbackStream"` (see "Scrollback"), `"styles"` (see "Styles"), `"schedules"` (see "Schedules"), `"scheduleActions"` (see "Schedules"), `"filesBrowse"` (see "Files panes"), `"pageSnapshots"` (see "Pictures of pages"), `"assistant"` (see "Assistant"), `"signIns"` (see "Sign-ins"), `"chat"` (see "Chat"). The Mac lists what it answers in `welcome.features`. |
 | `subscribe` | `paneIDs:[String]` | Replaces the streamed set. Mac sends a full `screen` for each new pane. `[]` stops streaming. |
 | `requestScreen` | `paneID` | Ask for a full `screen` (after a diff gap). |
 | `input` | `paneID, text` | Typed/pasted text, sent as-is (no newline translation). |
@@ -165,7 +165,7 @@ Mac should answer `error{badRequest}`). Optional fields are omitted when nil.
 
 | type | fields | notes |
 |---|---|---|
-| `welcome` | `protocolVersion, macName, token, features?:[String]` | Auth OK. Phone stores `token` together with the pinned fingerprint in the Keychain per Mac. `features`: optional requests this Mac answers (`SyncFeature`): `"scrollback"`, `"scrollbackStream"` (see "Scrollback"), `"styles"` (see "Styles"), `"schedules"`, `"scheduleActions"` (see "Schedules"), `"filesBrowse"` (see "Files panes"), `"pageSnapshots"` (see "Pictures of pages"), `"assistant"` (see "Assistant"), `"signIns"` (see "Sign-ins"); absent from older Macs. |
+| `welcome` | `protocolVersion, macName, token, features?:[String]` | Auth OK. Phone stores `token` together with the pinned fingerprint in the Keychain per Mac. `features`: optional requests this Mac answers (`SyncFeature`): `"scrollback"`, `"scrollbackStream"` (see "Scrollback"), `"styles"` (see "Styles"), `"schedules"`, `"scheduleActions"` (see "Schedules"), `"filesBrowse"` (see "Files panes"), `"pageSnapshots"` (see "Pictures of pages"), `"assistant"` (see "Assistant"), `"signIns"` (see "Sign-ins"), `"chat"` (see "Chat"); absent from older Macs. |
 | `error` | `code:SyncErrorCode, message` | Codes: `unsupportedVersion pairingRequired invalidPairingCode invalidToken rateLimited notAuthenticated badRequest notFound internal`. After auth errors (`isAuthFailure`) the Mac closes the socket. |
 | `state` | `workspaces:[WorkspaceInfo], system?:SystemStats, agentLimits?:[AgentLimits], accountLimits?:[{name, resetsAt, estimated}]` | `accountLimits` = the Mac's Claude accounts (Settings › Agents › Claude accounts) at a limit now, with its end (epoch s); `name` matches `PaneInfo.account`; names only; omitted when none is limited or by older Macs (#112). `agentLimits` = latest account limits per coding agent (`{agent: claude/codex/other, limits:[{id: five_hour/seven_day/spend/…, usedPercent, resetsAt? (epoch s), windowMinutes?, usedUSD?, limitUSD?, period?}], plan?, updatedAt}`), omitted when none is known or by older Macs; panes running an agent carry `PaneInfo.agent?` (`AgentUsage`, see [reference/api.md](../reference/api.md#types)). Agent figures alone change at the same ≤ 2 s cadence as CPU/memory. Full snapshot (CmdsCore `WorkspaceInfo`/`PaneInfo`/`LayoutNode`). Sent after `welcome` and on any change; changes of CPU/memory figures alone are pushed at most every 2 s and only while a phone is connected. `WorkspaceInfo.cpuPercent?` (processes of the workspace, 100 = one core) and `memoryBytes?` (physical footprint). `system` = `{cpuPercent (0–100, all cores), memoryUsedBytes, memoryTotalBytes, memoryPressure? (1 normal, 2 warning, 4 critical)}`; absent from Macs that predate it. |
 | `screen` | `paneID, seq:UInt64, rows, cols, lines:[String], cursorRow?, cursorCol?, scrolledOff?:[String], historyReset?:Bool, styles?:[{row, runs}]` | Full visible screen, i.e. the Mac's viewport (the rows above it: `requestScrollback`). Trailing spaces may be trimmed. Cursor nil = hidden. `scrolledOff` / `historyReset`: phones with `"scrollbackStream"` only, see "Scrollback". `styles`: phones with `"styles"` only, the rows that have colours or attributes, see "Styles"; `scrolledOffStyles?:[{row, runs}]` the same for `scrolledOff`. |
@@ -479,6 +479,42 @@ new browser panes (⋯ › Sign-ins). Code: `CmdsCore/Sync/SyncSignIns.swift`, `
   messages within a second from one phone get `error{rateLimited}` (each reads the Keychain's list on the main thread).
   The phone covers the screen while the app is not active, so the app switcher's picture shows no sites.
 - **Older phones** do not list the feature; **older Macs** do not list it, and the phone hides ⋯ › Sign-ins.
+
+## Chat
+
+A phone and Mac that both list `"chat"` (`SyncFeature.chat`, #593) show a pane's agent conversation as a chat on the
+phone, as the Mac's chat view does (View › Show as Chat): Claude Code and Antigravity (agy) panes; Codex stays off
+(`ChatSource.codexEnabled`). Code: `CmdsCore/Sync/SyncChat.swift`, `App/Sources/Sync/SyncServer+Chat.swift`,
+`iOS/Sources/Connection/ChatStore.swift`, `iOS/Sources/Views/ChatPaneView.swift`.
+
+- **`PaneInfo.chat`**: the agent of a terminal pane that has a chat (`claude`, `antigravity`); absent otherwise. The
+  phone offers Terminal / Chat for those panes.
+- **`requestChat {paneID, before?, follow?}`** → **`chat {paneID, session, total, start, items, reset?, composer?}`**.
+  Without `before`: the latest page (`reset: true`), then the Mac reads the session file again every second and sends
+  what changed while the phone follows that pane (one per phone; another `requestChat`, `follow: false` or the end of
+  the connection stops it). A change is `items` from `start` on, which replace the phone's items from there (a tool
+  call whose result came, new items). Another session in the pane (`/clear`, a new agent) comes as a new first page.
+  With `before`: the page that ends before that item, once (Show Earlier), without `composer`.
+- **Items** are the Mac chat view's (`ChatTranscript.Item`) as `SyncChatItem {kind, text?, name?, summary?, result?,
+  failed?, images?, added?, removed?, time?}`; `kind` is a string (prompt, reply, tool, command, compacted,
+  interrupted, notice, images, thinking), a newer one shows as a note. Tool results and command output are cut at
+  2,000 characters, other text at 24,000; images are sent as a count only.
+- **Pages** are the Mac chat view's: 200 items, fewer when their text passes 384 KB (`SyncChat.page`).
+- **`composer {agent, state, working, question?, options?}`**: what the message box may do now, from the agent's
+  screen (`ChatSendGate`): `ready`, `question` (its numbered options), `typed`, `otherMode`, `notAtPrompt`, `working`
+  (agy while it works), `notRunning`; an unknown state reads as not at the prompt.
+- **`chatAction {id, paneID, action, text?, number?, label?, question?}`** → **`chatActionResult {id, ok, reason?}`**:
+  `send` pastes `text` into the agent's input and presses Return only when the agent shows it there
+  (`AppController.chatSend`, as the Mac's chat view; `unsent` when it does not, the text stays in the agent's input);
+  `pick` picks option `number` only while the question on screen still reads `question` with that option's `label`
+  (`questionChanged` otherwise); `stop` presses Esc only while the agent works. Refused with `notNow` when the message
+  box may not do that, `noChat`, `invalid` (empty, over 16 KB, unknown action) or `rateLimited` (the `input` limits).
+- **Who acts.** A paired phone is its owner's, as its `input` already is: its sends, picks and Stop count as the
+  person's (`noteHumanInput`), not as an agent's. The guard of #858/#965 (an agent may not type into another pane that
+  asks the person something) is for calls from agents' panes and does not apply. A phone could already type the same
+  keys into the terminal, so this adds no new power.
+- **Older phones** do not list the feature and never ask; **older Macs** do not list it and send no `PaneInfo.chat`,
+  and the phone shows the terminal only.
 
 ## Mac identity
 

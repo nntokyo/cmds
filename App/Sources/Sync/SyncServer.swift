@@ -83,6 +83,10 @@ final class SyncServer {
         var snapshotsPages = false
         /// `hello.features` has `SyncFeature.signIns`: may list saved passwords and login profiles (SyncServer+SignIns).
         var managesSignIns = false
+        /// `hello.features` has `SyncFeature.chat`: may ask for panes' chats and send from them (SyncServer+Chat).
+        var wantsChat = false
+        /// The pane whose chat this phone follows (`requestChat` without `before`).
+        var chatFollow: ChatFollow?
         /// When its latest sign-ins requests came (`SyncServer+SignIns`: a few per second at most).
         var signInsRequests: [Date] = []
         /// A `requestListing` is being read (one at a time per phone); the latest one asked for meanwhile waits.
@@ -165,6 +169,8 @@ final class SyncServer {
     private var codeFailures = 0
 
     private var screenTimer: Timer?
+    /// Reads followed chats again while a phone follows one (SyncServer+Chat).
+    var chatTimer: Timer?
     /// Last snapshot read per streamed pane; skips per-client work when nothing changed.
     private var lastSnapshot: [String: ScreenSnapshot] = [:]
 
@@ -585,6 +591,7 @@ final class SyncServer {
         guard let client = clients.removeValue(forKey: connection.id) else { return }
         client.assistantTask?.cancel()
         client.helloTimer?.cancel()
+        client.chatFollow = nil
         pruneScreenCache()
         if client.authenticated { didChange() }
     }
@@ -656,6 +663,12 @@ final class SyncServer {
         case .signInAction(let action):
             guard allowsSignIns(client) else { return }
             actOnSignIns(action, from: client)
+        case .requestChat(let request):
+            guard client.wantsChat else { return sendError(.badRequest, "chat not announced", to: client) }
+            requestChat(request, from: client)
+        case .chatAction(let action):
+            guard client.wantsChat else { return sendError(.badRequest, "chat not announced", to: client) }
+            actInChat(action, from: client)
         }
     }
 
@@ -718,7 +731,7 @@ final class SyncServer {
     }
 
     /// Charges input to the client's budget; over budget, answers `rateLimited` and returns false.
-    private func spendInput(_ bytes: Int, from client: Client) -> Bool {
+    func spendInput(_ bytes: Int, from client: Client) -> Bool {
         guard client.spendInput(bytes) else {
             sendError(.rateLimited, "too much input; slow down", to: client)
             return false
@@ -801,10 +814,12 @@ final class SyncServer {
             client.browsesFiles = hello.features?.contains(SyncFeature.filesBrowse) == true
             client.snapshotsPages = hello.features?.contains(SyncFeature.pageSnapshots) == true
             client.managesSignIns = hello.features?.contains(SyncFeature.signIns) == true
+            client.wantsChat = hello.features?.contains(SyncFeature.chat) == true
             send(.welcome(.init(macName: macName, token: plainToken,
                                 features: [SyncFeature.scrollback, SyncFeature.scrollbackStream, SyncFeature.styles,
                                            SyncFeature.schedules, SyncFeature.scheduleActions, SyncFeature.filesBrowse,
-                                           SyncFeature.pageSnapshots, SyncFeature.signIns] + Self.assistantFeatures)),
+                                           SyncFeature.pageSnapshots, SyncFeature.signIns, SyncFeature.chat]
+                                    + Self.assistantFeatures)),
                  to: client)
             send(.state(currentState(for: client)), to: client)
             if client.wantsSchedules { sendSchedules(to: client) }

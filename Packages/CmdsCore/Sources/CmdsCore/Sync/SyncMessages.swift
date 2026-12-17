@@ -28,6 +28,10 @@ public enum ClientMessage: Equatable, Sendable {
     case requestSignIns(RequestSignIns)
     /// `SyncFeature.signIns`: remove a saved password, make a profile, pick a workspace's profile (`SignInAction`).
     case signInAction(SignInAction)
+    /// `SyncFeature.chat`: a page of a pane's chat, and its changes after that (`RequestChat`, SyncChat.swift).
+    case requestChat(RequestChat)
+    /// `SyncFeature.chat`: send, pick an option or Stop in a pane's chat (`ChatAction`).
+    case chatAction(ChatAction)
 
     /// First message on every connection. Give `token` when one is stored for this Mac,
     /// otherwise `pairingCode` (the 6 digits shown on the Mac).
@@ -149,6 +153,8 @@ public enum ClientMessage: Equatable, Sendable {
         case .assistantCard: return "assistantCard"
         case .requestSignIns: return "requestSignIns"
         case .signInAction: return "signInAction"
+        case .requestChat: return "requestChat"
+        case .chatAction: return "chatAction"
         }
     }
 }
@@ -177,6 +183,10 @@ public enum ServerMessage: Equatable, Sendable {
     case signIns(SignIns)
     /// `SyncFeature.signIns`: how a `signInAction` went.
     case signInActionResult(SignInActionResult)
+    /// `SyncFeature.chat`: items of a pane's chat and its message box (`Chat`, SyncChat.swift).
+    case chat(Chat)
+    /// `SyncFeature.chat`: how a `chatAction` went.
+    case chatActionResult(ChatActionResult)
 
     /// Authentication succeeded. The phone stores `token` (Keychain, per Mac) for future connects.
     public struct Welcome: Codable, Equatable, Sendable {
@@ -427,6 +437,8 @@ public enum ServerMessage: Equatable, Sendable {
         case .assistantUpdate: return "assistantUpdate"
         case .signIns: return "signIns"
         case .signInActionResult: return "signInActionResult"
+        case .chat: return "chat"
+        case .chatActionResult: return "chatActionResult"
         }
     }
 }
@@ -460,6 +472,8 @@ extension ClientMessage: Codable {
         case "assistantCard": self = .assistantCard(try AssistantCard(from: decoder))
         case "requestSignIns": self = .requestSignIns(try RequestSignIns(from: decoder))
         case "signInAction": self = .signInAction(try SignInAction(from: decoder))
+        case "requestChat": self = .requestChat(try RequestChat(from: decoder))
+        case "chatAction": self = .chatAction(try ChatAction(from: decoder))
         default: throw UnknownSyncMessageType(type: type)
         }
     }
@@ -482,6 +496,8 @@ extension ClientMessage: Codable {
         case .assistantCard(let p): try p.encode(to: encoder)
         case .requestSignIns(let p): try p.encode(to: encoder)
         case .signInAction(let p): try p.encode(to: encoder)
+        case .requestChat(let p): try p.encode(to: encoder)
+        case .chatAction(let p): try p.encode(to: encoder)
         }
         var c = encoder.container(keyedBy: SyncTypeKey.self)
         try c.encode(typeName, forKey: .type)
@@ -507,6 +523,8 @@ extension ServerMessage: Codable {
         case "assistantUpdate": self = .assistantUpdate(try AssistantUpdate(from: decoder))
         case "signIns": self = .signIns(try SignIns(from: decoder))
         case "signInActionResult": self = .signInActionResult(try SignInActionResult(from: decoder))
+        case "chat": self = .chat(try Chat(from: decoder))
+        case "chatActionResult": self = .chatActionResult(try ChatActionResult(from: decoder))
         default: throw UnknownSyncMessageType(type: type)
         }
     }
@@ -528,6 +546,8 @@ extension ServerMessage: Codable {
         case .assistantUpdate(let p): try p.encode(to: encoder)
         case .signIns(let p): try p.encode(to: encoder)
         case .signInActionResult(let p): try p.encode(to: encoder)
+        case .chat(let p): try p.encode(to: encoder)
+        case .chatActionResult(let p): try p.encode(to: encoder)
         }
         var c = encoder.container(keyedBy: SyncTypeKey.self)
         try c.encode(typeName, forKey: .type)

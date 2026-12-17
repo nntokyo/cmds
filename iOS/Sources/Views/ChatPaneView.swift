@@ -1,0 +1,239 @@
+import CmdsCore
+import SwiftUI
+
+/// A pane's agent conversation as a chat (`SyncFeature.chat`, #593): the Mac's chat view items, with Show Earlier,
+/// and a message box that sends, answers the agent's question with buttons and stops a turn. The Mac does each as its
+/// own chat view would (`ChatSendGate`), so what can be done here follows what the agent's screen shows.
+struct ChatPaneView: View {
+    @Environment(CompanionClient.self) private var client
+    let pane: PaneInfo
+    @State private var draft = ""
+    @FocusState private var messageFocused: Bool
+
+    private var chat: ChatStore.Chat? { client.chats.chats[pane.id] }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        if let chat, chat.start > 0 {
+                            Button {
+                                client.loadEarlierChat(pane.id)
+                            } label: {
+                                if chat.loadingEarlier { ProgressView() } else { Text("Show Earlier") }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .accessibilityIdentifier("chat.earlier")
+                        }
+                        if let chat {
+                            ForEach(Array(chat.items.enumerated()), id: \.offset) { index, item in
+                                ChatItemRow(item: item).id(chat.start + index)
+                            }
+                        }
+                        Color.clear.frame(height: 1).id("bottom")
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                }
+                .defaultScrollAnchor(.bottom)
+                .scrollDismissesKeyboard(.interactively)
+                .overlay {
+                    if chat?.loaded != true {
+                        ProgressView()
+                    } else if chat?.items.isEmpty == true {
+                        ContentUnavailableView("No messages yet", systemImage: "bubble.left.and.bubble.right")
+                    }
+                }
+                // New items at the end (not an earlier page): the latest in view.
+                .onChange(of: chat?.total) { withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) } }
+            }
+            Divider()
+            composer
+        }
+        .onAppear { client.openChat(pane.id) }
+        .onDisappear { client.closeChat(pane.id) }
+        .onChange(of: client.status.isLive) { _, live in if live { client.openChat(pane.id) } }
+        .onChange(of: client.chats.unsentText) { _, text in
+            guard let text else { return }
+            if draft.isEmpty { draft = text }
+            client.chats.unsentText = nil
+        }
+        .alert(refusalText ?? "", isPresented: Binding(get: { client.chats.refusal != nil },
+                                                       set: { if !$0 { client.chats.refusal = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    // MARK: Message box
+
+    @ViewBuilder private var composer: some View {
+        let state = chat?.composer
+        VStack(alignment: .leading, spacing: 8) {
+            if let state, state.state == "question", let options = state.options {
+                if let question = state.question { Text(question).font(.subheadline.bold()) }
+                ForEach(options, id: \.number) { option in
+                    Button {
+                        client.pickChat(option, question: state.question, in: pane.id)
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("\(option.number)").bold().monospacedDigit()
+                            Text(option.label).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(client.chats.isWaiting)
+                    .accessibilityIdentifier("chat.option.\(option.number)")
+                }
+            } else if let note = blockedText(state) {
+                Text(note).font(.footnote).foregroundStyle(.secondary)
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Message", text: $draft, axis: .vertical)
+                    .lineLimit(1...6)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($messageFocused)
+                    .accessibilityIdentifier("chat.message")
+                if state?.working == true {
+                    Button {
+                        client.stopChat(pane.id)
+                    } label: {
+                        Image(systemName: "stop.circle.fill").font(.title)
+                    }
+                    .tint(.red)
+                    .disabled(client.chats.isWaiting)
+                    .accessibilityLabel(Text("Stop"))
+                    .accessibilityIdentifier("chat.stop")
+                }
+                Button {
+                    let text = draft
+                    draft = ""
+                    client.sendChat(text, to: pane.id)
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill").font(.title)
+                }
+                .disabled(!canSend)
+                .accessibilityLabel(Text("Send"))
+                .accessibilityIdentifier("chat.send")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var canSend: Bool {
+        chat?.composer?.canSend == true && !client.chats.isWaiting && client.status.isLive
+            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func agentName(_ state: SyncChatComposer?) -> String {
+        switch state?.agent ?? pane.chat {
+        case "claude": "Claude Code"
+        case "antigravity": "Antigravity"
+        case "codex": "Codex"
+        default: String(localized: "The agent")
+        }
+    }
+
+    /// Why the box cannot send now, as the Mac's chat view says it.
+    private func blockedText(_ state: SyncChatComposer?) -> String? {
+        guard let state else { return nil }
+        let name = agentName(state)
+        switch state.state {
+        case "ready": return nil
+        case "question": return String(localized: "Answer the agent's question first.")
+        case "typed": return String(localized: "\(name)'s own input has text. Switch to Terminal to send or clear it.")
+        case "otherMode":
+            return String(localized: "Claude Code's input is in another mode (such as ! for shell commands). Switch to Terminal to leave it.")
+        case "working": return String(localized: "\(name) is working. Wait for it, or Stop it.")
+        case "notRunning": return String(localized: "\(name) is not running in this pane.")
+        default: return String(localized: "\(name) is not at its prompt. Switch to Terminal to see what it shows.")
+        }
+    }
+
+    private var refusalText: String? {
+        switch client.chats.refusal {
+        case nil: nil
+        case .notNow?: String(localized: "The agent cannot take that now.")
+        case .unsent?: String(localized: "The message is in the agent's input but was not sent. Switch to Terminal to send it.")
+        case .questionChanged?: String(localized: "The question was answered or changed in the meantime.")
+        case .noChat?: String(localized: "There is no chat in this pane now.")
+        case .rateLimited?: String(localized: "Too much input at once. Try again in a moment.")
+        case .invalid?, .other?: String(localized: "That could not be done.")
+        }
+    }
+}
+
+/// One item of a chat.
+struct ChatItemRow: View {
+    let item: SyncChatItem
+
+    var body: some View {
+        switch item.kind {
+        case "prompt":
+            HStack {
+                Spacer(minLength: 40)
+                VStack(alignment: .trailing, spacing: 4) {
+                    if let text = item.text, !text.isEmpty { Text(text).textSelection(.enabled) }
+                    if let images = item.images { Label("\(images) images", systemImage: "photo").font(.caption) }
+                }
+                .padding(10)
+                .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
+            }
+        case "reply":
+            Text(Self.markdown(item.text ?? "")).textSelection(.enabled)
+        case "tool":
+            DisclosureGroup {
+                if let result = item.result {
+                    Text(result).font(.caption.monospaced()).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: item.failed == true ? "xmark.circle" : (item.result == nil ? "circle.dotted" : "checkmark.circle"))
+                        .foregroundStyle(item.failed == true ? .red : .secondary)
+                    Text(item.name ?? "").bold()
+                    Text(item.summary ?? "").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                    if let added = item.added, let removed = item.removed {
+                        Text("+\(added)").foregroundStyle(.green)
+                        Text("−\(removed)").foregroundStyle(.red)
+                    }
+                }
+                .font(.caption.monospaced())
+            }
+        case "command":
+            DisclosureGroup {
+                Text(item.text ?? "").font(.caption.monospaced()).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } label: {
+                Text(item.name ?? "").font(.caption.monospaced().bold())
+            }
+        case "thinking":
+            DisclosureGroup {
+                Text(item.text ?? "").font(.callout).italic().foregroundStyle(.secondary)
+            } label: {
+                Text("Thinking").font(.caption).foregroundStyle(.secondary)
+            }
+        case "compacted":
+            DisclosureGroup {
+                Text(item.text ?? "").font(.callout).foregroundStyle(.secondary)
+            } label: {
+                Label("Conversation compacted", systemImage: "arrow.down.right.and.arrow.up.left").font(.caption)
+            }
+        case "interrupted":
+            Label("Stopped", systemImage: "stop.circle").font(.caption).foregroundStyle(.secondary)
+        case "images":
+            Label("\(item.images ?? 0) images", systemImage: "photo").font(.caption).foregroundStyle(.secondary)
+        default:
+            Text(item.text ?? "").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    /// Inline Markdown with its line breaks; the text as it is when it does not parse.
+    static func markdown(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(text)
+    }
+}

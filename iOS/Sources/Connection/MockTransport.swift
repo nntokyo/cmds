@@ -61,6 +61,7 @@ final class MockTransport: SyncTransport {
     private lazy var schedules = MockSchedules.message()
     /// The demo Mac's saved passwords and login profiles, changed by `signInAction`.
     private lazy var signIns = MockSignIns()
+    private var chat = MockChat()
 
     func start() {
         deliver(after: 0.15, .connected)
@@ -75,7 +76,8 @@ final class MockTransport: SyncTransport {
             // `-mockNoAssistant`: a Mac without the assistant (older macOS).
             let assistant = UserDefaults.standard.bool(forKey: "mockNoAssistant") ? [] : [SyncFeature.assistant]
             let features = [SyncFeature.scrollback, SyncFeature.styles, SyncFeature.schedules,
-                            SyncFeature.scheduleActions, SyncFeature.pageSnapshots, SyncFeature.signIns] + assistant
+                            SyncFeature.scheduleActions, SyncFeature.pageSnapshots, SyncFeature.signIns,
+                            SyncFeature.chat] + assistant
                 + (streamsHistory ? [SyncFeature.scrollbackStream] : [])
                 + (browsesFiles ? [SyncFeature.filesBrowse] : [])
             deliver(after: 0.1, .message(.welcome(.init(macName: "Demo Mac", token: "mock-token", features: features))))
@@ -152,6 +154,19 @@ final class MockTransport: SyncTransport {
             schedules = list
             deliver(after: 0.3, .message(.scheduleActionResult(result)))
             if result.ok { deliver(after: 0.35, .message(.schedules(list))) }
+        case .requestChat(let request):
+            guard request.before == nil, request.follow != false else { return }
+            guard request.paneID == MockChat.paneID else {
+                return deliver(after: 0.1, .message(.chat(.init(paneID: request.paneID, session: "", total: 0, start: 0,
+                                                                 items: [], reset: true,
+                                                                 composer: .init(agent: "", state: "notRunning",
+                                                                                 working: false)))))
+            }
+            deliver(after: 0.15, .message(.chat(chat.page())))
+        case .chatAction(let action):
+            let (result, page) = chat.act(action)
+            deliver(after: 0.3, .message(.chatActionResult(result)))
+            if let page { deliver(after: 0.35, .message(.chat(page))) }
         case .requestSignIns(let request):
             deliver(after: 0.15, .message(.signIns(signIns.message(id: request.id, workspaces: workspaces))))
         case .signInAction(let action):
@@ -508,7 +523,7 @@ enum MockData {
             workingDirectory: "~/Source/web/api", ports: [8080, 5432],
             notificationText: "Tests passed (142)", attention: false,
             panes: [
-                PaneInfo(id: "p-agent", kind: .terminal, title: "claude", focused: true, attention: false),
+                PaneInfo(id: "p-agent", kind: .terminal, title: "claude", focused: true, attention: false, chat: "claude"),
                 PaneInfo(id: "p-api-shell", kind: .terminal, title: "zsh", focused: false, attention: false),
                 PaneInfo(id: "p-dev", kind: .browser, title: "Sign in — api", focused: false, attention: false,
                          url: "http://localhost:5173/login"),

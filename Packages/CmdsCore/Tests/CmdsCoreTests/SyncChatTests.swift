@@ -1,0 +1,67 @@
+import XCTest
+@testable import CmdsCore
+
+final class SyncChatTests: XCTestCase {
+    func testMessagesRoundTrip() throws {
+        let codec = SyncCodec()
+        let request = ClientMessage.requestChat(.init(paneID: "p1", before: 40))
+        XCTAssertEqual(try codec.decodeClientMessage(codec.encode(request)), request)
+        let action = ClientMessage.chatAction(.init(id: "a", paneID: "p1", action: .pick, number: 2, label: "Yes",
+                                                    question: "Proceed?"))
+        XCTAssertEqual(try codec.decodeClientMessage(codec.encode(action)), action)
+        let chat = ServerMessage.chat(.init(paneID: "p1", session: "claude|s|", total: 3, start: 1,
+                                            items: [.init(kind: "reply", text: "Hi")], reset: true,
+                                            composer: .init(agent: "claude", state: "question", working: false,
+                                                            question: "Proceed?", options: [.init(number: 1, label: "Yes")])))
+        XCTAssertEqual(try codec.decodeServerMessage(codec.encode(chat)), chat)
+        let result = ServerMessage.chatActionResult(.init(id: "a", ok: false, reason: .unsent))
+        XCTAssertEqual(try codec.decodeServerMessage(codec.encode(result)), result)
+    }
+
+    func testUnknownRefusalReadsAsOther() {
+        var result = ServerMessage.ChatActionResult(id: "a", ok: false)
+        result.reason = "somethingNew"
+        XCTAssertEqual(result.refusal, .other)
+    }
+
+    func testItems() {
+        XCTAssertEqual(SyncChat.item(.prompt(text: "Do it", images: 2), time: nil),
+                       SyncChatItem(kind: "prompt", text: "Do it", images: 2))
+        let call = ChatTranscript.ToolCall(id: "t", name: "Bash", summary: "ls",
+                                           result: String(repeating: "x", count: SyncChat.resultLimit + 10), failed: true)
+        let item = SyncChat.item(.tool(call), time: nil)
+        XCTAssertEqual(item.name, "Bash")
+        XCTAssertEqual(item.result?.count, SyncChat.resultLimit + 1)
+        XCTAssertEqual(item.failed, true)
+        XCTAssertEqual(SyncChat.item(.images([Data(), Data()]), time: nil).images, 2)
+    }
+
+    func testPageIsAtMostPageSize() {
+        let items = (0..<450).map { SyncChatItem(kind: "reply", text: "\($0)") }
+        XCTAssertEqual(SyncChat.page(items, end: 450), 250)
+        XCTAssertEqual(SyncChat.page(items, end: 250), 50)
+        XCTAssertEqual(SyncChat.page(items, end: 50), 0)
+        XCTAssertEqual(SyncChat.page([], end: 0), 0)
+    }
+
+    func testPageStopsAtItsByteBudget() {
+        let big = String(repeating: "y", count: SyncChat.textLimit)
+        let items = (0..<100).map { _ in SyncChatItem(kind: "reply", text: big) }
+        let start = SyncChat.page(items, end: 100)
+        XCTAssertGreaterThan(start, 80)
+        XCTAssertLessThan(start, 100)
+        // One item larger than the budget still makes a page.
+        let huge = [SyncChatItem(kind: "reply", text: String(repeating: "z", count: SyncChat.pageBytes + 1))]
+        XCTAssertEqual(SyncChat.page(huge, end: 1), 0)
+    }
+
+    func testFirstChange() {
+        let a = SyncChatItem(kind: "reply", text: "a"), b = SyncChatItem(kind: "tool", name: "Bash")
+        var done = b
+        done.result = "ok"
+        XCTAssertNil(SyncChat.firstChange([a, b], [a, b]))
+        XCTAssertEqual(SyncChat.firstChange([a, b], [a, done]), 1)
+        XCTAssertEqual(SyncChat.firstChange([a], [a, b]), 1)
+        XCTAssertEqual(SyncChat.firstChange([a, b], [a]), 1)
+    }
+}
