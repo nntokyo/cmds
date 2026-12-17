@@ -92,6 +92,22 @@ final class MenuBarReplyPanel: NSObject, NSWindowDelegate {
             ?? terminals.first
     }
 
+    #if DEBUG
+    /// Tests only (`debug.offscreen_snapshot` `menubar_reply`): the panel for `workspaceID` as it would open, drawn off
+    /// screen and never shown (nothing on the screen changes); `dark`: in the dark appearance.
+    static func debugOffscreenSnapshot(workspaceID: String, controller: AppController, dark: Bool) -> Data? {
+        guard controller.workspace(id: workspaceID) != nil else { return nil }
+        let reply = MenuBarReplyPanel(workspaceID: workspaceID, controller: controller, anchor: nil, openInCmds: { _, _ in })
+        defer { reply.closing = true }
+        reply.panel.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        reply.refresh()
+        guard let content = reply.panel.contentView else { return nil }
+        content.layoutSubtreeIfNeeded()
+        reply.panel.setContentSize(NSSize(width: width, height: content.fittingSize.height))
+        return OffscreenSnapshot.png(of: content, dark: dark)
+    }
+    #endif
+
     // MARK: Showing and closing
 
     private func show(takeKeyboard: Bool) {

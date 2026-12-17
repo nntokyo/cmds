@@ -100,6 +100,9 @@ extension MenuBarReplyPanel {
         mirrorScroll.reflectScrolledClipView(clip)
     }
 
+    /// Lines an option's button shows at most (#985).
+    static let optionMaxLines = 3
+
     private func showPrompt(_ menu: AgentPromptOptions?) {
         guard menu != prompt else { return }
         prompt = menu
@@ -109,10 +112,15 @@ extension MenuBarReplyPanel {
             questionLabel.isHidden = menu.question == nil
             for option in menu.options {
                 let button = NSButton(title: "\(option.number)  \(option.label)", target: self, action: #selector(pickOption(_:)))
-                button.bezelStyle = .push
+                let cell = OptionButtonCell(textCell: button.title)
+                cell.number = "\(option.number)"
+                button.cell = cell
+                button.target = self
+                button.action = #selector(pickOption(_:))
+                // A long label wraps (#985): "don't ask again for …" must be read whole before it is picked.
+                button.bezelStyle = .flexiblePush
                 button.alignment = .left
                 button.tag = option.number
-                button.lineBreakMode = .byTruncatingTail
                 button.toolTip = option.label
                 if option.selected {
                     button.bezelColor = .controlAccentColor
@@ -123,6 +131,11 @@ extension MenuBarReplyPanel {
                 button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
                 optionStack.addArrangedSubview(button)
                 button.widthAnchor.constraint(equalTo: optionStack.widthAnchor).isActive = true
+                // As tall as its wrapped label, up to `optionMaxLines` lines (the tooltip has the rest).
+                let lines = cell.lineCount(width: Self.width - 2 * Self.margin)
+                if lines > 1 {
+                    button.heightAnchor.constraint(equalToConstant: cell.height(lines: min(lines, Self.optionMaxLines))).isActive = true
+                }
             }
         }
         promptBox.isHidden = menu == nil
@@ -187,5 +200,51 @@ extension MenuBarReplyPanel {
     private static func color(_ color: TerminalColor) -> NSColor {
         let rgb = TerminalPalette.rgb(color)
         return NSColor(srgbRed: CGFloat(rgb.r) / 255, green: CGFloat(rgb.g) / 255, blue: CGFloat(rgb.b) / 255, alpha: 1)
+    }
+}
+
+/// An option's button (#985): its number, then its label, wrapped under the label (not under the number) and cut after
+/// `MenuBarReplyPanel.optionMaxLines` lines.
+final class OptionButtonCell: NSButtonCell {
+    var number = ""
+    /// Space between the button's edge and its text, and above and below a wrapped label.
+    static let inset = NSSize(width: 12, height: 5)
+
+    private var label: String {
+        let prefix = number + "  "
+        return title.hasPrefix(prefix) ? String(title.dropFirst(prefix.count)) : title
+    }
+    private var textFont: NSFont { font ?? .systemFont(ofSize: NSFont.systemFontSize) }
+    private var numberWidth: CGFloat { ceil((number + "  " as NSString).size(withAttributes: [.font: textFont]).width) }
+    private var lineHeight: CGFloat { ceil(NSLayoutManager().defaultLineHeight(for: textFont)) }
+
+    private func attributes(lines: Int) -> [NSAttributedString.Key: Any] {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byWordWrapping
+        return [.font: textFont, .paragraphStyle: paragraph,
+                .foregroundColor: isEnabled ? NSColor.controlTextColor : NSColor.disabledControlTextColor]
+    }
+
+    /// Lines the label takes in a button `width` wide.
+    func lineCount(width: CGFloat) -> Int {
+        let textWidth = max(1, width - 2 * Self.inset.width - numberWidth)
+        let height = (label as NSString).boundingRect(with: NSSize(width: textWidth, height: .greatestFiniteMagnitude),
+                                                      options: [.usesLineFragmentOrigin], attributes: attributes(lines: 0)).height
+        return max(1, Int((height / lineHeight).rounded()))
+    }
+
+    func height(lines: Int) -> CGFloat { CGFloat(lines) * lineHeight + 2 * Self.inset.height }
+
+    override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
+        let bounds = controlView.bounds
+        let lines = min(lineCount(width: bounds.width), MenuBarReplyPanel.optionMaxLines)
+        let textHeight = CGFloat(lines) * lineHeight
+        let top = bounds.minY + (bounds.height - textHeight) / 2
+        let attrs = attributes(lines: lines)
+        (number as NSString).draw(at: NSPoint(x: bounds.minX + Self.inset.width, y: top), withAttributes: attrs)
+        let rect = NSRect(x: bounds.minX + Self.inset.width + numberWidth, y: top,
+                          width: bounds.width - 2 * Self.inset.width - numberWidth, height: textHeight)
+        (label as NSString).draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
+        return rect
     }
 }
