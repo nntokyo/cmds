@@ -175,7 +175,7 @@ public enum AgentFormat {
                 text += " " + tokens(used)
                 if let window = usage.contextWindow, window > 0 { text += "/" + tokens(window) }
             }
-            if usage.contextOver200k == true { text += " >200k" }
+            if usage.showsOver200k { text += " >200k" }
             segments.append(text)
         }
         if let cost = usage.costUSD {
@@ -237,7 +237,7 @@ public enum AgentFormat {
                     text += strings(.contextTokens(tokens(used)))
                 }
             }
-            if usage.contextOver200k == true { text += strings(.contextOver200k) }
+            if usage.showsOver200k { text += strings(.contextOver200k) }
             lines.append(text)
         }
         if let cost = usage.costUSD {
