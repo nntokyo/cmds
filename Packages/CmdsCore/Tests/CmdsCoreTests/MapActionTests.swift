@@ -68,7 +68,7 @@ final class MapActionTests: XCTestCase {
           Ship it @t1a2b3c4d :a1, 2026-12-15, 2026-12-16
         ```
         """
-        let (html, actions, nonce) = MarkdownHTML.pageWithActions(markdown, title: "Plan")
+        let (html, actions, nonce, _) = MarkdownHTML.pageWithActions(markdown, title: "Plan")
         XCTAssertEqual(actions.map(\.text), ["Write notes", "Check site", "Ship it"])
         XCTAssertEqual(actions.map(\.tag), ["t1a2b3c4d", "t0000abcd", "t1a2b3c4d"])
         XCTAssertEqual(actions.map(\.line), [6, 8, 14])
@@ -115,6 +115,18 @@ final class MapActionTests: XCTestCase {
         let page = MarkdownHTML.pageWithActions(markdown, title: "x")
         XCTAssertTrue(page.actions.isEmpty)
         XCTAssertFalse(page.html.contains("cmds-map-action"))
+    }
+
+    func testTeamMapOrderNodesLinkToTheirRecord() {
+        let markdown = "```mermaid\nmindmap\n  root((Team))\n    p12 · Claude\n      qd506b72e · waiting\n      q12345678 · delivered · check due\n      qXYZ · waiting\n```"
+        let page = MarkdownHTML.pageWithActions(markdown, title: "x")
+        XCTAssertEqual(page.orders, ["qd506b72e", "q12345678"])
+        XCTAssertTrue(page.actions.isEmpty)
+        XCTAssertTrue(page.html.contains("href=\"cmds-map-action:\(page.nonce)-o1\""))
+        XCTAssertEqual(MapAction.orderIndex(of: URL(string: "cmds-map-action:\(page.nonce)-o1")!, nonce: page.nonce), 1)
+        XCTAssertNil(MapAction.index(of: URL(string: "cmds-map-action:\(page.nonce)-o1")!, nonce: page.nonce))
+        XCTAssertNil(MapAction.orderIndex(of: URL(string: "cmds-map-action:\(page.nonce)-1")!, nonce: page.nonce))
+        XCTAssertNil(MapAction.orderIndex(of: URL(string: "cmds-map-action:ffffffff-o1")!, nonce: page.nonce))
     }
 
     func testActionWinsOverIssueLinkAndRootCanBeAction() {

@@ -54,6 +54,8 @@ public enum MermaidMap {
         public var erBlocks = 0
         /// Labels that name a pane, in the order they were drawn: `cmds-map-action:N` links index this (#852 phase 4).
         public var actions: [MapAction] = []
+        /// Team map order ids, in the order they were drawn: `cmds-map-action:NONCE-oN` links index this.
+        public var orderLinks: [String] = []
         public init() {}
     }
 
@@ -121,7 +123,7 @@ public enum MermaidMap {
         // Parsing stops as soon as the document's item budget is spent, so blocks over it cost no more than their lines.
         let room = maxItemsPerDocument - budget.items
         // Actions of a block that is not drawn after all leave the list, so no index points at them.
-        let actionsBefore = budget.actions.count
+        let actionsBefore = budget.actions.count, ordersBefore = budget.orderLinks.count
         guard room > 0 else { return .failure(.tooLarge) }
         let measure = TextMeasure()
         let html: String
@@ -133,9 +135,13 @@ public enum MermaidMap {
                 guard budget.items + map.nodes.count <= maxItemsPerDocument else { return .failure(.tooLarge) }
                 budget.items += map.nodes.count
                 for index in map.nodes.indices where !context.actionNonce.isEmpty {
-                    guard let action = MapAction.make(label: map.nodes[index].label, line: map.nodes[index].line) else { continue }
-                    map.nodes[index].action = budget.actions.count
-                    budget.actions.append(action)
+                    if let action = MapAction.make(label: map.nodes[index].label, line: map.nodes[index].line) {
+                        map.nodes[index].action = budget.actions.count
+                        budget.actions.append(action)
+                    } else if let order = MapAction.orderID(in: map.nodes[index].label) {
+                        map.nodes[index].orderLink = budget.orderLinks.count
+                        budget.orderLinks.append(order)
+                    }
                 }
                 html = MindMapDrawing.figure(map, title: title, context: context, measure: measure)
             }
@@ -169,6 +175,7 @@ public enum MermaidMap {
         }
         guard budget.bytes + html.utf8.count <= maxSVGBytes else {
             budget.actions.removeSubrange(actionsBefore...)
+            budget.orderLinks.removeSubrange(ordersBefore...)
             return .failure(.tooLarge)
         }
         budget.bytes += html.utf8.count

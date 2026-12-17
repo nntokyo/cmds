@@ -17,6 +17,8 @@ struct MindMap: Equatable {
         var line = 0
         /// Its index in the page's actions when its label names a pane (`MapAction`, #852 phase 4).
         var action: Int?
+        /// Its index in the page's order links when it shows a team order (`MapAction.orderID`).
+        var orderLink: Int?
     }
 
     /// Nodes in file order; the root is the first.
@@ -255,7 +257,7 @@ enum MindMapDrawing {
             let tips = (full ? [node.label] : []) + (node.url.map { [$0.absoluteString] } ?? [])
             let tip = tips.isEmpty ? "" : "<title>\(MermaidMap.escape(tips.joined(separator: "\n")))</title>"
             let group = "<g class=\"node l\(node.depth % 6)\(index == 0 ? " root" : "") \(String(describing: node.shape))\">\(tip)\(shape)\(text)</g>"
-            if let href = node.action.map({ MapAction.href($0, nonce: context.actionNonce) }) ?? node.url?.absoluteString ?? MermaidMap.issueURL(node.issue, context: context) {
+            if let href = node.action.map({ MapAction.href($0, nonce: context.actionNonce) }) ?? node.orderLink.map({ MapAction.orderHref($0, nonce: context.actionNonce) }) ?? node.url?.absoluteString ?? MermaidMap.issueURL(node.issue, context: context) {
                 svg += "<a href=\"\(MermaidMap.escape(href))\">\(group)</a>"
             } else {
                 svg += group
@@ -288,7 +290,7 @@ enum MindMapDrawing {
             }
             let node = map.nodes[current]
             let label = MermaidMap.escape(node.label).replacingOccurrences(of: "\n", with: " ")
-            if let href = node.action.map({ MapAction.href($0, nonce: context.actionNonce) }) ?? node.url?.absoluteString ?? MermaidMap.issueURL(node.issue, context: context) {
+            if let href = node.action.map({ MapAction.href($0, nonce: context.actionNonce) }) ?? node.orderLink.map({ MapAction.orderHref($0, nonce: context.actionNonce) }) ?? node.url?.absoluteString ?? MermaidMap.issueURL(node.issue, context: context) {
                 html += "<li><a href=\"\(MermaidMap.escape(href))\">\(label)</a>"
             } else {
                 html += "<li>\(label)"

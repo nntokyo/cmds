@@ -117,6 +117,10 @@ invisible characters (zero-width or other format characters, Unicode tag charact
 emoji), and not starting with `!` or `/` (a shell or slash command in Claude Code). A label that does not qualify
 stays plain text (or keeps its issue or web link); one that does links to the question instead of to its `#123` issue.
 
+In a map written by `cmds team map`, each open order (`q1a2b3c4d · waiting`) is a link too. Clicking it shows that
+order's record as it is now, like `cmds team orders`: the pane it went to, its state, when it was kept and typed, its
+check and its first line. Nothing can be sent from that sheet.
+
 ## ER diagram
 
 ````markdown

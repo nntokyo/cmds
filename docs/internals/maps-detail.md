@@ -698,7 +698,7 @@ For both:
 
 ### Phase 4: from a map to work
 
-**Status:** labels naming a pane are links with the confirmation sheet and Send (`MapAction`, `PreviewPane.onMapAction`, `AppController+MapActions.swift`). Team map order links are not done yet. As built, after review:
+**Status:** labels naming a pane are links with the confirmation sheet and Send (`MapAction`, `PreviewPane.onMapAction`, `AppController+MapActions.swift`), and team map order nodes link to their record (`MapAction.orderID`, `PreviewPane.onMapOrder`, `AppController.showMapOrder`). As built, after review:
 - The link is `cmds-map-action:NONCE-N`: NONCE is random per render and kept with that render's list, which applies only once that page's own navigation finishes (`PreviewPane.pendingMaps`). A file cannot write a working link, and a click never resolves against another render's list.
 - `PreviewHTML.safeURL` drops targets with control characters (the browser would remove them and could turn a "relative" link into any scheme).
 - A label is an action only if the sheet can show all that is sent: exactly one tag, at most 500 characters, no format characters, tag characters, variation selectors or joiners outside emoji, private-use or unassigned code points, and not starting with `!` or `/`.
@@ -723,4 +723,7 @@ Other kinds (Gemini CLI, aider, terminals) are refused in the sheet until phase 
 
 The text is the label without the tag, after the control characters of section 3 are removed.
 
-**Team map.** Each order node links to its record in `cmds team orders`.
+**Team map.** Each order node links to its record in `cmds team orders`:
+- a node whose label starts with a queue id (`q` and 8 hex digits) and ` · ` is drawn as `cmds-map-action:NONCE-oN`, an index into the same render's list of order ids (`MermaidMap.Budget.orderLinks`, rolled back with the actions when a map is too large). A label naming a pane by tag is an action first;
+- the click shows a read-only sheet with the record as it is now (read from the team board when clicked): target pane, tag and workspace, state, when it was kept and typed, the check, and the summary. Control and format characters in names and summary are dropped or turned into spaces. Nothing can be sent or changed there;
+- an order no longer kept (the board keeps the newest 200) says so.

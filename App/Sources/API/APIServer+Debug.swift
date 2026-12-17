@@ -634,12 +634,15 @@ extension APIServer {
             guard let preview = controller.pane(id: try params.required("pane"))?.preview else {
                 throw RPCError.invalidParams("not a preview pane")
             }
+            // `order`: the `order`-th team order link instead (its read-only record sheet).
             if let index = try params.int("index") {
                 preview.debugClickMapAction(index)
+            } else if let index = try params.int("order") {
+                preview.debugClickMapAction(index, order: true)
             }
             connection.reply(id: id, result: .object(["actions": .array(preview.mapActions.map {
                 .object(["text": .string($0.text), "tag": .string($0.tag), "line": .number(Double($0.line))])
-            })]))
+            }), "orders": .array(preview.shownMap.orders.map { .string($0) })]))
         case "debug.title_buttons":
             // Tests only (#953): the focused pane's buttons in the title bar as they are now (title, enabled, on),
             // the commands moved to the … menu, and the row drawn off screen.

@@ -16,21 +16,22 @@ public enum MarkdownHTML {
     /// The page and its map actions: the labels naming a pane its `cmds-map-action:NONCE-N` links index, and the
     /// random NONCE of this render (#852 phase 4).
     public static func pageWithActions(_ markdown: String, title: String, context: MermaidMap.Context? = nil)
-        -> (html: String, actions: [MapAction], nonce: String) {
-        var actions: [MapAction] = []
+        -> (html: String, actions: [MapAction], nonce: String, orders: [String]) {
+        var budget = MermaidMap.Budget()
         var withNonce = context ?? MermaidMap.Context()
         withNonce.actionNonce = MapAction.makeNonce()
-        let body = render(markdown, context: withNonce, actions: &actions)
-        return (PreviewHTML.page(title: title, bodyClass: "markdown", body: body), actions, withNonce.actionNonce)
+        let body = render(markdown, context: withNonce, budget: &budget)
+        return (PreviewHTML.page(title: title, bodyClass: "markdown", body: body), budget.actions, withNonce.actionNonce,
+                budget.orderLinks)
     }
 
     /// The HTML body fragment for `markdown`.
     public static func render(_ markdown: String, context: MermaidMap.Context? = nil) -> String {
-        var actions: [MapAction] = []
-        return render(markdown, context: context, actions: &actions)
+        var budget = MermaidMap.Budget()
+        return render(markdown, context: context, budget: &budget)
     }
 
-    static func render(_ markdown: String, context: MermaidMap.Context?, actions: inout [MapAction]) -> String {
+    static func render(_ markdown: String, context: MermaidMap.Context?, budget: inout MermaidMap.Budget) -> String {
         let normalized = markdown.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         let raw = normalized.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         var parser = BlockParser()
@@ -38,7 +39,7 @@ public enum MarkdownHTML {
         parser.raw = raw
         parser.context = context ?? MermaidMap.Context()
         let html = parser.blocks(raw.map(expandTabs), tight: false)
-        actions = parser.budget.actions
+        budget = parser.budget
         return html
     }
 
