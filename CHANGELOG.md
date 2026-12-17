@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Schedules, kept instructions and team orders aimed at a pane that was lost (its shell killed, its workspace closed)
+  find it again when its agent's conversation is resumed in a new pane: the new pane takes the lost pane's tag once
+  the agent reports its session, instead of every schedule having to be pointed at it by hand (#919).
+
 ## [0.126.0] - 2026-12-17
 
 ### Added

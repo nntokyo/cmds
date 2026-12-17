@@ -36,6 +36,28 @@ extension AppController {
         return tag
     }
 
+    /// The pane's agent reported its session (#919): a tagged pane's session is noted (`TagHandover`); a pane without a
+    /// tag takes the tag of a lost pane whose conversation it now runs, so schedules, kept instructions and team orders
+    /// aimed at that pane come here.
+    func followTag(_ pane: Pane, session: AgentSession, now: Date) {
+        guard Self.isScheduleTarget(pane) else { return }
+        if let tag = pane.scheduleTag {
+            let known = tagSessions.first { $0.tag == tag }
+            guard known?.sessionID != session.sessionID || now.timeIntervalSince(known?.seenAt ?? .distantPast) > 3600 else { return }
+            TagHandover.note(tag: tag, sessionID: session.sessionID, now: now, in: &tagSessions)
+            scheduleSave()
+            return
+        }
+        let live = Set(workspaces.flatMap(\.orderedPanes).compactMap(\.scheduleTag))
+        guard let tag = TagHandover.tag(for: pane.sessionLineage + [session.sessionID], records: tagSessions,
+                                        liveTags: live, now: now) else { return }
+        NSLog("cmds: pane \(pane.id) runs the conversation of the lost pane tagged \(tag); it takes that tag")
+        pane.scheduleTag = tag
+        TagHandover.note(tag: tag, sessionID: session.sessionID, now: now, in: &tagSessions)
+        scheduleSave()
+        emit(.workspace(id: pane.workspaceID))
+    }
+
     /// Restoring a workspace (launch, `state.import`): its panes get their saved tags, unless another pane already has
     /// one (a tag never names two panes) or the pane is not a local terminal.
     func restoreScheduleTags(_ saved: [SessionState.PaneTag]?, in workspace: Workspace) {

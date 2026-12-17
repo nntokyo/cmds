@@ -137,6 +137,9 @@ struct SessionState: Codable {
     var tileLayouts: [TileLayoutState]? = nil
     /// Sidebar groups that are collapsed (#525, `AppController.collapsedGroups`). Added later.
     var collapsedGroups: [String]? = nil
+    /// The agent session last seen in each tagged pane, so a lost pane's tag goes to the pane its conversation is
+    /// resumed in (`TagHandover`, #919). Added later: older versions ignore it.
+    var tagSessions: [TagHandover.Record]? = nil
 }
 
 enum SessionStore {

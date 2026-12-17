@@ -120,6 +120,8 @@ final class AppController {
     /// directory; written with the session when `agentHistoryDirty`.
     var agentHistory = AppController.loadAgentHistory()
     var agentHistoryDirty = false
+    /// `TagHandover` records (saved in `session.json`, #919).
+    var tagSessions: [TagHandover.Record] = []
     /// The pull request of each workspace's branch (#174 G16).
     lazy var pullRequests = PullRequestMonitor(controller: self)
     /// Point at Element reports being followed, by the terminal they went to (AppController+PointAtElement.swift).
@@ -891,6 +893,7 @@ final class AppController {
         let groups = Set(workspaces.compactMap(\.group))
         let collapsed = collapsedGroups.filter(groups.contains).sorted()
         state.collapsedGroups = collapsed.isEmpty ? nil : collapsed
+        state.tagSessions = tagSessions.isEmpty ? nil : tagSessions
         saveTiling(into: &state, savedWorkspaces: workspaces.filter { $0.root != nil })
         return state
     }
@@ -899,6 +902,8 @@ final class AppController {
     func restore(_ state: SessionState) {
         let restored = restoreWorkspaces(state, resumeMode: AgentResumeSettings.mode)
         collapsedGroups = Set(state.collapsedGroups ?? [])
+        tagSessions = state.tagSessions ?? []
+        TagHandover.prune(&tagSessions, now: Date())
         normalizeGroups()
         selectedWorkspaceID = restored[safe: state.selectedIndex ?? 0]?.id ?? workspaces.first?.id
         if let group = selectedWorkspace?.group { collapsedGroups.remove(group) }
