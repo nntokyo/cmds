@@ -93,25 +93,21 @@ extension AppController {
                 guard let leaf = workspace(id: pane.workspaceID)?.root?.leaf(for: paneID),
                       let index = leaf.tabs.firstIndex(of: paneID) else { return NSSound.beep() }
                 let closing = command == .closeOthers ? leaf.tabs.filter { $0 != paneID } : Array(leaf.tabs[(index + 1)...])
-                // Several terminals at once (programs, agents) only after asking.
-                let terminals = closing.compactMap { self.pane(id: $0) }.filter { $0.terminal != nil }.count
-                if terminals > 0, closing.count > 1 {
-                    let alert = NSAlert()
-                    alert.messageText = String(localized: "Close \(closing.count) tabs?", comment: "Tab context menu")
-                    alert.informativeText = String(localized: "Programs running in their terminals will be ended.", comment: "Tab context menu")
-                    alert.addButton(withTitle: String(localized: "Close", comment: "Tab context menu"))
-                    alert.addButton(withTitle: String(localized: "Cancel"))
-                    guard alert.runModal() == .alertFirstButtonReturn else { return }
-                }
-                // The kept tab shows (without taking the keyboard from elsewhere).
-                if command == .closeOthers, leaf.paneID != paneID {
-                    if let workspace = workspace(id: pane.workspaceID), workspace.focusedPaneID.map(leaf.tabs.contains) == true {
-                        applyFocus(pane, in: workspace)
-                    } else {
-                        leaf.selectTab(paneID)
+                // Asks when one of them still runs something, as ⌘W does (#919).
+                confirmClosing(closing.compactMap { self.pane(id: $0) },
+                               title: String(localized: "Close \(closing.count) tabs?", comment: "Tab context menu"),
+                               window: NSApp.mainWindow) { [weak self] in
+                    guard let self, let pane = self.pane(id: paneID) else { return }
+                    // The kept tab shows (without taking the keyboard from elsewhere).
+                    if command == .closeOthers, leaf.paneID != paneID {
+                        if let workspace = self.workspace(id: pane.workspaceID), workspace.focusedPaneID.map(leaf.tabs.contains) == true {
+                            self.applyFocus(pane, in: workspace)
+                        } else {
+                            leaf.selectTab(paneID)
+                        }
                     }
+                    for id in closing { try? self.closePane(id: id) }
                 }
-                for id in closing { try? closePane(id: id) }
             case .duplicate:
                 try duplicateTab(paneID: paneID)
             case .reload:

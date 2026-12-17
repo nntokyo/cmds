@@ -12,7 +12,8 @@ extension Pane {
         if let ssh { return ssh.connected }
         guard let group = terminal.foregroundProcessGroupID else { return false }
         switch PaneProcessProbe.foreground(of: group) {
-        case .agent, .other: return true
+        case .agent: return true
+        case .other: return !PaneProcessProbe.multiplexers.contains(PaneProcessProbe.name(of: group) ?? "")
         case .shell, .unknown: return false
         }
     }
@@ -29,12 +30,19 @@ extension AppController {
     /// Runs `close` at once when none of `panes` is busy (or asking is off); otherwise asks in a sheet on `window`
     /// first, naming the busy panes. Without a window it asks in a modal alert.
     func confirmClosing(_ panes: [Pane], title: String, window: NSWindow?, then close: @escaping @MainActor () -> Void) {
+        guard Self.confirmsClosingBusyPanes else { return close() }
         let busy = panes.filter(\.closingEndsWork)
-        guard !busy.isEmpty, Self.confirmsClosingBusyPanes else { return close() }
+        guard !busy.isEmpty else { return close() }
+        // A question is up already (⌘W pressed twice, ⇧⌘W over it): that one answers; no second, app-modal one.
+        if let window, window.attachedSheet != nil { return NSSound.beep() }
         let alert = NSAlert()
         alert.messageText = title
         let names = busy.prefix(3).map { String(localized: "“\($0.title)”", comment: "A pane's name in quotes (#919)") }
-        let listed = ListFormatter.localizedString(byJoining: names) + (busy.count > 3 ? "…" : "")
+        var listed = ListFormatter.localizedString(byJoining: names)
+        if busy.count > 3 {
+            listed = String(localized: "\(names.joined(separator: ", ")) and \(busy.count - 3) more",
+                            comment: "Asking before closing busy panes (#919): three pane names and how many others")
+        }
         alert.informativeText = String(localized: "Something is still running in \(listed). Closing ends it.",
                                        comment: "Asking before closing busy panes (#919): the list names the panes")
         alert.addButton(withTitle: String(localized: "Close", comment: "Tab context menu"))
@@ -47,7 +55,7 @@ extension AppController {
             }
             if response == .alertFirstButtonReturn { close() }
         }
-        if let window, window.attachedSheet == nil {
+        if let window {
             alert.beginSheetModal(for: window) { response in MainActor.assumeIsolated { finish(response) } }
         } else {
             finish(alert.runModal())

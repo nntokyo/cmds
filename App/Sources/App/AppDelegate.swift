@@ -170,7 +170,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
         }
         guard !Self.quitWithoutConfirmation else { return .terminateNow }
-        let ends = quitEnds()
+        // Logging out, restarting or shutting down: only the agents are asked about, as before #919, so the Mac is
+        // not held up by a dev server or an SSH session.
+        let ends = Self.quitIsLogoutOrShutdown ? Array(quitEnds(agentsOnly: true)) : quitEnds()
         guard !ends.isEmpty else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = String(localized: "Quit cmds?")
@@ -181,15 +183,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
     }
 
+    /// The quit comes from a logout, restart or shutdown (the quit Apple event's reason).
+    private static var quitIsLogoutOrShutdown: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent,
+              let reason = event.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue else { return false }
+        return [kAELogOut, kAEReallyLogOut, kAEShowRestartDialog, kAERestart, kAEShowShutdownDialog, kAEShutDown]
+            .map { OSType($0) }.contains(reason)
+    }
+
     /// What quitting would end, one line each (#919): agents, other programs and SSH sessions in terminals, file
     /// transfers and browser downloads (neither is resumed at the next launch). Empty: nothing to ask about.
-    func quitEnds() -> [String] {
+    func quitEnds(agentsOnly: Bool = false) -> [String] {
         let agents = controller.workspaces.reduce(0) { $0 + $1.agentPanes.count }
         var ends: [String] = []
         if agents > 0 {
             ends.append(String(localized: "\(agents) AI agent sessions (you can resume them later from the saved sessions)",
                                comment: "Quit question list item (#919)"))
         }
+        guard !agentsOnly else { return ends }
         let programs = controller.busyNonAgentPaneCount
         if programs > 0 {
             ends.append(String(localized: "\(programs) terminals running a program or an SSH session", comment: "Quit question list item (#919)"))

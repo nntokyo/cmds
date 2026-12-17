@@ -33,13 +33,18 @@ enum PaneProcessProbe {
     enum Kind { case shell, agent, other }
 
     /// The process group leader `pid`: a shell, a coding agent (Claude Code / Codex) or something else.
+    /// Login shells beyond the POSIX family, idle at their prompt like zsh (#919: closing them never asks).
+    static let otherShells: Set<String> = ["nu", "pwsh", "elvish", "xonsh", "yash", "mksh", "oksh", "ysh", "osh", "rc", "es"]
+    /// Terminal multiplexers: closing the pane ends only the client; their sessions keep running (#919).
+    static let multiplexers: Set<String> = ["tmux", "screen", "zellij"]
+
     static func classify(pid: pid_t) -> Kind? {
         guard let info = bsdInfo(pid) else { return nil }
         if isAgent(pid) { return .agent }
         let name = withUnsafeBytes(of: info.pbi_comm) { raw in
             String(cString: raw.bindMemory(to: CChar.self).baseAddress!)
         }
-        let shells = AgentProcessClassifier.shells.subtracting(["env", "timeout", "nice", "nohup"])
+        let shells = AgentProcessClassifier.shells.subtracting(["env", "timeout", "nice", "nohup"]).union(otherShells)
         let base = name.hasPrefix("-") ? String(name.dropFirst()) : name // login shells: `-zsh`
         return shells.contains(base) ? .shell : .other
     }
