@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.122.0] - 2026-12-17
+
 ### Changed
 
 - ⌘W, ⇧⌘W, a tab's × and the sidebar's close ask first when a coding agent, another program or an SSH session still runs in the pane, not only for agents the sidebar recognised; **Don't ask again** and a checkbox in Settings › General turn it off and on (#919).
