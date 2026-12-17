@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.121.0] - 2026-12-17
+
 ### Added
 
 - Android emulators take input from agents and scripts: `cmds device ui` lists the screen's elements with where to tap, and `cmds device tap`, `swipe`, `type` and `key` act on them (MCP `device_ui`, `device_tap`, `device_swipe`, `device_type`, `device_key`). Input goes only to the emulator (#861).
