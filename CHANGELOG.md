@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.131.0] - 2026-12-17
+
 ### Added
 
 - An SSH pane whose host stops answering says so: after Return, when nothing on the screen changes for 10 seconds,
