@@ -240,7 +240,7 @@ final class Pane {
         files = nil
         self.browser = browser
         browser.paneID = id
-        title = String(localized: "Browser")
+        title = "Browser"
         container = PaneContainerView(paneID: id, content: browser)
         // `[unowned browser]` here and below: the pane keeps its view, and a strong capture made the view keep
         // itself, so a closed pane's web view and WebContent process lived until quit (#338).

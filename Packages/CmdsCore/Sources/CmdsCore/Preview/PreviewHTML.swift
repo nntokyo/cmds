@@ -183,6 +183,6 @@ public enum PreviewHTML {
         .er-close { position: absolute; top: 4px; right: 6px; border: none; background: none; color: var(--muted); font-size: 16px; }
         .cmds-map-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
         .cmds-map-note { color: var(--muted); font-size: 12px; margin-top: -10px; }
-        @media print { figure.cmds-map { overflow: visible; } figure.cmds-map svg { max-width: 100%; height: auto; } .er-bar, .er-detail { display: none; } .er-view { max-height: none; overflow: visible; border: none; } }
+        @media print { figure.cmds-map { overflow: visible; } figure.cmds-map svg { max-width: 100%; min-width: 0 !important; height: auto; } .er-bar, .er-detail { display: none; } .er-view { max-height: none; overflow: visible; border: none; } }
         """
 }

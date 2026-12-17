@@ -206,6 +206,7 @@ final class BrowserConsoleView: NSView, NSTextFieldDelegate {
         input.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         input.isBordered = false
         input.drawsBackground = false
+        input.focusRingType = .none // no room around the borderless field: a ring would touch the log and the "›"
         input.delegate = self
         input.target = self
         input.action = #selector(run)
