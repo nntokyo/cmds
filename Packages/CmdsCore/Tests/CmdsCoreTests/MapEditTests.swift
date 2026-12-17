@@ -51,6 +51,23 @@ final class MapEditTests: XCTestCase {
         XCTAssertEqual(try added(crlf, under: "root", "B"), "```mermaid\r\nmindmap\r\n  root\r\n    A\r\n    B\r\n```\r\n")
     }
 
+    /// Review of #852 phase 3: decorations stay with their node, issue numbers stay links, indentation follows the map.
+    func testDecorationsIssuesAndIndentation() throws {
+        let icons = "```mermaid\nmindmap\n  root\n    Ideas\n      Live map\n      ::icon(fa fa-map)\n    Work\n```\n"
+        XCTAssertEqual(try added(icons, under: "Ideas", "X"),
+                       "```mermaid\nmindmap\n  root\n    Ideas\n      Live map\n      ::icon(fa fa-map)\n      X\n    Work\n```\n")
+        let leaf = "```mermaid\nmindmap\n  root\n    Ideas\n    :::urgent\n```\n"
+        XCTAssertEqual(try added(leaf, under: "Ideas", "X"), "```mermaid\nmindmap\n  root\n    Ideas\n    :::urgent\n      X\n```\n")
+        XCTAssertTrue(try added(mind, under: "Work", "Fix crash #123").contains("      Fix crash #123\n"))
+        XCTAssertEqual(MapEdit.written("x #12;"), "x #35;12#59;")  // not an issue: it stays coded
+        XCTAssertEqual(MapEdit.written("#12 and #34"), "#12 and #34")
+        // Tabs with an unindented root; one space per level.
+        XCTAssertEqual(try added("```mermaid\nmindmap\nroot\n\tA\n```\n", under: "A", "B"), "```mermaid\nmindmap\nroot\n\tA\n\t\tB\n```\n")
+        XCTAssertEqual(try added("```mermaid\nmindmap\nroot\n\tA\n```\n", under: "root", "B"), "```mermaid\nmindmap\nroot\n\tA\n\tB\n```\n")
+        XCTAssertEqual(try added("```mermaid\nmindmap\n  P\n   C\n```\n", under: "P", "D"), "```mermaid\nmindmap\n  P\n   C\n   D\n```\n")
+        XCTAssertEqual(try added("```mermaid\nmindmap\n  P\n   C\n```\n", under: "C", "D"), "```mermaid\nmindmap\n  P\n   C\n    D\n```\n")
+    }
+
     private let chart = """
         ```mermaid
         gantt

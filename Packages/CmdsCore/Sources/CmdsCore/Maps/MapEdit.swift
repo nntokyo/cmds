@@ -47,11 +47,11 @@ public enum MapEdit {
     private static func strip(_ line: String) -> String { line.hasSuffix("\r") ? String(line.dropLast()) : line }
 
     /// `text` with a node `label` added as the last child of the mindmap node whose label is exactly `under`
-    /// (decoded as the preview shows it), indented 2 more (a tab more where the map uses tabs).
+    /// (decoded as the preview shows it), indented as its other children are (else one step deeper, a step being the
+    /// map's own: a tab or the spaces it uses).
     public static func addNode(in text: String, under: String, label: String) -> Result<String, Failure> {
         var lines = text.components(separatedBy: "\n")
-        let eol = text.contains("\r\n") ? "\r" : ""
-        var matches: [(node: MindMap.Node, map: MindMap)] = []
+        var matches: [(node: MindMap.Node, map: MindMap, block: Block)] = []
         var maps = 0
         for block in mermaidBlocks(lines) {
             let raw = lines[block.inner].map(strip)
@@ -59,9 +59,9 @@ public enum MapEdit {
             maps += 1
             switch MindMap.parse(prepared.lines, limit: Int.max) {
             case .failure(let failure):
-                return .failure(Failure("the mindmap at line \(block.inner.lowerBound) cannot be read: \(failure)"))
+                return .failure(Failure("the mindmap at line \(block.inner.lowerBound) cannot be read: \(failure.note)"))
             case .success(let map):
-                matches += map.nodes.filter { $0.label == under }.map { ($0, map) }
+                matches += map.nodes.filter { $0.label == under }.map { ($0, map, block) }
             }
         }
         guard maps > 0 else { return .failure(Failure("no ```mermaid mindmap in the file")) }
@@ -69,26 +69,57 @@ public enum MapEdit {
         guard matches.count == 1 else {
             return .failure(Failure("“\(under)” is the label of several nodes (lines \(matches.map { String($0.node.line) }.joined(separator: ", "))); rename one first"))
         }
-        // After the node's last descendant.
+        let map = match.map
+        func leading(_ line: Int) -> String { String(strip(lines[line - 1]).prefix { $0.isWhitespace && !$0.isNewline }) }
+        // After the node's last descendant, and after the `::icon(…)` / `:::class` lines that belong to it (Mermaid
+        // gives them to the node before them).
         var last = match.node.line
         var pending = match.node.children
         while let child = pending.popLast() {
-            last = max(last, match.map.nodes[child].line)
-            pending += match.map.nodes[child].children
+            last = max(last, map.nodes[child].line)
+            pending += map.nodes[child].children
         }
-        let parentLine = strip(lines[match.node.line - 1])
-        let leading = String(parentLine.prefix { $0.isWhitespace && !$0.isNewline })
-        let indent = leading + (leading.contains("\t") ? "\t" : "  ")
-        let written = MermaidText.label(label, limit: 200, keywords: MermaidText.mindmapKeywords)
-        lines.insert(indent + written + eol, at: last)
+        var next = last
+        while next < match.block.inner.upperBound {
+            let trimmed = strip(lines[next]).trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("::icon(") || trimmed.hasPrefix(":::") { next += 1; last = next; continue }
+            if trimmed.isEmpty || trimmed.hasPrefix("%%") { next += 1; continue }
+            break
+        }
+        // The indentation of its children; else its own plus the map's step (the first child's extra indentation).
+        let indent: String
+        if let first = match.node.children.first {
+            indent = leading(map.nodes[first].line)
+        } else {
+            let step = map.nodes.first { $0.parent != nil }.map { child -> String in
+                String(leading(child.line).dropFirst(leading(map.nodes[child.parent!].line).count))
+            } ?? "  "
+            indent = leading(match.node.line) + (step.isEmpty ? "  " : step)
+        }
+        let eol = lines[match.node.line - 1].hasSuffix("\r") ? "\r" : ""
+        lines.insert(indent + written(label) + eol, at: last)
         let result = lines.joined(separator: "\n")
-        // Read back: one node more, under the same parent label.
-        guard case .success(let after) = readMindmap(result, containing: last + 1),
-              let added = after.nodes.first(where: { $0.line == last + 1 }), let parent = added.parent,
+        // Read back: one node more, under the node asked for; every other node under the same parent as before.
+        guard case .success(let after) = readMindmap(result, containing: last + 1), after.nodes.count == map.nodes.count + 1,
+              let index = after.nodes.firstIndex(where: { $0.line == last + 1 }), let parent = after.nodes[index].parent,
+              after.nodes[parent].line == match.node.line,
               after.nodes[parent].label == under else {
-            return .failure(Failure("the edited mindmap did not read back; nothing was written"))
+            return .failure(Failure("the edited mindmap did not read back as intended; nothing was written"))
+        }
+        func shape(_ m: MindMap, skipping: Int?) -> [String] {
+            m.nodes.indices.filter { $0 != skipping }.map { m.nodes[$0].label + "\u{1}" + (m.nodes[$0].parent.map { m.nodes[$0].label } ?? "") }
+        }
+        guard shape(after, skipping: index) == shape(map, skipping: nil) else {
+            return .failure(Failure("the edited mindmap did not read back as intended; nothing was written"))
         }
         return .success(result)
+    }
+
+    /// TEXT as a node label: text, never syntax (`MermaidText.label`), but an issue number such as `#123` written as
+    /// such, so it links to the issue as one typed by hand does.
+    static func written(_ text: String) -> String {
+        let coded = MermaidText.label(text, limit: 200, keywords: MermaidText.mindmapKeywords)
+        return coded.replacingOccurrences(of: #"(?<![\w#&;])#35;([0-9]{1,7})(?![0-9;]|#[0-9])"#, with: "#$1", options: .regularExpression)
     }
 
     private static func readMindmap(_ text: String, containing line: Int) -> Result<MindMap, Failure> {
@@ -112,7 +143,7 @@ public enum MapEdit {
             charts += 1
             switch Roadmap.parse(prepared.lines, limit: Int.max) {
             case .failure(let failure):
-                return .failure(Failure("the gantt chart at line \(block.inner.lowerBound) cannot be read: \(failure)"))
+                return .failure(Failure("the gantt chart at line \(block.inner.lowerBound) cannot be read: \(failure.note)"))
             case .success(let map):
                 matches += map.tasks.filter { $0.id == id }
             }

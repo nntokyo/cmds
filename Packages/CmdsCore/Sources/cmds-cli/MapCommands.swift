@@ -256,10 +256,14 @@ extension CLI {
                     is still as it was read, and only after the edited map reads back (#852).
                     """,
                 options: ["under"]) { ctx in
-            try ctx.args.expectPositionals(2...2, usage: mapAddUsage)
-            guard let under = ctx.args[option: "under"], !under.isEmpty else { throw CLIError.usage(mapAddUsage) }
-            let file = ctx.args.positionals[0], text = ctx.args.positionals[1]
-            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { throw CLIError.usage("TEXT is empty") }
+            // After `--`, a TEXT may start with "-".
+            let words = ctx.args.positionals + (ctx.args.rest ?? [])
+            guard words.count == 2 else { throw CLIError.usage(mapAddUsage) }
+            guard let under = ctx.args[option: "under"]?.trimmingCharacters(in: .whitespacesAndNewlines), !under.isEmpty else {
+                throw CLIError.usage(mapAddUsage)
+            }
+            let file = words[0], text = words[1]
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw CLIError.usage("TEXT is empty") }
             switch MapFile.rewrite(path: absolutePath(file), { content in
                 MapEdit.addNode(in: content, under: under, label: text).map { (text: $0, outcome: .replaced) }
                     .mapError { MapFile.Failure("\(file): \($0.message)") }
@@ -276,8 +280,9 @@ extension CLI {
                     or by none writes nothing. A task already done is left as it is. The file is changed in place only
                     when it is still as it was read, and only after the chart reads back with the same dates (#852).
                     """) { ctx in
-            try ctx.args.expectPositionals(2...2, usage: mapDoneUsage)
-            let file = ctx.args.positionals[0], id = ctx.args.positionals[1]
+            let words = ctx.args.positionals + (ctx.args.rest ?? [])
+            guard words.count == 2 else { throw CLIError.usage(mapDoneUsage) }
+            let file = words[0], id = words[1]
             switch MapFile.rewrite(path: absolutePath(file), { content in
                 MapEdit.markDone(in: content, id: id).map { $0.map { (text: $0, outcome: .replaced) } }
                     .mapError { MapFile.Failure("\(file): \($0.message)") }
@@ -290,8 +295,8 @@ extension CLI {
     ]
 
     static let roadmapUsage = "cmds roadmap [--repo OWNER/NAME] [--project N [--owner O] [--start-field F] [--target-field F]] [--label A,B] [--state open|closed|all] [--limit N] [--title T] [--out FILE] [--marker NAME]"
-    static let mapAddUsage = "cmds map add FILE --under LABEL TEXT"
-    static let mapDoneUsage = "cmds map done FILE ID"
+    static let mapAddUsage = "cmds map add FILE --under LABEL [--] TEXT"
+    static let mapDoneUsage = "cmds map done FILE [--] ID"
     static let teamMapUsage = "cmds team map [--all] [--group G] [--out FILE] [--marker NAME]"
 
     /// gh's answer to `arguments` (stdout), run in `folder` with no prompts; at most 60 s.
