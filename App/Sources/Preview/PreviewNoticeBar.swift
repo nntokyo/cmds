@@ -9,6 +9,8 @@ final class PreviewNoticeBar: NSView {
     private let button = NSButton(title: "", target: nil, action: nil)
     private let separator = NSBox()
     private var action: (() -> Void)?
+    /// The button was pressed: the next text is news even when it is the same (a Resume that failed again).
+    private var pressedSinceShown = false
     private var height: NSLayoutConstraint!
 
     var text: String? { isHidden ? nil : label.stringValue }
@@ -40,12 +42,18 @@ final class PreviewNoticeBar: NSView {
         addSubview(row)
         addSubview(separator)
         height = heightAnchor.constraint(equalToConstant: 0)
+        // While hidden the bar is 0 points high: the row and separator give way instead of breaking `height`.
+        let top = row.topAnchor.constraint(equalTo: topAnchor)
+        top.priority = .defaultHigh
+        let rowBottom = row.bottomAnchor.constraint(equalTo: separator.topAnchor)
+        rowBottom.priority = .defaultHigh
+        clipsToBounds = true
         NSLayoutConstraint.activate([
             height,
             row.leadingAnchor.constraint(equalTo: leadingAnchor),
             row.trailingAnchor.constraint(equalTo: trailingAnchor),
-            row.topAnchor.constraint(equalTo: topAnchor),
-            row.bottomAnchor.constraint(equalTo: separator.topAnchor),
+            top,
+            rowBottom,
             iconView.widthAnchor.constraint(equalToConstant: 14),
             separator.leadingAnchor.constraint(equalTo: leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -73,7 +81,8 @@ final class PreviewNoticeBar: NSView {
         button.isHidden = actionTitle == nil || action == nil
         button.isEnabled = true
         self.action = action
-        let wasHidden = isHidden, changed = text != label.stringValue || wasHidden
+        let wasHidden = isHidden, changed = text != label.stringValue || wasHidden || pressedSinceShown
+        pressedSinceShown = false
         label.stringValue = text
         isHidden = false
         height.constant = 28
@@ -84,6 +93,7 @@ final class PreviewNoticeBar: NSView {
     }
 
     @objc private func pressed() {
+        pressedSinceShown = true
         button.isEnabled = false // until the action shows the next state; a second press would start twice
         action?()
     }

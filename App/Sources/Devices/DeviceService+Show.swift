@@ -61,8 +61,7 @@ extension DeviceService {
                     // A shut-down simulator makes each screenshot wait for its timeout: stop at the first failure
                     // when the device is no longer running.
                     if failures >= Self.maxLiveFailures { break }
-                    let state = (try? await self.resolve(device.id))?.state
-                    if state != .booted { break }
+                    if await self.definitelyStopped(device.id) { break }
                     continue
                 }
                 failures = 0
@@ -78,6 +77,13 @@ extension DeviceService {
             }
             guard let self else { return }
             self.live[paneID] = nil
+            // The pane now shows another device's live file (`device show` into this pane, a click): that file's
+            // own loop could not start while this one held the pane.
+            if let preview = AppController.shared.pane(id: paneID)?.preview, preview.path != file.path,
+               Self.liveStem(ofFile: preview.path) != nil {
+                await self.resume(paneID: paneID, file: preview.path)
+                return
+            }
             // Screenshots kept failing (the device shut down, the tool hung): say so in the pane and offer a resume,
             // rather than leaving the last frame up as if it were live.
             if !Task.isCancelled, self.showing(file.path, in: paneID) != nil {
@@ -98,12 +104,14 @@ extension DeviceService {
     }
 
     private func resume(paneID: String, file: String) async {
-        guard let stem = Self.liveStem(ofFile: file), live[paneID] == nil, !resuming.contains(paneID) else { return }
-        resuming.insert(paneID)
-        defer { resuming.remove(paneID) }
+        let key = paneID + "\n" + file
+        guard let stem = Self.liveStem(ofFile: file), live[paneID] == nil, !resuming.contains(key) else { return }
+        resuming.insert(key)
+        defer { resuming.remove(key) }
         let devices = await list()
         guard showing(file, in: paneID) != nil, live[paneID] == nil else { return }
-        guard let device = devices.first(where: { Self.liveStem($0.id) == stem }) else {
+        let matches = devices.filter { Self.liveStem($0.id) == stem }
+        guard let device = matches.first(where: { $0.id == stem }) ?? matches.first(where: { $0.state == .booted }) ?? matches.first else {
             showStopped(paneID: paneID, file: file, text: String(localized: "Live view stopped: the device is no longer available.", comment: "Device live view notice (#919)"))
             return
         }
@@ -111,7 +119,7 @@ extension DeviceService {
             showStopped(paneID: paneID, file: file, text: String(localized: "Live view stopped: \(device.name) is not running.", comment: "Device live view notice (#919); the device name"))
             return
         }
-        guard let first = try? await screenshotData(device), first.starts(with: [0x89, 0x50, 0x4E, 0x47]) else {
+        guard let first = try? await screenshotData(device, timeout: Self.liveTimeout), first.starts(with: [0x89, 0x50, 0x4E, 0x47]) else {
             showStopped(paneID: paneID, file: file, text: String(localized: "Live view stopped: \(device.name) did not send its screen.", comment: "Device live view notice (#919); the device name"))
             return
         }
@@ -122,8 +130,8 @@ extension DeviceService {
     }
 
     private func explainStop(paneID: String, file: String, deviceID: String, name: String) async {
-        let running = (try? await resolve(deviceID))?.state == .booted
-        let text = running
+        let stopped = await definitelyStopped(deviceID)
+        let text = !stopped
             ? String(localized: "Live view stopped: \(name) did not send its screen.", comment: "Device live view notice (#919); the device name")
             : String(localized: "Live view stopped: \(name) is not running.", comment: "Device live view notice (#919); the device name")
         showStopped(paneID: paneID, file: file, text: text)
@@ -135,6 +143,14 @@ extension DeviceService {
         preview.noticeBar.show(text, actionTitle: String(localized: "Resume", comment: "Device live view notice button (#919)")) { [weak self] in
             Task { await self?.resume(paneID: paneID, file: file) }
         }
+    }
+
+    /// True only when the device list answered and shows the device not running: a slow or failing listing (simctl
+    /// timing out after login, an offline adb serial) must not end a live view on a device that still runs.
+    private func definitelyStopped(_ deviceID: String) async -> Bool {
+        let devices = await list()
+        guard let device = devices.first(where: { $0.id == deviceID }) else { return false }
+        return device.state != .booted && device.state != .booting
     }
 
     private func paneID(of preview: PreviewPane) -> String? {
