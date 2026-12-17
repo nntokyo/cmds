@@ -1241,6 +1241,7 @@ final class AppController {
     }
 
     private func noteClosed(_ pane: Pane) {
+        paneQueue.paneClosed(pane)
         let detail = pane.browser?.currentURL?.host ?? pane.workingDirectory.map { ($0 as NSString).lastPathComponent }
         closedPanes.record(id: pane.id, kind: pane.kind, detail: detail,
                            shellExit: pane.lastCommand?.shellExited == true ? pane.lastCommand : nil, openedBy: pane.openedBy)

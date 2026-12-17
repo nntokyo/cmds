@@ -142,6 +142,16 @@ public struct PaneQueue: Codable, Equatable, Sendable {
         return items.map(\.paneTag).filter { seen.insert($0).inserted }
     }
 
+    /// How long an instruction waits for a pane that is not open (#919): one whose pane was closed while cmds was not
+    /// running, or that a workspace import replaced. A pane closed in cmds takes its instructions with it at once.
+    public static let closedPaneLifetime: TimeInterval = 24 * 3600
+
+    /// Instructions for panes that are not open (`isOpen` false for the tag) and were added more than
+    /// `closedPaneLifetime` ago.
+    public func expired(now: Date, isOpen: (String) -> Bool) -> [Item] {
+        items.filter { now.timeIntervalSince($0.createdAt) > Self.closedPaneLifetime && !isOpen($0.paneTag) }
+    }
+
     /// Takes `id` out of the queue and records how it ended. nil when it does not wait.
     @discardableResult
     public mutating func end(id: String, _ outcome: Outcome, now: Date) -> Item? {
