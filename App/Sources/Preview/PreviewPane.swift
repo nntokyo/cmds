@@ -286,6 +286,13 @@ final class PreviewPane: NSView {
     enum RenderMode { case markdown, diff, text, source, image, video, quickLook }
 
     var renderMode: RenderMode {
+        // A file that is there but cannot be read (no permission, a folder macOS protects): the text view says why,
+        // where Quick Look or the image view would show only an icon or nothing (#919).
+        let files = FileManager.default
+        var isFolder: ObjCBool = false
+        if files.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue, !files.isReadableFile(atPath: path) {
+            return .text
+        }
         switch format {
         case .markdown: return .markdown
         case .diff: return .diff
@@ -336,7 +343,13 @@ final class PreviewPane: NSView {
     private nonisolated static func renderPage(mode: RenderMode, path: String, title: String, notice: String,
                                                context: MermaidMap.Context) -> String {
         let source = readText(path)
-        let html: String
+        if let problem = source.problem {
+            // Not a blank page: say why (no permission, a folder macOS protects, the file is gone), #919.
+            let text = String(localized: "cmds cannot read this file: \(problem)", comment: "Preview of an unreadable file (#919)")
+            return PreviewHTML.page(title: title, bodyClass: "markdown",
+                                    body: "<p style=\"padding:8px 0;color:var(--muted)\">\(PreviewHTML.escape(text))</p>")
+        }
+        var html: String
         switch mode {
         case .markdown: html = MarkdownHTML.page(source.text, title: title, context: context)
         case .diff: html = DiffHTML.page(source.text, title: title)
@@ -344,6 +357,13 @@ final class PreviewPane: NSView {
         default:
             html = PreviewHTML.page(title: title, bodyClass: "markdown",
                                     body: "<pre><code>" + PreviewHTML.escape(source.text) + "</code></pre>")
+        }
+        if let encoding = source.encoding {
+            let note = String(localized: "Read as \(encoding) (not UTF-8).", comment: "Preview of a text file in another encoding (#919)")
+            if let body = html.range(of: "<body[^>]*>", options: .regularExpression) {
+                html.insert(contentsOf: "<p class=\"cmds-encoding\" style=\"margin:0 0 8px;font-size:12px;color:var(--muted)\">\(PreviewHTML.escape(note))</p>",
+                            at: body.upperBound)
+            }
         }
         guard source.truncated else { return html }
         return html.replacingOccurrences(of: "</body>", with: "<p style=\"padding:8px 16px;color:var(--muted)\">\(PreviewHTML.escape(notice))</p></body>")
@@ -378,26 +398,31 @@ final class PreviewPane: NSView {
         webView?.evaluateJavaScript("window.scrollTo(0, \(y))")
     }
 
-    private nonisolated static func readText(_ path: String) -> (text: String, truncated: Bool) {
-        guard let handle = FileHandle(forReadingAtPath: path) else { return ("", false) }
+    /// The file's text (UTF-8, else a Japanese encoding or UTF-16, #919), or why it cannot be read.
+    private nonisolated static func readText(_ path: String) -> (text: String, truncated: Bool, encoding: String?, problem: String?) {
+        let handle: FileHandle
+        do {
+            handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
+        } catch {
+            return ("", false, nil, (error as NSError).localizedFailureReason ?? error.localizedDescription)
+        }
         defer { try? handle.close() }
-        let data = (try? handle.read(upToCount: PreviewFormat.maxRenderedBytes + 1)) ?? Data()
+        let data: Data
+        do {
+            data = try handle.read(upToCount: PreviewFormat.maxRenderedBytes + 1) ?? Data()
+        } catch {
+            return ("", false, nil, (error as NSError).localizedFailureReason ?? error.localizedDescription)
+        }
         let truncated = data.count > PreviewFormat.maxRenderedBytes
-        let bytes = truncated ? data.prefix(PreviewFormat.maxRenderedBytes) : data
-        return (String(decoding: bytes, as: UTF8.self), truncated)
+        let decoded = PreviewText.decode(truncated ? data.prefix(PreviewFormat.maxRenderedBytes) : data, truncated: truncated)
+        return (decoded.text, truncated, decoded.encoding, nil)
     }
 
     private static func looksLikeText(_ path: String) -> Bool {
         guard let handle = FileHandle(forReadingAtPath: path) else { return false }
         defer { try? handle.close() }
         guard let data = try? handle.read(upToCount: 8192) else { return false }
-        if data.isEmpty { return true }
-        if data.contains(0) { return false }
-        // A multi-byte character may be cut at the end of the sample.
-        for cut in 0...3 where data.count > cut {
-            if String(data: data.dropLast(cut), encoding: .utf8) != nil { return true }
-        }
-        return false
+        return PreviewText.looksLikeText(sample: data)
     }
 
     // MARK: - Content views

@@ -775,6 +775,8 @@ saves; a deleted file shows a placeholder until it is back).
 - Images in an image view; PDF, video, Office documents and text/code via Quick Look.
 - Markdown rendered GitHub style (light/dark, local images from the file's folder; scripts are disabled).
 - Unified diffs (`.diff`, `.patch`, or `cmds open --diff`) coloured with line numbers.
+- Text that is not UTF-8 is read as Shift_JIS, EUC-JP, ISO-2022-JP or UTF-16 (with its byte order mark) when it is one
+  of them, and the pane says which; a file cmds may not read says why instead of showing a blank page.
 
 Open one with **File › Open in Preview…** (⇧⌘O), by ⌘-clicking a file path printed in a terminal (`path:line[:col]`
 works too; URLs, folders and missing files open in their default app instead), or with `cmds open`:
