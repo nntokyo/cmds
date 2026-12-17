@@ -150,8 +150,10 @@ extension CLI {
                     milestone when issues have them. --title T names the chart.
                     Prints a ```mermaid block; --out FILE and --marker NAME (default roadmap) as in `cmds er`.
                     Titles are written as text, never as Mermaid syntax.
+                    --every SECONDS (60 to 86400, with --out) writes it again at that interval until Ctrl-C; a failure
+                    on the first run stops it, later ones are reported.
                     """,
-                options: ["repo", "project", "owner", "start-field", "target-field", "label", "state", "limit", "title", "out", "marker"]) { ctx in
+                options: ["repo", "project", "owner", "start-field", "target-field", "label", "state", "limit", "title", "out", "marker", "every"]) { ctx in try repeating(ctx) { ctx in
             try ctx.args.expectPositionals(0...0, usage: roadmapUsage)
             let marker = try mapMarker(ctx, default: "roadmap")
             let state = ctx.args[option: "state"] ?? "open"
@@ -212,7 +214,7 @@ extension CLI {
                 printError("warning: \(output.items) bars; cmds' preview draws up to \(MermaidMap.maxItemsPerDocument) per file (try --label or --limit)")
             }
             try writeBlock(output.lines, out: ctx.args[option: "out"], marker: marker)
-        },
+        } },
         Command(name: "team map", usage: teamMapUsage,
                 summary: "Write the team board as a Mermaid mindmap: groups, agent panes, their states and open orders.",
                 details: """
@@ -223,8 +225,9 @@ extension CLI {
                     otherwise workspaces are their ids and groups are numbered.
                     Prints a ```mermaid block; --out FILE and --marker NAME (default team) as in `cmds er`. It
                     describes this Mac's panes: keep the file outside a repository you share.
+                    --every SECONDS (60 to 86400, with --out) writes it again at that interval until Ctrl-C.
                     """,
-                options: ["group", "out", "marker"], flags: ["all"]) { ctx in
+                options: ["group", "out", "marker", "every"], flags: ["all"]) { ctx in try repeating(ctx) { ctx in
             try ctx.args.expectPositionals(0...0, usage: teamMapUsage)
             let marker = try mapMarker(ctx, default: "team")
             // As an agent asks: the answer says whether the user allows names (paneText).
@@ -245,7 +248,7 @@ extension CLI {
                 printError("warning: \(output.items) nodes; cmds' preview draws up to \(MermaidMap.maxItemsPerDocument) per file (try --group)")
             }
             try writeBlock(output.lines, out: ctx.args[option: "out"], marker: marker)
-        },
+        } },
         Command(name: "map add", usage: mapAddUsage,
                 summary: "Add a node to a Mermaid mindmap in a Markdown file, under the node with that label.",
                 details: """
@@ -294,10 +297,10 @@ extension CLI {
         },
     ]
 
-    static let roadmapUsage = "cmds roadmap [--repo OWNER/NAME] [--project N [--owner O] [--start-field F] [--target-field F]] [--label A,B] [--state open|closed|all] [--limit N] [--title T] [--out FILE] [--marker NAME]"
+    static let roadmapUsage = "cmds roadmap [--repo OWNER/NAME] [--project N [--owner O] [--start-field F] [--target-field F]] [--label A,B] [--state open|closed|all] [--limit N] [--title T] [--out FILE [--every SECONDS]] [--marker NAME]"
     static let mapAddUsage = "cmds map add FILE --under LABEL [--] TEXT"
     static let mapDoneUsage = "cmds map done FILE [--] ID"
-    static let teamMapUsage = "cmds team map [--all] [--group G] [--out FILE] [--marker NAME]"
+    static let teamMapUsage = "cmds team map [--all] [--group G] [--out FILE [--every SECONDS]] [--marker NAME]"
 
     /// gh's answer to `arguments` (stdout), run in `folder` with no prompts; at most 60 s.
     static func ghData(_ gh: String, _ arguments: [String], folder: String) throws -> Data {
@@ -317,6 +320,54 @@ extension CLI {
         return Data(result.out.utf8)
     }
 
+    /// `--every N` (#852 phase 3): runs `body` now and then every N seconds (60 to 86,400) until interrupted, in this
+    /// CLI, not as an app timer; a later run that fails is reported and the next one still comes (the first run's
+    /// failure ends it). Needs `--out`. Without `--every`, runs `body` once.
+    static func repeating(_ ctx: Context, _ body: (Context) throws -> Void) throws {
+        guard ctx.args[option: "every"] != nil else { return try body(ctx) }
+        guard let seconds = try ctx.args.int("every"), (60...86_400).contains(seconds) else {
+            throw CLIError.usage("--every: seconds, 60 to 86400")
+        }
+        guard ctx.args[option: "out"] != nil else { throw CLIError.usage("--every needs --out FILE") }
+        try Repeater(seconds: seconds).run { try body(ctx) }
+    }
+
+    /// The loop of `--every`, with its clock and sleep replaceable for tests.
+    struct Repeater {
+        var seconds: Int
+        var now: () -> Date = Date.init
+        /// Sleeps at most this long at a time, so the wall-clock deadline is kept across the Mac's sleep (a sleep is
+        /// measured in uptime, which stops while the Mac sleeps).
+        var sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
+        var report: (String) -> Void = { line in print(line); fflush(stdout) }
+        var reportError: (String) -> Void = { printError($0) }
+        /// Runs before stopping; nil: forever (tests stop after some runs).
+        var runs: Int? = nil
+
+        func run(_ body: () throws -> Void) throws {
+            let clock = DateFormatter()
+            clock.dateFormat = "HH:mm:ss"
+            var deadline = now()
+            var count = 0
+            while runs.map({ count < $0 }) ?? true {
+                // Each run's temporary Foundation objects go with it (a loop may run for days).
+                do {
+                    try autoreleasepool { try body() }
+                } catch {
+                    // The first run's error ends it (a wrong option, gh not signed in); later ones are reported.
+                    if count == 0 { throw error }
+                    reportError("\(clock.string(from: now())) \((error as? CLIError)?.message ?? "\(error)")")
+                }
+                count += 1
+                // From the start of the run, so runs do not drift; one missed while the Mac slept runs once on waking.
+                deadline = max(deadline.addingTimeInterval(TimeInterval(seconds)), now())
+                report("next at \(clock.string(from: deadline)) (every \(seconds) s; Ctrl-C stops)")
+                guard runs.map({ count < $0 }) ?? true else { break }
+                while now() < deadline { sleep(min(deadline.timeIntervalSince(now()), 30)) }
+            }
+        }
+    }
+
     /// `--marker` (only with `--out`), checked; `fallback` without it.
     static func mapMarker(_ ctx: Context, default fallback: String) throws -> String {
         let marker = ctx.args[option: "marker"] ?? fallback
@@ -331,7 +382,15 @@ extension CLI {
             print(lines.joined(separator: "\n"))
             return
         }
-        switch MapFile.replaceBlock(path: absolutePath(out), marker: marker, with: lines) {
+        // Ctrl-C waits for the write to end, so a file written in place is never left half done (`--every`).
+        var block = sigset_t(), previous = sigset_t()
+        sigemptyset(&block)
+        sigaddset(&block, SIGINT)
+        sigaddset(&block, SIGTERM)
+        sigprocmask(SIG_BLOCK, &block, &previous)
+        let written = MapFile.replaceBlock(path: absolutePath(out), marker: marker, with: lines)
+        sigprocmask(SIG_SETMASK, &previous, nil)
+        switch written {
         case .failure(let failure): throw CLIError.failure(failure.message)
         case .success(let outcome):
             switch outcome {
