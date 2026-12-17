@@ -285,10 +285,10 @@ public enum ScheduleRunTiming {
                 return waited >= agentStartTimeout ? .fail(.agentDidNotStart) : .wait
             }
         }
-        // The pane's Claude account is at its limit and no switch moves it (#858): the prompt would only get the limit
+        // The pane's Claude account (or Codex account, #919) is at its limit and no switch moves it (#858): the prompt would only get the limit
         // error. Waited for the switch or the reset within `accountWait`; the schedule's next run takes over when it
         // comes round first. (A message for the agent is kept for the pane instead: its queue holds it the same way.)
-        if o.paneAccountLimited, !o.accountSwitchInProgress, o.agent == .claude {
+        if o.paneAccountLimited, !o.accountSwitchInProgress, o.agent == .claude || o.agent == .codex {
             if !expect.ownsPane, let left = o.untilNextRun, left <= handOverLead, left > -handOverLead {
                 return .skip(.accountStillLimited)
             }

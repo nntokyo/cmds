@@ -804,8 +804,9 @@ Then, if you have accounts set up:
   1 cannot move (p12: …)."
 
 While a pane's account is limited and no switch is moving it, [queued instructions](queue.md) and team orders for it
-wait (`cmds queue list`: "the pane's Claude account is at its limit"); they are typed once it has moved, the limit has
-reset or its Claude Code is seen working again, never into an agent that cannot answer.
+wait (`cmds queue list`: "the pane's agent account is at its limit"); they are typed once it has moved, the limit has
+reset or its Claude Code is seen working again, never into an agent that cannot answer. Codex panes wait the same way
+while Codex's usage limit is used up ([queue](queue.md#when-it-is-typed)).
 
 Switching to the next account in order that has not hit its limit, in that pane only:
 

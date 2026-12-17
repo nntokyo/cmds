@@ -81,8 +81,15 @@ final class ScheduleRunTimingTests: XCTestCase {
         other.untilNextRun = nil
         other.sessionID = "zzz"
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: other, elapsed: 1, expect: session), .skip(.differentSession))
+        // A Codex pane whose account used up its limit waits the same way (#919).
         var codexPane = codex()
         codexPane.paneAccountLimited = true
+        codexPane.accountFreeIn = 3600
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: codexPane, elapsed: 1, expect: anyAgent), .holdForPaneLimit)
+        codexPane.accountFreeIn = nil
+        XCTAssertEqual(T.step(state: .waitingForAgent, observation: codexPane, elapsed: 1, expect: anyAgent),
+                       .fail(.accountStillLimited))
+        codexPane.paneAccountLimited = false
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: codexPane, elapsed: 1, expect: anyAgent), .paste)
         // Not limited: the prompt goes in.
         XCTAssertEqual(T.step(state: .waitingForAgent, observation: agent(), elapsed: 1, expect: session), .paste)

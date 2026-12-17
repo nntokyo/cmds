@@ -379,6 +379,28 @@ extension AgentLimits {
     public var exhaustedReset: Date? {
         limits.filter { $0.usedPercent >= 100 }.compactMap(\.resetsAt).max()
     }
+
+    /// The agent cannot take a turn at `now`: a window that has not reset yet is used up (100 % or more). Nil when it
+    /// can; else when it can again (the latest reset among those windows), or `.unknown` when one has no reset time
+    /// (Codex's refusal without one, counted for `unknownResetLifetime`). Queued instructions and schedule runs for a
+    /// Codex pane wait on it (#919).
+    public func blocked(at now: Date) -> Blocked? {
+        guard let active = active(at: now) else { return nil }
+        let used = active.limits.filter { $0.usedPercent >= 100 }
+        guard !used.isEmpty else { return nil }
+        if used.contains(where: { $0.resetsAt == nil }) { return .unknown }
+        return used.compactMap(\.resetsAt).max().map { .until($0) } ?? .unknown
+    }
+
+    public enum Blocked: Equatable, Sendable {
+        case until(Date)
+        case unknown
+
+        public var resetsAt: Date? {
+            if case .until(let date) = self { return date }
+            return nil
+        }
+    }
 }
 
 // MARK: - Lenient decoding helpers

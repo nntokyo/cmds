@@ -239,10 +239,14 @@ extension ScheduleRunner {
                                    enterAt: run.enterAt, now: now)
         // An instruction kept for the pane is being typed (`PaneQueueRunner`): wait for it.
         o.otherInputInProgress = controller.paneQueue.isTyping(in: pane)
-        // The pane's Claude account is at its limit and no switch moves it (#858).
+        // The pane's Claude account is at its limit and no switch moves it (#858), or its Codex account (#919).
         if run.record.state == .waitingForAgent, o.agent == .claude, let limit = controller.paneAccountLimit(pane, now: now) {
             o.paneAccountLimited = true
             o.accountFreeIn = limit.resetsAt.timeIntervalSince(now)
+        } else if run.record.state == .waitingForAgent, o.agent == .codex, let blocked = controller.paneCodexLimit(pane, now: now) {
+            // The same for a Codex pane whose account has used up its limit (#919); no reset time: the run fails.
+            o.paneAccountLimited = true
+            o.accountFreeIn = blocked.resetsAt?.timeIntervalSince(now)
         }
         if run.record.state == .waitingForAgent, o.foreground == .agent, o.choiceOnScreen || o.inputBoxMissing {
             run.startDialogAt = now

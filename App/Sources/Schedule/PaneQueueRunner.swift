@@ -215,7 +215,11 @@ final class PaneQueueRunner {
             observation = pane.typingObservation(terminal, stability: &delivery.screen, checksAgentOnTerminal: delivery.phase == .waiting,
                                                  enterAt: delivery.enterAt, now: now)
             observation.otherInputInProgress = controller.scheduleRunner.active.contains { $0.record.pane == pane.id }
-            observation.paneAccountLimited = observation.agent == .claude && controller.isOnLimitedAccount(pane, now: now)
+            switch observation.agent {
+            case .claude?: observation.paneAccountLimited = controller.isOnLimitedAccount(pane, now: now)
+            case .codex?: observation.paneAccountLimited = controller.paneCodexLimit(pane, now: now) != nil
+            default: break
+            }
         } else {
             observation.paneExists = false
         }

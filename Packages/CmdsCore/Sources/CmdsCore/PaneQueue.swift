@@ -187,7 +187,8 @@ public enum PaneQueueHold: String, Codable, Sendable {
     case otherProgram
     /// A schedule run uses the pane, an account switch is in progress or a resume is queued.
     case otherInput
-    /// The pane's Claude account is at its limit and no switch is moving it: the agent could not answer (#858).
+    /// The pane's Claude account (or Codex account, #919) is at its limit and no switch is moving it: the agent could
+    /// not answer (#858).
     case accountLimited
     /// No pane has the tag now (closed, or not restored).
     case paneNotFound
@@ -202,7 +203,7 @@ public enum PaneQueueHold: String, Codable, Sendable {
         case .agentNotRunning: return "no agent runs in the pane"
         case .otherProgram: return "another program runs in the pane"
         case .otherInput: return "a schedule run, account switch or resume is using the pane"
-        case .accountLimited: return "the pane's Claude account is at its limit (it waits for a switch or the reset)"
+        case .accountLimited: return "the pane's agent account is at its limit (it waits for a switch or the reset)"
         case .paneNotFound: return "the pane is not open"
         }
     }

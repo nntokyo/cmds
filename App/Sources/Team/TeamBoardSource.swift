@@ -151,7 +151,9 @@ final class TeamBoardSource {
             let member = members.first { $0.tag == order.toTag }
             let target = member.flatMap { controller.pane(id: $0.pane) }
             // A turn that stopped at the account limit: checked once the switch (or the reset) let the pane go on (#858).
-            let held = target.map { $0.isSwitchingAccount || controller.isOnLimitedAccount($0, now: now) } ?? false
+            let held = target.map {
+                $0.isSwitchingAccount || controller.isOnLimitedAccount($0, now: now) || controller.paneCodexLimit($0, now: now) != nil
+            } ?? false
             let hit = target?.limitHitAt
             let history = tracker.history(pane: member?.pane ?? order.toPane)
             let ended = hit.flatMap { hit in order.typedAt.map { TeamOrderBook.turnEnded(history: history, typedAt: $0, before: hit) } } ?? false
