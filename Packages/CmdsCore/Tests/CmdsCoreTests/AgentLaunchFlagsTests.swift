@@ -30,7 +30,7 @@ final class AgentLaunchFlagsTests: XCTestCase {
     }
 
     func testCodexKeepsSessionOptionsAndSkipsTheSubcommand() {
-        let argv = ["node", "/opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js", "resume", "019a", "--yolo", "-m", "gpt-5.5",
+        let argv = ["node", "/opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js", "resume", "019a", "--yolo", "--full-auto", "--oss", "-m", "gpt-5.5",
                     "-c", "model_reasoning_effort=high", "-c", "notify=[\"x\"]", "--sandbox=workspace-write"]
         XCTAssertEqual(F.kept(agent: .codex, arguments: argv),
                        ["--yolo", "-m", "gpt-5.5", "-c", "model_reasoning_effort=high", "--sandbox", "workspace-write"])

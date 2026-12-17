@@ -231,13 +231,12 @@ enum PaneProcessProbe {
 
     /// The options the `agent` in the pane started with that a resume repeats (`AgentLaunchFlags`, #919): read from
     /// the foreground process when it is that agent, else (Claude Code under a wrapper) from the Claude Code process on
-    /// the same terminal. nil when none is found.
+    /// the same terminal. [] when it has none to keep, nil when no such process is found.
     static func launchFlags(onTerminalOf group: pid_t, agent: AgentKind) -> [String]? {
         var pid: pid_t? = agentKind(of: group) == agent ? group : nil
         if pid == nil, agent == .claude { pid = claudePID(onTerminalOf: group) }
         guard let pid else { return nil }
-        let flags = AgentLaunchFlags.kept(agent: agent, arguments: arguments(pid, max: 64))
-        return flags.isEmpty ? nil : flags
+        return AgentLaunchFlags.kept(agent: agent, arguments: arguments(pid, max: 64))
     }
 
     private static func arguments(_ pid: pid_t, max: Int = 6) -> [String] {

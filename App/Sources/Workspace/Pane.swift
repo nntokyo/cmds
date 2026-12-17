@@ -56,6 +56,9 @@ final class Pane {
     // Resuming agent sessions (AppController+AgentSessions.swift, docs/guide/ai-agents.md "Resuming sessions").
     /// The resumable agent session that ran here last (Claude Code / Codex / Antigravity with a session id). Saved in the session.
     var agentSession: AgentSession?
+    /// The agent process `agentSession.flags` were read from (#919): another one (a restart of the agent, a resume
+    /// typed by hand) is read again, so options left out since are not brought back.
+    var agentFlagsProcess: (pid: pid_t, startedAt: Date)?
     /// A session from the previous run (or from before an SSH disconnect) offered for resuming.
     var resumeOffer: AgentSession?
     /// Resume was requested (button, `agent.resume`, mode Always): typed once the shell prompt is ready.

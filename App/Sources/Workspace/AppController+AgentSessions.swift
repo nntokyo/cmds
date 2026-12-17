@@ -54,19 +54,22 @@ extension AppController {
         let title = AgentResume.cleanTitle(pane.title)
         var record: AgentSession
         let isNew: Bool
+        var flagsChanged = false
         if var existing = pane.agentSession, existing.sessionID == id, existing.agent == usage.agent, existing.host == host {
             existing.lastSeen = max(existing.lastSeen, usage.updatedAt)
             existing.model = usage.model ?? existing.model
             existing.title = title ?? existing.title
+            if let flags = launchFlagsIfNewProcess(pane, agent: usage.agent) {
+                let now = flags.isEmpty ? nil : flags
+                flagsChanged = now != existing.flags
+                existing.flags = now
+            }
             record = existing
             isNew = false
         } else {
-            // The options it was started with, for the resume command (#919); a local pane only.
-            let flags = host == nil ? pane.terminal?.foregroundProcessGroupID.flatMap {
-                PaneProcessProbe.launchFlags(onTerminalOf: $0, agent: usage.agent)
-            } : nil
+            let flags = launchFlagsIfNewProcess(pane, agent: usage.agent, force: true)
             record = AgentSession(agent: usage.agent, sessionID: id, cwd: pane.workingDirectory, host: host, title: title,
-                                  model: usage.model, lastSeen: usage.updatedAt, flags: flags)
+                                  model: usage.model, lastSeen: usage.updatedAt, flags: flags.flatMap { $0.isEmpty ? nil : $0 })
             isNew = true
         }
         applyAccount(to: &record, in: pane)
@@ -83,10 +86,25 @@ extension AppController {
             pane.lineageAwaitsReport = false
             endResumingIfBack(pane, sessionID: id)
         }
-        if isNew || record.lastSeen.timeIntervalSince(pane.agentSessionSavedAt ?? .distantPast) > 60 {
+        if isNew || flagsChanged || record.lastSeen.timeIntervalSince(pane.agentSessionSavedAt ?? .distantPast) > 60 {
             pane.agentSessionSavedAt = record.lastSeen
             scheduleSave()
         }
+    }
+
+    /// The options the pane's agent process was started with, for the resume command (#919), when that process is not
+    /// the one they were last read from (or `force`); [] when it has none, nil when nothing is to change (the same
+    /// process, an SSH pane, no process found).
+    private func launchFlagsIfNewProcess(_ pane: Pane, agent: AgentKind, force: Bool = false) -> [String]? {
+        guard pane.ssh == nil, let group = pane.terminal?.foregroundProcessGroupID,
+              let started = PaneProcessProbe.startDate(of: group) else { return nil }
+        if !force, let last = pane.agentFlagsProcess, last.pid == group, last.startedAt == started { return nil }
+        guard let flags = PaneProcessProbe.launchFlags(onTerminalOf: group, agent: agent) else {
+            // Not the agent in the foreground (yet): try again on a later report.
+            return force ? [] : nil
+        }
+        pane.agentFlagsProcess = (group, started)
+        return flags
     }
 
     /// The agent was seen to exit on its own: nothing to resume later.

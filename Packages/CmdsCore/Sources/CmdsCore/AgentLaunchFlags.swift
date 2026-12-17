@@ -18,10 +18,10 @@ public enum AgentLaunchFlags {
         "--add-dir": .path,
     ]
 
-    /// Options `codex resume` takes as well as `codex`.
+    /// Options `codex resume` takes as well as `codex` (codex-cli 0.165). Not `--full-auto`, which newer versions
+    /// refuse (a session started with it would never resume), nor `--oss` (it needs its provider).
     private static let codex: [String: Value] = [
-        "--dangerously-bypass-approvals-and-sandbox": .none, "--yolo": .none, "--full-auto": .none, "--search": .none,
-        "--oss": .none,
+        "--dangerously-bypass-approvals-and-sandbox": .none, "--yolo": .none, "--search": .none,
         "-m": .word, "--model": .word, "-s": .word, "--sandbox": .word, "-a": .word, "--ask-for-approval": .word,
         "-p": .word, "--profile": .word, "--add-dir": .path, "-c": .assignment, "--config": .assignment,
     ]
