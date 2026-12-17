@@ -229,13 +229,24 @@ enum PaneProcessProbe {
         }
     }
 
-    private static func arguments(_ pid: pid_t) -> [String] {
+    /// The options the `agent` in the pane started with that a resume repeats (`AgentLaunchFlags`, #919): read from
+    /// the foreground process when it is that agent, else (Claude Code under a wrapper) from the Claude Code process on
+    /// the same terminal. nil when none is found.
+    static func launchFlags(onTerminalOf group: pid_t, agent: AgentKind) -> [String]? {
+        var pid: pid_t? = agentKind(of: group) == agent ? group : nil
+        if pid == nil, agent == .claude { pid = claudePID(onTerminalOf: group) }
+        guard let pid else { return nil }
+        let flags = AgentLaunchFlags.kept(agent: agent, arguments: arguments(pid, max: 64))
+        return flags.isEmpty ? nil : flags
+    }
+
+    private static func arguments(_ pid: pid_t, max: Int = 6) -> [String] {
         var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = 64 * 1024
         var buffer = [UInt8](repeating: 0, count: size)
         guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return [] }
         return buffer.withUnsafeBytes { raw in
-            ProcessArguments.parse(UnsafeRawBufferPointer(rebasing: raw[0..<size]))?.arguments ?? []
+            ProcessArguments.parse(UnsafeRawBufferPointer(rebasing: raw[0..<size]), maxArguments: max)?.arguments ?? []
         }
     }
 }

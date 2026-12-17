@@ -61,8 +61,12 @@ extension AppController {
             record = existing
             isNew = false
         } else {
+            // The options it was started with, for the resume command (#919); a local pane only.
+            let flags = host == nil ? pane.terminal?.foregroundProcessGroupID.flatMap {
+                PaneProcessProbe.launchFlags(onTerminalOf: $0, agent: usage.agent)
+            } : nil
             record = AgentSession(agent: usage.agent, sessionID: id, cwd: pane.workingDirectory, host: host, title: title,
-                                  model: usage.model, lastSeen: usage.updatedAt)
+                                  model: usage.model, lastSeen: usage.updatedAt, flags: flags)
             isNew = true
         }
         applyAccount(to: &record, in: pane)
