@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The menu bar's reply panel shows a long choice of an agent's question whole, on up to three lines, with its wrapped
+  lines under the label. A permission option such as "Yes, and don't ask again for … commands in …" was cut to one
+  line, hiding what it allows from then on (#985).
+
 ## [0.138.0] - 2026-12-18
 
 ### Added

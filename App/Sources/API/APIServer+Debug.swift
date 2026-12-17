@@ -637,12 +637,16 @@ extension APIServer {
                 let alert = AppController.ownStatusLineAlert(place: "web", folder: "~/.claude-work", script: "~/.claude-work/statusline.sh")
                 alert.layout()
                 png = alert.window.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+            case "menubar_reply":
+                // The menu bar's reply panel for `workspace` (#213, #962: a question's options), never shown.
+                png = MenuBarReplyPanel.debugOffscreenSnapshot(workspaceID: try params.required("workspace"),
+                                                               controller: controller, dark: try params.bool("dark") ?? false)
             case "sidebar":
                 // The sidebar's rows (#525: group headers), drawn off screen (`dark`: in the dark appearance).
                 let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
                 png = sidebar?.debugRowsSnapshot(dark: try params.bool("dark") ?? false)
             default:
-                throw RPCError.invalidParams("what must be settings, schedule_editor, passwords, profiles, claude_accounts, share_config, copy_settings, own_status_line or sidebar")
+                throw RPCError.invalidParams("what must be settings, schedule_editor, passwords, profiles, claude_accounts, share_config, copy_settings, own_status_line, menubar_reply or sidebar")
             }
             guard let png else { throw RPCError.invalidParams("nothing to draw") }
             // `windowsShown`: windows of this instance on screen besides the main one (should stay 0).

@@ -4,7 +4,7 @@ import CmdsCore
 /// The menu bar reply panel's views (#213): header, note, mirror, the agent's choices, reply field and key bar, hints.
 extension MenuBarReplyPanel {
     /// Space around the content and the panel's corner radius.
-    private static let margin: CGFloat = 12
+    static let margin: CGFloat = 12
     private static let cornerRadius: CGFloat = 10
     /// Rows of the pane the mirror shows at once (it scrolls to the rest of the visible screen), and at least.
     private static let mirrorRows = 24
