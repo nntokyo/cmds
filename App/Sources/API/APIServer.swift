@@ -528,7 +528,8 @@ final class APIServer {
                 workspaceTitle: try params.string("workspace"),
                 // Without `from` (CMDS_PANE_ID unset): the agent's pane the calling process runs in, if any (#993), so
                 // its check-back has someone to tell. Only a record: `from` does not change what may be typed.
-                from: try params.string("from") ?? requestPeer.flatMap { controller.agentPane(runningProcess: $0)?.id },
+                from: try params.string("from") ?? requestPeer.flatMap { controller.agentPane(runningProcess: $0) }
+                    .flatMap { AppController.isScheduleTarget($0) ? $0.id : nil },
                 checkMinutes: try params.int("checkMinutes"), shell: shell)
             var answer = try JSONValue.from(order)
             if case .object(var fields) = answer { fields["position"] = .number(Double(position)); answer = .object(fields) }
