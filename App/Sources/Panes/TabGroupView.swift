@@ -105,6 +105,8 @@ final class TabBarView: NSView, NSDraggingSource {
     private var dropIndex: Int? {
         didSet { if dropIndex != oldValue { needsDisplay = true } }
     }
+    /// VoiceOver's elements for the tabs, ⌄ and + (TabBarView+Accessibility.swift).
+    var accessibilityElementsCache: [TabBarAccessibilityElement] = []
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -120,12 +122,14 @@ final class TabBarView: NSView, NSDraggingSource {
 
     func update(tabs: [TabItem], selected: String?, active: Bool) {
         guard tabs != self.tabs || selected != selectedID || active != self.active else { return }
+        let changed = tabs.map(\.paneID) != self.tabs.map(\.paneID) || selected != selectedID
         self.tabs = tabs
         selectedID = selected
         self.active = active
         updateVisibleRange()
         needsDisplay = true
         toolTip = nil
+        if changed { NSAccessibility.post(element: self, notification: .layoutChanged) }
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -167,7 +171,7 @@ final class TabBarView: NSView, NSDraggingSource {
         return max(min(Self.maxTabWidth, (available / CGFloat(visible.count)).rounded(.down)), 1)
     }
 
-    private func tabRect(_ index: Int) -> NSRect {
+    func tabRect(_ index: Int) -> NSRect {
         NSRect(x: CGFloat(index - visible.lowerBound) * tabWidth, y: 0, width: tabWidth, height: bounds.height)
     }
 
@@ -179,7 +183,7 @@ final class TabBarView: NSView, NSDraggingSource {
     #endif
 
     /// The overflow menu's button, after the visible tabs (when they do not all fit).
-    private var overflowRect: NSRect? {
+    var overflowRect: NSRect? {
         guard overflowing else { return nil }
         return NSRect(x: CGFloat(visible.count) * tabWidth, y: 0, width: Self.overflowWidth, height: bounds.height)
     }
@@ -190,7 +194,7 @@ final class TabBarView: NSView, NSDraggingSource {
                       width: Self.closeSize, height: Self.closeSize)
     }
 
-    private var plusRect: NSRect {
+    var plusRect: NSRect {
         NSRect(x: CGFloat(visible.count) * tabWidth + (overflowing ? Self.overflowWidth : 0), y: 0,
                width: Self.plusWidth, height: bounds.height)
     }
@@ -428,7 +432,7 @@ final class TabBarView: NSView, NSDraggingSource {
     }
 
     /// Every tab, the shown one checked; choosing one shows it.
-    private func showOverflowMenu(below rect: NSRect) {
+    func showOverflowMenu(below rect: NSRect) {
         overflowMenu().popUp(positioning: nil, at: NSPoint(x: rect.minX, y: rect.maxY + 2), in: self)
     }
 

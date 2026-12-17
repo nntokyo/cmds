@@ -59,6 +59,17 @@ enum TabBarDebug {
                                 "canSuspend": .bool(browser.canSuspend), "suspended": .bool(browser.isSuspended),
                                 "inWindow": .bool(browser.window != nil)])
             })
+        case "axPress", "axClose":
+            // VoiceOver (#919): press the accessibility element at `index` of the bar's children, or run a tab's
+            // Close Tab action.
+            let parts = bar.accessibilityParts()
+            guard let index, parts.indices.contains(index) else { throw RPCError.invalidParams("index must name an element") }
+            if params?["action"]?.stringValue == "axPress" {
+                result["done"] = .bool(parts[index].accessibilityPerformPress())
+            } else {
+                guard let close = parts[index].accessibilityCustomActions()?.first else { throw RPCError.notFound("no action") }
+                result["done"] = .bool(close.handler?() ?? false)
+            }
         case "resize":
             guard let width = params?["width"]?.intValue, width > 0 else { throw RPCError.invalidParams("width must be positive") }
             bar.setFrameSize(NSSize(width: CGFloat(width), height: bar.frame.height))
@@ -74,6 +85,16 @@ enum TabBarDebug {
         result["visible"] = .array([.number(Double(now.visible.lowerBound)), .number(Double(now.visible.upperBound))])
         result["icons"] = .array(now.tabs.map { .bool($0.icon != nil) })
         result["focused"] = controller.selectedWorkspace?.focusedPaneID.map(JSONValue.string) ?? .null
+        // What VoiceOver reads: each child's role, label, value, help, actions and whether it has a frame.
+        result["accessibility"] = .array(now.accessibilityParts().map { element in
+            .object(["role": .string(element.accessibilityRole()?.rawValue ?? ""),
+                     "subrole": .string(element.accessibilitySubrole()?.rawValue ?? ""),
+                     "label": .string(element.accessibilityLabel() ?? ""),
+                     "value": (element.accessibilityValue() as? NSNumber).map { .number($0.doubleValue) } ?? .null,
+                     "help": element.accessibilityHelp().map(JSONValue.string) ?? .null,
+                     "actions": .array((element.accessibilityCustomActions() ?? []).map { .string($0.name) }),
+                     "onScreen": .bool(element.accessibilityFrame().width > 0)])
+        })
         return .object(result)
     }
 
