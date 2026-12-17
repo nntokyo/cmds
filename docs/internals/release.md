@@ -142,9 +142,12 @@ notifications. Check them on the signed build before publishing it.
 9. GitHub release for the tag with the CHANGELOG section and the DMG attached (`gh release create vX.Y.Z
    build/release/cmds-X.Y.Z.dmg --notes-file <section>`). It must exist before the appcast is deployed: the
    appcast downloads the DMG from it.
-10. Website: point the download button, version, size, SHA-256 (from `latest.json`), date and GitHub links in
-   `site/public/index.html`, `site/public/en/index.html` and the guide pages at the new release, then deploy
-   (below). Every installed release from 0.2.0 on picks the update up within a day.
+10. Website: `python3 -I scripts/release/update-site.py build/release/cmds-X.Y.Z.dmg` points the download button,
+   version, size, SHA-256, date and GitHub links in `site/public/index.html`, `site/public/en/index.html` and the guide
+   pages at the new release (from the DMG itself, after make-appcast.sh: it checks the DMG against the feed; the date
+   is today in UTC, `--date` for another day, `--check` to only compare). It stops without writing when a page lacks
+   one of those fields. Commit the pages with the appcast, then deploy (below). Every installed release from 0.2.0 on
+   picks the update up within a day.
 
 ### Automatic updates
 
