@@ -246,9 +246,52 @@ extension CLI {
             }
             try writeBlock(output.lines, out: ctx.args[option: "out"], marker: marker)
         },
+        Command(name: "map add", usage: mapAddUsage,
+                summary: "Add a node to a Mermaid mindmap in a Markdown file, under the node with that label.",
+                details: """
+                    Adds TEXT as the last child of the node whose label is exactly LABEL (as the preview shows it, with
+                    entity codes such as #58; decoded), indented two spaces more. The label must name one node in the
+                    file's ```mermaid mindmap blocks; otherwise nothing is written and the lines of the candidates are
+                    listed. TEXT is written as text, never as Mermaid syntax. The file is changed in place only when it
+                    is still as it was read, and only after the edited map reads back (#852).
+                    """,
+                options: ["under"]) { ctx in
+            try ctx.args.expectPositionals(2...2, usage: mapAddUsage)
+            guard let under = ctx.args[option: "under"], !under.isEmpty else { throw CLIError.usage(mapAddUsage) }
+            let file = ctx.args.positionals[0], text = ctx.args.positionals[1]
+            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { throw CLIError.usage("TEXT is empty") }
+            switch MapFile.rewrite(path: absolutePath(file), { content in
+                MapEdit.addNode(in: content, under: under, label: text).map { (text: $0, outcome: .replaced) }
+                    .mapError { MapFile.Failure("\(file): \($0.message)") }
+            }) {
+            case .failure(let failure): throw CLIError.failure(failure.message)
+            case .success: print("added “\(text)” under “\(under)” in \(file)")
+            }
+        },
+        Command(name: "map done", usage: mapDoneUsage,
+                summary: "Mark a task of a Mermaid gantt chart in a Markdown file done, by its id.",
+                details: """
+                    Adds the done tag to the task whose id is ID (the value written before its start date, as in
+                    `Login page :a1, 2026-12-01, 3d`). Tasks are named by id, never by label. An id used by several tasks
+                    or by none writes nothing. A task already done is left as it is. The file is changed in place only
+                    when it is still as it was read, and only after the chart reads back with the same dates (#852).
+                    """) { ctx in
+            try ctx.args.expectPositionals(2...2, usage: mapDoneUsage)
+            let file = ctx.args.positionals[0], id = ctx.args.positionals[1]
+            switch MapFile.rewrite(path: absolutePath(file), { content in
+                MapEdit.markDone(in: content, id: id).map { $0.map { (text: $0, outcome: .replaced) } }
+                    .mapError { MapFile.Failure("\(file): \($0.message)") }
+            }) {
+            case .failure(let failure): throw CLIError.failure(failure.message)
+            case .success(.unchanged): print("\(id) is already done in \(file)")
+            case .success: print("marked \(id) done in \(file)")
+            }
+        },
     ]
 
     static let roadmapUsage = "cmds roadmap [--repo OWNER/NAME] [--project N [--owner O] [--start-field F] [--target-field F]] [--label A,B] [--state open|closed|all] [--limit N] [--title T] [--out FILE] [--marker NAME]"
+    static let mapAddUsage = "cmds map add FILE --under LABEL TEXT"
+    static let mapDoneUsage = "cmds map done FILE ID"
     static let teamMapUsage = "cmds team map [--all] [--group G] [--out FILE] [--marker NAME]"
 
     /// gh's answer to `arguments` (stdout), run in `folder` with no prompts; at most 60 s.
