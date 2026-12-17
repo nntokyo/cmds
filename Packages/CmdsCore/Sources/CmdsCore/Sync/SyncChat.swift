@@ -206,9 +206,10 @@ public struct SyncChatComposer: Codable, Equatable, Sendable {
 public enum SyncChat {
     /// Items per page, as the Mac's chat view shows them (`ChatTranscriptView.pageSize`).
     public static let pageSize = 200
-    /// UTF-8 bytes of the items of one `chat` at most (well under the frame limit, and quick over Bluetooth): a page
+    /// UTF-8 bytes of the items of one `chat` at most (a quarter of the frame limit, room for JSON escapes, and quick
+    /// over Bluetooth): a page
     /// of long items has fewer.
-    public static let pageBytes = 384 * 1024
+    public static let pageBytes = 256 * 1024
     /// Characters kept of a tool's result and of a command's output (the chat shows them folded).
     public static let resultLimit = 2_000
     /// Characters kept of a prompt, reply or note.

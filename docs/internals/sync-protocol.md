@@ -499,15 +499,15 @@ phone, as the Mac's chat view does (View › Show as Chat): Claude Code and Anti
   failed?, images?, added?, removed?, time?}`; `kind` is a string (prompt, reply, tool, command, compacted,
   interrupted, notice, images, thinking), a newer one shows as a note. Tool results and command output are cut at
   2,000 characters, other text at 24,000; images are sent as a count only.
-- **Pages** are the Mac chat view's: 200 items, fewer when their text passes 384 KB (`SyncChat.page`).
+- **Pages** are the Mac chat view's: 200 items, fewer when their text passes 256 KB (`SyncChat.page`).
 - **`composer {agent, state, working, question?, options?}`**: what the message box may do now, from the agent's
   screen (`ChatSendGate`): `ready`, `question` (its numbered options), `typed`, `otherMode`, `notAtPrompt`, `working`
   (agy while it works), `notRunning`; an unknown state reads as not at the prompt.
 - **`chatAction {id, paneID, action, text?, number?, label?, question?}`** → **`chatActionResult {id, ok, reason?}`**:
   `send` pastes `text` into the agent's input and presses Return only when the agent shows it there
   (`AppController.chatSend`, as the Mac's chat view; `unsent` when it does not, the text stays in the agent's input);
-  `pick` picks option `number` only while the question on screen still reads `question` with that option's `label`
-  (`questionChanged` otherwise); `stop` presses Esc only while the agent works. Refused with `notNow` when the message
+  `pick` (with `label`, required) picks option `number` only while the question on screen still reads `question` with
+  that option's `label` (`questionChanged` otherwise); `stop` presses Esc only while the agent works. Refused with `notNow` when the message
   box may not do that, `noChat`, `invalid` (empty, over 16 KB, unknown action) or `rateLimited` (the `input` limits).
 - **Who acts.** A paired phone is its owner's, as its `input` already is: its sends, picks and Stop count as the
   person's (`noteHumanInput`), not as an agent's. The guard of #858/#965 (an agent may not type into another pane that

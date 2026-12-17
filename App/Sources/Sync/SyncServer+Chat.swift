@@ -42,7 +42,9 @@ extension SyncServer {
             guard let follow = client.chatFollow, follow.paneID == request.paneID, follow.opened else {
                 return sendError(.badRequest, "follow the pane's chat first", to: client)
             }
-            let end = min(max(0, before), follow.start)
+            // Always the page before what the phone has now (a reset may have moved it since it asked).
+            _ = before
+            let end = min(follow.start, follow.items.count)
             let start = SyncChat.page(follow.items, end: end)
             let page = Array(follow.items[start..<end])
             follow.sent = page + follow.sent
@@ -100,9 +102,11 @@ extension SyncServer {
         }
         follow.reading = true
         let reader = follow.reader
+        // Items are converted again only when the file changed (and once at the start).
+        let first = !follow.opened
         Self.chatQueue.async {
             var items: [SyncChatItem]?
-            if let reader, reader.read() || !reader.transcript.items.isEmpty {
+            if let reader, reader.read() || first {
                 let transcript = reader.transcript
                 items = zip(transcript.items, transcript.times).map { SyncChat.item($0, time: $1) }
             }
@@ -132,7 +136,12 @@ extension SyncServer {
                              items: follow.sent, reset: true, composer: composer)), to: client)
             return
         }
-        let shown = follow.start <= items.count ? Array(items[follow.start...]) : []
+        guard follow.start <= items.count else {
+            // Fewer items than the phone has (the file was replaced under the same session): from the start.
+            follow.opened = false
+            return sendChatChanges(follow, pane: pane, to: client)
+        }
+        let shown = Array(items[follow.start...])
         let change = SyncChat.firstChange(follow.sent, shown)
         guard change != nil || composer != follow.composer else { return }
         follow.composer = composer
@@ -174,11 +183,11 @@ extension SyncServer {
             }
             if !accepted { answer(false, .notNow) }
         case .pick?:
-            guard let number = action.number else { return answer(false, .invalid) }
+            guard let number = action.number, action.label != nil else { return answer(false, .invalid) }
             guard case .question(let current)? = pane.chatGateVerdict,
                   current.question == action.question,
                   let option = current.options.first(where: { $0.number == number }),
-                  action.label == nil || option.label == action.label else { return answer(false, .questionChanged) }
+                  option.label == action.label else { return answer(false, .questionChanged) }
             guard spendInput(1, from: client) else { return answer(false, .rateLimited) }
             // The owner's tap on a paired phone, as a click on the Mac's chat view (`chatPick`).
             pane.terminal?.noteHumanInput()
@@ -186,6 +195,7 @@ extension SyncServer {
             answer(true)
         case .stop?:
             guard pane.chatAgentWorking else { return answer(false, .notNow) }
+            guard spendInput(1, from: client) else { return answer(false, .rateLimited) }
             controller.chatStop(pane)
             answer(true)
         case nil:

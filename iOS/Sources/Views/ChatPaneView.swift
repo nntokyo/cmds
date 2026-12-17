@@ -27,8 +27,9 @@ struct ChatPaneView: View {
                             .accessibilityIdentifier("chat.earlier")
                         }
                         if let chat {
-                            ForEach(Array(chat.items.enumerated()), id: \.offset) { index, item in
-                                ChatItemRow(item: item).id(chat.start + index)
+                            // By index in the conversation, so rows keep their identity when an earlier page goes in front.
+                            ForEach(Array(zip(chat.start..., chat.items)), id: \.0) { index, item in
+                                ChatItemRow(item: item).id(index)
                             }
                         }
                         Color.clear.frame(height: 1).id("bottom")

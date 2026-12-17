@@ -286,7 +286,10 @@ extension AppController {
               let message = ChatMessageText.pasteable(text) else { return false }
         terminal.pasteText(message)
         DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [weak pane] in
-            guard let pane else { return }
+            guard let pane else {
+                sent?(false)
+                return
+            }
             let mayPress = pane.chatMayPressReturn(message)
             if mayPress {
                 pane.terminal?.sendText("\r")
