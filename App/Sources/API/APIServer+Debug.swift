@@ -59,6 +59,10 @@ extension APIServer {
                 connection.reply(id: id, result: ["png_base64": .string(png.base64EncodedString())])
                 return true
             }
+            // `imageZoom` (#919): "bigger" / "smaller" / "actual" as the View menu, "double" as a double-click on the
+            // picture; the reply adds the picture's magnification.
+            let imageZoom = try params.string("imageZoom")
+            if let imageZoom { preview.debugZoomImage(imageZoom) }
             // `dark`: the pane in the dark appearance (pages follow it through prefers-color-scheme), then back.
             let dark = try params.bool("dark")
             Task { @MainActor in
@@ -66,8 +70,14 @@ extension APIServer {
                 if let dark { preview.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
                 if dark != nil { try? await Task.sleep(nanoseconds: 400_000_000) }
                 await respond(id, to: connection) {
-                    ["png_base64": .string(try await preview.debugSnapshot().base64EncodedString()),
-                     "loads": .number(Double(preview.debugLoadCount))]
+                    var result: [String: JSONValue] = [
+                        "png_base64": .string(try await preview.debugSnapshot().base64EncodedString()),
+                        "loads": .number(Double(preview.debugLoadCount))]
+                    if let zoom = preview.debugImageMagnification {
+                        result["magnification"] = .number(Double(zoom.magnification))
+                        result["fits"] = .bool(zoom.fits)
+                    }
+                    return .object(result)
                 }
                 if dark != nil { preview.appearance = before }
             }
