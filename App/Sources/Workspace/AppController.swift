@@ -1254,6 +1254,7 @@ final class AppController {
 
     private func noteClosed(_ pane: Pane) {
         paneQueue.paneClosed(pane)
+        DeviceService.shared.paneClosed(pane.id)
         // Closed by the user (its shell still ran): its tag is not handed to a pane resuming its conversation (#919).
         if pane.lastCommand?.shellExited != true, let tag = pane.scheduleTag { forgetTagSession(tag) }
         let detail = pane.browser?.currentURL?.host ?? pane.workingDirectory.map { ($0 as NSString).lastPathComponent }

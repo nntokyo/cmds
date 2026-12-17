@@ -96,9 +96,11 @@ final class APIServer {
                     }
                 }
             case let method where DeviceAPI.methods.contains(method):
-                // Simulators and emulators (#861): the tools run off the main thread.
+                // Simulators and emulators (#861): the tools run off the main thread. `from` (the CLI's and MCP
+                // server's CMDS_PANE_ID) counts only when the caller really runs in that pane, for the team board.
+                let caller = callerPane(try params.string("from"), connection)
                 Task { @MainActor in
-                    await respond(id, to: connection) { try await DeviceAPI.perform(method, params) }
+                    await respond(id, to: connection) { try await DeviceAPI.perform(method, params, caller: caller) }
                 }
             case "account.config_check":
                 // Read only, local socket only (#858): files are read off the main thread.
@@ -430,6 +432,14 @@ final class APIServer {
         } catch {
             connection.reply(id: id, error: Self.rpcError(error))
         }
+    }
+
+    /// `from` when the connection's process runs in that local pane's terminal (an agent there, its MCP server or a
+    /// command it started); nil otherwise.
+    private func callerPane(_ from: String?, _ connection: SocketConnection) -> String? {
+        guard let from, let pane = try? controller.resolvePane(from), let peer = connection.peerPID,
+              PaneProcessProbe.runs(peer, inTerminalOf: pane) else { return nil }
+        return pane.id
     }
 
     func respond(_ id: Int, to connection: SocketConnection, _ body: () async throws -> JSONValue) async {

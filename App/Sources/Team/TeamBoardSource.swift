@@ -295,7 +295,8 @@ final class TeamBoardSource {
             contextHigh: contextHigh(pane.id, percent: usage?.contextUsedPercent), costUSD: usage?.costUSD,
             limits: limits, queued: controller.paneQueue.waitingCount(for: pane),
             last: TeamBoard.last(observation, state: reading.state), program: observation.program,
-            lastCommand: kind == .terminal ? pane.lastCommand : nil, isSelf: pane.id == caller)
+            lastCommand: kind == .terminal ? pane.lastCommand : nil,
+            devices: DeviceService.shared.users.names(pane: pane.id, now: now), isSelf: pane.id == caller)
     }
 
     private func agentName(_ kind: MemberKind, pane: String) -> String? {

@@ -11,41 +11,48 @@ extension MCPServer {
         return .number(value)
     }
 
+    /// A `device.*` call naming our pane (`from`) for the team board (#861).
+    private func deviceCall(_ method: String, _ params: [String: JSONValue?], _ timeout: TimeInterval) throws -> JSONValue {
+        var params = params
+        if let pane = envPane { params["from"] = .string(pane) }
+        return try call(method, params, timeout)
+    }
+
     /// The device_* (simulators, emulators) and video_* tools; nil for another tool.
     func runDeviceOrVideoTool(_ name: String, _ arguments: JSONValue) throws -> [JSONValue]? {
         switch name {
         case "device_list":
             struct List: Decodable { var devices: [DeviceInfo] }
-            let devices = try call("device.list", [:], 60).decode(List.self).devices
+            let devices = try deviceCall("device.list", [:], 60).decode(List.self).devices
             return [Self.text(devices.isEmpty ? "No simulators or emulators on this Mac." : devices.map(CLI.deviceLine).joined(separator: "\n"))]
         case "device_boot":
-            let device = try call("device.boot", ["device": .string(try argument(arguments, "device")),
+            let device = try deviceCall("device.boot", ["device": .string(try argument(arguments, "device")),
                                                   "force": .bool(arguments["force"]?.boolValue == true)], 420).decode(DeviceInfo.self)
             return [Self.text("Running: " + CLI.deviceLine(device))]
         case "device_shutdown":
-            let device = try call("device.shutdown", ["device": .string(try argument(arguments, "device"))], 90).decode(DeviceInfo.self)
+            let device = try deviceCall("device.shutdown", ["device": .string(try argument(arguments, "device"))], 90).decode(DeviceInfo.self)
             return [Self.text("Stopped: " + CLI.deviceLine(device))]
         case "device_show":
-            let opened = try call("device.show", ["device": .string(try argument(arguments, "device")), "pane": envPane.json], 60)
+            let opened = try deviceCall("device.show", ["device": .string(try argument(arguments, "device")), "pane": envPane.json], 60)
             let id = try recordOpenedPane(opened)
             return [Self.text("Showing the device's screen in preview pane \(id).")]
         case "device_install":
-            _ = try call("device.install", ["device": .string(try argument(arguments, "device")),
+            _ = try deviceCall("device.install", ["device": .string(try argument(arguments, "device")),
                                             "path": .string(absolutePath(try argument(arguments, "path")))], 360)
             return [Self.text("Installed.")]
         case "device_launch":
             var params: [String: JSONValue] = ["device": .string(try argument(arguments, "device")), "app": .string(try argument(arguments, "app"))]
             if let raw = arguments["arguments"], raw != .null { params["arguments"] = raw }
-            let result = try call("device.launch", params, 90)
+            let result = try deviceCall("device.launch", params, 90)
             return [Self.text(result["result"]?.stringValue ?? "Started.")]
         case "device_terminate":
-            _ = try call("device.terminate", ["device": .string(try argument(arguments, "device")), "app": .string(try argument(arguments, "app"))], 60)
+            _ = try deviceCall("device.terminate", ["device": .string(try argument(arguments, "device")), "app": .string(try argument(arguments, "app"))], 60)
             return [Self.text("Stopped.")]
         case "device_open_url":
-            _ = try call("device.open_url", ["device": .string(try argument(arguments, "device")), "url": .string(try argument(arguments, "url"))], 60)
+            _ = try deviceCall("device.open_url", ["device": .string(try argument(arguments, "device")), "url": .string(try argument(arguments, "url"))], 60)
             return [Self.text("Opened.")]
         case "device_screenshot":
-            let path = try call("device.screenshot", ["device": .string(try argument(arguments, "device"))], 60)["path"]?.stringValue ?? ""
+            let path = try deviceCall("device.screenshot", ["device": .string(try argument(arguments, "device"))], 60)["path"]?.stringValue ?? ""
             var note = "Screenshot: \(path)"
             if arguments["show"]?.boolValue == true,
                let opened = try? call("pane.open_file", ["pane": envPane.json, "path": .string(path), "focus": .bool(false)], Self.requestTimeout),
@@ -63,11 +70,11 @@ extension MCPServer {
                 }
                 seconds = Int(value)
             }
-            let path = try call("device.record", ["device": .string(try argument(arguments, "device")), "seconds": .number(Double(seconds))],
+            let path = try deviceCall("device.record", ["device": .string(try argument(arguments, "device")), "seconds": .number(Double(seconds))],
                                 TimeInterval(seconds + 270))["path"]?.stringValue ?? ""
             return [Self.text("Recording (\(seconds) s): \(path)")]
         case "device_tap":
-            _ = try call("device.tap", ["device": .string(try argument(arguments, "device")),
+            _ = try deviceCall("device.tap", ["device": .string(try argument(arguments, "device")),
                                         "x": try pixel(arguments, "x"), "y": try pixel(arguments, "y")], 60)
             return [Self.text("Tapped.")]
         case "device_swipe":
@@ -79,23 +86,23 @@ extension MCPServer {
                 }
                 params["ms"] = .number(ms)
             }
-            _ = try call("device.swipe", params, 60)
+            _ = try deviceCall("device.swipe", params, 60)
             return [Self.text("Swiped.")]
         case "device_type":
             guard let text = arguments["text"]?.stringValue else { throw ToolError(message: "missing argument: text") }
-            _ = try call("device.type", ["device": .string(try argument(arguments, "device")), "text": .string(text)], 60)
+            _ = try deviceCall("device.type", ["device": .string(try argument(arguments, "device")), "text": .string(text)], 60)
             return [Self.text("Typed.")]
         case "device_key":
-            _ = try call("device.key", ["device": .string(try argument(arguments, "device")), "key": .string(try argument(arguments, "key"))], 60)
+            _ = try deviceCall("device.key", ["device": .string(try argument(arguments, "device")), "key": .string(try argument(arguments, "key"))], 60)
             return [Self.text("Pressed.")]
         case "device_ui":
-            let text = try call("device.ui", ["device": .string(try argument(arguments, "device"))], 120)["text"]?.stringValue ?? ""
+            let text = try deviceCall("device.ui", ["device": .string(try argument(arguments, "device"))], 120)["text"]?.stringValue ?? ""
             return [Self.text(text)]
         case "device_logs":
             var params: [String: JSONValue] = ["device": .string(try argument(arguments, "device"))]
             if let app = arguments["app"]?.stringValue, !app.isEmpty { params["app"] = .string(app) }
             if let lines = arguments["lines"]?.doubleValue { params["lines"] = .number(lines.rounded()) }
-            let text = try call("device.logs", params, 120)["text"]?.stringValue ?? ""
+            let text = try deviceCall("device.logs", params, 120)["text"]?.stringValue ?? ""
             return [Self.text(text.isEmpty ? "(no log lines)" : text)]
         case "video_info":
             let path = absolutePath(try argument(arguments, "path"))

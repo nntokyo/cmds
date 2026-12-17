@@ -115,6 +115,14 @@ public struct DeviceInfo: Codable, Equatable, Sendable {
 Names resolve case-insensitively to one device, or the command fails and lists the candidates. Not in
 `RemoteAPIPolicy.allowedMethods` (SSH-pane sockets get 403), like `pane.split`.
 
+**Who uses which device (team board):** every `device.*` call may carry `from`, the caller's pane (the CLI and the MCP
+server send `CMDS_PANE_ID`). It counts only when the connecting process runs in that local pane's terminal
+(`PaneProcessProbe.runs`), so another pane or a process outside cmds cannot claim a device for a pane. A successful call
+makes the device that pane's (`DeviceUsers`: one user per device, the last); a shutdown frees it whoever asks; a
+listing that shows it stopped, the pane closing or two hours without use free it too. `team.status` members carry
+`devices` (names), `cmds team` shows a `devices` column when a pane has one, and the team map lists them under the
+pane (names only when the map may show workspace names).
+
 **Logs:**
 - iOS: `simctl spawn <udid> log show --last 2m --style compact`, with `--predicate 'process == "<exe>"'` when an app
   is named. `--follow` uses `log stream`.

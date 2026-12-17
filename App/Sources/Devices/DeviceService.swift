@@ -14,6 +14,10 @@ final class DeviceService {
     static let shared = DeviceService()
     /// Devices being recorded now (`record`), one recording each.
     var recording: Set<String> = []
+    /// Which pane used which device last, for the team board (#861).
+    private(set) var users = DeviceUsers()
+    /// The last listing, so a use is noted without running simctl and adb again.
+    private var lastList: [DeviceInfo] = []
 
     enum Failure: Error, CustomStringConvertible {
         case toolMissing(String)
@@ -191,12 +195,31 @@ final class DeviceService {
                 save()
             }
         }
-        return (iosDevices + androidDevices).map { device in
+        let devices = (iosDevices + androidDevices).map { device in
             var device = device
             device.startedByCmds = device.platform == .ios ? started.ios.contains(device.id)
                 : started.android.contains { "avd:" + $0.avd == device.id }
             return device
         }
+        lastList = devices
+        // A platform whose tool gave nothing (missing, timed out) says nothing about its devices.
+        let listed = Set(devices.map(\.platform))
+        let running = Set(devices.filter { $0.state == .booted || $0.state == .booting }.map(\.id))
+        users.keep(running: running.union(users.uses.keys.filter { id in
+            !listed.contains(id.hasPrefix("avd:") ? .android : .ios)
+        }))
+        return devices
+    }
+
+    /// A `device.*` call from `pane` succeeded (#861): the device it named is that pane's on the team board, or no
+    /// one's after `shutdown`. Resolved in the last listing (every call lists first).
+    func noteUse(_ query: String, pane: String, shutdown: Bool) {
+        guard case .one(let device) = DeviceList.resolve(query, in: lastList) else { return }
+        if shutdown { users.forget(device: device.id) } else { users.note(device: device.id, name: device.name, pane: pane, at: Date()) }
+    }
+
+    func paneClosed(_ pane: String) {
+        users.forget(pane: pane)
     }
 
     private func listIOS() async -> [DeviceInfo] {

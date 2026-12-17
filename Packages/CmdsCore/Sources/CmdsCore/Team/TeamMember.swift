@@ -102,13 +102,15 @@ public struct TeamMember: Codable, Equatable, Sendable {
     /// A terminal's foreground program while one runs (its short name, never its arguments).
     public var program: String?
     public var lastCommand: FinishedCommand?
+    /// Simulators and emulators this pane's programs used last and that still run (#861, `DeviceUsers`), by name.
+    public var devices: [String]?
     public var isSelf: Bool
 
     public init(pane: String, tag: String? = nil, workspace: String, workspaceTitle: String, group: String? = nil,
                 host: String? = nil, kind: MemberKind, agent: String? = nil, account: String? = nil, switchingTo: String? = nil, state: MemberState,
                 since: Date, error: TurnError? = nil, ask: AskKind? = nil, contextPercent: Double? = nil, contextHigh: Bool? = nil,
                 costUSD: Double? = nil, limits: [UsageLimit]? = nil, queued: Int = 0, last: String? = nil,
-                program: String? = nil, lastCommand: FinishedCommand? = nil, isSelf: Bool = false) {
+                program: String? = nil, lastCommand: FinishedCommand? = nil, devices: [String]? = nil, isSelf: Bool = false) {
         self.pane = pane
         self.tag = tag
         self.workspace = workspace
@@ -131,6 +133,7 @@ public struct TeamMember: Codable, Equatable, Sendable {
         self.last = last
         self.program = program
         self.lastCommand = lastCommand
+        self.devices = devices
         self.isSelf = isSelf
     }
 
