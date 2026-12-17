@@ -31,8 +31,13 @@ public enum ClaudeBackgroundCommands {
     public static func summary(_ arguments: [String]) -> String {
         guard let flag = arguments.firstIndex(of: "-c"), flag + 1 < arguments.count,
               let command = evaluated(arguments[flag + 1]) else { return "a shell command" }
+        let flat = flatten(command)
+        return flat.isEmpty ? "a shell command" : flat
+    }
+
+    /// A command on one line, cut to `summaryLimit`.
+    public static func flatten(_ command: String) -> String {
         let flat = command.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        guard !flat.isEmpty else { return "a shell command" }
         return flat.count > summaryLimit ? String(flat.prefix(summaryLimit - 1)) + "…" : flat
     }
 

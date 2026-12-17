@@ -19607,6 +19607,28 @@
         }
       }
     },
+    "Wake-up after restart (%@)": {
+      "comment": "schedule name: cmds wakes a session at the time of a job or wait a restart cut off",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再起動後の起床（%@）"
+          }
+        }
+      }
+    },
+    "wait": {
+      "comment": "schedule name: a background wait cut off by a restart",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待ち"
+          }
+        }
+      }
+    },
     "warning": {
       "comment": "memory pressure",
       "localizations": {
