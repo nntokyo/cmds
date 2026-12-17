@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.125.0] - 2026-12-17
+
 ### Fixed
 
 - A device's live view no longer freezes silently: when the device shuts down or stops sending its screen, a line
