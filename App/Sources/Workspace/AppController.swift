@@ -623,6 +623,12 @@ final class AppController {
         return terminal.visibleText()
     }
 
+    /// Rows above the screen (#969): 0 on the alternate screen (Claude Code, vim, less keep none) or before anything
+    /// scrolled off; nil when the engine cannot tell.
+    func historyRowCount(paneID: String?) throws -> Int? {
+        try terminal(for: paneID).scrollbar().map { max(0, $0.total - $0.rows) }
+    }
+
     /// `pane.export` and Pane › Export Scrollback… (#253): the pane's whole scrollback and screen, as plain text or
     /// with `ansi` colours, into a new file at `path` (absolute; an existing one only with `force`) with mode 0600.
     /// Read in chunks of rows (`ScrollbackExport.Job`) with the main actor free between them, written beside the target
