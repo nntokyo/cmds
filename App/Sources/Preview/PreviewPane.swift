@@ -49,13 +49,19 @@ final class PreviewPane: NSView {
 
     var format: PreviewFormat { forcedFormat ?? PreviewFormat.forFile(path) }
     var fileName: String { (path as NSString).lastPathComponent }
-    /// The device a live view shows (#987): its name and OS, set while `path` is that view's PNG.
-    var liveDevice: (name: String, detail: String?)? {
+    /// The device a live view shows (#987): its name, its OS and the view's PNG (`file`).
+    var liveDevice: (name: String, detail: String?, file: String)? {
         didSet { updateHeader(); onStateChange?() }
     }
-    /// The device of a live view, only while this pane still shows its PNG.
+    /// The device of a live view, only while this pane still shows that view's PNG (not another file, nor another
+    /// device's view opened here).
     private var shownDevice: (name: String, detail: String?)? {
-        DeviceService.liveStem(ofFile: path) != nil ? liveDevice : nil
+        // The same file however it was named (/tmp is /private/tmp).
+        func same(_ a: String, _ b: String) -> Bool {
+            a == b || URL(fileURLWithPath: a).resolvingSymlinksInPath().path == URL(fileURLWithPath: b).resolvingSymlinksInPath().path
+        }
+        guard let liveDevice, same(liveDevice.file, path) else { return nil }
+        return (liveDevice.name, liveDevice.detail)
     }
     /// What the header, the sidebar and `cmds ls` call this pane: the device of a live view, else the file's name.
     var displayName: String { shownDevice?.name ?? fileName }
@@ -672,7 +678,7 @@ final class PreviewPane: NSView {
         nameLabel.stringValue = displayName
         let directory = (path as NSString).deletingLastPathComponent.abbreviatingHome
         // A live view: the device's OS in place of cmds' own folder (the button still reveals the file).
-        pathButton.title = shownDevice.map { $0.detail ?? "" } ?? directory
+        pathButton.title = shownDevice?.detail.flatMap { $0.isEmpty ? nil : $0 } ?? directory
         pathButton.toolTip = String(localized: "Reveal in Finder — \(path)")
         iconView.image = NSWorkspace.shared.icon(forFile: path)
         openButton.isEnabled = fileExists
