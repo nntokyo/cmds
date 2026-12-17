@@ -99,7 +99,9 @@ pane: Needs Input, then Working, Idle, Stopped. Plain shells get no state.
 ## Splitting and focusing panes
 
 - **Pane › Split Right** (⌘D) / **Split Down** (⇧⌘D) opens a terminal next to the focused pane, in that pane's
-  directory. Drag the divider to resize.
+  directory. Drag the divider to resize (a double-click evens it), or use **Pane › Move Divider Left / Right / Up /
+  Down** (⌃⌘ + arrow keys, as Ghostty's): the nearest divider across that direction from the focused pane moves 40 pt a
+  press, down to 60 pt a side; VoiceOver says where it is now. Not while a pane is zoomed.
 - ⌥⌘ + arrow keys move the focus; **View › Zoom Pane** (⇧⌘↩) shows one pane alone until toggled back.
 - ⌘W closes the focused pane, ⇧⌘W the workspace. When a coding agent, another program (a build, a dev server) or an
   SSH session still runs there, they ask first, naming the panes (so do a tab's ×, a middle click, **Close Other Tabs**

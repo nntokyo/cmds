@@ -408,6 +408,11 @@ extension APIServer {
             // Tests only (#919): run ⌘W / ⌘⇧W through the menu commands, read and answer the question they show, and
             // the list the quit question would show. `action`: state (default), pane, workspace, answer (`button`).
             connection.reply(id: id, result: try closeConfirmDebug(params))
+        case "debug.divider":
+            // Tests only (#919): Pane › Move Divider for `direction`, `press` to run it.
+            guard let delegate = NSApp.delegate as? AppDelegate else { throw RPCError.invalidParams("no app delegate") }
+            connection.reply(id: id, result: try delegate.router.debugDivider(try params.required("direction"),
+                                                                              press: try params.bool("press") ?? false))
         case "debug.palette":
             // Tests only: the command palette (CommandPalette+Debug.swift).
             connection.reply(id: id, result: try CommandPalette.debugPerform(params.value, controller: controller))

@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Splits can be resized from the keyboard: **Pane › Move Divider Left / Right / Up / Down** (⌃⌘ + arrow keys) moves the nearest divider across that direction from the focused pane by 40 pt (at least 60 pt a side), saved like a drag, and VoiceOver says where it is; before, only dragging with the mouse did (#919).
+
 - VoiceOver reads a pane's tab bar as tabs: each tab's title (and “needs attention”), whether it is shown and its folder or address; pressing one shows it, its actions include Close Tab, and ⌄ (All Tabs) and + (New Tab) are buttons. Before, the bar was a single element VoiceOver could not go into (#919).
 
 - Images in a preview pane zoom: pinch, **View › Bigger / Smaller** (⌘+ / ⌘-) or a double-click, up to 800% with scrolling; **Actual Size** (⌘0) or a double-click shows one point per pixel, and fits the picture again when it is already at that size. Before, a large picture could only be seen shrunk to the pane (#919).

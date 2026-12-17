@@ -22,6 +22,25 @@ final class SplitTreeTests: XCTestCase {
         XCTAssertTrue(other.leaf(for: "p2")?.parent === other)
     }
 
+    /// Keyboard resize (#919): the nearest split along the axis moves, within the minimum share.
+    func testEnclosingSplitAndMovingTheDivider() throws {
+        let root = makeTree()
+        let p3 = try XCTUnwrap(root.leaf(for: "p3"))
+        let vertical = try XCTUnwrap(p3.enclosingSplit(axis: .vertical))
+        XCTAssertEqual(vertical.structureKey, "(v p2 p3)")
+        XCTAssertTrue(p3.enclosingSplit(axis: .horizontal) === root, "past the vertical split to the root")
+        XCTAssertNil(root.leaf(for: "p1")?.enclosingSplit(axis: .vertical), "p1 has nothing above or below it")
+
+        XCTAssertTrue(root.moveDivider(by: 0.05))
+        XCTAssertEqual(root.ratio, 0.35, accuracy: 0.0001)
+        XCTAssertTrue(vertical.moveDivider(by: -1))
+        XCTAssertEqual(vertical.ratio, SplitNode.minRatio, accuracy: 0.0001, "stops at the minimum share")
+        XCTAssertFalse(vertical.moveDivider(by: -0.05), "already at the edge")
+        XCTAssertTrue(vertical.moveDivider(by: 1, minRatio: 0.2))
+        XCTAssertEqual(vertical.ratio, 0.8, accuracy: 0.0001, "a larger minimum (60 pt of a small split)")
+        XCTAssertFalse(p3.moveDivider(by: 0.1), "a leaf has no divider")
+    }
+
     func testRemovingTheLastPaneEmptiesTheTree() {
         XCTAssertNil(SplitNode.removing("p1", from: SplitNode(paneID: "p1")))
         let root = SplitNode(paneID: "p1")

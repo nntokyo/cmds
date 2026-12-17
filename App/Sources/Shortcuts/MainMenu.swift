@@ -200,6 +200,16 @@ enum MainMenu {
             menu.addItem(item(title, action, String(Character(UnicodeScalar(key)!)), [.command, .option, .shift],
                               target: router))
         }
+        // Keyboard resize (#919): ⌃⌘ + arrow moves the divider beside the focused pane (Ghostty's resize_split keys).
+        let dividers: [(String.LocalizationValue, Int, Selector)] = [
+            ("Move Divider Left", NSLeftArrowFunctionKey, #selector(CommandRouter.moveDividerLeft(_:))),
+            ("Move Divider Right", NSRightArrowFunctionKey, #selector(CommandRouter.moveDividerRight(_:))),
+            ("Move Divider Up", NSUpArrowFunctionKey, #selector(CommandRouter.moveDividerUp(_:))),
+            ("Move Divider Down", NSDownArrowFunctionKey, #selector(CommandRouter.moveDividerDown(_:))),
+        ]
+        for (title, key, action) in dividers {
+            menu.addItem(item(title, action, String(Character(UnicodeScalar(key)!)), [.command, .control], target: router))
+        }
         menu.addItem(item("Move to Workspace…", #selector(CommandRouter.moveToWorkspace(_:)), "", target: router))
         menu.addItem(item("Move to New Workspace", #selector(CommandRouter.moveToNewWorkspace(_:)), "", target: router))
         menu.addItem(.separator())

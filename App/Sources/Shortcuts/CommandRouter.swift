@@ -446,6 +446,46 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     }
 
     /// ⇧⌘↩: zooms the active tile in the tiled view, else the focused pane.
+    /// ⌃⌘ + arrow (#919): moves the divider next to the focused pane that runs across that direction (the nearest
+    /// side-by-side split for ←/→, stacked for ↑/↓), 40 pt a press, as dragging it would. Beeps when there is none.
+    @objc func moveDividerLeft(_ sender: Any?) { moveDivider(.left) }
+    @objc func moveDividerRight(_ sender: Any?) { moveDivider(.right) }
+    @objc func moveDividerUp(_ sender: Any?) { moveDivider(.up) }
+    @objc func moveDividerDown(_ sender: Any?) { moveDivider(.down) }
+
+    static let dividerStep: CGFloat = 40
+
+    private func dividerView(_ direction: FocusDirection) -> SplitContainerView? {
+        guard let pane = controller.focusedPane, let workspace = controller.workspace(id: pane.workspaceID),
+              workspace.zoomedPaneID == nil,
+              let split = workspace.root?.leaf(for: pane.id)?.enclosingSplit(axis: direction == .left || direction == .right ? .horizontal : .vertical)
+        else { return nil }
+        return windowController?.content.splitView(for: split)
+    }
+
+    private func moveDivider(_ direction: FocusDirection) {
+        guard let view = dividerView(direction),
+              view.moveDivider(by: direction == .left || direction == .up ? -Self.dividerStep : Self.dividerStep)
+        else { return NSSound.beep() }
+        // VoiceOver hears where the divider is now.
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: String(localized: "\(Int((view.node.ratio * 100).rounded()))%"),
+            .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+        ])
+    }
+
+    #if DEBUG
+    /// Tests (`debug.divider`, #919): whether the command for `direction` is available, and with `press` runs it as
+    /// the menu would (the views' ratio afterwards).
+    func debugDivider(_ direction: String, press: Bool) throws -> JSONValue {
+        let directions: [String: FocusDirection] = ["left": .left, "right": .right, "up": .up, "down": .down]
+        guard let focus = directions[direction] else { throw RPCError.invalidParams("direction: left, right, up or down") }
+        let view = dividerView(focus)
+        if press { moveDivider(focus) }
+        return .object(["enabled": .bool(view != nil), "ratio": view.map { .number($0.node.ratio) } ?? .null])
+    }
+    #endif
+
     @objc func toggleZoom(_ sender: Any?) {
         if controller.isTiling { controller.toggleTileZoom() } else { try? controller.toggleZoom() }
     }
@@ -650,6 +690,12 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
                 return false
             }
             return windowController?.content.neighbor(of: pane.id, direction: direction) != nil
+        case #selector(moveDividerLeft(_:)), #selector(moveDividerRight(_:)), #selector(moveDividerUp(_:)),
+             #selector(moveDividerDown(_:)):
+            let directions: [Selector: FocusDirection] = [#selector(moveDividerLeft(_:)): .left, #selector(moveDividerRight(_:)): .right,
+                                                          #selector(moveDividerUp(_:)): .up, #selector(moveDividerDown(_:)): .down]
+            guard let action = menuItem.action, let direction = directions[action] else { return false }
+            return dividerView(direction) != nil
         case #selector(moveToWorkspace(_:)):
             guard let workspace = controller.selectedWorkspace, controller.focusedPane != nil else { return false }
             return controller.workspaces.count > 1 || workspace.panes.count > 1

@@ -73,6 +73,29 @@ public final class SplitNode {
         }
     }
 
+    /// The nearest split above this node whose children lie along `axis` (side by side for `.horizontal`): the divider
+    /// that moving "left/right" (or "up/down") from this pane would move (#919).
+    public func enclosingSplit(axis: SplitAxis) -> SplitNode? {
+        var node = parent
+        while let current = node {
+            if case .split(let currentAxis, _, _) = current.content, currentAxis == axis { return current }
+            node = current.parent
+        }
+        return nil
+    }
+
+    /// Moves this split's divider by `delta` (a share of its length; negative: left / up), keeping both sides at least
+    /// `minRatio`. False when it cannot move that way (not a split, or already at the edge).
+    @discardableResult
+    public func moveDivider(by delta: Double, minRatio: Double = SplitNode.minRatio) -> Bool {
+        guard case .split = content else { return false }
+        let low = min(max(minRatio, Self.minRatio), 0.5)
+        let moved = min(max(ratio + delta, low), 1 - low)
+        guard abs(moved - ratio) > 0.0001 else { return false }
+        ratio = moved
+        return true
+    }
+
     /// The leaves with more than one tab, in reading order.
     public var tabGroups: [SplitNode] {
         switch content {

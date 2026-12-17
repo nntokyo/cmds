@@ -155,6 +155,7 @@ enum MenuShortcuts {
         "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13,
         "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "o": 31, "u": 32, "i": 34, "p": 35,
         "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, "\t": 48,
+        "\u{F702}": 123, "\u{F703}": 124, "\u{F701}": 125, "\u{F700}": 126, // ← → ↓ ↑
     ]
 
     /// Also the item that fired (from NSMenu's did-send-action notification), nil when none did.
@@ -166,6 +167,8 @@ enum MenuShortcuts {
         if shortcut.modifiers.contains(.option) { flags.insert(.option) }
         if shortcut.modifiers.contains(.shift) { flags.insert(.shift) }
         if shortcut.modifiers.contains(.command) { flags.insert(.command) }
+        // Arrow keys come with these, as from a keyboard.
+        if ("\u{F700}"..."\u{F703}").contains(shortcut.key) { flags.formUnion([.function, .numericPad]) }
         let characters = shortcut.modifiers.contains(.shift) ? shortcut.key.uppercased() : shortcut.key
         guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
                                            windowNumber: NSApp.mainWindow?.windowNumber ?? 0, context: nil,
