@@ -641,6 +641,7 @@ extension APIServer {
                     .object(["title": .string($0.title), "enabled": .bool($0.enabled), "on": .bool($0.on)])
                 }),
                 "overflow": .array(state.overflow.map { .string($0) }),
+                "more": .array(state.more.map { .string($0) }),
                 "png_base64": state.png.map { .string($0.base64EncodedString()) } ?? .null,
             ]))
         case "debug.settings_resize":

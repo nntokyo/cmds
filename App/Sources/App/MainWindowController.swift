@@ -120,6 +120,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func refresh() {
         PerfProbe.measure("window.sidebarReload") { sidebar.reload() }
         PerfProbe.measure("window.contentRender") { content.render() }
+        paneButtons?.setNeedsRefresh()  // state changes that come without an event (an SSH drop, a resume offer)
         if let workspace = controller.selectedWorkspace {
             window?.title = workspace.displayTitle
             // An agent's title without its spinner glyph (glyph-only title changes are not emitted).
@@ -134,12 +135,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// since the buttons take their titles, shortcuts and states from its items.
     func installPaneButtons(router: CommandRouter) {
         guard paneButtons == nil, let window else { return }
+        let controller = controller
         let buttons = PaneTitleButtons(router: router) { [weak self] in
-            guard let self, let window = self.window else { return 0 }
-            let sidebarWidth = self.sidebarItem.isCollapsed ? 0 : self.sidebar.view.frame.width
-            return window.frame.width - sidebarWidth - PaneTitleButtons.titleRoom
-        } focusedIsBrowser: { [weak self] in
-            self?.controller.focusedPane?.browser != nil
+            self?.window
+        } focusedKind: {
+            guard let pane = controller.focusedPane else { return .none }
+            if pane.browser != nil { return .browser }
+            if pane.files != nil { return .files }
+            if pane.preview != nil { return .preview }
+            return .terminal
+        } hasOtherFilesPane: {
+            controller.focusedPane?.files?.otherPane?() != nil
         }
         window.addTitlebarAccessoryViewController(buttons)
         paneButtons = buttons

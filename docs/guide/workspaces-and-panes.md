@@ -113,20 +113,25 @@ pane: Needs Input, then Working, Idle, Stopped. Plain shells get no state.
 ### Buttons in the title bar
 
 The right of the window's title bar has buttons for the focused pane, so no pane command needs a shortcut. Hover one to
-see its name and shortcut (your own, if you changed it with `cmds shortcuts set`).
+see its name and shortcut (your own, if you changed it with `cmds shortcuts set`). In full screen they show with the
+title bar when the pointer is at the top of the screen.
 
 - Always there, at the right: **Split Right**, **Split Down**, **New Tab**, **Open Browser Split** and **New Files
   Pane**, then **…**.
-- To their left, only what the focused pane can do now and does not already show in its own bar, including menu
-  commands that have no shortcut: **Find**, **Zoom Pane** (blue while zoomed), **Jump to Latest Attention**; for a
-  terminal **Show as Chat** (Claude Code), **Export Scrollback**, **Resume Agent Session** and **Install Remote
-  Helper** (SSH); for a files pane **Reload Folder**, **New Folder**, **Go to Folder**, **Connect to Server**, and with
-  a selection **Show in Preview Pane**, **Edit**, **Rename**, **Move to Trash**, and **Copy / Move to Other Pane** and
-  **Compare and Sync** when the workspace has a second files pane; **Reload Preview** for a preview and **Reconnect
-  SSH** for a disconnected SSH pane. A browser's back, forward, reload, developer tools, reload on file changes and
-  point-at-element buttons, and a files pane's back, forward, up, folder tree, hidden files, follow and terminal
-  buttons stay in the pane.
-- **…** lists the buttons that did not fit the window's width, the whole **Pane** menu and **Close Pane**.
+- To their left, the commands of the focused pane's kind, in fixed places (dimmed while they cannot be used, so no
+  button moves when the selection changes): **Find**, **Export Scrollback** and **Zoom Pane** for a terminal (its icon
+  turns and it is blue while zoomed); **Find** and **Zoom Pane** for a browser; for a files pane **Show in Preview
+  Pane**, **Edit**, **Rename**, **New Folder**, **Copy / Move to Other Pane** (with a second files pane in the
+  workspace), **Compare and Sync**, **Go to Folder**, **Connect to Server**, **Reload Folder**, **Move to Trash** and
+  **Zoom Pane**. In the tiled view **Zoom Pane** is **Zoom Tile**.
+- Leftmost, only while they apply: **Show Single Workspace** (tiled view), **Resume All Agent Sessions**, **Resume
+  Agent Session**, **Jump to Latest Attention**, **Install Remote Helper** (connected SSH pane), **Show as Chat** /
+  **Show CLI** (Claude Code) and **Stop Editing** (files pane).
+- What a pane shows in its own bar is not repeated: a browser's back, forward, reload, developer tools, reload on file
+  changes and point-at-element buttons, a files pane's back, forward, up, folder tree, hidden files, follow and terminal
+  buttons, a preview's reload and a disconnected SSH pane's **Reconnect**.
+- The buttons keep clear of the centred window title; those that do not fit are listed first in **…**, followed by the
+  whole **Pane** menu and **Close Pane**.
 
 ### Tabs
 
