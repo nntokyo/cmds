@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "cmds cannot read this file: %@": {
+      "comment": "Preview of an unreadable file (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このファイルは読めません：%@"
+          }
+        }
+      }
+    },
+    "Read as %@ (not UTF-8).": {
+      "comment": "Preview of a text file in another encoding (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ として読みました（UTF-8 ではありません）。"
+          }
+        }
+      }
+    },
     "%@ and %lld more": {
       "comment": "Asking before closing busy panes (#919): three pane names and how many others",
       "localizations": {
