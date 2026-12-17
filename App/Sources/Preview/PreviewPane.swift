@@ -49,6 +49,16 @@ final class PreviewPane: NSView {
 
     var format: PreviewFormat { forcedFormat ?? PreviewFormat.forFile(path) }
     var fileName: String { (path as NSString).lastPathComponent }
+    /// The device a live view shows (#987): its name and OS, set while `path` is that view's PNG.
+    var liveDevice: (name: String, detail: String?)? {
+        didSet { updateHeader(); onStateChange?() }
+    }
+    /// The device of a live view, only while this pane still shows its PNG.
+    private var shownDevice: (name: String, detail: String?)? {
+        DeviceService.liveStem(ofFile: path) != nil ? liveDevice : nil
+    }
+    /// What the header, the sidebar and `cmds ls` call this pane: the device of a live view, else the file's name.
+    var displayName: String { shownDevice?.name ?? fileName }
 
     init(path: String, format: PreviewFormat? = nil) {
         self.path = path
@@ -659,9 +669,10 @@ final class PreviewPane: NSView {
     }
 
     private func updateHeader() {
-        nameLabel.stringValue = fileName
+        nameLabel.stringValue = displayName
         let directory = (path as NSString).deletingLastPathComponent.abbreviatingHome
-        pathButton.title = directory
+        // A live view: the device's OS in place of cmds' own folder (the button still reveals the file).
+        pathButton.title = shownDevice.map { $0.detail ?? "" } ?? directory
         pathButton.toolTip = String(localized: "Reveal in Finder — \(path)")
         iconView.image = NSWorkspace.shared.icon(forFile: path)
         openButton.isEnabled = fileExists
