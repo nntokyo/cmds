@@ -445,7 +445,6 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         controller.movePaneToNewWorkspaceFromUI(paneID: pane.id)
     }
 
-    /// ⇧⌘↩: zooms the active tile in the tiled view, else the focused pane.
     /// ⌃⌘ + arrow (#919): moves the divider next to the focused pane that runs across that direction (the nearest
     /// side-by-side split for ←/→, stacked for ↑/↓), 40 pt a press, as dragging it would. Beeps when there is none.
     @objc func moveDividerLeft(_ sender: Any?) { moveDivider(.left) }
@@ -486,6 +485,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     }
     #endif
 
+    /// ⇧⌘↩: zooms the active tile in the tiled view, else the focused pane.
     @objc func toggleZoom(_ sender: Any?) {
         if controller.isTiling { controller.toggleTileZoom() } else { try? controller.toggleZoom() }
     }

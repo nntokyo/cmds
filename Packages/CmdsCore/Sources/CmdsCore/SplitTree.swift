@@ -90,7 +90,9 @@ public final class SplitNode {
     public func moveDivider(by delta: Double, minRatio: Double = SplitNode.minRatio) -> Bool {
         guard case .split = content else { return false }
         let low = min(max(minRatio, Self.minRatio), 0.5)
-        let moved = min(max(ratio + delta, low), 1 - low)
+        // Never against the press: a share already past the limit (the split got smaller) stays where it is.
+        let target = ratio + delta
+        let moved = delta < 0 ? max(target, min(ratio, low)) : min(target, max(ratio, 1 - low))
         guard abs(moved - ratio) > 0.0001 else { return false }
         ratio = moved
         return true

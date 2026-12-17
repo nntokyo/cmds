@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Splits can be resized from the keyboard: **Pane › Move Divider Left / Right / Up / Down** (⌃⌘ + arrow keys) moves the nearest divider across that direction from the focused pane by 40 pt (at least 60 pt a side), saved like a drag, and VoiceOver says where it is; before, only dragging with the mouse did (#919).
+- Splits can be resized from the keyboard: **Pane › Move Divider Left / Right / Up / Down** (⌃⌘ + arrow keys) moves the nearest divider across that direction from the focused pane by 40 pt (each side keeps at least 60 pt or 8%, whichever is larger), saved like a drag, and VoiceOver says where it is; before, only dragging with the mouse did (#919).
 
 - VoiceOver reads a pane's tab bar as tabs: each tab's title (and “needs attention”), whether it is shown and its folder or address; pressing one shows it, its actions include Close Tab, and ⌄ (All Tabs) and + (New Tab) are buttons. Before, the bar was a single element VoiceOver could not go into (#919).
 

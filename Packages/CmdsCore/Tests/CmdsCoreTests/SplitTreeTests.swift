@@ -39,6 +39,13 @@ final class SplitTreeTests: XCTestCase {
         XCTAssertTrue(vertical.moveDivider(by: 1, minRatio: 0.2))
         XCTAssertEqual(vertical.ratio, 0.8, accuracy: 0.0001, "a larger minimum (60 pt of a small split)")
         XCTAssertFalse(p3.moveDivider(by: 0.1), "a leaf has no divider")
+
+        // A share already below the minimum (the split got smaller) does not jump the other way.
+        vertical.ratio = 0.09
+        XCTAssertFalse(vertical.moveDivider(by: -0.05, minRatio: 0.2))
+        XCTAssertEqual(vertical.ratio, 0.09, accuracy: 0.0001)
+        XCTAssertTrue(vertical.moveDivider(by: 0.05, minRatio: 0.2))
+        XCTAssertEqual(vertical.ratio, 0.14, accuracy: 0.0001, "towards the middle it still moves")
     }
 
     func testRemovingTheLastPaneEmptiesTheTree() {
