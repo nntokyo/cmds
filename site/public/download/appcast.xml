@@ -7,34 +7,34 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.125.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.125.0</link>
-      <sparkle:version>149</sparkle:version>
-      <sparkle:shortVersionString>0.125.0</sparkle:shortVersionString>
+      <title>cmds 0.126.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.126.0</link>
+      <sparkle:version>150</sparkle:version>
+      <sparkle:shortVersionString>0.126.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 06:34:24 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 07:50:52 GMT</pubDate>
       <description><![CDATA[
+<h3>追加</h3>
+<ul>
+<li><code>cmds queue add --shell 'コマンド'</code> と <code>cmds team send --shell</code> で、ターミナルのペインにシェルのコマンドを預けられるようになりました。ペイン自身のシェルが、シェル連携で「空のコマンド行」を知らせたときだけ打ち込みます。エージェント、動いているプログラム、<code>read</code> で待っているスクリプト、人が入力中の行には打ち込みません。Return は、プロンプトの行がそのコマンドで終わっているときだけ押します（#841）。</li>
+</ul>
 <h3>修正</h3>
 <ul>
-<li>デバイスのライブ表示が黙って止まらなくなりました。デバイスが終了したり画面が届かなくなったりすると、約 10 秒でペインの見出しの下に理由と「再開」ボタンが出ます。cmds を再起動したあとも、デバイスが動いていれば自動で再開します（#919）。</li>
-<li>サンドボックスや権限で cmds のソケットへの接続を拒まれたとき、cmds コマンドは「アプリは起動していますか？」と聞かず、このプロセスがソケットを使えないことと対処を伝えます。それ以外の失敗も理由をそのまま示します（#919）。</li>
-<li>エージェントのクリックやスクリプトでページが alert / confirm / prompt を出したとき、30 秒待ってページを読み込み直すのではなく、どのダイアログが答えを待っているかをすぐ返します。ダイアログ（ペインが画面にないため取り消したものも含む）とダウンロード（保存先つき）はペインのコンソールに残り、エージェントからも見えます（#919）。</li>
-<li>独自のステータスラインのスクリプトが cmds に情報を送っていないとき、黙って見過ごさずに一度だけ案内します。加える 1 行のコピー、スクリプトの表示、「このフォルダーについては今後表示しない」があります。cmds がスクリプトを書き換えることはありません（Claude アカウントを使っている場合のみ）（#919）。</li>
-<li>停滞の通知を伝える先のペインが閉じられたまま他のペインが 2 分停滞すると、そのことを一度だけ通知で知らせ、別のペインを選ぶコマンドを示します（#919）。</li>
+<li>エージェントが動いている最中にペインのシェルが外から止められても、ペインとワークスペース、そこに向けたスケジュールが消えなくなりました。同じペインで新しいシェルが始まり、エージェントの会話の再開を案内します（「常に再開」なら自動で再開）。普通の <code>exit</code> ではこれまでどおり閉じます（#942）。</li>
+</ul>
+<h3>Added</h3>
+<ul>
+<li><code>cmds queue add --shell '&lt;command&gt;'</code> and <code>cmds team send --shell</code> keep a shell command for a terminal pane. It is typed only into the pane's own shell when that shell reports an empty command line through its shell integration: never into an agent, a running program, a script waiting in <code>read</code> or a line someone is typing. Return follows only when the prompt line ends with the command (#841).</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>A device's live view no longer freezes silently: when the device shuts down or stops sending its screen, a line under the pane's header says so with a Resume button within about 10 seconds; live views restored after cmds restarts resume by themselves when the device runs (#919).</li>
-<li>The cmds command no longer asks “is the app running?” when a sandbox or the socket's permissions refused the connection: it says this process may not use the socket and what to do; other failures name the reason (#919).</li>
-<li>An agent's click or script that makes the page show an alert, confirm or prompt returns at once, naming the dialog that waits for the person, instead of waiting 30 seconds and reloading the page. Dialogs (also the ones cancelled because the pane was not on screen) and downloads with their paths appear in the pane's console, so agents can see them (#919).</li>
-<li>A status-line script of your own that does not report to cmds is explained once, with the line to add (Copy Line), Show Script and “Do not ask again for this folder”; cmds never edits your script (only when you use Claude accounts in cmds) (#919).</li>
-<li>When the pane the stall notice tells is closed while other panes stall for two minutes, a notification says so once, with the command to choose another pane (#919).</li>
+<li>A pane, its workspace and the schedules aimed at it no longer disappear when its shell is killed while an agent runs in it: a new shell starts in the same pane and the agent's session is offered for resuming (resumed by itself under Always). A plain <code>exit</code> still closes the pane (#942).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.125.0/cmds-0.125.0.dmg" length="24515466" type="application/octet-stream" sparkle:edSignature="nU1KqpnTFWNgAzg2ADOGxFBW11PUezF/7okezLSmLBtdpX2Hbp+6bpet3VBtPPZ3f7z+vBHhEA5toetk+RQXDA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.126.0/cmds-0.126.0.dmg" length="22990765" type="application/octet-stream" sparkle:edSignature="rkcOaZPadHbSrTP9CxfvhakB0Oq1vFNA9G6LuHhmA0TBQRnVHr1vxGUdxdMglSaY1LpO5H8sOjBOcIoXQWm9DA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 6m4d6/+9ahjiTbze9t8HG5SeijOOQ3xh7UI34dZPgadITugy7MSvYwgc3XkjXotS1EsicGtGcS4ohTU06ZR/Dg==
-length: 4470
+edSignature: znzno59UfINrM1vIOo6L5TiKDa1x4o+vIgFeb5sSul6Dtr5Ke6EynUSQFNIXupMI2VuRDsMdNSPwHfvwrOa4Ag==
+length: 3166
 -->
