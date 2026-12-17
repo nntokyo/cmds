@@ -155,7 +155,11 @@ final class MockTransport: SyncTransport {
             deliver(after: 0.3, .message(.scheduleActionResult(result)))
             if result.ok { deliver(after: 0.35, .message(.schedules(list))) }
         case .requestChat(let request):
-            guard request.before == nil, request.follow != false else { return }
+            guard request.follow != false else { return }
+            if request.before != nil {
+                guard request.paneID == MockChat.paneID else { return }
+                return deliver(after: 0.15, .message(.chat(chat.earlier())))
+            }
             guard request.paneID == MockChat.paneID else {
                 return deliver(after: 0.1, .message(.chat(.init(paneID: request.paneID, session: "", total: 0, start: 0,
                                                                  items: [], reset: true,
