@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Design and accessibility polish (#919):
+  - The video bar's volume sliders have names for VoiceOver.
+  - The ER table editor names its fields for VoiceOver, explains PK, FK and UK, and has a caption row above the attributes.
+  - The files pane's path bar shows the keyboard focus ring again.
+  - Clearer captions in the menu-bar dashboard and larger labels under the assistant's rings.
+  - Dark mode uses a brighter red for the roadmap's today line and critical tasks.
+  - In a narrow pane, a mind map shrinks only to 75% and then scrolls sideways, so its text stays readable.
+
 ## [0.121.0] - 2026-12-17
 
 ### Added

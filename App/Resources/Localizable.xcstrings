@@ -1,6 +1,61 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Video volume": {
+      "comment": "Video editing bar: volume of the clip's own sound (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動画の音量"
+          }
+        }
+      }
+    },
+    "type · name · keys · comment": {
+      "comment": "ER table editor: what the fields of each attribute row are (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "型・名前・キー・コメント"
+          }
+        }
+      }
+    },
+    "Primary key": {
+      "comment": "ER table editor: PK checkbox tooltip (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主キー"
+          }
+        }
+      }
+    },
+    "Foreign key": {
+      "comment": "ER table editor: FK checkbox tooltip (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部キー"
+          }
+        }
+      }
+    },
+    "Unique key": {
+      "comment": "ER table editor: UK checkbox tooltip (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一意キー"
+          }
+        }
+      }
+    },
     "%lld cannot move (%@)." : {
       "extractionState" : "manual",
       "localizations" : {

@@ -171,7 +171,7 @@ final class MenuBarDashboardView: NSView {
                           weight: .medium, color: NSColor.secondaryLabelColor.withAlphaComponent(alpha), maxWidth: cell.width - 2)
         if let caption = gauge.caption {
             Self.drawCentered(caption, at: NSPoint(x: cell.midX, y: ring.maxY + Self.lineWidth / 2 + 22), size: 9,
-                              weight: .regular, color: NSColor.tertiaryLabelColor.withAlphaComponent(alpha), maxWidth: cell.width - 2)
+                              weight: .regular, color: NSColor.secondaryLabelColor.withAlphaComponent(alpha), maxWidth: cell.width - 2)
         }
     }
 

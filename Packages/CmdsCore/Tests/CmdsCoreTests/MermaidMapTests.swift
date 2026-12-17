@@ -158,6 +158,20 @@ final class MermaidMapTests: XCTestCase {
         XCTAssertFalse(html.contains("cmds-map-note"), "and get no note")
     }
 
+    func testNarrowPanesScrollMindMapsInsteadOfShrinkingTheText() throws {
+        let html = render("```mermaid\nmindmap\n  root\n    child\n```\n")
+        let svg = try XCTUnwrap(html.range(of: "<svg[^>]*>", options: .regularExpression).map { String(html[$0]) })
+        let width = try XCTUnwrap(svg.firstMatch(of: #/width="([0-9.]+)"/#).flatMap { Double($0.1) })
+        let minimum = try XCTUnwrap(svg.firstMatch(of: #/min-width: ([0-9.]+)px/#).flatMap { Double($0.1) })
+        XCTAssertEqual(minimum, width * MindMapDrawing.minimumScale, accuracy: 1, "#919")
+    }
+
+    func testDarkModeUsesTheBrighterRedForTodayAndCriticalTasks() {
+        let css = PreviewHTML.css
+        XCTAssertTrue(css.contains(".cmds-map { --danger: #f85149; }"), "#919")
+        XCTAssertFalse(css.contains("stroke: #cf222e"), "no hard-coded light red outside the variable")
+    }
+
     func testAFailureKeepsTheCodeAndNamesTheFileLine() {
         let html = render("Intro\n\n```mermaid\ngantt\n  A :2026-12-01, 3h\n```\n")
         XCTAssertTrue(html.contains("<code class=\"language-mermaid\">gantt"))

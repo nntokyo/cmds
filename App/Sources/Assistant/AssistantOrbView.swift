@@ -188,7 +188,7 @@ final class AssistantRingsView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let shown = rings.prefix(Self.maxRings)
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 9.5, weight: .medium),
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .medium),
                                                          .foregroundColor: NSColor.white.withAlphaComponent(0.75)]
         for (index, ring) in shown.enumerated() {
             let x = CGFloat(index) * (Self.size + 12)

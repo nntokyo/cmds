@@ -127,9 +127,11 @@ public enum PreviewHTML {
         .cmds-map .node rect, .cmds-map .node circle, .cmds-map .node path { stroke-width: 1.5; }
         .cmds-map .node .under { fill: none; }
         .cmds-map .root text { font-weight: 600; }
+        .cmds-map { --danger: #cf222e; }
         .cmds-map .l0 { --hue: #8250df; } .cmds-map .l1 { --hue: #0969da; } .cmds-map .l2 { --hue: #1a7f37; }
         .cmds-map .l3 { --hue: #9a6700; } .cmds-map .l4 { --hue: #cf222e; } .cmds-map .l5 { --hue: #bf3989; }
         @media (prefers-color-scheme: dark) {
+          .cmds-map { --danger: #f85149; }
           .cmds-map .l0 { --hue: #a371f7; } .cmds-map .l1 { --hue: #4493f8; } .cmds-map .l2 { --hue: #3fb950; }
           .cmds-map .l3 { --hue: #d29922; } .cmds-map .l4 { --hue: #f85149; } .cmds-map .l5 { --hue: #db61a2; } }
         .cmds-map .edge { stroke: var(--hue); }
@@ -138,13 +140,13 @@ public enum PreviewHTML {
         .cmds-map .section { font-weight: 600; fill: var(--muted); }
         .cmds-map .axis { fill: var(--muted); font-size: 11px; }
         .cmds-map .tick { stroke: var(--border); stroke-width: 1; }
-        .cmds-map .today { stroke: #cf222e; stroke-width: 2; }
+        .cmds-map .today { stroke: var(--danger); stroke-width: 2; }
         .cmds-map .task rect, .cmds-map .task path { stroke-width: 1.5; }
         .cmds-map .task.planned rect, .cmds-map .task.planned path { fill: var(--bg); stroke: var(--link); }
         .cmds-map .task.active rect, .cmds-map .task.active path { fill: var(--link); stroke: var(--link); }
         .cmds-map .task.done rect, .cmds-map .task.done path { fill: var(--muted); stroke: var(--muted); opacity: .55; }
-        .cmds-map .task.crit rect, .cmds-map .task.crit path { stroke: #cf222e; }
-        .cmds-map .task.crit rect.edge { fill: #cf222e; stroke: none; opacity: 1; }
+        .cmds-map .task.crit rect, .cmds-map .task.crit path { stroke: var(--danger); }
+        .cmds-map .task.crit rect.edge { fill: var(--danger); stroke: none; opacity: 1; }
         .cmds-map .entity rect { fill: var(--code-bg); stroke: var(--muted); stroke-width: 1.2; }
         .cmds-map .entity rect.head { fill: var(--border); }
         .cmds-map .entity .name { font-weight: 600; }
@@ -181,6 +183,6 @@ public enum PreviewHTML {
         .er-close { position: absolute; top: 4px; right: 6px; border: none; background: none; color: var(--muted); font-size: 16px; }
         .cmds-map-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
         .cmds-map-note { color: var(--muted); font-size: 12px; margin-top: -10px; }
-        @media print { figure.cmds-map { overflow: visible; } figure.cmds-map svg { max-width: 100%; height: auto; } .er-bar, .er-detail { display: none; } .er-view { max-height: none; overflow: visible; border: none; } }
+        @media print { figure.cmds-map { overflow: visible; } figure.cmds-map svg { max-width: 100%; min-width: 0 !important; height: auto; } .er-bar, .er-detail { display: none; } .er-view { max-height: none; overflow: visible; border: none; } }
         """
 }
