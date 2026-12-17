@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.120.0] - 2026-12-17
+
 ### Added
 
 - `cmds roadmap` writes a roadmap (Mermaid `gantt`) of a repository's GitHub issues with the start and target dates of a GitHub Project (`--project N`): closed issues are done, started ones active, with sections per `--label` or milestone. Titles are written as text, never syntax (#852).
