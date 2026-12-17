@@ -26,13 +26,45 @@ public struct PaneQueue: Codable, Equatable, Sendable {
         public var createdAt: Date
         /// The pane it was sent from (as it was then), if known.
         public var from: String?
+        /// A one-line shell command for a terminal pane (#841): typed only at a shell's empty, settled prompt, never into
+        /// an agent. An instruction is never typed into a shell.
+        public var isShellCommand: Bool
 
-        public init(id: String, paneTag: String, text: String, createdAt: Date, from: String? = nil) {
+        public init(id: String, paneTag: String, text: String, createdAt: Date, from: String? = nil, shell: Bool = false) {
             self.id = id
             self.paneTag = paneTag
             self.text = text
             self.createdAt = createdAt
             self.from = from
+            isShellCommand = shell
+        }
+
+        /// A shell command is saved as `command`, not `text`: cmds before #841 cannot read a file that holds one (it
+        /// sets the file aside and starts empty), so it never types the command into an agent as an instruction.
+        private enum CodingKeys: String, CodingKey { case id, paneTag, text, command, createdAt, from }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            paneTag = try c.decode(String.self, forKey: .paneTag)
+            createdAt = try c.decode(Date.self, forKey: .createdAt)
+            from = try c.decodeIfPresent(String.self, forKey: .from)
+            if let command = try c.decodeIfPresent(String.self, forKey: .command) {
+                text = command
+                isShellCommand = true
+            } else {
+                text = try c.decode(String.self, forKey: .text)
+                isShellCommand = false
+            }
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(paneTag, forKey: .paneTag)
+            try c.encode(text, forKey: isShellCommand ? .command : .text)
+            try c.encode(createdAt, forKey: .createdAt)
+            try c.encodeIfPresent(from, forKey: .from)
         }
     }
 
@@ -53,8 +85,12 @@ public struct PaneQueue: Codable, Equatable, Sendable {
         public var outcome: Outcome
         public var createdAt: Date
         public var endedAt: Date
+        /// A shell command that failed after it was pasted (#841): its text may still be on the prompt line, not run.
+        /// cmds does not clear it (it may not be cmds' text alone any more).
+        public var leftAtPrompt: Bool?
 
-        public init(id: String, paneTag: String, outcome: Outcome, createdAt: Date, endedAt: Date) {
+        public init(id: String, paneTag: String, outcome: Outcome, createdAt: Date, endedAt: Date, leftAtPrompt: Bool = false) {
+            self.leftAtPrompt = leftAtPrompt ? true : nil
             self.id = id
             self.paneTag = paneTag
             self.outcome = outcome
@@ -73,6 +109,9 @@ public struct PaneQueue: Codable, Equatable, Sendable {
         case queueFull
         /// The pane runs an agent cmds cannot tell is free (its input box is not read), #919.
         case unsupportedAgent(AgentKind)
+        /// A shell command must be one line (#841).
+        case shellLineBreak
+        case shellTooLong
 
         public var message: String {
             switch self {
@@ -86,6 +125,8 @@ public struct PaneQueue: Codable, Equatable, Sendable {
                 let name = kind == .antigravity ? "Antigravity (agy)" : "this agent (Gemini CLI, Aider, opencode…)"
                 return "cmds cannot tell when \(name) is free to take an instruction, so it does not type into it; "
                     + "instructions can be kept for Claude Code and Codex panes"
+            case .shellLineBreak: return "a shell command is one line (no line breaks or tabs)"
+            case .shellTooLong: return "a shell command is at most \(PaneQueue.maxShellCommandLength) characters"
             }
         }
     }
@@ -102,6 +143,20 @@ public struct PaneQueue: Codable, Equatable, Sendable {
         supportDirectory.appendingPathComponent(fileName)
     }
 
+    /// A shell command's length at most (characters).
+    public static let maxShellCommandLength = 2_000
+
+    /// Why `text` cannot be queued as a shell command (#841); nil when it can: one line, no control characters.
+    public static func shellProblem(of text: String) -> Problem? {
+        if text.trimmingCharacters(in: .whitespaces).isEmpty { return .emptyText }
+        if text.count > maxShellCommandLength { return .shellTooLong }
+        if text.unicodeScalars.contains(where: { $0 == "\n" || $0 == "\r" || $0 == "\t" || $0 == "\u{2028}" || $0 == "\u{2029}" }) {
+            return .shellLineBreak
+        }
+        if text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) { return .controlCharacters }
+        return nil
+    }
+
     /// Why `text` cannot be queued; nil when it can. The text is typed as it is, then Return.
     public static func problem(of text: String) -> Problem? {
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .emptyText }
@@ -115,12 +170,12 @@ public struct PaneQueue: Codable, Equatable, Sendable {
     }
 
     @discardableResult
-    public mutating func add(text: String, paneTag: String, from: String? = nil, now: Date) throws -> Item {
-        if let problem = Self.problem(of: text) { throw problem }
+    public mutating func add(text: String, paneTag: String, from: String? = nil, shell: Bool = false, now: Date) throws -> Item {
+        if let problem = shell ? Self.shellProblem(of: text) : Self.problem(of: text) { throw problem }
         guard items.count < Self.maxItems else { throw Problem.queueFull }
         guard items.filter({ $0.paneTag == paneTag }).count < Self.maxPerPane else { throw Problem.paneFull }
         let id = ScheduleIDs.make(prefix: Self.idPrefix, taken: Set(items.map(\.id) + recent.map(\.id)))
-        let item = Item(id: id, paneTag: paneTag, text: text, createdAt: now, from: from)
+        let item = Item(id: id, paneTag: paneTag, text: text, createdAt: now, from: from, shell: shell)
         items.append(item)
         return item
     }
@@ -155,10 +210,11 @@ public struct PaneQueue: Codable, Equatable, Sendable {
 
     /// Takes `id` out of the queue and records how it ended. nil when it does not wait.
     @discardableResult
-    public mutating func end(id: String, _ outcome: Outcome, now: Date) -> Item? {
+    public mutating func end(id: String, _ outcome: Outcome, now: Date, leftAtPrompt: Bool = false) -> Item? {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return nil }
         let item = items.remove(at: index)
-        recent.insert(Ended(id: item.id, paneTag: item.paneTag, outcome: outcome, createdAt: item.createdAt, endedAt: now), at: 0)
+        recent.insert(Ended(id: item.id, paneTag: item.paneTag, outcome: outcome, createdAt: item.createdAt, endedAt: now,
+                            leftAtPrompt: leftAtPrompt), at: 0)
         if recent.count > Self.maxRecent { recent.removeLast(recent.count - Self.maxRecent) }
         return item
     }
@@ -203,6 +259,14 @@ public enum PaneQueueHold: String, Codable, Sendable {
     case accountLimited
     /// No pane has the tag now (closed, or not restored).
     case paneNotFound
+    /// A shell command waits: an agent runs in the pane (#841).
+    case agentInPane
+    /// A shell command waits for the shell's empty, settled prompt (#841).
+    case notAtPrompt
+    /// A shell command waits: the shell in front is not the pane's own (a script, a nested or root shell), #841.
+    case notOwnShell
+    /// A shell command waits: the pane's shell does not report its prompt (shell integration is off), #841.
+    case noShellIntegration
 
     public var english: String {
         switch self {
@@ -216,6 +280,10 @@ public enum PaneQueueHold: String, Codable, Sendable {
         case .otherInput: return "a schedule run, account switch or resume is using the pane"
         case .accountLimited: return "the pane's agent account is at its limit (it waits for a switch or the reset)"
         case .paneNotFound: return "the pane is not open"
+        case .agentInPane: return "an agent runs in the pane (a shell command waits for its shell)"
+        case .notAtPrompt: return "the shell is not at an empty prompt yet"
+        case .notOwnShell: return "the shell in front is not the pane's own (a script, a nested or root shell)"
+        case .noShellIntegration: return "the pane's shell does not report its prompt (shell integration is off)"
         }
     }
 }
@@ -243,8 +311,11 @@ public enum PaneQueueTiming {
         case end(PaneQueue.Outcome)
     }
 
-    /// The next step for the pane's head instruction, in `phase` since `elapsed`.
-    public static func step(phase: Phase, observation o: ScheduleRunTiming.Observation, elapsed: TimeInterval) -> Step {
+    /// The next step for the pane's head instruction, in `phase` since `elapsed`. `shell`: the item is a shell command
+    /// (`shellStep`).
+    public static func step(phase: Phase, observation o: ScheduleRunTiming.Observation, elapsed: TimeInterval,
+                            shell: Bool = false) -> Step {
+        if shell { return shellStep(phase: phase, observation: o, elapsed: elapsed) }
         switch phase {
         case .waiting:
             guard o.paneExists else { return .hold(.paneNotFound) }
@@ -271,6 +342,40 @@ public enum PaneQueueTiming {
 
     /// The agents whose input box cmds reads, so it knows when to type (#919: others are refused at `add`).
     public static func typesInto(_ agent: AgentKind) -> Bool { agent == .claude || agent == .codex }
+    /// A shell command (#841): pasted only when a shell is in front at an empty prompt that has settled, with no agent
+    /// on the terminal and nothing else typing; Return only while the shell is still in front (the runner also checks
+    /// that the prompt line ends with the command). Delivered when the shell integration reports a command finished
+    /// after Return, or another program came to the front; else unconfirmed after `confirmTimeout`.
+    static func shellStep(phase: Phase, observation o: ScheduleRunTiming.Observation, elapsed: TimeInterval) -> Step {
+        switch phase {
+        case .waiting:
+            guard o.paneExists else { return .hold(.paneNotFound) }
+            if o.foreground == .agent || o.agentOnTerminal { return .hold(.agentInPane) }
+            if o.otherInputInProgress || o.accountSwitchInProgress || o.resumeQueued { return .hold(.otherInput) }
+            switch o.foreground {
+            case .other: return .hold(.otherProgram)
+            case .shell:
+                // Only the pane's own shell, at a command line the shell itself reported empty: a script waiting in
+                // `read`, a root shell or text a person typed can look like a bare prompt on screen.
+                guard o.ownShell else { return .hold(.notOwnShell) }
+                guard o.shellIntegration else { return .hold(.noShellIntegration) }
+                guard o.shellPrompt?.isEmptyCommandLine == true, PaneReadiness.isShellReady(o.pane) else {
+                    return .hold(.notAtPrompt)
+                }
+                return .paste
+            case .unknown, .agent: return .hold(.notAtPrompt)
+            }
+        case .typing:
+            guard o.paneExists, o.foreground == .shell, o.ownShell, !o.agentOnTerminal,
+                  o.shellPrompt?.inInput == true else { return .end(.failed) }
+            return elapsed >= ScheduleRunTiming.enterDelay ? .enter : .wait
+        case .confirming:
+            if o.shellCommandSeen || (o.paneExists && o.foreground != .shell && o.foreground != .unknown) {
+                return .end(.delivered)
+            }
+            return elapsed >= ScheduleRunTiming.confirmTimeout || !o.paneExists ? .end(.unconfirmed) : .wait
+        }
+    }
 
     /// Why nothing is pasted, most telling reason first.
     static func hold(_ o: ScheduleRunTiming.Observation) -> PaneQueueHold {
@@ -303,9 +408,12 @@ public struct PaneQueueList: Codable, Equatable, Sendable {
         public var position: Int
         /// Why the pane's next instruction waits (`PaneQueueHold`); nil while it is being typed, and for the ones behind it.
         public var hold: PaneQueueHold?
+        /// A shell command (`--shell`, #841); nil: an instruction for the pane's agent.
+        public var shell: Bool?
 
         public init(id: String, pane: String?, workspaceTitle: String?, text: String, createdAt: String, position: Int,
-                    hold: PaneQueueHold?) {
+                    hold: PaneQueueHold?, shell: Bool = false) {
+            self.shell = shell ? true : nil
             self.id = id
             self.pane = pane
             self.workspaceTitle = workspaceTitle
@@ -322,8 +430,11 @@ public struct PaneQueueList: Codable, Equatable, Sendable {
         public var outcome: PaneQueue.Outcome
         /// ISO 8601.
         public var endedAt: String
+        /// A shell command's text may still be on the prompt line, not run (`PaneQueue.Ended.leftAtPrompt`).
+        public var leftAtPrompt: Bool?
 
-        public init(id: String, pane: String?, outcome: PaneQueue.Outcome, endedAt: String) {
+        public init(id: String, pane: String?, outcome: PaneQueue.Outcome, endedAt: String, leftAtPrompt: Bool = false) {
+            self.leftAtPrompt = leftAtPrompt ? true : nil
             self.id = id
             self.pane = pane
             self.outcome = outcome

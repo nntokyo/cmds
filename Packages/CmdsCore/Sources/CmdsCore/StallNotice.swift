@@ -134,6 +134,8 @@ public enum StallNotice {
             case .needsInput, .choiceOnScreen, .noInputBox: self = .needsInput
             case .typedInput: self = .typedInput
             case .agentNotRunning: self = .noAgent
+            case .agentInPane: self = .busy
+            case .notAtPrompt, .notOwnShell, .noShellIntegration: self = .otherProgram
             case .otherProgram: self = .otherProgram
             case .otherInput: self = .otherInput
             case .accountLimited: self = .limit

@@ -3,7 +3,7 @@ import Foundation
 
 // `cmds queue …` (instructions kept for a busy pane) and `cmds idle` (panes with nothing in progress).
 extension CLI {
-    private static let queueAddUsage = "queue add (--pane P | --workspace TITLE) <text…|->"
+    private static let queueAddUsage = "queue add (--pane P | --workspace TITLE) [--shell] <text…|->"
     private static let powerNoticeUsage = "power notice [on|off] [--below N] [--request TEXT | --default-request]"
     private static let stallNoticeUsage = "stall notice [on|off] [--to PANE] [--input-minutes N] [--queue-minutes N] [--idle-minutes N] [--idle-repeat on|off] [--error-minutes N]"
 
@@ -21,17 +21,26 @@ extension CLI {
                     are kept). At most \(PaneQueue.maxPerPane) instructions wait per pane, each up to \
                     \(ScheduleLimits.maxPromptBytes / 1024) KiB. Prints the instruction's id and its place in the pane's
                     queue. See what waits and why with `cmds queue list`.
+                    --shell keeps a one-line shell command for a terminal pane instead (#841): typed only into the
+                    pane's own shell when the shell reports an empty command line through its shell integration and
+                    the screen has settled, with no agent on the terminal, and Return only when the prompt line ends
+                    with it. It waits while an agent or another program runs there, and
+                    an instruction without --shell is never typed into a shell. Put the command after `--` when it has
+                    words starting with `-`: cmds queue add --pane P --shell -- ls -la
                     """,
-                options: ["pane", "workspace"]) { ctx in
-            guard !ctx.args.positionals.isEmpty else { throw CLIError.usage("usage: cmds \(queueAddUsage)") }
+                options: ["pane", "workspace"], flags: ["shell"]) { ctx in
+            guard !ctx.args.positionals.isEmpty || !(ctx.args.rest ?? []).isEmpty else { throw CLIError.usage("usage: cmds \(queueAddUsage)") }
             let pane = ctx.args[option: "pane"], workspace = ctx.args[option: "workspace"]
             guard (pane == nil) != (workspace == nil) else {
                 throw CLIError.usage("name the pane with --pane P or --workspace TITLE (one of them)")
             }
-            let text = ctx.args.positionals == ["-"] ? readStandardInput() : ctx.args.positionals.joined(separator: " ")
+            let words = ctx.args.positionals + (ctx.args.rest ?? [])
+            let text = words == ["-"] ? readStandardInput() : words.joined(separator: " ")
+            let shell = ctx.args.has("shell")
             let result = try callNewMethod(ctx, "queue.add", [
-                "pane": pane.map { .string($0) }, "workspace": workspace.map { .string($0) }, "text": .string(text),
-                "from": ctx.envPane.map { .string($0) },
+                "pane": pane.map { .string($0) }, "workspace": workspace.map { .string($0) },
+                "text": .string(shell ? text.trimmingCharacters(in: .newlines) : text),
+                "from": ctx.envPane.map { .string($0) }, "shell": shell ? .bool(true) : nil,
             ])
             if ctx.json { return ctx.printJSON(result) }
             print("\(result["id"]?.stringValue ?? "?") kept for pane \(result["pane"]?.stringValue ?? "?"), place \(result["position"]?.intValue ?? 1) in its queue")

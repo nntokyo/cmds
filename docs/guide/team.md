@@ -81,6 +81,9 @@ cmds team orders
 - The instruction is typed into Claude Code or Codex only when the agent is free.
 - It is never typed over text in the input box, and never while any prompt is on screen. Only you answer a permission prompt.
 
+With `--shell`, it hands a terminal pane a one-line shell command instead, typed only at its shell's empty, settled
+prompt ([Shell commands for a terminal pane](queue.md#shell-commands-for-a-terminal-pane)).
+
 It also keeps a record: who sent it (the pane you ran it in), to which pane, its first line, when it went in and how. `cmds team orders` lists the last 200 records.
 
 With `--check MINUTES` (1 to 1440), the sending pane is told at that time, through its own queue, how things stand. The note says:

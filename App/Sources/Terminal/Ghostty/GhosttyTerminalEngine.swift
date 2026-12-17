@@ -84,6 +84,13 @@ final class GhosttyTerminalSurface: TerminalSurface {
         return pid_t(pgid)
     }
 
+    /// `ghostty_surface_prompt_state` (cmds' libghostty patch 0003, #841).
+    var shellPromptState: ShellPromptState? {
+        guard let surface = surfaceView.surface else { return nil }
+        let state = ghostty_surface_prompt_state(surface)
+        return ShellPromptState(atPrompt: state.at_prompt, inInput: state.in_input, inputCells: Int(state.input_cells))
+    }
+
     func focus() {
         guard let window = surfaceView.window else { return }
         window.makeFirstResponder(surfaceView.keyboardRedirect ?? surfaceView)
@@ -511,5 +518,6 @@ private final class FallbackSurface: TerminalSurface {
     var cursorPosition: (row: Int, col: Int)? { nil }
     var gridSize: (rows: Int, cols: Int)? { nil }
     var foregroundProcessGroupID: pid_t? { nil }
+    var shellPromptState: ShellPromptState? { nil }
     func close() { delegate?.terminalSurfaceDidClose(self) }
 }

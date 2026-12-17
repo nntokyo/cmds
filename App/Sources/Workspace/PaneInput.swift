@@ -87,6 +87,21 @@ enum PaneProcessProbe {
         return false
     }
 
+    /// The process group leader `group` is the pane's own shell (#841): the one the terminal started, whose parent is
+    /// `login` started by cmds (or cmds itself when the terminal runs the shell directly). A shell started from it
+    /// (a script, `bash`, `sudo -s`, `su`) has another parent.
+    static func isOwnShell(_ group: pid_t) -> Bool {
+        guard let info = kinfo(group) else { return false }
+        let parent = info.kp_eproc.e_ppid
+        if parent == getpid() { return true }
+        // `login` runs as root: its name comes from sysctl (proc_pidinfo cannot read another user's process).
+        guard parent > 1, let login = kinfo(parent), login.kp_eproc.e_ppid == getpid() else { return false }
+        let name = withUnsafeBytes(of: login.kp_proc.p_comm) { raw in
+            String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        return name == "login"
+    }
+
     /// Any Claude Code / Codex process on the same terminal as `pid` (also backgrounded ones).
     static func agentOnTerminal(of pid: pid_t) -> Bool {
         PerfProbe.measure("probe.agentOnTerminal") { agentOnTerminalNow(of: pid) }

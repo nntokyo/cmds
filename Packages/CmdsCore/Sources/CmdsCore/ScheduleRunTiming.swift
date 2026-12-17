@@ -98,6 +98,15 @@ public enum ScheduleRunTiming {
         public var workingOnScreen = false
         /// After Return: Claude Code was seen working (busy, or its `UserPromptSubmit` hook).
         public var promptSubmitted = false
+        /// After Return of a queued shell command (#841): the shell integration reported a command finished since.
+        public var shellCommandSeen = false
+        /// The shell in front is the pane's own (the one its terminal started), not a script, a nested or a root shell
+        /// started from it (#841).
+        public var ownShell = false
+        /// The shell's prompt state from its integration (#841); nil: the terminal cannot tell.
+        public var shellPrompt: ShellPromptState?
+        /// The pane's shell has reported its prompt marks (a finished command, or a prompt now): integration is on.
+        public var shellIntegration = false
         /// The agent's input box holds text a person typed (`AgentInputBox.hasTypedText`).
         public var inputHasText = false
         /// A person is typing: an input method holds uncommitted text (not on the screen), or a key was pressed (or

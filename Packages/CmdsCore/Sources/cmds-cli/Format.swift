@@ -405,10 +405,11 @@ enum Format {
         for entry in list.waiting {
             let place = entry.position == 1 ? "next" : "place \(entry.position)"
             let state = entry.position == 1 ? (entry.hold.map { "waits: \($0.english)" } ?? "being typed") : "behind \(entry.position - 1)"
-            out += "\(entry.id)  \(entry.pane ?? "-")  \(entry.workspaceTitle.map(oneLine) ?? "-")  \(place) · \(state)  \(oneLine(entry.text))\n"
+            out += "\(entry.id)  \(entry.pane ?? "-")  \(entry.workspaceTitle.map(oneLine) ?? "-")  \(place) · \(state)  \(entry.shell == true ? "$ " : "")\(oneLine(entry.text))\n"
         }
         for ended in list.recent {
-            out += "  \(ended.id)  \(ended.pane ?? "-")  \(ended.outcome.rawValue) \(localTime(ended.endedAt, timeZone: timeZone))\n"
+            out += "  \(ended.id)  \(ended.pane ?? "-")  \(ended.outcome.rawValue) \(localTime(ended.endedAt, timeZone: timeZone))"
+                + (ended.leftAtPrompt == true ? " · its text may still be on the prompt line (not run)" : "") + "\n"
         }
         return out
     }

@@ -1,0 +1,112 @@
+From: RYO <info@n-n.tokyo>
+Subject: [PATCH] apprt/embedded: ghostty_surface_prompt_state, the shell's
+ prompt state at the cursor
+
+An embedder that types a command for someone (cmds queues shell commands
+for a terminal pane) has to know that the shell is at an empty command
+line. Reading the screen cannot tell: output ending in "%", ">" or "#"
+from a script waiting in `read`, or a root shell without integration,
+looks like a prompt. The terminal already tracks the shell
+integration's semantic prompt marks (OSC 133): Terminal.cursorIsAtPrompt
+and the cursor's semantic content (input after OSC 133;B), and each
+cell's semantic content; the C API does not expose them.
+
+ghostty_surface_prompt_state returns them under the renderer state mutex,
+like ghostty_surface_scrollbar: at_prompt (false on the alternate screen
+and without shell integration), in_input (the cursor is in the command
+line the shell reported) and input_cells, the non-blank input cells on
+the cursor's row and the soft-wrapped rows above it of the same line
+(at most 64), so text a person typed, also left of a cursor moved back,
+counts.
+
+cmds carries this on Ghostty b2c78c9bd9bc after
+0002-embedded-read-text-vt.patch (scripts/build-ghostty.sh applies it
+for the build and reverts it afterwards).
+---
+diff --git a/include/ghostty.h b/include/ghostty.h
+--- a/include/ghostty.h
++++ b/include/ghostty.h
+@@ -539,6 +539,18 @@
+   uint64_t pruned;
+ } ghostty_surface_scrollbar_s;
+ 
++// Shell prompt state at the cursor (ghostty_surface_prompt_state), from the
++// shell integration's semantic prompt marks (OSC 133): whether the cursor is
++// at a prompt (never on the alternate screen), whether it is in the command
++// line the shell reported (after OSC 133;B), and how many non-blank input
++// cells the command line has on the cursor's row and the rows it wrapped
++// from.
++typedef struct {
++  bool at_prompt;
++  bool in_input;
++  uint32_t input_cells;
++} ghostty_surface_prompt_s;
++
+ // Config types
+ 
+ // config.Path
+@@ -1254,6 +1266,7 @@
+                                                  ghostty_text_s*);
+ GHOSTTY_API void ghostty_surface_free_text(ghostty_surface_t, ghostty_text_s*);
+ GHOSTTY_API ghostty_surface_scrollbar_s ghostty_surface_scrollbar(ghostty_surface_t);
++GHOSTTY_API ghostty_surface_prompt_s ghostty_surface_prompt_state(ghostty_surface_t);
+ 
+ #ifdef __APPLE__
+ GHOSTTY_API void ghostty_surface_set_display_id(ghostty_surface_t, uint32_t);
+diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
+--- a/src/apprt/embedded.zig
++++ b/src/apprt/embedded.zig
+@@ -1608,6 +1608,13 @@
+                 global.alloc().free(ptr[0..self.text_len :0]);
+             }
+         }
++    };
++
++    // ghostty_surface_prompt_s
++    const SurfacePrompt = extern struct {
++        at_prompt: bool,
++        in_input: bool,
++        input_cells: u32,
+     };
+ 
+     // ghostty_surface_scrollbar_s
+@@ -2028,6 +2035,39 @@
+     /// stay within its limits since the screen was created: a screen row
+     /// read earlier moved up by the difference. Clearing the history,
+     /// resets and resizes do not count.
++    /// The shell's prompt state at the cursor, read now under the renderer
++    /// state mutex: at a prompt (Terminal.cursorIsAtPrompt, false on the
++    /// alternate screen and without shell integration), in the command line
++    /// the shell reported (the cursor's semantic content is input, after OSC
++    /// 133;B), and the non-blank input cells on the cursor's row and the
++    /// soft-wrapped rows above it that belong to the same line. An embedder
++    /// that types for someone can then do it only at an empty command line
++    /// the shell itself reported, not at output that only looks like a
++    /// prompt (a script's `read`, a shell without integration).
++    export fn ghostty_surface_prompt_state(surface: *Surface) SurfacePrompt {
++        surface.core_surface.renderer_state.mutex.lockUncancelable(global.io());
++        defer surface.core_surface.renderer_state.mutex.unlock(global.io());
++        const t = surface.core_surface.renderer_state.terminal;
++        if (t.screens.active_key == .alternate) return .{ .at_prompt = false, .in_input = false, .input_cells = 0 };
++        const cursor = &t.screens.active.cursor;
++        var count: u32 = 0;
++        var pin: ?terminal.Pin = cursor.page_pin.*;
++        var rows: usize = 0;
++        while (pin) |p| : (rows += 1) {
++            for (p.cells(.all)) |cell| {
++                if (cell.semantic_content == .input and cell.hasText()) count += 1;
++            }
++            // The line goes on above only when this row continues a wrapped one.
++            if (!p.rowAndCell().row.wrap_continuation or rows >= 64) break;
++            pin = p.up(1);
++        }
++        return .{
++            .at_prompt = t.cursorIsAtPrompt(),
++            .in_input = cursor.semantic_content == .input,
++            .input_cells = count,
++        };
++    }
++
+     export fn ghostty_surface_scrollbar(surface: *Surface) SurfaceScrollbar {
+         surface.core_surface.renderer_state.mutex.lockUncancelable(global.io());
+         defer surface.core_surface.renderer_state.mutex.unlock(global.io());

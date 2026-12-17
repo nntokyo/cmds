@@ -56,6 +56,38 @@ public enum PaneReadiness {
             && o.screenUnchangedFor >= codexIdleTime
     }
 
+    public enum ShellLineCheck: Equatable, Sendable { case matches, empty, differs }
+
+    /// Before Return of a queued shell command (#841): whether the text before the cursor ends with `command`. The
+    /// cursor's row is read only up to the cursor (a suggestion drawn after it, as zsh-autosuggestions does, is not
+    /// typed text); a long command wraps, so the rows above are joined to it as they are. `empty`: still a bare prompt
+    /// (the paste is not drawn yet).
+    public static func shellLineCheck(rows: [String], cursorRow: Int, cursorCol: Int, command: String) -> ShellLineCheck {
+        guard cursorRow >= 0, cursorRow < rows.count else { return .differs }
+        // The cursor's column counts cells (a wide character takes two).
+        var text = ""
+        var cells = 0
+        for character in rows[cursorRow] {
+            guard cells < cursorCol else { break }
+            text.append(character)
+            cells += TerminalCells.width(of: character)
+        }
+        var index = cursorRow - 1
+        while text.count < command.count + 200, index >= 0 {
+            text = rows[index] + text
+            index -= 1
+        }
+        // Blanks are left out on both sides: the screen drops a row's trailing blanks (a space at the wrap column is
+        // lost when rows are joined), and a command's own trailing spaces are not drawn.
+        let unspaced = { (s: String) in s.filter { $0 != " " } }
+        let wanted = unspaced(command)
+        if !wanted.isEmpty, unspaced(text).hasSuffix(wanted) { return .matches }
+        if AgentResume.isAtEmptyPrompt(screen: rows[...cursorRow].joined(separator: "\n"), cursor: (cursorRow, cursorCol)) {
+            return .empty
+        }
+        return .differs
+    }
+
     /// The last lines of an agent's screen show it working: Claude Code and Codex both show "esc to interrupt" next
     /// to their working indicator. Only the bottom lines count (older output higher up may quote the words).
     public static func showsWorking(screen: String) -> Bool {
@@ -121,6 +153,26 @@ public enum PaneForeground: Equatable, Sendable {
 }
 
 /// What the app sees in a terminal pane before typing into it (`PaneReadiness`).
+/// The shell's prompt state at the cursor, from the shell integration's marks (OSC 133) as libghostty tracks them
+/// (#841, cmds' patch 0003): nil when the terminal cannot tell.
+public struct ShellPromptState: Equatable, Sendable {
+    /// At a prompt (never on the alternate screen, never without shell integration).
+    public var atPrompt: Bool
+    /// In the command line the shell reported (after OSC 133;B).
+    public var inInput: Bool
+    /// Non-blank cells of that command line (the cursor's row and the rows it wrapped from).
+    public var inputCells: Int
+
+    public init(atPrompt: Bool, inInput: Bool, inputCells: Int) {
+        self.atPrompt = atPrompt
+        self.inInput = inInput
+        self.inputCells = inputCells
+    }
+
+    /// The shell itself says it waits at an empty command line.
+    public var isEmptyCommandLine: Bool { atPrompt && inInput && inputCells == 0 }
+}
+
 public struct PaneObservation: Equatable, Sendable {
     public var foreground: PaneForeground = .unknown
     /// Any Claude Code / Codex process on the pane's terminal (also in the background).
