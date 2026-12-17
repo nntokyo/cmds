@@ -38,7 +38,7 @@ public struct DeviceInfo: Codable, Equatable, Sendable {
 - **Runs tools with `Process`.** Arguments go as an array (never through a shell). Each call has a timeout: list 10 s,
   boot 120 s, install 300 s, others 30 s. Output is capped at 2 MB.
 - **iOS boot:** `simctl boot <udid>`, then `simctl bootstatus <udid> -b` as the wait. Simulator.app is not opened.
-- **Android boot:** `emulator -avd <name> -no-window -no-boot-anim -grpc-use-token -port <even port from 5554>`, run as
+- **Android boot:** `emulator -avd <name> -no-window -no-boot-anim -no-snapshot-save -grpc-use-token -port <even port from 5554>` (the AVD's Quick Boot state is never written by cmds), run as
   a child process. It waits for `adb -s emulator-<port> wait-for-device shell getprop sys.boot_completed` to print
   `1`. The child's pid is kept in `devices-started.json` (support directory), the same way `sync-remote-ssh.pid` is kept
   for remote access, so a crash leaves nothing behind: the next launch ends only processes whose pid and start time
@@ -94,6 +94,7 @@ public struct DeviceInfo: Codable, Equatable, Sendable {
 | `device.terminate` | `cmds device terminate <id> <bundle-or-package>` | `device_terminate` | |
 | `device.open_url` | `cmds device open-url <id> <url>` | `device_open_url` | http(s) and custom schemes; no `file:` |
 | `device.screenshot` | `cmds device screenshot <id> [--out F]` | `device_screenshot` | returns the path; MCP also returns the image |
+| `device.record` | `cmds device record <id> [--seconds N] [--out F]` | `device_record` | a fixed 1–180 s: iOS `simctl io recordVideo --codec=h264` stopped with SIGINT (simctl finishes the file on it); Android `screenrecord --time-limit N` to `/sdcard`, `adb pull`, then the device copy removed. Written in a private temporary folder and moved into place; one recording per device at a time; returns the path |
 | `device.logs` | `cmds device logs <id> [--app X] [--lines N] [--follow]` | `device_logs` | snapshot ≤ 500 lines; `--follow` in a pane |
 
 Names resolve case-insensitively to one device, or the command fails and lists the candidates. Not in

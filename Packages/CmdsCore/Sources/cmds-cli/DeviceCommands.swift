@@ -92,6 +92,26 @@ extension CLI {
                 _ = try ctx.call("pane.open_file", ["pane": ctx.envPane.map { .string($0) }, "path": .string(path), "focus": .bool(false)])
             }
         },
+        Command(name: "device record", usage: "device record <device> [--seconds N] [--out file.mov|file.mp4] [--open]",
+                summary: "Record the device's screen for about N seconds (1 to 180, default 10) and print the video's path.",
+                details: """
+                    The iOS Simulator gives a .mov, an Android emulator an .mp4. Saved in cmds' support folder (removed
+                    after 7 days) unless --out names a file. The command returns when the recording is done; act on the
+                    device from another pane meanwhile. --open shows the video in a preview pane.
+                    """,
+                options: ["seconds", "out"], flags: ["open"]) { ctx in
+            try ctx.args.expectPositionals(1...1, usage: "cmds device record <device> [--seconds N] [--out file] [--open]")
+            let seconds = try ctx.args.int("seconds") ?? 10
+            guard (1...180).contains(seconds) else { throw CLIError.usage("--seconds: 1 to 180") }
+            var params: [String: JSONValue] = ["device": .string(ctx.args.positionals[0]), "seconds": .number(Double(seconds))]
+            if let out = ctx.args[option: "out"] { params["out"] = .string(absolutePath(out)) }
+            let result = try callNewMethod(ctx, "device.record", params, timeout: TimeInterval(seconds + 270))
+            let path = result["path"]?.stringValue ?? ""
+            if ctx.json { ctx.printJSON(result) } else { print(path) }
+            if ctx.args.has("open"), !path.isEmpty {
+                _ = try ctx.call("pane.open_file", ["pane": ctx.envPane.map { .string($0) }, "path": .string(path), "focus": .bool(false)])
+            }
+        },
         Command(name: "device logs", usage: "device logs <device> [--app bundle-id|package] [--lines N]",
                 summary: "Print the device's recent log (at most 500 lines; only the app's with --app).",
                 options: ["app", "lines"]) { ctx in

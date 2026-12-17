@@ -11,9 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `cmds roadmap` writes a roadmap (Mermaid `gantt`) of a repository's GitHub issues with the start and target dates of a GitHub Project (`--project N`): closed issues are done, started ones active, with sections per `--label` or milestone. Titles are written as text, never syntax (#852).
 - `cmds team map` writes the team board as a mind map: groups, agent panes with their states, and their waiting instructions. Nothing read from a pane is written, and workspace and group names only when Settings › Agents › Orchestration allows agents to see pane text (#852).
+- `cmds device record` (MCP `device_record`) records a simulator's or emulator's screen for 1 to 180 seconds: `.mov` from the iOS Simulator, `.mp4` from Android, kept in cmds' support folder for 7 days unless `--out` names a file (#861).
 
 ### Fixed
 
+- An Android emulator started by cmds no longer saves its Quick Boot state when it stops, so the AVD is left as it was; an AVD without a saved state then starts from cold each time (#861).
 - Diagrams in the preview link an issue only from a `#123` written as such: a `#` written as the code `#35;` no longer links (#852).
 
 ## [0.119.0] - 2026-12-17

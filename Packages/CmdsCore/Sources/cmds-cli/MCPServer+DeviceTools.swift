@@ -46,6 +46,17 @@ extension MCPServer {
             guard let png = FileManager.default.contents(atPath: path) else { return [Self.text(note)] }
             let image = MCPImage.content(png: png)
             return [Self.text(note + (image.note.map { " " + $0 } ?? "")), image.json]
+        case "device_record":
+            var seconds = 10
+            if let given = arguments["seconds"] {
+                guard case .number(let value) = given, value == value.rounded(), (1...180).contains(value) else {
+                    throw ToolError(message: "seconds must be a whole number from 1 to 180")
+                }
+                seconds = Int(value)
+            }
+            let path = try call("device.record", ["device": .string(try argument(arguments, "device")), "seconds": .number(Double(seconds))],
+                                TimeInterval(seconds + 270))["path"]?.stringValue ?? ""
+            return [Self.text("Recording (\(seconds) s): \(path)")]
         case "device_logs":
             var params: [String: JSONValue] = ["device": .string(try argument(arguments, "device"))]
             if let app = arguments["app"]?.stringValue, !app.isEmpty { params["app"] = .string(app) }

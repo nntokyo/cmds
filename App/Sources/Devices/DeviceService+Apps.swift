@@ -3,19 +3,19 @@ import CmdsCore
 
 /// Apps, URLs, screenshots and logs on a running device (#861).
 extension DeviceService {
-    private func running(_ query: String) async throws -> DeviceInfo {
+    func running(_ query: String) async throws -> DeviceInfo {
         let device = try await resolve(query)
         guard device.state == .booted else { throw Failure.notBooted(device.name) }
         return device
     }
 
-    private func adbArgs(_ device: DeviceInfo) throws -> (String, [String]) {
+    func adbArgs(_ device: DeviceInfo) throws -> (String, [String]) {
         guard let adb = Self.adb else { throw Failure.toolMissing("The Android SDK (adb)") }
         guard let serial = device.serial else { throw Failure.notBooted(device.name) }
         return (adb, ["-s", serial])
     }
 
-    private func checked(_ output: Output, _ what: String) throws -> String {
+    func checked(_ output: Output, _ what: String) throws -> String {
         if output.timedOut { throw Failure.tool("\(what) did not finish in time") }
         guard output.status == 0 else {
             let line = output.stderr.split(whereSeparator: \.isNewline).last.map(String.init) ?? "exit \(output.status)"
@@ -149,11 +149,11 @@ extension DeviceService {
         return folder
     }
 
-    /// Screenshots older than 7 days (at launch).
+    /// Screenshots and recordings older than 7 days (at launch).
     nonisolated static func removeOldScreenshots(now: Date = Date()) {
         let folder = screenshotFolder()
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        for file in files where file.pathExtension == "png" {
+        for file in files where ["png", "mov", "mp4"].contains(file.pathExtension) {
             let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? now
             if now.timeIntervalSince(date) > 7 * 86_400 { try? FileManager.default.removeItem(at: file) }
         }

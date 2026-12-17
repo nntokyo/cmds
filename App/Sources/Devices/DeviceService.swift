@@ -12,6 +12,8 @@ let deviceLog = Logger(subsystem: "tokyo.n-n.cmds", category: "devices")
 @MainActor
 final class DeviceService {
     static let shared = DeviceService()
+    /// Devices being recorded now (`record`), one recording each.
+    var recording: Set<String> = []
 
     enum Failure: Error, CustomStringConvertible {
         case toolMissing(String)
@@ -91,7 +93,7 @@ final class DeviceService {
 
     /// One pipe read to its end on its own thread, in order, capped at `limit` bytes (the rest is read and dropped so
     /// the tool never blocks on a full pipe).
-    private final class Drain: @unchecked Sendable {
+    final class Drain: @unchecked Sendable {
         private let lock = NSLock()
         private var data = Data()
         let done = DispatchSemaphore(value: 0)
@@ -265,7 +267,8 @@ final class DeviceService {
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: emulator)
-        process.arguments = ["-avd", avd, "-no-window", "-no-boot-anim", "-grpc-use-token", "-port", String(port)]
+        // `-no-snapshot-save`: the AVD's saved state (Quick Boot) is the person's; cmds never writes it on shutdown.
+        process.arguments = ["-avd", avd, "-no-window", "-no-boot-anim", "-no-snapshot-save", "-grpc-use-token", "-port", String(port)]
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
