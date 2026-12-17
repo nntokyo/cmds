@@ -147,6 +147,26 @@ final class PaneQueueRunner {
         return delivery.phase != .waiting
     }
 
+    /// The pane is closed (by the person or its shell exiting, not by quitting cmds): what waits for it goes, as
+    /// cancelled (#919). Its tag is never given to another pane.
+    func paneClosed(_ pane: Pane) {
+        guard let tag = pane.scheduleTag else { return }
+        let now = Date()
+        // One being typed (pasted, or Return sent: a queued `exit` closes its own pane) ends as its delivery says.
+        let typing = deliveries[tag].flatMap { $0.phase != .waiting ? $0.itemID : nil }
+        let waiting = queue.items.filter { $0.paneTag == tag && $0.id != typing }
+        guard !waiting.isEmpty else { return }
+        for item in waiting {
+            queue.end(id: item.id, .cancelled, now: now)
+            controller.teamBoard.queueItemEnded(id: item.id, .cancelled, at: now)
+        }
+        if typing == nil {
+            deliveries[tag] = nil
+            holds[tag] = nil
+        }
+        save()
+    }
+
     /// Instructions waiting for the pane.
     func waitingCount(for pane: Pane) -> Int {
         guard let tag = pane.scheduleTag else { return 0 }
@@ -193,6 +213,17 @@ final class PaneQueueRunner {
 
     private func tick() {
         let now = Date()
+        // Waiting a day for a pane that is not open: it is not coming back (#919).
+        let expired = queue.expired(now: now) { pane(tag: $0) != nil }
+        if !expired.isEmpty {
+            for item in expired {
+                queue.end(id: item.id, .cancelled, now: now)
+                controller.teamBoard.queueItemEnded(id: item.id, .cancelled, at: now)
+                deliveries[item.paneTag] = nil
+                holds[item.paneTag] = nil
+            }
+            save()
+        }
         for tag in queue.paneTags {
             guard let item = queue.head(of: tag) else { continue }
             var delivery = deliveries[tag].flatMap { $0.itemID == item.id ? $0 : nil } ?? Delivery(itemID: item.id, since: now)

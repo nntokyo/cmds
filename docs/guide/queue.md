@@ -58,6 +58,11 @@ instruction goes in to try again), until it is seen working again. A
 [schedule](schedules.md) run into such a pane waits for the reset when it comes within the run's wait for its agent,
 and otherwise leaves its message in the pane's queue.
 
+Closing a pane (⌘W, its shell exiting, closing its workspace, an import that replaces the workspaces) cancels what
+waits for it; `cmds queue list` shows them as `cancelled`. One already being typed ends as its typing went. An
+instruction whose pane is not open at all (closed while cmds was not running) is cancelled a day after it was added.
+Quitting cmds keeps the queue for the next launch.
+
 The lines below the waiting ones are the last 50 instructions that left the queue: `delivered` (typed, and the agent
 was seen starting on it), `unconfirmed` (typed with Return, the agent was not seen starting within 20 s), `failed` (the
 agent left the foreground between the paste and Return; nothing more was typed) or `cancelled`. An instruction is typed

@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Instructions kept for a pane are cancelled when the pane is closed, and a day after they were added when their pane is not open at all, instead of waiting in `cmds queue list` (and the stall notice) forever (#919).
+
 - The team board and the stall notice show Codex's turn errors (`error/api`, `error/network`, `error/login`, `error/limit` with Codex's message), read from its session file until a new turn starts; before, a Codex turn that failed looked idle (#919).
 
 - Resuming a Claude Code or Codex session (after a restart, an account switch or a schedule's Continue) repeats the options the agent was started with, such as `--dangerously-skip-permissions`, `--model` or Codex's `--yolo`, instead of coming back with the defaults; only listed options with plain values are typed (#919).

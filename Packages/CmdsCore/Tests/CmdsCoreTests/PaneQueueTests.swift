@@ -20,6 +20,19 @@ final class PaneQueueTests: XCTestCase {
 
     // MARK: The queue
 
+    func testInstructionsForPanesNotOpenExpireAfterADay() throws {
+        var queue = PaneQueue()
+        let old = try queue.add(text: "a", paneTag: "t1", now: now)
+        _ = try queue.add(text: "b", paneTag: "t2", now: now)
+        let later = now.addingTimeInterval(PaneQueue.closedPaneLifetime + 1)
+        let young = try queue.add(text: "c", paneTag: "t1", now: later)
+        // t2 is open: kept however old; t1 is not: only the instruction older than a day goes.
+        let expired = queue.expired(now: later) { $0 == "t2" }
+        XCTAssertEqual(expired.map(\.id), [old.id])
+        XCTAssertFalse(expired.contains { $0.id == young.id })
+        XCTAssertTrue(queue.expired(now: now) { _ in false }.isEmpty)
+    }
+
     func testOldestFirstPerPane() throws {
         var queue = PaneQueue()
         let a = try queue.add(text: "first", paneTag: "t0000000a", now: now)
