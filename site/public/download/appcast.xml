@@ -7,26 +7,34 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.129.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.129.0</link>
-      <sparkle:version>153</sparkle:version>
-      <sparkle:shortVersionString>0.129.0</sparkle:shortVersionString>
+      <title>cmds 0.130.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.130.0</link>
+      <sparkle:version>154</sparkle:version>
+      <sparkle:shortVersionString>0.130.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 12:39:57 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 13:08:03 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>ウィンドウのタイトルバーの右に、フォーカス中のペイン用のボタンが並びます。ショートカットを覚えていなくても使えます。右分割・下分割・新規タブ・ブラウザ・ファイル一覧はいつも表示し、その左にペインの種類ごとの命令（検索、ズーム、スクロールバックの書き出し、ファイル一覧ならプレビュー・編集・名前変更・新規フォルダ・もう一方へコピー／移動・比較・ゴミ箱など）を決まった位置に並べます。ショートカットのないメニューの命令も含みます。セッションの再開やチャット表示などは使えるときだけ出ます。入りきらないものと Pane メニュー全体は「…」から選べます（#953）。</li>
+<li>マインドマップやロードマップの項目にペインのタグ（<code>@t1a2b3c4d</code>）を書くと、プレビューでリンクになります。クリックすると、どのファイルの何行目か、送り先のペインとエージェント、送る文面を示して確認します（既定のボタンはキャンセル）。「送信」でそのペインの待ち行列に入り、Claude Code か Codex の手が空いたときに入力されます。見えない文字を含むもの、500 文字を超えるもの、<code>!</code> や <code>/</code> で始まるものはリンクになりません（#852）。</li>
+</ul>
+<h3>セキュリティ</h3>
+<ul>
+<li>プレビューで、制御文字を含むリンク先を捨てるようにしました。ブラウザがその文字を取り除くため、相対リンクに見せかけて別の種類のリンクが通る恐れがありました（#852）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Buttons for the focused pane at the right of the window's title bar, so no pane command needs a shortcut: split right and down, new tab, browser and files panes always; the focused pane's own commands in fixed places (find, zoom, export scrollback; a files pane's preview, edit, rename, new folder, other-pane copy and move, compare, trash…), menu commands without a shortcut included; resume, show as chat and similar only while they apply. What does not fit, and the whole Pane menu, are in the … menu (#953).</li>
+<li>A mind map node or roadmap task whose label names a pane by its tag (<code>@t1a2b3c4d</code>) is a link in the preview. Clicking it asks first, showing the file and line, the pane and its agent, and the exact text (Cancel is the default); Send queues the text for that pane, typed into Claude Code or Codex when free. Labels with invisible characters, over 500 characters, or starting with <code>!</code> or <code>/</code> are not links (#852).</li>
+</ul>
+<h3>Security</h3>
+<ul>
+<li>The preview drops link targets that contain control characters: the browser removes them, so such a target could pass as a relative link and become another scheme (#852).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.129.0/cmds-0.129.0.dmg" length="22748317" type="application/octet-stream" sparkle:edSignature="+V7NbzL3sDoNRtZ7i4GMKqE9O7hPAQS8AFpoBVO8aMPpTQZtJRFSyAQR4Q/LzuVW4LtXypLjoWecS9rUkhsZAQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.130.0/cmds-0.130.0.dmg" length="23129977" type="application/octet-stream" sparkle:edSignature="n9zCE3eumuQziO0T7nn0WaEtY5pR1BW6hUqrgElMrDpEwAHILCOwDrIom6SYnDfxUwgs2MjXP/goUVatxNLmCA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: GL++X2zYf+JkaW7Fp63F1hD8FcZFqs5xJgYb0uQGXJmQE7JfbN395IFtD4gbQSJSSsQYNxlun57YqWTYbKErDg==
-length: 2667
+edSignature: 00Kgsxu3/YAOn9XUJekm6SlvILx96slZPZuGwsr+2nijZzOdY8VVxsmJ1hhbBhMcKGd/wO6Z3WfbsApG8T/IDA==
+length: 2917
 -->
