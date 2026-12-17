@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - ⌘W, ⇧⌘W, a tab's × and the sidebar's close ask first when a coding agent, another program or an SSH session still runs in the pane, not only for agents the sidebar recognised; **Don't ask again** and a checkbox in Settings › General turn it off and on (#919).
 - Quitting lists everything it ends: agent sessions, terminals running a program or an SSH session, file transfers and browser downloads (#919).
-- `cmds queue add` and `cmds team send` refuse a pane that runs Antigravity (`agy`) or another agent whose input box cmds does not read, saying why, instead of keeping the instruction as "another program runs in the pane" forever (#919).
+- `cmds queue add` and `cmds team send` refuse a pane that runs Antigravity (`agy`) in its interactive mode or another agent CLI whose input box cmds does not read (Gemini CLI, Aider, opencode…), saying why, instead of keeping the instruction as "another program runs in the pane" forever (#919).
 
 ### Fixed
 

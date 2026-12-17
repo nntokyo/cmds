@@ -83,7 +83,7 @@ public struct PaneQueue: Codable, Equatable, Sendable {
             case .paneFull: return "\(PaneQueue.maxPerPane) instructions already wait for this pane"
             case .queueFull: return "\(PaneQueue.maxItems) instructions already wait"
             case .unsupportedAgent(let kind):
-                let name = kind == .antigravity ? "Antigravity (agy)" : "this agent"
+                let name = kind == .antigravity ? "Antigravity (agy)" : "this agent (Gemini CLI, Aider, opencode…)"
                 return "cmds cannot tell when \(name) is free to take an instruction, so it does not type into it; "
                     + "instructions can be kept for Claude Code and Codex panes"
             }

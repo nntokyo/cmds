@@ -24,7 +24,8 @@ An instruction that starts with one of Claude Code's slash commands, or one of y
 (`/compact Keep …`), is at most 800 characters: Claude Code shows a longer paste as `[Pasted text #1]` and sends it as
 a message, so the command would not run; cmds refuses it and says why (#895). Text that starts with a path
 (`/tmp is full…`) goes as text at any length.
-A pane that runs Antigravity (`agy`) or another agent whose input box cmds does not read is refused at once, with the
+A pane that runs Antigravity (`agy`) or another agent CLI whose input box cmds does not read (Gemini CLI, Aider,
+opencode…) is refused at once, with the
 reason, instead of keeping the instruction forever (#919); `cmds team send` says the same.
 
 ### When it is typed
