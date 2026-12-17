@@ -29,6 +29,9 @@ public enum TeamBoard {
         /// An account switch moves the session now (waiting for idle, quitting or resuming), and Claude Code's account
         /// question is not on screen: `switching`, whatever the screen shows (#858).
         public var switching = false
+        /// The agent's own record of its last turn's error (Codex's session file, #919); Claude Code's is read from
+        /// the screen.
+        public var reportedTurnError: TurnError?
         /// The terminal's last command failed and no command finished since (the shell keeps it as the last one).
         public var lastCommandFailed: Bool { (lastCommand?.exitCode ?? 0) != 0 && lastCommand?.shellExited != true }
 
@@ -85,7 +88,7 @@ public enum TeamBoard {
             }
             if o.activity == .busy { return Reading(state: .working) }
             if o.screenOnly, o.screenUnchangedFor < PaneReadiness.codexIdleTime { return Reading(state: .working) }
-            if let error = AgentTurnError.detect(kind: o.kind, screen: o.screen) {
+            if let error = o.reportedTurnError ?? AgentTurnError.detect(kind: o.kind, screen: o.screen) {
                 return Reading(state: .error, error: error)
             }
             if o.subagentRunning { return Reading(state: .background) }

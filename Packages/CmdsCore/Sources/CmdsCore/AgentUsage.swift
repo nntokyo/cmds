@@ -156,6 +156,9 @@ public struct AgentUsage: Codable, Equatable, Sendable {
     public var updatedAt: Date
     /// Set by the Mac when no update arrived for a few minutes (the agent is idle or gone). Omitted when false.
     public var stale: Bool?
+    /// Codex: its last turn ended in an error (from its session file, `CodexRollout.Snapshot.turnError`); nil once
+    /// a new turn starts (#919). Claude Code's are read from its screen (`AgentTurnError`).
+    public var turnError: TurnError?
 
     public init(agent: AgentKind, model: String? = nil, effort: String? = nil, sessionID: String? = nil,
                 contextUsedPercent: Double? = nil, contextTokens: Int? = nil, contextWindow: Int? = nil,
@@ -204,7 +207,7 @@ public struct AgentUsage: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case agent, model, effort, sessionID, contextUsedPercent, contextTokens, contextWindow, contextOver200k
         case costUSD, sessionDurationMs, apiDurationMs, linesAdded, linesRemoved, cacheHitRatio, cacheWarm
-        case inputTokens, cachedInputTokens, outputTokens, reasoningTokens, limits, plan, updatedAt, stale
+        case inputTokens, cachedInputTokens, outputTokens, reasoningTokens, limits, plan, updatedAt, stale, turnError
     }
 
     /// Lenient: a field of the wrong type is dropped instead of failing the whole record; a missing
@@ -234,6 +237,7 @@ public struct AgentUsage: Codable, Equatable, Sendable {
         plan = c.lenientString(.plan)
         updatedAt = c.lenientDate(.updatedAt) ?? Date()
         stale = c.lenientBool(.stale)
+        turnError = try? c.decodeIfPresent(TurnError.self, forKey: .turnError)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -261,6 +265,7 @@ public struct AgentUsage: Codable, Equatable, Sendable {
         try c.encodeIfPresent(plan, forKey: .plan)
         try c.encode(updatedAt.timeIntervalSince1970, forKey: .updatedAt)
         if stale == true { try c.encode(true, forKey: .stale) }
+        try c.encodeIfPresent(turnError, forKey: .turnError)
     }
 }
 

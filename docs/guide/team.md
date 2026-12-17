@@ -53,7 +53,7 @@ The queue types it only at an empty input box, never over a question or a permis
 | `background` | the turn is over, a Claude Code subagent still runs | — |
 | `asks/permission` | it asks to run a tool, edit a file or run a command. **Only you answer it**, at the pane: nothing cmds or another agent sends goes in while it shows | — |
 | `asks/unknown` | a prompt cmds cannot place, treated as a permission prompt | — |
-| `error/api`, `error/network`, `error/login`, `error/limit` | the last turn ended in an API error (5xx, overloaded), a network error, an expired sign-in or a usage or rate limit (Claude Code; Codex and the Antigravity CLI follow) | — |
+| `error/api`, `error/network`, `error/login`, `error/limit` | the last turn ended in an API error (5xx, overloaded), a network error, an expired sign-in or a usage or rate limit. Claude Code: read from its screen. Codex: from its session file (the error its last turn ended with, until a new turn starts; anything that is not a limit, sign-in or connection problem, such as an unknown model, shows as `error/api` with Codex's message). The Antigravity CLI: not yet | — |
 | `error/exit N` | — | the last command failed; it clears when another command finishes |
 | `idle` | waits for the next instruction | the shell waits at its prompt |
 | `stopped` | the agent exited; its shell is back | — |

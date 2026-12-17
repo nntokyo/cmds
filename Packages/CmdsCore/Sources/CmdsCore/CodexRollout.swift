@@ -34,8 +34,24 @@ public enum CodexRollout {
         /// Set by a turn refused at the account's usage limit after the newest `limits`; a later usage event with
         /// figures clears it.
         public var limitReached: LimitReached?
+        /// The last turn event read: a turn started (`.started`) or ended, with its error if it failed (#919); nil
+        /// when none was read (a merge keeps the older one).
+        public var turn: Turn?
+        /// When `turn` was written.
+        public var turnDate: Date?
 
         public init() {}
+
+        public enum Turn: Equatable, Sendable {
+            case started
+            case ended(CmdsCore.TurnError?)
+        }
+
+        /// The last turn's error while no newer turn has started.
+        public var turnError: CmdsCore.TurnError? {
+            if case .ended(let error)? = turn { return error }
+            return nil
+        }
 
         /// Codex refused a turn because the account hit its usage limit (`codex_error_info: usage_limit_exceeded`).
         public struct LimitReached: Equatable, Sendable {
@@ -67,16 +83,24 @@ public enum CodexRollout {
             } else if let reached = newer.limitReached {
                 limitReached = reached
             }
+            if newer.turn != nil {
+                turn = newer.turn
+                turnDate = newer.turnDate
+            }
             plan = newer.plan ?? plan
             model = newer.model ?? model
             effort = newer.effort ?? effort
         }
 
-        /// Pane usage; nil until the session reported tokens.
-        public func usage(sessionID: String?, fallbackDate: Date) -> AgentUsage? {
-            guard hasUsage else { return nil }
+        /// Pane usage; nil until the session reported tokens or a turn failed. `processStarted`: when the pane's
+        /// Codex started; a turn error written before (the run a resume appends to) is not this run's (#919).
+        public func usage(sessionID: String?, fallbackDate: Date, processStarted: Date? = nil) -> AgentUsage? {
+            var error = turnError
+            if let processStarted, let turnDate, turnDate < processStarted { error = nil }
+            guard hasUsage || error != nil else { return nil }
             var usage = AgentUsage(agent: .codex, model: model, effort: effort, sessionID: sessionID,
-                                   limits: limits, plan: plan, updatedAt: usageDate ?? fallbackDate)
+                                   limits: limits, plan: plan, updatedAt: usageDate ?? turnDate ?? fallbackDate)
+            usage.turnError = error
             if let last {
                 let inContext = max(0, last.total &- last.reasoning)
                 usage.contextTokens = inContext
@@ -144,7 +168,8 @@ public enum CodexRollout {
                 consumed = end + 1
                 let line = UnsafeRawBufferPointer(start: base + start, count: end - start)
                 guard line.count > 2,
-                      contains(line, tokenCountMarker) || contains(line, turnContextMarker) || contains(line, usageLimitMarker),
+                      contains(line, tokenCountMarker) || contains(line, turnContextMarker) || contains(line, usageLimitMarker)
+                        || turnMarkers.contains(where: { contains(line, $0) }),
                       let entry = try? decoder.decode(Line.self, from: Data(line)) else { continue }
                 apply(entry, to: &snapshot)
             }
@@ -183,6 +208,9 @@ public enum CodexRollout {
     // MARK: - Decoding (only the fields we use)
 
     private static let tokenCountMarker = Array(#""token_count""#.utf8)
+    /// Lines that start or end a turn (#919): `task_started`, `user_message`, `task_complete`, an `error` event.
+    private static let turnMarkers = [#""type":"task_started""#, #""type":"user_message""#, #""type":"task_complete""#,
+                                      #""type":"error""#].map { Array($0.utf8) }
     private static let turnContextMarker = Array(#""turn_context""#.utf8)
     private static let usageLimitMarker = Array("\"\(usageLimitExceededCode)\"".utf8)
 
@@ -190,6 +218,8 @@ public enum CodexRollout {
     private static let usageLimitExceededCode = "usage_limit_exceeded"
     /// Event types that can carry a turn's error: `task_complete` (`error: {message, codex_error_info}`) and `error`.
     private static let errorEventTypes: Set<String> = ["task_complete", "error"]
+    /// Events that start a turn: an older turn's error no longer stands.
+    private static let turnStartTypes: Set<String> = ["task_started", "user_message"]
 
     private struct Line: Decodable {
         var timestamp: String?
@@ -285,8 +315,20 @@ public enum CodexRollout {
         switch entry.type {
         case "event_msg":
             guard let payload = entry.payload else { return }
+            if let type = payload.type?.value, turnStartTypes.contains(type) {
+                snapshot.turn = .started
+                snapshot.turnDate = date
+                return
+            }
             if let type = payload.type?.value, errorEventTypes.contains(type) {
                 if let reached = limitReached(in: payload, date: date) { snapshot.limitReached = reached }
+                let error = turnError(in: payload)
+                // A turn that ends without an error after an `error` event (Codex retried and went on) has none;
+                // an `error` event alone counts until the turn ends.
+                if type == "task_complete" || error != nil {
+                    snapshot.turn = .ended(error)
+                    snapshot.turnDate = date
+                }
                 return
             }
             guard payload.type?.value == "token_count" else { return }
@@ -314,6 +356,31 @@ public enum CodexRollout {
         default:
             return
         }
+    }
+
+    /// The error a `task_complete` or `error` event carries, as the team board shows it (#919): the kind from
+    /// `codex_error_info` (a refusal at the usage limit is `limit`, a sign-in problem `login`, a failed or dropped
+    /// connection `network`, anything else `api`) and Codex's message, cut. nil without an error.
+    private static func turnError(in payload: Payload) -> CmdsCore.TurnError? {
+        let error = payload.error?.value
+        let info = error?.codex_error_info?.value ?? payload.codex_error_info?.value
+        let message = error?.message?.value ?? payload.message?.value
+        guard info != nil || (payload.type?.value == "error" && message != nil) || error != nil else { return nil }
+        let code = errorCode(info) ?? ""
+        let kind: CmdsCore.TurnError.Kind
+        switch code {
+        case usageLimitExceededCode: kind = .limit
+        case "unauthorized": kind = .login
+        // codex-cli 0.165 sends a 401 as `other`: "… unauthorized (401) …".
+        case "other" where (message ?? "").lowercased().contains("401") || (message ?? "").lowercased().contains("unauthorized"):
+            kind = .login
+        case "http_connection_failed", "response_stream_connection_failed", "response_stream_disconnected",
+             "response_too_many_failed_attempts":
+            kind = .network
+        default: kind = .api
+        }
+        let line = message.map { $0.split(whereSeparator: \.isNewline).first.map(String.init) ?? $0 }
+        return CmdsCore.TurnError(kind: kind, line: line.map(TeamBoard.cut) ?? (code.isEmpty ? nil : code))
     }
 
     /// A turn refused at the usage limit (#227); nil for any other error. Only the error code is looked at, and only
