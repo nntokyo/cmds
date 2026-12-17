@@ -11,6 +11,8 @@ final class FlutterRunTests: XCTestCase {
         XCTAssertEqual(FlutterRun.parse(tool + ["run", "-dXYZ", "--flavor", "dev"]), FlutterRun(device: "XYZ"))
         XCTAssertEqual(FlutterRun.parse(tool + ["attach"]), FlutterRun(device: nil))
         XCTAssertEqual(FlutterRun.parse(tool + ["run", "--", "-d", "x"]), FlutterRun(device: nil))
+        XCTAssertEqual(FlutterRun.parse(tool + ["-d", "emulator-5554", "run"]), FlutterRun(device: "emulator-5554"))
+        XCTAssertEqual(FlutterRun.parse(tool + ["--local-engine", "host_debug", "attach"]), FlutterRun(device: nil))
     }
 
     func testOtherCommandsAndProgramsAreNot() {

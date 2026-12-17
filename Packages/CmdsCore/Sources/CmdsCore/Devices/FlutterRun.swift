@@ -14,13 +14,14 @@ public struct FlutterRun: Equatable, Sendable {
             $0.hasSuffix("/flutter_tools.snapshot") || $0.hasSuffix("/flutter_tools.dart")
         }) else { return nil }
         let rest = Array(arguments[(tool + 1)...])
-        // Global options come before the command (`flutter -v run`); none of them takes a separate value that could
-        // be read as a command, except `--local-engine…` style ones written with `=`.
-        guard let command = rest.firstIndex(where: { !$0.hasPrefix("-") }), ["run", "attach"].contains(rest[command]) else {
-            return nil
-        }
+        // `-d` is a global option too (`flutter -d emulator-5554 run`), so it is read before and after the command.
+        // Other global options that take a separate value would make their value look like the command: such a run
+        // is not found (nothing is typed), never mistaken for another.
+        let separateValue: Set<String> = ["-d", "--device-id", "--local-engine", "--local-engine-host",
+                                          "--local-engine-src-path", "--local-web-sdk", "--packages"]
         var device: String?
-        var index = command + 1
+        var command: String?
+        var index = 0
         while index < rest.count {
             let argument = rest[index]
             if argument == "--" { break }
@@ -29,13 +30,21 @@ public struct FlutterRun: Equatable, Sendable {
                 index += 2
                 continue
             }
+            if command == nil, separateValue.contains(argument) {
+                index += 2
+                continue
+            }
             if argument.hasPrefix("--device-id=") {
                 device = String(argument.dropFirst("--device-id=".count))
             } else if argument.hasPrefix("-d"), argument.count > 2, !argument.hasPrefix("--") {
                 device = String(argument.dropFirst(2))
+            } else if command == nil, !argument.hasPrefix("-") {
+                command = argument
+                guard ["run", "attach"].contains(argument) else { return nil }
             }
             index += 1
         }
+        guard command != nil else { return nil }
         return FlutterRun(device: device?.isEmpty == true ? nil : device)
     }
 

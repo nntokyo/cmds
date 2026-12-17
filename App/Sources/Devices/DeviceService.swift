@@ -71,6 +71,8 @@ final class DeviceService {
     var liveDevices: [String: DeviceInfo] = [:]
     /// The last tap or swipe sent from each live view: the next waits for it, so they reach the device in order.
     var pointerTail: [String: Task<Void, Never>] = [:]
+    /// The last `flutterPane` look for the menu's and title bar's validation (refreshed at most once a second).
+    var flutterLook: (paneID: String, at: Date, found: Bool)?
     /// Preview panes whose live view is being resumed now (`resume`).
     var resuming: Set<String> = []
     private let startedURL = CmdsEnv.supportDirectoryURL().appendingPathComponent("devices-started.json")

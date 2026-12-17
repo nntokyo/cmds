@@ -49,18 +49,7 @@ extension DeviceService {
         guard live[paneID] == nil else { return }
         let preview = AppController.shared.pane(id: paneID)?.preview
         preview?.noticeBar.show(nil)
-        // Android: a click on the picture taps the emulator, a drag swipes (#861). The iOS Simulator takes no input
-        // from tools, so its view stays a picture.
-        if device.platform == .android {
-            preview?.devicePointer = { [weak self] gesture in
-                guard let self else { return }
-                let previous = self.pointerTail[paneID]
-                self.pointerTail[paneID] = Task { [weak self] in
-                    await previous?.value
-                    await self?.pointer(gesture, on: device, file: file.path, paneID: paneID)
-                }
-            }
-        }
+        installPointer(device, file: file.path, in: preview, paneID: paneID)
         liveDevices[paneID] = device
         live[paneID] = Task { [weak self] in
             var last = SHA256.hash(data: first)
@@ -109,6 +98,20 @@ extension DeviceService {
         }
     }
 
+    /// Android: a click on the picture taps the emulator, a drag swipes (#861), in the order made. The iOS Simulator
+    /// takes no input from tools, so its view stays a picture.
+    private func installPointer(_ device: DeviceInfo, file: String, in preview: PreviewPane?, paneID: String) {
+        guard device.platform == .android else { return }
+        preview?.devicePointer = { [weak self] gesture in
+            guard let self else { return }
+            let previous = self.pointerTail[paneID]
+            self.pointerTail[paneID] = Task { [weak self] in
+                await previous?.value
+                await self?.pointer(gesture, on: device, file: file, paneID: paneID)
+            }
+        }
+    }
+
     /// A tap or swipe from the live view, sent only while that view still runs in the pane: a beep when it fails.
     private func pointer(_ gesture: DevicePointer, on device: DeviceInfo, file: String, paneID: String) async {
         guard live[paneID] != nil, showing(file, in: paneID) != nil else { return NSSound.beep() }
@@ -129,6 +132,11 @@ extension DeviceService {
     /// the pane was restored) resumes when its device runs, else the pane says the view is stopped.
     func previewOpened(_ preview: PreviewPane) {
         guard Self.liveStem(ofFile: preview.path) != nil else { return }
+        // Back to a file whose loop still runs (another file and back within a frame): its taps come back with it.
+        if let paneID = paneID(of: preview), live[paneID] != nil, let device = liveDevices[paneID],
+           Self.liveFile(for: device.id).path == preview.path {
+            installPointer(device, file: preview.path, in: preview, paneID: paneID)
+        }
         // After the caller's synchronous work: `show` registers its loop right after opening the pane.
         Task { [weak self, weak preview] in
             guard let self, let preview, let paneID = self.paneID(of: preview), self.live[paneID] == nil else { return }

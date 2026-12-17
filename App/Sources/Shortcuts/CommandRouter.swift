@@ -646,7 +646,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         case #selector(flutterHotReload(_:)), #selector(flutterHotRestart(_:)):
             // Cheap first: only a device live view looks at the terminals.
             guard let pane = controller.focusedPane, pane.preview != nil else { return false }
-            return DeviceService.shared.flutterPane(forLiveView: pane.id) != nil
+            return DeviceService.shared.hasFlutterRun(forLiveView: pane.id)
         case #selector(browserBack(_:)):
             if let files = focusedFiles { return !files.backStack.isEmpty }
             return focusedBrowser != nil
