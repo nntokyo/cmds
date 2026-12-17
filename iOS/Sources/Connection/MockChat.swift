@@ -2,7 +2,7 @@ import CmdsCore
 import Foundation
 
 /// The demo Mac's chat of its Claude Code pane (`p-agent`, `SyncFeature.chat`): a short conversation, a send that
-/// gets an answer, a question answered with its buttons, and Stop.
+/// gets an answer, a question answered with its buttons, and Stop; with `-mockLongChat`, pages for Show Earlier.
 struct MockChat {
     static let paneID = "p-agent"
     private(set) var items: [SyncChatItem] = [
@@ -14,10 +14,32 @@ struct MockChat {
         .init(kind: "reply", text: "Login now allows **5 attempts per minute** per IP; the sixth gets `429 Too Many Requests`. All 142 tests pass."),
     ]
     private(set) var composer = SyncChatComposer(agent: "claude", state: "ready", working: false)
+    /// Index of the first item the phone has (paged as on the Mac: the latest page first, then Show Earlier).
+    private var start = 0
 
-    func page(session: String = "demo") -> ServerMessage.Chat {
-        .init(paneID: Self.paneID, session: session, total: items.count, start: 0, items: items, reset: true,
-              composer: composer)
+    /// `-mockLongChat`: a conversation longer than one page, so Show Earlier has pages to load (#997).
+    init() {
+        guard ProcessInfo.processInfo.arguments.contains("-mockLongChat") else { return }
+        let earlier = (1...(SyncChat.pageSize * 2 + 30)).map { n in
+            n % 2 == 1 ? SyncChatItem(kind: "prompt", text: "Earlier message \(n / 2 + 1)")
+                       : SyncChatItem(kind: "reply", text: "Earlier answer \(n / 2)")
+        }
+        items = earlier + items
+    }
+
+    /// The latest page.
+    mutating func page(session: String = "demo") -> ServerMessage.Chat {
+        start = SyncChat.page(items, end: items.count)
+        return .init(paneID: Self.paneID, session: session, total: items.count, start: start,
+                     items: Array(items[start...]), reset: true, composer: composer)
+    }
+
+    /// Show Earlier: the page before what the phone has.
+    mutating func earlier() -> ServerMessage.Chat {
+        let end = start
+        start = SyncChat.page(items, end: end)
+        return .init(paneID: Self.paneID, session: "demo", total: items.count, start: start,
+                     items: Array(items[start..<end]))
     }
 
     /// The answer to an action, and the chat after it (nil: unchanged).
