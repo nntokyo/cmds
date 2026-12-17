@@ -7,30 +7,42 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.119.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.119.0</link>
-      <sparkle:version>143</sparkle:version>
-      <sparkle:shortVersionString>0.119.0</sparkle:shortVersionString>
+      <title>cmds 0.120.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.120.0</link>
+      <sparkle:version>144</sparkle:version>
+      <sparkle:shortVersionString>0.120.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 00:08:51 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 01:00:37 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>データベースの設計から ER 図（Mermaid の <code>erDiagram</code>）を書く <code>cmds er</code> を加えました。読めるのは SQLite のファイル、SQL のスキーマ（<code>pg_dump --schema-only</code>、<code>mysqldump --no-data</code>、<code>sqlite3 .schema</code>）、マイグレーションのフォルダ、標準入力の SQL（<code>pg_dump --schema-only mydb | cmds er -</code>）、Prisma のスキーマ、Rails の <code>db/schema.rb</code> です。表・列・キーと、外部キーごとの関係を描きます。SQLite は読み取り専用で開き、書き込み・ロック・行の読み出しはしません。SQL・Prisma・Ruby はテキストとして読むだけで、実行しません。<code>--out FILE</code> で Markdown ファイルの <code>&lt;!-- cmds:er --&gt;</code> の間に書き、もう一度動かすとその部分だけを置き換えます（#855）。</li>
-<li>設定 › エージェント に「API とネットワークのエラーのあと続けさせる」を加えました（最初はオフ）。Claude Code のエージェントが API やネットワークのエラーで 3 分止まっていると、キューの続きをするよう伝えます。エラー 1 回につき 1 度、1 時間に 3 回までです（#904、#838）。</li>
-<li>設定 › スキル図鑑 に「ほかのエージェントをまとめる」（<code>orchestrate</code> スキル、最初はオフ）を加えました。まとめ役のエージェントが、チームボード・<code>cmds team send --check</code>・止まったときの知らせを使ってほかのペインの作業を進めるための手引きです。ほかのペインの確認には、これまでどおりあなたが答えます（#838）。</li>
+<li>GitHub の issue からロードマップ（Mermaid の <code>gantt</code>）を書く <code>cmds roadmap</code> を加えました。開始日と目標日は GitHub Project の日付の項目から読みます（<code>--project N</code>）。閉じた issue は完了、始まった issue は進行中として描き、<code>--label</code> ごと、またはマイルストーンごとに分けます。issue の題名は文字として書き、図の書き方としては読まれません（#852）。</li>
+<li>チームボードをマインドマップとして書く <code>cmds team map</code> を加えました。グループ、エージェントのペインとその状態、まだ届いていない指示を描きます。ペインから読んだ文字は書きません。ワークスペースとグループの名前は、設定 › エージェント の「ほかのペインの最後の行をエージェントに見せる」がオンのときだけ書きます（#852）。</li>
+<li>シミュレーターやエミュレーターの画面を 1〜180 秒録画する <code>cmds device record</code>（MCP の <code>device_record</code>）を加えました。iOS Simulator は <code>.mov</code>、Android は <code>.mp4</code> で、<code>--out</code> でファイルを指定しなければ cmds の保存フォルダに 7 日間置きます（#861）。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>ハードウェアキーのない Android エミュレーターで <code>cmds device launch</code> がアプリを起動できなかった不具合を直しました（#861）。</li>
+<li>cmds が起動した Android エミュレーターは、止めるときに Quick Boot の状態を保存しなくなりました。AVD はそのままに保たれます（#861）。</li>
+<li>プレビューの図で、issue へのリンクは書かれたままの <code>#123</code> からだけ作るようにしました。<code>#35;</code> と書いた <code>#</code> はリンクになりません（#852）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li><code>cmds er</code> writes an ER diagram (Mermaid <code>erDiagram</code>) of a database schema. It reads SQLite files, SQL schemas (<code>pg_dump --schema-only</code>, <code>mysqldump --no-data</code>, <code>sqlite3 .schema</code>), migrations folders, SQL on stdin (<code>pg_dump --schema-only mydb | cmds er -</code>), Prisma schemas and Rails <code>db/schema.rb</code>, and draws tables, columns, keys and a relationship for each foreign key. SQLite files are opened read-only and never written, locked or read for rows; SQL, Prisma and Ruby are read as text and never run. <code>--out FILE</code> writes the diagram into a Markdown file between <code>&lt;!-- cmds:er --&gt;</code> markers and replaces only that block when run again (#855).</li>
-<li>Settings › Agents › Orchestration › Carry on after API and network errors (off by default): a Claude Code agent stopped on an API or network error for 3 minutes is asked to carry on through its queue, once per error and at most 3 times an hour (#904, #838).</li>
-<li>Settings › Skills › Manage other agents (the <code>orchestrate</code> skill, off by default): a guide for a manager agent to keep other agent panes moving with the team board, <code>cmds team send --check</code> and the stall notice, leaving every prompt in other panes to you (#838).</li>
+<li><code>cmds roadmap</code> writes a roadmap (Mermaid <code>gantt</code>) of a repository's GitHub issues with the start and target dates of a GitHub Project (<code>--project N</code>): closed issues are done, started ones active, with sections per <code>--label</code> or milestone. Titles are written as text, never syntax (#852).</li>
+<li><code>cmds team map</code> writes the team board as a mind map: groups, agent panes with their states, and their waiting instructions. Nothing read from a pane is written, and workspace and group names only when Settings › Agents › Orchestration › Show agents the panes' last lines is on (#852).</li>
+<li><code>cmds device record</code> (MCP <code>device_record</code>) records a simulator's or emulator's screen for 1 to 180 seconds: <code>.mov</code> from the iOS Simulator, <code>.mp4</code> from Android, kept in cmds' support folder for 7 days unless <code>--out</code> names a file (#861).</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li><code>cmds device launch</code> starts apps on Android emulators without hardware keys (#861).</li>
+<li>An Android emulator started by cmds no longer saves its Quick Boot state when it stops, so the AVD is left as it was (#861).</li>
+<li>Diagrams in the preview link an issue only from a <code>#123</code> written as such: a <code>#</code> written as the code <code>#35;</code> no longer links (#852).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.119.0/cmds-0.119.0.dmg" length="24227491" type="application/octet-stream" sparkle:edSignature="Bnb0y8J5adV4X3ytYOH48u9h2+owltZTeHRpk8VOcDFDAdl+YQdLa+M7IN+KQ0c8JjvMzynVjtyrvcl8QlYbBg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.120.0/cmds-0.120.0.dmg" length="24318079" type="application/octet-stream" sparkle:edSignature="V9EaPwV/OFnQUIsNNHvqT/LUQcTuzNsLqXTkoxl7kCarorn1aBjD0NiHWRsWDpbqf1TWWXUlT5dFnvCtN17xDw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: e680oT+ct69MwRoBGVwZVTEcjgqAIT+CO+rYt5Dnf94X48BOk41GWq41NylEDun6c3BeYqKuR1c9R3aAbFz+BQ==
-length: 4434
+edSignature: jH5pWJ22/x/1BWDGZ9dTHr9Wj4rGkEhB+zHs6pljRJibZktY0DdqfJXFv5jMtRwq1r9XFRTKBAAlpyK/rfQkCQ==
+length: 4715
 -->
