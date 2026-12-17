@@ -184,7 +184,19 @@ extension TerminalSurface {
         }
     }
 
+    /// The Antigravity CLI (#841): only while its own input row starts with the text, as the chat view checks
+    /// (`ChatSendGate.mayPressReturn`): a dialog that came up meanwhile draws a `>` row between rules too.
     func returnCheck(after text: String, agent: AgentKind?) -> (go: Bool, grace: TimeInterval) {
+        if agent == .antigravity {
+            let pasted = ChatMessageText.pasteable(text) ?? text
+            let styled = visibleStyledRows()
+            let rows = styled?.map(\.text) ?? visibleText().components(separatedBy: "\n")
+            if ChatSendGate.mayPressReturn(rows: rows, runs: styled?.map(\.runs), agent: .antigravity, message: pasted) {
+                return (true, 0)
+            }
+            return (false, ChatSendGate.verdict(rows: rows, agent: .antigravity) == .ready
+                ? ScheduleRunTiming.returnDrawGrace : ScheduleRunTiming.returnCheckGrace)
+        }
         switch pasteCheck(text) {
         case .matches: return (true, 0)
         case .empty: return (false, ScheduleRunTiming.returnDrawGrace)

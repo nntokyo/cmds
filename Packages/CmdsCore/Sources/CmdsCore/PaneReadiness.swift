@@ -56,6 +56,13 @@ public enum PaneReadiness {
             && o.screenUnchangedFor >= codexIdleTime
     }
 
+    /// The Antigravity CLI (#841), whose turns cmds does not hear about: in the foreground with a screen that has not
+    /// changed for `codexIdleTime` (it redraws while it works). Its box and the "esc to cancel" line it shows while it
+    /// works are read by the caller (`ChatSendGate`).
+    public static func isAntigravityIdle(_ o: PaneObservation) -> Bool {
+        o.foreground == .agent && o.screenUnchangedFor >= codexIdleTime
+    }
+
     public enum ShellLineCheck: Equatable, Sendable { case matches, empty, differs }
 
     /// Before Return of a queued shell command (#841): whether the text before the cursor ends with `command`. The

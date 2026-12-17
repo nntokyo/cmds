@@ -123,9 +123,43 @@ final class PaneQueueTests: XCTestCase {
     func testOnlyAgentsWhoseInputBoxIsReadAreTypedInto() {
         XCTAssertTrue(PaneQueueTiming.typesInto(.claude))
         XCTAssertTrue(PaneQueueTiming.typesInto(.codex))
-        XCTAssertFalse(PaneQueueTiming.typesInto(.antigravity), "#919: refused at add instead of waiting forever")
-        XCTAssertFalse(PaneQueueTiming.typesInto(.other))
-        XCTAssertTrue(PaneQueue.Problem.unsupportedAgent(.antigravity).message.contains("Antigravity (agy)"))
+        XCTAssertTrue(PaneQueueTiming.typesInto(.antigravity), "#841: read by its screen, as the chat view does")
+        XCTAssertFalse(PaneQueueTiming.typesInto(.other), "#919: refused at add instead of waiting forever")
+        XCTAssertTrue(PaneQueue.Problem.unsupportedAgent(.other).message.contains("Antigravity panes"))
+        // agy's command list, file picker and shell mode (#841).
+        XCTAssertTrue(PaneQueueTiming.opensAntigravityList("/compact"))
+        XCTAssertTrue(PaneQueueTiming.opensAntigravityList("  @notes.md read this"))
+        XCTAssertTrue(PaneQueueTiming.opensAntigravityList("!ls"))
+        XCTAssertFalse(PaneQueueTiming.opensAntigravityList("read /tmp/notes and @ mention"))
+    }
+
+    /// The Antigravity CLI (#841) reports no turns: typed into once its screen has settled with its box empty, held
+    /// while "esc to cancel" shows or anything else is drawn in place of its box.
+    func testAntigravityByItsScreen() {
+        var agy = idle()
+        agy.agent = .antigravity
+        agy.activity = .none
+        agy.screenUnchangedFor = PaneReadiness.codexIdleTime
+        XCTAssertEqual(T.step(phase: .waiting, observation: agy, elapsed: 0), .paste)
+        var unsettled = agy
+        unsettled.screenUnchangedFor = 1
+        XCTAssertEqual(T.step(phase: .waiting, observation: unsettled, elapsed: 0), .hold(.busy))
+        var working = agy
+        working.workingOnScreen = true
+        XCTAssertEqual(T.step(phase: .waiting, observation: working, elapsed: 0), .hold(.busy))
+        var question = agy
+        question.choiceOnScreen = true
+        XCTAssertEqual(T.step(phase: .waiting, observation: question, elapsed: 0), .hold(.choiceOnScreen))
+        var noBox = agy
+        noBox.inputBoxMissing = true
+        XCTAssertEqual(T.step(phase: .waiting, observation: noBox, elapsed: 0), .hold(.noInputBox))
+        var typed = agy
+        typed.inputHasText = true
+        XCTAssertEqual(T.step(phase: .waiting, observation: typed, elapsed: 0), .hold(.typedInput))
+        // `agy -p` or another CLI: never typed into.
+        var other = agy
+        other.agent = .other
+        XCTAssertEqual(T.step(phase: .waiting, observation: other, elapsed: 0), .hold(.otherProgram))
     }
 
     func testHoldsWhileTheAgentWorks() {

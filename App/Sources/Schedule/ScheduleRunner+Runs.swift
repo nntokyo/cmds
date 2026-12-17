@@ -542,12 +542,12 @@ extension ScheduleRunner {
 
     /// A prompt for an agent that stayed busy for `idleWait` is kept for its pane (`cmds queue`), typed once the agent
     /// is free, instead of being lost for the day (#738). One per schedule: a later run, an edit or removing the
-    /// schedule takes it out (`dropKeptPrompt`). Only for Claude Code and Codex, the agents the queue can see idle.
+    /// schedule takes it out (`dropKeptPrompt`). Only for the agents the queue can see idle (`PaneQueueTiming.typesInto`).
     /// False when it cannot be kept (another agent, the queue is full): the run fails as before.
     func keepForPane(_ run: ActiveScheduleRun) -> Bool {
         guard case .sendText(let action) = run.schedule.action, action.to == .agent, let paneID = run.record.pane,
               let pane = controller.pane(id: paneID),
-              let agent = pane.agentUsage?.agent, agent == .claude || agent == .codex else { return false }
+              let agent = pane.agentUsage?.agent, PaneQueueTiming.typesInto(agent) else { return false }
         let source = Self.keptSource(run.schedule.id)
         controller.paneQueue.cancelWaiting(from: source)
         guard (try? controller.paneQueue.add(text: action.text, paneID: paneID, from: source)) != nil else { return false }

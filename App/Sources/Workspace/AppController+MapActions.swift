@@ -22,7 +22,10 @@ extension AppController {
         // has exited must not make a shell look like Claude Code).
         let agent: AgentKind?
         if let group = pane.terminal?.foregroundProcessGroupID {
-            agent = PaneProcessProbe.agentKind(of: group)
+            // `agy -p` or `agy update` is a command that ends, not agy waiting for input.
+            agent = PaneProcessProbe.agentKind(of: group).flatMap {
+                $0 == .antigravity && !PaneProcessProbe.isInteractiveAntigravity(group) ? nil : $0
+            }
         } else {
             agent = pane.agentUsage?.agent
         }
@@ -31,7 +34,7 @@ extension AppController {
             CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ? " " : $0
         }))
         guard let agent, PaneQueueTiming.typesInto(agent) else {
-            return showMapActionProblem(String(localized: "Pane \(pane.id) in “\(workspace)” does not run Claude Code or Codex now. A map can send only to those.",
+            return showMapActionProblem(String(localized: "Pane \(pane.id) in “\(workspace)” does not run Claude Code, Codex or Antigravity now. A map can send only to those.",
                                                comment: "Map action sheet (#852): the named pane runs no agent the queue types into"),
                                         in: window)
         }

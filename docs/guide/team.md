@@ -85,7 +85,7 @@ cmds team orders
 ```
 
 `cmds team send` works like [`cmds queue add`](queue.md):
-- The instruction is typed into Claude Code or Codex only when the agent is free.
+- The instruction is typed into Claude Code, Codex or the Antigravity CLI only when the agent is free.
 - It is never typed over text in the input box, and never while any prompt is on screen. Only you answer a permission prompt.
 
 With `--shell`, it hands a terminal pane a one-line shell command instead, typed only at its shell's empty, settled
