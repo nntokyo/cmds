@@ -50,6 +50,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let chromeProblemNote = SettingsWindowController.note("")
     private let chromeAccessButton = NSButton(title: String(localized: "Open Privacy Settings…", comment: "Settings › Browser › Bookmarks without access"), target: nil, action: nil)
     private var chromeObserver: NSObjectProtocol?
+    /// Shown only while macOS does not show cmds's notifications (#919).
+    private let notificationsOffNote = SettingsWindowController.note(String(localized: "Notifications from cmds are turned off in System Settings, so finished commands, agents' messages, schedules and memory warnings show only in the cmds window.", comment: "Settings › General › Terminal (#919)"))
+    private let notificationsButton = NSButton(title: String(localized: "Open Notification Settings…", comment: "Settings › General › Terminal (#919)"), target: nil, action: nil)
+    private var notificationsObserver: NSObjectProtocol?
     /// Settings › Sidebar: what the rows and the footer show (#107).
     private let sidebarItemCheckboxes = SettingsWindowController.checkboxes(for: SidebarItem.self)
     /// Settings › Menu Bar: one checkbox per part of the item (#105).
@@ -292,6 +296,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         chromeAccessButton.bezelStyle = .rounded
         chromeAccessButton.target = self
         chromeAccessButton.action = #selector(openFullDiskAccess)
+        notificationsButton.bezelStyle = .rounded
+        notificationsButton.target = self
+        notificationsButton.action = #selector(openNotificationSettings)
+        notificationsObserver = NotificationCenter.default.addObserver(forName: NotificationPermission.didChange, object: nil,
+                                                                       queue: .main) { _ in
+            MainActor.assumeIsolated { SettingsWindowController.shared.refreshNotifications() }
+        }
         chromeObserver = NotificationCenter.default.addObserver(forName: ChromeBookmarkStore.didChange, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { SettingsWindowController.shared.refreshChromeProblem() }
         }
@@ -319,6 +330,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "Layered over your Ghostty config. View › Bigger / Smaller / Actual Size (⌘+ / ⌘− / ⌘0) change only the focused pane."))],
             [Self.label(String(localized: "Notify when a command finishes:", comment: "Settings › General › Terminal")), longCommandPopup],
             [NSGridCell.emptyContentView, Self.note(String(localized: "When a command that ran at least that long ends in a pane you are not looking at (a build, tests, a deploy): the pane's ring, the sidebar and, with cmds in the background, a notification; failures say so. Needs the shell integration (on by default for zsh, bash and fish). Not in panes where a coding agent runs: its hooks notify.", comment: "Settings › General › Terminal"))],
+            [NSGridCell.emptyContentView, notificationsOffNote],
+            [NSGridCell.emptyContentView, notificationsButton],
             [NSGridCell.emptyContentView, confirmCloseCheckbox],
             [NSGridCell.emptyContentView, Self.note(String(localized: "⌘W, ⌘⇧W, a tab's × and the sidebar ask first when an agent, another program or an SSH session runs there. Agents and scripts closing panes are never asked.", comment: "Settings › General › Terminal (#919)"))],
             [Self.header(String(localized: "Preview")), NSGridCell.emptyContentView],
@@ -821,6 +834,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         chromeBookmarksCheckbox.state = settings.chromeBookmarks ? .on : .off
         fillChromeProfiles()
         refreshChromeProblem()
+        refreshNotifications()
         mcpCheckbox.state = MCPAutoRegistration.isEnabled ? .on : .off
         teamTextCheckbox.state = TeamBoardSource.paneTextForAgents ? .on : .off
         contextPopup.selectItem(withTag: Int((Double(TeamBoardSource.contextThreshold) / 5).rounded()) * 5)
@@ -865,6 +879,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         refreshUpdates()
+        NotificationPermission.shared.refresh()
     }
 
     private func select(_ zoom: Double, in popup: NSPopUpButton) {
@@ -1022,6 +1037,18 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     @objc private func chromeProfileChanged() {
         settings.chromeProfile = chromeProfilePopup.selectedItem?.representedObject as? String
     }
+
+    /// The note and button under "Notify when a command finishes", only while macOS hides cmds's notifications.
+    private func refreshNotifications() {
+        let hidden = !NotificationPermission.shared.alertsOff
+        for view in [notificationsOffNote as NSView, notificationsButton] {
+            view.isHidden = hidden
+            (view.superview as? NSGridView)?.cell(for: view)?.row?.isHidden = hidden
+        }
+        rowsChanged()
+    }
+
+    @objc private func openNotificationSettings() { NotificationPermission.openSettings() }
 
     /// The note under the profile: why no bookmarks show; the button only when macOS refused access.
     private func refreshChromeProblem() {

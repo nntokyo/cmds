@@ -1114,4 +1114,16 @@ final class MCPImageTests: XCTestCase {
         XCTAssertTrue(MCPServer.proposeReply(atLimit: true).contains("saved turned off"))
         XCTAssertTrue(MCPServer.proposeReply(atLimit: true).hasPrefix(MCPServer.proposeReply(atLimit: false)))
     }
+
+    /// notify_user tells the agent when macOS showed no notification (#919); an older app keeps the old wording.
+    func testNotifyReplySaysWhenNoNotificationAppeared() {
+        XCTAssertEqual(MCPServer.notifyReply(spoken: nil, notification: nil), "Told the user (sidebar, notification).")
+        XCTAssertEqual(MCPServer.notifyReply(spoken: "queued", notification: "posted"),
+                       "Told the user (sidebar, notification) and the assistant reads it out.")
+        let off = MCPServer.notifyReply(spoken: "off", notification: "off")
+        XCTAssertTrue(off.contains("no notification appeared"))
+        XCTAssertTrue(off.hasSuffix("."))
+        XCTAssertTrue(MCPServer.notifyReply(spoken: "tooSoon", notification: "notNeeded").contains("not read out"))
+        XCTAssertFalse(MCPServer.notifyReply(spoken: nil, notification: "notNeeded").contains("notification)"))
+    }
 }

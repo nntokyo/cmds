@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Schedules, kept instructions and team orders aimed at a pane that was lost because its shell ended (not closed by
   you) find it again when its agent's conversation is resumed in a new pane: the new pane takes the lost pane's tag once
   the agent reports its session, instead of every schedule having to be pointed at it by hand (#919).
+- When cmds's notifications are turned off in System Settings, Settings › General says so under "Notify when a command
+  finishes", with a button to the notification settings, and an agent's `notify_user` is told that no notification
+  appeared instead of being told the user was notified (#919).
 
 ## [0.126.0] - 2026-12-17
 
