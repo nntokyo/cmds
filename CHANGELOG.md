@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.119.0] - 2026-12-17
+
 ### Added
 
 - `cmds er` also reads Prisma schemas (`schema.prisma`, or a folder of `.prisma` files, with the join tables of implicit many-to-many relations) and Rails `db/schema.rb`, as text that is never run (#855).

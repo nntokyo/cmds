@@ -7,26 +7,30 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.118.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.118.0</link>
-      <sparkle:version>142</sparkle:version>
-      <sparkle:shortVersionString>0.118.0</sparkle:shortVersionString>
+      <title>cmds 0.119.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.119.0</link>
+      <sparkle:version>143</sparkle:version>
+      <sparkle:shortVersionString>0.119.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 16 Dec 2026 20:55:29 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 00:08:51 GMT</pubDate>
       <description><![CDATA[
 <h3>追加</h3>
 <ul>
-<li>Claude のアカウントの間で settings.json の設定を、キーを1つずつ選んで写せるようになりました。設定 › Claude アカウント › 「設定を写す…」で写し元と写し先を選び、写すキーにチェックを入れます（<code>cmds accounts copy-settings --from A --to B</code> でも同じことができます）。最初は何もチェックされていません。動くもの・許可・サインインを変えるキー（permissions、hooks、MCP サーバー、env など）には「要確認」と出ます。写し先のファイルは先にコピーを残し、表示するのはキーの名前だけで、値は出しません。ステータスラインは写しません（#858）。</li>
+<li>データベースの設計から ER 図（Mermaid の <code>erDiagram</code>）を書く <code>cmds er</code> を加えました。読めるのは SQLite のファイル、SQL のスキーマ（<code>pg_dump --schema-only</code>、<code>mysqldump --no-data</code>、<code>sqlite3 .schema</code>）、マイグレーションのフォルダ、標準入力の SQL（<code>pg_dump --schema-only mydb | cmds er -</code>）、Prisma のスキーマ、Rails の <code>db/schema.rb</code> です。表・列・キーと、外部キーごとの関係を描きます。SQLite は読み取り専用で開き、書き込み・ロック・行の読み出しはしません。SQL・Prisma・Ruby はテキストとして読むだけで、実行しません。<code>--out FILE</code> で Markdown ファイルの <code>&lt;!-- cmds:er --&gt;</code> の間に書き、もう一度動かすとその部分だけを置き換えます（#855）。</li>
+<li>設定 › エージェント に「API とネットワークのエラーのあと続けさせる」を加えました（最初はオフ）。Claude Code のエージェントが API やネットワークのエラーで 3 分止まっていると、キューの続きをするよう伝えます。エラー 1 回につき 1 度、1 時間に 3 回までです（#904、#838）。</li>
+<li>設定 › スキル図鑑 に「ほかのエージェントをまとめる」（<code>orchestrate</code> スキル、最初はオフ）を加えました。まとめ役のエージェントが、チームボード・<code>cmds team send --check</code>・止まったときの知らせを使ってほかのペインの作業を進めるための手引きです。ほかのペインの確認には、これまでどおりあなたが答えます（#838）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Copy settings.json settings between Claude accounts one key at a time: Settings › Claude Accounts › Copy Settings… lets you choose From and To and tick the keys to copy (or use <code>cmds accounts copy-settings --from A --to B</code>). Nothing is ticked at first; keys that change what runs, what is allowed or the sign-in (permissions, hooks, MCP servers, env and others) say “check first”. A copy of the target file is saved first, only key names are shown (never values), and the status line is not copied (#858).</li>
+<li><code>cmds er</code> writes an ER diagram (Mermaid <code>erDiagram</code>) of a database schema. It reads SQLite files, SQL schemas (<code>pg_dump --schema-only</code>, <code>mysqldump --no-data</code>, <code>sqlite3 .schema</code>), migrations folders, SQL on stdin (<code>pg_dump --schema-only mydb | cmds er -</code>), Prisma schemas and Rails <code>db/schema.rb</code>, and draws tables, columns, keys and a relationship for each foreign key. SQLite files are opened read-only and never written, locked or read for rows; SQL, Prisma and Ruby are read as text and never run. <code>--out FILE</code> writes the diagram into a Markdown file between <code>&lt;!-- cmds:er --&gt;</code> markers and replaces only that block when run again (#855).</li>
+<li>Settings › Agents › Orchestration › Carry on after API and network errors (off by default): a Claude Code agent stopped on an API or network error for 3 minutes is asked to carry on through its queue, once per error and at most 3 times an hour (#904, #838).</li>
+<li>Settings › Skills › Manage other agents (the <code>orchestrate</code> skill, off by default): a guide for a manager agent to keep other agent panes moving with the team board, <code>cmds team send --check</code> and the stall notice, leaving every prompt in other panes to you (#838).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.118.0/cmds-0.118.0.dmg" length="21204983" type="application/octet-stream" sparkle:edSignature="hq9hVGxlBlM49a2T/UhN/3BjncIQuzM4uoNwhslfRJXNQDbFzdFztvYsyW9FkdRpg7sQimwZww7vS0bNzMPcDQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.119.0/cmds-0.119.0.dmg" length="24227491" type="application/octet-stream" sparkle:edSignature="Bnb0y8J5adV4X3ytYOH48u9h2+owltZTeHRpk8VOcDFDAdl+YQdLa+M7IN+KQ0c8JjvMzynVjtyrvcl8QlYbBg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: KNign1u9CQfQBQqR/tfsbrGMwkCHv5HvTNEyk71yVLDnIohHNakKxxOlS2dH2jKXhsoB9klbBfpjTDzV7vWtDA==
-length: 2604
+edSignature: e680oT+ct69MwRoBGVwZVTEcjgqAIT+CO+rYt5Dnf94X48BOk41GWq41NylEDun6c3BeYqKuR1c9R3aAbFz+BQ==
+length: 4434
 -->
