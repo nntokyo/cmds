@@ -40,22 +40,39 @@ extension AppController {
     /// tag takes the tag of a lost pane whose conversation it now runs, so schedules, kept instructions and team orders
     /// aimed at that pane come here.
     func followTag(_ pane: Pane, session: AgentSession, now: Date) {
+        // Only the pane's own agent: one started in the background from another pane's shell reports for that pane.
+        if case .report = pane.agentSource, !pane.agentReportIsOwn { return }
         guard Self.isScheduleTarget(pane) else { return }
+        let id = session.sessionID
         if let tag = pane.scheduleTag {
+            // The same conversation in another tagged pane too (resumed twice): its record stays with that pane.
+            let elsewhere = workspaces.flatMap(\.orderedPanes).contains {
+                $0 !== pane && $0.scheduleTag != nil && $0.agentSession?.sessionID == id
+            }
+            if elsewhere { return }
             let known = tagSessions.first { $0.tag == tag }
             guard known?.sessionID != session.sessionID || now.timeIntervalSince(known?.seenAt ?? .distantPast) > 3600 else { return }
             TagHandover.note(tag: tag, sessionID: session.sessionID, now: now, in: &tagSessions)
             scheduleSave()
             return
         }
+        // The copies it was resumed from count only while the lineage is this conversation's (not after `/clear`).
+        let ids = pane.sessionLineage.contains(id) ? pane.sessionLineage + [id] : [id]
+        guard tagSessions.contains(where: { ids.contains($0.sessionID) }) else { return }
         let live = Set(workspaces.flatMap(\.orderedPanes).compactMap(\.scheduleTag))
-        guard let tag = TagHandover.tag(for: pane.sessionLineage + [session.sessionID], records: tagSessions,
-                                        liveTags: live, now: now) else { return }
+        guard let tag = TagHandover.tag(for: ids, records: tagSessions, liveTags: live, now: now) else { return }
         NSLog("cmds: pane \(pane.id) runs the conversation of the lost pane tagged \(tag); it takes that tag")
         pane.scheduleTag = tag
         TagHandover.note(tag: tag, sessionID: session.sessionID, now: now, in: &tagSessions)
         scheduleSave()
         emit(.workspace(id: pane.workspaceID))
+    }
+
+    /// A pane the user closed: its tag is handed to no other pane.
+    func forgetTagSession(_ tag: String) {
+        let before = tagSessions.count
+        tagSessions.removeAll { $0.tag == tag }
+        if tagSessions.count != before { scheduleSave() }
     }
 
     /// Restoring a workspace (launch, `state.import`): its panes get their saved tags, unless another pane already has

@@ -893,7 +893,7 @@ final class AppController {
         let groups = Set(workspaces.compactMap(\.group))
         let collapsed = collapsedGroups.filter(groups.contains).sorted()
         state.collapsedGroups = collapsed.isEmpty ? nil : collapsed
-        state.tagSessions = tagSessions.isEmpty ? nil : tagSessions
+        state.tagSessions = tagSessions.isEmpty ? nil : SessionState.TagSessions(tagSessions)
         saveTiling(into: &state, savedWorkspaces: workspaces.filter { $0.root != nil })
         return state
     }
@@ -902,7 +902,7 @@ final class AppController {
     func restore(_ state: SessionState) {
         let restored = restoreWorkspaces(state, resumeMode: AgentResumeSettings.mode)
         collapsedGroups = Set(state.collapsedGroups ?? [])
-        tagSessions = state.tagSessions ?? []
+        tagSessions = state.tagSessions?.records ?? []
         TagHandover.prune(&tagSessions, now: Date())
         normalizeGroups()
         selectedWorkspaceID = restored[safe: state.selectedIndex ?? 0]?.id ?? workspaces.first?.id
@@ -1254,6 +1254,8 @@ final class AppController {
 
     private func noteClosed(_ pane: Pane) {
         paneQueue.paneClosed(pane)
+        // Closed by the user (its shell still ran): its tag is not handed to a pane resuming its conversation (#919).
+        if pane.lastCommand?.shellExited != true, let tag = pane.scheduleTag { forgetTagSession(tag) }
         let detail = pane.browser?.currentURL?.host ?? pane.workingDirectory.map { ($0 as NSString).lastPathComponent }
         closedPanes.record(id: pane.id, kind: pane.kind, detail: detail,
                            shellExit: pane.lastCommand?.shellExited == true ? pane.lastCommand : nil, openedBy: pane.openedBy)
