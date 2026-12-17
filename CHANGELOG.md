@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.137.0] - 2026-12-18
+
 ### Fixed
 
 - A cmds restart (an update, for example) no longer loses an agent's waits silently. A resumed Claude Code session is
