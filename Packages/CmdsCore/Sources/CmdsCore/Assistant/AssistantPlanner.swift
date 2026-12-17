@@ -6,7 +6,7 @@ public struct AssistantAction: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         /// Paste `text` into the pane, then Return (as the menu bar's reply panel does).
         case reply
-        /// Type the option's number.
+        /// Pick the option: its digit, or the cursor and Return on Claude Code's question (#962).
         case choose(Int)
         /// A new workspace in `directory` running the agent (`text`: the command line), with `task` as its first prompt.
         case startAgent(AgentKind, directory: String, task: String?)

@@ -40,7 +40,7 @@ extension AssistantController {
         }
     }
 
-    /// Types a reply (then Return) or an option's digit into the action's pane, if it is still in the same workspace.
+    /// Types a reply (then Return) or picks an option in the action's pane, if it is still in the same workspace.
     private func send(_ action: AssistantAction) -> Bool {
         assistantLog.info("assistant runs a confirmed action in \(action.workspaceID ?? "new", privacy: .public)/\(action.paneID ?? "-", privacy: .public)")
         guard let paneID = action.paneID, let pane = controller.pane(id: paneID), pane.workspaceID == action.workspaceID,
@@ -48,8 +48,9 @@ extension AssistantController {
         pane.terminal?.noteHumanInput() // the person confirmed it: as their own typing (#919)
         do {
             switch action.kind {
-            case .choose:
-                try controller.typeText(paneID: paneID, text: action.text)
+            case .choose(let number):
+                // Its digit, or the cursor and Return on Claude Code's question (#962).
+                controller.pickPromptOption(paneID: paneID, number: number)
             case .reply:
                 try controller.pastePrompt(paneID: paneID, text: action.text)
                 DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [controller] in

@@ -59,12 +59,15 @@ extension MenuBarReplyPanel {
         panel.makeFirstResponder(field)
     }
 
-    /// Types the option's digit. Claude Code picks an option on its number; Codex's approval list (`› 1. Yes,
-    /// proceed (y)`) is believed to do the same (its selection lists accept digits), but this is not verified here —
-    /// its own letter shortcuts (y, a) and ↑/↓ + Return from the key bar work either way.
+    /// Picks the option (`AppController.pickPromptOption`): its digit on a permission prompt, the cursor and Return on
+    /// Claude Code's question (#962). Codex's approval list (`› 1. Yes, proceed (y)`) is believed to take the digit
+    /// (its selection lists accept digits), but this is not verified here — its own letter shortcuts (y, a) and ↑/↓ +
+    /// Return from the key bar work either way.
     func pick(_ number: Int) {
-        guard prompt?.options.contains(where: { $0.number == number }) == true else { return }
-        type("\(number)")
+        guard let paneID, prompt?.options.contains(where: { $0.number == number }) == true else { return }
+        controller.noteHumanInput(paneID: paneID)
+        controller.pickPromptOption(paneID: paneID, number: number)
+        refreshSoon()
     }
 
     /// The text as a paste (bracketed when the program asks for it), Return after `ScheduleRunTiming.enterDelay` (as

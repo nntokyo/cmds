@@ -296,15 +296,15 @@ extension AppController {
         return true
     }
 
-    /// An option of the agent's question: its digit, as the menu bar's reply panel types it, only while the question
-    /// on screen is still the one whose button was clicked.
+    /// An option of the agent's question, picked as the menu bar's reply panel does (`pickPromptOption`), only while
+    /// the question on screen is still the one whose button was clicked.
     func chatPick(_ pane: Pane, _ question: AgentPromptOptions, _ number: Int) {
         guard case .question(let current)? = pane.chatGateVerdict, current == question,
               current.options.contains(where: { $0.number == number }) else {
             pane.chatView?.updateComposer()
             return
         }
-        pane.terminal?.typeText("\(number)")
+        pickPromptOption(paneID: pane.id, number: number)
         pane.chatView?.updateComposer()
     }
 
