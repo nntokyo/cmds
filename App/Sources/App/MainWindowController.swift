@@ -15,6 +15,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private var subscription: AnyCancellable?
     private var usageSubscription: AnyCancellable?
     private var mouseMonitor: Any?
+    /// The focused pane's command buttons in the title bar (#953).
+    private(set) var paneButtons: PaneTitleButtons?
 
     init(controller: AppController) {
         self.controller = controller
@@ -118,6 +120,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func refresh() {
         PerfProbe.measure("window.sidebarReload") { sidebar.reload() }
         PerfProbe.measure("window.contentRender") { content.render() }
+        paneButtons?.setNeedsRefresh()  // state changes that come without an event (an SSH drop, a resume offer)
         if let workspace = controller.selectedWorkspace {
             window?.title = workspace.displayTitle
             // An agent's title without its spinner glyph (glyph-only title changes are not emitted).
@@ -126,6 +129,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             window?.title = "cmds"
             window?.subtitle = ""
         }
+    }
+
+    /// Puts the focused pane's command buttons at the right of the title bar (#953); after the main menu is built,
+    /// since the buttons take their titles, shortcuts and states from its items.
+    func installPaneButtons(router: CommandRouter) {
+        guard paneButtons == nil, let window else { return }
+        let controller = controller
+        let buttons = PaneTitleButtons(router: router) { [weak self] in
+            self?.window
+        } focusedKind: {
+            guard let pane = controller.focusedPane else { return .none }
+            if pane.browser != nil { return .browser }
+            if pane.files != nil { return .files }
+            if pane.preview != nil { return .preview }
+            return .terminal
+        } hasOtherFilesPane: {
+            controller.focusedPane?.files?.otherPane?() != nil
+        }
+        window.addTitlebarAccessoryViewController(buttons)
+        paneButtons = buttons
     }
 
     func toggleSidebar() {

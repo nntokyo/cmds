@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         router = CommandRouter(controller: controller, windowController: windowController)
         NSApp.mainMenu = MainMenu.build(router: router)
         MenuShortcuts.applySaved()  // the user's own shortcuts (`cmds shortcuts set`)
+        windowController.installPaneButtons(router: router)
         // Copies of files agents gave pages' file dialogs in an earlier run (#540).
         BrowserUploadStaging.removeLeftovers()
 

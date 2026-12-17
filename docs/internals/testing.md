@@ -92,6 +92,12 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   tall, not at most 540 pt. Whether the edges resize the window cannot be read from code (AppKit decides from the
   constraints when the pointer reaches an edge; 0.62.0 passed every check above and still did not resize, #600):
   drag an edge of the shown window, with the test instance in front.
+  `debug.title_buttons {width?, press?}` returns the focused pane's title bar buttons as they are now
+  (`{"shown": [{title, enabled, on}], "overflow": [titles moved to the … menu], "more": [the … menu's titles, "—" for
+  separators], "png_base64"}`, the row drawn off screen, #953); `width` lays them out as if the window left them that
+  many points beside the title, without resizing it; `press` clicks the shown button with that title first
+  (`performClick`, the button's own action). It refreshes the row itself, so it does not show whether the coalesced
+  refresh after an event (a selection change in a files pane) ran: click in the shown window for that.
 - Launch the binary directly; `open` does not pass the environment reliably.
 - `debug.close_confirm {action?, button?}` (DEBUG builds, #919) runs ⌘W (`pane`) or ⇧⌘W (`workspace`) through the
   menu commands, or answers the question they show (`answer`, `button` 0 = Close, 1 = Cancel); returns the question's

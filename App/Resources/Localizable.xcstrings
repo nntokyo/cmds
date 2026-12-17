@@ -9469,6 +9469,17 @@
         }
       }
     },
+    "More Pane Commands": {
+      "comment": "Title bar button (#953): menu with the rest of the Pane menu",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その他のペインのコマンド"
+          }
+        }
+      }
+    },
     "Move %@ to %@": {
       "localizations": {
         "en": {

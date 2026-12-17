@@ -627,6 +627,23 @@ extension APIServer {
             let shown = NSApp.windows.filter { $0.isVisible && $0 !== self.controller.window }.count
             connection.reply(id: id, result: ["png_base64": .string(png.base64EncodedString()),
                                               "windowsShown": .number(Double(shown))])
+        case "debug.title_buttons":
+            // Tests only (#953): the focused pane's buttons in the title bar as they are now (title, enabled, on),
+            // the commands moved to the … menu, and the row drawn off screen.
+            guard let buttons = (controller.window?.windowController as? MainWindowController)?.paneButtons else {
+                throw RPCError.notFound("no title bar buttons")
+            }
+            // `width`: the room the window would give the buttons (as if it were narrower), else the window's.
+            // `press`: clicks the shown button with that title first.
+            let state = buttons.debugState(width: try params.int("width").map { CGFloat($0) }, press: try params.string("press"))
+            connection.reply(id: id, result: .object([
+                "shown": .array(state.shown.map {
+                    .object(["title": .string($0.title), "enabled": .bool($0.enabled), "on": .bool($0.on)])
+                }),
+                "overflow": .array(state.overflow.map { .string($0) }),
+                "more": .array(state.more.map { .string($0) }),
+                "png_base64": state.png.map { .string($0.base64EncodedString()) } ?? .null,
+            ]))
         case "debug.settings_resize":
             // Tests only (#597): Settings resized and every tab laid out, without showing the window.
             let numbers = try params.numbers("size")

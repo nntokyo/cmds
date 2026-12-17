@@ -110,6 +110,29 @@ pane: Needs Input, then Working, Idle, Stopped. Plain shells get no state.
   **Settings › General › Ask before closing panes that are still running something** turns it back on. Agents and
   scripts that close panes (`cmds close`, `close_pane`) are never asked.
 
+### Buttons in the title bar
+
+The right of the window's title bar has buttons for the focused pane, so no pane command needs a shortcut. Hover one to
+see its name and shortcut (your own, if you changed it with `cmds shortcuts set`). In full screen they show with the
+title bar when the pointer is at the top of the screen.
+
+- Always there, at the right: **Split Right**, **Split Down**, **New Tab**, **Open Browser Split** and **New Files
+  Pane**, then **…**.
+- To their left, the commands of the focused pane's kind, in fixed places (dimmed while they cannot be used, so no
+  button moves when the selection changes): **Find**, **Export Scrollback** and **Zoom Pane** for a terminal (its icon
+  turns and it is blue while zoomed); **Find** and **Zoom Pane** for a browser; for a files pane **Show in Preview
+  Pane**, **Edit**, **Rename**, **New Folder**, **Copy / Move to Other Pane** (with a second files pane in the
+  workspace), **Compare and Sync**, **Go to Folder**, **Connect to Server**, **Reload Folder**, **Move to Trash** and
+  **Zoom Pane**. In the tiled view **Zoom Pane** is **Zoom Tile**.
+- Leftmost, only while they apply: **Show Single Workspace** (tiled view), **Resume All Agent Sessions**, **Resume
+  Agent Session**, **Jump to Latest Attention**, **Install Remote Helper** (connected SSH pane), **Show as Chat** /
+  **Show CLI** (Claude Code) and **Stop Editing** (files pane).
+- What a pane shows in its own bar is not repeated: a browser's back, forward, reload, developer tools, reload on file
+  changes and point-at-element buttons, a files pane's back, forward, up, folder tree, hidden files, follow and terminal
+  buttons, a preview's reload and a disconnected SSH pane's **Reconnect**.
+- The buttons keep clear of the centred window title; those that do not fit are listed first in **…**, followed by the
+  whole **Pane** menu and **Close Pane**.
+
 ### Tabs
 
 Several panes can share one place of the layout as tabs; a tab bar above them shows each tab's icon (terminal,
