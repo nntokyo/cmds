@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `cmds device launch` starts apps on Android emulators without hardware keys (it failed with "SYS_KEYS has no physical keys") (#861).
 - An Android emulator started by cmds no longer saves its Quick Boot state when it stops, so the AVD is left as it was; an AVD without a saved state then starts from cold each time (#861).
 - Diagrams in the preview link an issue only from a `#123` written as such: a `#` written as the code `#35;` no longer links (#852).
 
