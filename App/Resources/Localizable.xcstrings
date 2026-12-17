@@ -10456,13 +10456,13 @@
         }
       }
     },
-    "Pane %@ in “%@” does not run Claude Code or Codex now. A map can send only to those.": {
+    "Pane %@ in “%@” does not run Claude Code, Codex or Antigravity now. A map can send only to those.": {
       "comment": "Map action sheet (#852): the named pane runs no agent the queue types into",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%2$@」のペイン %1$@ では、いま Claude Code も Codex も動いていません。地図から送れるのはこの 2 つだけです。"
+            "value": "「%2$@」のペイン %1$@ では、いま Claude Code も Codex も Antigravity も動いていません。地図から送れるのはこの 3 つだけです。"
           }
         }
       }

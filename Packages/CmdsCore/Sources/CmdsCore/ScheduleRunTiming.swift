@@ -308,8 +308,10 @@ public enum ScheduleRunTiming {
         switch o.agent {
         case .claude?: idle = PaneReadiness.isAgentIdle(o.pane)
         case .codex?: idle = PaneReadiness.isCodexIdle(o.pane, sessionReported: o.agentReported)
+        // The Antigravity CLI reports no turns to cmds: its screen decides (#841), settled, no "esc to cancel".
+        case .antigravity?: idle = PaneReadiness.isAntigravityIdle(o.pane)
         // Not known which agent runs: never typed into.
-        case .antigravity?, .other?, nil: idle = false
+        case .other?, nil: idle = false
         }
         // Idle in every way but the input box: the box decides.
         let otherwiseIdle = idle && o.activity != .needsInput && !o.choiceOnScreen && !o.workingOnScreen

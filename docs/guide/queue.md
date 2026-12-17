@@ -24,15 +24,17 @@ An instruction that starts with one of Claude Code's slash commands, or one of y
 (`/compact Keep …`), is at most 800 characters: Claude Code shows a longer paste as `[Pasted text #1]` and sends it as
 a message, so the command would not run; cmds refuses it and says why (#895). Text that starts with a path
 (`/tmp is full…`) goes as text at any length.
-A pane that runs Antigravity (`agy`) or another agent CLI whose input box cmds does not read (Gemini CLI, Aider,
-opencode…) is refused at once, with the
-reason, instead of keeping the instruction forever (#919); `cmds team send` says the same.
+A pane that runs another agent CLI whose input box cmds does not read (Gemini CLI, Aider, opencode…) is refused at
+once, with the reason, instead of keeping the instruction forever (#919); `cmds team send` says the same.
+The Antigravity CLI (`agy`) is read by its screen, as the [chat view](ai-agents.md) reads it (#841): it is typed into
+only when its input box is on screen, empty and in its normal mode, its last line is not "esc to cancel" (it works)
+and its screen has not changed for 5 seconds; Return only while its own input row starts with the instruction.
 
 ### When it is typed
 
 The rules are a schedule run's ([Safety](schedules.md#safety)); an instruction is typed only when all of these hold:
 
-- Claude Code or Codex is in the foreground of the pane, not working, and no subagent runs;
+- Claude Code, Codex or the Antigravity CLI is in the foreground of the pane, not working, and no subagent runs;
 - it does not ask for input or permission and shows no choice or dialog: Claude Code's input box must be on screen
   (a paste and Return would answer a dialog such as the folder trust question);
 - **its input box is empty.** Text a person typed there and has not sent stays as it is: the instruction waits until

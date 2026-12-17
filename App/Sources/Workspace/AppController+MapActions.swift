@@ -31,7 +31,7 @@ extension AppController {
             CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ? " " : $0
         }))
         guard let agent, PaneQueueTiming.typesInto(agent) else {
-            return showMapActionProblem(String(localized: "Pane \(pane.id) in “\(workspace)” does not run Claude Code or Codex now. A map can send only to those.",
+            return showMapActionProblem(String(localized: "Pane \(pane.id) in “\(workspace)” does not run Claude Code, Codex or Antigravity now. A map can send only to those.",
                                                comment: "Map action sheet (#852): the named pane runs no agent the queue types into"),
                                         in: window)
         }

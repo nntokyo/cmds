@@ -72,8 +72,8 @@ final class PaneQueueRunner {
         guard AppController.isScheduleTarget(pane) else {
             throw RPCError.invalidParams("instructions can be kept for local terminal panes only")
         }
-        // An agent whose input box cmds cannot read (Antigravity, an unknown CLI): the instruction would wait forever
-        // as "another program runs in the pane", so it is refused now (#919).
+        // An agent whose input box cmds cannot read (an unknown CLI): the instruction would wait forever as "another
+        // program runs in the pane", so it is refused now (#919). The Antigravity CLI is read by its screen (#841).
         if !shell, let kind = Self.unreadableAgent(in: pane) {
             throw RPCError.invalidParams(PaneQueue.Problem.unsupportedAgent(kind).message)
         }
@@ -98,7 +98,6 @@ final class PaneQueueRunner {
         guard let group = pane.terminal?.foregroundProcessGroupID else {
             return pane.agentUsage.map(\.agent).flatMap { PaneQueueTiming.typesInto($0) ? nil : $0 }
         }
-        if PaneProcessProbe.isInteractiveAntigravity(group) { return .antigravity }
         if PaneProcessProbe.otherAgentName(of: group) != nil { return .other }
         return nil
     }
@@ -347,12 +346,32 @@ extension Pane {
             o.shellIntegration = lastCommand != nil || o.shellPrompt?.atPrompt == true
         }
         if foreground == .agent {
-            // Which agent: its process, else what it reports.
+            // Which agent: its process, else what it reports. `agy -p` or `agy update` is a command, not its UI.
             o.agent = group.flatMap(PaneProcessProbe.agentKind(of:)) ?? agentUsage?.agent
+            if o.agent == .antigravity, let group, !PaneProcessProbe.isInteractiveAntigravity(group) { o.agent = .other }
             o.choiceOnScreen = ScheduleRunTiming.showsChoice(screen: screen)
             o.workingOnScreen = PaneReadiness.showsWorking(screen: screen)
-            // Read with the styles only when the rest would let a prompt in (a placeholder is told by its style).
-            if agentActivity != .busy, !o.workingOnScreen {
+            if o.agent == .antigravity {
+                // agy's screen as the chat view reads it (#841): its box between rules, empty and in the normal mode;
+                // "esc to cancel" while it works; a numbered question, a dialog or a menu keeps the text back.
+                let styled = terminal.visibleStyledRows()
+                let rows = styled?.map(\.text) ?? screen.components(separatedBy: "\n")
+                o.workingOnScreen = ChatSendGate.antigravityWorking(rows: rows)
+                // Its status line reports turn it "working" at a key press too: only the screen tells.
+                o.activity = o.workingOnScreen ? .busy : .none
+                let verdict = ChatSendGate.verdict(rows: rows, runs: styled?.map(\.runs), agent: .antigravity)
+                switch verdict {
+                case .ready: break
+                case .question: o.choiceOnScreen = true
+                case .typed, .otherMode: o.inputHasText = true
+                case .notAtPrompt: o.inputBoxMissing = true
+                }
+                if enterAt != nil {
+                    // Working on it, or the box emptied after Return (a short answer can come and go between ticks).
+                    o.promptSubmitted = o.workingOnScreen || verdict == .ready
+                }
+            } else if agentActivity != .busy, !o.workingOnScreen {
+                // Read with the styles only when the rest would let a prompt in (a placeholder is told by its style).
                 let box: AgentInputBox.State
                 if let rows = terminal.visibleStyledRows() {
                     box = AgentInputBox.state(rows: rows.map(\.text), runs: rows.map(\.runs))
@@ -376,7 +395,7 @@ extension Pane {
         // Nothing is typed while a switch quits Claude Code or resumes the session (#858).
         o.accountSwitchInProgress = accountSwitch.map { $0.isInProgress || $0.isResuming } ?? false
         o.resumeQueued = resumeRequestedAt != nil && resumeOffer != nil
-        if let enterAt {
+        if let enterAt, o.agent != .antigravity {
             o.promptSubmitted = agentActivity == .busy || agentSignals.workedSince(enterAt)
         }
         return o
