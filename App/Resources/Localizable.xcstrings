@@ -21973,6 +21973,17 @@
           }
         }
       }
+    },
+    "%@, needs attention" : {
+      "comment" : "VoiceOver: a pane tab whose agent waits for you (#919)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@、対応待ち"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
