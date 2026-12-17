@@ -18,7 +18,7 @@ final class QueueCLITests: XCTestCase {
                             position: 1, hold: nil)],
             recent: [.init(id: "q0000000e", pane: "p3", outcome: .delivered, endedAt: "2026-11-25T06:59:00Z")])
         XCTAssertEqual(Format.queue(list, timeZone: tokyo),
-                       "q0000000a  p3  sales  next · waits: its input box holds typed text  send the weekly report to the CEO\n"
+                       "q0000000a  p3  sales  next · waits: a person is typing, or its input box holds typed text  send the weekly report to the CEO\n"
                        + "q0000000b  p3  sales  place 2 · behind 1  then tidy the folder\n"
                        + "q0000000c  -  -  next · waits: the pane is not open  x\n"
                        + "q0000000d  p9  dev  next · being typed  go\n"

@@ -25,7 +25,7 @@ Detailed design (types, rules per kind, API, files, tests): [orchestration-detai
 | Is the agent working, done, asking? | `AgentActivity` per pane (busy, idle, needsInput), subagents (`cmds agents --subagents`) |
 | Usage | `cmds agents`: context, cost, account limits |
 | Idle panes | `cmds idle --minutes N` |
-| Instruction for a busy pane | `cmds queue add`: typed in when the agent is free, held with a reason (`PaneQueueHold`): busy, asks, a choice on screen, typed text, no input box |
+| Instruction for a busy pane | `cmds queue add`: typed in when the agent is free, held with a reason (`PaneQueueHold`): busy, asks, a choice on screen, typed text or a person typing (#919), no input box |
 | Stuck panes | `cmds stall`, `cmds stall notice`: tells one pane about others stuck on a question or an undelivered instruction |
 | Account limit | `cmds accounts switch`, `cmds accounts auto` |
 | Regular runs | schedules (`cmds schedule`) |

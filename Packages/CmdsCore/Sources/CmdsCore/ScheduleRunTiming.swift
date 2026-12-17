@@ -15,6 +15,8 @@ import Foundation
 public enum ScheduleRunTiming {
     /// How often active runs are checked.
     public static let tickInterval: TimeInterval = ClaudeAccountSwitchTiming.tickInterval
+    /// How long after a person's last key press nothing is pasted (`Observation.personTyping`, #919).
+    public static let personTypingQuiet: TimeInterval = 10
     /// Waiting for a shell prompt.
     public static let shellReadyTimeout: TimeInterval = 60
     /// Waiting for Claude Code to start after its command was typed.
@@ -98,6 +100,10 @@ public enum ScheduleRunTiming {
         public var promptSubmitted = false
         /// The agent's input box holds text a person typed (`AgentInputBox.hasTypedText`).
         public var inputHasText = false
+        /// A person is typing: an input method holds uncommitted text (not on the screen), or a key was pressed (or
+        /// text sent from the iPhone, the menu bar or a chat pane) less than `personTypingQuiet` ago. Nothing is
+        /// pasted then, so a paste never lands in the middle of what they write (#919).
+        public var personTyping = false
         /// Claude Code's input box is not on screen (`AgentInputBox.State.missing`): it shows a dialog or a question,
         /// which a paste and Return would answer.
         public var inputBoxMissing = false
@@ -298,7 +304,7 @@ public enum ScheduleRunTiming {
         }
         // Idle in every way but the input box: the box decides.
         let otherwiseIdle = idle && o.activity != .needsInput && !o.choiceOnScreen && !o.workingOnScreen
-            && !o.accountSwitchInProgress && !o.resumeQueued && !o.inputHasText && !o.otherInputInProgress
+            && !o.accountSwitchInProgress && !o.resumeQueued && !o.inputHasText && !o.personTyping && !o.otherInputInProgress
         if otherwiseIdle, !o.inputBoxMissing { return .paste }
         // The agent is still at work when the schedule comes round again (every 30 minutes into a long job): the next
         // run takes over, this one is skipped. Not a failure, and no "previous run still active" skip after it (#728).

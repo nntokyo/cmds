@@ -198,7 +198,7 @@ public enum PaneQueueHold: String, Codable, Sendable {
         case .needsInput: return "the agent asks for input or permission"
         case .choiceOnScreen: return "the agent shows a numbered choice (a permission prompt or a question)"
         case .noInputBox: return "the agent's input box is not on screen (a dialog, or a screen cmds cannot read)"
-        case .typedInput: return "its input box holds typed text"
+        case .typedInput: return "a person is typing, or its input box holds typed text"
         case .agentNotRunning: return "no agent runs in the pane"
         case .otherProgram: return "another program runs in the pane"
         case .otherInput: return "a schedule run, account switch or resume is using the pane"
@@ -272,7 +272,7 @@ public enum PaneQueueTiming {
         if o.choiceOnScreen { return .choiceOnScreen }
         if o.inputBoxMissing { return .noInputBox }
         if o.activity == .needsInput { return .needsInput }
-        if o.inputHasText { return .typedInput }
+        if o.inputHasText || o.personTyping { return .typedInput }
         return .busy
     }
 }

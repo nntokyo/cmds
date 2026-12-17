@@ -94,8 +94,9 @@ A schedule types only where it may, and only once:
   running, its screen has not changed for 2 s and shows no working line (`esc to interrupt`), no account switch is in
   progress and no resume is queued. Its input box must be on screen and empty: a dialog (the folder trust question,
   whose choices carry no numbers) would take Return as its answer, and text you typed there and have not sent would
-  be sent along with the prompt. A placeholder or a suggested prompt in the box does not count as typed text. It
-  waits for up to 30 minutes. Then a prompt for a busy Claude Code or Codex is kept for its pane
+  be sent along with the prompt. A placeholder or a suggested prompt in the box does not count as typed text. Nor
+  while a person types in the pane: a key in the last 10 seconds (also text from the iPhone, the menu bar's reply, a
+  chat pane or the assistant) or Japanese still being composed (#919). It waits for up to 30 minutes. Then a prompt for a busy Claude Code or Codex is kept for its pane
   ([`cmds queue`](queue.md)) and typed once the agent is free; the run succeeds as "kept for its pane". A schedule
   keeps one prompt: its next run, editing, turning off or deleting the schedule takes it out. For another agent, or
   when the queue is full, the run fails: "the agent stayed busy". Otherwise the run fails: "the agent's input box was not found

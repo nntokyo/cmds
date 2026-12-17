@@ -42,13 +42,13 @@ The rules are a schedule run's ([Safety](schedules.md#safety)); an instruction i
 Otherwise it waits, and `cmds queue list` says why:
 
 ```
-q27ae3e08  p12  sales  next · waits: its input box holds typed text  When the build is done, run the tests and…
+q27ae3e08  p12  sales  next · waits: a person is typing, or its input box holds typed text  When the build is done, run the tests and…
 q29eec7ff  p12  sales  place 2 · behind 1  Then tidy the folder
   q1a642b50  p12  delivered 2026-11-25 15:38
 ```
 
 Reasons: the agent is working; it asks for input or permission; it shows a numbered choice (a permission prompt or a
-question); its input box is not on screen (a dialog, or a screen cmds cannot read); its input box holds typed text; no
+question); its input box is not on screen (a dialog, or a screen cmds cannot read); a person is typing (a key in the last 10 seconds, or Japanese still being composed), or its input box holds typed text; no
 agent runs in the pane (a shell is never typed into: start the agent, the instruction then goes in); another program
 runs in the pane; a schedule run, account switch or resume is using the pane; the pane's Claude account is at its limit
 (it waits for a switch or the reset; [accounts](ai-agents.md#when-an-account-hits-its-limit)); the pane is not open.

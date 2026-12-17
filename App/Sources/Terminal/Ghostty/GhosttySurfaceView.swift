@@ -447,6 +447,7 @@ final class GhosttySurfaceView: NSView {
 
     /// When a person last pressed a key here (`TerminalSurface.lastKeyDownAt`, #865).
     private(set) var lastKeyDownAt: Date?
+    func noteHumanInput() { lastKeyDownAt = Date() }
 
     override func keyDown(with event: NSEvent) {
         lastKeyDownAt = Date()

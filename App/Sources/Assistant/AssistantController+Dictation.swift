@@ -67,6 +67,7 @@ extension AssistantController {
             speakOnly(String(localized: "The pane for the dictation is gone.", comment: "assistant: the pane focused when dictation started was closed (#607)"), muted: true)
             return
         }
+        pane.terminal?.noteHumanInput() // the person's own words (#919)
         lastDictation = (paneID, clean, Date())
         let title = controller.workspace(id: pane.workspaceID)?.displayTitle ?? ""
         assistantLog.info("assistant dictation typed \(clean.count, privacy: .public) characters")
