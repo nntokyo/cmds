@@ -72,6 +72,27 @@ public struct MapAction: Equatable, Sendable {
         return false
     }
 
+    /// The order a team map node shows (`cmds team map`: `q1a2b3c4d · waiting`, #852 phase 4): its link opens the
+    /// order's record, read only.
+    static func orderID(in label: String) -> String? {
+        guard let match = label.range(of: #"^q[0-9a-f]{8}(?= · )"#, options: .regularExpression) else { return nil }
+        let id = String(label[match])
+        return ScheduleIDs.isValid(id, prefix: PaneQueue.idPrefix) ? id : nil
+    }
+
+    /// The link for the order at `index` of a page's `orderLinks`.
+    static func orderHref(_ index: Int, nonce: String) -> String { scheme + ":" + nonce + "-o" + String(index) }
+
+    /// The index an order link points at, when its nonce is the shown page's.
+    public static func orderIndex(of url: URL, nonce: String) -> Int? {
+        guard url.scheme?.lowercased() == scheme, !nonce.isEmpty else { return nil }
+        let rest = url.absoluteString.dropFirst(scheme.count + 1)
+        guard rest.hasPrefix(nonce + "-o") else { return nil }
+        let digits = rest.dropFirst(nonce.count + 2)
+        guard !digits.isEmpty, digits.count <= 6, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return Int(digits)
+    }
+
     /// A random value for one render's links.
     public static func makeNonce() -> String { String(format: "%08x", UInt32.random(in: 0...UInt32.max)) }
 

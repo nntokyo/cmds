@@ -323,6 +323,7 @@ final class Pane {
             self.controller?.paneDidChange(self)
         }
         preview.onMapAction = { [weak self] action, path in self?.controller?.confirmMapAction(action, file: path) }
+        preview.onMapOrder = { [weak self] id in self?.controller?.showMapOrder(id) }
     }
 
     init(id: String, workspaceID: String, files: FilesPane) {

@@ -70,6 +70,48 @@ extension AppController {
         }
     }
 
+    /// The record of the team order a team map node shows (`cmds team map`), read only: nothing can be sent or
+    /// changed from this sheet. The record is read when clicked, so it is the current one, not the map's.
+    func showMapOrder(_ id: String) {
+        let window = self.window
+        if window?.attachedSheet != nil { return NSSound.beep() }
+        let alert = NSAlert()
+        guard let order = teamBoard.orders.orders.last(where: { $0.id == id }) else {
+            alert.messageText = String(localized: "Order \(id)", comment: "Team map order sheet (#852): title")
+            alert.informativeText = String(localized: "cmds keeps no record of this order now (the newest \(TeamOrderBook.capacity) are kept).",
+                                           comment: "Team map order sheet (#852): the order is gone from the board")
+            if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+            return
+        }
+        // Names and text that came from panes and folders cannot add lines to the sheet.
+        func oneLine(_ text: String) -> String {
+            // Format characters too (bidi overrides could make the summary read as another one).
+            String(String.UnicodeScalarView(text.unicodeScalars.compactMap {
+                $0.properties.generalCategory == .format ? nil
+                    : CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ? " " : $0
+            }))
+        }
+        let time: (Date) -> String = { $0.formatted(date: .abbreviated, time: .shortened) }
+        alert.messageText = String(localized: "Order \(order.id)", comment: "Team map order sheet (#852): title")
+        var lines = [
+            String(localized: "To: pane \(order.toPane) (\(order.toTag)) in “\(oneLine(order.toWorkspace))”",
+                   comment: "Team map order sheet (#852): the pane the order went to"),
+            String(localized: "State: \(order.outcome.rawValue)", comment: "Team map order sheet (#852): waiting, delivered, …"),
+            String(localized: "Kept: \(time(order.queuedAt))", comment: "Team map order sheet (#852): when it was queued"),
+        ]
+        if let typed = order.typedAt {
+            lines.append(String(localized: "Typed: \(time(typed))", comment: "Team map order sheet (#852): when it was typed"))
+        }
+        if let checked = order.checkedAt {
+            lines.append(String(localized: "Checked: \(time(checked)) \(oneLine(order.checkNote ?? ""))",
+                                comment: "Team map order sheet (#852): the check and what it found"))
+        } else if let check = order.checkAt {
+            lines.append(String(localized: "Check: \(time(check))", comment: "Team map order sheet (#852): when the check is due"))
+        }
+        alert.informativeText = lines.joined(separator: "\n") + "\n\n" + oneLine(order.summary)
+        if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+    }
+
     private func showMapActionProblem(_ text: String, in window: NSWindow?) {
         let alert = NSAlert()
         alert.messageText = String(localized: "Not sent", comment: "Map action sheet (#852): nothing was kept")

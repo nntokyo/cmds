@@ -330,6 +330,7 @@ final class PreviewPane: NSView {
         var html: String
         var actions: [MapAction] = []
         var nonce = ""
+        var orders: [String] = []
     }
 
     /// The map actions of a page, the random part of its links and the file it was read from.
@@ -337,6 +338,8 @@ final class PreviewPane: NSView {
         var actions: [MapAction]
         var nonce: String
         var path: String
+        /// Team map order ids (`cmds-map-action:NONCE-oN` links index them).
+        var orders: [String] = []
     }
 
     /// The map of the page shown (`cmds-map-action:NONCE-N` links index it, #852 phase 4). Set when that page's own
@@ -346,6 +349,8 @@ final class PreviewPane: NSView {
     private var pendingMaps: [ObjectIdentifier: PageMap] = [:]
     /// A map label naming a pane was clicked: the owner asks before keeping it for that pane (#852 phase 4).
     var onMapAction: ((MapAction, String) -> Void)?
+    /// A team map order node was clicked: its record is shown, read only (#852 phase 4).
+    var onMapOrder: ((String) -> Void)?
 
     func renderHTML(keepScroll: Bool) {
         let mode = renderMode
@@ -370,7 +375,7 @@ final class PreviewPane: NSView {
         Task { @MainActor [weak self] in
             let page = await work.value
             guard let self, generation == self.renderGeneration, let view = self.webView else { return }
-            self.show(page.html, map: PageMap(actions: page.actions, nonce: page.nonce, path: path), generation: generation,
+            self.show(page.html, map: PageMap(actions: page.actions, nonce: page.nonce, path: path, orders: page.orders), generation: generation,
                       in: view, base: base, keepScroll: keepScroll)
         }
     }
@@ -387,8 +392,9 @@ final class PreviewPane: NSView {
         var html: String
         var actions: [MapAction] = []
         var nonce = ""
+        var orders: [String] = []
         switch mode {
-        case .markdown: (html, actions, nonce) = MarkdownHTML.pageWithActions(source.text, title: title, context: context)
+        case .markdown: (html, actions, nonce, orders) = MarkdownHTML.pageWithActions(source.text, title: title, context: context)
         case .diff: html = DiffHTML.page(source.text, title: title)
         case .source: html = SourceHTML.page(source.text, title: title)
         default:
@@ -402,9 +408,9 @@ final class PreviewPane: NSView {
                             at: body.upperBound)
             }
         }
-        guard source.truncated else { return RenderedPage(html: html, actions: actions, nonce: nonce) }
+        guard source.truncated else { return RenderedPage(html: html, actions: actions, nonce: nonce, orders: orders) }
         return RenderedPage(html: html.replacingOccurrences(of: "</body>", with: "<p style=\"padding:8px 16px;color:var(--muted)\">\(PreviewHTML.escape(notice))</p></body>"),
-                            actions: actions, nonce: nonce)
+                            actions: actions, nonce: nonce, orders: orders)
     }
 
     private func show(_ page: String, map: PageMap, generation: Int, in view: WKWebView, base: URL?, keepScroll: Bool) {
@@ -679,6 +685,11 @@ extension PreviewPane: WKNavigationDelegate {
         if url.scheme?.lowercased() == MapAction.scheme {
             // Only an index into the shown page's own list; a page still loading has no links to click yet.
             let map = shownMap
+            if let index = MapAction.orderIndex(of: url, nonce: map.nonce) {
+                guard map.orders.indices.contains(index) else { return NSSound.beep() }
+                onMapOrder?(map.orders[index])
+                return
+            }
             guard let index = MapAction.index(of: url, nonce: map.nonce), map.actions.indices.contains(index) else {
                 return NSSound.beep()
             }

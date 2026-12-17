@@ -10489,6 +10489,94 @@
         }
       }
     },
+    "Order %@": {
+      "comment": "Team map order sheet (#852): title",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "注文 %@"
+          }
+        }
+      }
+    },
+    "cmds keeps no record of this order now (the newest %lld are kept).": {
+      "comment": "Team map order sheet (#852): the order is gone from the board",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この注文の記録は今はありません（新しい %lld 件だけを残しています）。"
+          }
+        }
+      }
+    },
+    "To: pane %@ (%@) in “%@”": {
+      "comment": "Team map order sheet (#852): the pane the order went to",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宛先：「%3$@」のペイン %1$@（%2$@）"
+          }
+        }
+      }
+    },
+    "State: %@": {
+      "comment": "Team map order sheet (#852): waiting, delivered, …",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状態：%@"
+          }
+        }
+      }
+    },
+    "Kept: %@": {
+      "comment": "Team map order sheet (#852): when it was queued",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預けた時刻：%@"
+          }
+        }
+      }
+    },
+    "Typed: %@": {
+      "comment": "Team map order sheet (#852): when it was typed",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力した時刻：%@"
+          }
+        }
+      }
+    },
+    "Checked: %@ %@": {
+      "comment": "Team map order sheet (#852): the check and what it found",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認した時刻：%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "Check: %@": {
+      "comment": "Team map order sheet (#852): when the check is due",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認の予定：%@"
+          }
+        }
+      }
+    },
     "Not Now": {
       "localizations": {
         "ja": {

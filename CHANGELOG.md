@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- In a map from `cmds team map`, each order node is a link: it shows that order's record as it is now (target pane,
+  state, times, check and first line), read only (#852).
+
 ## [0.130.0] - 2026-12-17
 
 ### Added
