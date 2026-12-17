@@ -640,7 +640,8 @@ extension APIServer {
             case "menubar_reply":
                 // The menu bar's reply panel for `workspace` (#213, #962: a question's options), never shown.
                 png = MenuBarReplyPanel.debugOffscreenSnapshot(workspaceID: try params.required("workspace"),
-                                                               controller: controller, dark: try params.bool("dark") ?? false)
+                                                               controller: controller, dark: try params.bool("dark") ?? false,
+                                                               screenHeight: try params.int("screenHeight").map { CGFloat($0) })
             case "sidebar":
                 // The sidebar's rows (#525: group headers), drawn off screen (`dark`: in the dark appearance).
                 let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar

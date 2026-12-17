@@ -138,7 +138,9 @@ extension MenuBarReplyPanel {
         mirrorScroll.wantsLayer = true
         mirrorScroll.layer?.cornerRadius = 6
         mirrorScroll.layer?.masksToBounds = true
-        mirrorScroll.heightAnchor.constraint(equalToConstant: mirrorHeight()).isActive = true
+        let height = mirrorScroll.heightAnchor.constraint(equalToConstant: mirrorHeight())
+        height.isActive = true
+        mirrorHeightConstraint = height
     }
 
     /// The agent's choices: its question and a button per option (`showPrompt` fills them).
@@ -185,11 +187,58 @@ extension MenuBarReplyPanel {
         return replyRow
     }
 
+    /// The mirror as tall as `mirrorHeight`, less when the choices under it would push the panel past the screen
+    /// (#990: nine choices of three lines each), down to `minimumMirrorRows` rows.
+    func fitMirror() {
+        guard let constraint = mirrorHeightConstraint, let content = panel.contentView else { return }
+        // A mirror shown at its bottom stays there when it gets shorter (its newest rows are the question).
+        let clip = mirrorScroll.contentView
+        let wasAtBottom = clip.bounds.maxY >= mirror.frame.height - 4 || mirror.string.isEmpty
+        defer {
+            if wasAtBottom {
+                content.layoutSubtreeIfNeeded()
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: max(0, mirror.frame.height - clip.bounds.height)))
+                mirrorScroll.reflectScrolledClipView(clip)
+            }
+        }
+        let screen = anchor?.window?.screen ?? NSScreen.main
+        let room = Self.visibleHeight(screen) - 2 * Self.anchorGapAndMargin
+        let line = NSLayoutManager().defaultLineHeight(for: Self.mirrorFont)
+        let least = CGFloat(Self.minimumMirrorRows) * line + 2 * Self.mirrorInset
+        let options = optionStack.arrangedSubviews.compactMap { view -> (NSButton, OptionButtonCell)? in
+            guard let button = view as? NSButton, let cell = button.cell as? OptionButtonCell else { return nil }
+            return (button, cell)
+        }
+        // Choices first at their full length, the mirror smaller; then the choices shorter, down to one line each.
+        for lines in stride(from: Self.optionMaxLines, through: 1, by: -1) {
+            for (button, cell) in options {
+                cell.maxLines = lines
+                cell.fit(button, width: Self.width - 2 * Self.margin)
+            }
+            constraint.constant = mirrorHeight()
+            content.layoutSubtreeIfNeeded()
+            let over = content.fittingSize.height - room
+            guard over > 0 else { return }
+            constraint.constant = max(least, constraint.constant - over)
+            content.layoutSubtreeIfNeeded()
+            if content.fittingSize.height <= room || options.isEmpty { return }
+        }
+    }
+
+    /// The screen's height below the menu bar (tests: `debugVisibleHeight`, a smaller screen).
+    static func visibleHeight(_ screen: NSScreen?) -> CGFloat {
+        debugVisibleHeight ?? screen?.visibleFrame.height ?? fallbackScreen.height
+    }
+    static var debugVisibleHeight: CGFloat?
+
+    /// Space kept between the panel and the screen's top and bottom.
+    private static let anchorGapAndMargin: CGFloat = 6
+
     /// `mirrorRows` rows of the mirror's font, fewer on a short screen (at least `minimumMirrorRows`).
     private func mirrorHeight() -> CGFloat {
         let line = NSLayoutManager().defaultLineHeight(for: Self.mirrorFont)
         let screen = anchor?.window?.screen ?? NSScreen.main
-        let room = ((screen?.visibleFrame.height ?? Self.fallbackScreen.height) - Self.heightBesideMirror) / line
+        let room = (Self.visibleHeight(screen) - Self.heightBesideMirror) / line
         return CGFloat(max(Self.minimumMirrorRows, min(Self.mirrorRows, Int(room)))) * line + 2 * Self.mirrorInset
     }
 }

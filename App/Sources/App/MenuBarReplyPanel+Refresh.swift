@@ -132,10 +132,10 @@ extension MenuBarReplyPanel {
                 optionStack.addArrangedSubview(button)
                 button.widthAnchor.constraint(equalTo: optionStack.widthAnchor).isActive = true
                 // As tall as its wrapped label, up to `optionMaxLines` lines (the tooltip has the rest).
-                let height = cell.height(width: Self.width - 2 * Self.margin)
-                if height > button.intrinsicContentSize.height {
-                    button.heightAnchor.constraint(equalToConstant: height).isActive = true
-                }
+                let height = button.heightAnchor.constraint(equalToConstant: 0)
+                height.identifier = OptionButtonCell.heightIdentifier
+                height.isActive = true
+                cell.fit(button, width: Self.width - 2 * Self.margin)
             }
         }
         promptBox.isHidden = menu == nil
@@ -207,6 +207,9 @@ extension MenuBarReplyPanel {
 /// `MenuBarReplyPanel.optionMaxLines` lines.
 final class OptionButtonCell: NSButtonCell {
     var number = ""
+    /// Lines shown at most; fewer when the panel would not fit the screen (#990).
+    var maxLines = MenuBarReplyPanel.optionMaxLines
+    static let heightIdentifier = "optionHeight"
     /// Space between the button's edge and its text, and above and below a wrapped label.
     static let inset = NSSize(width: 12, height: 5)
 
@@ -241,13 +244,23 @@ final class OptionButtonCell: NSButtonCell {
         layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(for: container)) { rect, _, _, _, _ in
             bottoms.append(rect.maxY)
         }
-        let shown = min(bottoms.count, MenuBarReplyPanel.optionMaxLines)
+        let shown = min(bottoms.count, maxLines)
         guard shown > 0 else { return (ceil(layout.defaultLineHeight(for: textFont)), false) }
         return (ceil(bottoms[shown - 1]), bottoms.count > shown)
     }
 
     /// The button's height for `width`: its label's lines and the space above and below them.
     func height(width: CGFloat) -> CGFloat { labelHeight(width: width).height + 2 * Self.inset.height }
+
+    /// Sets `button`'s height constraint for its label at `width`, never below its own single-line height.
+    func fit(_ button: NSButton, width: CGFloat) {
+        guard let constraint = button.constraints.first(where: { $0.identifier == Self.heightIdentifier }) else { return }
+        // One line: the button's own height, as before (#985).
+        let own = cellSize(forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: 200)).height
+        let label = labelHeight(width: width).height
+        constraint.constant = label <= ceil(NSLayoutManager().defaultLineHeight(for: textFont)) + 1
+            ? own : max(own, label + 2 * Self.inset.height)
+    }
 
     override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
         let bounds = controlView.bounds

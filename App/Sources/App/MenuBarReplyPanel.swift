@@ -44,6 +44,8 @@ final class MenuBarReplyPanel: NSObject, NSWindowDelegate {
     private var timer: Timer?
     private var mouseMonitor: Any?
     private(set) var closing = false
+    /// The mirror's height, made smaller when long choices would make the panel taller than the screen (#990).
+    var mirrorHeightConstraint: NSLayoutConstraint?
     /// What the mirror and the options show, so a refresh with the same screen does nothing.
     var shownText: String?
     var shownStyles: [[StyleRun]]?
@@ -95,8 +97,11 @@ final class MenuBarReplyPanel: NSObject, NSWindowDelegate {
     #if DEBUG
     /// Tests only (`debug.offscreen_snapshot` `menubar_reply`): the panel for `workspaceID` as it would open, drawn off
     /// screen and never shown (nothing on the screen changes); `dark`: in the dark appearance.
-    static func debugOffscreenSnapshot(workspaceID: String, controller: AppController, dark: Bool) -> Data? {
+    static func debugOffscreenSnapshot(workspaceID: String, controller: AppController, dark: Bool,
+                                       screenHeight: CGFloat? = nil) -> Data? {
         guard controller.workspace(id: workspaceID) != nil else { return nil }
+        debugVisibleHeight = screenHeight
+        defer { debugVisibleHeight = nil }
         let reply = MenuBarReplyPanel(workspaceID: workspaceID, controller: controller, anchor: nil, openInCmds: { _, _ in })
         defer { reply.closing = true }
         reply.panel.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -135,6 +140,7 @@ final class MenuBarReplyPanel: NSObject, NSWindowDelegate {
     /// Under the menu bar item, kept on its screen; its top stays put when the content's height changes.
     func place() {
         guard let content = panel.contentView else { return }
+        fitMirror()
         content.layoutSubtreeIfNeeded()
         let size = NSSize(width: Self.width, height: content.fittingSize.height)
         let anchorFrame = anchor.flatMap { button in
