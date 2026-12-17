@@ -192,7 +192,10 @@ public enum ResumeNote {
             if entry["type"] as? String == "queue-operation", let text = entry["content"] as? String {
                 notes += taskNotifications(in: text).map { ($0.task, $0.status, at) }
             }
-            guard let message = entry["message"] as? [String: Any] else { continue }
+            // Only the conversation's own entries: Claude Code also keeps copies of requests ("api-request-blob", no
+            // timestamp), which would count a background command twice (#980).
+            guard ["user", "assistant"].contains(entry["type"] as? String ?? ""), entry["timestamp"] is String,
+                  let message = entry["message"] as? [String: Any] else { continue }
             // A user turn as text: a task notification, or cmds' own note after a restart or a switch (what the process
             // before it left was dealt with then).
             let texts: [String] = (message["content"] as? String).map { [$0] }
@@ -233,7 +236,7 @@ public enum ResumeNote {
                         // "Command running in background with ID: bgrplktnt. Output is being written to: …"
                         if let range = text.range(of: #"running in background with ID: [A-Za-z0-9_-]+"#, options: .regularExpression) {
                             let task = String(text[range].split(separator: " ").last ?? "")
-                            background.append((task, command, at))
+                            if !background.contains(where: { $0.task == task }) { background.append((task, command, at)) }
                         }
                         break
                     }

@@ -90,6 +90,7 @@ final class ResumeNoteTests: XCTestCase {
             once,
             bash("b1", "sleep 1200 && echo ok", ago: 600),
             result("b1", "Command running in background with ID: bsleep1. Output is being written to: x", ago: 600),
+            Substring(#"{"type":"api-request-blob","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"sleep 1200 && echo ok","run_in_background":true}},{"type":"tool_result","tool_use_id":"b1","content":"Command running in background with ID: bsleep1."}]}}"#),
             bash("b2", waitUntil, ago: 500),
             result("b2", "Command running in background with ID: bwait22. Output is being written to: x", ago: 500),
             bash("b3", "while ! curl -s localhost:3000; do sleep 5; done", ago: 400),
