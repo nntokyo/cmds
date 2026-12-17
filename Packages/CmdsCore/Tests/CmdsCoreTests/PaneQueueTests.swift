@@ -107,6 +107,14 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertEqual(T.step(phase: .waiting, observation: codex, elapsed: 0), .paste)
     }
 
+    func testOnlyAgentsWhoseInputBoxIsReadAreTypedInto() {
+        XCTAssertTrue(PaneQueueTiming.typesInto(.claude))
+        XCTAssertTrue(PaneQueueTiming.typesInto(.codex))
+        XCTAssertFalse(PaneQueueTiming.typesInto(.antigravity), "#919: refused at add instead of waiting forever")
+        XCTAssertFalse(PaneQueueTiming.typesInto(.other))
+        XCTAssertTrue(PaneQueue.Problem.unsupportedAgent(.antigravity).message.contains("Antigravity (agy)"))
+    }
+
     func testHoldsWhileTheAgentWorks() {
         var busy = idle()
         busy.activity = .busy
