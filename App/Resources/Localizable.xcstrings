@@ -22146,16 +22146,6 @@
         }
       }
     },
-    "%@/settings.json runs a status line that does not pass the session to cmds, so cmds sees no session, usage or limit there and cannot move the session to another account. cmds does not change your status line: add this line to its script, after the script reads its input (input=$(cat)), then start Claude Code again." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@/settings.json のステータスラインは cmds にセッションを渡していないため、cmds はそこでのセッション・使用量・上限を把握できず、別のアカウントへ移すこともできません。cmds はあなたのステータスラインを書き換えません。スクリプトが入力を読んだあと（input=$(cat) のあと）にこの 1 行を加え、Claude Code を起動し直してください。"
-          }
-        }
-      }
-    },
     "Copy Line" : {
       "localizations" : {
         "ja" : {
@@ -22166,12 +22156,42 @@
         }
       }
     },
-    "Show settings.json" : {
+    "The status line of %@ runs %@, which does not pass the session to cmds, so cmds sees no session, usage or limit there and cannot move the session to another account. cmds does not change your script: add this line to it, after it reads its input (input=$(cat)), then start Claude Code again." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "settings.json を表示"
+            "value" : "%1$@ のステータスラインは %2$@ を実行していますが、これは cmds にセッションを渡していません。そのため cmds はそこでのセッション・使用量・上限を把握できず、別のアカウントへ移すこともできません。cmds はあなたのスクリプトを書き換えません。スクリプトが入力を読んだあと（input=$(cat) のあと）にこの 1 行を加え、Claude Code を起動し直してください。"
+          }
+        }
+      }
+    },
+    "Show Script" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリプトを表示"
+          }
+        }
+      }
+    },
+    "Line to add to the status-line script" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ステータスラインのスクリプトに加える 1 行"
+          }
+        }
+      }
+    },
+    "Do not ask again for this folder" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このフォルダーについては今後表示しない"
           }
         }
       }

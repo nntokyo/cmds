@@ -612,7 +612,7 @@ extension APIServer {
             case "own_status_line":
                 // #919: the explanation for a Claude Code folder whose own status line does not report.
                 let dark = try params.bool("dark") ?? false
-                let alert = AppController.ownStatusLineAlert(place: "web", folder: "~/.claude-work")
+                let alert = AppController.ownStatusLineAlert(place: "web", folder: "~/.claude-work", script: "~/.claude-work/statusline.sh")
                 alert.layout()
                 png = alert.window.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
             case "sidebar":

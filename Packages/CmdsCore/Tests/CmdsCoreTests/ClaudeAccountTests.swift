@@ -765,8 +765,23 @@ final class ClaudeAccountTests: XCTestCase {
     /// #919: a folder whose own status line does not report gets an explanation, not silence.
     func testSetUpOffer() {
         XCTAssertEqual(ClaudeAccountSetup.offer(for: ClaudeAccountSetup.state(settings: nil)), .setUp)
-        let own = ClaudeAccountSetup.state(settings: Data(#"{"statusLine":{"type":"command","command":"~/mine.sh"}}"#.utf8))
-        XCTAssertEqual(ClaudeAccountSetup.offer(for: own), .ownStatusLine)
+        let settings = Data(#"{"statusLine":{"type":"command","command":"bash \"$HOME/my line.sh\" --x"}}"#.utf8)
+        let own = ClaudeAccountSetup.state(settings: settings) { $0 == "~/my line.sh" ? "echo hi" : nil }
+        XCTAssertEqual(ClaudeAccountSetup.offer(for: own), .ownStatusLine(script: "~/my line.sh"))
+        // A script cmds cannot read, or a command with no script: it cannot tell, so it does not ask.
+        XCTAssertNil(ClaudeAccountSetup.offer(for: ClaudeAccountSetup.state(settings: settings)))
+        let npx = ClaudeAccountSetup.state(settings: Data(#"{"statusLine":{"type":"command","command":"npx -y ccstatusline@latest"}}"#.utf8))
+        XCTAssertEqual(npx.statusLine, .own)
+        XCTAssertNil(ClaudeAccountSetup.offer(for: npx))
+        // A script that calls cmds reports, also behind an interpreter.
+        let reporting = ClaudeAccountSetup.state(settings: Data(#"{"statusLine":{"type":"command","command":"bash ~/sl.sh"}}"#.utf8)) {
+            $0 == "~/sl.sh" ? "x | cmds hook claude-status" : nil
+        }
+        XCTAssertEqual(reporting.statusLine, .reports)
+        XCTAssertEqual(ClaudeAccountSetup.scriptPath(in: "/usr/local/bin/sl"), "/usr/local/bin/sl")
+        XCTAssertEqual(ClaudeAccountSetup.scriptPath(in: "${HOME}/a\\ b.sh arg"), "~/a b.sh")
+        XCTAssertNil(ClaudeAccountSetup.scriptPath(in: "sh -c 'echo hi'"))
+        XCTAssertNil(ClaudeAccountSetup.scriptPath(in: "sl.sh"))
         let reports = ClaudeAccountSetup.state(settings: Data(#"{"statusLine":{"type":"command","command":"cmds hook claude-status"}}"#.utf8))
         XCTAssertNil(ClaudeAccountSetup.offer(for: reports))
         XCTAssertNil(ClaudeAccountSetup.offer(for: ClaudeAccountSetup.state(settings: Data("[".utf8))))
