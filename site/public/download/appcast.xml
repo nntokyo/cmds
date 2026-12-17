@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.136.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.136.0</link>
-      <sparkle:version>160</sparkle:version>
-      <sparkle:shortVersionString>0.136.0</sparkle:shortVersionString>
+      <title>cmds 0.137.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.137.0</link>
+      <sparkle:version>161</sparkle:version>
+      <sparkle:shortVersionString>0.137.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 20:03:59 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 21:18:05 GMT</pubDate>
       <description><![CDATA[
 <h3>修正</h3>
 <ul>
-<li><code>cmds agents</code>、サイドバーのエージェントの詳細、iPhone で、使っている文脈が 0 トークンなのに「&gt;200k」と出ることがなくなりました。Claude Code はこの印を次の依頼まで前の値のまま残すため、<code>/clear</code> や <code>/compact</code> の直後は新しい数と食い違っていました。文脈が 10 万トークン未満のあいだは表示しません（#977）。</li>
+<li>cmds の再起動（アップデートなど）で、エージェントの待ちが知らないうちに消えることがなくなりました。再開した Claude Code のセッションには、1 回だけの予約（<code>CronCreate</code>）や裏で動かしていたコマンドのことも伝えます。時刻が分かるもの（1 回だけの予約、ある時刻までの <code>sleep</code>）は、その時刻に cmds がペインを起こします。この予約は再起動や Mac のスリープをまたいでも残ります。<code>/loop</code> の次の起床は、予定の時刻とともに伝えます（#980）。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li><code>cmds agents</code>, the sidebar's agent details and the phone no longer show "&gt;200k" next to a context of 0 tokens. Claude Code keeps that flag from the last request until the next one, so right after <code>/clear</code> or <code>/compact</code> it contradicted the new count; it is no longer shown while the context is under 100k tokens (#977).</li>
+<li>A cmds restart (an update, for example) no longer loses an agent's waits silently. A resumed Claude Code session is also told about its one-time <code>CronCreate</code> jobs and the commands it left running in the background, and when their time is known (a one-time job, a <code>sleep</code> until a time) cmds wakes the session itself then, with a schedule that outlives restarts and Mac sleep. A <code>/loop</code>'s wake-up is named with the time it was due (#980).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.136.0/cmds-0.136.0.dmg" length="23228219" type="application/octet-stream" sparkle:edSignature="xBdeso60zk7UyNFY2ejJ0hVlRXAaGhgIhi2VhWtJPefKKaiC0FYI5HXufnvRR/wKLy5iTwGa6dMTiPUZVFT7Dw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.137.0/cmds-0.137.0.dmg" length="23260556" type="application/octet-stream" sparkle:edSignature="UKkkBLK0z5gVNHY/AyyoCsKxTIvrBiZe0Paa+no8/MEbK6bsnFDz3o4sw36/tz9kWtMmo+Cv9qKurqYWB+HkCA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: q4A6YRPlQWmDhexWap7cngl+SLJcWiyvmDwNIN/PlhcCzH2glGiPu+CVNIRhOqv8qchufq2WLJny6w6UGSc0AQ==
-length: 2139
+edSignature: PTUfbfPa/WqC2oDT4j+8g0V0GcvIGQj05shHXuKhUQITuxyiYcbkGVRSoU5QWjC+JWtd9wpNR7bLdWVgENdVDA==
+length: 2439
 -->
