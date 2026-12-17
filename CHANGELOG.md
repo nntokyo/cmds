@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A device's live view no longer freezes silently: when the device shuts down or stops sending its screen, a line
   under the pane's header says so with a Resume button, within about 10 seconds instead of minutes. Live views
   restored after cmds restarts resume by themselves when the device runs (#919).
+- The `cmds` command no longer asks "is the app running?" when a sandbox or the socket's permissions refused the
+  connection (as in an agent's sandboxed commands): it says the process may not use the socket and how to run it.
+  Other failures name the reason without guessing (#919).
 
 ## [0.124.0] - 2026-12-17
 
