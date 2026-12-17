@@ -22,6 +22,10 @@ public struct DeviceInfo: Codable, Equatable, Sendable {
   kept. Device pairs (watches) are out of scope.
 - `DeviceList.parseAVDs(_:)` parses `emulator -list-avds`. `DeviceList.parseADB(_:)` parses `adb devices -l`. A
   running AVD is matched to its serial with `adb -s <serial> emu avd name`.
+- An AVD's API level is `target=android-NN` in its `<name>.ini` (`DeviceList.avdTarget(ini:)`), looked up in the
+  emulator's order of AVD roots (`ANDROID_AVD_HOME`, `ANDROID_PREFS_ROOT`, `ANDROID_SDK_HOME`, `ANDROID_EMULATOR_HOME`,
+  `ANDROID_USER_HOME`, `~/.android/avd`). Only plain names (no `/`, no leading dot) are looked up, and at most 64 KB
+  of each file is read, off the main thread. Without one, `…_API_NN` in the name is used (#914).
 - **Physical devices are dropped here, in one place, and tested.** On Android, only serials `emulator-NNNN` whose AVD
   name is in the AVD list are kept. A USB phone (`R58M…`, `adb-…._adb-tls-connect`) never appears, even with
   `--json`. simctl lists only simulators.

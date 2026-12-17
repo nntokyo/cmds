@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The device list shows an Android emulator's API level for every AVD, read from its `.ini`, not only for AVDs named `…_API_NN` (#914).
+
 ## [0.120.0] - 2026-12-17
 
 ### Added
