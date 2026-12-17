@@ -152,14 +152,18 @@ final class PaneQueueRunner {
     func paneClosed(_ pane: Pane) {
         guard let tag = pane.scheduleTag else { return }
         let now = Date()
-        let waiting = queue.items.filter { $0.paneTag == tag }
+        // One being typed (pasted, or Return sent: a queued `exit` closes its own pane) ends as its delivery says.
+        let typing = deliveries[tag].flatMap { $0.phase != .waiting ? $0.itemID : nil }
+        let waiting = queue.items.filter { $0.paneTag == tag && $0.id != typing }
         guard !waiting.isEmpty else { return }
         for item in waiting {
             queue.end(id: item.id, .cancelled, now: now)
             controller.teamBoard.queueItemEnded(id: item.id, .cancelled, at: now)
         }
-        deliveries[tag] = nil
-        holds[tag] = nil
+        if typing == nil {
+            deliveries[tag] = nil
+            holds[tag] = nil
+        }
         save()
     }
 

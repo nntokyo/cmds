@@ -143,7 +143,8 @@ public struct PaneQueue: Codable, Equatable, Sendable {
     }
 
     /// How long an instruction waits for a pane that is not open (#919): one whose pane was closed while cmds was not
-    /// running, or that a workspace import replaced. A pane closed in cmds takes its instructions with it at once.
+    /// running, or whose session could not be restored. A pane closed in cmds (also by a replacing workspace import)
+    /// takes its instructions with it at once.
     public static let closedPaneLifetime: TimeInterval = 24 * 3600
 
     /// Instructions for panes that are not open (`isOpen` false for the tag) and were added more than
