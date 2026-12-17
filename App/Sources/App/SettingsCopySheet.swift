@@ -74,8 +74,9 @@ final class SettingsCopySheet: NSObject {
         // NSAlert sizes the accessory once: the status has room for three lines (an error names a file's path).
         status.preferredMaxLayoutWidth = 440
         status.maximumNumberOfLines = 3
-        // Wrapped (middle truncation would keep one line and cut the reason out of an error, #919).
-        status.lineBreakMode = .byCharWrapping
+        // Wrapped (middle truncation would keep one line and cut the reason out of an error, #919); a long path
+        // without spaces still breaks where it must.
+        status.lineBreakMode = .byWordWrapping
         status.cell?.truncatesLastVisibleLine = true
         NSLayoutConstraint.activate([
             scroll.widthAnchor.constraint(equalToConstant: 440),
