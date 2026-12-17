@@ -28,6 +28,17 @@ final class BrowserDevToolsTests: XCTestCase {
         XCTAssertEqual(ConsoleBuffer().capacity, 1_000)
     }
 
+    /// #919: cmds writes dialog and download entries; a page cannot, and an unknown source does not empty the list.
+    func testDialogAndDownloadSources() throws {
+        let forged = ConsoleEntry(message: ["level": "info", "source": "dialog", "text": "x"])
+        XCTAssertEqual(forged?.source, .console)
+        let entry = ConsoleEntry(level: .warn, source: .dialog, text: #"confirm("sure?") not shown"#, time: 0)
+        XCTAssertTrue(entry.line(timeZone: TimeZone(identifier: "UTC")!).contains(#"Dialog: confirm("sure?")"#))
+        let json = #"[{"seq":1,"level":"info","source":"somethingNew","text":"a","time":0},{"seq":2,"level":"log","source":"download","text":"b","time":0}]"#
+        let entries = try JSONDecoder().decode([ConsoleEntry].self, from: Data(json.utf8))
+        XCTAssertEqual(entries.map(\.source), [.console, .download])
+    }
+
     func testConsoleEntryFromMessage() {
         let entry = ConsoleEntry(message: ["level": "error", "source": "rejection", "text": "Error: boom",
                                            "time": NSNumber(value: 1_800_000_000_000), "url": "http://x.test/"])

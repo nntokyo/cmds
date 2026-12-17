@@ -32,7 +32,13 @@ final class BrowserDownloads: NSObject, WKDownloadDelegate {
     }
 
     static var folder: URL {
-        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        #if DEBUG
+        // Tests: downloads of a test instance stay out of the person's Downloads folder.
+        if let path = ProcessInfo.processInfo.environment["CMDS_DEBUG_DOWNLOADS_DIR"], !path.isEmpty {
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+        #endif
+        return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads")
     }
 
@@ -46,9 +52,11 @@ final class BrowserDownloads: NSObject, WKDownloadDelegate {
         }
         item.destination = destination
         item.name = destination.lastPathComponent
+        item.pane?.noteConsole(.download, level: .info, "started: \(destination.path)", url: response.url)
         // The notice's Cancel (labelled: an unlabeled trailing closure would go to its last closure, onDismiss, #625).
-        item.pane?.showNotice(.downloading(name: item.name), onCancel: { [weak self, weak download] in
+        item.pane?.showNotice(.downloading(name: item.name), onCancel: { [weak self, weak download, weak item] in
             guard let download else { return }
+            item?.pane?.noteConsole(.download, level: .info, "cancelled: \(destination.path)", url: download.originalRequest?.url)
             // The part already written is no use: removed once WebKit has stopped writing it.
             download.cancel { _ in try? FileManager.default.removeItem(at: destination) }
             self?.items[ObjectIdentifier(download)] = nil
@@ -64,15 +72,18 @@ final class BrowserDownloads: NSObject, WKDownloadDelegate {
         DistributedNotificationCenter.default().post(name: Notification.Name("com.apple.DownloadFileFinished"),
                                                      object: destination.path)
         item.pane?.showNotice(.finished(name: item.name, file: destination))
+        item.pane?.noteConsole(.download, level: .info, "finished: \(destination.path)", url: download.originalRequest?.url)
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         guard let item = items.removeValue(forKey: ObjectIdentifier(download)) else { return }
         if (error as NSError).code == NSURLErrorCancelled {
+            item.pane?.noteConsole(.download, level: .info, "cancelled: \(item.destination?.path ?? item.name)", url: download.originalRequest?.url)
             item.pane?.showNotice(nil)
             return
         }
         let name = item.name.isEmpty ? (download.originalRequest?.url?.lastPathComponent ?? "") : item.name
         item.pane?.showNotice(.failed(name: name, reason: error.localizedDescription))
+        item.pane?.noteConsole(.download, level: .error, "failed: \(name): \(error.localizedDescription)", url: download.originalRequest?.url)
     }
 }

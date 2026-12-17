@@ -72,7 +72,7 @@ extension MCPServer {
                 "pane": browserPane,
              ]),
         Tool(name: "browser_console",
-             description: "Console messages, uncaught errors and unhandled promise rejections of a cmds browser pane's page, recorded from the start of each page (the last \(ConsoleBuffer.defaultCapacity)). Check it after loading or acting on a page.",
+             description: "Console messages, uncaught errors and unhandled promise rejections of a cmds browser pane's page, recorded from the start of each page (the last \(ConsoleBuffer.defaultCapacity)), plus the page's alert/confirm/prompt dialogs and how they were answered (a pane that is not on screen gets them cancelled) and its downloads with the file's path. Check it after loading or acting on a page.",
              properties: [
                 "pane": browserPane,
                 "level": .object(["type": "string", "enum": ["debug", "log", "info", "warn", "error"],
