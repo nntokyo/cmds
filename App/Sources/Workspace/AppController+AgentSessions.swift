@@ -74,6 +74,7 @@ extension AppController {
         }
         applyAccount(to: &record, in: pane)
         pane.agentSession = record
+        followTag(pane, session: record, now: Date())
         // The agent runs again: no longer a session cut off by a quit (unless it is still to be told to continue).
         if !pane.continueAfterResume { pane.resumeInterrupted = false }
         if agentHistory.record(record) { agentHistoryDirty = true }

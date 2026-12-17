@@ -137,6 +137,19 @@ struct SessionState: Codable {
     var tileLayouts: [TileLayoutState]? = nil
     /// Sidebar groups that are collapsed (#525, `AppController.collapsedGroups`). Added later.
     var collapsedGroups: [String]? = nil
+    /// The agent session last seen in each tagged pane, so a lost pane's tag goes to the pane its conversation is
+    /// resumed in (`TagHandover`, #919). Added later: older versions ignore it.
+    var tagSessions: TagSessions? = nil
+
+    /// `TagHandover` records, read leniently: a record that cannot be read is dropped, never the whole session.
+    struct TagSessions: Codable {
+        var records: [TagHandover.Record]
+        init(_ records: [TagHandover.Record]) { self.records = records }
+        init(from decoder: Decoder) throws {
+            records = ((try? [Lossy<TagHandover.Record>](from: decoder)) ?? []).compactMap(\.value)
+        }
+        func encode(to encoder: Encoder) throws { try records.encode(to: encoder) }
+    }
 }
 
 enum SessionStore {
