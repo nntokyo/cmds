@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.135.0] - 2026-12-18
+
 ### Fixed
 
 - The team board's "for" no longer counts across turns it did not see. The board samples panes only while it is in
