@@ -6,6 +6,25 @@ extension CLI {
     static let erUsage = "cmds er SOURCE [--out FILE] [--marker NAME] [--keys-only] [--tables A,B]"
 
     /// The schema of SOURCE by its kind (maps-detail.md Phase 2 "Choosing a reader").
+    /// The `.prisma` files under `folder` (subfolders too, not `migrations` or hidden ones), regular files only, each
+    /// once (a link to a file already listed is left out), in natural order.
+    static func prismaFiles(in folder: String) -> [String] {
+        let root = URL(fileURLWithPath: folder)
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey]
+        guard let walk = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return [] }
+        var seen: Set<String> = []
+        var files: [String] = []
+        for case let url as URL in walk {
+            if url.lastPathComponent == "migrations" || url.lastPathComponent == "node_modules" { walk.skipDescendants(); continue }
+            guard url.pathExtension.lowercased() == "prisma" else { continue }
+            let real = url.resolvingSymlinksInPath()
+            guard (try? real.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true, seen.insert(real.path).inserted else { continue }
+            files.append(url.path)
+            if files.count > 10_000 { break }
+        }
+        return files.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     static func readSchema(_ source: String) throws -> DatabaseSchema {
         if source == "-" {
             let data = FileHandle.standardInput.readData(ofLength: SQLDDL.maxBytes + 1)
@@ -17,16 +36,37 @@ extension CLI {
         let path = absolutePath(source)
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) else { throw CLIError.failure("no such file: \(source)") }
+        func text(_ file: String, limit: Int = SQLDDL.maxBytes) throws -> (text: String, bytes: Int) {
+            switch SQLDDL.readText(file, limit: limit, tooLarge: "\(source) is larger than 20 MB") {
+            case .failure(let failure): throw CLIError.failure(failure.message)
+            case .success(let read): return read
+            }
+        }
         if isFolder.boolValue {
+            // A Rails db folder; a Prisma schema in several files (a .prisma file at the top, then subfolders too); else
+            // migrations. A .prisma file deeper down (vendored code) does not make a folder Prisma's.
+            let rails = (path as NSString).appendingPathComponent("schema.rb")
+            if FileManager.default.fileExists(atPath: rails) { return RailsSchema.read(try text(rails).text) }
+            let top = (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []
+            let prisma = top.contains { $0.lowercased().hasSuffix(".prisma") && !$0.hasPrefix(".") } ? prismaFiles(in: path) : []
+            if !prisma.isEmpty {
+                var texts: [String] = []
+                var total = 0
+                for file in prisma {
+                    let read = try text(file, limit: SQLDDL.maxBytes - total)
+                    total += read.bytes
+                    texts.append(read.text)
+                }
+                return PrismaSchema.read(files: texts)
+            }
             switch SQLDDL.migrations(folder: path) {
             case .failure(let failure): throw CLIError.failure(failure.message)
             case .success(let schema): return schema
             }
         }
         let name = (path as NSString).lastPathComponent.lowercased()
-        if name.hasSuffix(".prisma") || name == "schema.rb" {
-            throw CLIError.failure("cmds er reads Prisma and Rails schemas in a later version; for now give it a SQL dump or a SQLite file")
-        }
+        if name.hasSuffix(".prisma") { return PrismaSchema.read(try text(path).text) }
+        if name.hasSuffix(".rb") { return RailsSchema.read(try text(path).text) }
         guard let handle = FileHandle(forReadingAtPath: path) else { throw CLIError.failure("cannot read \(source)") }
         defer { try? handle.close() }
         let head = (try? handle.read(upToCount: 16)) ?? Data()
@@ -45,7 +85,7 @@ extension CLI {
 
     static let mapCommands: [Command] = [
         Command(name: "er", usage: "er SOURCE [--out FILE] [--marker NAME] [--keys-only] [--tables A,B]",
-                summary: "Write an ER diagram (Mermaid erDiagram) from a SQLite database, SQL schema or migrations folder.",
+                summary: "Write an ER diagram (Mermaid erDiagram) from a SQLite database, SQL schema, migrations, Prisma or Rails schema.",
                 details: """
                     SOURCE is one of:
                       a SQLite file, opened read-only and immutable: cmds never writes to it, locks it or reads its
@@ -53,6 +93,10 @@ extension CLI {
                       a SQL file (pg_dump --schema-only, mysqldump --no-data, sqlite3 .schema): CREATE TABLE,
                       ALTER TABLE, CREATE UNIQUE INDEX and DROP statements are read in order, never run;
                       a migrations folder: its .sql files (and */migration.sql) in name order, *.down.sql left out;
+                      a Prisma schema: schema.prisma, or a folder of .prisma files (models, @map, @id, @unique,
+                      @relation, and the join tables of implicit many-to-many relations);
+                      a Rails db/schema.rb, read as text and never run (create_table, t.index, add_index,
+                      add_foreign_key);
                       - for SQL on stdin, e.g. pg_dump --schema-only mydb | cmds er - (cmds never asks for a password).
                     Columns, types and keys become attributes; each foreign key becomes a relationship from the table
                     holding it: }o--|| required, }o--o| nullable, |o-- when the key is also unique, and a solid line
@@ -62,7 +106,6 @@ extension CLI {
                     <!-- cmds:NAME --> and <!-- /cmds:NAME --> (NAME from --marker, default er): running it again
                     replaces only that block, and a file changed meanwhile is not written. --keys-only keeps only key
                     columns; --tables keeps the named tables and the keys between them.
-                    Prisma and Rails schemas come in a later version.
                     """,
                 options: ["out", "marker", "tables"], flags: ["keys-only"]) { ctx in
             try ctx.args.expectPositionals(1...1, usage: erUsage)

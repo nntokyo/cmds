@@ -60,9 +60,10 @@ public enum SQLDDL {
 
     /// A regular file's text, a symbolic link followed. Refused: other kinds (a pipe would wait for ever, a device never
     /// ends), more than `limit` bytes (checked before reading, and while reading should the file grow), NUL bytes.
-    static func readText(_ path: String, limit: Int) -> Result<(text: String, bytes: Int), ERText.Failure> {
+    public static func readText(_ path: String, limit: Int = maxBytes, tooLarge message: String = "the migrations are larger than 20 MB")
+        -> Result<(text: String, bytes: Int), ERText.Failure> {
         let name = (path as NSString).lastPathComponent
-        let tooLarge = ERText.Failure("the migrations are larger than 20 MB")
+        let tooLarge = ERText.Failure(message)
         let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: real),
               attributes[.type] as? FileAttributeType == .typeRegular else {

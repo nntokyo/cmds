@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `cmds er` also reads Prisma schemas (`schema.prisma`, or a folder of `.prisma` files, with the join tables of implicit many-to-many relations) and Rails `db/schema.rb`, as text that is never run (#855).
 - `cmds er` also reads SQL schema files (`pg_dump --schema-only`, `mysqldump --no-data`, `sqlite3 .schema`), migrations folders and SQL on stdin (`pg_dump --schema-only mydb | cmds er -`), as text that is never run (#855).
 - `cmds er app.db` writes an ER diagram (Mermaid `erDiagram`) of a SQLite database: tables, columns, keys, and a relationship for each foreign key. The file is opened read-only and never changed or locked; `--out FILE` puts the diagram into a Markdown file between `<!-- cmds:er -->` markers and replaces only that block when run again (#855).
 - Settings › Agents › Orchestration › Carry on after API and network errors (off by default): a Claude Code agent stopped on an API or network error for 3 minutes is asked to carry on through its queue, once per error and at most 3 times an hour (#904, #838).
