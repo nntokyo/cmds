@@ -28,15 +28,18 @@ extension AppController {
         }
     }
 
-    /// The visible text and the cursor: what a remote echo changes.
+    /// The visible text, the cursor and how many rows the whole screen has (history included): what a remote answer
+    /// changes, also when a new line scrolls a screen of identical lines (Return held at a prompt after `clear`).
     private static func answerScreen(_ terminal: TerminalSurface) -> String {
         let cursor = terminal.cursorPosition.map { "\($0.row),\($0.col)" } ?? "-"
-        return cursor + "\n" + terminal.visibleText()
+        let rows = terminal.scrollbar().map { "\($0.total + $0.pruned)" } ?? "-"
+        return cursor + " " + rows + "\n" + terminal.visibleText()
     }
 
     private func showSSHNoAnswer(_ pane: Pane) {
         // Another bar (an agent resume offer, an account switch) keeps its place; Dismiss is kept until an answer.
-        guard let ssh = pane.ssh, pane.container.banner == nil, !pane.sshNoAnswerDismissed else { return }
+        guard let ssh = pane.ssh, pane.container.banner == nil, !pane.sshNoAnswerDismissed,
+              !pane.reconnectAfterSSHExit else { return }
         let banner = SSHNoAnswerBannerView(host: ssh.launch.host, seconds: Int(SSHAnswerWatch.limit))
         banner.onReconnect = { [weak self, weak pane] in
             guard let self, let pane else { return }

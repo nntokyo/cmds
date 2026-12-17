@@ -861,7 +861,7 @@ with default OpenSSH settings ([server requirements](../internals/ssh.md#server-
   **Reconnect (⌘R)** (also Return or `cmds reconnect [pane]`) and **Close Pane**. Reconnecting runs the same command
   with a new remote socket path.
 - A connection that died without `ssh` noticing (the Mac slept, the network changed) still looks live, as cmds adds
-  no keepalive options to your `ssh` (a short outage it rides out today still does). Instead, when you press Return
+  no keepalive options to your `ssh` (so it still rides out short outages as before). Instead, when you press Return
   and nothing on the screen changes for 10 seconds, the pane says "No answer from HOST for 10 s. The connection may be
   lost." with **Reconnect** (ends that `ssh` and starts it again) and **Dismiss**. Only Return counts: other keys can
   rightly change nothing (Tab with no completion, an input method composing text). The bar goes when the host

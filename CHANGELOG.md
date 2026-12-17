@@ -12,7 +12,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An SSH pane whose host stops answering says so: after Return, when nothing on the screen changes for 10 seconds,
   a bar offers Reconnect (ends that `ssh` and starts it again) or Dismiss. No ssh options are added; nothing is ended
   without a click (#919).
-
 - In an Android emulator's live view, a click on the picture taps the emulator and a drag swipes (#861).
 - Flutter Hot Reload and Hot Restart for a device's live view (title bar buttons, Pane menu): they type `r` or `R`
   into the terminal pane whose `flutter run` drives that device (#861).
