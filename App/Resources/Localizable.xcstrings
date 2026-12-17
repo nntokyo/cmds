@@ -22028,6 +22028,83 @@
           }
         }
       }
+    },
+    "The settings cannot be compared: %@" : {
+      "comment" : "Copy Settings sheet: reading an account's settings.json failed (#919)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定を比べられません：%@"
+          }
+        }
+      }
+    },
+    "%@ is not a file." : {
+      "comment" : "settings.json error (#919)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ はファイルではありません。"
+          }
+        }
+      }
+    },
+    "%@ cannot be read, or is larger than 1 MB." : {
+      "comment" : "settings.json error (#919)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を読めないか、1 MB より大きいファイルです。"
+          }
+        }
+      }
+    },
+    "%@ is not a JSON object (fix it in an editor first)." : {
+      "comment" : "settings.json error (#919)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ は JSON のオブジェクトではありません（先にエディタで直してください）。"
+          }
+        }
+      }
+    },
+    "%@ has the key “%@” more than once, so cmds leaves it as it is." : {
+      "comment" : "settings.json error (#919)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ にはキー「%2$@」が2回以上あるため、cmds は手を加えません。"
+          }
+        }
+      }
+    },
+    "Share Configuration could not look at the account folders: %@" : {
+      "comment" : "Claude Accounts: working out the plan failed (#919)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定の共有でアカウントのフォルダを調べられませんでした：%@"
+          }
+        }
+      }
+    },
+    "Looking at Accounts…" : {
+      "comment" : "Claude Accounts: Share Configuration… while the plan is worked out (#919)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントを確認中…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

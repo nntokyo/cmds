@@ -88,4 +88,21 @@ final class SettingsKeyCopyTests: XCTestCase {
         XCTAssertNil(SettingsKeyCopy.repeatedTopLevelKey(Data(#"{"a":"model","model":[{"a":1}]}"#.utf8)))
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: root + "/b").sorted(), ["settings.json"], "nothing written")
     }
+
+    /// The reading errors name the file and say what is wrong in a form the app translates (#919).
+    func testReadingErrorsHaveAKind() throws {
+        let target = root + "/b/settings.json"
+        func kind() -> SettingsKeyCopy.SettingsError.Kind? {
+            do { _ = try SettingsKeyCopy.differences(source: root + "/a", target: root + "/b"); return nil } catch {
+                return (error as? SettingsKeyCopy.SettingsError)?.kind
+            }
+        }
+        try write("b/settings.json", #"{"model":"a","model":"b"}"#)
+        XCTAssertEqual(kind(), .repeatedKey("model", path: target))
+        try write("b/settings.json", "[1, 2]")
+        XCTAssertEqual(kind(), .notAnObject(path: target))
+        try fm.removeItem(atPath: target)
+        try fm.createDirectory(atPath: target, withIntermediateDirectories: false)
+        XCTAssertEqual(kind(), .notAFile(path: target))
+    }
 }
