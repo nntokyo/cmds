@@ -221,6 +221,8 @@ enum MainMenu {
         menu.addItem(item("Resume All Agent Sessions", #selector(CommandRouter.resumeAllAgentSessions(_:)), "", target: router))
         menu.addItem(.separator())
         menu.addItem(item("Install Remote Helper…", #selector(CommandRouter.installRemoteHelper(_:)), "", target: router))
+        menu.addItem(item("Flutter Hot Reload", #selector(CommandRouter.flutterHotReload(_:)), "", target: router))
+        menu.addItem(item("Flutter Hot Restart", #selector(CommandRouter.flutterHotRestart(_:)), "", target: router))
         menu.addItem(.separator())
         menu.addItem(submenu(filesMenu(router)))
         return menu

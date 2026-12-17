@@ -137,13 +137,14 @@ final class PictureView: NSImageView {
     /// pixels (the zoom is the scroll view's), so a point in this view is a pixel, counted from the bottom.
     private func track(from down: NSEvent, then handle: (DevicePointer) -> Void) {
         guard let window, image != nil else { return }
-        let size = bounds.size
         let started = down.timestamp
         var last = down
         while let event = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
             last = event
             if event.type == .leftMouseUp { break }
         }
+        // Read the frame now: a new frame (the device turned) may have resized the picture during the drag.
+        let size = bounds.size
         func pixel(_ event: NSEvent) -> CGPoint {
             let point = convert(event.locationInWindow, from: nil)
             return CGPoint(x: point.x, y: size.height - point.y)

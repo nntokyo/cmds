@@ -71,10 +71,12 @@ final class PreviewPane: NSView {
 
     /// Shows another file in this pane.
     func open(path newPath: String, format: PreviewFormat? = nil) {
+        // The same file again (a device shown again into its own pane) keeps its live view's taps: the loop that set
+        // them is still running.
+        if newPath != path { devicePointer = nil }
         path = newPath
         forcedFormat = format
         noticeBar.show(nil)
-        devicePointer = nil
         load()
         DeviceService.shared.previewOpened(self)
         onStateChange?()

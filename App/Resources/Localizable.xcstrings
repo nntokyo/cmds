@@ -10621,6 +10621,26 @@
         }
       }
     },
+    "Flutter Hot Reload": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flutter のホットリロード"
+          }
+        }
+      }
+    },
+    "Flutter Hot Restart": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flutter のホットリスタート"
+          }
+        }
+      }
+    },
     "Not Now": {
       "localizations": {
         "ja": {

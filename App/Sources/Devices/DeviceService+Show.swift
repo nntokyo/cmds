@@ -53,9 +53,15 @@ extension DeviceService {
         // from tools, so its view stays a picture.
         if device.platform == .android {
             preview?.devicePointer = { [weak self] gesture in
-                Task { await self?.pointer(gesture, on: device, file: file.path, paneID: paneID) }
+                guard let self else { return }
+                let previous = self.pointerTail[paneID]
+                self.pointerTail[paneID] = Task { [weak self] in
+                    await previous?.value
+                    await self?.pointer(gesture, on: device, file: file.path, paneID: paneID)
+                }
             }
         }
+        liveDevices[paneID] = device
         live[paneID] = Task { [weak self] in
             var last = SHA256.hash(data: first)
             var failures = 0
@@ -85,6 +91,8 @@ extension DeviceService {
             }
             guard let self else { return }
             self.live[paneID] = nil
+            self.liveDevices[paneID] = nil
+            self.pointerTail[paneID] = nil
             if self.showing(file.path, in: paneID) != nil { AppController.shared.pane(id: paneID)?.preview?.devicePointer = nil }
             // The pane now shows another device's live file (`device show` into this pane, a click): that file's
             // own loop could not start while this one held the pane.

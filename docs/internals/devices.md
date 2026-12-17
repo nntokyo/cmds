@@ -95,7 +95,8 @@ where it is useful. The skill "device-check" (Settings › Skills) explains the 
    - the device-check skill.
 3. **Later:**
    - devices on the team board (which agent uses which device; done in 0.128.0);
-   - Flutter hot reload from the pane;
+   - Flutter hot reload from the pane (done: `FlutterRun` finds the pane's `flutter run` from the process's arguments
+     when asked, and the command types `r` / `R` there);
    - iOS input, if Apple offers a supported way;
    - physical devices with an explicit opt-in.
 
