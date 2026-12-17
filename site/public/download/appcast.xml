@@ -7,32 +7,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.123.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.123.0</link>
-      <sparkle:version>147</sparkle:version>
-      <sparkle:shortVersionString>0.123.0</sparkle:shortVersionString>
+      <title>cmds 0.124.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.124.0</link>
+      <sparkle:version>148</sparkle:version>
+      <sparkle:shortVersionString>0.124.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 04:53:49 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 05:39:09 GMT</pubDate>
       <description><![CDATA[
 <h3>修正</h3>
 <ul>
-<li>Codex のペインのアカウントが利用上限に達しているあいだは、予約した指示・チームへの指示・スケジュールを打ち込まずに待ちます。Claude のアカウントと同じ扱いです。これまでは Codex に打ち込まれ、断られていました（#919）。</li>
-<li>Claude Code と Codex のセッションを再開するとき（再起動のあと、アカウントの切り替え、スケジュールの「続ける」）、起動したときのオプション（<code>--dangerously-skip-permissions</code>、<code>--model</code>、Codex の <code>--yolo</code> など）を付けて再開します。決まったオプションと安全な値だけを引き継ぎます（#919）。</li>
-<li>チームボードと止まったペインのお知らせに、Codex のターンのエラー（接続、ログイン、上限、モデルなど）を Codex のメッセージとともに表示します。これまで失敗した Codex は待機中に見えていました（#919）。</li>
-<li>ペインを閉じると、そのペイン宛てに予約していた指示を取り消します。開いていないペイン宛ての指示は 1 日で取り消します。これまではいつまでも残っていました（#919）。</li>
+<li>プレビューの画像を拡大・縮小できます。ピンチ、表示 › 拡大 / 縮小（⌘+ / ⌘-）、ダブルクリックで最大 800% まで（はみ出したらスクロール）。実際のサイズ（⌘0）かダブルクリックで等倍になり、等倍のときはペインに収まる大きさに戻ります（#919）。</li>
+<li>VoiceOver でペインのタブを 1 つずつ読み、操作できます。タイトル（対応待ちならその旨）、表示中かどうか、場所を読み、押すと表示、アクションでタブを閉じる、VO-Shift-M で右クリックメニュー。⌄（すべてのタブ）と ＋（新規タブ）もボタンとして読みます（#919）。</li>
+<li>キーボードでペインの境界を動かせます。ペイン › 境界を左 / 右 / 上 / 下へ移動（⌃⌘＋矢印）で、フォーカスのあるペインの近くの境界が 1 回 40pt 動き、ドラッグと同じく保存されます。VoiceOver が今の割合を伝えます（#919）。</li>
+<li>設定を写すとき、アカウントの settings.json の問題（ファイルでない、読めない・1 MB 超、JSON オブジェクトでない、同じキーが 2 回）をファイル名とともに日本語で、折り返して表示します。設定を共有… は準備中「アカウントを確認中…」と表示します（#919）。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Queued instructions, team orders and schedule runs wait while a Codex pane's account is at its usage limit, as for a limited Claude account, instead of being typed into Codex only to be refused (#919).</li>
-<li>Resuming a Claude Code or Codex session (after a restart, an account switch or a schedule's Continue) repeats the options it was started with, such as <code>--dangerously-skip-permissions</code>, <code>--model</code> or Codex's <code>--yolo</code>; only listed options with plain values are kept (#919).</li>
-<li>The team board and the stall notice show Codex's turn errors (connection, sign-in, limit, model…) with Codex's message; a failed Codex turn used to look idle (#919).</li>
-<li>Instructions kept for a pane are cancelled when the pane is closed, and a day after they were added when their pane is not open, instead of waiting forever (#919).</li>
+<li>Images in a preview pane zoom: pinch, View › Bigger / Smaller (⌘+ / ⌘-) or a double-click, up to 800% with scrolling; Actual Size (⌘0) or a double-click shows one point per pixel, and fits the picture again when already at that size (#919).</li>
+<li>VoiceOver reads a pane's tab bar as tabs: title (and “needs attention”), whether it is shown, its folder or address; pressing one shows it, its actions include Close Tab, VO-Shift-M opens its menu, and ⌄ (All Tabs) and + (New Tab) are buttons (#919).</li>
+<li>Splits resize from the keyboard: Pane › Move Divider Left / Right / Up / Down (⌃⌘ + arrow keys) moves the nearest divider by 40 pt, saved like a drag; VoiceOver says where it is (#919).</li>
+<li>Copy Settings says what is wrong with an account's settings.json in your language (not a file, unreadable or over 1 MB, not a JSON object, a key written twice), names the file and wraps the message; Share Configuration… reads “Looking at Accounts…” while it works out the plan (#919).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.123.0/cmds-0.123.0.dmg" length="24454324" type="application/octet-stream" sparkle:edSignature="WT5uCAcsZR9NjYhgmQAm99tx8bv7C9hjH054sIbgxEjO8P4xAAmW7drKz09CG9uy0Q6zAYDUMUI9PdyWnQYPCw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.124.0/cmds-0.124.0.dmg" length="24472744" type="application/octet-stream" sparkle:edSignature="heRZuQRbTrApYMJQBblLYSqGeHMC0YCXEAplhX2xe/yMyRFLZKntmk9zhD361HVhMQP9qC3YIOpJJ7KnIp8tBg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: BwODOvlTE9hfyAl2CwiVZymJW6d7/3xtPp1AL3Ri7jpQCFY6BAER1CV15C4kgdjldPbA+gwued60b5nglcP7CA==
-length: 3480
+edSignature: xVMTqmUGOyc/Fa/Tkwj7d8HhsVFdugY1LXc1s/sd0yfINP8g+WO4TrGjjL5OlWG16W3sp6wvvZRtPkOFjeXZCQ==
+length: 3756
 -->

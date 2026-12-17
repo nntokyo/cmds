@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.124.0] - 2026-12-17
+
 ### Fixed
 
 - Copy Settings says what is wrong with an account's settings.json in your language (not a file, unreadable or over 1 MB, not a JSON object, a key written twice), names the file, and wraps the message instead of cutting its reason off. Share Configuration… reads "Looking at Accounts…" while it works out the plan (#919).
