@@ -218,4 +218,46 @@ final class CodexLimitReachedTests: XCTestCase {
         XCTAssertEqual(AgentLimits.paneHold(own: nil, account: unknown, now: now)?.blocked, .unknown)
         XCTAssertNil(AgentLimits.paneHold(own: nil, account: unknown, now: now.addingTimeInterval(AgentLimits.unknownResetRetry + 1)))
     }
+
+    // MARK: Turn errors (#919)
+
+    static let started = #"{"timestamp":"2026-11-10T19:51:00.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t3"}}"#
+    static let completed = #"{"timestamp":"2026-11-10T19:52:00.000Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"t3","last_agent_message":"done"}}"#
+    static let streamError = #"{"timestamp":"2026-11-10T19:53:00.000Z","type":"event_msg","payload":{"type":"error","message":"stream disconnected before completion\nretry later","codex_error_info":{"response_stream_disconnected":{"http_status_code":502}}}}"#
+
+    func testTurnErrorsFromTheSessionFile() {
+        // A turn that ended in an error the board shows; Codex's own message, first line.
+        let failed = parse([Self.working, Self.modelNotFound])
+        XCTAssertEqual(failed.turnError?.kind, .api)
+        XCTAssertEqual(failed.turnError?.line?.hasPrefix("The 'gpt-6.1-sol' model is not supported"), true)
+        var withTokens = failed
+        withTokens.last = .init()
+        XCTAssertEqual(withTokens.usage(sessionID: "s", fallbackDate: event)?.turnError, failed.turnError)
+        // The usage limit: `limit`. A dropped stream: `network`, first line only.
+        XCTAssertEqual(parse([Self.emptyWindows, Self.reached]).turnError?.kind, .limit)
+        let dropped = parse([Self.streamError]).turnError
+        XCTAssertEqual(dropped?.kind, .network)
+        XCTAssertEqual(dropped?.line, "stream disconnected before completion")
+        // A new turn clears it; a turn that ends well has none.
+        XCTAssertNil(parse([Self.modelNotFound, Self.started]).turnError)
+        XCTAssertNil(parse([Self.started, Self.completed]).turnError)
+        XCTAssertNil(parse([Self.working]).turnError)
+        // Read in two parts (the watcher merges what it reads later).
+        var merged = parse([Self.modelNotFound])
+        merged.merge(parse([Self.working]))
+        XCTAssertEqual(merged.turnError?.kind, .api)
+        merged.merge(parse([Self.started]))
+        XCTAssertNil(merged.turnError)
+    }
+
+    func testBoardShowsCodexTurnError() {
+        var o = TeamBoard.Observation(kind: .codex, agentNow: true, activity: .idle, foreground: .agent)
+        o.reportedTurnError = TurnError(kind: .network, line: "stream disconnected")
+        let reading = TeamBoard.read(o)
+        XCTAssertEqual(reading.state, .error)
+        XCTAssertEqual(reading.error?.kind, .network)
+        // Working wins.
+        o.activity = .busy
+        XCTAssertEqual(TeamBoard.read(o).state, .working)
+    }
 }

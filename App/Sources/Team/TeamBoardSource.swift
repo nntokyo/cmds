@@ -277,6 +277,7 @@ final class TeamBoardSource {
             program: foreground == .other && !agentNow ? group.flatMap(PaneProcessProbe.name(of:)) : nil,
             lastCommand: pane.lastCommand, handledLimitLines: pane.carriedLimitLines)
         observation.switching = pane.isSwitchingAccount
+        if kind == .codex, let usage = pane.agentUsage, usage.agent == .codex { observation.reportedTurnError = usage.turnError }
         let reading = TeamBoard.read(observation)
         let since = tracker.update(pane: pane.id, state: reading.state, now: now, watched: watched)
         let usage = pane.agentUsage
