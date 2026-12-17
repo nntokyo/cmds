@@ -761,6 +761,18 @@ final class ClaudeAccountTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url
     }
+
+    /// #919: a folder whose own status line does not report gets an explanation, not silence.
+    func testSetUpOffer() {
+        XCTAssertEqual(ClaudeAccountSetup.offer(for: ClaudeAccountSetup.state(settings: nil)), .setUp)
+        let own = ClaudeAccountSetup.state(settings: Data(#"{"statusLine":{"type":"command","command":"~/mine.sh"}}"#.utf8))
+        XCTAssertEqual(ClaudeAccountSetup.offer(for: own), .ownStatusLine)
+        let reports = ClaudeAccountSetup.state(settings: Data(#"{"statusLine":{"type":"command","command":"cmds hook claude-status"}}"#.utf8))
+        XCTAssertNil(ClaudeAccountSetup.offer(for: reports))
+        XCTAssertNil(ClaudeAccountSetup.offer(for: ClaudeAccountSetup.state(settings: Data("[".utf8))))
+        XCTAssertNil(ClaudeAccountSetup.offer(for: nil))
+        XCTAssertTrue(ClaudeAccountSetup.ownStatusLineAddition.contains("cmds hook claude-status"))
+    }
 }
 
 /// A file manager that cannot create symbolic links (a link failing after its folder was moved aside).

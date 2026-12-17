@@ -609,12 +609,18 @@ extension APIServer {
                 case "copy_settings": png = shots.copySettings
                 default: png = shots.window
                 }
+            case "own_status_line":
+                // #919: the explanation for a Claude Code folder whose own status line does not report.
+                let dark = try params.bool("dark") ?? false
+                let alert = AppController.ownStatusLineAlert(place: "web", folder: "~/.claude-work")
+                alert.layout()
+                png = alert.window.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
             case "sidebar":
                 // The sidebar's rows (#525: group headers), drawn off screen (`dark`: in the dark appearance).
                 let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
                 png = sidebar?.debugRowsSnapshot(dark: try params.bool("dark") ?? false)
             default:
-                throw RPCError.invalidParams("what must be settings, schedule_editor, passwords, profiles, claude_accounts, share_config, copy_settings or sidebar")
+                throw RPCError.invalidParams("what must be settings, schedule_editor, passwords, profiles, claude_accounts, share_config, copy_settings, own_status_line or sidebar")
             }
             guard let png else { throw RPCError.invalidParams("nothing to draw") }
             // `windowsShown`: windows of this instance on screen besides the main one (should stay 0).

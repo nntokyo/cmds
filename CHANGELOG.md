@@ -19,6 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   dialog waits for the person, instead of waiting 30 seconds and reloading the page. Dialogs (also the ones cancelled
   because the pane was not on screen) and downloads with their file paths now appear in the pane's console
   (`browser_console`, `cmds browser console`), so agents can see them (#919).
+- A Claude Code folder whose own status line does not report to cmds is no longer passed over in silence: cmds
+  explains once what is missing, with the line to add to the script (Copy Line) and Show settings.json. cmds still
+  never edits a status line of yours (#919).
 
 ## [0.124.0] - 2026-12-17
 

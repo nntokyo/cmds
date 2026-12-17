@@ -60,6 +60,27 @@ public enum ClaudeAccountSetup {
         }
     }
 
+    /// What cmds offers for a Claude Code that runs in a pane without reporting (#919).
+    public enum Offer: Equatable, Sendable {
+        /// No status line: Set Up adds cmds'.
+        case setUp
+        /// A status line of the person's own that does not report: they add cmds' line to it (cmds never edits it).
+        case ownStatusLine
+    }
+
+    /// nil: nothing to offer (it reports, or settings.json cannot be read, or there is no folder).
+    public static func offer(for state: State?) -> Offer? {
+        guard let state, !state.unreadable else { return nil }
+        switch state.statusLine {
+        case .missing: return state.canAdd ? .setUp : nil
+        case .own: return .ownStatusLine
+        case .reports: return nil
+        }
+    }
+
+    /// The line a status-line script adds after it reads its input (docs/guide/ai-agents.md, "Usage and limits").
+    public static let ownStatusLineAddition = #"[ -n "$CMDS_PANE_ID" ] && command -v cmds >/dev/null 2>&1 && printf '%s' "$input" | cmds hook claude-status >/dev/null 2>&1"#
+
     public static func settingsPath(of account: ClaudeAccount, home: String = NSHomeDirectory()) -> String {
         ClaudeAccounts.expandedPath(account.configDir, home: home) + "/settings.json"
     }

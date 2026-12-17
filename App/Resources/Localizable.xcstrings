@@ -22135,6 +22135,46 @@
           }
         }
       }
+    },
+    "Claude Code in “%@” has a status line of its own" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」の Claude Code は独自のステータスラインを使っています"
+          }
+        }
+      }
+    },
+    "%@/settings.json runs a status line that does not pass the session to cmds, so cmds sees no session, usage or limit there and cannot move the session to another account. cmds does not change your status line: add this line to its script, after the script reads its input (input=$(cat)), then start Claude Code again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@/settings.json のステータスラインは cmds にセッションを渡していないため、cmds はそこでのセッション・使用量・上限を把握できず、別のアカウントへ移すこともできません。cmds はあなたのステータスラインを書き換えません。スクリプトが入力を読んだあと（input=$(cat) のあと）にこの 1 行を加え、Claude Code を起動し直してください。"
+          }
+        }
+      }
+    },
+    "Copy Line" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 行をコピー"
+          }
+        }
+      }
+    },
+    "Show settings.json" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "settings.json を表示"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
