@@ -111,7 +111,9 @@ extension AppController {
     func forgetAgentSession(_ pane: Pane) {
         // A switch quitting Claude Code, or resuming the session, goes on with the same conversation (#858).
         if !(pane.accountSwitch.map { $0.isInProgress || $0.isResuming } ?? false) { clearLineage(pane) }
-        guard pane.agentSession != nil else { return }
+        guard let session = pane.agentSession else { return }
+        // Kept a moment: a hung-up agent says it ended just before its shell's end shows it was cut off (#942).
+        pane.forgottenSession = (session, Date())
         pane.agentSession = nil
         pane.agentSessionSavedAt = nil
         scheduleSave()
