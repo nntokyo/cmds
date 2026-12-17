@@ -175,9 +175,7 @@ public enum AgentFormat {
                 text += " " + tokens(used)
                 if let window = usage.contextWindow, window > 0 { text += "/" + tokens(window) }
             }
-            // Claude Code keeps `exceeds_200k_tokens` from the last request until the next one, so right after a
-            // /clear or /compact it can contradict the new token count (#977): shown only when they agree.
-            if usage.contextOver200k == true, (usage.contextTokens ?? Int.max) > 200_000 { text += " >200k" }
+            if usage.showsOver200k { text += " >200k" }
             segments.append(text)
         }
         if let cost = usage.costUSD {
@@ -239,7 +237,7 @@ public enum AgentFormat {
                     text += strings(.contextTokens(tokens(used)))
                 }
             }
-            if usage.contextOver200k == true { text += strings(.contextOver200k) }
+            if usage.showsOver200k { text += strings(.contextOver200k) }
             lines.append(text)
         }
         if let cost = usage.costUSD {

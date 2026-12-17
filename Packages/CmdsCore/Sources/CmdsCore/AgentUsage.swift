@@ -133,6 +133,14 @@ public struct AgentUsage: Codable, Equatable, Sendable {
     public var contextWindow: Int?
     /// Claude Code: the conversation exceeds 200k tokens (long-context pricing).
     public var contextOver200k: Bool?
+    /// `contextOver200k` as shown (#977): Claude Code keeps the flag from the last request until the next one, so
+    /// right after a /clear or /compact it contradicts the new, small context. It is not shown while the context is
+    /// known to be under `over200kHiddenBelow` tokens, far enough below 200k that neither a rounded percentage nor the
+    /// last reply's output (which the flag counts and the context does not) could make it true.
+    public var showsOver200k: Bool {
+        contextOver200k == true && (contextTokens ?? Int.max) >= Self.over200kHiddenBelow
+    }
+    public static let over200kHiddenBelow = 100_000
     /// Session cost so far, USD (Claude Code).
     public var costUSD: Double?
     /// Wall time of the session and time spent waiting for the API, ms.

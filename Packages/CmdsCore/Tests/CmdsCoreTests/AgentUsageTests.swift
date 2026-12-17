@@ -148,6 +148,11 @@ final class ClaudeStatusLineTests: XCTestCase {
         cleared.contextTokens = 0
         cleared.contextUsedPercent = 0
         XCTAssertTrue(AgentFormat.statusLine(cleared).hasPrefix("ctx 0% 0/1M │"))
+        XCTAssertFalse(AgentFormat.detailLines(cleared).joined().contains("200k"))
+        // Near 200k the flag is believed: a rounded percentage or the reply's output can account for it.
+        cleared.contextTokens = 190_000
+        XCTAssertTrue(AgentFormat.statusLine(cleared).contains("190k/1M >200k"))
+        XCTAssertTrue(AgentFormat.detailLines(cleared).joined().contains("200k"))
         cleared.contextTokens = nil
         XCTAssertTrue(AgentFormat.statusLine(cleared).hasPrefix("ctx 0% >200k │"))
         let encoded = String(decoding: try JSONEncoder().encode(usage), as: UTF8.self)
