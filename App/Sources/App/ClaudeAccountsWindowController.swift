@@ -482,6 +482,8 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
         let accounts: [(name: String, folder: String)] = controller.claudeAccounts.accounts.map { ($0.name, ClaudeAccounts.expandedPath($0.configDir)) }
         sharingConfig = true
         shareConfigButton.isEnabled = false
+        // Many files can take a moment: say what is happening instead of a button that just greys out (#919).
+        shareConfigButton.title = String(localized: "Looking at Accounts…", comment: "Claude Accounts: Share Configuration… while the plan is worked out (#919)")
         Task { @MainActor [weak self] in
             let result = await Task.detached(priority: .userInitiated) { () -> Result<ConfigSharing.Plan?, Error> in
                 Result {
@@ -491,7 +493,10 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
             }.value
             guard let self else { return }
             switch result {
-            case .failure(let error): self.finishSharingConfig(); self.showError(error)
+            case .failure(let error):
+                self.finishSharingConfig()
+                self.showError(ConfigSharing.SharingError(String(localized: "Share Configuration could not look at the account folders: \(String(describing: error))",
+                                                                 comment: "Claude Accounts: working out the plan failed (#919)")))
             case .success(nil):
                 self.finishSharingConfig()
                 self.showError(ConfigSharing.SharingError(String(localized: "No account folder exists yet: sign in first.")))
@@ -501,12 +506,14 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
     }
 
     private func finishSharingConfig() {
+        shareConfigButton.title = String(localized: "Share Configuration…")
         sharingConfig = false
         shareCheckboxTarget = nil
         refresh()
     }
 
     private func confirmShareConfiguration(_ plan: ConfigSharing.Plan, accounts: [(name: String, folder: String)]) {
+        shareConfigButton.title = String(localized: "Share Configuration…")
         // Closed while the plan was worked out: no sheet on a window that is not shown.
         guard let window, window.isVisible else { return finishSharingConfig() }
         let (alert, addImport, ownFiles) = Self.shareConfigurationAlert(plan)
@@ -572,7 +579,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
                 self.finishSettingsCopy()
                 switch result {
                 case .failure(let error):
-                    self.showError(ConfigSharing.SharingError(String(localized: "Nothing was copied: \((error as? SettingsKeyCopy.SettingsError)?.description ?? "\(error)")")))
+                    self.showError(ConfigSharing.SharingError(String(localized: "Nothing was copied: \(SettingsCopySheet.message(for: error))")))
                 case .success(let copied):
                     var text = String(localized: "Copied to “\(target.name)”: \(ListFormatter.localizedString(byJoining: copied.copied))")
                     if let backup = copied.backup { text += "\n" + String(localized: "The previous file was saved as \(backup).") }

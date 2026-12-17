@@ -74,7 +74,9 @@ final class SettingsCopySheet: NSObject {
         // NSAlert sizes the accessory once: the status has room for three lines (an error names a file's path).
         status.preferredMaxLayoutWidth = 440
         status.maximumNumberOfLines = 3
-        status.lineBreakMode = .byTruncatingMiddle
+        // Wrapped (middle truncation would keep one line and cut the reason out of an error, #919).
+        status.lineBreakMode = .byCharWrapping
+        status.cell?.truncatesLastVisibleLine = true
         NSLayoutConstraint.activate([
             scroll.widthAnchor.constraint(equalToConstant: 440),
             scroll.heightAnchor.constraint(equalToConstant: 170),
@@ -118,7 +120,8 @@ final class SettingsCopySheet: NSObject {
         switch result {
         case .failure(let error):
             setRows([])
-            status.stringValue = (error as? SettingsKeyCopy.SettingsError)?.description ?? "\(error)"
+            status.stringValue = String(localized: "The settings cannot be compared: \(Self.message(for: error))",
+                                        comment: "Copy Settings sheet: reading an account's settings.json failed (#919)")
         case .success(let differences):
             setRows(differences)
             let copyable = differences.filter(\.inSource).count
@@ -155,6 +158,24 @@ final class SettingsCopySheet: NSObject {
             y += max(box.frame.height, note.frame.height) + 4
         }
         list.frame = NSRect(x: 0, y: 0, width: width, height: max(y + 2, 160))
+    }
+
+    /// A settings.json error in the person's language where cmds knows what it is (#919); else its text as it is.
+    static func message(for error: Error) -> String {
+        guard let error = error as? SettingsKeyCopy.SettingsError else { return error.localizedDescription }
+        switch error.kind {
+        case .notAFile(let path)?:
+            return String(localized: "\(path.abbreviatingHome) is not a file.", comment: "settings.json error (#919)")
+        case .unreadable(let path)?:
+            return String(localized: "\(path.abbreviatingHome) cannot be read, or is larger than 1 MB.", comment: "settings.json error (#919)")
+        case .notAnObject(let path)?:
+            return String(localized: "\(path.abbreviatingHome) is not a JSON object (fix it in an editor first).", comment: "settings.json error (#919)")
+        case .repeatedKey(let key, let path)?:
+            return String(localized: "\(path.abbreviatingHome) has the key “\(key)” more than once, so cmds leaves it as it is.",
+                          comment: "settings.json error (#919)")
+        case nil:
+            return error.description
+        }
     }
 
     static func note(for difference: SettingsKeyCopy.KeyDifference) -> String {

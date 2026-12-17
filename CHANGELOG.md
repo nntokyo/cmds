@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Copy Settings and Share Configuration say what is wrong with an account's settings.json in your language (not a file, unreadable or over 1 MB, not a JSON object, a key written twice), name the file, and wrap the message instead of cutting its reason off; Share Configuration… reads "Looking at Accounts…" while it works out the plan (#919).
+
 - Splits can be resized from the keyboard: **Pane › Move Divider Left / Right / Up / Down** (⌃⌘ + arrow keys) moves the nearest divider across that direction from the focused pane by 40 pt (each side keeps at least 60 pt or 8%, whichever is larger), saved like a drag, and VoiceOver says where it is; before, only dragging with the mouse did (#919).
 
 - VoiceOver reads a pane's tab bar as tabs: each tab's title (and “needs attention”), whether it is shown and its folder or address; pressing one shows it, its actions include Close Tab, and ⌄ (All Tabs) and + (New Tab) are buttons. Before, the bar was a single element VoiceOver could not go into (#919).

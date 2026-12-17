@@ -33,8 +33,21 @@ public enum SettingsKeyCopy {
     }
 
     public struct SettingsError: Error, CustomStringConvertible, Equatable {
+        /// What went wrong reading a settings.json, so the app can say it in the person's language (#919); nil for
+        /// the other errors (their English text is shown as it is).
+        public enum Kind: Equatable, Sendable {
+            case notAFile(path: String)
+            case unreadable(path: String)
+            case notAnObject(path: String)
+            case repeatedKey(String, path: String)
+        }
+
         public var description: String
-        public init(_ description: String) { self.description = description }
+        public var kind: Kind?
+        public init(_ description: String, kind: Kind? = nil) {
+            self.description = description
+            self.kind = kind
+        }
     }
 
     /// The top-level keys whose values differ between the two folders' settings.json (`statusLine` left out), sorted.
@@ -70,7 +83,7 @@ public enum SettingsKeyCopy {
         guard let from = try object(at: sourcePath) else { throw SettingsError("\(sourcePath) does not exist") }
         if let missing = keys.first(where: { from[$0] == nil }) { throw SettingsError("\(missing) is not in \(sourcePath)") }
         let original = ConfigCheck.entryKind(targetPath) == .none ? nil : try read(targetPath)
-        var to = try original.map(parse) ?? [:]
+        var to = try original.map { try parse($0, path: targetPath) } ?? [:]
         for key in keys { to[key] = from[key] }
         let data = try JSONSerialization.data(withJSONObject: to, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         guard let original else {
@@ -110,18 +123,21 @@ public enum SettingsKeyCopy {
     static func settingsPath(_ folder: String) -> String { (folder as NSString).appendingPathComponent(fileName) }
 
     static func read(_ path: String) throws -> Data {
-        guard let data = ConfigCheck.read(path) else { throw SettingsError("\(path) cannot be read or is larger than 1 MB") }
+        guard let data = ConfigCheck.read(path) else {
+            throw SettingsError("\(path) cannot be read or is larger than 1 MB", kind: .unreadable(path: path))
+        }
         return data
     }
 
-    static func parse(_ data: Data) throws -> [String: Any] {
+    static func parse(_ data: Data, path: String) throws -> [String: Any] {
         if data.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }) { return [:] }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw SettingsError("settings.json is not a JSON object")
+            throw SettingsError("\(path) is not a JSON object", kind: .notAnObject(path: path))
         }
         // Foundation keeps the first of a repeated key, JavaScript the last: such a file is not rewritten.
         if let repeated = repeatedTopLevelKey(data) {
-            throw SettingsError("settings.json has the key \(repeated) more than once; left as it is")
+            throw SettingsError("\(path) has the key \(repeated) more than once; left as it is",
+                                kind: .repeatedKey(repeated, path: path))
         }
         return object
     }
@@ -166,8 +182,8 @@ public enum SettingsKeyCopy {
     static func object(at path: String) throws -> [String: Any]? {
         switch ConfigSharing.resolvedKind(path) {
         case .none: return nil
-        case .file: return try parse(read(path))
-        default: throw SettingsError("\(path) is not a file")
+        case .file: return try parse(read(path), path: path)
+        default: throw SettingsError("\(path) is not a file", kind: .notAFile(path: path))
         }
     }
 
