@@ -50,7 +50,7 @@ extension AssistantController {
             switch action.kind {
             case .choose(let number):
                 // Its digit, or the cursor and Return on Claude Code's question (#962).
-                controller.pickPromptOption(paneID: paneID, number: number)
+                controller.pickPromptOption(paneID: paneID, number: number, label: action.label, question: nil)
             case .reply:
                 try controller.pastePrompt(paneID: paneID, text: action.text)
                 DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [controller] in

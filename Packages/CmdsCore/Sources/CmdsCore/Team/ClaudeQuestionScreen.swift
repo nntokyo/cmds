@@ -76,6 +76,14 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
                                     options: menu.options, ownAnswerNumber: own?.number)
     }
 
+    /// The screen's last line is the selector's key hint ("↑/↓ to navigate · … · esc to cancel"), recognised or not:
+    /// a digit must not be typed there (it would become text). Permission prompts end in "Esc to cancel · Tab to amend".
+    public static func hasSelectorHint(_ screen: String) -> Bool {
+        guard let last = screen.components(separatedBy: "\n").last(where: { !AgentPromptOptions.isBlank($0) })?
+            .lowercased() else { return false }
+        return last.contains("to navigate") && last.contains("esc to cancel")
+    }
+
     /// A row of `─` across the screen (the line above Claude Code's input box and its selectors).
     static func isRule(_ row: String, width: Int) -> Bool {
         let trimmed = row.trimmingCharacters(in: .whitespaces)

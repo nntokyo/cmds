@@ -260,7 +260,8 @@ final class TeamBoardSource {
         let kind = tracker.kind(pane: pane.id, seen: seen ?? .terminal)
         let agentNow = seen?.isAgent == true
         // Only an agent's screen is read: a terminal's state comes from its process and its last command.
-        let screen = kind.isAgent ? terminal.visibleText() : ""
+        // The live rows, not old ones a person scrolled back to (#962).
+        let screen = kind.isAgent ? (terminal.liveScreenText() ?? "") : ""
         var unchanged = PaneReadiness.codexIdleTime
         if kind.isAgent {
             // First look: not known to be changing, so not called working.

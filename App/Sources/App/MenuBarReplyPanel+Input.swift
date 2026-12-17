@@ -64,9 +64,9 @@ extension MenuBarReplyPanel {
     /// (its selection lists accept digits), but this is not verified here — its own letter shortcuts (y, a) and ↑/↓ +
     /// Return from the key bar work either way.
     func pick(_ number: Int) {
-        guard let paneID, prompt?.options.contains(where: { $0.number == number }) == true else { return }
+        guard let paneID, let prompt, let option = prompt.options.first(where: { $0.number == number }) else { return }
         controller.noteHumanInput(paneID: paneID)
-        controller.pickPromptOption(paneID: paneID, number: number)
+        controller.pickPromptOption(paneID: paneID, number: number, label: option.label, question: prompt.question)
         refreshSoon()
     }
 

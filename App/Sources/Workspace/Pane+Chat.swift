@@ -304,7 +304,9 @@ extension AppController {
             pane.chatView?.updateComposer()
             return
         }
-        pickPromptOption(paneID: pane.id, number: number)
+        pane.terminal?.noteHumanInput() // a person's click (#919)
+        pickPromptOption(paneID: pane.id, number: number,
+                         label: current.options.first { $0.number == number }?.label, question: current.question)
         pane.chatView?.updateComposer()
     }
 

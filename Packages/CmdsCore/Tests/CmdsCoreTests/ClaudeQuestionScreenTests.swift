@@ -90,6 +90,8 @@ final class ClaudeQuestionScreenTests: XCTestCase {
         // The same rows in a reply above the input box: the last rule is the box's, below them.
         let quoted = Self.single + "\n" + Self.rule + "\n❯ \n" + Self.rule + "\n  ⏵⏵ auto mode on"
         XCTAssertNil(ClaudeQuestionScreen.parse(quoted))
+        XCTAssertFalse(ClaudeQuestionScreen.hasSelectorHint(permission))
+        XCTAssertTrue(ClaudeQuestionScreen.hasSelectorHint(disguised))
         // No key hint, or no heading.
         XCTAssertNil(ClaudeQuestionScreen.parse(Self.single.replacingOccurrences(of: "esc to cancel", with: "")))
         XCTAssertNil(ClaudeQuestionScreen.parse(Self.single.replacingOccurrences(of: "  Ask · 好きな色", with: "  好きな色")))
