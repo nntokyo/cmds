@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.138.0] - 2026-12-18
+
 ### Added
 
 - Kept instructions (`cmds queue add`, `cmds team send`, a map's send action) and schedule prompts can now go to a pane
