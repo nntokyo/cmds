@@ -114,12 +114,16 @@ public enum DeviceList {
 
     /// AVDs, each with its serial when it runs. `running`: serial → AVD name (`adb -s S emu avd name`). A running
     /// emulator whose AVD is not in the list (another SDK's) is left out: cmds cannot tell what it is.
-    public static func androidDevices(avds: [String], running: [String: String]) -> [DeviceInfo] {
+    /// `apiLevels`: AVD name → "API 35" read from its `.ini` (`avdTarget`); an AVD without one falls back to its
+    /// name (#914).
+    public static func androidDevices(avds: [String], running: [String: String],
+                                      apiLevels: [String: String] = [:]) -> [DeviceInfo] {
         let serialByAVD = Dictionary(running.map { ($0.value, $0.key) }, uniquingKeysWith: min)
         return avds.map { avd in
             let serial = serialByAVD[avd]
             return DeviceInfo(id: "avd:" + avd, platform: .android, name: avd.replacingOccurrences(of: "_", with: " "),
-                              runtime: apiLevel(avd), state: serial == nil ? .shutdown : .booted, serial: serial)
+                              runtime: apiLevels[avd] ?? apiLevel(avd), state: serial == nil ? .shutdown : .booted,
+                              serial: serial)
         }
     }
 
@@ -127,6 +131,50 @@ public enum DeviceList {
     static func apiLevel(_ avd: String) -> String? {
         guard let range = avd.range(of: #"API_(\d+)"#, options: .regularExpression) else { return nil }
         return "API " + avd[range].dropFirst(4)
+    }
+
+    /// Folders that may hold `<avd>.ini`, in about the emulator's order of AVD roots: `ANDROID_AVD_HOME`; then
+    /// `ANDROID_PREFS_ROOT` and `ANDROID_SDK_HOME` (each as `.android/avd` and `avd`); `ANDROID_EMULATOR_HOME/avd`;
+    /// `ANDROID_USER_HOME/avd` (Android Studio's docs); `~/.android/avd`. The first folder holding the file is read.
+    public static func avdHomes(environment env: [String: String], home: String) -> [String] {
+        func value(_ key: String) -> String? { env[key].flatMap { $0.isEmpty ? nil : $0 } }
+        func join(_ dir: String, _ sub: String) -> String { (dir as NSString).appendingPathComponent(sub) }
+        var homes: [String] = []
+        if let dir = value("ANDROID_AVD_HOME") { homes.append(dir) }
+        for key in ["ANDROID_PREFS_ROOT", "ANDROID_SDK_HOME"] {
+            if let dir = value(key) { homes += [join(dir, ".android/avd"), join(dir, "avd")] }
+        }
+        if let dir = value("ANDROID_EMULATOR_HOME") { homes.append(join(dir, "avd")) }
+        if let dir = value("ANDROID_USER_HOME") { homes.append(join(dir, "avd")) }
+        homes.append(join(home, ".android/avd"))
+        var seen = Set<String>()
+        return homes.filter { seen.insert($0).inserted }
+    }
+
+    /// Whether an AVD name from `emulator -list-avds` can name a file in an AVD folder: never a path or a dot name.
+    public static func isPlainAVDName(_ avd: String) -> Bool {
+        !avd.isEmpty && !avd.hasPrefix(".") && !avd.contains("/") && parseAVDs(avd) == [avd]
+    }
+
+    /// The API level an AVD's `.ini` names: `target=android-35` → "API 35"; an add-on target
+    /// (`target=Google Inc.:Google APIs:24`) → "API 24". A preview name (`android-Baklava`) or none → nil.
+    public static func avdTarget(ini: String) -> String? {
+        for line in ini.split(whereSeparator: \.isNewline) {
+            let parts = line.split(separator: "=", maxSplits: 1)
+            guard parts.count == 2, parts[0].trimmingCharacters(in: .whitespaces) == "target" else { continue }
+            let value = parts[1].trimmingCharacters(in: .whitespaces)
+            let level: Substring
+            if value.hasPrefix("android-") {
+                level = value.dropFirst("android-".count)
+            } else if let last = value.split(separator: ":", omittingEmptySubsequences: false).last, value.contains(":") {
+                level = last
+            } else {
+                return nil
+            }
+            guard let range = level.range(of: #"^\d+(\.\d+)?$"#, options: .regularExpression) else { return nil }
+            return "API " + level[range]
+        }
+        return nil
     }
 
     /// The first line of `adb -s S emu avd name` (then "OK").

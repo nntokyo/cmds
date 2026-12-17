@@ -58,6 +58,34 @@ final class DeviceListTests: XCTestCase {
         XCTAssertEqual(DeviceList.parseAVDName("Small_API_35\nOK\n"), "Small_API_35")
     }
 
+    /// #914: the API level comes from the AVD's .ini when it names one, else from the name.
+    func testAVDTarget() {
+        XCTAssertEqual(DeviceList.avdTarget(ini: "avd.ini.encoding=UTF-8\npath=/x/test.avd\ntarget=android-35\n"), "API 35")
+        XCTAssertEqual(DeviceList.avdTarget(ini: "target = android-37.0\r\n"), "API 37.0")
+        XCTAssertEqual(DeviceList.avdTarget(ini: "target=Google Inc.:Google APIs:24\n"), "API 24")
+        XCTAssertNil(DeviceList.avdTarget(ini: "target=android-Baklava\n"), "a preview name is not a level")
+        XCTAssertNil(DeviceList.avdTarget(ini: "path=/x\n"))
+        XCTAssertNil(DeviceList.avdTarget(ini: "mytarget=android-35\n"))
+        let devices = DeviceList.androidDevices(avds: ["test", "Small_API_35", "Pixel_API_34"], running: [:],
+                                                apiLevels: ["test": "API 36", "Pixel_API_34": "API 35"])
+        XCTAssertEqual(devices.map(\.runtime), ["API 36", "API 35", "API 35"], "the .ini wins over the name")
+    }
+
+    func testAVDHomes() {
+        XCTAssertEqual(DeviceList.avdHomes(environment: [:], home: "/Users/u"), ["/Users/u/.android/avd"])
+        XCTAssertEqual(DeviceList.avdHomes(environment: ["ANDROID_AVD_HOME": "/a", "ANDROID_USER_HOME": "/b",
+                                                         "ANDROID_SDK_HOME": "/c", "ANDROID_HOME": "/d"], home: "/Users/u"),
+                       ["/a", "/c/.android/avd", "/c/avd", "/b/avd", "/Users/u/.android/avd"])
+        XCTAssertEqual(DeviceList.avdHomes(environment: ["ANDROID_PREFS_ROOT": "/p", "ANDROID_EMULATOR_HOME": "/e"], home: "/h"),
+                       ["/p/.android/avd", "/p/avd", "/e/avd", "/h/.android/avd"])
+        XCTAssertEqual(DeviceList.avdHomes(environment: ["ANDROID_AVD_HOME": "/Users/u/.android/avd"], home: "/Users/u"),
+                       ["/Users/u/.android/avd"])
+        XCTAssertTrue(DeviceList.isPlainAVDName("Pixel_9.1-test"))
+        XCTAssertFalse(DeviceList.isPlainAVDName(".."))
+        XCTAssertFalse(DeviceList.isPlainAVDName("../x"))
+        XCTAssertFalse(DeviceList.isPlainAVDName(""))
+    }
+
     func testResolve() {
         let devices = [DeviceInfo(id: "A", platform: .ios, name: "iPhone 17 Pro", state: .shutdown),
                        DeviceInfo(id: "B", platform: .ios, name: "iPhone 17 Pro Max", state: .shutdown),

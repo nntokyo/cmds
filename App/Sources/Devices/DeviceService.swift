@@ -214,7 +214,30 @@ final class DeviceService {
                 if let avd = DeviceList.parseAVDName(String(decoding: name.stdout, as: UTF8.self)) { running[serial] = avd }
             }
         }
-        return DeviceList.androidDevices(avds: avds, running: running)
+        // Off the main actor: an AVD folder may be on a slow volume.
+        let levels = await Task.detached { Self.avdAPILevels(avds) }.value
+        return DeviceList.androidDevices(avds: avds, running: running, apiLevels: levels)
+    }
+
+    /// Each AVD's API level from its `<name>.ini` in the first AVD folder that has one (#914). At most 64 KB is read
+    /// (a link to a large file included).
+    nonisolated static func avdAPILevels(_ avds: [String]) -> [String: String] {
+        let homes = DeviceList.avdHomes(environment: ProcessInfo.processInfo.environment,
+                                        home: FileManager.default.homeDirectoryForCurrentUser.path)
+        var levels: [String: String] = [:]
+        for avd in avds where DeviceList.isPlainAVDName(avd) {
+            for home in homes {
+                let url = URL(fileURLWithPath: home).appendingPathComponent(avd + ".ini")
+                guard FileManager.default.fileExists(atPath: url.path),
+                      let handle = try? FileHandle(forReadingFrom: url) else { continue }
+                let data = (try? handle.read(upToCount: 64 * 1024)) ?? nil
+                try? handle.close()
+                guard let data else { break }
+                if let level = DeviceList.avdTarget(ini: String(decoding: data, as: UTF8.self)) { levels[avd] = level }
+                break
+            }
+        }
+        return levels
     }
 
     func resolve(_ query: String) async throws -> DeviceInfo {
