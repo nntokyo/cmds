@@ -7,31 +7,36 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.131.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.131.0</link>
-      <sparkle:version>155</sparkle:version>
-      <sparkle:shortVersionString>0.131.0</sparkle:shortVersionString>
+      <title>cmds 0.132.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.132.0</link>
+      <sparkle:version>156</sparkle:version>
+      <sparkle:shortVersionString>0.132.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 16:36:27 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 17:27:22 GMT</pubDate>
       <description><![CDATA[
-<h2>cmds 0.131.0</h2>
+<h3>追加</h3>
 <ul>
-<li>Android エミュレーターのライブ画面をクリックするとタップ、ドラッグするとスワイプになります。</li>
-<li>デバイスのライブ画面に Flutter のホットリロード／ホットリスタートのボタンを追加しました（そのデバイスの <code>flutter run</code> を動かしているペインに r / R を入力します）。</li>
-<li>SSH ペインで Return を押しても 10 秒間何も返ってこないとき、「接続が切れているかもしれません」と表示し、再接続できるようにしました。ssh の設定は変えません。</li>
-<li><code>cmds team map</code> のマップで、注文のノードをクリックするとその注文の記録を表示します（表示のみ）。</li>
+<li><code>cmds team answer --pane P --question 質問 (--choice N --label 選択肢 | --text 文)</code> で、別のペインの Claude Code の質問（選択肢が一つの質問）に、まとめ役のエージェントが答えられます。既定ではオフで、設定 › エージェント › オーケストレーションでオンにしたときだけ使えます。キーを送る前と Return の前に毎回画面を読み直し、別の質問に変わっていたり誰かが入力中だったりすると何も送りません。許可を求める画面には答えられません（#838）。</li>
+<li>チームボードは Claude Code の質問を <code>asks/question</code> と表示し、質問文と選択肢も示します。</li>
 </ul>
+<h3>修正</h3>
 <ul>
-<li>In an Android emulator's live view, a click taps the emulator and a drag swipes.</li>
-<li>Flutter Hot Reload and Hot Restart for a device's live view: they type r or R into the pane whose <code>flutter run</code> drives that device.</li>
-<li>An SSH pane whose host stops answering Return for 10 seconds says so and offers Reconnect. No ssh options are changed.</li>
-<li>In a map from <code>cmds team map</code>, clicking an order node shows that order's record (read only).</li>
+<li>メニューバーの返信パネル、チャット表示、アシスタントから Claude Code の質問の選択肢を選ぶと、その番号が「Type something else」に文字として入っていました。カーソルを動かして選ぶようにしました。許可を求める画面は今までどおり番号で選びます（#962）。</li>
+</ul>
+<h3>Added</h3>
+<ul>
+<li><code>cmds team answer --pane P --question TEXT (--choice N --label LABEL | --text TEXT)</code> lets a manager agent answer Claude Code's question (one question, one choice) in another pane. Off until you turn it on in Settings › Agents › Orchestration. The screen is read again before every key and before Return; nothing is sent when the question changed or someone is typing. Permission prompts are refused (#838).</li>
+<li>The team board shows Claude Code's questions as <code>asks/question</code>, with their text and options.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Picking an option of a Claude Code question from the menu bar's reply panel, the chat view or the assistant typed its number into "Type something else" as text. It now moves the cursor to the option. Permission prompts still take the number (#962).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.131.0/cmds-0.131.0.dmg" length="23174464" type="application/octet-stream" sparkle:edSignature="2WhEYyx7qrg1I3uPIVGNGFFx3/6uGV+6geRqpMf1w4NT5GpI0YzlXGC/vCQSAOEXqO/VDpnxPm8bpcJWbMgfCA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.132.0/cmds-0.132.0.dmg" length="23223643" type="application/octet-stream" sparkle:edSignature="jsMh61YthhnFdmGW9ZtrRvSUx/Jh0JYE7B5MDkAbEEFVsS7gOw2MSb4oSR35neOUSu0QhQYwfrBxqzuCOONgDQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Ft5eLInVcUB/aK1iykDwH788rLZlyZc5QOORkIDtX9g0LzRc7YTBwG0z5VYg+c5ObPMRcGEesUplZZS8s3UCDg==
-length: 2571
+edSignature: N+ZcmiXNJkrCiwFok/nqvbuS46tCAbIXW68Ns9540/CywuNgYA+DHVGZx+rjnYrvzlGKGI6zX036G8sAiCQ1Bw==
+length: 3284
 -->

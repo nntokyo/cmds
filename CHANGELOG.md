@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.132.0] - 2026-12-18
+
 ### Added
 
 - `cmds team answer --pane P --question TEXT (--choice N --label LABEL | --text TEXT)` lets a managing agent answer
