@@ -1092,6 +1092,7 @@ final class AppController {
             let config = localLaunchConfig(paneID: id, workspace: workspace, cwd: cwd, command: command, account: account)
             pane = Pane(id: id, workspaceID: workspace.id, terminal: TerminalEngineProvider.shared.makeSurface(config: config))
             pane.claudeAccount = account?.name
+            pane.startedWithCommand = command?.isEmpty == false
             pane.browserProfile = profile
             if pane.workingDirectory == nil { pane.workingDirectory = cwd }
         case .browser:

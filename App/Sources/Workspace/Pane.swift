@@ -71,6 +71,12 @@ final class Pane {
     var terminalStartedAt = Date()
     /// When cmds last started a new shell here because the old one was cut off under an agent (#942).
     var shellRestartedAt: Date?
+    /// The pane was started with a command (`cmds new --command claude`, an assistant action), not a shell: its
+    /// program ending is the pane ending, never restarted (#942).
+    var startedWithCommand = false
+    /// The session `forgetAgentSession` last dropped and when: brought back when the shell turns out to have been
+    /// cut off under it (#942). Not saved.
+    var forgottenSession: (session: AgentSession, at: Date)?
     /// Last `remote.location` from the remote shell's prompt hook (SSH panes).
     var lastPromptReportAt: Date?
     /// The lastSeen of `agentSession` as last saved, to save again only now and then.
@@ -444,6 +450,12 @@ extension Pane: TerminalSurfaceDelegate {
         agentTopic = parsed.topic
         controller?.updateAgentActivity(self, now: now, emitChange: false)
         controller?.paneDidChange(self)
+    }
+
+    /// A new shell replaced one cut off under its agent (#942): the agent's title and topic went with the old one.
+    func resetAgentTitle() {
+        title = "Terminal"
+        agentTopic = nil
     }
 
     /// A key binding of the user's terminal config (`start_search`, `search_selection`) opens the find bar.
