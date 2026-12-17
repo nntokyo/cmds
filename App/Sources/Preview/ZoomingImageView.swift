@@ -1,4 +1,5 @@
 import AppKit
+import CmdsCore
 
 /// The preview pane's picture (#919): fitted to the pane at first (never enlarged past its pixels), then zoomed with
 /// a pinch, ⌘+ / ⌘- / ⌘0 (View › Bigger / Smaller / Actual Size), or a double-click that switches between fitting
@@ -109,14 +110,77 @@ final class ZoomingImageView: NSScrollView {
     }
 }
 
-/// The picture itself: a double-click switches between fitting and full size.
+/// The picture itself: a double-click switches between fitting and full size. On an Android emulator's live view
+/// (`onPointer` set, #861) a click is a tap on the device and a drag a swipe instead.
 final class PictureView: NSImageView {
     var onDoubleClick: (() -> Void)?
+    var onPointer: ((DevicePointer) -> Void)? {
+        didSet {
+            toolTip = onPointer == nil ? nil
+                : String(localized: "Click to tap the device, drag to swipe.", comment: "Android emulator live view tooltip (#861)")
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+
+    override func resetCursorRects() {
+        if onPointer != nil { addCursorRect(visibleRect, cursor: .pointingHand) }
+    }
 
     override func mouseDown(with event: NSEvent) {
+        if let onPointer {
+            return track(from: event, then: onPointer)
+        }
         if event.clickCount == 2, let onDoubleClick { onDoubleClick() } else { super.mouseDown(with: event) }
     }
+
+    /// Follows the press to its release, then hands over the tap or swipe it was. The picture's frame is its size in
+    /// pixels (the zoom is the scroll view's), so a point in this view is a pixel, counted from the bottom.
+    private func track(from down: NSEvent, then handle: (DevicePointer) -> Void) {
+        guard let window, image != nil else { return }
+        let started = down.timestamp
+        var last = down
+        while let event = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            last = event
+            if event.type == .leftMouseUp { break }
+        }
+        // Read the frame now: a new frame (the device turned) may have resized the picture during the drag.
+        let size = bounds.size
+        func pixel(_ event: NSEvent) -> CGPoint {
+            let point = convert(event.locationInWindow, from: nil)
+            return CGPoint(x: point.x, y: size.height - point.y)
+        }
+        let moved = hypot(last.locationInWindow.x - down.locationInWindow.x, last.locationInWindow.y - down.locationInWindow.y)
+        if let gesture = DevicePointer.gesture(start: pixel(down), end: pixel(last), seconds: last.timestamp - started,
+                                               size: size, screenDistance: moved) {
+            #if DEBUG
+            debugLastGesture = "\(gesture)"
+            #endif
+            handle(gesture)
+        }
+    }
 }
+
+#if DEBUG
+@MainActor var debugLastGesture = ""
+
+extension PictureView {
+    /// Tests only (`debug.device_pointer`): a press at pixel (x1, y1) released at (x2, y2), as real window events
+    /// through `mouseDown` and its tracking loop (the release is queued first, so the loop finds it). Pixels count
+    /// from the top left.
+    func debugPress(from start: CGPoint, to end: CGPoint) {
+        guard let window else { return }
+        func event(_ type: NSEvent.EventType, _ pixel: CGPoint, _ time: TimeInterval) -> NSEvent? {
+            let location = convert(NSPoint(x: pixel.x + 0.5, y: bounds.height - pixel.y - 0.5), to: nil)
+            return NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: time,
+                                      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        if start != end, let drag = event(.leftMouseDragged, end, now + 0.15) { window.postEvent(drag, atStart: false) }
+        if let up = event(.leftMouseUp, end, now + 0.3) { window.postEvent(up, atStart: false) }
+        if let down = event(.leftMouseDown, start, now) { mouseDown(with: down) }
+    }
+}
+#endif
 
 /// Keeps a document smaller than the visible area in the middle instead of the bottom-left corner.
 private final class CenteringClipView: NSClipView {

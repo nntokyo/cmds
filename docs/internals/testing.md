@@ -96,6 +96,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   sends a DOM click to that `cmds-map-action` link in the page (the path a mouse click takes); read and answer the
   sheet it opens with `debug.close_confirm` (`answer`, `button` 0 = Cancel, 1 = Send). With `order` instead, it clicks that team
   map order link (`orders` lists the page's order ids); its read-only record sheet has one button (0).
+  `debug.device_pointer {pane, x?, y?, x2?, y2?}` (#861) presses a device live view's picture at pixel (x, y) and
+  releases at (x2, y2), as window events through the picture's own mouse handling; returns `takesPointer` and the
+  `lastGesture` decided (check the emulator with `adb exec-out screencap -p`).
   `debug.title_buttons {width?, press?}` returns the focused pane's title bar buttons as they are now
   (`{"shown": [{title, enabled, on}], "overflow": [titles moved to the … menu], "more": [the … menu's titles, "—" for
   separators], "png_base64"}`, the row drawn off screen, #953); `width` lays them out as if the window left them that

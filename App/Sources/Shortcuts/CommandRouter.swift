@@ -42,6 +42,19 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
                               directory: controller.selectedWorkspace?.localWorkingDirectory)
     }
 
+    /// Types `r` / `R` into the `flutter run` behind the focused device live view (#861).
+    @objc func flutterHotReload(_ sender: Any?) {
+        guard let pane = controller.focusedPane, DeviceService.shared.flutterReload(fromLiveView: pane.id, restart: false) else {
+            return NSSound.beep()
+        }
+    }
+
+    @objc func flutterHotRestart(_ sender: Any?) {
+        guard let pane = controller.focusedPane, DeviceService.shared.flutterReload(fromLiveView: pane.id, restart: true) else {
+            return NSSound.beep()
+        }
+    }
+
     @objc func installRemoteHelper(_ sender: Any?) {
         guard let pane = controller.focusedPane else { return }
         RemoteHelperInstaller.confirmAndInstall(pane: pane, window: windowController?.window)
@@ -630,6 +643,10 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
             return true
         case #selector(installRemoteHelper(_:)):
             return controller.focusedPane?.ssh?.connected == true
+        case #selector(flutterHotReload(_:)), #selector(flutterHotRestart(_:)):
+            // Cheap first: only a device live view looks at the terminals.
+            guard let pane = controller.focusedPane, pane.preview != nil else { return false }
+            return DeviceService.shared.hasFlutterRun(forLiveView: pane.id)
         case #selector(browserBack(_:)):
             if let files = focusedFiles { return !files.backStack.isEmpty }
             return focusedBrowser != nil

@@ -254,7 +254,7 @@ enum PaneProcessProbe {
         return AgentLaunchFlags.kept(agent: agent, arguments: arguments(pid, max: 64))
     }
 
-    private static func arguments(_ pid: pid_t, max: Int = 6) -> [String] {
+    static func arguments(_ pid: pid_t, max: Int = 6) -> [String] {
         var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = 64 * 1024
         var buffer = [UInt8](repeating: 0, count: size)

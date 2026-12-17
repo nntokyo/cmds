@@ -88,13 +88,15 @@ where it is useful. The skill "device-check" (Settings › Skills) explains the 
    - CLI, API and MCP;
    - memory checks.
 2. **Then:**
-   - Android input from the pane and from agents (`tap`, `swipe`, `type`, `key`);
+   - Android input from agents (`tap`, `swipe`, `type`, `key`), and taps and swipes from the pane (clicks and drags
+     on the live view, `DevicePointer`; typing and keys from the pane not yet);
    - `ui`;
    - recording;
    - the device-check skill.
 3. **Later:**
    - devices on the team board (which agent uses which device; done in 0.128.0);
-   - Flutter hot reload from the pane;
+   - Flutter hot reload from the pane (done: `FlutterRun` finds the pane's `flutter run` from the process's arguments
+     when asked, and the command types `r` / `R` there);
    - iOS input, if Apple offers a supported way;
    - physical devices with an explicit opt-in.
 

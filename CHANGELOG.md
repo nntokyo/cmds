@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- In an Android emulator's live view, a click on the picture taps the emulator and a drag swipes (#861).
+- Flutter Hot Reload and Hot Restart for a device's live view (title bar buttons, Pane menu): they type `r` or `R`
+  into the terminal pane whose `flutter run` drives that device (#861).
 - In a map from `cmds team map`, each order node is a link: it shows that order's record as it is now (target pane,
   state, times, check and first line), read only (#852).
 

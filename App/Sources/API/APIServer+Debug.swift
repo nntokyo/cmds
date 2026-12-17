@@ -627,6 +627,20 @@ extension APIServer {
             let shown = NSApp.windows.filter { $0.isVisible && $0 !== self.controller.window }.count
             connection.reply(id: id, result: ["png_base64": .string(png.base64EncodedString()),
                                               "windowsShown": .number(Double(shown))])
+        case "debug.device_pointer":
+            // Tests only (#861): a press on a device live view's picture at pixel (x, y), released at (x2, y2)
+            // (default: the same point, a tap), sent as window events through the picture's own mouse handling.
+            // Returns whether the picture takes clicks for a device.
+            guard let preview = controller.pane(id: try params.required("pane"))?.preview else {
+                throw RPCError.invalidParams("not a preview pane")
+            }
+            if let x = try params.int("x"), let y = try params.int("y") {
+                let start = CGPoint(x: x, y: y)
+                let end = CGPoint(x: try params.int("x2") ?? x, y: try params.int("y2") ?? y)
+                preview.debugPress(from: start, to: end)
+            }
+            connection.reply(id: id, result: .object(["takesPointer": .bool(preview.debugTakesPointer),
+                                                      "lastGesture": .string(debugLastGesture)]))
         case "debug.map_action":
             // Tests only (#852 phase 4): clicks the `index`-th `cmds-map-action` link of a preview pane's page with a
             // real DOM click (the navigation path a mouse click takes); read and answer the sheet with
