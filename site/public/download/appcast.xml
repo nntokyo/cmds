@@ -7,36 +7,42 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.121.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.121.0</link>
-      <sparkle:version>145</sparkle:version>
-      <sparkle:shortVersionString>0.121.0</sparkle:shortVersionString>
+      <title>cmds 0.122.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.122.0</link>
+      <sparkle:version>146</sparkle:version>
+      <sparkle:shortVersionString>0.122.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 02:14:13 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 03:50:16 GMT</pubDate>
       <description><![CDATA[
-<h3>追加</h3>
+<h3>変更</h3>
 <ul>
-<li>Android エミュレーターをエージェントやスクリプトから操作できるようになりました。<code>cmds device ui</code> が画面の要素を、タップする位置・文字・状態とともに一覧にし、<code>cmds device tap</code>・<code>swipe</code>・<code>type</code>・<code>key</code> でタップ・スワイプ・文字の入力・キー操作をします（MCP の <code>device_ui</code>、<code>device_tap</code>、<code>device_swipe</code>、<code>device_type</code>、<code>device_key</code>）。操作が届くのはエミュレーターだけで、Mac のウインドウには届きません。パスワード欄の中身は表示しません（#861）。</li>
-<li>設定 › スキル に「アプリを端末で確かめる」（<code>device-check</code>、最初はオフ）を加えました。エージェントは作ったアプリをシミュレーターかエミュレーターに入れて起動し、画面を見て、操作し、ログを読んでから「できた」と伝え、自分で起動した端末を止めます（#861）。</li>
+<li>⌘W、⇧⌘W、タブの ×、「ほかのタブを閉じる」、サイドバーで閉じるとき、エージェントやほかのプログラム（ビルド、開発サーバーなど）、SSH 接続が動いていれば、先にペインの名前を挙げて確認します。何も動いていないシェルや tmux は確認しません。「次回から確認しない」と 設定 › 一般 のチェックで切り替えられます。エージェントやスクリプトがペインを閉じるときは確認しません（#919）。</li>
+<li>終了するとき、止まるものを一覧にします。エージェントのセッション、プログラムや SSH 接続が動いているターミナル、ファイルの転送、ブラウザのダウンロードです。ログアウトや再起動のときは、これまでどおりエージェントだけを確認します（#919）。</li>
+<li><code>cmds queue add</code> と <code>cmds team send</code> は、Antigravity（<code>agy</code>）や Gemini CLI・Aider・opencode など、入力欄を cmds が読めないエージェントのペインには、理由を示してその場で断ります。これまでは受け付けたまま、いつまでも待っていました（#919）。</li>
 </ul>
 <h3>修正</h3>
 <ul>
-<li>端末の一覧で、名前に <code>API_NN</code> が入っていない Android の AVD にも API の版を出すようにしました。AVD の <code>.ini</code> から読みます（#914）。</li>
+<li>人が入力しているあいだは、予約した指示・スケジュール・自動の続行を貼り付けません。日本語を変換している途中、キーを押してから 10 秒以内、iPhone・メニューバーの返信・チャットのメッセージ欄・アシスタントから送った直後が対象です（#919）。</li>
+<li>プレビューで Shift_JIS・EUC-JP・ISO-2022-JP・UTF-16 のテキストを文字化けさせずに表示し、どの文字コードで読んだかを示します。読めないファイルは白紙やアイコンではなく、理由を表示します（#919）。</li>
+<li>デザインとアクセシビリティの手直し：動画の音量スライダーと ER 図の表の編集欄に読み上げ用の名前を付け、PK・FK・UK に説明と見出しの行を足しました。ファイル一覧のパスにキーボードのフォーカスの枠を戻しました。ダークモードでロードマップの赤を見やすくし、狭いペインのマインドマップは 75% より小さくせず横にスクロールします（#919）。</li>
 </ul>
-<h3>Added</h3>
+<h3>Changed</h3>
 <ul>
-<li>Android emulators take input from agents and scripts: <code>cmds device ui</code> lists the screen's elements with where to tap, their text and state, and <code>cmds device tap</code>, <code>swipe</code>, <code>type</code> and <code>key</code> act on them (MCP <code>device_ui</code>, <code>device_tap</code>, <code>device_swipe</code>, <code>device_type</code>, <code>device_key</code>). Input goes only to the emulator, never to the Mac's windows, and password fields' text is not shown (#861).</li>
-<li>Settings › Skills › Check apps on devices (<code>device-check</code>, off by default): the agent installs the app it built on a simulator or emulator, launches it, looks at the screen, uses it and reads its log before calling it done, then stops the devices it started (#861).</li>
+<li>⌘W, ⇧⌘W, a tab's ×, Close Other Tabs and the sidebar's close ask first, naming the panes, when a coding agent, another program (a build, a dev server) or an SSH session still runs there; an idle shell or tmux never asks. <strong>Don't ask again</strong> and a checkbox in Settings › General turn it off and on. Agents and scripts closing panes are never asked (#919).</li>
+<li>Quitting lists everything it ends: agent sessions, terminals running a program or an SSH session, file transfers and browser downloads. Logging out or restarting asks only about agents, as before (#919).</li>
+<li><code>cmds queue add</code> and <code>cmds team send</code> refuse, with the reason, a pane running Antigravity (<code>agy</code>) or another agent CLI whose input box cmds does not read (Gemini CLI, Aider, opencode…), instead of keeping the instruction forever (#919).</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>The device list shows an Android emulator's API level for every AVD, read from its <code>.ini</code>, not only for AVDs named <code>…_API_NN</code> (#914).</li>
+<li>Queued instructions, schedules and recovery lines are not pasted while a person types in the pane: Japanese not yet committed, a key in the last 10 seconds, or text just sent from the iPhone, the menu bar's reply, a chat pane or the assistant (#919).</li>
+<li>Preview panes read Shift_JIS, EUC-JP, ISO-2022-JP and UTF-16 text, saying which, and say why a file cannot be read instead of showing a blank page or an icon (#919).</li>
+<li>Design and accessibility polish: VoiceOver names for the video volume sliders and the ER table editor's fields, PK/FK/UK explained with a caption row, the focus ring back on the files pane's path bar, a brighter red for the roadmap in Dark mode, and mind maps that scroll instead of shrinking below 75% in narrow panes (#919).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.121.0/cmds-0.121.0.dmg" length="24393416" type="application/octet-stream" sparkle:edSignature="Yv3LeXyniy6EUFBjOBJRQnh7bD7L0N1OVQL/bHWz08GKQFXp7y6/r9tvW/KRi/jZJnNqnnCJRTzOa8e9D7C5Ag=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.122.0/cmds-0.122.0.dmg" length="24417112" type="application/octet-stream" sparkle:edSignature="x3XLoWdal1rC2tEngilOg0FKwgsUaqXCYeeFm+yw4ji2jmqHmg1m3oZaVR73iNy9zKAAF7S2uTY3IkEcLV+ZAQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: t8rs/7AginBd8cmnTqeOck9p2rdxy3XzLO7efbsPOu14us7VatKGT3CFEBYto4ZK6l4rP5mO8/ktZelV4Hw/BQ==
-length: 3636
+edSignature: zNz73L8wNDQR79DZ8lZQUgmUjj3u9hiZUe94vC3wUL9Q+Nb7oHv82V/ymmtMe/i2zcFR6ms4r8kLFa3M9Q1lDQ==
+length: 5413
 -->
