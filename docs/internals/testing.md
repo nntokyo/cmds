@@ -116,7 +116,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   builds answer `debug.preview_snapshot {pane}` → `{"png_base64", "loads"}` with a picture of a preview pane drawn off
   screen (web content via WKWebView's snapshot; Quick Look's out-of-process view stays blank) and how often it has
   loaded its file (`cmds open page.html`: `loads` must stay put while nothing changes, and go up by one for an append,
-  a `touch` and an atomic save, not for a `cat`; Quick Look reading the file used to reload it in a loop), and
+  a `touch` and an atomic save, not for a `cat`; Quick Look reading the file used to reload it in a loop; with
+  `imageZoom` `bigger` / `smaller` / `actual` / `double` it zooms a picture first, as the View menu or a double-click,
+  and adds `magnification` and `fits`, #919), and
   `debug.files_snapshot {pane}` the same for a files pane. `debug.preview_er {pane, …}` drives a Markdown preview's ER diagrams (#878):
   `js` runs in the diagram script's world and returns its result as JSON text; `x`, `y` (page coordinates) with an
   optional `path` [x1, y1, x2, y2, …] (`alt`, `meta`) sends real mouse events to the web view (a click, or a drag);

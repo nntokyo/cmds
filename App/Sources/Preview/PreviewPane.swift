@@ -37,7 +37,7 @@ final class PreviewPane: NSView {
     /// was last set from.
     private var pageZoom = AppSettings.shared.previewZoom
     private var appliedDefaultZoom = AppSettings.shared.previewZoom
-    private var imageView: NSImageView?
+    private var imageView: ZoomingImageView?
     private var watcher: FileWatcher?
     private var reloadScheduled = false
     #if DEBUG
@@ -212,12 +212,15 @@ final class PreviewPane: NSView {
             // In-process (unlike Quick Look's remote view): animated GIFs play, and snapshots/tests can see it.
             guard let image = NSImage(contentsOfFile: path), image.isValid else { return showQuickLook(url) }
             let view = imageView ?? makeImageView()
+            // The same picture saved again keeps its zoom; another file (or this one after other content) fits.
+            let keepZoom = keepScroll && content === view
             if content !== view { setContent(view) }
             // High-DPI files report a small point size; show them at one point per pixel (scaled down to fit).
             if let rep = image.representations.first, rep.pixelsWide > Int(image.size.width) {
                 image.size = NSSize(width: rep.pixelsWide, height: rep.pixelsHigh)
             }
-            view.image = image
+            view.setImage(image, keepZoom: keepZoom)
+            view.imageView.setAccessibilityLabel(fileName)
         case .video:
             showVideo(url)
         case .quickLook:
@@ -439,12 +442,8 @@ final class PreviewPane: NSView {
         return view
     }
 
-    private func makeImageView() -> NSImageView {
-        let view = NSImageView()
-        view.imageScaling = .scaleProportionallyDown
-        view.imageAlignment = .alignCenter
-        view.animates = true
-        view.isEditable = false
+    private func makeImageView() -> ZoomingImageView {
+        let view = ZoomingImageView()
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         imageView = view
@@ -826,9 +825,43 @@ extension PreviewPane: TextSizeActions {
         webView?.pageZoom = zoom
     }
 
-    @objc func cmdsTextBigger(_ sender: Any?) { setPageZoom(PageZoomSteps.bigger(pageZoom)) }
-    @objc func cmdsTextSmaller(_ sender: Any?) { setPageZoom(PageZoomSteps.smaller(pageZoom)) }
-    @objc func cmdsTextActualSize(_ sender: Any?) { setPageZoom(AppSettings.shared.previewZoom) }
+    /// The picture shown, when the pane shows one (View › Bigger / Smaller / Actual Size zoom it, #919).
+    private var shownImage: ZoomingImageView? {
+        guard let imageView, content === imageView else { return nil }
+        return imageView
+    }
+
+    #if DEBUG
+    /// Tests (#919): the menu commands, or a double-click on the picture.
+    func debugZoomImage(_ action: String) {
+        switch action {
+        case "bigger": cmdsTextBigger(nil)
+        case "smaller": cmdsTextSmaller(nil)
+        case "actual": cmdsTextActualSize(nil)
+        case "double": shownImage?.imageView.onDoubleClick?()
+        default: break
+        }
+    }
+
+    var debugImageMagnification: (magnification: CGFloat, fits: Bool)? {
+        shownImage.map { ($0.magnification, $0.fits) }
+    }
+    #endif
+
+    @objc func cmdsTextBigger(_ sender: Any?) {
+        if let shownImage { return shownImage.zoomIn() }
+        setPageZoom(PageZoomSteps.bigger(pageZoom))
+    }
+
+    @objc func cmdsTextSmaller(_ sender: Any?) {
+        if let shownImage { return shownImage.zoomOut() }
+        setPageZoom(PageZoomSteps.smaller(pageZoom))
+    }
+
+    @objc func cmdsTextActualSize(_ sender: Any?) {
+        if let shownImage { return shownImage.toggleActualSize() }
+        setPageZoom(AppSettings.shared.previewZoom)
+    }
 }
 
 /// The preview pane's player (#568): pauses when it stops being visible (another workspace or tab, the pane closed),
