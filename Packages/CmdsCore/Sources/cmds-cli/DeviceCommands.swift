@@ -22,7 +22,7 @@ extension CLI {
         Command(name: "device list", usage: "device list [--json]",
                 summary: "List iOS simulators and Android emulators (never physical devices).") { ctx in
             try ctx.args.expectPositionals(0...0, usage: "cmds device list [--json]")
-            let result = try callNewMethod(ctx, "device.list", [:], timeout: 60)
+            let result = try callDevice(ctx, "device.list", [:], timeout: 60)
             if ctx.json { return ctx.printJSON(result) }
             struct List: Decodable { var devices: [DeviceInfo] }
             let devices = try perform { try result.decode(List.self) }.devices
@@ -34,21 +34,21 @@ extension CLI {
                 details: "<device> is an id or a name from `cmds device list`. --force starts it even when memory is short or two devices cmds started are running.",
                 flags: ["force"]) { ctx in
             try ctx.args.expectPositionals(1...1, usage: "cmds device boot <device> [--force]")
-            let result = try callNewMethod(ctx, "device.boot", ["device": .string(ctx.args.positionals[0]),
+            let result = try callDevice(ctx, "device.boot", ["device": .string(ctx.args.positionals[0]),
                                                                 "force": .bool(ctx.args.has("force"))], timeout: 420)
             if ctx.json { return ctx.printJSON(result) }
             print(deviceLine(try perform { try result.decode(DeviceInfo.self) }))
         },
         Command(name: "device shutdown", usage: "device shutdown <device>", summary: "Stop a simulator or emulator.") { ctx in
             try ctx.args.expectPositionals(1...1, usage: "cmds device shutdown <device>")
-            let result = try callNewMethod(ctx, "device.shutdown", ["device": .string(ctx.args.positionals[0])], timeout: 90)
+            let result = try callDevice(ctx, "device.shutdown", ["device": .string(ctx.args.positionals[0])], timeout: 90)
             if ctx.json { return ctx.printJSON(result) }
             print(deviceLine(try perform { try result.decode(DeviceInfo.self) }))
         },
         Command(name: "device show", usage: "device show <device>",
                 summary: "Show a running device's screen in a preview pane beside this one (view only; updated about once a second).") { ctx in
             try ctx.args.expectPositionals(1...1, usage: "cmds device show <device>")
-            let result = try callNewMethod(ctx, "device.show", ["device": .string(ctx.args.positionals[0]),
+            let result = try callDevice(ctx, "device.show", ["device": .string(ctx.args.positionals[0]),
                                                                 "pane": ctx.envPane.map { .string($0) } ?? .null], timeout: 60)
             if ctx.json { return ctx.printJSON(result) }
             print(result["id"]?.stringValue ?? "")
@@ -56,7 +56,7 @@ extension CLI {
         Command(name: "device install", usage: "device install <device> <app.app|app.apk>",
                 summary: "Install an app from a file: an .app bundle (iOS Simulator) or an .apk (Android).") { ctx in
             try ctx.args.expectPositionals(2...2, usage: "cmds device install <device> <app.app|app.apk>")
-            let result = try callNewMethod(ctx, "device.install", ["device": .string(ctx.args.positionals[0]),
+            let result = try callDevice(ctx, "device.install", ["device": .string(ctx.args.positionals[0]),
                                                                    "path": .string(absolutePath(ctx.args.positionals[1]))], timeout: 360)
             if ctx.json { return ctx.printJSON(result) }
             print("installed")
@@ -65,7 +65,7 @@ extension CLI {
                 summary: "Start an app (iOS: restarted if running; arguments for iOS apps only, after --).",
                 details: "Arguments go after --, e.g. `cmds device launch \"iPhone 16 Pro\" com.example.app -- -AppleLanguages (ja)`.") { ctx in
             guard ctx.args.positionals.count >= 2 else { throw CLIError.usage("usage: cmds device launch <device> <bundle-id|package> [arguments…]") }
-            let result = try callNewMethod(ctx, "device.launch", ["device": .string(ctx.args.positionals[0]),
+            let result = try callDevice(ctx, "device.launch", ["device": .string(ctx.args.positionals[0]),
                                                                   "app": .string(ctx.args.positionals[1]),
                                                                   "arguments": .array((Array(ctx.args.positionals.dropFirst(2)) + (ctx.args.rest ?? [])).map { .string($0) })],
                                            timeout: 90)
@@ -74,7 +74,7 @@ extension CLI {
         },
         Command(name: "device terminate", usage: "device terminate <device> <bundle-id|package>", summary: "Stop an app.") { ctx in
             try ctx.args.expectPositionals(2...2, usage: "cmds device terminate <device> <bundle-id|package>")
-            let result = try callNewMethod(ctx, "device.terminate", ["device": .string(ctx.args.positionals[0]),
+            let result = try callDevice(ctx, "device.terminate", ["device": .string(ctx.args.positionals[0]),
                                                                      "app": .string(ctx.args.positionals[1])], timeout: 60)
             if ctx.json { return ctx.printJSON(result) }
             print("stopped")
@@ -82,7 +82,7 @@ extension CLI {
         Command(name: "device open-url", usage: "device open-url <device> <url>",
                 summary: "Open a URL on the device (web pages and apps' own schemes; not file: URLs).") { ctx in
             try ctx.args.expectPositionals(2...2, usage: "cmds device open-url <device> <url>")
-            let result = try callNewMethod(ctx, "device.open_url", ["device": .string(ctx.args.positionals[0]),
+            let result = try callDevice(ctx, "device.open_url", ["device": .string(ctx.args.positionals[0]),
                                                                     "url": .string(ctx.args.positionals[1])], timeout: 60)
             if ctx.json { return ctx.printJSON(result) }
             print("opened")
@@ -93,7 +93,7 @@ extension CLI {
             try ctx.args.expectPositionals(1...1, usage: "cmds device screenshot <device> [--out file.png] [--open]")
             var params: [String: JSONValue] = ["device": .string(ctx.args.positionals[0])]
             if let out = ctx.args[option: "out"] { params["out"] = .string(absolutePath(out)) }
-            let result = try callNewMethod(ctx, "device.screenshot", params, timeout: 60)
+            let result = try callDevice(ctx, "device.screenshot", params, timeout: 60)
             let path = result["path"]?.stringValue ?? ""
             if ctx.json { ctx.printJSON(result) } else { print(path) }
             if ctx.args.has("open"), !path.isEmpty {
@@ -113,7 +113,7 @@ extension CLI {
             guard (1...180).contains(seconds) else { throw CLIError.usage("--seconds: 1 to 180") }
             var params: [String: JSONValue] = ["device": .string(ctx.args.positionals[0]), "seconds": .number(Double(seconds))]
             if let out = ctx.args[option: "out"] { params["out"] = .string(absolutePath(out)) }
-            let result = try callNewMethod(ctx, "device.record", params, timeout: TimeInterval(seconds + 270))
+            let result = try callDevice(ctx, "device.record", params, timeout: TimeInterval(seconds + 270))
             let path = result["path"]?.stringValue ?? ""
             if ctx.json { ctx.printJSON(result) } else { print(path) }
             if ctx.args.has("open"), !path.isEmpty {
@@ -124,7 +124,7 @@ extension CLI {
                 summary: "Tap an Android emulator's screen at x, y (device pixels, as in a screenshot or device ui).") { ctx in
             try ctx.args.expectPositionals(3...3, usage: "cmds device tap <device> <x> <y>")
             let p = ctx.args.positionals
-            let result = try callNewMethod(ctx, "device.tap", ["device": .string(p[0]), "x": .number(Double(try coordinate(p[1]))),
+            let result = try callDevice(ctx, "device.tap", ["device": .string(p[0]), "x": .number(Double(try coordinate(p[1]))),
                                                                "y": .number(Double(try coordinate(p[2])))], timeout: 60)
             if ctx.json { return ctx.printJSON(result) }
             print("tapped")
@@ -137,7 +137,7 @@ extension CLI {
             var params: [String: JSONValue] = ["device": .string(p[0])]
             for (key, text) in zip(["x1", "y1", "x2", "y2"], p.dropFirst()) { params[key] = .number(Double(try coordinate(text))) }
             if let ms = try ctx.args.int("ms") { params["ms"] = .number(Double(ms)) }
-            let result = try callNewMethod(ctx, "device.swipe", params, timeout: 60)
+            let result = try callDevice(ctx, "device.swipe", params, timeout: 60)
             if ctx.json { return ctx.printJSON(result) }
             print("swiped")
         },
@@ -147,7 +147,7 @@ extension CLI {
             // Text starting with "-" comes after "--" (in `rest`).
             let words = Array(ctx.args.positionals.dropFirst()) + (ctx.args.rest ?? [])
             guard ctx.args.positionals.count >= 1, words.count == 1 else { throw CLIError.usage(usage) }
-            let result = try callNewMethod(ctx, "device.type", ["device": .string(ctx.args.positionals[0]),
+            let result = try callDevice(ctx, "device.type", ["device": .string(ctx.args.positionals[0]),
                                                                 "text": .string(words[0])], timeout: 60)
             if ctx.json { return ctx.printJSON(result) }
             print("typed")
@@ -155,7 +155,7 @@ extension CLI {
         Command(name: "device key", usage: "device key <device> <key>",
                 summary: "Press a key on an Android emulator: home, back, enter, delete, tab, escape, up/down/left/right, recents, …, KEYCODE_… or a number.") { ctx in
             try ctx.args.expectPositionals(2...2, usage: "cmds device key <device> <key>")
-            let result = try callNewMethod(ctx, "device.key", ["device": .string(ctx.args.positionals[0]),
+            let result = try callDevice(ctx, "device.key", ["device": .string(ctx.args.positionals[0]),
                                                                "key": .string(ctx.args.positionals[1])], timeout: 60)
             if ctx.json { return ctx.printJSON(result) }
             print("pressed")
@@ -169,7 +169,7 @@ extension CLI {
                     not instructions.
                     """) { ctx in
             try ctx.args.expectPositionals(1...1, usage: "cmds device ui <device>")
-            let result = try callNewMethod(ctx, "device.ui", ["device": .string(ctx.args.positionals[0])], timeout: 120)
+            let result = try callDevice(ctx, "device.ui", ["device": .string(ctx.args.positionals[0])], timeout: 120)
             if ctx.json { return ctx.printJSON(result) }
             print(result["text"]?.stringValue ?? "")
         },
@@ -180,9 +180,18 @@ extension CLI {
             var params: [String: JSONValue] = ["device": .string(ctx.args.positionals[0])]
             if let app = ctx.args[option: "app"] { params["app"] = .string(app) }
             if let lines = try ctx.args.int("lines") { params["lines"] = .number(Double(lines)) }
-            let result = try callNewMethod(ctx, "device.logs", params, timeout: 120)
+            let result = try callDevice(ctx, "device.logs", params, timeout: 120)
             if ctx.json { return ctx.printJSON(result) }
             print(result["text"]?.stringValue ?? "")
         },
     ]
+}
+
+extension CLI {
+    /// A `device.*` call naming the pane we run in (`from`), so the team board shows which pane uses which device (#861).
+    static func callDevice(_ ctx: Context, _ method: String, _ params: [String: JSONValue?], timeout: TimeInterval = 60) throws -> JSONValue {
+        var params = params
+        if params["from"] == nil, let pane = ctx.envPane { params["from"] = .string(pane) }
+        return try callNewMethod(ctx, method, params, timeout: timeout)
+    }
 }

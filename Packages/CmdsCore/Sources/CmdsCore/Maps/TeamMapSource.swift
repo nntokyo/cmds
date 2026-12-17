@@ -56,6 +56,13 @@ public enum TeamMapSource {
                 parts.append(member.isSelf ? state : state + " " + minutes(from: member.since, to: board.at))
                 lines.append("      " + parts.joined(separator: " · "))
                 items += 1
+                // Simulators and emulators it uses (#861): their names only with `names`.
+                for (index, device) in (member.devices ?? []).enumerated() {
+                    let label = names ? MermaidText.label(device, limit: 40, fallback: "device \(index + 1)", keywords: MermaidText.mindmapKeywords)
+                        : "device \(index + 1)"
+                    lines.append("        device · " + label)
+                    items += 1
+                }
                 for order in (open[member.pane] ?? []).sorted(by: { $0.queuedAt < $1.queuedAt }) {
                     var text = MermaidText.label(order.id, limit: 20, fallback: "order") + " · " + order.outcome.rawValue
                     if order.checkOpen, let at = order.checkAt { text += at > board.at ? " · check in " + minutes(from: board.at, to: at) : " · check due" }

@@ -45,6 +45,8 @@ final class TeamBoardSource {
         let now = Date()
         lastRequest = now
         startTimer()
+        // A device stopped outside cmds leaves the board at the next look, not after two hours (#861).
+        DeviceService.shared.refreshUsersIfStale(now: now)
         let paneText = !forAgent || Self.paneTextForAgents
         let members = sample(now: now, caller: caller).filter { member in
             (all || member.kind.isAgent) && (group == nil || member.group == group)
@@ -295,7 +297,8 @@ final class TeamBoardSource {
             contextHigh: contextHigh(pane.id, percent: usage?.contextUsedPercent), costUSD: usage?.costUSD,
             limits: limits, queued: controller.paneQueue.waitingCount(for: pane),
             last: TeamBoard.last(observation, state: reading.state), program: observation.program,
-            lastCommand: kind == .terminal ? pane.lastCommand : nil, isSelf: pane.id == caller)
+            lastCommand: kind == .terminal ? pane.lastCommand : nil,
+            devices: DeviceService.shared.users.names(pane: pane.id, now: now), isSelf: pane.id == caller)
     }
 
     private func agentName(_ kind: MemberKind, pane: String) -> String? {

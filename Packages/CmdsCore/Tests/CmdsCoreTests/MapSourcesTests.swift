@@ -179,6 +179,19 @@ final class MapSourcesTests: XCTestCase {
                    error: state == .error ? TurnError(kind: .api, line: "pane text") : nil, last: "last line text", isSelf: isSelf)
     }
 
+    /// #861: a member's devices are its children; their names only with `names`.
+    func testTeamMapDevices() throws {
+        var first = member("p1", group: "Apps")
+        first.devices = ["Pixel 9", "mindmap phone"]
+        let board = TeamBoardInfo(members: [first, member("p2", group: "Apps")], at: now)
+        guard case .success(let named) = TeamMapSource.write(board, orders: [], names: true) else { return XCTFail() }
+        XCTAssertEqual(named.items, 6)
+        XCTAssertTrue(named.lines.contains("        device · Pixel 9"), named.lines.joined(separator: "\n"))
+        guard case .success(let plain) = TeamMapSource.write(board, orders: [], names: false) else { return XCTFail() }
+        XCTAssertTrue(plain.lines.contains("        device · device 1"))
+        XCTAssertFalse(plain.lines.joined().contains("Pixel"))
+    }
+
     func testTeamMapShapeWithoutNames() throws {
         let board = TeamBoardInfo(members: [
             member("p1", group: "Clients: (A)"), member("p2", group: nil, state: .error, minutes: 125),

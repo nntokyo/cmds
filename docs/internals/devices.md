@@ -93,7 +93,7 @@ where it is useful. The skill "device-check" (Settings › Skills) explains the 
    - recording;
    - the device-check skill.
 3. **Later:**
-   - devices on the team board (which agent uses which device);
+   - devices on the team board (which agent uses which device; done in 0.128.0);
    - Flutter hot reload from the pane;
    - iOS input, if Apple offers a supported way;
    - physical devices with an explicit opt-in.

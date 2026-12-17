@@ -9,7 +9,17 @@ enum DeviceAPI {
                                        "device.terminate", "device.open_url", "device.screenshot", "device.record", "device.logs", "device.show",
                                        "device.tap", "device.swipe", "device.type", "device.key", "device.ui"]
 
-    static func perform(_ method: String, _ params: Params) async throws -> JSONValue {
+    /// `caller`: the terminal pane whose program made the call (`from`, checked by the server), for the team board.
+    static func perform(_ method: String, _ params: Params, caller: String? = nil) async throws -> JSONValue {
+        let result = try await run(method, params)
+        // A shutdown frees the device whoever asked; other calls make it the calling pane's.
+        if method != "device.list", let query = try? params.string("device"), caller != nil || method == "device.shutdown" {
+            DeviceService.shared.noteUse(query, pane: caller ?? "", shutdown: method == "device.shutdown")
+        }
+        return result
+    }
+
+    private static func run(_ method: String, _ params: Params) async throws -> JSONValue {
         let service = DeviceService.shared
         do {
             switch method {

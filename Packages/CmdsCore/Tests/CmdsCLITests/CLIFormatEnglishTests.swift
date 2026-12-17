@@ -139,4 +139,21 @@ final class CLIFormatEnglishTests: XCTestCase {
         XCTAssertTrue(text.contains("41% "), text)
         XCTAssertFalse(text.contains("41%!"), text)
     }
+
+    /// #861: a devices column appears only when a pane uses a simulator or emulator.
+    func testTeamShowsDevicesOnlyWhenUsed() {
+        let at = Date(timeIntervalSince1970: 1_793_250_000)
+        var members = [
+            TeamMember(pane: "p1", workspace: "w", workspaceTitle: "app", kind: .claude, state: .working, since: at),
+            TeamMember(pane: "p2", workspace: "w", workspaceTitle: "web", kind: .codex, state: .idle, since: at),
+        ]
+        XCTAssertFalse(Format.team(TeamBoardInfo(members: members, at: at)).contains("devices"))
+        members[0].devices = ["Pixel 9", "iPhone 17"]
+        let lines = Format.team(TeamBoardInfo(members: members, at: at)).split(separator: "\n")
+        XCTAssertTrue(lines[0].contains("queue  devices"), String(lines[0]))
+        XCTAssertTrue(lines[1].contains("Pixel 9, iPhone 17"), String(lines[1]))
+        let column = lines[0].distance(from: lines[0].startIndex, to: lines[0].range(of: "devices")!.lowerBound)
+        XCTAssertEqual(String(lines[2].dropFirst(column - 1).prefix(2)), " -", String(lines[2]))
+        XCTAssertTrue(lines[1].dropFirst(column).hasPrefix("Pixel 9"), String(lines[1]))
+    }
 }

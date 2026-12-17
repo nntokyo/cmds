@@ -86,7 +86,10 @@ extension Format {
     /// The board as a table; pane text last, so the columns before it line up.
     static func team(_ info: TeamBoardInfo, lastColumn: Bool = true) -> String {
         guard !info.members.isEmpty else { return "No agent panes (--all lists every terminal pane).\n" }
-        let header = ["pane", "workspace", "kind", "state", "for", "ctx", "cost", "limits", "queue", lastColumn ? "last" : ""]
+        // Simulators and emulators in use (#861): a column only when a pane uses one.
+        let devices = info.members.contains { $0.devices != nil }
+        let header = ["pane", "workspace", "kind", "state", "for", "ctx", "cost", "limits", "queue"] + (devices ? ["devices"] : [])
+            + [lastColumn ? "last" : ""]
         var rows = [header]
         for m in info.members {
             let limits = m.limits.map { limits -> String in
@@ -94,7 +97,7 @@ extension Format {
                 let seven = limits.first { $0.id == UsageLimit.sevenDay }.map { "\(Int($0.usedPercent.rounded()))%" }
                 return [five, seven].compactMap { $0 }.joined(separator: "/")
             } ?? ""
-            rows.append([
+            var row: [String] = [
                 m.pane + (m.host.map { "@\($0)" } ?? ""),
                 String(m.workspaceTitle.prefix(16)),
                 m.kind == .agent ? (m.agent ?? "agent") : m.kind == .terminal ? "term" : m.kind.rawValue,
@@ -104,8 +107,10 @@ extension Format {
                 m.costUSD.map { $0 < 10 ? String(format: "$%.2f", $0) : "$\(Int($0.rounded()))" } ?? "-",
                 limits.isEmpty ? "-" : limits,
                 "\(m.queued)",
-                lastColumn ? m.last ?? "" : "",
-            ])
+            ]
+            if devices { row.append(m.devices.map { String($0.joined(separator: ", ").prefix(40)) } ?? "-") }
+            row.append(lastColumn ? m.last ?? "" : "")
+            rows.append(row)
         }
         let widths = (0..<header.count - 1).map { column in rows.map { $0[column].count }.max() ?? 0 }
         var out = rows.map { row in

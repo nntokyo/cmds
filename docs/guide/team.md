@@ -26,6 +26,12 @@ Every pane that runs an agent:
 
 `--all` adds every other terminal pane, plain shells too.
 
+When a pane's agent or script uses an iOS simulator or Android emulator through `cmds device` or the MCP `device_*`
+tools, a `devices` column shows it (`iPhone 17`, `Pixel 9`): each device belongs to the last pane that used it, until
+it is shut down, the board finds it stopped (it looks again when read, at most every 30 seconds), the pane closes or
+two hours pass without use. Only calls made from the pane itself count; a program run inside tmux, screen or zellij in
+the pane is not counted.
+
 A field that cmds cannot know for a kind stays `-`. It is never guessed. For example, Gemini CLI reports no context or cost, and cmds cannot read errors from its screen yet. The `kind` column says which evidence a line comes from.
 
 ## Context use
