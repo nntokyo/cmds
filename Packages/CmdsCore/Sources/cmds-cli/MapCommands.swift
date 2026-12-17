@@ -110,9 +110,7 @@ extension CLI {
                 options: ["out", "marker", "tables"], flags: ["keys-only"]) { ctx in
             try ctx.args.expectPositionals(1...1, usage: erUsage)
             let source = ctx.args.positionals[0]
-            let marker = ctx.args[option: "marker"] ?? "er"
-            if ctx.args[option: "marker"] != nil, ctx.args[option: "out"] == nil { throw CLIError.usage("--marker needs --out FILE") }
-            guard MapFile.isValidMarker(marker) else { throw CLIError.usage("--marker: letters, digits, - and _ (up to 64)") }
+            let marker = try mapMarker(ctx, default: "er")
             var schema = try readSchema(source)
             if let tables = ctx.args[option: "tables"] {
                 let names = tables.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -136,21 +134,164 @@ extension CLI {
             if output.tooLargeToPreview {
                 printError("warning: \(output.items) items; cmds' preview draws up to \(MermaidMap.maxItemsPerDocument) per file (try --keys-only or --tables)")
             }
-            guard let out = ctx.args[option: "out"] else {
-                print(output.lines.joined(separator: "\n"))
-                return
+            try writeBlock(output.lines, out: ctx.args[option: "out"], marker: marker)
+        },
+        Command(name: "roadmap", usage: roadmapUsage,
+                summary: "Write a roadmap (Mermaid gantt) from GitHub issues and the start and target dates of a GitHub Project.",
+                details: """
+                    Reads the issues with your own gh (GitHub CLI; cmds keeps no token): --repo OWNER/NAME, else the
+                    repository of this folder; --state open (default), closed or all; --limit N (default 200, up to
+                    1000). Dates come from GitHub Project N (--project N, owned by --owner, default the repository's
+                    owner): the date fields named Start date or Start, and Target date or Target (rename with
+                    --start-field and --target-field). One date gives a one-day bar. Issues without dates are listed
+                    in a closing comment, not drawn.
+                    Closed issues are done; an open issue whose start has passed is active. Sections: one per label
+                    given with --label A,B (an issue goes under the first it has; the rest under Other), else one per
+                    milestone when issues have them. --title T names the chart.
+                    Prints a ```mermaid block; --out FILE and --marker NAME (default roadmap) as in `cmds er`.
+                    Titles are written as text, never as Mermaid syntax.
+                    """,
+                options: ["repo", "project", "owner", "start-field", "target-field", "label", "state", "limit", "title", "out", "marker"]) { ctx in
+            try ctx.args.expectPositionals(0...0, usage: roadmapUsage)
+            let marker = try mapMarker(ctx, default: "roadmap")
+            let state = ctx.args[option: "state"] ?? "open"
+            guard ["open", "closed", "all"].contains(state) else { throw CLIError.usage("--state: open, closed or all") }
+            let limit = try ctx.args.int("limit") ?? 200
+            guard (1...1000).contains(limit) else { throw CLIError.usage("--limit: 1 to 1000") }
+            let project = try ctx.args.int("project")
+            if let project, project < 1 { throw CLIError.usage("--project: a project number") }
+            for name in ["start-field", "target-field", "owner"] where ctx.args[option: name] != nil && project == nil {
+                throw CLIError.usage("--\(name) needs --project N")
             }
-            let outPath = absolutePath(out)
-            switch MapFile.replaceBlock(path: outPath, marker: marker, with: output.lines) {
+            let labels = (ctx.args[option: "label"] ?? "").split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            guard let gh = IssueTool.findGH(environment: ctx.environment) else {
+                throw CLIError.failure("gh (GitHub CLI) is not installed; see https://cli.github.com")
+            }
+            let folder = FileManager.default.currentDirectoryPath
+            func runGH(_ arguments: [String]) throws -> Data { try ghData(gh, arguments, folder: folder) }
+            var repository = ctx.args[option: "repo"] ?? ""
+            if repository.isEmpty {
+                repository = String(decoding: try runGH(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]), as: UTF8.self)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            let parts = repository.split(separator: "/", omittingEmptySubsequences: false)
+            guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix("-") }) else {
+                throw CLIError.usage("--repo: OWNER/NAME")
+            }
+            var issues: [IssueRecord]
+            switch RoadmapSource.issues(fromIssueList: try runGH(["issue", "list", "--repo", repository, "--state", state,
+                                                                    "--limit", String(limit), "--json", "number,title,state,milestone,labels"])) {
             case .failure(let failure): throw CLIError.failure(failure.message)
-            case .success(let outcome):
-                switch outcome {
-                case .created: print("created \(out)")
-                case .replaced: print("updated the \(marker) block in \(out)")
-                case .appended: print("added the \(marker) block to \(out)")
-                case .unchanged: print("\(out) is up to date")
+            case .success(let read): issues = read
+            }
+            if let project {
+                let owner = ctx.args[option: "owner"] ?? String(parts[0])
+                guard !owner.isEmpty, !owner.hasPrefix("-") else { throw CLIError.usage("--owner: a user or organization") }
+                let startFields = ctx.args[option: "start-field"].map { [$0] } ?? ["start date", "start"]
+                let targetFields = ctx.args[option: "target-field"].map { [$0] } ?? ["target date", "target"]
+                let items = try runGH(["project", "item-list", String(project), "--owner", owner, "--format", "json", "--limit", "1000"])
+                if let list = ((try? JSONSerialization.jsonObject(with: items)) as? [String: Any])?["items"] as? [Any], list.count >= 1000 {
+                    printError("warning: project \(project) has 1,000 items or more; dates were read for the first 1,000 only")
+                }
+                switch RoadmapSource.projectDates(fromItemList: items, repository: repository, startFields: startFields, targetFields: targetFields) {
+                case .failure(let failure): throw CLIError.failure(failure.message)
+                case .success(let dates):
+                    for index in issues.indices {
+                        if let found = dates[issues[index].number] { (issues[index].start, issues[index].target) = found }
+                    }
                 }
             }
+            let output: RoadmapSource.Output
+            switch RoadmapSource.write(issues, labels: labels, title: ctx.args[option: "title"], today: .today()) {
+            case .failure(let failure):
+                throw CLIError.failure(project == nil && !issues.isEmpty ? "\(failure.message); dates come from a GitHub Project: add --project N" : failure.message)
+            case .success(let written): output = written
+            }
+            if output.tooLargeToPreview {
+                printError("warning: \(output.items) bars; cmds' preview draws up to \(MermaidMap.maxItemsPerDocument) per file (try --label or --limit)")
+            }
+            try writeBlock(output.lines, out: ctx.args[option: "out"], marker: marker)
+        },
+        Command(name: "team map", usage: teamMapUsage,
+                summary: "Write the team board as a Mermaid mindmap: groups, agent panes, their states and open orders.",
+                details: """
+                    One branch per sidebar group, one node per agent pane (id, tag, workspace, kind, state and for how
+                    long; --all adds every terminal pane) and under it the instructions from `cmds team send` still
+                    waiting or with a check to come. Never any text read from a pane. Workspace and group names are
+                    written only when Settings › Agents › Orchestration › "Show agents the panes' last lines" is on;
+                    otherwise workspaces are their ids and groups are numbered.
+                    Prints a ```mermaid block; --out FILE and --marker NAME (default team) as in `cmds er`. It
+                    describes this Mac's panes: keep the file outside a repository you share.
+                    """,
+                options: ["group", "out", "marker"], flags: ["all"]) { ctx in
+            try ctx.args.expectPositionals(0...0, usage: teamMapUsage)
+            let marker = try mapMarker(ctx, default: "team")
+            // As an agent asks: the answer says whether the user allows names (paneText).
+            let result = try callNewMethod(ctx, "team.status", [
+                "all": ctx.args.has("all") ? .bool(true) : nil,
+                "group": ctx.args[option: "group"].map { .string($0) },
+                "pane": ctx.envPane.map { .string($0) },
+                "forAgent": .bool(true),
+            ])
+            let board = try perform { try result.decode(TeamBoardInfo.self) }
+            let orders = try perform { try (try callNewMethod(ctx, "team.orders", [:])["orders"] ?? .array([])).decode([TeamOrder].self) }
+            let output: TeamMapSource.Output
+            switch TeamMapSource.write(board, orders: orders, names: board.paneText) {
+            case .failure(let failure): throw CLIError.failure(failure.message)
+            case .success(let written): output = written
+            }
+            if output.tooLargeToPreview {
+                printError("warning: \(output.items) nodes; cmds' preview draws up to \(MermaidMap.maxItemsPerDocument) per file (try --group)")
+            }
+            try writeBlock(output.lines, out: ctx.args[option: "out"], marker: marker)
         },
     ]
+
+    static let roadmapUsage = "cmds roadmap [--repo OWNER/NAME] [--project N [--owner O] [--start-field F] [--target-field F]] [--label A,B] [--state open|closed|all] [--limit N] [--title T] [--out FILE] [--marker NAME]"
+    static let teamMapUsage = "cmds team map [--all] [--group G] [--out FILE] [--marker NAME]"
+
+    /// gh's answer to `arguments` (stdout), run in `folder` with no prompts; at most 60 s.
+    static func ghData(_ gh: String, _ arguments: [String], folder: String) throws -> Data {
+        let result: IssueTool.Output
+        do {
+            result = try IssueTool.runProcess(gh, arguments, folder, nil, timeout: 60)
+        } catch let failure as IssueTool.Failure {
+            throw CLIError.failure(failure.message)
+        }
+        guard result.status == 0 else {
+            let message = result.err.trimmingCharacters(in: .whitespacesAndNewlines)
+            if message.contains("auth login") || message.contains("not logged") {
+                throw CLIError.failure("gh is not signed in: run gh auth login")
+            }
+            throw CLIError.failure("gh \(arguments.prefix(2).joined(separator: " ")) failed: \(message.prefix(300))")
+        }
+        return Data(result.out.utf8)
+    }
+
+    /// `--marker` (only with `--out`), checked; `fallback` without it.
+    static func mapMarker(_ ctx: Context, default fallback: String) throws -> String {
+        let marker = ctx.args[option: "marker"] ?? fallback
+        if ctx.args[option: "marker"] != nil, ctx.args[option: "out"] == nil { throw CLIError.usage("--marker needs --out FILE") }
+        guard MapFile.isValidMarker(marker) else { throw CLIError.usage("--marker: letters, digits, - and _ (up to 64)") }
+        return marker
+    }
+
+    /// Prints the block, or with `out` puts it between the marker's lines in that Markdown file.
+    static func writeBlock(_ lines: [String], out: String?, marker: String) throws {
+        guard let out else {
+            print(lines.joined(separator: "\n"))
+            return
+        }
+        switch MapFile.replaceBlock(path: absolutePath(out), marker: marker, with: lines) {
+        case .failure(let failure): throw CLIError.failure(failure.message)
+        case .success(let outcome):
+            switch outcome {
+            case .created: print("created \(out)")
+            case .replaced: print("updated the \(marker) block in \(out)")
+            case .appended: print("added the \(marker) block to \(out)")
+            case .unchanged: print("\(out) is up to date")
+            }
+        }
+    }
 }

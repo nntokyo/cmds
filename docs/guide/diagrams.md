@@ -56,6 +56,25 @@ cmds follows Mermaid's rules, so the chart matches GitHub's:
 - **Durations** are whole days or weeks (`3d`, `2w`). `excludes` (`weekends`, weekday names, dates), `includes` and `weekend friday` work as in Mermaid.
 - **Today** is a red line. `todayMarker off` hides it.
 - **Text after `;`, `#` or a `%`** in a task line is not part of the task, as in Mermaid. Write `:` in a label as `#58;`.
+- **Issue links:** a `#123` written as such links to the issue. A `#` written as the code `#35;` is shown as `#` and links nowhere.
+
+### Writing a roadmap from GitHub issues
+
+`cmds roadmap --project 6` writes a roadmap of this folder's GitHub repository as a `mermaid` block (#852). The issues come from your own `gh` (GitHub CLI); cmds keeps no token.
+- **Dates:** the start and target dates come from the date fields of GitHub Project 6, named Start date or Start and Target date or Target. Use `--start-field` and `--target-field` for other names, and `--owner` when the project belongs to another user or organization. An issue with one date gets a one-day bar. Issues without dates are listed in a comment at the end, not drawn.
+- **Status:** closed issues are `done`, and an open issue whose start has passed is `active`.
+- **Sections:** `--label bug,ui` makes one section per label, in that order. An issue goes under the first of them it has, and the rest go under Other. Without `--label`, there is one section per milestone when issues have milestones.
+- **Which issues:** `--repo OWNER/NAME` for another repository; `--state open` (the default), `closed` or `all`; `--limit N` (200 by default, up to 1,000).
+- **Writing the file:** `--out ROADMAP.md` writes it between `<!-- cmds:roadmap -->` markers, as `cmds er` does.
+
+Issue titles are written as text: a title such as `Section 2: fix` or one holding `%%`, `#` or `:` cannot change the chart. Each bar links to its own issue.
+
+### Writing a map of the team
+
+`cmds team map` writes the team board (`cmds team`) as a mind map. Under the root are your sidebar groups. Under each group is one node per agent pane: its id, tag, workspace, kind, state and for how long. Under each pane are the instructions from `cmds team send` that are still waiting or have a check to come. `--all` adds the other terminal panes, and `--group G` keeps one group.
+- **Nothing read from a pane** is written: no last lines and no error text.
+- **Names:** workspace and group names are written only when Settings › Agents › Orchestration › "Show agents the panes' last lines" is on. Otherwise workspaces are shown by id and groups are numbered.
+- **Where to keep it:** the map describes this Mac's panes. `--out FILE` (marker `team`) is best kept outside any repository you share.
 
 ## ER diagram
 
@@ -130,4 +149,4 @@ Diagrams inside lists or quotes are not drawn. Put them at the top level of the 
 - **Nothing in a diagram runs.** cmds builds the drawing from the parsed text, the page runs no scripts, and all text is escaped. The ER diagram controls are cmds' own script, kept apart from the page. It can only tell cmds that a table moved or which table to edit; cmds checks that, and edits happen in cmds' own sheet.
 - **Links** go only to `https`/`http` addresses (with any user name or password removed) and to the repository's issues.
 - **Each diagram has a text version** for VoiceOver, copying, find and printing: a list for a mind map, a table for a roadmap, and a table per entity plus a list of relationships for an ER diagram. Long labels are cut in the drawing but whole in the text version.
-- **Comment markers:** the lines `<!-- cmds:NAME -->` and `<!-- /cmds:NAME -->` (used by `cmds er`) are hidden. Any other HTML comment is shown, so a file cannot hide text from you.
+- **Comment markers:** the lines `<!-- cmds:NAME -->` and `<!-- /cmds:NAME -->` (used by `cmds er`, `cmds roadmap` and `cmds team map`) are hidden. Any other HTML comment is shown, so a file cannot hide text from you.

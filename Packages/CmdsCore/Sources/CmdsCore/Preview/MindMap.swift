@@ -75,7 +75,7 @@ struct MindMap: Equatable {
             case .failure(let problem): return .failure(.unsupported(line: line.number, problem.reason))
             }
             let label = MermaidMap.cleanLabel(node.label)
-            var entry = Node(label: label, shape: node.shape, issue: MermaidMap.issue(in: label), url: Self.url(in: label),
+            var entry = Node(label: label, shape: node.shape, issue: MermaidMap.issue(in: node.label), url: Self.url(in: label),
                              parent: nil, depth: 0)
             if nodes.isEmpty {
                 rootIndent = indent
