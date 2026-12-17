@@ -800,8 +800,9 @@ final class APIServer {
             var result: [String: JSONValue] = [
                 "text": .string(try controller.readText(paneID: pane, scrollback: scrollback, openedBy: try params.string("openedBy"))),
             ]
-            // With scrollback: the rows above the screen, so a reader can say why it got only a screenful (#969).
-            if scrollback != nil, let history = try controller.historyRowCount(paneID: pane) { result["history"] = .number(Double(history)) }
+            // Asked for (`withHistory`) with scrollback: the rows above the screen, so a reader can say why it got only a
+            // screenful (#969). Only on request: the SSH helper's sed fallback reads `text` as the result's last key.
+            if scrollback != nil, try params.bool("withHistory") == true, let history = try controller.historyRowCount(paneID: pane) { result["history"] = .number(Double(history)) }
             return .object(result)
 
         case "notify":

@@ -443,6 +443,7 @@ final class MCPServer {
             }
             let result = try call("pane.read_text", [
                 "pane": .string(pane), "openedBy": envPane.json, "scrollback": lines.map { .number(Double($0)) },
+                "withHistory": lines == nil ? nil : .bool(true),
             ], Self.requestTimeout)
             let text = result["text"]?.stringValue ?? ""
             var reply = text.isEmpty ? "(the pane shows no text)" : text

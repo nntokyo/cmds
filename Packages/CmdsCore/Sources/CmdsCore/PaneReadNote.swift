@@ -9,7 +9,7 @@ public enum PaneReadNote {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         let count = text.hasSuffix("\n") ? lines.count - 1 : lines.count
         guard count < asked else { return nil }
-        return "only the screen was read: the pane has no rows above it "
-            + "(full-screen programs such as Claude Code, vim and less keep no scrollback)"
+        return "\(count) of \(asked) lines: the pane has no rows above its screen (nothing has scrolled off yet, or "
+            + "a full-screen program such as Claude Code, vim or less is running; those keep no scrollback)"
     }
 }

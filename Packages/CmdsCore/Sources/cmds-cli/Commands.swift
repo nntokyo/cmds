@@ -539,6 +539,7 @@ extension CLI {
             let result = try ctx.call("pane.read_text", [
                 "pane": ctx.pane.json,
                 "scrollback": (scrollback ?? lines).map { .number(Double($0)) },
+                "withHistory": (scrollback ?? lines) == nil ? nil : .bool(true),
             ])
             if ctx.json { return ctx.printJSON(result) }
             let text = result["text"]?.stringValue ?? ""
