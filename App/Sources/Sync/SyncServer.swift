@@ -1105,13 +1105,14 @@ final class SyncServer {
         client.connection.send(data, thenClose: close)
     }
 
-    func sendPaneNotFound(_ paneID: String, to client: Client) {
-        sendError(.notFound, "pane not found: \(paneID.prefix(64))", to: client)
+    func sendPaneNotFound(_ paneID: String, to client: Client, request: String? = nil) {
+        sendError(.notFound, "pane not found: \(paneID.prefix(64))", to: client, request: request)
     }
 
-    func sendError(_ code: SyncErrorCode, _ message: String, to client: Client, close: Bool = false) {
+    func sendError(_ code: SyncErrorCode, _ message: String, to client: Client, close: Bool = false,
+                   request: String? = nil) {
         if close { client.closing = true }
-        send(.error(.init(code: code, message: message)), to: client, close: close)
+        send(.error(.init(code: code, message: message, request: request)), to: client, close: close)
     }
 
     private func broadcast(_ message: ServerMessage) {

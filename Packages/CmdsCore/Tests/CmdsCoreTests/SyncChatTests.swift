@@ -18,6 +18,18 @@ final class SyncChatTests: XCTestCase {
         XCTAssertEqual(try codec.decodeServerMessage(codec.encode(result)), result)
     }
 
+    /// Errors name the refused request (#1001); an error without the field (older Macs) still reads.
+    func testErrorNamesItsRequest() throws {
+        let codec = SyncCodec()
+        let named = ServerMessage.error(.init(code: .badRequest, message: "follow the pane's chat first",
+                                              request: "requestChat"))
+        XCTAssertEqual(try codec.decodeServerMessage(codec.encode(named)), named)
+        let older = ServerMessage.error(.init(code: .notFound, message: "pane not found: p1"))
+        let data = try codec.encode(older)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("request"))
+        XCTAssertEqual(try codec.decodeServerMessage(data), older)
+    }
+
     func testUnknownRefusalReadsAsOther() {
         var result = ServerMessage.ChatActionResult(id: "a", ok: false)
         result.reason = "somethingNew"
