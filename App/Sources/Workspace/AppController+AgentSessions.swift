@@ -448,6 +448,8 @@ extension AppController {
                            stopped: [String] = []) {
         guard session.agent == .claude, session.host == nil else { return }
         let sessionID = session.sessionID, configDir = session.configDir
+        // When the old process was stopped: as cmds quit for a restart (#980); a switch quits Claude Code just now.
+        let endedAt = reason == .restart ? SessionStore.lastSavedAt : Date()
         let title = reason == .restart
             ? String(localized: "Continue after cmds restarted", comment: "schedule history: an agent cut off by a restart was told to continue")
             : String(localized: "Continue after the account switch", comment: "schedule history: an agent moved to another Claude account was told to continue")
@@ -456,10 +458,10 @@ extension AppController {
             // id, so a run for this id would only be skipped as "a different session" (#722). Nothing to continue.
             guard AgentResume.hasConversation(session) else { return }
             let path = ClaudeTurnState.transcriptPath(sessionID: sessionID, configDir: configDir)
-            var jobs = path.map { ResumeNote.jobs(transcriptLines: ResumeNote.jobLines(path: $0), now: Date()) } ?? []
-            // An account switch names what its quit cut off from the processes (`stopped`); a restart has only the
-            // transcript to go by (#980).
-            if reason != .restart {
+            var jobs = path.map { ResumeNote.jobs(transcriptLines: ResumeNote.jobLines(path: $0), now: Date(), endedAt: endedAt) } ?? []
+            // An account switch names what its quit cut off from the processes (`stopped`); otherwise (a restart, or a
+            // restart while a switch was resuming) only the transcript tells (#980).
+            if !stopped.isEmpty {
                 jobs.removeAll { if case .background = $0.kind { return true } else { return false } }
             }
             let found = jobs

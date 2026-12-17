@@ -686,15 +686,18 @@ A resumed Claude Code waits at its prompt, and the jobs it scheduled in the sess
   `ScheduleWakeup` within a day did not stop it): "Your scheduled jobs ended with the old Claude Code process …:
   create them again with CronCreate as before (`3-58/5 * * * *`: “…”), then check them with CronList." (or, for a
   loop, to schedule its next wake-up again, with the time it was due). An idle session without jobs is only resumed.
-- **After cmds restarted**, also what else died with the old process (#980): one-time `CronCreate` jobs
-  (`recurring: false`) not run yet, and Bash commands the agent left running in the background (`run_in_background`)
-  since the last such note, within a day. When the time is known, cmds wakes the session itself with a one-time
+- Also what else died with the old process (#980): one-time `CronCreate` jobs (`recurring: false`) that had not run,
+  and, after a restart, Bash commands the agent left running in the background (`run_in_background`, within a day; ones
+  it stopped, that finished, or that an earlier restart already cut off are left out; after a switch they are named from
+  the processes, as above). When the time is known, cmds wakes the session itself with a one-time
   schedule **Wake-up after restart** (Window › Schedules) that types into the pane then, also after another restart or
   while the Mac slept (it runs once the Mac is back, up to 6 hours late): a one-time job's own prompt, or for a wait
   "cmds: it is the time your background wait `sleep 1500` was for (06:02). …". The note says so and asks the agent
-  not to start them again. A wait's end is known for a single `sleep N` of a minute or more, and for a `sleep` with
-  one literal date and time (`target=$(TZ=Asia/Tokyo date -j -f … "2026-12-18 04:00:30" +%s); sleep $((target-now))`).
-  Other background commands (builds, polling loops) are named, and the agent is told to check what they finished
+  not to start them again; a one-time job whose time passed while cmds was not running is named as passed. A wait's
+  end is known for a command without a loop and with one `sleep`: `sleep N` of a minute or more, or a `sleep` to one
+  literal date and time given to `date -j -f` (`target=$(TZ=Asia/Tokyo date -j -f … "2026-12-18 04:00:30" +%s); sleep
+  $((target-now))`; not with `-u` or a `TZ=` that is not a city). Other background commands (builds, polling loops)
+  are named, and the agent is told to check what they finished
   and, for a wait until a time, to use `cmds schedule add --at … --send … --to agent` rather than `sleep`, which
   stops counting while the Mac sleeps.
 

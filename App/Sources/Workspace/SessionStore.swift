@@ -160,10 +160,14 @@ enum SessionStore {
 
     /// Set when an unreadable session file could not be moved aside: saving would overwrite it (#3).
     @MainActor private static var saveBlocked = false
+    /// When the session file read by `load` was written: about when the previous cmds quit.
+    @MainActor static var lastSavedAt: Date?
 
     /// The saved session, or nil if there is none. An unreadable file is moved to `session.json.corrupt-<date>`
     /// (kept) and nil is returned, so the next save does not overwrite the user's workspaces (#3).
     @MainActor static func load() -> SessionState? {
+        // cmds writes the file last as it quits: its time is when the agents it ran were stopped (#980).
+        lastSavedAt = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.modificationDate]) as? Date
         switch StoredFile.load(SessionState.self, from: fileURL) {
         case .missing:
             return nil

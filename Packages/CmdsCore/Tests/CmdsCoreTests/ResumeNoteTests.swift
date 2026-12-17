@@ -103,13 +103,16 @@ final class ResumeNoteTests: XCTestCase {
             bash("b7", "sleep 4000", ago: 120),
             result("b7", "Command running in background with ID: bkill77. Output is being written to: x", ago: 120),
             Substring(#"{"type":"queue-operation","operation":"enqueue","timestamp":"\#(at(60))","content":"<task-notification>\n<task-id>bkill77</task-id>\n<status>killed</status>\n<summary>Background command was stopped</summary>\n</task-notification>"}"#),
+            bash("b8", "sleep 3600", ago: 180),
+            result("b8", "Command running in background with ID: buser88. Output is being written to: x", ago: 180),
+            Substring(#"{"type":"queue-operation","operation":"enqueue","timestamp":"\#(at(170))","content":"<task-notification>\n<task-id>buser88</task-id>\n<status>killed</status>\n</task-notification>"}"#),
             bash("b5", "sleep 3000", ago: 200),
             result("b5", "Command running in background with ID: bstop55. Output is being written to: x", ago: 200),
             use("s5", "TaskStop", #"{"task_id":"bstop55"}"#, ago: 150),
         ]
         let jobs = ResumeNote.jobs(transcriptLines: lines, now: now, timeZone: tokyo)
         XCTAssertEqual(jobs.map(\.id), ["03a47474", "bsleep1", "bwait22", "bpoll33", "bkill77"],
-                       "fired, finished, stopped and pre-restart ones are left out; one killed by Claude Code's quit stays")
+                       "fired, finished, stopped, killed by hand and pre-restart ones are left out; one killed by Claude Code's quit stays")
         XCTAssertEqual(jobs[0].kind, .once("7 9 18 12 *"))
         XCTAssertEqual(jobs[0].dueAt, Date(timeIntervalSince1970: (due.timeIntervalSince1970 * 1000).rounded(.down) / 1000))
         XCTAssertEqual(jobs[1].dueAt, now.addingTimeInterval(600), "sleep 1200 started 600 s ago")
@@ -137,6 +140,41 @@ final class ResumeNoteTests: XCTestCase {
         XCTAssertTrue(passed.contains("their time has passed"), passed)
     }
 
+    /// An earlier restart's tasks (reported `stopped` when that process resumed) are not told again; a one-time job
+    /// that came due while cmds was not running is told as passed (#980 review).
+    func testEarlierRestartAndMissedOneTime() throws {
+        func bash(_ id: String, _ command: String, ago: TimeInterval) -> Substring {
+            let input = String(decoding: try! JSONSerialization.data(withJSONObject: ["command": command, "run_in_background": true]), as: UTF8.self)
+            return use(id, "Bash", input, ago: ago)
+        }
+        func queued(_ task: String, _ status: String, ago: TimeInterval) -> Substring {
+            Substring(#"{"type":"queue-operation","operation":"enqueue","timestamp":"\#(at(ago))","content":"<task-notification>\n<task-id>\#(task)</task-id>\n<status>\#(status)</status>\n</task-notification>"}"#)
+        }
+        let missed = now.addingTimeInterval(-600)
+        let lines: [Substring] = [
+            bash("a1", "sleep 7200", ago: 9000),
+            result("a1", "Command running in background with ID: bold111. Output is being written to: x", ago: 9000),
+            queued("bold111", "killed", ago: 8000),      // the earlier quit
+            queued("bold111", "stopped", ago: 7900),     // reported when that process resumed
+            bash("a2", "sleep 5400", ago: 3000),
+            result("a2", "Command running in background with ID: bnew222. Output is being written to: x", ago: 3000),
+            use("o3", "CronCreate", #"{"cron":"1 2 3 4 *","prompt":"missed job","recurring":false}"#, ago: 2000),
+            Substring(#"{"type":"user","timestamp":"\#(at(2000))","toolUseResult":{"id":"0cc00000","nextFireAt":\#(Int(missed.timeIntervalSince1970 * 1000))},"message":{"content":[{"type":"tool_result","tool_use_id":"o3","content":"Scheduled one-shot task 0cc00000 (1 2 3 4 *). Session-only."}]}}"#),
+            queued("bnew222", "killed", ago: 1200),      // the quit now (cmds was down 20 minutes)
+            queued("bnew222", "stopped", ago: 5),        // written by the resume now
+        ]
+        let jobs = ResumeNote.jobs(transcriptLines: lines, now: now)
+        XCTAssertEqual(jobs.map(\.id), ["0cc00000", "bnew222"])
+        XCTAssertEqual(jobs[1].dueAt, now.addingTimeInterval(2400))
+        let note = try XCTUnwrap(ResumeNote.prompt(reason: .restart, cutOff: false, jobs: jobs, now: now))
+        XCTAssertTrue(note.contains("their time has passed: the one-time job `1 2 3 4 *`"), note)
+        // With cmds' quit time: the kill at the quit counts; a kill long before a later quit was the person's.
+        XCTAssertEqual(ResumeNote.jobs(transcriptLines: lines, now: now, endedAt: now.addingTimeInterval(-1201)).map(\.id),
+                       ["0cc00000", "bnew222"])
+        XCTAssertEqual(ResumeNote.jobs(transcriptLines: lines, now: now, endedAt: now.addingTimeInterval(-30)).map(\.id),
+                       [], "killed 20 minutes before cmds quit: not by the quit; the one-time job came due while it ran")
+    }
+
     func testWaitEnd() {
         let start = now
         XCTAssertEqual(ResumeNote.waitEnd("sleep 90", startedAt: start), start.addingTimeInterval(90))
@@ -146,6 +184,19 @@ final class ResumeNoteTests: XCTestCase {
         XCTAssertNil(ResumeNote.waitEnd("sleep 60; sleep 60", startedAt: start), "two sleeps")
         XCTAssertNil(ResumeNote.waitEnd("make test", startedAt: start))
         XCTAssertNil(ResumeNote.waitEnd("deep_sleep 600", startedAt: start))
+        XCTAssertEqual(ResumeNote.waitEnd("(sleep 600)", startedAt: start), start.addingTimeInterval(600))
+        // Times only from `date -j -f` with a known zone (#980 review).
+        let tokyo = TimeZone(identifier: "Asia/Tokyo")!
+        let utcTarget = #"t=$(date -j -u -f '%Y-%m-%d %H:%M:%S' "2026-11-29 15:12:00" +%s); sleep $((t-$(date +%s)))"#
+        XCTAssertNil(ResumeNote.waitEnd(utcTarget, startedAt: start, timeZone: tokyo), "-u")
+        XCTAssertNil(ResumeNote.waitEnd(#"TZ=UTC sleep $(( $(date -j -f '%Y-%m-%d %H:%M' '2026-12-18 19:00' +%s) - $(date +%s) ))"#,
+                                        startedAt: start, timeZone: tokyo), "TZ=UTC")
+        XCTAssertNil(ResumeNote.waitEnd(#"until [ "$(date +%H%M)" -ge 0225 ]; do sleep 60; done; sqlite3 db "select * where t >= '2026-12-10T15:00'""#,
+                                        startedAt: start, timeZone: tokyo), "a loop with a date in a query")
+        XCTAssertNil(ResumeNote.waitEnd(#"sleep $(( $(date +%s) )); gcloud logging read 'timestamp>="2026-12-17T19:14:00Z"'"#,
+                                        startedAt: start, timeZone: tokyo), "a stamp not given to date -j -f")
+        let local = #"now=$(date +%s); target=$(TZ=Asia/Tokyo date -j -f '%Y-%m-%d %H:%M:%S' "2026-12-18 04:00:30" +%s); sleep $((target-now))"#
+        XCTAssertEqual(ResumeNote.waitEnd(local, startedAt: start, timeZone: .gmt).map { Int($0.timeIntervalSince1970) }, 1797534030)
     }
 
     /// Against a real transcript when one is named (CMDS_TRANSCRIPT), read only; skipped otherwise.

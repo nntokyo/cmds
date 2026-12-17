@@ -161,43 +161,51 @@ public enum ResumeNote {
     // MARK: Jobs from the transcript
 
     /// Recurring session-only `CronCreate` jobs not cancelled (`CronDelete`) nor expired (7 days), and a `/loop` whose
-    /// last `ScheduleWakeup` (within a day) did not stop it. Also (#980) one-time session-only `CronCreate` jobs not due
-    /// yet, and Bash commands started in the background since the last note cmds typed (`notePrefixes`), within a day,
-    /// with no task notification or `TaskStop` since. `lines`: the transcript's lines that mention them (`jobLines`
-    /// picks them out of a large file).
-    public static func jobs(transcriptLines lines: [Substring], now: Date, timeZone: TimeZone = .current) -> [Job] {
+    /// last `ScheduleWakeup` (within a day) did not stop it. Also (#980), for the process that just ended (started after
+    /// cmds' last note and the last resume Claude Code recorded, `processStart`): one-time session-only `CronCreate`
+    /// jobs not run (due after it ended), and Bash commands it ran in the background, within a day, that did not end
+    /// by themselves, were not stopped with `TaskStop`, and were not killed before its quit (`finalQuit`).
+    /// `lines`: the transcript's lines that mention them (`jobLines` picks them out of a large file).
+    /// `endedAt`: about when the process was stopped (cmds quitting), so the `killed` notifications Claude Code wrote
+    /// then are told from kills before it; nil: its last cluster of them, if nothing but notifications came after.
+    public static func jobs(transcriptLines lines: [Substring], now: Date, timeZone: TimeZone = .current,
+                            endedAt: Date? = nil) -> [Job] {
         var pending: [String: (schedule: String, prompt: String, recurring: Bool)] = [:]  // tool_use id → CronCreate
         var crons: [(id: String, schedule: String, prompt: String, at: Date)] = []
-        var onces: [(id: String, schedule: String, prompt: String, due: Date?)] = []
+        var onces: [(id: String, schedule: String, prompt: String, due: Date?, at: Date)] = []
         var cancelled = Set<String>()
         var lastWakeup: (prompt: String, stop: Bool, at: Date, delay: TimeInterval?)?
         var bashPending: [String: String] = [:]  // tool_use id → command, run in the background
         var background: [(task: String, command: String, at: Date)] = []
         var ended = Set<String>()
+        var notes: [(task: String, status: String, at: Date)] = []  // task notifications
+        var noteTimes: [Date] = []  // cmds' own notes
+        var lastSeen = Date.distantPast
+        var lastActivity = Date.distantPast  // the agent's last tool call seen
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         for line in lines {
             guard let entry = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
+            let at = (entry["timestamp"] as? String).flatMap { iso.date(from: $0) } ?? now
+            if at > lastSeen, at <= now { lastSeen = at }
             // Claude Code 2.1.35x keeps a task notification in a queue entry ({"type":"queue-operation","content":"…"}).
             if entry["type"] as? String == "queue-operation", let text = entry["content"] as? String {
-                ended.formUnion(taskIDs(in: text))
+                notes += taskNotifications(in: text).map { ($0.task, $0.status, at) }
             }
             guard let message = entry["message"] as? [String: Any] else { continue }
-            let at = (entry["timestamp"] as? String).flatMap { iso.date(from: $0) } ?? now
-            // A user turn as text: a task notification ends a background command; cmds' own note after a restart or a
-            // switch means the process before it is gone, so what it left running and its one-time jobs were dealt
-            // with then.
+            // A user turn as text: a task notification, or cmds' own note after a restart or a switch (what the process
+            // before it left was dealt with then).
             let texts: [String] = (message["content"] as? String).map { [$0] }
                 ?? (message["content"] as? [[String: Any]])?.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil } ?? []
             for text in texts where entry["type"] as? String == "user" {
-                // One-time jobs too: the note named them, and the schedules cmds made in their place outlive restarts.
-                if notePrefixes.contains(where: { text.hasPrefix($0) }) { background.removeAll(); bashPending.removeAll(); onces.removeAll() }
-                ended.formUnion(taskIDs(in: text))
+                if notePrefixes.contains(where: { text.hasPrefix($0) }) { noteTimes.append(at) }
+                notes += taskNotifications(in: text).map { ($0.task, $0.status, at) }
             }
             guard let items = message["content"] as? [[String: Any]] else { continue }
             for item in items {
                 switch item["type"] as? String {
                 case "tool_use":
+                    if at <= now { lastActivity = max(lastActivity, at) }
                     let input = item["input"] as? [String: Any] ?? [:]
                     switch item["name"] as? String {
                     case "CronCreate":
@@ -236,7 +244,7 @@ public enum ResumeNote {
                         let result = entry["toolUseResult"] as? [String: Any]
                         let due = (result?["nextFireAt"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
                             ?? oneTimeDate(created.schedule, after: at, timeZone: timeZone)
-                        onces.append((String(text[range].dropFirst(5)), created.schedule, created.prompt, due))
+                        onces.append((String(text[range].dropFirst(5)), created.schedule, created.prompt, due, at))
                         break
                     }
                     // "Scheduled recurring job 89b1ef41 (…). … Session-only (not written to disk, …)"
@@ -258,12 +266,41 @@ public enum ResumeNote {
         if let wake = lastWakeup, !wake.stop, now.timeIntervalSince(wake.at) < 86400 {
             result.append(Job(kind: .loop, prompt: wake.prompt, dueAt: wake.delay.map { wake.at.addingTimeInterval($0) }))
         }
-        // Not fired yet (one that came due while the old process lived fired then and deleted itself).
-        for once in onces where !cancelled.contains(once.id) {
-            guard let due = once.due, due > now else { continue }
+        // The process that just ended: it quit at the last `killed` cluster Claude Code writes when it quits (else at the
+        // transcript's last entry), and started after the last note cmds typed and the last `stopped` notification
+        // (written when an earlier process was resumed). Notifications after the quit belong to the resume now.
+        let kills = notes.filter { $0.status == "killed" }.map(\.at)
+        let finalQuit: Date?
+        if let endedAt {
+            finalQuit = kills.filter { $0 >= endedAt.addingTimeInterval(-quitCluster) }.max()
+        } else {
+            // Without the quit time: the last cluster, unless the session did more after it.
+            finalQuit = kills.max().flatMap { $0 >= lastActivity.addingTimeInterval(-quitCluster) ? $0 : nil }
+        }
+        let quitAt = finalQuit ?? endedAt ?? lastSeen
+        let processStart = (noteTimes + notes.filter { $0.status == "stopped" }.map(\.at)).filter { $0 < quitAt }.max()
+            ?? .distantPast
+        for note in notes {
+            switch note.status {
+            case "killed":
+                // Killed at the quit: died with the process. Killed earlier (by the person, or with a subagent): ended.
+                if let finalQuit, note.at >= finalQuit.addingTimeInterval(-quitCluster) { continue }
+                ended.insert(note.task)
+            case "stopped":
+                // Resumed after an earlier quit: Claude Code told the agent then. One written by the resume now is
+                // after the quit and is about the process that just ended.
+                if note.at < quitAt { ended.insert(note.task) }
+            default:
+                ended.insert(note.task)
+            }
+        }
+        // Not run: one that came due while the old process lived ran then and deleted itself; one due after it ended
+        // is restored (still ahead) or told (passed while cmds was not running).
+        for once in onces where !cancelled.contains(once.id) && once.at > processStart {
+            guard let due = once.due, due > quitAt else { continue }
             result.append(Job(kind: .once(once.schedule), prompt: once.prompt, id: once.id, dueAt: due))
         }
-        for job in background where !ended.contains(job.task) && now.timeIntervalSince(job.at) < 86400 {
+        for job in background where !ended.contains(job.task) && job.at > processStart && now.timeIntervalSince(job.at) < 86400 {
             result.append(Job(kind: .background(ClaudeBackgroundCommands.flatten(job.command)), prompt: job.command, id: job.task,
                               dueAt: waitEnd(job.command, startedAt: job.at, timeZone: timeZone)))
         }
@@ -273,18 +310,17 @@ public enum ResumeNote {
     /// How the notes cmds types into a resumed session begin (`prompt`).
     static let notePrefixes = ["cmds was restarted", "cmds moved this session"]
 
-    /// The task ids of the task notifications in `text` that say the task ended by itself. Claude Code also writes
-    /// one with `<status>killed</status>` when it quits (cmds restarting) and one with `stopped` ("didn't finish before
-    /// the previous session ended") when it resumes: those died with the process and are not counted as ended.
-    static func taskIDs(in text: String) -> [String] {
+    /// Claude Code writes `killed` notifications for every running task within moments when it quits.
+    static let quitCluster: TimeInterval = 15
+
+    /// The task notifications in `text`: task id and status (`completed`, `failed`; `killed` when the task was stopped,
+    /// also by Claude Code quitting; `stopped` when a resumed session reports a task its previous process left).
+    static func taskNotifications(in text: String) -> [(task: String, status: String)] {
         guard text.contains("<task-notification>") else { return [] }
-        var ids: [String] = []
-        for block in text.components(separatedBy: "<task-notification>").dropFirst() {
-            guard let id = tag("task-id", in: block) else { continue }
-            if let status = tag("status", in: block), ["killed", "stopped"].contains(status) { continue }
-            ids.append(id)
+        return text.components(separatedBy: "<task-notification>").dropFirst().compactMap { block in
+            guard let id = tag("task-id", in: block) else { return nil }
+            return (id, tag("status", in: block) ?? "")
         }
-        return ids
     }
 
     private static func tag(_ name: String, in text: String) -> String? {
@@ -293,25 +329,28 @@ public enum ResumeNote {
         return String(text[open.upperBound..<close.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// When a background command that only waits ends (#980): one `sleep N` (seconds, or with s/m/h) and no loop gives
-    /// `startedAt` + N, when N is a minute or more; a `sleep` with exactly one literal "YYYY-MM-DD HH:MM[:SS]" gives
-    /// that time (in the zone of a literal `TZ=Area/City`, else `timeZone`). Anything else (polling loops, waits for
-    /// a condition) is nil: cmds cannot tell when it would have ended.
+    /// When a background command that only waits ends (#980), for commands without a loop (`while`, `until`, `for`)
+    /// and with one `sleep`: `sleep N` (seconds, or with s/m/h) gives `startedAt` + N, when N is a minute or more; a
+    /// `sleep` whose target is one literal "YYYY-MM-DD HH:MM[:SS]" given to `date -j -f` gives that time, in the zone
+    /// of a literal `TZ=Area/City`, else `timeZone` (nil with `-u`, another `TZ=`, or a stamp with Z or an offset).
+    /// Anything else (polling loops, waits for a condition) is nil: cmds cannot tell when it would have ended.
     public static func waitEnd(_ command: String, startedAt: Date, timeZone: TimeZone = .current) -> Date? {
         let sleeps = command.ranges(of: #"(^|[\s;&|(])sleep\s"#)
-        guard sleeps.count == 1 else { return nil }
-        if command.ranges(of: #"(^|[\s;&|(])(while|until|for)\s"#).isEmpty,
-           let match = command.firstMatch(of: #"(^|[\s;&|(])sleep\s+(\d+)([smh]?)(\s|$|;|&)"#),
+        guard sleeps.count == 1, command.ranges(of: #"(^|[\s;&|(])(while|until|for)\s"#).isEmpty else { return nil }
+        if let match = command.firstMatch(of: #"(^|[\s;&|(])sleep\s+(\d+)([smh]?)(\s|$|;|&|\))"#),
            let value = Double(match[2]) {
             let seconds = value * (match[3] == "m" ? 60 : match[3] == "h" ? 3600 : 1)
             return seconds >= 60 ? startedAt.addingTimeInterval(seconds) : nil
         }
-        let stamps = command.allMatches(of: #"(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(:(\d{2}))?"#)
-        guard stamps.count == 1 else { return nil }
-        let zone = command.firstMatch(of: #"TZ=([A-Za-z_]+/[A-Za-z_]+)"#).flatMap { TimeZone(identifier: $0[1]) } ?? timeZone
+        let stamps = command.allMatches(of: #"date\s+-j\s+-f\s+('[^']*'|"[^"]*")\s+["']?(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(:(\d{2}))?["'\s]"#)
+        guard stamps.count == 1, command.allMatches(of: #"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}"#).count == 1,
+              command.ranges(of: #"date\s+(-[a-z]+\s+)*-u\b"#).isEmpty else { return nil }
+        let zones = command.allMatches(of: #"TZ=(\S+)"#)
+        guard zones.allSatisfy({ $0[1].range(of: #"^[A-Za-z_]+/[A-Za-z_]+$"#, options: .regularExpression) != nil }) else { return nil }
+        let zone = zones.first.flatMap { TimeZone(identifier: $0[1]) } ?? timeZone
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        let s = stamps[0]
+        let s = Array(stamps[0].dropFirst(1))  // without the format
         let parts = DateComponents(year: Int(s[1]), month: Int(s[2]), day: Int(s[3]), hour: Int(s[4]), minute: Int(s[5]),
                                    second: Int(s[7]) ?? 0)
         return calendar.date(from: parts)
