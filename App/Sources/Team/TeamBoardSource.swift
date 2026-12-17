@@ -289,7 +289,7 @@ final class TeamBoardSource {
         let limits = usage.flatMap { usage in
             usage.limits.isEmpty ? controller.activeAgentLimits(now: now).first { $0.agent == usage.agent }?.limits : usage.limits
         }
-        return TeamMember(
+        var member = TeamMember(
             pane: pane.id, tag: pane.scheduleTag, workspace: workspace.id, workspaceTitle: workspace.displayTitle,
             group: workspace.group, host: pane.ssh?.launch.host, kind: kind, agent: agentName(kind, pane: pane.id),
             account: kind == .claude ? pane.claudeAccount : nil,
@@ -300,6 +300,10 @@ final class TeamBoardSource {
             last: TeamBoard.last(observation, state: reading.state), program: observation.program,
             lastCommand: kind == .terminal ? pane.lastCommand : nil,
             devices: DeviceService.shared.users.names(pane: pane.id, now: now), isSelf: pane.id == caller)
+        if reading.state == .asks, reading.ask == .question, let question = ClaudeQuestionScreen.parse(screen) {
+            member.question = TeamQuestion(question)
+        }
+        return member
     }
 
     private func agentName(_ kind: MemberKind, pane: String) -> String? {

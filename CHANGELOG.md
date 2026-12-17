@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `cmds team answer --pane P --question TEXT (--choice N --label LABEL | --text TEXT)` lets a managing agent answer
+  Claude Code's question in another pane (one question, one choice). It is off until you turn on Settings › Agents ›
+  Orchestration › Let a managing agent answer agents’ questions. The screen is read before the keys, after them and
+  before Return. A permission prompt is refused. The board's `question` gives the text and options, and the Manage
+  other agents skill answers only when the task settles the answer and the question asks no approval (#838).
+
 ### Fixed
 
 - Picking an option of a Claude Code question (AskUserQuestion) from the menu bar's reply panel, the chat view or the
