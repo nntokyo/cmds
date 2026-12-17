@@ -40,8 +40,10 @@ its text exactly. Equal text with no pending delivery is other text.
 
 **Raw sends:** `pane.send` / `cmds send` / `terminal_send` are refused with "the pane shows a question only the user
 answers" when all of these hold:
-- the caller is an agent: the request comes from a pane's own CLI (`CMDS_PANE_ID` set) or from MCP;
-- the target shows `choiceOnScreen`, a permission prompt or an account question.
+- the caller is an agent: the request comes from a pane's own CLI (`CMDS_PANE_ID` set) or from MCP, or (#965) the
+  calling process (the socket's peer) runs in the terminal of a pane where an agent runs, whatever it declares;
+- the target's live rows (not a view scrolled back over old output) show `choiceOnScreen`, a permission prompt or an
+  account question.
 
 A person's `cmds send` from a terminal without an agent is unchanged.
 
