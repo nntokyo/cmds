@@ -7,34 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.140.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.140.0</link>
-      <sparkle:version>164</sparkle:version>
-      <sparkle:shortVersionString>0.140.0</sparkle:shortVersionString>
+      <title>cmds 0.141.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.141.0</link>
+      <sparkle:version>165</sparkle:version>
+      <sparkle:shortVersionString>0.141.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Thu, 17 Dec 2026 22:57:59 GMT</pubDate>
+      <pubDate>Thu, 17 Dec 2026 23:16:10 GMT</pubDate>
       <description><![CDATA[
-<h3>追加</h3>
-<ul>
-<li>iPhone・iPad で、Claude Code や Antigravity が動いているペインの会話をチャットとして表示できるようにしました（ターミナル / チャット）。前の会話の表示、Mac のチャット表示と同じ確認を通る送信、エージェントの質問へのボタンでの回答、停止ができます。iPhone 側は次の App Store 版から使えます（#593）。</li>
-</ul>
 <h3>修正</h3>
 <ul>
-<li>メニューバーの返信パネルが、長い選択肢が多いときも画面に収まるようにしました。まず画面の写しを、次に選択肢の行数を縮めます（#990）。</li>
-</ul>
-<h3>Added</h3>
-<ul>
-<li>iPhone and iPad: a pane running Claude Code or Antigravity shows its conversation as a chat (Terminal / Chat), with earlier messages, a message box that sends as the Mac's chat view does, the agent's questions as buttons and Stop. The phone side comes with the next App Store version (#593).</li>
+<li><code>CMDS_PANE_ID</code> を外して <code>cmds team send</code> を使ったエージェントのペインを、送り主として記録するようにしました。これまでは送り主が空になり、<code>--check</code> の知らせが届きませんでした（#993）。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>The menu bar's reply panel fits the screen with many long choices: the screen mirror gets shorter first, then the choices (#990).</li>
+<li>A team order sent from an agent's pane without <code>CMDS_PANE_ID</code> records that pane as its sender, so <code>--check</code> tells it how the order went (#993).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.140.0/cmds-0.140.0.dmg" length="23344433" type="application/octet-stream" sparkle:edSignature="hZRD67Rlw5s8Xf5y5T9Tkax67m+fA95xFtV/8vs58+YuAP8Dz9DXB3G+l+wY5NHYX2KA2NKiV46JWVZw9GBMCg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.141.0/cmds-0.141.0.dmg" length="23345127" type="application/octet-stream" sparkle:edSignature="g3nag73tO0xitkUjCpnTScjCrpfwCjaR/Hdng8lF8uOFLYtYMpuItKszupl1bUihJrc1XrwqGHzen64luCTQCA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: D0fDgrv28vcQ0qtoU21yULnXsQ2ZrPEfFdCbeYVsV9Dxmrdsoa+DyogTS4/VLhqc5ynZojbL3DigmUj7J0clBQ==
-length: 2431
+edSignature: 0/gnWg6ltZXKdK3qEe1Pyf0dEk0wBW0MrYBRFibL6Uo6kKF29iP0xPILLrzCXXBLTt7RTANMLT4YSLeV6aQ7Aw==
+length: 1781
 -->
