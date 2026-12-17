@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.134.0] - 2026-12-18
+
 ### Changed
 
 - `cmds read --lines N` and the MCP tool `terminal_read` say when they return only the screen because the pane has
