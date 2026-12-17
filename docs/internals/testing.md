@@ -94,7 +94,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   drag an edge of the shown window, with the test instance in front.
   `debug.map_action {pane, index?}` (#852) returns a preview pane's map actions (`text`, `tag`, `line`) and, with `index`,
   sends a DOM click to that `cmds-map-action` link in the page (the path a mouse click takes); read and answer the
-  sheet it opens with `debug.close_confirm` (`answer`, `button` 0 = Cancel, 1 = Send) With `order` instead, it clicks that team
+  sheet it opens with `debug.close_confirm` (`answer`, `button` 0 = Cancel, 1 = Send). With `order` instead, it clicks that team
   map order link (`orders` lists the page's order ids); its read-only record sheet has one button (0).
   `debug.title_buttons {width?, press?}` returns the focused pane's title bar buttons as they are now
   (`{"shown": [{title, enabled, on}], "overflow": [titles moved to the … menu], "more": [the … menu's titles, "—" for

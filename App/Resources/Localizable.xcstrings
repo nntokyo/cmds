@@ -10577,6 +10577,39 @@
         }
       }
     },
+    "Delivered": {
+      "comment": "Team order state (#852): typed, and the agent started on it",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "届いた"
+          }
+        }
+      }
+    },
+    "Typed, not confirmed": {
+      "comment": "Team order state (#852): typed, the agent was not seen starting",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力済み（未確認）"
+          }
+        }
+      }
+    },
+    "Checked: %@": {
+      "comment": "Team map order sheet (#852): when the check ran",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認した時刻：%@"
+          }
+        }
+      }
+    },
     "Not Now": {
       "localizations": {
         "ja": {

@@ -96,20 +96,31 @@ extension AppController {
         var lines = [
             String(localized: "To: pane \(order.toPane) (\(order.toTag)) in “\(oneLine(order.toWorkspace))”",
                    comment: "Team map order sheet (#852): the pane the order went to"),
-            String(localized: "State: \(order.outcome.rawValue)", comment: "Team map order sheet (#852): waiting, delivered, …"),
+            String(localized: "State: \(Self.orderStateName(order.outcome))", comment: "Team map order sheet (#852): waiting, delivered, …"),
             String(localized: "Kept: \(time(order.queuedAt))", comment: "Team map order sheet (#852): when it was queued"),
         ]
         if let typed = order.typedAt {
             lines.append(String(localized: "Typed: \(time(typed))", comment: "Team map order sheet (#852): when it was typed"))
         }
         if let checked = order.checkedAt {
-            lines.append(String(localized: "Checked: \(time(checked)) \(oneLine(order.checkNote ?? ""))",
-                                comment: "Team map order sheet (#852): the check and what it found"))
+            let note = oneLine(order.checkNote ?? "").trimmingCharacters(in: .whitespaces)
+            lines.append(note.isEmpty ? String(localized: "Checked: \(time(checked))", comment: "Team map order sheet (#852): when the check ran")
+                : String(localized: "Checked: \(time(checked)) \(note)", comment: "Team map order sheet (#852): the check and what it found"))
         } else if let check = order.checkAt {
             lines.append(String(localized: "Check: \(time(check))", comment: "Team map order sheet (#852): when the check is due"))
         }
         alert.informativeText = lines.joined(separator: "\n") + "\n\n" + oneLine(order.summary)
         if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+    }
+
+    private static func orderStateName(_ outcome: TeamOrder.Outcome) -> String {
+        switch outcome {
+        case .waiting: String(localized: "Waiting")
+        case .delivered: String(localized: "Delivered", comment: "Team order state (#852): typed, and the agent started on it")
+        case .unconfirmed: String(localized: "Typed, not confirmed", comment: "Team order state (#852): typed, the agent was not seen starting")
+        case .cancelled: String(localized: "Cancelled")
+        case .failed: String(localized: "Failed")
+        }
     }
 
     private func showMapActionProblem(_ text: String, in window: NSWindow?) {
