@@ -22195,6 +22195,26 @@
           }
         }
       }
+    },
+    "The stall notice has no pane to tell" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停滞の通知を伝えるペインがありません"
+          }
+        }
+      }
+    },
+    "The pane it tells is not open or cannot be typed into, so stalled panes go untold. Choose another pane with: cmds stall notice --to PANE" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "伝える先のペインが開いていないか入力できないため、停滞しているペインが伝わっていません。別のペインを選んでください：cmds stall notice --to ペイン"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

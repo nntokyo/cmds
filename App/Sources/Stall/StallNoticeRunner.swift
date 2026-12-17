@@ -1,5 +1,6 @@
 import AppKit
 import CmdsCore
+import UserNotifications
 
 /// Tells one pane about panes that are stuck (`cmds stall`, API `stall.*`; docs/guide/queue.md "Stalled panes").
 /// `StallNotice` decides; this class looks at the panes once a minute (the agents that ask for input, as `cmds idle`
@@ -20,6 +21,10 @@ final class StallNoticeRunner {
     /// When this runner first saw each pane in error (#849): counted from its own checks, so an error is told
     /// `errorMinutes` after it was seen, not from an older reading of the board.
     private var errorSince: [String: Date] = [:]
+    /// Since when checks have found stalls but not the pane to tell (#919), and whether the person was told about it
+    /// (once, until the pane is open again, the notice is turned off or another pane is chosen).
+    private var targetMissingSince: Date?
+    private var toldTargetMissing = false
 
     init(controller: AppController, supportDirectory: URL = CmdsEnv.supportDirectoryURL()) {
         self.controller = controller
@@ -114,6 +119,7 @@ final class StallNoticeRunner {
     func check() {
         guard settings.enabled else {
             errorSince = [:]
+            forgetTargetMissing()
             return
         }
         let now = Date()
@@ -125,7 +131,11 @@ final class StallNoticeRunner {
             scheduleLog.error("stall notice: the list could not be written: \(error.localizedDescription, privacy: .public)")
         }
         for id in StallNotice.stale(stalls, state: &state, waiting: Set(waitingLines)) { try? controller.paneQueue.cancel(id: id) }
-        guard let target else { return }
+        guard let target else {
+            noteTargetMissing(stalls, now: now)
+            return
+        }
+        forgetTargetMissing()
         var kept = 0
         let due = StallNotice.due(stalls, state: &state, now: now, repeatsIdle: settings.idleRepeat)
         for stall in StallNotice.toKeep(due, state: &state, now: now) {
@@ -137,6 +147,42 @@ final class StallNoticeRunner {
         guard kept > 0 else { return }
         last = (now, kept)
         scheduleLog.info("stall notice: \(kept) lines kept")
+    }
+
+    static let targetMissingNotice = "cmds.stall.target-missing"
+
+    /// The pane that is told is not open, or cannot be typed into (closing, an SSH pane), while other panes stall:
+    /// the notice used to stop without a word (#919). Told once, after two minutes of it (a restart or a pane being
+    /// moved is not a closure).
+    private func noteTargetMissing(_ stalls: [StallNotice.Stall], now: Date) {
+        // The tagged pane's own stalls do not count: it is the one that would be told.
+        let tagged = settings.toTag.map { tag in Set(controller.workspaces.flatMap(\.orderedPanes)
+            .filter { $0.scheduleTag == tag }.map(\.id)) } ?? []
+        let others = stalls.filter { stall in
+            stall.kind != .context && !(stall.pane.map(tagged.contains) ?? false)
+        }
+        guard !others.isEmpty else {
+            targetMissingSince = nil
+            return
+        }
+        let since = targetMissingSince ?? now
+        targetMissingSince = since
+        guard now.timeIntervalSince(since) >= 2 * Self.checkInterval - 5, !toldTargetMissing else { return }
+        toldTargetMissing = true
+        scheduleLog.info("stall notice: the pane that is told is not open; \(others.count) stalls untold")
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "The stall notice has no pane to tell", comment: "notification title (#919)")
+        content.body = String(localized: "The pane it tells is not open or cannot be typed into, so stalled panes go untold. Choose another pane with: cmds stall notice --to PANE",
+                              comment: "notification (#919)")
+        content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.targetMissingNotice, content: content, trigger: nil))
+    }
+
+    private func forgetTargetMissing() {
+        targetMissingSince = nil
+        guard toldTargetMissing else { return }
+        toldTargetMissing = false
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.targetMissingNotice])
     }
 
     // MARK: API
@@ -186,6 +232,7 @@ final class StallNoticeRunner {
                 throw RPCError(code: 500, message: "the setting could not be saved: \(error.localizedDescription)")
             }
             let startsOver = StallNotice.startsOver(from: settings, to: changed)
+            if changed.toTag != settings.toTag || changed.enabled != settings.enabled { forgetTargetMissing() }
             settings = changed
             if startsOver {
                 state = StallNotice.State()
