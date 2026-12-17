@@ -340,7 +340,9 @@ or `cmds notify` targets it — unless it is the pane you are looking at. The si
 notification text; a macOS notification appears when cmds is in the background, and a connected iPhone gets one too.
 Focusing the pane clears the ring; typing in the pane, or its agent working again (see [Agent state](#agent-state)),
 also clears the notification text. **Pane › Jump to Latest Attention** (⇧⌘U) goes to the most recent one. Setting this up
-for coding agents: [ai-agents.md](ai-agents.md#attention-how-a-pane-lights-up).
+for coding agents: [ai-agents.md](ai-agents.md#attention-how-a-pane-lights-up). When cmds's notifications are turned
+off in System Settings › Notifications, Settings › General says so under **Notify when a command finishes** and opens
+that setting; the ring and the sidebar work either way.
 
 Notification text has a level that shows at a glance which workspace needs you:
 

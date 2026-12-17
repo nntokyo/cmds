@@ -29,7 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
+            Task { @MainActor in NotificationPermission.shared.refresh() }
+        }
         // A Claude account hit its limit: one click continues the session with the next account (AppController+Accounts).
         let switchAccount = UNNotificationAction(identifier: AppController.accountSwitchAction,
                                                  title: String(localized: "Continue with Next Account"), options: [])
@@ -141,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         controller.windowDidBecomeKey()
+        NotificationPermission.shared.refresh()
     }
 
     /// Closing the window must not end the terminals (and the agents in them): cmds keeps running; the Dock icon

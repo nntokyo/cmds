@@ -76,6 +76,27 @@ final class MCPServer {
         return text
     }
 
+    /// notify_user's answer from the app's `spoken` and `notification` (#919; absent from older apps: the old
+    /// wording). `off`: macOS shows no banner for cmds, so the agent must not believe one appeared.
+    static func notifyReply(spoken: String?, notification: String?) -> String {
+        let told: String
+        switch notification {
+        case "off":
+            told = "Told the user in the cmds window (sidebar, your pane's ring; a connected iPhone gets it too), but "
+                + "no notification banner appeared on the Mac: cmds's notifications are turned off in macOS System Settings"
+        case "notNeeded": told = "Told the user (sidebar; they are looking at cmds, so no notification was needed)"
+        default: told = "Told the user (sidebar, notification)"
+        }
+        let reply: String
+        switch spoken {
+        case "queued": reply = told + " and the assistant reads it out."
+        case "tooSoon": reply = told + "; not read out: your workspace had a message read out less than 30 s ago."
+        case "queueFull": reply = told + "; not read out: several messages are already waiting to be read out."
+        default: reply = told + "."
+        }
+        return notification == "off" ? reply + " If it is urgent and they may be away, say so in your reply as well." : reply
+    }
+
     /// notify_user: characters of a message at most.
     static let notifyUserLimit = 1000
 
@@ -575,12 +596,8 @@ final class MCPServer {
                 }
             }
             let result = try newMethod("agent.notify_user") { try call("agent.notify_user", params, Self.requestTimeout) }
-            switch result["spoken"]?.stringValue {
-            case "queued": return [Self.text("Told the user (sidebar, notification) and the assistant reads it out.")]
-            case "tooSoon": return [Self.text("Told the user (sidebar, notification); not read out: your workspace had a message read out less than 30 s ago.")]
-            case "queueFull": return [Self.text("Told the user (sidebar, notification); not read out: several messages are already waiting to be read out.")]
-            default: return [Self.text("Told the user (sidebar, notification).")]
-            }
+            return [Self.text(Self.notifyReply(spoken: result["spoken"]?.stringValue,
+                                               notification: result["notification"]?.stringValue))]
         case "list_schedules":
             let list = try decode(try call("schedule.list", [:], Self.requestTimeout), as: ScheduleList.self, what: "schedule list")
             guard !list.schedules.isEmpty else { return [Self.text("No schedules. To suggest one, use propose_schedule.")] }
