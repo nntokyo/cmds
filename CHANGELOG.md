@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.130.0] - 2026-12-17
+
 ### Added
 
 - A mind map node or roadmap task whose label names a pane by its tag (`@t1a2b3c4d`) is a link in the preview. Clicking
