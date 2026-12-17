@@ -59,20 +59,72 @@ public enum PreviewText {
             let even = allowCutEnd && data.count % 2 == 1 ? data.dropLast() : data
             return String(data: even, encoding: .utf16).map { Decoded(text: stripBOM($0), encoding: "UTF-16") }
         }
-        // ISO-2022-JP is 7-bit with escape sequences: only when one is there (ASCII alone is UTF-8 already).
-        let candidates: [(String.Encoding, String)] = data.contains(0x1B)
-            ? [(.iso2022JP, "ISO-2022-JP")]
-            // EUC-JP first: its bytes also decode as Shift_JIS half-width katakana, while Shift_JIS lead bytes
-            // 0x81–0x9F are not valid EUC-JP.
-            : [(.japaneseEUC, "EUC-JP"), (.shiftJIS, "Shift_JIS")]
-        for (encoding, name) in candidates {
-            for cut in 0...(allowCutEnd ? 1 : 0) where data.count >= cut {
-                if let text = String(data: data.dropLast(cut), encoding: encoding), plausible(text) {
-                    return Decoded(text: text, encoding: name)
+        // NUL bytes without a byte order mark: UTF-16 or binary, never one of the Japanese encodings.
+        if data.contains(0) { return nil }
+        if hasISO2022Escape(data) {
+            // An escape sequence cut at the end of a first part: up to its 3 bytes.
+            for cut in 0...(allowCutEnd ? 3 : 0) where data.count >= cut {
+                if let text = String(data: data.dropLast(cut), encoding: .iso2022JP), plausible(text) {
+                    return Decoded(text: text, encoding: "ISO-2022-JP")
                 }
             }
+            return nil
+        }
+        // Foundation's decoders accept bytes no Japanese text has (a Latin-1 "é" followed by a letter reads as a
+        // kanji), so the byte structure decides first; a character cut at the end is allowed, as a file being
+        // written (a live log) often ends in one. EUC-JP first: its bytes also fit Shift_JIS half-width katakana.
+        let bytes = [UInt8](data)
+        if let end = eucJPLength(bytes), let text = String(data: data.prefix(end), encoding: .japaneseEUC), plausible(text) {
+            return Decoded(text: text, encoding: "EUC-JP")
+        }
+        if let end = shiftJISLength(bytes), let text = String(data: data.prefix(end), encoding: .shiftJIS), plausible(text) {
+            return Decoded(text: text, encoding: "Shift_JIS")
         }
         return nil
+    }
+
+    /// How many leading bytes are well-formed EUC-JP with at least one two-byte character (the rest: one character
+    /// cut at the end); nil when a byte does not fit.
+    static func eucJPLength(_ b: [UInt8]) -> Int? {
+        var i = 0, pairs = 0
+        func inRange(_ k: Int, _ lo: UInt8, _ hi: UInt8) -> Bool? { k < b.count ? (b[k] >= lo && b[k] <= hi) : nil }
+        while i < b.count {
+            let c = b[i]
+            let width: Int
+            let ok: Bool?
+            switch c {
+            case 0x00...0x7F: i += 1; continue
+            case 0x8E: width = 2; ok = inRange(i + 1, 0xA1, 0xDF)
+            case 0x8F: width = 3; ok = inRange(i + 1, 0xA1, 0xFE).flatMap { $0 ? inRange(i + 2, 0xA1, 0xFE) : false }
+            case 0xA1...0xFE: width = 2; ok = inRange(i + 1, 0xA1, 0xFE)
+            default: return nil
+            }
+            switch ok {
+            case true?: i += width; pairs += 1
+            case false?: return nil
+            case nil: return pairs > 0 ? i : nil // cut at the end
+            }
+        }
+        return pairs > 0 ? i : nil
+    }
+
+    /// The same for Shift_JIS. Half-width katakana alone (0xA1–0xDF, also every Latin-1 letter) is no evidence: it
+    /// takes one two-byte character.
+    static func shiftJISLength(_ b: [UInt8]) -> Int? {
+        var i = 0, pairs = 0
+        while i < b.count {
+            let c = b[i]
+            switch c {
+            case 0x00...0x7F, 0xA1...0xDF: i += 1
+            case 0x81...0x9F, 0xE0...0xFC:
+                guard i + 1 < b.count else { return pairs > 0 ? i : nil } // cut at the end
+                let t = b[i + 1]
+                guard (0x40...0x7E).contains(t) || (0x80...0xFC).contains(t) else { return nil }
+                i += 2; pairs += 1
+            default: return nil
+            }
+        }
+        return pairs > 0 ? i : nil
     }
 
     /// Shift_JIS decodes almost any byte string; a real Japanese text has no C1 controls or private-use characters

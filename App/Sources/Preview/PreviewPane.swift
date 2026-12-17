@@ -290,8 +290,12 @@ final class PreviewPane: NSView {
         // where Quick Look or the image view would show only an icon or nothing (#919).
         let files = FileManager.default
         var isFolder: ObjCBool = false
-        if files.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue, !files.isReadableFile(atPath: path) {
-            return .text
+        // Opened for real, not `isReadableFile`: access(2) can disagree with open (ACLs, network volumes, TCC). A
+        // non-blocking open, so a named pipe never stalls the window.
+        if files.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue {
+            let fd = Darwin.open(path, O_RDONLY | O_NONBLOCK)
+            if fd < 0 { return .text }
+            Darwin.close(fd)
         }
         switch format {
         case .markdown: return .markdown
