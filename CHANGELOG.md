@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A device's live view no longer freezes silently: when the device shuts down or stops sending its screen, a line
+  under the pane's header says so with a Resume button, within about 10 seconds instead of minutes. Live views
+  restored after cmds restarts resume by themselves when the device runs (#919).
+
 ## [0.124.0] - 2026-12-17
 
 ### Fixed

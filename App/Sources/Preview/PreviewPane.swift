@@ -30,6 +30,8 @@ final class PreviewPane: NSView {
     private var playerView: AVPlayerView?
     private(set) var editorBar: VideoEditorBar?
     private let contentHost = NSView()
+    /// Why the content is not current, with a button (a device's live view that stopped, #919).
+    let noticeBar = PreviewNoticeBar()
     private var content: NSView?
     private var quickLook: QLPreviewView?
     private(set) var webView: WKWebView?
@@ -55,6 +57,7 @@ final class PreviewPane: NSView {
         LayerColors.set(self, background: .textBackgroundColor)
         buildLayout()
         load()
+        DeviceService.shared.previewOpened(self)
         NotificationCenter.default.addObserver(self, selector: #selector(zoomSettingChanged),
                                                name: AppSettings.didChange, object: nil)
     }
@@ -70,7 +73,9 @@ final class PreviewPane: NSView {
     func open(path newPath: String, format: PreviewFormat? = nil) {
         path = newPath
         forcedFormat = format
+        noticeBar.show(nil)
         load()
+        DeviceService.shared.previewOpened(self)
         onStateChange?()
     }
 
@@ -579,6 +584,7 @@ final class PreviewPane: NSView {
         contentHost.translatesAutoresizingMaskIntoConstraints = false
         addSubview(header)
         addSubview(separator)
+        addSubview(noticeBar)
         addSubview(contentHost)
         NSLayoutConstraint.activate([
             header.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -592,7 +598,10 @@ final class PreviewPane: NSView {
             separator.topAnchor.constraint(equalTo: header.bottomAnchor),
             contentHost.leadingAnchor.constraint(equalTo: leadingAnchor),
             contentHost.trailingAnchor.constraint(equalTo: trailingAnchor),
-            contentHost.topAnchor.constraint(equalTo: separator.bottomAnchor),
+            noticeBar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            noticeBar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            noticeBar.topAnchor.constraint(equalTo: separator.bottomAnchor),
+            contentHost.topAnchor.constraint(equalTo: noticeBar.bottomAnchor),
             contentHost.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
     }

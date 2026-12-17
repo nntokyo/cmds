@@ -22105,6 +22105,36 @@
           }
         }
       }
+    },
+    "Live view stopped: the device is no longer available." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ表示が止まりました：デバイスが見つかりません。"
+          }
+        }
+      }
+    },
+    "Live view stopped: %@ is not running." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ表示が止まりました：%@ が起動していません。"
+          }
+        }
+      }
+    },
+    "Live view stopped: %@ did not send its screen." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ表示が止まりました：%@ から画面が届きません。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

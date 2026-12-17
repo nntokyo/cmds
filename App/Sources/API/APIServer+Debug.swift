@@ -63,6 +63,8 @@ extension APIServer {
             // picture; the reply adds the picture's magnification.
             let imageZoom = try params.string("imageZoom")
             if let imageZoom { preview.debugZoomImage(imageZoom) }
+            // `pressNotice` (#919): presses the button of the line under the header (a stopped live view's Resume).
+            let pressed = try params.bool("pressNotice") == true ? preview.noticeBar.debugPress() : nil
             // `dark`: the pane in the dark appearance (pages follow it through prefers-color-scheme), then back.
             let dark = try params.bool("dark")
             Task { @MainActor in
@@ -73,6 +75,8 @@ extension APIServer {
                     var result: [String: JSONValue] = [
                         "png_base64": .string(try await preview.debugSnapshot().base64EncodedString()),
                         "loads": .number(Double(preview.debugLoadCount))]
+                    if let notice = preview.noticeBar.text { result["notice"] = .string(notice) }
+                    if let pressed { result["pressed"] = .bool(pressed) }
                     if let zoom = preview.debugImageMagnification {
                         result["magnification"] = .number(Double(zoom.magnification))
                         result["fits"] = .bool(zoom.fits)
