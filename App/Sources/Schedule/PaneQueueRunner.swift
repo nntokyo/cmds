@@ -71,6 +71,11 @@ final class PaneQueueRunner {
         guard AppController.isScheduleTarget(pane) else {
             throw RPCError.invalidParams("instructions can be kept for local terminal panes only")
         }
+        // An agent whose input box cmds cannot read (Antigravity, an unknown CLI): the instruction would wait forever
+        // as "another program runs in the pane", so it is refused now (#919).
+        if let kind = Self.unreadableAgent(in: pane) {
+            throw RPCError.invalidParams(PaneQueue.Problem.unsupportedAgent(kind).message)
+        }
         let item: PaneQueue.Item
         do {
             item = try queue.add(text: text, paneTag: controller.scheduleTag(for: pane), from: from, now: Date())
@@ -82,6 +87,19 @@ final class PaneQueueRunner {
         startTimerIfNeeded()
         tick()
         return (item, pane, queue.position(of: item.id) ?? 1)
+    }
+
+    /// The agent running in `pane` when it is one cmds cannot type into safely (it cannot tell when it is free).
+    static func unreadableAgent(in pane: Pane) -> AgentKind? {
+        // The foreground process when it can be read (a shell there: nothing to refuse, an agent may start later; a
+        // one-shot `agy -p` or `agy update` is a command that ends, not an agent waiting for input); else what the
+        // pane's agent last reported.
+        guard let group = pane.terminal?.foregroundProcessGroupID else {
+            return pane.agentUsage.map(\.agent).flatMap { PaneQueueTiming.typesInto($0) ? nil : $0 }
+        }
+        if PaneProcessProbe.isInteractiveAntigravity(group) { return .antigravity }
+        if PaneProcessProbe.otherAgentName(of: group) != nil { return .other }
+        return nil
     }
 
     /// `id` is being pasted or confirmed now (its outcome is not known yet).

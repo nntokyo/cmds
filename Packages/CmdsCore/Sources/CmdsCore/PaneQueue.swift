@@ -71,6 +71,8 @@ public struct PaneQueue: Codable, Equatable, Sendable {
         case pastedCommand(String)
         case paneFull
         case queueFull
+        /// The pane runs an agent cmds cannot tell is free (its input box is not read), #919.
+        case unsupportedAgent(AgentKind)
 
         public var message: String {
             switch self {
@@ -80,6 +82,10 @@ public struct PaneQueue: Codable, Equatable, Sendable {
             case .pastedCommand(let reason): return reason
             case .paneFull: return "\(PaneQueue.maxPerPane) instructions already wait for this pane"
             case .queueFull: return "\(PaneQueue.maxItems) instructions already wait"
+            case .unsupportedAgent(let kind):
+                let name = kind == .antigravity ? "Antigravity (agy)" : "this agent (Gemini CLI, Aider, opencode…)"
+                return "cmds cannot tell when \(name) is free to take an instruction, so it does not type into it; "
+                    + "instructions can be kept for Claude Code and Codex panes"
             }
         }
     }
@@ -251,12 +257,15 @@ public enum PaneQueueTiming {
         }
     }
 
+    /// The agents whose input box cmds reads, so it knows when to type (#919: others are refused at `add`).
+    public static func typesInto(_ agent: AgentKind) -> Bool { agent == .claude || agent == .codex }
+
     /// Why nothing is pasted, most telling reason first.
     static func hold(_ o: ScheduleRunTiming.Observation) -> PaneQueueHold {
         guard o.foreground == .agent else {
             return o.foreground == .shell && !o.agentOnTerminal ? .agentNotRunning : .otherProgram
         }
-        guard o.agent == .claude || o.agent == .codex else { return .otherProgram }
+        guard o.agent.map(typesInto) ?? false else { return .otherProgram }
         if o.otherInputInProgress || o.accountSwitchInProgress || o.resumeQueued { return .otherInput }
         if o.activity == .busy || o.workingOnScreen || o.subagentRunning { return .busy }
         // The screen first: it is what a person sees, and what tells a misreading apart (#818).
