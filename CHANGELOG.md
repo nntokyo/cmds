@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.126.0] - 2026-12-17
+
 ### Added
 
 - `cmds queue add --shell` and `cmds team send --shell` keep a one-line shell command for a terminal pane, typed one
