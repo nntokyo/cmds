@@ -14,10 +14,13 @@ cell's semantic content; the C API does not expose them.
 ghostty_surface_prompt_state returns them under the renderer state mutex,
 like ghostty_surface_scrollbar: at_prompt (false on the alternate screen
 and without shell integration), in_input (the cursor is in the command
-line the shell reported) and input_cells, the non-blank input cells on
-the cursor's row and the soft-wrapped rows above it of the same line
-(at most 64), so text a person typed, also left of a cursor moved back,
-counts.
+line the shell reported) and input_cells, the input cells of the command line holding text other
+than spaces: the cursor's row, the rows above it up to its primary
+prompt's row (soft wraps and continuation lines after a backslash, in a
+heredoc or an open quote) and the input rows below it, at most 64 each
+way, so text a person typed anywhere in the line counts. On the cursor's
+row, input text right of the cursor past four or more empty cells is a
+right prompt (zsh's RPROMPT) and does not count.
 
 cmds carries this on Ghostty b2c78c9bd9bc after
 0002-embedded-read-text-vt.patch (scripts/build-ghostty.sh applies it
@@ -26,26 +29,27 @@ for the build and reverts it afterwards).
 diff --git a/include/ghostty.h b/include/ghostty.h
 --- a/include/ghostty.h
 +++ b/include/ghostty.h
-@@ -539,6 +539,18 @@
+@@ -538,6 +538,19 @@
+   uint64_t len;
    uint64_t pruned;
  } ghostty_surface_scrollbar_s;
- 
++
 +// Shell prompt state at the cursor (ghostty_surface_prompt_state), from the
 +// shell integration's semantic prompt marks (OSC 133): whether the cursor is
 +// at a prompt (never on the alternate screen), whether it is in the command
-+// line the shell reported (after OSC 133;B), and how many non-blank input
-+// cells the command line has on the cursor's row and the rows it wrapped
-+// from.
++// line the shell reported (after OSC 133;B), and how many input cells of that
++// command line hold text other than spaces: from the row its prompt starts on
++// (continuation lines included) to the last input row below the cursor, not
++// counting a right prompt drawn past a gap right of the cursor.
 +typedef struct {
 +  bool at_prompt;
 +  bool in_input;
 +  uint32_t input_cells;
 +} ghostty_surface_prompt_s;
-+
+ 
  // Config types
  
- // config.Path
-@@ -1254,6 +1266,7 @@
+@@ -1254,6 +1267,7 @@
                                                   ghostty_text_s*);
  GHOSTTY_API void ghostty_surface_free_text(ghostty_surface_t, ghostty_text_s*);
  GHOSTTY_API ghostty_surface_scrollbar_s ghostty_surface_scrollbar(ghostty_surface_t);
@@ -70,19 +74,22 @@ diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
      };
  
      // ghostty_surface_scrollbar_s
-@@ -2028,6 +2035,39 @@
-     /// stay within its limits since the screen was created: a screen row
-     /// read earlier moved up by the difference. Clearing the history,
-     /// resets and resizes do not count.
+@@ -2016,6 +2023,70 @@
+         ptr.deinit();
+     }
+ 
 +    /// The shell's prompt state at the cursor, read now under the renderer
 +    /// state mutex: at a prompt (Terminal.cursorIsAtPrompt, false on the
 +    /// alternate screen and without shell integration), in the command line
 +    /// the shell reported (the cursor's semantic content is input, after OSC
-+    /// 133;B), and the non-blank input cells on the cursor's row and the
-+    /// soft-wrapped rows above it that belong to the same line. An embedder
-+    /// that types for someone can then do it only at an empty command line
-+    /// the shell itself reported, not at output that only looks like a
-+    /// prompt (a script's `read`, a shell without integration).
++    /// 133;B), and the input cells of that command line holding text other
++    /// than spaces: on the cursor's row, the rows above it up to the one its
++    /// prompt starts on (soft-wrapped rows and continuation lines, as after a
++    /// trailing backslash, in a heredoc or an open quote) and the input rows
++    /// below it, at most 64 each way. An embedder that types for someone can
++    /// then do it only at an empty command line the shell itself reported,
++    /// not at output that only looks like a prompt (a script's `read`, a
++    /// shell without integration).
 +    export fn ghostty_surface_prompt_state(surface: *Surface) SurfacePrompt {
 +        surface.core_surface.renderer_state.mutex.lockUncancelable(global.io());
 +        defer surface.core_surface.renderer_state.mutex.unlock(global.io());
@@ -93,12 +100,18 @@ diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
 +        var pin: ?terminal.Pin = cursor.page_pin.*;
 +        var rows: usize = 0;
 +        while (pin) |p| : (rows += 1) {
-+            for (p.cells(.all)) |cell| {
-+                if (cell.semantic_content == .input and cell.hasText()) count += 1;
-+            }
-+            // The line goes on above only when this row continues a wrapped one.
-+            if (!p.rowAndCell().row.wrap_continuation or rows >= 64) break;
++            count += promptInputCells(p, if (rows == 0) cursor.x else null);
++            // The command line starts on its primary prompt's row.
++            if (p.rowAndCell().row.semantic_prompt == .prompt or rows >= 64) break;
 +            pin = p.up(1);
++        }
++        pin = cursor.page_pin.*.down(1);
++        rows = 0;
++        while (pin) |p| : (rows += 1) {
++            const n = promptInputCells(p, null);
++            if (n == 0 or rows >= 64) break;
++            count += n;
++            pin = p.down(1);
 +        }
 +        return .{
 +            .at_prompt = t.cursorIsAtPrompt(),
@@ -107,6 +120,28 @@ diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
 +        };
 +    }
 +
-     export fn ghostty_surface_scrollbar(surface: *Surface) SurfaceScrollbar {
-         surface.core_surface.renderer_state.mutex.lockUncancelable(global.io());
-         defer surface.core_surface.renderer_state.mutex.unlock(global.io());
++    /// Input cells of a row holding text other than a space. On the cursor's
++    /// row (`cursor_x`), input text right of the cursor past a gap of four
++    /// or more empty cells is a right prompt (zsh's RPROMPT), not typed.
++    fn promptInputCells(p: terminal.Pin, cursor_x: ?usize) u32 {
++        var count: u32 = 0;
++        var gap: usize = 0;
++        for (p.cells(.all), 0..) |cell, x| {
++            if (!cell.hasText() or cell.codepoint() == ' ') {
++                gap += 1;
++                continue;
++            }
++            if (cell.semantic_content == .input) {
++                if (cursor_x) |cx| {
++                    if (x > cx and gap >= 4) break;
++                }
++                count += 1;
++            }
++            gap = 0;
++        }
++        return count;
++    }
++
+     /// The scrollbar of the active screen, read now: the total rows of the
+     /// screen (scrollback and active area), the row offset of the
+     /// viewport's top and the viewport's height. The scrollbar action

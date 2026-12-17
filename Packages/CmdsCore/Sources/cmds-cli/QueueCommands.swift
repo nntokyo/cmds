@@ -25,8 +25,8 @@ extension CLI {
                     pane's own shell when the shell reports an empty command line through its shell integration and
                     the screen has settled, with no agent on the terminal, and Return only when the prompt line ends
                     with it. It waits while an agent or another program runs there, and
-                    an instruction without --shell is never typed into a shell. Put the command after `--` when it has
-                    words starting with `-`: cmds queue add --pane P --shell -- ls -la
+                    an instruction without --shell is never typed into a shell. Give the command as one quoted argument,
+                    so its quoting and operators are kept: cmds queue add --pane P --shell 'make && make test'
                     """,
                 options: ["pane", "workspace"], flags: ["shell"]) { ctx in
             guard !ctx.args.positionals.isEmpty || !(ctx.args.rest ?? []).isEmpty else { throw CLIError.usage("usage: cmds \(queueAddUsage)") }
@@ -35,12 +35,16 @@ extension CLI {
                 throw CLIError.usage("name the pane with --pane P or --workspace TITLE (one of them)")
             }
             let words = ctx.args.positionals + (ctx.args.rest ?? [])
-            let text = words == ["-"] ? readStandardInput() : words.joined(separator: " ")
             let shell = ctx.args.has("shell")
+            // Joined words would lose the command's quoting and operators (`echo "a  b"`, `make && make test`).
+            if shell, words.count > 1 {
+                throw CLIError.usage("--shell takes the command as one quoted argument (or - to read it): --shell 'ls -la'")
+            }
+            let text = words == ["-"] ? readStandardInput() : words.joined(separator: " ")
             let result = try callNewMethod(ctx, "queue.add", [
                 "pane": pane.map { .string($0) }, "workspace": workspace.map { .string($0) },
-                "text": .string(shell ? text.trimmingCharacters(in: .newlines) : text),
-                "from": ctx.envPane.map { .string($0) }, "shell": shell ? .bool(true) : nil,
+                shell ? "command" : "text": .string(shell ? text.trimmingCharacters(in: .newlines) : text),
+                "from": ctx.envPane.map { .string($0) },
             ])
             if ctx.json { return ctx.printJSON(result) }
             print("\(result["id"]?.stringValue ?? "?") kept for pane \(result["pane"]?.stringValue ?? "?"), place \(result["position"]?.intValue ?? 1) in its queue")

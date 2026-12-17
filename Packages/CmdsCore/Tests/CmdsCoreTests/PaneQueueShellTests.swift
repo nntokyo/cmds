@@ -43,6 +43,20 @@ final class PaneQueueShellTests: XCTestCase {
         XCTAssertEqual(PaneQueueTiming.step(phase: .typing, observation: o, elapsed: 0.5, shell: true), .end(.failed))
     }
 
+    /// Review of #841: keys or an input method's composition not on the screen yet; a prompt in any character.
+    func testHoldsWhileAPersonTypesAndTrustsTheReportedPrompt() {
+        var o = shellAtPrompt()
+        o.personTyping = true
+        XCTAssertEqual(PaneQueueTiming.step(phase: .waiting, observation: o, elapsed: 0, shell: true), .hold(.typedInput))
+        XCTAssertEqual(PaneQueueTiming.step(phase: .typing, observation: o, elapsed: 0.5, shell: true), .end(.failed))
+        // A prompt ending in a character the screen heuristic does not know (`→ `): the shell reported it.
+        o = shellAtPrompt()
+        o.atEmptyPrompt = false
+        XCTAssertEqual(PaneQueueTiming.step(phase: .waiting, observation: o, elapsed: 0, shell: true), .paste)
+        o.screenUnchangedFor = 0.1
+        XCTAssertEqual(PaneQueueTiming.step(phase: .waiting, observation: o, elapsed: 0, shell: true), .hold(.notAtPrompt))
+    }
+
     func testOnlyOneLineCommands() throws {
         XCTAssertNil(PaneQueue.shellProblem(of: "npm test -- --watch=false"))
         XCTAssertEqual(PaneQueue.shellProblem(of: "ls\nrm -rf x"), .shellLineBreak)
@@ -88,9 +102,6 @@ final class PaneQueueShellTests: XCTestCase {
         XCTAssertEqual(PaneQueueTiming.step(phase: .waiting, observation: shellAtPrompt(), elapsed: 0, shell: true), .paste)
         var o = shellAtPrompt()
         o.screenUnchangedFor = 0.1
-        XCTAssertEqual(PaneQueueTiming.step(phase: .waiting, observation: o, elapsed: 0, shell: true), .hold(.notAtPrompt))
-        o = shellAtPrompt()
-        o.atEmptyPrompt = false
         XCTAssertEqual(PaneQueueTiming.step(phase: .waiting, observation: o, elapsed: 0, shell: true), .hold(.notAtPrompt))
         o = shellAtPrompt()
         o.agentOnTerminal = true

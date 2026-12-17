@@ -81,11 +81,12 @@ cmds queue add --pane p7 --shell -- npm test -- --watch=false
 
 - It is typed only into **the pane's own shell** (the one the pane started, not a script, `bash`, `sudo -s` or `su`
   started from it) when that shell itself reports an **empty command line** through its shell integration (the
-  prompt marks cmds' terminal sets up for zsh, bash, fish and others), the screen has settled, no agent is on the
-  terminal, and no schedule run, account switch or resume uses the pane. A script waiting in `read` behind a line
-  that looks like a prompt, a program on the alternate screen and text a person typed (also before the cursor) all
-  keep it waiting (`waits: another program runs in the pane`, `an agent runs in the pane`, `the shell is not at an
-  empty prompt yet`, `the shell in front is not the pane's own`, `the pane's shell does not report its prompt (shell
+  prompt marks cmds' terminal sets up for zsh and bash), the screen has settled, no agent is on the terminal, nobody
+  is typing in the pane (also an input method's unfinished composition), and no schedule run, account switch or
+  resume uses the pane. A script waiting in `read` behind a line that looks like a prompt, a program on the alternate
+  screen, text a person typed anywhere in the command line and an unfinished one (after a trailing `\`, in a heredoc
+  or an open quote) all keep it waiting (`waits: another program runs in the pane`, `an agent runs in the pane`, `the shell is not at an
+  empty prompt yet`, `a person is typing…`, `the shell in front is not the pane's own`, `the pane's shell does not report its prompt (shell
   integration is off)`).
 - Return follows only when the line before the cursor ends with the command as pasted (blanks aside; a suggestion your
   shell draws after the cursor does not count); otherwise it `failed` and Return is not pressed. Its text may then
@@ -95,8 +96,9 @@ cmds queue add --pane p7 --shell -- npm test -- --watch=false
   starts empty, rather than typing the command into an agent.
 - `delivered` when the shell integration reports the command finished, or another program came to the front;
   otherwise `unconfirmed` after 20 s.
-- One line, at most 2,000 characters, no tabs or control characters. Put the command after `--` when it has words
-  starting with `-`. Several commands for a pane run one after another, each when the previous one is done.
+- One line, at most 2,000 characters, no tabs or control characters, given as one quoted argument so its quoting and
+  operators are kept (`cmds queue add --pane P --shell 'make && make test'`), or `-` to read it. A right prompt
+  (zsh's `RPROMPT`) does not count as typed text. Several commands for a pane run one after another, each when the previous one is done.
 - The two kinds never mix: an instruction without `--shell` is never typed into a shell, and a shell command never into
   an agent. Local panes only (SSH panes stay out).
 

@@ -352,6 +352,8 @@ public enum PaneQueueTiming {
             guard o.paneExists else { return .hold(.paneNotFound) }
             if o.foreground == .agent || o.agentOnTerminal { return .hold(.agentInPane) }
             if o.otherInputInProgress || o.accountSwitchInProgress || o.resumeQueued { return .hold(.otherInput) }
+            // Keys or an input method's composition the screen does not show yet.
+            if o.personTyping { return .hold(.typedInput) }
             switch o.foreground {
             case .other: return .hold(.otherProgram)
             case .shell:
@@ -359,7 +361,9 @@ public enum PaneQueueTiming {
                 // `read`, a root shell or text a person typed can look like a bare prompt on screen.
                 guard o.ownShell else { return .hold(.notOwnShell) }
                 guard o.shellIntegration else { return .hold(.noShellIntegration) }
-                guard o.shellPrompt?.isEmptyCommandLine == true, PaneReadiness.isShellReady(o.pane) else {
+                // Settled, but not by the prompt's last character: the shell reported the prompt, whatever it ends in.
+                guard o.shellPrompt?.isEmptyCommandLine == true,
+                      o.pane.screenUnchangedFor >= PaneReadiness.promptSettleTime else {
                     return .hold(.notAtPrompt)
                 }
                 return .paste
@@ -367,7 +371,7 @@ public enum PaneQueueTiming {
             }
         case .typing:
             guard o.paneExists, o.foreground == .shell, o.ownShell, !o.agentOnTerminal,
-                  o.shellPrompt?.inInput == true else { return .end(.failed) }
+                  o.shellPrompt?.inInput == true, !o.personTyping else { return .end(.failed) }
             return elapsed >= ScheduleRunTiming.enterDelay ? .enter : .wait
         case .confirming:
             if o.shellCommandSeen || (o.paneExists && o.foreground != .shell && o.foreground != .unknown) {

@@ -39,7 +39,7 @@ extension CLI {
                     it stands now (ids, the workspace's name, states and minutes; never the other pane's text).
                     List the records with `cmds team orders`.
                     --shell: a one-line shell command for a terminal pane, typed only at its own shell's empty
-                    command line (as `cmds queue add --shell`); put it after `--` when it has words starting with `-`.
+                    command line (as `cmds queue add --shell`), given as one quoted argument.
                     """,
                 options: ["pane", "workspace", "check"], flags: ["shell"]) { ctx in
             let usage = "usage: cmds team send (--pane P | --workspace TITLE) [--check MINUTES] [--shell] <text…|->"
@@ -53,13 +53,16 @@ extension CLI {
                 throw CLIError.usage("--check expects minutes from \(TeamOrderBook.checkRange.lowerBound) to \(TeamOrderBook.checkRange.upperBound)")
             }
             let words = ctx.args.positionals + (ctx.args.rest ?? [])
-            let text = words == ["-"] ? readStandardInput() : words.joined(separator: " ")
             let shell = ctx.args.has("shell")
+            // Joined words would lose the command's quoting and operators (`echo "a  b"`, `make && make test`).
+            if shell, words.count > 1 {
+                throw CLIError.usage("--shell takes the command as one quoted argument (or - to read it): --shell 'ls -la'")
+            }
+            let text = words == ["-"] ? readStandardInput() : words.joined(separator: " ")
             let result = try callNewMethod(ctx, "team.send", [
                 "pane": pane.map { .string($0) }, "workspace": workspace.map { .string($0) },
-                "text": .string(shell ? text.trimmingCharacters(in: .newlines) : text),
+                shell ? "command" : "text": .string(shell ? text.trimmingCharacters(in: .newlines) : text),
                 "from": ctx.envPane.map { .string($0) }, "checkMinutes": check.map { .number(Double($0)) },
-                "shell": shell ? .bool(true) : nil,
             ])
             if ctx.json { return ctx.printJSON(result) }
             let order = try perform { try result.decode(TeamOrder.self) }

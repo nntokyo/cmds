@@ -390,10 +390,10 @@ enum PaneQueueAPI {
     static func perform(_ method: String, _ params: Params, runner: PaneQueueRunner) throws -> JSONValue? {
         switch method {
         case "queue.add":
-            let (item, pane, position) = try runner.add(text: try params.required("text"), paneID: try params.string("pane"),
+            let (text, shell) = try instructionOrCommand(params)
+            let (item, pane, position) = try runner.add(text: text, paneID: try params.string("pane"),
                                                         workspaceTitle: try params.string("workspace"),
-                                                        from: try params.string("from"),
-                                                        shell: try params.bool("shell") ?? false)
+                                                        from: try params.string("from"), shell: shell)
             return ["id": .string(item.id), "pane": .string(pane.id), "position": .number(Double(position))]
         case "queue.list":
             return try .from(runner.list())
@@ -402,6 +402,17 @@ enum PaneQueueAPI {
             return nil
         default:
             throw RPCError.methodNotFound(method)
+        }
+    }
+
+    /// `text` (an instruction for an agent) or `command` (a shell command, #841), one of them. A shell command never
+    /// comes as `text`, so an older app, which only knows `text`, refuses it instead of typing it into an agent.
+    static func instructionOrCommand(_ params: Params) throws -> (text: String, shell: Bool) {
+        let command = try params.string("command"), text = try params.string("text")
+        switch (text, command) {
+        case (let text?, nil): return (text, false)
+        case (nil, let command?): return (command, true)
+        default: throw RPCError.invalidParams("give either text (an instruction) or command (a shell command)")
         }
     }
 }
