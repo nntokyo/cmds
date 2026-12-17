@@ -192,11 +192,20 @@ public struct TeamTracker: Sendable {
     }
 
     /// Records `state` at `now`; returns since when the pane has been in it (`watched` before any record).
+    /// `lastWorked`: when the pane's own signals (hooks, title spinner, status-line reports) last showed work. The board
+    /// samples only while it is in use, so a pane seen idle before and after a gap may have worked in between (#972):
+    /// `idle` seen again after later work is recorded again from that work. Only `idle`: a question or an error can come
+    /// with signals that keep ticking (a title spinner, reports), which must not restart it.
     @discardableResult
-    public mutating func update(pane: String, state: MemberState, now: Date, watched: Date) -> Date {
+    public mutating func update(pane: String, state: MemberState, now: Date, watched: Date, lastWorked: Date? = nil) -> Date {
         var entry = entries[pane] ?? Entry()
         if let last = entry.history.last, last.state == state {
-            return last.at
+            guard state == .idle, let lastWorked, lastWorked > last.at else { return last.at }
+            let at = min(lastWorked, now)
+            entry.history.append(Change(state: state, at: at))
+            if entry.history.count > Self.historyLimit { entry.history.removeFirst(entry.history.count - Self.historyLimit) }
+            entries[pane] = entry
+            return at
         }
         let at = entry.history.isEmpty ? min(watched, now) : now
         entry.history.append(Change(state: state, at: at))

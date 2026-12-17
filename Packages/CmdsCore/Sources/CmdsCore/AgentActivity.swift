@@ -171,6 +171,11 @@ public struct AgentSignals: Equatable, Sendable {
         (lastBusyAt ?? .distantPast) > date || (valid(workingHookAt) ?? .distantPast) > date
     }
 
+    /// The latest evidence of work that `workedSince` reads (the team board's "since", #972).
+    public var lastWorkedAt: Date? {
+        [lastBusyAt, valid(workingHookAt)].compactMap { $0 }.max()
+    }
+
     /// When the agent last showed it was working (to tell whether it resumed after a notification).
     public var lastBusyAt: Date? {
         var dates: [Date] = []

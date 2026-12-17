@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The team board's "for" no longer counts across turns it did not see. The board samples panes only while it is in
+  use, so an agent seen idle before and after a gap showed as idle for hours although it had just answered. Idle is
+  now counted from the agent's last sign of work (#972).
+
 ## [0.134.0] - 2026-12-18
 
 ### Changed

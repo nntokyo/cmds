@@ -284,7 +284,8 @@ final class TeamBoardSource {
         observation.switching = pane.isSwitchingAccount
         if kind == .codex, let usage = pane.agentUsage, usage.agent == .codex { observation.reportedTurnError = usage.turnError }
         let reading = TeamBoard.read(observation)
-        let since = tracker.update(pane: pane.id, state: reading.state, now: now, watched: watched)
+        let since = tracker.update(pane: pane.id, state: reading.state, now: now, watched: watched,
+                                   lastWorked: kind.isAgent ? pane.agentSignals.lastWorkedAt : nil)
         let usage = pane.agentUsage
         let limits = usage.flatMap { usage in
             usage.limits.isEmpty ? controller.activeAgentLimits(now: now).first { $0.agent == usage.agent }?.limits : usage.limits
