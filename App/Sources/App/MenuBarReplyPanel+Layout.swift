@@ -191,6 +191,16 @@ extension MenuBarReplyPanel {
     /// (#990: nine choices of three lines each), down to `minimumMirrorRows` rows.
     func fitMirror() {
         guard let constraint = mirrorHeightConstraint, let content = panel.contentView else { return }
+        // A mirror shown at its bottom stays there when it gets shorter (its newest rows are the question).
+        let clip = mirrorScroll.contentView
+        let wasAtBottom = clip.bounds.maxY >= mirror.frame.height - 4 || mirror.string.isEmpty
+        defer {
+            if wasAtBottom {
+                content.layoutSubtreeIfNeeded()
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: max(0, mirror.frame.height - clip.bounds.height)))
+                mirrorScroll.reflectScrolledClipView(clip)
+            }
+        }
         let screen = anchor?.window?.screen ?? NSScreen.main
         let room = Self.visibleHeight(screen) - 2 * Self.anchorGapAndMargin
         let line = NSLayoutManager().defaultLineHeight(for: Self.mirrorFont)
