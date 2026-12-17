@@ -21984,6 +21984,50 @@
           }
         }
       }
+    },
+    "Move Divider Left" : {
+      "comment" : "Pane menu: keyboard resize of the split beside the focused pane, ⌃⌘ + arrow (#919)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "境界を左へ移動"
+          }
+        }
+      }
+    },
+    "Move Divider Right" : {
+      "comment" : "Pane menu: keyboard resize of the split beside the focused pane, ⌃⌘ + arrow (#919)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "境界を右へ移動"
+          }
+        }
+      }
+    },
+    "Move Divider Up" : {
+      "comment" : "Pane menu: keyboard resize of the split beside the focused pane, ⌃⌘ + arrow (#919)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "境界を上へ移動"
+          }
+        }
+      }
+    },
+    "Move Divider Down" : {
+      "comment" : "Pane menu: keyboard resize of the split beside the focused pane, ⌃⌘ + arrow (#919)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "境界を下へ移動"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

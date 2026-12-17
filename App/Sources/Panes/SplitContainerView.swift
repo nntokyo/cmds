@@ -65,6 +65,17 @@ final class SplitContainerView: NSView {
         }
     }
 
+    /// Keyboard resize (#919): moves the divider by `points` (negative: left / up), keeping each side at least 60 pt,
+    /// and saves the layout. False at the edge.
+    func moveDivider(by points: CGFloat) -> Bool {
+        let length = axis == .horizontal ? bounds.width : bounds.height
+        guard length > 0, node.moveDivider(by: Double(points / length), minRatio: Double(60 / length)) else { return false }
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        onRatioCommitted?()
+        return true
+    }
+
     private func dragDivider(to windowPoint: NSPoint) {
         let point = convert(windowPoint, from: nil)
         let length = axis == .horizontal ? bounds.width : bounds.height

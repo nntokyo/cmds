@@ -358,6 +358,16 @@ final class WorkspaceContentViewController: NSViewController {
         return nil
     }
 
+    /// The split view on screen that draws `node` (keyboard resize, #919).
+    func splitView(for node: SplitNode) -> SplitContainerView? {
+        func find(_ view: NSView) -> SplitContainerView? {
+            if let split = view as? SplitContainerView, split.node === node { return split }
+            for child in view.subviews { if let found = find(child) { return found } }
+            return nil
+        }
+        return find(view)
+    }
+
     /// Nearest visible pane in `direction` from the focused pane.
     func neighbor(of paneID: String, direction: FocusDirection) -> String? {
         var frames: [String: NSRect] = [:]

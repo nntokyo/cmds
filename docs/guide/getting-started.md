@@ -25,7 +25,7 @@ cmds opens with one workspace: a terminal in your home directory, listed as a ve
 
 - **⌘N** new workspace, **⌘1…⌘9** switch, **⇧⌘R** rename (or double-click the tab).
 - **⌘D** split right, **⇧⌘D** split down, **⌥⌘ + arrows** move between panes, **⌥⇧⌘ + arrows** swap them (or drag the grip at a
-  pane's top edge; [Moving panes](workspaces-and-panes.md#moving-panes)), **⇧⌘↩** zoom one pane, **⌘W** close it.
+  pane's top edge; [Moving panes](workspaces-and-panes.md#moving-panes)), **⌃⌘ + arrows** move the divider, **⇧⌘↩** zoom one pane, **⌘W** close it.
 - **⇧⌘B** opens a browser next to the terminal; **⇧⌘O** shows a file (image, PDF, Markdown, diff, …) in a preview
   pane, and **⌘-click** on a file path in the terminal does the same.
 - **⇧⌘N** opens an SSH workspace on a server from your `~/.ssh/config`.
