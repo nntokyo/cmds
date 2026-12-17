@@ -62,6 +62,17 @@ extension AppController {
             pane.agentSource = nil
             scheduleAgentRefresh()
         }
+        pane.sshAnswerTask?.cancel()
+        pane.sshAnswerTask = nil
+        pane.sshAnswer.reset()
+        hideSSHNoAnswer(pane)
+        if pane.reconnectAfterSSHExit {
+            // Reconnect from the no-answer bar: the person asked for a new connection.
+            pane.reconnectAfterSSHExit = false
+            emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id))
+            try? connectSSH(pane: pane, emitChange: true)
+            return
+        }
         pane.setSSHOverlay(.disconnected)
         if let workspace = workspace(id: pane.workspaceID), workspace.focusedPaneID == pane.id,
            workspace.id == selectedWorkspaceID {

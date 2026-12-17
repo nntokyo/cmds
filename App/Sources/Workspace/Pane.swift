@@ -30,6 +30,12 @@ final class Pane {
     private(set) var attentionDate: Date?
     /// Set while the app tears the pane down, so surface close callbacks are ignored.
     var isClosing = false
+    /// SSH panes (#919): whether the host answers the keys typed, the task that looks, a Dismiss of its bar, and a
+    /// Reconnect that waits for the old `ssh` to exit.
+    var sshAnswer = SSHAnswerWatch()
+    var sshAnswerTask: Task<Void, Never>?
+    var sshNoAnswerDismissed = false
+    var reconnectAfterSSHExit = false
     /// Usage of the coding agent running here (Claude Code via `agent.report`, Codex from its session file).
     var agentUsage: AgentUsage?
     var agentSource: AgentSource?

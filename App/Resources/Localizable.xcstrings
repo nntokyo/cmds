@@ -10641,6 +10641,38 @@
         }
       }
     },
+    "No answer from %@ for %lld s. The connection may be lost.": {
+      "comment": "SSH pane banner (#919): the host did not echo a key",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ から %2$lld 秒応答がありません。接続が切れているかもしれません。"
+          }
+        }
+      }
+    },
+    "Reconnect ends this ssh and starts it again. Dismiss keeps waiting.": {
+      "comment": "SSH pane banner tooltip (#919)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再接続はこの ssh を終了してつなぎ直します。閉じるとそのまま待ちます。"
+          }
+        }
+      }
+    },
+    "Reconnect": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再接続"
+          }
+        }
+      }
+    },
     "Not Now": {
       "localizations": {
         "ja": {

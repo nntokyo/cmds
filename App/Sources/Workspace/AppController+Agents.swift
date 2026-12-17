@@ -156,6 +156,7 @@ extension AppController {
 
     /// The user typed in the pane: its notification has been seen (attention is already cleared by focusing).
     func paneDidReceiveKeyInput(_ pane: Pane) {
+        if pane.ssh != nil { sshKeyPressed(pane) }
         // Not one that arrived while typing (the user may not have read it yet).
         clearNotification(of: pane, before: Date().addingTimeInterval(-1))
     }
