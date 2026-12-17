@@ -234,8 +234,13 @@ final class TeamBoardTests: XCTestCase {
         // No sample for an hour; the pane's signals show work ten minutes ago.
         let worked = t0.addingTimeInterval(3000), now = t0.addingTimeInterval(3600)
         XCTAssertEqual(tracker.update(pane: "p1", state: .idle, now: now, watched: t0, lastWorked: worked), worked)
+        // Later work again: the second idle record moves rather than a third one being added.
+        let later = now.addingTimeInterval(60)
+        XCTAssertEqual(tracker.update(pane: "p1", state: .idle, now: later, watched: t0, lastWorked: later), later)
+        XCTAssertEqual(tracker.history(pane: "p1").map(\.at), [t0, later])
+        XCTAssertEqual(tracker.update(pane: "p1", state: .idle, now: later, watched: t0, lastWorked: worked), later)
         // Seen again with no newer work: unchanged.
-        XCTAssertEqual(tracker.update(pane: "p1", state: .idle, now: now.addingTimeInterval(3), watched: t0, lastWorked: worked), worked)
+        XCTAssertEqual(tracker.update(pane: "p1", state: .idle, now: later.addingTimeInterval(3), watched: t0, lastWorked: later), later)
         // Work older than the record changes nothing.
         XCTAssertEqual(tracker.update(pane: "p2", state: .idle, now: now, watched: now), now)
         XCTAssertEqual(tracker.update(pane: "p2", state: .idle, now: now.addingTimeInterval(3), watched: now, lastWorked: t0), now)
