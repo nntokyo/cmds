@@ -85,7 +85,9 @@ extension AppController {
         do {
             switch command {
             case .close:
-                try closePane(id: paneID)
+                let pane = try resolvePane(paneID)
+                confirmClosing([pane], title: String(localized: "Close “\(pane.title)”?", comment: "Asking before closing a busy pane (#919)"),
+                               window: NSApp.mainWindow) { [weak self] in try? self?.closePane(id: paneID) }
             case .closeOthers, .closeToTheRight:
                 let pane = try resolvePane(paneID)
                 guard let leaf = workspace(id: pane.workspaceID)?.root?.leaf(for: paneID),
