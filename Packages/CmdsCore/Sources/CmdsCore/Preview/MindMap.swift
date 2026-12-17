@@ -255,7 +255,7 @@ enum MindMapDrawing {
             let tips = (full ? [node.label] : []) + (node.url.map { [$0.absoluteString] } ?? [])
             let tip = tips.isEmpty ? "" : "<title>\(MermaidMap.escape(tips.joined(separator: "\n")))</title>"
             let group = "<g class=\"node l\(node.depth % 6)\(index == 0 ? " root" : "") \(String(describing: node.shape))\">\(tip)\(shape)\(text)</g>"
-            if let href = node.action.map(MapAction.href) ?? node.url?.absoluteString ?? MermaidMap.issueURL(node.issue, context: context) {
+            if let href = node.action.map({ MapAction.href($0, nonce: context.actionNonce) }) ?? node.url?.absoluteString ?? MermaidMap.issueURL(node.issue, context: context) {
                 svg += "<a href=\"\(MermaidMap.escape(href))\">\(group)</a>"
             } else {
                 svg += group
@@ -288,7 +288,7 @@ enum MindMapDrawing {
             }
             let node = map.nodes[current]
             let label = MermaidMap.escape(node.label).replacingOccurrences(of: "\n", with: " ")
-            if let href = node.action.map(MapAction.href) ?? node.url?.absoluteString ?? MermaidMap.issueURL(node.issue, context: context) {
+            if let href = node.action.map({ MapAction.href($0, nonce: context.actionNonce) }) ?? node.url?.absoluteString ?? MermaidMap.issueURL(node.issue, context: context) {
                 html += "<li><a href=\"\(MermaidMap.escape(href))\">\(label)</a>"
             } else {
                 html += "<li>\(label)"

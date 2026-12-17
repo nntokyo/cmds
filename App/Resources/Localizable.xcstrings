@@ -10467,6 +10467,28 @@
         }
       }
     },
+    "It is number %lld in the pane’s queue. See it with cmds team orders.": {
+      "comment": "Map action sheet (#852): where the queued instruction is",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペインの待ち行列の %lld 番目です。cmds team orders で確認できます。"
+          }
+        }
+      }
+    },
+    "Kept for pane %@": {
+      "comment": "Map action sheet (#852): the instruction was queued",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペイン %@ に預けました"
+          }
+        }
+      }
+    },
     "Not Now": {
       "localizations": {
         "ja": {

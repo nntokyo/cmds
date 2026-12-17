@@ -380,7 +380,7 @@ enum RoadmapDrawing {
             let tip = "<title>\(MermaidMap.escape(task.label + " · " + dates))</title>"
             let text = "<text class=\"label\" x=\"8\" y=\"\(n(row.y + 17))\">\(MermaidMap.escape(shownLabels[row.index]))</text>"
             let group = "<g class=\"task \(status)\(task.milestone ? " milestone" : "")\">\(tip)\(text)\(shape)</g>"
-            if let href = task.action.map(MapAction.href) ?? MermaidMap.issueURL(task.issue, context: context) {
+            if let href = task.action.map({ MapAction.href($0, nonce: context.actionNonce) }) ?? MermaidMap.issueURL(task.issue, context: context) {
                 svg += "<a href=\"\(MermaidMap.escape(href))\">\(group)</a>"
             } else {
                 svg += group
@@ -407,7 +407,7 @@ enum RoadmapDrawing {
             if task.critical { status.append("critical") }
             if task.milestone { status.append("milestone") }
             let label = MermaidMap.escape(task.label.replacingOccurrences(of: "\n", with: " "))
-            let cell = (task.action.map(MapAction.href) ?? MermaidMap.issueURL(task.issue, context: context)).map { "<a href=\"\(MermaidMap.escape($0))\">\(label)</a>" } ?? label
+            let cell = (task.action.map({ MapAction.href($0, nonce: context.actionNonce) }) ?? MermaidMap.issueURL(task.issue, context: context)).map { "<a href=\"\(MermaidMap.escape($0))\">\(label)</a>" } ?? label
             html += "<tr><td>\(cell)</td><td>\(MermaidMap.escape(task.section ?? ""))</td><td>\(task.start.iso)</td>"
                 + "<td>\((task.end + -1).iso)</td><td>\(status.isEmpty ? "planned" : status.joined(separator: ", "))</td></tr>"
         }

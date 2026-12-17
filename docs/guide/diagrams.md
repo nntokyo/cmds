@@ -109,8 +109,13 @@ Clicking it never types anything by itself. cmds asks first, in a sheet that sho
 the pane the tag names now (its id, workspace and agent) and the text, which is the label without the tag. **Cancel**
 is the default button. **Send** keeps the text for that pane like `cmds team send` (with no sender): it is typed only
 into Claude Code or Codex, only when the agent is free, never over a question or text being typed, and it shows in
-`cmds team orders` and `cmds queue list`. A pane running something else, or a tag no open pane has, is refused in
-the sheet.
+`cmds team orders` and `cmds queue list`. A pane running something else (a shell is not enough: the agent must be in
+front), or a tag no open pane has, is refused in the sheet.
+
+A label is a link only when the sheet can show everything that would be sent: one tag, at most 500 characters, no
+invisible characters (zero-width or other format characters, Unicode tag characters, variation selectors outside an
+emoji), and not starting with `!` or `/` (a shell or slash command in Claude Code). A label that does not qualify
+stays plain text (or keeps its issue or web link); one that does links to the question instead of to its `#123` issue.
 
 ## ER diagram
 
@@ -183,6 +188,6 @@ Diagrams inside lists or quotes are not drawn. Put them at the top level of the 
 ## Safety and access
 
 - **Nothing in a diagram runs.** cmds builds the drawing from the parsed text, the page runs no scripts, and all text is escaped. The ER diagram controls are cmds' own script, kept apart from the page. It can only tell cmds that a table moved or which table to edit; cmds checks that, and edits happen in cmds' own sheet.
-- **Links** go only to `https`/`http` addresses (with any user name or password removed), to the repository's issues, and, for labels that name a pane, to cmds' own question before anything is sent. Such a link carries only the item's number on the page; a link written in the file with that form is plain text.
+- **Links** go only to `https`/`http` addresses (with any user name or password removed), to the repository's issues, and, for labels that name a pane, to cmds' own question before anything is sent. Such a link carries only the item's number on the page and a random value drawn again for each render, so a link written in the file cannot open the question; link targets with control characters are dropped.
 - **Each diagram has a text version** for VoiceOver, copying, find and printing: a list for a mind map, a table for a roadmap, and a table per entity plus a list of relationships for an ER diagram. Long labels are cut in the drawing but whole in the text version.
 - **Comment markers:** the lines `<!-- cmds:NAME -->` and `<!-- /cmds:NAME -->` (used by `cmds er`, `cmds roadmap` and `cmds team map`) are hidden. Any other HTML comment is shown, so a file cannot hide text from you.

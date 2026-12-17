@@ -12,6 +12,9 @@ public enum MermaidMap {
         public var today: DayNumber
         /// Boxes moved by hand in the file's ER diagrams: diagram ordinal → entity name → top-left (#878).
         public var arrangements: [Int: [String: ERPoint]]
+        /// This render's random part of `cmds-map-action` links (#852 phase 4); empty: labels naming a pane are not
+        /// links (pages other than the preview's).
+        public var actionNonce = ""
 
         public init(issueBase: URL? = nil, today: DayNumber = .today(), arrangements: [Int: [String: ERPoint]] = [:]) {
             self.issueBase = issueBase
@@ -117,6 +120,8 @@ public enum MermaidMap {
         guard !Task.isCancelled, let (kind, lines, title, configLine) = prepare(raw, firstLine: firstLine) else { return nil }
         // Parsing stops as soon as the document's item budget is spent, so blocks over it cost no more than their lines.
         let room = maxItemsPerDocument - budget.items
+        // Actions of a block that is not drawn after all leave the list, so no index points at them.
+        let actionsBefore = budget.actions.count
         guard room > 0 else { return .failure(.tooLarge) }
         let measure = TextMeasure()
         let html: String
@@ -127,7 +132,7 @@ public enum MermaidMap {
             case .success(var map):
                 guard budget.items + map.nodes.count <= maxItemsPerDocument else { return .failure(.tooLarge) }
                 budget.items += map.nodes.count
-                for index in map.nodes.indices {
+                for index in map.nodes.indices where !context.actionNonce.isEmpty {
                     guard let action = MapAction.make(label: map.nodes[index].label, line: map.nodes[index].line) else { continue }
                     map.nodes[index].action = budget.actions.count
                     budget.actions.append(action)
@@ -140,7 +145,7 @@ public enum MermaidMap {
             case .success(var roadmap):
                 guard budget.items + roadmap.tasks.count <= maxItemsPerDocument else { return .failure(.tooLarge) }
                 budget.items += roadmap.tasks.count
-                for index in roadmap.tasks.indices {
+                for index in roadmap.tasks.indices where !context.actionNonce.isEmpty {
                     guard let action = MapAction.make(label: roadmap.tasks[index].label, line: roadmap.tasks[index].line) else { continue }
                     roadmap.tasks[index].action = budget.actions.count
                     budget.actions.append(action)
@@ -162,7 +167,10 @@ public enum MermaidMap {
                                         lines: (firstLine, raw.count, ERTextEdit.fingerprint(raw)))
             }
         }
-        guard budget.bytes + html.utf8.count <= maxSVGBytes else { return .failure(.tooLarge) }
+        guard budget.bytes + html.utf8.count <= maxSVGBytes else {
+            budget.actions.removeSubrange(actionsBefore...)
+            return .failure(.tooLarge)
+        }
         budget.bytes += html.utf8.count
         return .success(html)
     }

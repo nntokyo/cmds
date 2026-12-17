@@ -698,7 +698,11 @@ For both:
 
 ### Phase 4: from a map to work
 
-**Status:** labels naming a pane are links with the confirmation sheet and Send (`MapAction`, `PreviewPane.onMapAction`, `AppController+MapActions.swift`). Team map order links are not done yet.
+**Status:** labels naming a pane are links with the confirmation sheet and Send (`MapAction`, `PreviewPane.onMapAction`, `AppController+MapActions.swift`). Team map order links are not done yet. As built, after review:
+- The link is `cmds-map-action:NONCE-N`: NONCE is random per render and kept with that render's list, which applies only once that page's own navigation finishes (`PreviewPane.pendingMaps`). A file cannot write a working link, and a click never resolves against another render's list.
+- `PreviewHTML.safeURL` drops targets with control characters (the browser would remove them and could turn a "relative" link into any scheme).
+- A label is an action only if the sheet can show all that is sent: exactly one tag, at most 500 characters, no format characters, tag characters, variation selectors or joiners outside emoji, private-use or unassigned code points, and not starting with `!` or `/`.
+- The sheet shows the text without the tag (what is sent), not the whole label. The agent must be in front now (a stale report does not count). One sheet at a time; Send says where the instruction waits.
 
 **Tags.** A node or task label can name a pane by tag: `@t` followed by 8 lowercase hex digits, checked with `ScheduleIDs.isValid`.
 

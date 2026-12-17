@@ -13,12 +13,15 @@ public enum MarkdownHTML {
         PreviewHTML.page(title: title, bodyClass: "markdown", body: render(markdown, context: context))
     }
 
-    /// The page and its map actions: the labels naming a pane its `cmds-map-action:N` links index (#852 phase 4).
+    /// The page and its map actions: the labels naming a pane its `cmds-map-action:NONCE-N` links index, and the
+    /// random NONCE of this render (#852 phase 4).
     public static func pageWithActions(_ markdown: String, title: String, context: MermaidMap.Context? = nil)
-        -> (html: String, actions: [MapAction]) {
+        -> (html: String, actions: [MapAction], nonce: String) {
         var actions: [MapAction] = []
-        let body = render(markdown, context: context, actions: &actions)
-        return (PreviewHTML.page(title: title, bodyClass: "markdown", body: body), actions)
+        var withNonce = context ?? MermaidMap.Context()
+        withNonce.actionNonce = MapAction.makeNonce()
+        let body = render(markdown, context: withNonce, actions: &actions)
+        return (PreviewHTML.page(title: title, bodyClass: "markdown", body: body), actions, withNonce.actionNonce)
     }
 
     /// The HTML body fragment for `markdown`.
