@@ -226,6 +226,35 @@ final class TeamBoardTests: XCTestCase {
         XCTAssertEqual(tracker.kind(pane: "p1", seen: .terminal), .terminal)
     }
 
+    /// #972: idle before and after a gap in sampling, with work in between, counts from that work.
+    func testTrackerIdleAgainAfterUnseenWork() {
+        var tracker = TeamTracker()
+        let t0 = Date(timeIntervalSince1970: 1_000)
+        XCTAssertEqual(tracker.update(pane: "p1", state: .idle, now: t0, watched: t0), t0)
+        // No sample for an hour; the pane's signals show work ten minutes ago.
+        let worked = t0.addingTimeInterval(3000), now = t0.addingTimeInterval(3600)
+        XCTAssertEqual(tracker.update(pane: "p1", state: .idle, now: now, watched: t0, lastWorked: worked), worked)
+        // Later work again: the second idle record moves rather than a third one being added.
+        let later = now.addingTimeInterval(60)
+        XCTAssertEqual(tracker.update(pane: "p1", state: .idle, now: later, watched: t0, lastWorked: later), later)
+        XCTAssertEqual(tracker.history(pane: "p1").map(\.at), [t0, later])
+        XCTAssertEqual(tracker.update(pane: "p1", state: .idle, now: later, watched: t0, lastWorked: worked), later)
+        // Seen again with no newer work: unchanged.
+        XCTAssertEqual(tracker.update(pane: "p1", state: .idle, now: later.addingTimeInterval(3), watched: t0, lastWorked: later), later)
+        // Work older than the record changes nothing.
+        XCTAssertEqual(tracker.update(pane: "p2", state: .idle, now: now, watched: now), now)
+        XCTAssertEqual(tracker.update(pane: "p2", state: .idle, now: now.addingTimeInterval(3), watched: now, lastWorked: t0), now)
+        // A working state keeps its start: later work is the same turn.
+        XCTAssertEqual(tracker.update(pane: "p3", state: .working, now: t0, watched: t0), t0)
+        XCTAssertEqual(tracker.update(pane: "p3", state: .working, now: now, watched: t0, lastWorked: worked), t0)
+        // A question keeps its start too.
+        XCTAssertEqual(tracker.update(pane: "p4", state: .asks, now: t0, watched: t0), t0)
+        XCTAssertEqual(tracker.update(pane: "p4", state: .asks, now: now, watched: t0, lastWorked: worked), t0)
+        // Evidence from a clock ahead of `now` is clamped.
+        XCTAssertEqual(tracker.update(pane: "p5", state: .idle, now: t0, watched: t0), t0)
+        XCTAssertEqual(tracker.update(pane: "p5", state: .idle, now: now, watched: t0, lastWorked: now.addingTimeInterval(5)), now)
+    }
+
     // MARK: other agent CLIs
 
     func testOtherAgentNames() {

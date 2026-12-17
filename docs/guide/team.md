@@ -67,7 +67,7 @@ The queue types it only at an empty input box, never over a question or a permis
 | `switching→NAME` | an [account switch](ai-agents.md#when-an-account-hits-its-limit) moves the session to the Claude account NAME (waiting for idle, quitting, resuming); nothing is typed into it meanwhile, and the stall notice does not count it as idle. A permission prompt, a question or Claude Code's account question in it shows as `asks` instead, and is told as usual: only you answer it | — |
 | `self` | the pane you ran `cmds team` in | |
 
-`for` is how long the pane has been in that state, kept while the board is in use (and for 15 minutes after).
+`for` is how long the pane has been in that state, kept while the board is in use (and for 15 minutes after). An agent's `idle` counts from its last sign of work (a hook, its title's spinner, a status-line report), so a turn the board did not see between two looks still restarts it.
 
 ## For agents: `team_status`
 
