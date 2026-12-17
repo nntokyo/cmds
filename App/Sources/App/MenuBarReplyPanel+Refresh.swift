@@ -132,9 +132,9 @@ extension MenuBarReplyPanel {
                 optionStack.addArrangedSubview(button)
                 button.widthAnchor.constraint(equalTo: optionStack.widthAnchor).isActive = true
                 // As tall as its wrapped label, up to `optionMaxLines` lines (the tooltip has the rest).
-                let lines = cell.lineCount(width: Self.width - 2 * Self.margin)
-                if lines > 1 {
-                    button.heightAnchor.constraint(equalToConstant: cell.height(lines: min(lines, Self.optionMaxLines))).isActive = true
+                let height = cell.height(width: Self.width - 2 * Self.margin)
+                if height > button.intrinsicContentSize.height {
+                    button.heightAnchor.constraint(equalToConstant: height).isActive = true
                 }
             }
         }
@@ -215,32 +215,47 @@ final class OptionButtonCell: NSButtonCell {
         return title.hasPrefix(prefix) ? String(title.dropFirst(prefix.count)) : title
     }
     private var textFont: NSFont { font ?? .systemFont(ofSize: NSFont.systemFontSize) }
-    private var numberWidth: CGFloat { ceil((number + "  " as NSString).size(withAttributes: [.font: textFont]).width) }
-    private var lineHeight: CGFloat { ceil(NSLayoutManager().defaultLineHeight(for: textFont)) }
+    /// The same for every option (digits and a bold font differ in width), so the labels line up.
+    private var numberWidth: CGFloat {
+        ceil(("8  " as NSString).size(withAttributes: [.font: NSFont.boldSystemFont(ofSize: textFont.pointSize)]).width)
+    }
 
-    private func attributes(lines: Int) -> [NSAttributedString.Key: Any] {
+    private func attributes(color: NSColor) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byWordWrapping
-        return [.font: textFont, .paragraphStyle: paragraph,
-                .foregroundColor: isEnabled ? NSColor.controlTextColor : NSColor.disabledControlTextColor]
+        return [.font: textFont, .paragraphStyle: paragraph, .foregroundColor: color]
     }
 
-    /// Lines the label takes in a button `width` wide.
-    func lineCount(width: CGFloat) -> Int {
-        let textWidth = max(1, width - 2 * Self.inset.width - numberWidth)
-        let height = (label as NSString).boundingRect(with: NSSize(width: textWidth, height: .greatestFiniteMagnitude),
-                                                      options: [.usesLineFragmentOrigin], attributes: attributes(lines: 0)).height
-        return max(1, Int((height / lineHeight).rounded()))
+    /// The label's height in a button `width` wide, up to `MenuBarReplyPanel.optionMaxLines` lines, as laid out
+    /// (a Japanese line, set in a fallback font, is taller than a Latin one); and whether lines were left out.
+    func labelHeight(width: CGFloat) -> (height: CGFloat, cut: Bool) {
+        let storage = NSTextStorage(string: label, attributes: attributes(color: .controlTextColor))
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: max(1, width - 2 * Self.inset.width - numberWidth),
+                                                     height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        layout.ensureLayout(for: container)
+        var bottoms: [CGFloat] = []
+        layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(for: container)) { rect, _, _, _, _ in
+            bottoms.append(rect.maxY)
+        }
+        let shown = min(bottoms.count, MenuBarReplyPanel.optionMaxLines)
+        guard shown > 0 else { return (ceil(layout.defaultLineHeight(for: textFont)), false) }
+        return (ceil(bottoms[shown - 1]), bottoms.count > shown)
     }
 
-    func height(lines: Int) -> CGFloat { CGFloat(lines) * lineHeight + 2 * Self.inset.height }
+    /// The button's height for `width`: its label's lines and the space above and below them.
+    func height(width: CGFloat) -> CGFloat { labelHeight(width: width).height + 2 * Self.inset.height }
 
     override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
         let bounds = controlView.bounds
-        let lines = min(lineCount(width: bounds.width), MenuBarReplyPanel.optionMaxLines)
-        let textHeight = CGFloat(lines) * lineHeight
-        let top = bounds.minY + (bounds.height - textHeight) / 2
-        let attrs = attributes(lines: lines)
+        let textHeight = labelHeight(width: bounds.width).height
+        let top = bounds.minY + max(0, (bounds.height - textHeight) / 2)
+        // The colour AppKit chose for this button's title (on an accent bezel, pressed, disabled).
+        let color = title.length > 0 ? (title.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) : nil
+        let attrs = attributes(color: color ?? (isEnabled ? .controlTextColor : .disabledControlTextColor))
         (number as NSString).draw(at: NSPoint(x: bounds.minX + Self.inset.width, y: top), withAttributes: attrs)
         let rect = NSRect(x: bounds.minX + Self.inset.width + numberWidth, y: top,
                           width: bounds.width - 2 * Self.inset.width - numberWidth, height: textHeight)
