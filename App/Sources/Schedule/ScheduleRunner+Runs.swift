@@ -246,7 +246,7 @@ extension ScheduleRunner {
         } else if run.record.state == .waitingForAgent, o.agent == .codex, let blocked = controller.paneCodexLimit(pane, now: now) {
             // The same for a Codex pane whose account has used up its limit (#919); no reset time: the run fails.
             o.paneAccountLimited = true
-            o.accountFreeIn = blocked.resetsAt?.timeIntervalSince(now)
+            o.accountFreeIn = blocked.blocked.resetsAt?.timeIntervalSince(now)
         }
         if run.record.state == .waitingForAgent, o.foreground == .agent, o.choiceOnScreen || o.inputBoxMissing {
             run.startDialogAt = now

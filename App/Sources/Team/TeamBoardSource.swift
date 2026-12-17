@@ -151,10 +151,10 @@ final class TeamBoardSource {
             let member = members.first { $0.tag == order.toTag }
             let target = member.flatMap { controller.pane(id: $0.pane) }
             // A turn that stopped at the account limit: checked once the switch (or the reset) let the pane go on (#858).
-            let held = target.map {
-                $0.isSwitchingAccount || controller.isOnLimitedAccount($0, now: now) || controller.paneCodexLimit($0, now: now) != nil
-            } ?? false
-            let hit = target?.limitHitAt
+            // A Codex pane (#919): while its limit holds, the figures' time stands for the hit.
+            let codexHold = target.flatMap { controller.paneCodexLimit($0, now: now) }
+            let held = target.map { $0.isSwitchingAccount || controller.isOnLimitedAccount($0, now: now) || codexHold != nil } ?? false
+            let hit = target?.limitHitAt ?? codexHold?.since
             let history = tracker.history(pane: member?.pane ?? order.toPane)
             let ended = hit.flatMap { hit in order.typedAt.map { TeamOrderBook.turnEnded(history: history, typedAt: $0, before: hit) } } ?? false
             let workedSinceHit = hit.map { target?.agentSignals.workedSince($0) ?? false } ?? false

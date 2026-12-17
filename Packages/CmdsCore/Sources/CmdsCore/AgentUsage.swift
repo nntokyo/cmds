@@ -392,6 +392,20 @@ extension AgentLimits {
         return used.compactMap(\.resetsAt).max().map { .until($0) } ?? .unknown
     }
 
+    /// How long a pane waits on a limit without a reset time before one instruction is let through to try again (a
+    /// refusal then renews the figures and the wait).
+    public static let unknownResetRetry: TimeInterval = 2 * 3600
+
+    /// What a Codex pane waits on (#919): the newer of the pane's own figures (`token_count` only) and Codex's account
+    /// limits (which also carry a refused turn, `usage_limit_exceeded`), blocked at `now`; a limit without a reset time
+    /// for `unknownResetRetry` at most. `since`: the figures' time (a turn that ran into the limit ended about then).
+    public static func paneHold(own: AgentLimits?, account: AgentLimits?, now: Date) -> (blocked: Blocked, since: Date)? {
+        let newest = [own, account].compactMap { $0 }.max { $0.updatedAt < $1.updatedAt }
+        guard let newest, let blocked = newest.blocked(at: now) else { return nil }
+        if blocked == .unknown, now.timeIntervalSince(newest.updatedAt) > unknownResetRetry { return nil }
+        return (blocked, newest.updatedAt)
+    }
+
     public enum Blocked: Equatable, Sendable {
         case until(Date)
         case unknown

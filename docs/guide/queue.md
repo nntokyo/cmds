@@ -53,7 +53,8 @@ agent runs in the pane (a shell is never typed into: start the agent, the instru
 runs in the pane; a schedule run, account switch or resume is using the pane; the pane's agent account is at its limit
 (it waits for a switch or the reset; [accounts](ai-agents.md#when-an-account-hits-its-limit)); the pane is not open.
 A Codex pane counts as at its limit while one of Codex's usage windows is used up and has not reset, or after Codex
-refused a turn at its usage limit (without a reset time: for 24 hours, or until it is seen working again). A
+refused a turn at its usage limit, by the newest figures Codex wrote (without a reset time: for 2 hours, then one
+instruction goes in to try again), until it is seen working again. A
 [schedule](schedules.md) run into such a pane waits for the reset when it comes within the run's wait for its agent,
 and otherwise leaves its message in the pane's queue.
 
