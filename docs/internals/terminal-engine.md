@@ -133,6 +133,14 @@ recorded outside cmds and replayed into both engines, so the app does not change
   first difference per row and a count per case. Known differences that are libghostty's choices, not VT behaviour
   (for example its own default colours), are listed once and ignored by name.
 - **Bounds**: a case is at most 4 MiB of output. The replay tool and the comparison run only in test builds.
+- **Files**: a case is a folder in `Packages/CmdsCore/Tests/CmdsCoreTests/VTCorpus/` with `output.rec`, `case.json`
+  (size, and resizes as byte offsets of the output) and, once read from libghostty, `libghostty.json` (rows and
+  history as `StyledRow`s, the cursor). `VTScreen.styledRows()` reads the own engine in the same form. Synthetic cases
+  (styles, the alternate screen, a resize) are recorded with `scripts/vt/make-synthetic-corpus.py`. Every case is
+  also replayed in random chunks and one byte at a time: the screen must not change.
+  libghostty's rows are text without cell widths, so they are laid out with `VTWidth`; the own engine's rows keep
+  their real widths. A width disagreement therefore shows as text in another column. What libghostty's text cannot
+  show (two cells whose characters Swift joins into one grapheme) is out of reach of this comparison.
 
 ## Risks
 
