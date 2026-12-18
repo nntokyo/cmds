@@ -441,6 +441,7 @@ final class CompanionClient {
             publishHistories()
             if !subscribedPaneIDs.isEmpty { send(.subscribe(.init(paneIDs: subscribedPaneIDs))) }
             if macSendsChats, let request = chats.reconnected() { send(request) }
+            send(previewFiles.reconnected())
             startPinging()
             if !ProcessInfo.processInfo.arguments.contains("-noNotify") {
                 AttentionNotifier.shared.requestAuthorizationIfNeeded()
@@ -463,7 +464,7 @@ final class CompanionClient {
             default:
                 // Per-request error; the connection stays up. Macs that name the request: only that one fails
                 // (#1004). Unnamed: an older Mac, or an error sent after its request (a file being read).
-                if info.request == nil || info.request == "requestFile" { previewFiles.requestFailed(info.message) }
+                if info.request == nil || info.request == "requestFile" { send(previewFiles.requestFailed(info.message)) }
                 if info.request == nil || info.request == "requestChat" { chats.requestFailed() }
             }
             if info.code.isAuthFailure {
@@ -480,7 +481,7 @@ final class CompanionClient {
             let live = Set(state.workspaces.flatMap { $0.panes.map(\.id) })
             unreadPaneIDs.formIntersection(live)
             unreadWorkspaceIDs.formIntersection(Set(state.workspaces.map(\.id)))
-            previewFiles.retain(paneIDs: live)
+            send(previewFiles.retain(paneIDs: live))
             folders.retain(paneIDs: live)
             chats.retain(paneIDs: live)
             for gone in screens.keys where !live.contains(gone) {
@@ -519,7 +520,7 @@ final class CompanionClient {
             if isAppActive { AttentionNotifier.shared.speak(title: note.title, body: note.body, macName: macName) }
 
         case .file(let piece):
-            previewFiles.receive(piece)
+            send(previewFiles.receive(piece))
 
         case .scrollback(let rows):
             // Follows the full `screen` it was read with; panes no longer streamed are dropped.
@@ -609,6 +610,11 @@ final class CompanionClient {
 
     private func send(_ message: ClientMessage) {
         transport?.send(message)
+    }
+
+    /// A request a store held back or let go (nil: nothing to send now).
+    private func send(_ message: ClientMessage?) {
+        if let message { transport?.send(message) }
     }
 
     // MARK: Chats (`SyncFeature.chat`, #593)
@@ -829,8 +835,7 @@ final class CompanionClient {
     /// Asks the Mac for the file shown in a preview pane (the Mac sends only that pane's own file).
     func requestFile(paneID: String) {
         guard status.isLive else { return }
-        previewFiles.begin(paneID: paneID)
-        send(.requestFile(.init(paneID: paneID)))
+        send(previewFiles.begin(.requestFile(.init(paneID: paneID)), paneID: paneID))
     }
 
     // MARK: Files panes
@@ -857,14 +862,12 @@ final class CompanionClient {
     /// A picture of browser pane `paneID`'s page as the Mac shows it, or at a device size (`SyncPageSnapshot.choices`).
     func requestPageSnapshot(paneID: String, size: String) {
         guard status.isLive, macSnapshotsPages else { return }
-        previewFiles.begin(paneID: paneID, snapshot: size)
-        send(.requestFile(.init(paneID: paneID, snapshot: size)))
+        send(previewFiles.begin(.requestFile(.init(paneID: paneID, snapshot: size)), paneID: paneID, snapshot: size))
     }
 
     func requestFile(paneID: String, path: String) {
         guard status.isLive, PreviewFileStore.isShown(name: RemotePath.name(path), asText: true) else { return }
-        previewFiles.begin(paneID: paneID, path: path)
-        send(.requestFile(.init(paneID: paneID, path: path)))
+        send(previewFiles.begin(.requestFile(.init(paneID: paneID, path: path)), paneID: paneID, path: path))
     }
 
     func browseBack(in paneID: String) {
