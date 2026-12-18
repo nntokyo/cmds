@@ -89,6 +89,20 @@ public struct VTScreen: Sendable {
     var link: Int32 = 0
     /// The last printed grapheme and its width, for REP (CSI b).
     var lastPrinted: (text: String, width: Int)?
+    /// The grapheme printed last, while more scalars may still join it (even from a later read).
+    var cluster: Cluster?
+
+    struct Cluster: Sendable {
+        var row: Int
+        var column: Int
+        var scalars: [Unicode.Scalar]
+        var text: String
+        var width: Int
+        /// Where the cursor was left: anything that moved it since ends the cluster.
+        var cursorRow: Int
+        var cursorColumn: Int
+        var pendingWrap: Bool
+    }
 
     public init(rows: Int, columns: Int, scrollbackLimit: Int = 10_000) {
         self.rows = max(1, rows)
@@ -109,24 +123,127 @@ public struct VTScreen: Sendable {
 
     // MARK: Printing
 
-    /// Prints a grapheme of `width` columns (1 or 2) at the cursor; width 0 joins the previous cell's grapheme.
-    mutating func print(_ grapheme: String, width: Int) {
-        guard width > 0 else {
-            appendToPrevious(grapheme)
+    // MARK: Graphemes
+
+    /// Prints one scalar of program output: more of the grapheme printed last when it joins it (VTWidth.extends),
+    /// else a new grapheme. The base is written at once and its cell grows, so a cluster split across reads stays
+    /// whole.
+    mutating func printScalar(_ scalar: Unicode.Scalar) {
+        if var current = cluster, isCurrent(current), VTWidth.extends(scalar, cluster: current.scalars) {
+            current.scalars.append(scalar)
+            current.text.unicodeScalars.append(scalar)
+            grow(current)
             return
         }
-        let width = min(width, 2)
+        cluster = nil
+        guard !VTWidth.isControl(scalar) else { return }
+        var text = ""
+        text.unicodeScalars.append(scalar)
+        let width = VTWidth.width(of: scalar)
+        guard width > 0, let at = print(text, width: width) else {
+            if width == 0 { appendToPrevious(text) }
+            return
+        }
+        cluster = Cluster(row: at.row, column: at.column, scalars: [scalar], text: text, width: width,
+                          cursorRow: cursorRow, cursorColumn: cursorColumn, pendingWrap: pendingWrap)
+    }
+
+    /// Ends the grapheme being printed (any action other than printing).
+    mutating func endCluster() { cluster = nil }
+
+    private func isCurrent(_ c: Cluster) -> Bool {
+        c.cursorRow == cursorRow && c.cursorColumn == cursorColumn && c.pendingWrap == pendingWrap
+            && c.row < rows && c.column < columns && grid[c.row].cells[c.column].text == c.text
+            && grid[c.row].cells[c.column].width == UInt8(c.width)
+    }
+
+    /// The cluster's cell after a scalar joined it: the text grows, and a variation selector may change the width.
+    private mutating func grow(_ updated: Cluster) {
+        var c = updated
+        let newWidth = VTWidth.width(of: c.scalars)
+        let style = grid[c.row].cells[c.column].style, link = grid[c.row].cells[c.column].link
+        if newWidth == 2, c.width == 1, columns > 1 {
+            if c.column + 1 < columns {
+                // Widen in place: the tail takes the next cell (in insert mode the row moves right first), the cursor
+                // moves past it.
+                if insertMode {
+                    cursorRow = c.row
+                    cursorColumn = c.column + 1
+                    insertBlanks(1)
+                }
+                grid[c.row].cells[c.column] = VTCell(text: c.text, style: style, width: 2, link: link)
+                grid[c.row].cells[c.column + 1] = VTCell(text: "", style: style, width: 0, link: link)
+                repairWide(row: c.row)
+                if c.column + 2 >= columns {
+                    cursorColumn = columns - 1
+                    pendingWrap = autowrap
+                } else {
+                    cursorColumn = c.column + 2
+                }
+                c.width = 2
+            } else if autowrap {
+                // At the last column it no longer fits: it moves to the next row, as a wide character would.
+                grid[c.row].cells[c.column] = blankCell()
+                cursorRow = c.row
+                cursorColumn = c.column
+                pendingWrap = true
+                // Written again with the cell's own style and link.
+                let (currentStyle, currentLink) = (self.style, self.link)
+                (self.style, self.link) = (style, link)
+                if let at = print(c.text, width: 2) {
+                    c.row = at.row
+                    c.column = at.column
+                    c.width = 2
+                }
+                (self.style, self.link) = (currentStyle, currentLink)
+            } else {
+                grid[c.row].cells[c.column].text = c.text // no room and no wrap: stays one column
+            }
+        } else if newWidth == 1, c.width == 2 {
+            grid[c.row].cells[c.column] = VTCell(text: c.text, style: style, width: 1, link: link)
+            if c.column + 1 < columns { grid[c.row].cells[c.column + 1] = blankCell() }
+            if pendingWrap, c.column + 1 == columns - 1 {
+                pendingWrap = false
+                cursorColumn = c.column + 1
+            } else if !pendingWrap, cursorColumn == c.column + 2 {
+                cursorColumn = c.column + 1
+            }
+            c.width = 1
+        } else {
+            grid[c.row].cells[c.column].text = c.text
+        }
+        lastPrinted = (c.text, newWidth)
+        c.cursorRow = cursorRow
+        c.cursorColumn = cursorColumn
+        c.pendingWrap = pendingWrap
+        cluster = c
+    }
+
+    // MARK: Printing
+
+    /// Prints a grapheme of `width` columns (1 or 2) at the cursor; width 0 joins the previous cell's grapheme.
+    /// Returns where it was written (nil: dropped, or joined to the previous cell).
+    @discardableResult
+    mutating func print(_ grapheme: String, width: Int) -> (row: Int, column: Int)? {
+        cluster = nil
+        guard width > 0 else {
+            appendToPrevious(grapheme)
+            return nil
+        }
+        // A one-column screen has no room for a wide character: it takes the one column.
+        let width = columns == 1 ? 1 : min(width, 2)
         if pendingWrap {
             softWrap()
         }
         // A wide character that does not fit at the end of the row wraps first; without autowrap it is dropped.
         if width == 2, cursorColumn == columns - 1, columns > 1 {
-            guard autowrap else { return }
+            guard autowrap else { return nil }
             // The last column is left blank, as in xterm.
             grid[cursorRow].cells[cursorColumn] = blankCell()
             repairWide(row: cursorRow)
             softWrap()
         }
+        let at = (row: cursorRow, column: cursorColumn)
         if insertMode { insertBlanks(width) }
         grid[cursorRow].cells[cursorColumn] = VTCell(text: grapheme, style: style, width: UInt8(width), link: link)
         if width == 2, cursorColumn + 1 < columns {
@@ -141,6 +258,7 @@ public struct VTScreen: Sendable {
         } else {
             cursorColumn += width
         }
+        return at
     }
 
     /// REP: the last printed grapheme `count` more times (stops early once a full screen has been written).
@@ -166,6 +284,8 @@ public struct VTScreen: Sendable {
             column = columns - 1
         }
         if grid[row].cells[column].isWideTail, column > 0 { column -= 1 }
+        // Bounded like a cluster: marks past `VTWidth.maxScalars` are dropped.
+        guard grid[row].cells[column].text.unicodeScalars.count < VTWidth.maxScalars else { return }
         grid[row].cells[column].text += mark
     }
 
@@ -203,6 +323,7 @@ public struct VTScreen: Sendable {
 
     /// LF / IND: down a row, scrolling the region at its bottom.
     mutating func newLine() {
+        cluster = nil
         pendingWrap = false
         if cursorRow == scrollBottom {
             scrollUp(1)
@@ -213,6 +334,7 @@ public struct VTScreen: Sendable {
 
     /// RI: up a row, scrolling the region down at its top.
     mutating func reverseIndex() {
+        cluster = nil
         pendingWrap = false
         if cursorRow == scrollTop { scrollDown(1) } else if cursorRow > 0 { cursorRow -= 1 }
     }
@@ -220,6 +342,7 @@ public struct VTScreen: Sendable {
     /// SU and scrolling at the bottom of the region. Rows go to the scrollback only when the region is the whole
     /// screen (a status line kept by a region must not fill it).
     mutating func scrollUp(_ count: Int) {
+        cluster = nil
         let n = min(max(count, 1), scrollBottom - scrollTop + 1)
         let keep = fullScreenRegion && scrollbackLimit > 0
         for _ in 0..<n {
@@ -237,6 +360,7 @@ public struct VTScreen: Sendable {
 
     /// SD and scrolling at the top of the region.
     mutating func scrollDown(_ count: Int) {
+        cluster = nil
         let n = min(max(count, 1), scrollBottom - scrollTop + 1)
         for _ in 0..<n {
             grid.remove(at: scrollBottom)
@@ -248,6 +372,7 @@ public struct VTScreen: Sendable {
 
     /// CUP / HVP (0-based; relative to the region in origin mode).
     mutating func moveTo(row: Int, column: Int) {
+        cluster = nil
         pendingWrap = false
         let top = originMode ? scrollTop : 0, bottom = originMode ? scrollBottom : rows - 1
         // Clamped before adding, so no count can overflow.
@@ -257,6 +382,7 @@ public struct VTScreen: Sendable {
 
     /// CUU: stops at the top margin when the cursor is at or below it, else at the first row.
     mutating func cursorUp(_ count: Int) {
+        cluster = nil
         pendingWrap = false
         let top = cursorRow >= scrollTop ? scrollTop : 0
         cursorRow = max(cursorRow - min(max(count, 1), rows), top)
@@ -264,6 +390,7 @@ public struct VTScreen: Sendable {
 
     /// CUD: stops at the bottom margin when the cursor is at or above it, else at the last row.
     mutating func cursorDown(_ count: Int) {
+        cluster = nil
         pendingWrap = false
         let bottom = cursorRow <= scrollBottom ? scrollBottom : rows - 1
         cursorRow = min(cursorRow + min(max(count, 1), rows), bottom)
@@ -271,29 +398,34 @@ public struct VTScreen: Sendable {
 
     /// CUF
     mutating func cursorForward(_ count: Int) {
+        cluster = nil
         pendingWrap = false
         cursorColumn = min(cursorColumn + min(max(count, 1), columns), columns - 1)
     }
 
     /// CUB
     mutating func cursorBackward(_ count: Int) {
+        cluster = nil
         pendingWrap = false
         cursorColumn = max(cursorColumn - min(max(count, 1), columns), 0)
     }
 
     mutating func carriageReturn() {
+        cluster = nil
         pendingWrap = false
         cursorColumn = 0
     }
 
     /// BS: one column left; a pending wrap is cleared too (the cursor leaves the last column).
     mutating func backspace() {
+        cluster = nil
         pendingWrap = false
         if cursorColumn > 0 { cursorColumn -= 1 }
     }
 
     /// HT / CHT: to the next tab stop, or the last column.
     mutating func tab(_ count: Int = 1) {
+        cluster = nil
         pendingWrap = false
         for _ in 0..<max(count, 1) {
             guard cursorColumn < columns - 1 else { break }
@@ -303,6 +435,7 @@ public struct VTScreen: Sendable {
 
     /// CBT: to the previous tab stop, or the first column.
     mutating func backTab(_ count: Int = 1) {
+        cluster = nil
         pendingWrap = false
         for _ in 0..<max(count, 1) {
             guard cursorColumn > 0 else { break }
@@ -326,6 +459,7 @@ public struct VTScreen: Sendable {
 
     /// ED: 0 below, 1 above, 2 all, 3 the scrollback.
     mutating func eraseDisplay(_ mode: Int) {
+        cluster = nil
         switch mode {
         case 0:
             eraseLine(0)
@@ -344,6 +478,7 @@ public struct VTScreen: Sendable {
 
     /// EL: 0 right of the cursor, 1 left, 2 all.
     mutating func eraseLine(_ mode: Int) {
+        cluster = nil
         let range: Range<Int>
         switch mode {
         case 0: range = cursorColumn..<columns
@@ -359,6 +494,7 @@ public struct VTScreen: Sendable {
 
     /// ECH: `count` cells from the cursor blanked.
     mutating func eraseCharacters(_ count: Int) {
+        cluster = nil
         pendingWrap = false
         let end = cursorColumn + min(max(count, 1), columns - cursorColumn)
         for column in cursorColumn..<end { grid[cursorRow].cells[column] = blankCell() }
@@ -367,6 +503,7 @@ public struct VTScreen: Sendable {
 
     /// ICH: blanks inserted at the cursor, the rest of the row moved right (what passes the edge is lost).
     mutating func insertBlanks(_ count: Int) {
+        cluster = nil
         pendingWrap = false
         let n = min(max(count, 1), columns - cursorColumn)
         var cells = grid[cursorRow].cells
@@ -379,6 +516,7 @@ public struct VTScreen: Sendable {
 
     /// DCH: cells at the cursor removed, the rest of the row moved left, blanks at the end.
     mutating func deleteCharacters(_ count: Int) {
+        cluster = nil
         pendingWrap = false
         let n = min(max(count, 1), columns - cursorColumn)
         // A wide character cut by either end of the deleted range is blanked first, so halves of two characters
@@ -436,6 +574,7 @@ public struct VTScreen: Sendable {
     /// DECRC: without a saved cursor, home with the default style. The pending wrap comes back only on the same
     /// column (the size may have changed since).
     mutating func restoreCursor() {
+        cluster = nil
         guard let saved else {
             originMode = false
             moveTo(row: 0, column: 0)
