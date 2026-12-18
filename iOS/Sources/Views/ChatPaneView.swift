@@ -7,10 +7,16 @@ import SwiftUI
 struct ChatPaneView: View {
     @Environment(CompanionClient.self) private var client
     let pane: PaneInfo
-    @State private var draft = ""
     @FocusState private var messageFocused: Bool
 
     private var chat: ChatStore.Chat? { client.chats.chats[pane.id] }
+    /// Kept by the store, so it outlives a look at the terminal or another pane (#1028).
+    private var draft: String { client.chats.drafts[pane.id] ?? "" }
+    private var draftBinding: Binding<String> {
+        Binding(get: { client.chats.drafts[pane.id] ?? "" }, set: { client.chats.drafts[pane.id] = $0 })
+    }
+    private var waiting: Bool { client.chats.isWaiting(pane.id) || !client.status.isLive }
+    private var tooLong: Bool { draft.utf8.count > SyncChat.maxMessageBytes }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -40,7 +46,9 @@ struct ChatPaneView: View {
                 .defaultScrollAnchor(.bottom)
                 .scrollDismissesKeyboard(.interactively)
                 .overlay {
-                    if chat?.loaded != true {
+                    if chat?.loaded != true, !client.status.isLive {
+                        ContentUnavailableView("Not connected to the Mac", systemImage: "wifi.slash")
+                    } else if chat?.loaded != true {
                         ProgressView()
                     } else if chat?.items.isEmpty == true {
                         ContentUnavailableView("No messages yet", systemImage: "bubble.left.and.bubble.right")
@@ -55,13 +63,8 @@ struct ChatPaneView: View {
         .onAppear { client.openChat(pane.id) }
         .onDisappear { client.closeChat(pane.id) }
         .onChange(of: client.status.isLive) { _, live in if live { client.openChat(pane.id) } }
-        .onChange(of: client.chats.unsentText) { _, text in
-            guard let text else { return }
-            if draft.isEmpty { draft = text }
-            client.chats.unsentText = nil
-        }
-        .alert(refusalText ?? "", isPresented: Binding(get: { client.chats.refusal != nil },
-                                                       set: { if !$0 { client.chats.refusal = nil } })) {
+        .alert(noticeText ?? "", isPresented: Binding(get: { client.chats.notices[pane.id] != nil },
+                                                      set: { if !$0 { client.chats.notices[pane.id] = nil } })) {
             Button("OK", role: .cancel) {}
         }
     }
@@ -85,14 +88,17 @@ struct ChatPaneView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(client.chats.isWaiting)
+                    .disabled(waiting)
                     .accessibilityIdentifier("chat.option.\(option.number)")
                 }
             } else if let note = blockedText(state) {
                 Text(note).font(.footnote).foregroundStyle(.secondary)
             }
+            if tooLong {
+                Text("Too long to send from the phone (at most 16 KB).").font(.footnote).foregroundStyle(.red)
+            }
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("Message", text: $draft, axis: .vertical)
+                TextField("Message", text: draftBinding, axis: .vertical)
                     .lineLimit(1...6)
                     .textFieldStyle(.roundedBorder)
                     .focused($messageFocused)
@@ -104,13 +110,13 @@ struct ChatPaneView: View {
                         Image(systemName: "stop.circle.fill").font(.title)
                     }
                     .tint(.red)
-                    .disabled(client.chats.isWaiting)
+                    .disabled(waiting)
                     .accessibilityLabel(Text("Stop"))
                     .accessibilityIdentifier("chat.stop")
                 }
                 Button {
                     let text = draft
-                    draft = ""
+                    client.chats.drafts[pane.id] = nil
                     client.sendChat(text, to: pane.id)
                 } label: {
                     Image(systemName: "arrow.up.circle.fill").font(.title)
@@ -125,7 +131,7 @@ struct ChatPaneView: View {
     }
 
     private var canSend: Bool {
-        chat?.composer?.canSend == true && !client.chats.isWaiting && client.status.isLive
+        chat?.composer?.canSend == true && !waiting && !tooLong
             && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -154,15 +160,23 @@ struct ChatPaneView: View {
         }
     }
 
-    private var refusalText: String? {
-        switch client.chats.refusal {
+    private var noticeText: String? {
+        switch client.chats.notices[pane.id] {
         case nil: nil
-        case .notNow?: String(localized: "The agent cannot take that now.")
-        case .unsent?: String(localized: "The message is in the agent's input but was not sent. Switch to Terminal to send it.")
-        case .questionChanged?: String(localized: "The question was answered or changed in the meantime.")
-        case .noChat?: String(localized: "There is no chat in this pane now.")
-        case .rateLimited?: String(localized: "Too much input at once. Try again in a moment.")
-        case .invalid?, .other?: String(localized: "That could not be done.")
+        case .connectionLost?:
+            String(localized: "The connection dropped before the Mac answered, so it may not have been done. Check the chat before trying again (a message is back in the box).")
+        case .refused(let refusal)?: refusalText(refusal)
+        }
+    }
+
+    private func refusalText(_ refusal: SyncChatRefusal) -> String {
+        switch refusal {
+        case .notNow: String(localized: "The agent cannot take that now.")
+        case .unsent: String(localized: "The message is in the agent's input but was not sent. Switch to Terminal to send it.")
+        case .questionChanged: String(localized: "The question was answered or changed in the meantime.")
+        case .noChat: String(localized: "There is no chat in this pane now.")
+        case .rateLimited: String(localized: "Too much input at once. Try again in a moment.")
+        case .invalid, .other: String(localized: "That could not be done.")
         }
     }
 }

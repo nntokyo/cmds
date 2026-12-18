@@ -27,7 +27,9 @@ struct PaneView: View {
                 BrowserPaneView(pane: pane)
             } else {
                 if offersChat {
-                    Picker("View", selection: $showsChat) {
+                    Picker("View", selection: Binding(get: { showsChat }, set: { chosen in
+                        if chosen { client.chats.showsChat.insert(pane.id) } else { client.chats.showsChat.remove(pane.id) }
+                    })) {
                         Text("Terminal").tag(false)
                         Text("Chat").tag(true)
                     }
@@ -48,7 +50,8 @@ struct PaneView: View {
     }
 
     /// Chat (#593): panes running Claude Code or Antigravity, with a Mac that sends chats.
-    @State private var showsChat = false
+    /// Kept by the store per pane, so coming back to the pane shows what was chosen (#1028).
+    private var showsChat: Bool { client.chats.showsChat.contains(pane.id) }
     private var offersChat: Bool { pane.kind == .terminal && pane.chat != nil && client.macSendsChats }
 }
 

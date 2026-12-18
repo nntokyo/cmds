@@ -43,4 +43,38 @@ final class ChatTests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+
+    /// A half-written message and the Chat choice stay while the person looks at the terminal or leaves the pane (#1028).
+    func testDraftAndChatChoiceStay() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        let app = XCUIApplication(bundleIdentifier: "tokyo.n-n.cmds.companion")
+        app.launchArguments = ["-mock", "-noNotify", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+
+        let workspace = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "api-server")).firstMatch
+        XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+        workspace.tap()
+        let toggle = app.segmentedControls["pane.chatToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.buttons["Chat"].tap()
+        let field = app.descendants(matching: .any).matching(identifier: "chat.message").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("half-written")
+
+        toggle.buttons["Terminal"].tap()
+        XCTAssertFalse(field.waitForExistence(timeout: 2), "chat still shown")
+        toggle.buttons["Chat"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertEqual(field.value as? String, "half-written", "draft lost on the way to Terminal and back")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+        workspace.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the pane came back as Terminal")
+        XCTAssertEqual(field.value as? String, "half-written", "draft lost on leaving the pane")
+    }
 }

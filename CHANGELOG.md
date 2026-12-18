@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- iPhone chat (#1028): a half-written message stays in its pane's box while you look at the terminal or another
+  pane, and a pane opened again shows Chat if you left it there. A refused message goes back to its own pane's box
+  (it could land in another pane's), and that pane's alert shows there; a pending answer no longer holds up other
+  panes' buttons. When the connection drops before the Mac answers, the chat says it may not have been done and puts
+  the message back. Offline, the chat says it is not connected (instead of loading for good) and Stop and the answer
+  buttons are off; a message over 16 KB says it is too long before sending; "1 image" is singular.
+
 ## [0.148.0] - 2026-12-18
 
 ### Fixed
