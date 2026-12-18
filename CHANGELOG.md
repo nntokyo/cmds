@@ -7,12 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.149.0] - 2026-12-18
-
 ### Fixed
 
 - Chat view: Stop comes back when the agent is still working a few seconds after it was pressed, so the chat can
   stop it again; it stayed hidden for the rest of that stretch (#1028).
+
+## [0.149.0] - 2026-12-18
+
+### Fixed
+
 - Chat view and iPhone chat: a message typed while Claude Code works shows in the chat (Claude Code writes it as a
   queued command, which the chat skipped); Up recalls it too (#1028).
 - iPhone chat (#1028): a half-written message stays in its pane's box while you look at the terminal or another
