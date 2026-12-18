@@ -155,4 +155,12 @@ final class VTMouseEncoderTests: XCTestCase {
             XCTAssertEqual(terminal.mouseOptions(geometry: size, anyButtonPressed: false).format, format)
         }
     }
+
+    func testHugePaddingLeavesOneCell() {
+        var geometry = VTMouseGeometry(width: 100, height: 100, cellWidth: 10, cellHeight: 10)
+        geometry.paddingLeft = .max
+        geometry.paddingRight = 1
+        XCTAssertEqual(geometry.grid.columns, 1, "the padding sum saturates instead of wrapping to 0")
+        XCTAssertEqual(geometry.grid.rows, 10)
+    }
 }
