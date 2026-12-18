@@ -106,6 +106,15 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
      keys, mouse, paste, focus and raw bytes (an agent's typing, an input method's committed text) encoded for the
      program; tested end to end with `/bin/sh` (typing through the key encoder, a DSR reply read by the program,
      SIGHUP on close). Input-method preedit stays in the view: only committed text reaches the session.
+   - **Terminfo**: the corpus cases `terminfo-edit` and `terminfo-attrs` run every output capability of
+     `xterm-ghostty` (`infocmp -1 -x`) with parameters filled in. Left and right margins (DECLRMM, mode 69, and
+     DECSLRM, `CSI l;r s`; terminfo `Enmg`/`Cmg`/`Clmg`) were missing and are ported from `Terminal.zig`: printing
+     and wrapping at the right margin, CR, cursor moves, tabs, IND/RI, SU/SD, IL/DL and ICH/DCH between the
+     margins, CUP/HPA/VPA and CPR relative to the left margin in origin mode, and resets on mode 69 off, DECSTR and
+     resize; tested with Terminal.zig's margin tests. Character sets were missing too (terminfo `smacs`/`acsc`, the
+     line drawing of ncurses and tmux borders): G0–G3 designated with `ESC ( ) * +` and `B`/`A`/`0`, SI/SO,
+     LS2/LS3 and SS2/SS3, saved with the cursor and kept across the screens, as `charsets.zig`. Both cases match
+     libghostty's screens. Not yet: reverse wrap (modes 45 and 1045).
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.

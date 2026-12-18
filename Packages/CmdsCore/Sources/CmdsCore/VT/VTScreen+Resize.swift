@@ -51,6 +51,8 @@ extension VTScreen {
         scrollBottom = newRows - 1
         inactive.scrollTop = 0
         inactive.scrollBottom = newRows - 1
+        leftMargin = 0
+        rightMargin = newColumns - 1
         tabStops = tabStops.filter { $0 < min(oldColumns, newColumns) }
             + stride(from: (oldColumns + 7) / 8 * 8, to: newColumns, by: 8).filter { $0 >= oldColumns }
         cursorRow = min(max(cursorRow, 0), newRows - 1)
