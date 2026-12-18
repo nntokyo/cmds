@@ -42,7 +42,7 @@ final class VTSessionReadingTests: XCTestCase {
         waitFor(session, "end")
         // abcdefghij wrapped onto KLM; 7 rows in all, 4 shown, 2 kept: 1 pruned.
         XCTAssertEqual(session.scrollbar(), TerminalScrollbar(total: 6, offset: 2, rows: 4, pruned: 1))
-        XCTAssertEqual(session.scrollbackText(maxLines: 10), "1\n2\n3\n4\nend")
+        XCTAssertEqual(session.scrollbackText(maxLines: 10), "KLM\n1\n2\n3\n4\nend", "the wrapped head was pruned")
         let wrapped = try self.session("abcdefghijKLM\r\nend")
         waitFor(wrapped, "end")
         XCTAssertEqual(wrapped.screenText(0...1), "abcdefghijKLM")
