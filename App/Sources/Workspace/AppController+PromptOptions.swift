@@ -12,8 +12,11 @@ extension AppController {
     /// option and Return pressed once the same question shows with the cursor on it.
     /// `label` / `question`: what the person saw; nothing is sent unless the screen still shows them.
     func pickPromptOption(paneID: String, number: Int, label: String?, question: String?) {
-        guard let terminal = pane(id: paneID)?.terminal, let screen = terminal.liveScreenText() else { return }
-        guard let selector = ClaudeQuestionScreen.parse(screen) else {
+        guard let pane = pane(id: paneID), let terminal = pane.terminal, let screen = terminal.liveScreenText() else { return }
+        // Claude Code's selector or, with agy in front, agy's (#1018): picked with ↑/↓ and Return; a digit would be
+        // text or nothing.
+        let antigravity = Self.runsAntigravity(pane, terminal)
+        guard let selector = Self.selector(screen, antigravity: antigravity) else {
             // A selector the rules do not recognise in full: a digit would become text there.
             if ClaudeQuestionScreen.hasSelectorHint(screen) { return }
             if let menu = AgentPromptOptions.parse(screen), !Self.shows(menu.options, menu.question, number, label, question) {
@@ -25,7 +28,18 @@ extension AppController {
         guard Self.shows(selector.options, selector.question, number, label, question),
               let keys = selector.cursorKeys(to: number) else { return }
         if !keys.isEmpty { terminal.typeText(keys) }
-        confirmPick(paneID: paneID, selector: selector, number: number, checksLeft: Self.pickChecks)
+        confirmPick(paneID: paneID, selector: selector, antigravity: antigravity, number: number, checksLeft: Self.pickChecks)
+    }
+
+    private static func selector(_ screen: String, antigravity: Bool) -> ClaudeQuestionScreen? {
+        ClaudeQuestionScreen.parse(screen) ?? (antigravity ? ClaudeQuestionScreen.parseAntigravity(screen) : nil)
+    }
+
+    /// The interactive Antigravity CLI is in front in the pane (a shell showing the same text is not agy's selector).
+    private static func runsAntigravity(_ pane: Pane, _ terminal: TerminalSurface) -> Bool {
+        let (foreground, group) = pane.inputForeground(terminal, now: Date())
+        guard foreground == .agent, let group else { return false }
+        return PaneProcessProbe.isInteractiveAntigravity(group)
     }
 
     /// Option `number` reads `label` and the question `question` (each when given).
@@ -39,18 +53,20 @@ extension AppController {
 
     /// Return once the cursor is on the option of the same selector; nothing when anything else changed, or after
     /// `pickChecks` reads without the cursor getting there.
-    private func confirmPick(paneID: String, selector: ClaudeQuestionScreen, number: Int, checksLeft: Int) {
+    private func confirmPick(paneID: String, selector: ClaudeQuestionScreen, antigravity: Bool, number: Int,
+                             checksLeft: Int) {
         guard checksLeft > 0 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pickCheckInterval) { [weak self] in
             guard let self, let terminal = self.pane(id: paneID)?.terminal,
                   let screen = terminal.liveScreenText(),
-                  let now = ClaudeQuestionScreen.parse(screen),
+                  let now = Self.selector(screen, antigravity: antigravity),
                   now.heading == selector.heading, now.question == selector.question,
                   now.options.map(\.label) == selector.options.map(\.label) else { return }
             if now.options.first(where: \.selected)?.number == number {
                 terminal.typeText("\r")
             } else {
-                self.confirmPick(paneID: paneID, selector: selector, number: number, checksLeft: checksLeft - 1)
+                self.confirmPick(paneID: paneID, selector: selector, antigravity: antigravity, number: number,
+                                 checksLeft: checksLeft - 1)
             }
         }
     }

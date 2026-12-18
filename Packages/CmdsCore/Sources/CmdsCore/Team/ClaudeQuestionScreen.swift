@@ -76,6 +76,49 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
                                     options: menu.options, ownAnswerNumber: own?.number)
     }
 
+    /// The Antigravity CLI's question selector (agy 1.6, captured in a real pane; #1018), the same kind of control:
+    ///
+    ///     ────────────────────────────────────────
+    ///     Question 1/1: Which color do you choose?
+    ///     > 1. Red
+    ///       2. Blue
+    ///       3. Write-in...
+    ///       ↑/↓ Navigate · enter Select · esc Skip
+    ///     esc to cancel                    auto · Gemini 4 Neon · high · ⚑ 1 needs you
+    ///
+    /// A digit does nothing there; ↑/↓ and Return pick. Recognised only in full: the `Question N/M:` heading right
+    /// below the last rule, the options, and the key hint as one of the last two lines (agy's status line follows).
+    public static func parseAntigravity(_ screen: String) -> ClaudeQuestionScreen? {
+        let rows = screen.components(separatedBy: "\n").map { AgentPromptOptions.unframed($0) }
+        let width = rows.map(\.count).max() ?? 0
+        guard width > 0,
+              let rule = rows.indices.last(where: { isRule(rows[$0], width: width) }) else { return nil }
+        let block = Array(rows[(rule + 1)...])
+        let lines = block.filter { !AgentPromptOptions.isBlank($0) }.map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let first = lines.first, first.hasPrefix("Question "), let colon = first.firstIndex(of: ":") else { return nil }
+        let heading = String(first[..<colon])
+        let counts = heading.dropFirst("Question ".count).split(separator: "/")
+        guard counts.count == 2, let total = Int(counts[1]), counts[0].allSatisfy(\.isNumber), total >= 1 else { return nil }
+        guard let hint = lines.suffix(2).first(where: { line in
+            let lower = line.lowercased()
+            return lower.contains("navigate") && lower.contains("enter select")
+        }) else { return nil }
+        guard let hintRow = block.lastIndex(where: { $0.trimmingCharacters(in: .whitespaces) == hint }),
+              let menu = AgentPromptOptions.parse(lines: Array(block[..<hintRow])) else { return nil }
+        let lower = hint.lowercased()
+        let own = menu.options.first { $0.label.hasPrefix(antigravityOwnAnswerLabel) }
+        return ClaudeQuestionScreen(heading: heading, severalQuestions: total > 1,
+                                    multipleChoice: lower.contains("toggle")
+                                        || menu.options.contains { $0.label.hasPrefix("[ ]") || $0.label.hasPrefix("[x]") },
+                                    editingOwnAnswer: lower.contains("submit"),
+                                    // As the chat reads it (`AgentPromptOptions`): a pick names this question.
+                                    question: menu.question,
+                                    options: menu.options, ownAnswerNumber: own?.number)
+    }
+
+    /// agy's option for an answer of one's own.
+    static let antigravityOwnAnswerLabel = "Write-in"
+
     /// The screen's last line is the selector's key hint ("↑/↓ to navigate · … · esc to cancel"), recognised or not:
     /// a digit must not be typed there (it would become text). Permission prompts end in "Esc to cancel · Tab to amend".
     public static func hasSelectorHint(_ screen: String) -> Bool {

@@ -10,7 +10,10 @@ extension Pane {
     /// read (an SSH pane, a terminal still starting or without a process group): the foreground is then `.unknown`.
     func inputForeground(_ terminal: TerminalSurface, now: Date) -> (foreground: PaneForeground, group: pid_t?) {
         guard ssh == nil, now.timeIntervalSince(terminalStartedAt) >= PaneReadiness.localStartDelay,
-              let group = terminal.foregroundProcessGroupID else { return (.unknown, nil) }
+              let leader = terminal.foregroundProcessGroupID else { return (.unknown, nil) }
+        // A pane started with a command: the command, not the `login` leading its group (#1018). Only for the rules
+        // that read what runs in front; account switching and process attribution keep the group as it is.
+        let group = PaneProcessProbe.frontProcess(ofGroup: leader)
         return (PaneProcessProbe.foreground(of: group), group)
     }
 
@@ -191,6 +194,22 @@ enum PaneProcessProbe {
     static func isInteractiveAntigravity(_ pid: pid_t) -> Bool {
         guard agentKind(of: pid) == .antigravity else { return false }
         return AgentProcessClassifier.antigravityInteractive(arguments: arguments(pid))
+    }
+
+    /// The process in front of a pane's terminal (for `inputForeground`), from its foreground process group `group`: the group's leader,
+    /// except in a pane started with a command (`cmds new -- agy`, #1018). There the shell that `login` starts runs
+    /// `exec -l agy` without job control, so `login` (started by cmds) leads the group and the command is its child in
+    /// that group: that child is returned. A plain pane's shell leads its own group and is returned as it is.
+    static func frontProcess(ofGroup group: pid_t) -> pid_t {
+        guard let leader = kinfo(group), leader.kp_eproc.e_ppid == getpid() else { return group }
+        let name = withUnsafeBytes(of: leader.kp_proc.p_comm) { raw in String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self) }
+        guard name == "login" else { return group }
+        var children = [pid_t](repeating: 0, count: 32)
+        let count = children.withUnsafeMutableBytes { proc_listchildpids(group, $0.baseAddress, Int32($0.count)) }
+        let command = children.prefix(Int(max(0, count))).filter { child in
+            child > 0 && kinfo(child).map { $0.kp_eproc.e_pgid == group && $0.kp_proc.p_stat != SZOMB } == true
+        }.min()
+        return command ?? group
     }
 
     private static func bsdInfo(_ pid: pid_t) -> proc_bsdinfo? {
