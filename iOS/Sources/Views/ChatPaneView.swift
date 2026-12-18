@@ -8,6 +8,11 @@ struct ChatPaneView: View {
     @Environment(CompanionClient.self) private var client
     let pane: PaneInfo
     @FocusState private var messageFocused: Bool
+    @State private var atBottom = true
+    @State private var latestRequests = 0
+    @State private var questionHeight: CGFloat = 0
+    /// The question's area at most: the rest stays for the conversation.
+    private let maxQuestionHeight: CGFloat = 260
 
     private var chat: ChatStore.Chat? { client.chats.chats[pane.id] }
     /// Kept by the store, so it outlives a look at the terminal or another pane (#1028).
@@ -38,7 +43,10 @@ struct ChatPaneView: View {
                                 ChatItemRow(item: item).id(index)
                             }
                         }
+                        // In view (laid out by the lazy stack) while the reader is at the end (#1028).
                         Color.clear.frame(height: 1).id("bottom")
+                            .onAppear { atBottom = true }
+                            .onDisappear { atBottom = false }
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
@@ -55,7 +63,23 @@ struct ChatPaneView: View {
                     }
                 }
                 // New items at the end (not an earlier page): the latest in view.
-                .onChange(of: chat?.total) { withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) } }
+                // New items or a growing last one: followed only while the reader is at the end; reading earlier
+                // messages stays put and Latest offers the way back (#1028).
+                .onChange(of: chat?.total) { follow(proxy) }
+                .onChange(of: chat?.items.last) { follow(proxy) }
+                .onChange(of: latestRequests) { withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) } }
+                .overlay(alignment: .bottomTrailing) {
+                    if !atBottom, chat?.loaded == true, chat?.items.isEmpty == false {
+                        Button { latestRequests += 1 } label: {
+                            Label("Latest", systemImage: "arrow.down.to.line")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .padding(10)
+                        .accessibilityHint(Text("Scrolls to the newest message."))
+                        .accessibilityIdentifier("chat.latest")
+                    }
+                }
             }
             Divider()
             composer
@@ -69,28 +93,48 @@ struct ChatPaneView: View {
         }
     }
 
+    @ViewBuilder private func questionContent(_ state: SyncChatComposer, _ options: [SyncChatComposer.Option]) -> some View {
+        if let question = state.question { Text(question).font(.subheadline.bold()) }
+        ForEach(options, id: \.number) { option in
+            Button {
+                client.pickChat(option, question: state.question, in: pane.id)
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(option.number)").bold().monospacedDigit()
+                    Text(option.label).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.bordered)
+            .disabled(waiting)
+            .accessibilityIdentifier("chat.option.\(option.number)")
+        }
+    }
+
+    private func follow(_ proxy: ScrollViewProxy) {
+        guard atBottom else { return }
+        withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) }
+    }
+
     // MARK: Message box
 
     @ViewBuilder private var composer: some View {
         let state = chat?.composer
         VStack(alignment: .leading, spacing: 8) {
             if let state, state.state == "question", let options = state.options {
-                if let question = state.question { Text(question).font(.subheadline.bold()) }
-                ForEach(options, id: \.number) { option in
-                    Button {
-                        client.pickChat(option, question: state.question, in: pane.id)
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("\(option.number)").bold().monospacedDigit()
-                            Text(option.label).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(waiting)
-                    .accessibilityIdentifier("chat.option.\(option.number)")
+                // At most part of the screen, scrolling within it: many or long options (a small phone, large text,
+                // the keyboard up) no longer push the conversation and the last options off screen (#1028).
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) { questionContent(state, options) }
+                        .background(GeometryReader { geometry in
+                            Color.clear.onAppear { questionHeight = geometry.size.height }
+                                .onChange(of: geometry.size.height) { _, height in questionHeight = height }
+                        })
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(questionHeight, maxQuestionHeight))
+                .onAppear { messageFocused = false }
             } else if let note = blockedText(state) {
                 Text(note).font(.footnote).foregroundStyle(.secondary)
             }

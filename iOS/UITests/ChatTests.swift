@@ -77,4 +77,70 @@ final class ChatTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the pane came back as Terminal")
         XCTAssertEqual(field.value as? String, "half-written", "draft lost on leaving the pane")
     }
+
+    /// Reading earlier messages is not pulled back to the end; Latest goes there (#1028).
+    func testLatestAfterScrollingBack() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        let app = XCUIApplication(bundleIdentifier: "tokyo.n-n.cmds.companion")
+        app.launchArguments = ["-mock", "-noNotify", "-mockLongChat", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+
+        let workspace = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "api-server")).firstMatch
+        XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+        workspace.tap()
+        let toggle = app.segmentedControls["pane.chatToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.buttons["Chat"].tap()
+        let newest = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "5 attempts per minute")).firstMatch
+        XCTAssertTrue(newest.waitForExistence(timeout: 10))
+        let latest = app.buttons["chat.latest"]
+        XCTAssertFalse(latest.exists, "Latest shown at the end")
+
+        for _ in 0..<4 { app.swipeDown(velocity: .fast) }
+        XCTAssertTrue(latest.waitForExistence(timeout: 5), "no Latest after scrolling back")
+        latest.tap()
+        XCTAssertTrue(newest.waitForExistence(timeout: 5))
+        XCTAssertTrue(newest.isHittable, "Latest did not go to the newest message")
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: latest)
+        waitForExpectations(timeout: 5)
+    }
+
+    /// The question's options show (in their own scrolling area) and answer the question (#1028).
+    func testQuestionOptionsShowAndAnswer() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        let app = XCUIApplication(bundleIdentifier: "tokyo.n-n.cmds.companion")
+        app.launchArguments = ["-mock", "-noNotify", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+
+        let workspace = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "api-server")).firstMatch
+        XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+        workspace.tap()
+        let toggle = app.segmentedControls["pane.chatToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.buttons["Chat"].tap()
+        let field = app.descendants(matching: .any).matching(identifier: "chat.message").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("push it")
+        app.buttons["chat.send"].tap()
+
+        for number in 1...3 {
+            let option = app.buttons["chat.option.\(number)"]
+            XCTAssertTrue(option.waitForExistence(timeout: 10), "option \(number) missing")
+            XCTAssertTrue(option.isHittable, "option \(number) not on screen")
+        }
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        app.buttons["chat.option.1"].tap()
+        let reply = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Pushed")).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 10), "the pick did not answer")
+    }
 }

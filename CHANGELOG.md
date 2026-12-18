@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- iPhone chat: reading earlier messages is no longer pulled back to the end by each new one; a Latest button goes
+  there, and a growing last reply is followed while you are at the end. A question's options scroll within part of the
+  screen, so many or long options leave the conversation visible (#1028).
 - Chat view: clicking an answer cmds cannot press (a question screen it does not recognise in full) says to answer it
   in the CLI instead of doing nothing; a question's options show in full as a tooltip when the pane is narrow (#1028).
 - Chat view: Stop comes back when the agent is still working a few seconds after it was pressed, so the chat can
