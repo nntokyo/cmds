@@ -23,7 +23,8 @@ public enum VTShellEnvironment {
         public var cursorBlink = true
         /// false: `shell-integration = none`.
         public var shellIntegration = true
-        /// The home folder, for bash's HISTFILE; nil: HISTFILE is left alone.
+        /// The home folder, for bash's HISTFILE; nil: `HOME` of the base environment (libghostty reads its own
+        /// process's), and without that HISTFILE is left alone.
         public var home: String?
 
         public init(resourcesDirectory: String?, executableDirectory: String?, termProgramVersion: String) {
@@ -50,7 +51,7 @@ public enum VTShellEnvironment {
             env["TERM"] = "xterm-256color"
             env["COLORTERM"] = "truecolor"
         }
-        if let bin = options.executableDirectory {
+        if let bin = options.executableDirectory, !bin.isEmpty {
             env["GHOSTTY_BIN_DIR"] = bin
             // Last in PATH, once.
             if let path = env["PATH"] {
@@ -92,7 +93,7 @@ public enum VTShellEnvironment {
         case .fish, .elvish:
             guard xdg() else { return (env, command, nil) }
         case .bash:
-            guard let rewritten = bash(command, resources: resources, home: options.home, env: &env,
+            guard let rewritten = bash(command, resources: resources, home: options.home ?? base["HOME"], env: &env,
                                        fileExists: fileExists) else { return (env, command, nil) }
             return (env, rewritten, shell)
         case .nushell:
@@ -234,7 +235,10 @@ public enum VTShellEnvironment {
         current.isEmpty ? value : value + ":" + current
     }
 
-    private static func parent(_ path: String) -> String {
+    /// The folder holding `path`, as Zig's `dirname` gives it (trailing slashes do not count).
+    static func parent(_ path: String) -> String {
+        var path = Substring(path)
+        while path.count > 1, path.hasSuffix("/") { path.removeLast() }
         guard let slash = path.lastIndex(of: "/") else { return "." }
         return slash == path.startIndex ? "/" : String(path[..<slash])
     }

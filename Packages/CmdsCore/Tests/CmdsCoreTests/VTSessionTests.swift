@@ -47,16 +47,67 @@ final class VTSessionTests: XCTestCase {
     }
 
     func testRepliesAreAnsweredAndModesFollowTheProgram() throws {
-        // The program asks for the cursor position (DSR 6) and reads the reply from its input.
+        // The program asks for the cursor position (DSR 6) and reads the reply from its input; the modes come
+        // before the line the test waits for.
         let session = try session("""
-            stty raw -echo; printf 'ab\\033[6n'; reply=$(dd bs=6 count=1 2>/dev/null | od -An -c | tr -d ' \\\\n');\
-            stty sane; printf '\\r\\nreply:%s\\n' "$reply"; printf '\\033[?2004h\\033[?1h'; sleep 2
+            stty raw -echo; printf 'ab\\033[6n'; reply=$(dd bs=1 count=6 2>/dev/null | od -An -c | tr -d ' \\n');\
+            stty sane; printf '\\033[?2004h\\033[?1h\\r\\nreply:%s\\n' "$reply"; sleep 2
             """)
+        let exited = expectation(description: "exit")
+        session.onExit = { _ in exited.fulfill() }
         session.start()
         waitForScreen(session, "reply:033[1;3R")
         let modes = session.withTerminal { ($0.bracketedPaste, $0.applicationCursorKeys) }
         XCTAssertTrue(modes.0 && modes.1, "modes set by the program")
         session.close()
+        wait(for: [exited], timeout: 10)
+    }
+
+    func testRepliesFlowWhileTheProgramIsNotReading() throws {
+        // Thousands of queries before the program reads any reply: more than the tty's input holds. Replies wait on
+        // the write queue, the output keeps being read, and the program gets to its end.
+        let session = try session("""
+            stty raw -echo; i=0; while [ $i -lt 3000 ]; do printf '\\033[6n'; i=$((i+1)); done;\
+            printf 'flood done'; cat </dev/tty >/dev/null & sleep 1; kill $!; stty sane
+            """)
+        let exited = expectation(description: "exit")
+        session.onExit = { status in
+            XCTAssertEqual(status, .exited(0))
+            exited.fulfill()
+        }
+        session.start()
+        waitForScreen(session, "flood done")
+        wait(for: [exited], timeout: 15)
+    }
+
+    func testTheEndIsReportedWhileABackgroundProgramKeepsTheTty() throws {
+        // The tty stays open (no EOF) while `sleep` runs; the end of the program itself is still reported.
+        let session = try session("echo bye; sleep 20 & exit 3")
+        let exited = expectation(description: "exit")
+        session.onExit = { status in
+            XCTAssertEqual(status, .exited(3))
+            exited.fulfill()
+        }
+        session.start()
+        wait(for: [exited], timeout: 5)
+        XCTAssertTrue(session.withTerminal { $0.screen.text.contains("bye") }, "output before the end is shown first")
+        // The background sleep shares the program's process group.
+        killpg(session.pty.pid, SIGKILL)
+    }
+
+    func testStartTwiceAndCallbacksFromAnyThread() throws {
+        let session = try session("echo once; sleep 1")
+        let exited = expectation(description: "exit")
+        session.start()
+        DispatchQueue.concurrentPerform(iterations: 8) { _ in
+            session.onOutput = {}
+            session.onEvents = { _ in }
+            session.start()
+        }
+        session.onExit = { _ in exited.fulfill() }
+        waitForScreen(session, "once")
+        wait(for: [exited], timeout: 10)
+        XCTAssertEqual(session.withTerminal { $0.screen.text.components(separatedBy: "once").count }, 2, "read once")
     }
 
     func testCloseEndsTheProgram() throws {
