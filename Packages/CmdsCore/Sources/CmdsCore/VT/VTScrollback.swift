@@ -17,7 +17,8 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
     public var endIndex: Int { storage.count }
 
     public subscript(position: Int) -> VTRow {
-        storage[(head + position) % storage.count]
+        precondition(position >= 0 && position < storage.count, "scrollback index out of range")
+        return storage[(head + position) % storage.count]
     }
 
     mutating func append(_ row: VTRow) {
@@ -46,7 +47,7 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
     }
 
     /// Replaces the rows (a reflow); only the newest `limit` are kept.
-    mutating func replace(with rows: [VTRow]) {
+    mutating func replace<C: Collection>(with rows: C) where C.Element == VTRow {
         storage = Array(rows.suffix(limit))
         head = 0
     }

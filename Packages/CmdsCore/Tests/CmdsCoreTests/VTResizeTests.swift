@@ -64,56 +64,123 @@ final class VTResizeTests: XCTestCase {
         XCTAssertEqual(t.screen.grid[1].text, "本語")
         assertWhole(t.screen)
         t.resize(rows: 3, columns: 1)
+        XCTAssertEqual(t.screen.columns, 2, "at least 2 columns, so a wide character always fits")
+        assertWhole(t.screen)
+        t.resize(rows: 3, columns: 8)
+        XCTAssertEqual(t.screen.grid[0].text, "a日本語", "wide characters come back whole")
         assertWhole(t.screen)
     }
 
-    func testShrinkingTrimsBlankRowsBelowTheCursorFirst() {
-        var t = VTTerminal(rows: 6, columns: 5)
-        feed(&t, "1\r\n2")
-        t.resize(rows: 3, columns: 5)
-        XCTAssertEqual(t.screen.text, "1\n2\n")
-        XCTAssertTrue(t.screen.scrollback.isEmpty)
-        // With text to the bottom, the top rows go to the scrollback and the cursor's row stays.
-        var u = VTTerminal(rows: 4, columns: 5)
-        feed(&u, "1\r\n2\r\n3\r\n4")
-        u.resize(rows: 2, columns: 5)
-        XCTAssertEqual(u.screen.text, "3\n4")
-        XCTAssertEqual(u.screen.scrollback.map(\.text), ["1", "2"])
-        XCTAssertEqual(u.screen.cursorRow, 1)
-        // The cursor at the top with text below: the cursor's row is kept.
-        var v = VTTerminal(rows: 4, columns: 5)
-        feed(&v, "\u{1B}[4;1Hbottom\u{1B}[1;1H")
-        v.resize(rows: 2, columns: 5)
-        XCTAssertEqual(v.screen.cursorRow, 0)
-        assertWhole(v.screen)
+    func testSizeIsBounded() {
+        var t = VTTerminal(rows: 2, columns: 4)
+        t.resize(rows: 1_000_000, columns: 1_000_000)
+        XCTAssertEqual(t.screen.rows, VTScreen.maxRows)
+        XCTAssertEqual(t.screen.columns, VTScreen.maxColumns)
     }
 
-    func testAlternateScreenResizedWithoutReflowAndPrimaryWithIt() {
-        // The old crash: resize on the alternate screen, then leave it.
+    func testPendingWrapMovesWithTheCursor() {
+        // Widening: the next character goes after the last one.
         var t = VTTerminal(rows: 5, columns: 10)
-        feed(&t, "primary text\u{1B}[?1049h\u{1B}[2;1Halt")
-        t.resize(rows: 3, columns: 4)
-        assertWhole(t.screen)
-        feed(&t, "\u{1B}[?1049l")
-        assertWhole(t.screen)
-        XCTAssertFalse(t.screen.onAlternateScreen)
-        XCTAssertTrue(t.screen.text.contains("prim") || t.screen.scrollback.map(\.text).joined().contains("prim"))
-        // Grow while on the alternate screen, then leave.
-        feed(&t, "\u{1B}[?1049h")
-        t.resize(rows: 8, columns: 20)
-        feed(&t, "\u{1B}[?1049l")
+        feed(&t, "0123456789")
+        t.resize(rows: 5, columns: 20)
+        feed(&t, "A")
+        XCTAssertEqual(t.screen.grid[0].text, "0123456789A")
+        // Narrowing.
+        var u = VTTerminal(rows: 5, columns: 10)
+        feed(&u, "0123456789")
+        u.resize(rows: 5, columns: 6)
+        feed(&u, "A")
+        XCTAssertEqual(u.screen.grid[0].text, "012345")
+        XCTAssertEqual(u.screen.grid[1].text, "6789A")
+        // Narrowing onto a row boundary: still pending.
+        var w = VTTerminal(rows: 5, columns: 10)
+        feed(&w, "0123456789")
+        w.resize(rows: 5, columns: 5)
+        XCTAssertTrue(w.screen.pendingWrap)
+        feed(&w, "A")
+        XCTAssertEqual(w.screen.grid[1].text, "56789")
+        XCTAssertEqual(w.screen.grid[2].text, "A")
+        // Height only.
+        var v = VTTerminal(rows: 5, columns: 10)
+        feed(&v, "0123456789")
+        v.resize(rows: 6, columns: 10)
+        feed(&v, "A")
+        XCTAssertEqual(v.screen.grid[0].text, "0123456789")
+        XCTAssertEqual(v.screen.grid[1].text, "A")
+        // The saved cursor's pending wrap too.
+        var x = VTTerminal(rows: 5, columns: 10)
+        feed(&x, "0123456789\u{1B}7")
+        x.resize(rows: 5, columns: 20)
+        feed(&x, "\u{1B}8A")
+        XCTAssertEqual(x.screen.grid[0].text, "0123456789A")
+    }
+
+    func testAlternateScreenKeepsTheCursorRow() {
+        var t = VTTerminal(rows: 5, columns: 10)
+        feed(&t, "\u{1B}[?1049h\u{1B}[1;1Hr0\u{1B}[2;1Hr1\u{1B}[3;1Hr2\u{1B}[4;1Hr3\u{1B}[5;1Hr4\u{1B}[2;1H")
+        t.resize(rows: 2, columns: 10)
+        XCTAssertEqual(t.screen.grid[t.screen.cursorRow].text, "r1")
         assertWhole(t.screen)
     }
 
-    func testSavedCursorMovesWithItsText() {
-        var t = VTTerminal(rows: 4, columns: 10)
-        feed(&t, "abcdefgh\u{1B}7\r\n")
+    func testPrimaryUnderModeFortySevenKeepsItsBottomRows() {
+        var t = VTTerminal(rows: 6, columns: 10)
+        for i in 0..<6 { feed(&t, "p\(i)" + (i < 5 ? "\r\n" : "")) }
+        feed(&t, "\u{1B}[?1047h\u{1B}[H")
+        t.resize(rows: 3, columns: 10)
+        feed(&t, "\u{1B}[?1047l")
+        XCTAssertEqual(t.screen.grid.map(\.text), ["p3", "p4", "p5"])
+        XCTAssertEqual(t.screen.scrollback.map(\.text), ["p0", "p1", "p2"])
+    }
+
+    func testBlankCellsAreNotWrappedIntoRows() {
+        var t = VTTerminal(rows: 5, columns: 80)
+        feed(&t, "hello\u{1B}[1;71H")
+        t.resize(rows: 5, columns: 20)
+        XCTAssertEqual(t.screen.grid[0].text, "hello")
+        XCTAssertFalse(t.screen.grid[0].wrapped)
+        XCTAssertEqual(t.screen.cursorRow, 0)
+        XCTAssertEqual(t.screen.cursorColumn, 19)
+    }
+
+    func testTabStopsAreKept() {
+        var t = VTTerminal(rows: 4, columns: 20)
+        feed(&t, "\u{1B}[3g\u{1B}[5G\u{1B}H\u{1B}[1G")
+        t.resize(rows: 5, columns: 20)
+        feed(&t, "\tx")
+        XCTAssertEqual(t.screen.grid[0].text, "    x")
+        // Widening adds the default stops in the new columns only.
+        t.resize(rows: 5, columns: 40)
+        feed(&t, "\r\n\t\tx")
+        XCTAssertEqual(t.screen.grid[1].text, String(repeating: " ", count: 24) + "x")
+    }
+
+    func testAlternateRowsOfAnotherWidthDoNotWrap() {
+        var t = VTTerminal(rows: 5, columns: 10)
+        feed(&t, "\u{1B}[?1049h0123456789abcde")
+        XCTAssertTrue(t.screen.grid[0].wrapped)
+        t.resize(rows: 5, columns: 20)
+        XCTAssertFalse(t.screen.grid[0].wrapped)
+    }
+
+    func testStyledEdgeBlankIsKept() {
+        var t = VTTerminal(rows: 5, columns: 5)
+        feed(&t, "abcdあ\u{1B}[1;5H\u{1B}[41m\u{1B}[1X\u{1B}[0m\u{1B}[2;3H")
+        t.resize(rows: 5, columns: 10)
+        XCTAssertEqual(t.screen.grid[0].cells[4].style.background, .indexed(1))
+        XCTAssertEqual(t.screen.grid[0].cells[5].text, "あ")
+    }
+
+    func testScreenStartAfterAnErasedContinuation() {
+        var t = VTTerminal(rows: 2, columns: 4)
+        // Scrollback "aaaa", "bbbb" (both soft-wrapped); the screen's first row, their continuation, is erased.
+        feed(&t, "aaaabbbbcccc\r\n\u{1B}[1;1H\u{1B}[2K\u{1B}[2;1Hcc")
+        XCTAssertEqual(t.screen.scrollback.map(\.text), ["aaaa", "bbbb"])
         t.resize(rows: 4, columns: 4)
-        feed(&t, "\u{1B}8")
-        // The saved point was just after "h" (column 8): at 4 columns that is the start of row 2.
-        XCTAssertEqual(t.screen.grid[1].text, "efgh")
-        XCTAssertEqual(t.screen.cursorRow, 2)
-        XCTAssertEqual(t.screen.cursorColumn, 0)
+        // The scrollback stays where it was: it is not pulled onto the screen.
+        XCTAssertEqual(t.screen.scrollback.map(\.text), ["aaaa", "bbbb"])
+        XCTAssertEqual(t.screen.grid[0].text, "cc")
+        assertWhole(t.screen)
     }
 
     func testReflowIsBoundedByTheScrollbackLimit() {
