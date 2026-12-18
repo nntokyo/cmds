@@ -7,28 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.151.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.151.0</link>
-      <sparkle:version>175</sparkle:version>
-      <sparkle:shortVersionString>0.151.0</sparkle:shortVersionString>
+      <title>cmds 0.152.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.152.0</link>
+      <sparkle:version>176</sparkle:version>
+      <sparkle:shortVersionString>0.152.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 18 Dec 2026 15:19:06 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 16:07:14 GMT</pubDate>
       <description><![CDATA[
-<h3>修正</h3>
+<h3>新機能</h3>
 <ul>
-<li>チャット表示：エージェントの質問に、キーボードで答えられるようにしました。入力欄が空のときに選択肢の番号（1、2…）を押すと、その答えを選びます。入力欄にも押せる番号を表示します（#1028）。</li>
-<li>チャット表示：VoiceOver が、新しい質問・メッセージが送れなかったときのお知らせ・開いているチャットに届いた新しい返事を読み上げるようにしました（#1028）。</li>
+<li>ダッシュボード（Window › Dashboard、⇧⌘0）：動いているものを30秒で見渡せる画面です。エージェントの数・対応待ち・作業中・待機・次の予約・Mac の負荷、対応待ちのエージェント、エージェントごとのカード（クリックでそのペインへ）、アカウントごとの利用枠のリング、この先12時間の予約、チームの指示を表示します（#1036）。</li>
+<li>browser_upload / cmds browser upload で 1GB までのファイルを渡せるようになりました（これまでは 20MB）。20MB を超えるファイルは cmds の専用フォルダに複製してから、ページのファイル選択に渡します（#1041）。</li>
 </ul>
-<h3>Fixed</h3>
+<h3>Added</h3>
 <ul>
-<li>Chat view: answer the agent's question from the keyboard — with the message box empty, an option's number picks it, and the box says which keys answer (#1028).</li>
-<li>Chat view: VoiceOver reads out a new question, a note that a message was not sent, and a new reply in the chat you are in (#1028).</li>
+<li>Dashboard (Window › Dashboard, ⇧⌘0): everything running at a glance — agents, the ones that need you, limits, schedules and team orders (#1036).</li>
+<li>browser_upload / cmds browser upload take files up to 1 GB together; over 20 MB they go through the page's file dialog (#1041).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.151.0/cmds-0.151.0.dmg" length="23374521" type="application/octet-stream" sparkle:edSignature="S20m4Vd/dbALx/gfe0K2/Tteq3+ZW587K3PGfQhBH4Qqgb+TfAgsD6vTYOzXXP/5n9g6JPZj2sEYa3JK84WnBg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.152.0/cmds-0.152.0.dmg" length="23489164" type="application/octet-stream" sparkle:edSignature="53CU4+HFramGWd6JYjxaHDpgc0a1/r9AgBb0SjscDpzrNxzMFKYR0RielTFS3i3rovKCQ3+LSrh43MsrqX2PDw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: gKfECER1TuFmLbt1hpK4661WJMd3Zrr4JDzV8xL+Ehktw1cMXiOHI0fDzjjgR5N9NRWZeSPk0ms9CX1V2nNGCQ==
-length: 2142
+edSignature: QRzONOCIf2oxlA8bm2N+kUqXUgmHVgHSA+Zc2Sq7TcKqMmnnpQgOqXBi7hzPZDyRiJMhuJfhTKxBS3/CY0DCBQ==
+length: 2361
 -->
