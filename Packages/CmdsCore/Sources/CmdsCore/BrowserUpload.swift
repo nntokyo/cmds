@@ -7,12 +7,28 @@ public enum BrowserUpload {
     public struct File: Equatable, Sendable {
         public var name: String
         public var type: String
+        /// The bytes, for files sent in the request (up to `maxBytes` together); empty for a staged file.
         public var data: Data
+        /// Bytes in the file.
+        public var size: Int
+        /// The folder the app handed out (`browser.upload_folder`) that the caller copied this file into, at
+        /// `<folder>/<index>/<name>` (#1041); nil: `data` holds the file.
+        public var staging: String?
 
         public init(name: String, type: String, data: Data) {
             self.name = name
             self.type = type
             self.data = data
+            self.size = data.count
+            self.staging = nil
+        }
+
+        public init(name: String, type: String, size: Int, staging: String) {
+            self.name = name
+            self.type = type
+            self.data = Data()
+            self.size = size
+            self.staging = staging
         }
     }
 
@@ -39,8 +55,16 @@ public enum BrowserUpload {
     public static let chooserWait: TimeInterval = 3
 
     public static let maxFiles = 10
-    /// All files together (base64 makes the request about a third larger).
+    /// All files together sent in the request (base64 makes it about a third larger). Larger ones are copied into a
+    /// folder the app hands out instead (`prepare`), up to `maxStagedBytes`.
     public static let maxBytes = 20 * 1024 * 1024
+    /// All files together through a staging folder (#1041): they reach only the page's file dialog, never a script.
+    public static let maxStagedBytes = 1024 * 1024 * 1024
+
+    /// "20 MB", "1 GB": a limit as said in messages.
+    public static func describe(_ bytes: Int) -> String {
+        bytes >= 1024 * 1024 * 1024 ? "\(bytes / 1024 / 1024 / 1024) GB" : "\(bytes / 1024 / 1024) MB"
+    }
 
     public struct Invalid: Error, CustomStringConvertible {
         public var description: String
@@ -50,6 +74,14 @@ public enum BrowserUpload {
     /// The file at `path` (relative to the current folder): a regular file within the size limit, and not where secrets
     /// are kept (`refusal`, judged on the real path after symbolic links): a page could talk an agent into sending one.
     public static func read(path: String, home: String = NSHomeDirectory(), fileManager: FileManager = .default) throws -> File {
+        let (url, _) = try check(path: path, limit: maxBytes, home: home, fileManager: fileManager)
+        let data = try Data(contentsOf: url)
+        return File(name: url.lastPathComponent, type: SyncFile.mimeType(forFileName: url.lastPathComponent), data: data)
+    }
+
+    /// The file at `path` checked as `read` does, not read: its real location and size (at most `limit`).
+    public static func check(path: String, limit: Int, home: String = NSHomeDirectory(),
+                             fileManager: FileManager = .default) throws -> (url: URL, size: Int) {
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).resolvingSymlinksInPath()
         if let reason = refusal(realPath: url.path, home: URL(fileURLWithPath: home).resolvingSymlinksInPath().path) {
             throw Invalid(description: "\(path) is not uploaded: \(reason)")
@@ -58,9 +90,35 @@ public enum BrowserUpload {
         guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else { throw Invalid(description: "no such file: \(path)") }
         guard !isDirectory.boolValue else { throw Invalid(description: "\(path) is a folder") }
         let size = (try? fileManager.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
-        guard size <= maxBytes else { throw Invalid(description: "\(path) is larger than \(maxBytes / 1024 / 1024) MB") }
-        let data = try Data(contentsOf: url)
-        return File(name: url.lastPathComponent, type: SyncFile.mimeType(forFileName: url.lastPathComponent), data: data)
+        guard size <= limit else { throw Invalid(description: "\(path) is larger than \(describe(limit))") }
+        return (url, size)
+    }
+
+    /// The files at `paths`, ready to send: read into the request when they are `maxBytes` or less together; else
+    /// copied (a clone on APFS: no time, no memory) into the folder `folder` gets from the app, at
+    /// `<folder>/<index>/<name>`, up to `maxStagedBytes` together. `folder` returns the folder's id and path.
+    public static func prepare(paths: [String], home: String = NSHomeDirectory(), fileManager: FileManager = .default,
+                               folder: () throws -> (id: String, path: String)) throws -> [File] {
+        guard paths.count <= maxFiles else { throw Invalid(description: "at most \(maxFiles) files") }
+        let checked = try paths.map { try check(path: $0, limit: maxStagedBytes, home: home, fileManager: fileManager) }
+        let total = checked.reduce(0) { $0 + $1.size }
+        if total <= maxBytes {
+            return try checked.map { url, _ in
+                File(name: url.lastPathComponent, type: SyncFile.mimeType(forFileName: url.lastPathComponent), data: try Data(contentsOf: url))
+            }
+        }
+        guard total <= maxStagedBytes else { throw Invalid(description: "the files are larger than \(describe(maxStagedBytes)) together") }
+        let (id, root) = try folder()
+        let rootURL = URL(fileURLWithPath: root, isDirectory: true)
+        return try checked.enumerated().map { index, item in
+            let holder = rootURL.appendingPathComponent(String(index), isDirectory: true)
+            try fileManager.createDirectory(at: holder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            let target = holder.appendingPathComponent(item.url.lastPathComponent, isDirectory: false)
+            try fileManager.copyItem(at: item.url, to: target)
+            try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+            return File(name: item.url.lastPathComponent, type: SyncFile.mimeType(forFileName: item.url.lastPathComponent),
+                        size: item.size, staging: id)
+        }
     }
 
     /// Why a file must not be uploaded (nil: it may): under `~/.ssh`, `~/.aws`, `~/.config/gcloud`, `~/.gemini`,
@@ -84,27 +142,51 @@ public enum BrowserUpload {
         return nil
     }
 
-    /// `files` of a request, checked: 1 to `maxFiles`, plain names, `maxBytes` in all.
+    /// `files` of a request, checked: 1 to `maxFiles`, plain names, `maxBytes` in all; or all staged in one folder
+    /// (`staging` and `size`, no `data`), `maxStagedBytes` in all.
     public static func files(params: JSONValue?) throws -> [File] {
         guard case .array(let items)? = params?["files"], !items.isEmpty else {
             throw RPCError.invalidParams("files must be a list of {name, type, data}")
         }
         guard items.count <= maxFiles else { throw RPCError.invalidParams("at most \(maxFiles) files") }
         var total = 0
+        let staging = items.first?["staging"]?.stringValue
         return try items.map { item in
             guard let name = item["name"]?.stringValue, !name.isEmpty, name.count <= 255, !name.contains("/"),
                   name != ".", name != ".." else { throw RPCError.invalidParams("each file needs a plain name") }
+            let type = item["type"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? SyncFile.mimeType(forFileName: name)
+            if let staging {
+                // A folder name the app made (a UUID), the same for every file.
+                // The size checked as a number first (`Int(_:)` traps on one too large).
+                guard item["staging"]?.stringValue == staging, UUID(uuidString: staging) != nil, item["data"] == nil,
+                      case .number(let raw)? = item["size"], raw >= 0, raw <= Double(maxStagedBytes) else {
+                    throw RPCError.invalidParams("staged files need the same staging folder and a size, and no data")
+                }
+                let size = Int(raw)
+                total += size
+                guard total <= maxStagedBytes else {
+                    throw RPCError.invalidParams("the files are larger than \(describe(maxStagedBytes)) together")
+                }
+                return File(name: name, type: type, size: size, staging: staging)
+            }
+            guard item["staging"] == nil else { throw RPCError.invalidParams("staged files need the same staging folder") }
             guard let encoded = item["data"]?.stringValue, let data = Data(base64Encoded: encoded) else {
                 throw RPCError.invalidParams("\(name): data must be base64")
             }
             total += data.count
-            guard total <= maxBytes else { throw RPCError.invalidParams("the files are larger than \(maxBytes / 1024 / 1024) MB together") }
-            let type = item["type"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? SyncFile.mimeType(forFileName: name)
+            guard total <= maxBytes else {
+                throw RPCError.invalidParams("the files are larger than \(describe(maxBytes)) together (larger ones go through a staging folder)")
+            }
             return File(name: name, type: type, data: data)
         }
     }
 
     public static func json(_ files: [File]) -> JSONValue {
-        .array(files.map { ["name": .string($0.name), "type": .string($0.type), "data": .string($0.data.base64EncodedString())] })
+        .array(files.map { file in
+            if let staging = file.staging {
+                return ["name": .string(file.name), "type": .string(file.type), "size": .number(Double(file.size)), "staging": .string(staging)]
+            }
+            return ["name": .string(file.name), "type": .string(file.type), "data": .string(file.data.base64EncodedString())]
+        })
     }
 }

@@ -514,6 +514,17 @@ final class AppController {
         return try JSONValue.from(finished)
     }
 
+    /// `browser.upload_folder` (#1041): a private folder for files over `BrowserUpload.maxBytes`, for a browser pane
+    /// `openedBy`'s terminal opened.
+    func browserUploadFolder(paneID: String, openedBy: String) throws -> JSONValue {
+        let pane = try resolvePane(paneID)
+        guard pane.id != openedBy, pane.openedBy == openedBy, resolvePaneIfTerminal(openedBy), pane.browser != nil else {
+            throw RPCError(code: 403, message: "pane \(pane.id) was not opened from terminal pane \(openedBy): files go only to a browser pane your terminal opened")
+        }
+        let (id, url) = try BrowserUploadStaging.prepare()
+        return ["id": .string(id), "path": .string(url.path)]
+    }
+
     /// `browser.upload`: only into a browser pane `openedBy`'s terminal opened; noted in `<support dir>/uploads.log` and
     /// shown in the workspace's sidebar text (file names, sizes, the page's origin).
     func browserUpload(paneID: String, _ action: BrowserPageAction, openedBy: String) async throws -> JSONValue {
@@ -525,7 +536,7 @@ final class AppController {
         // The page the files are given to (a click may then navigate elsewhere).
         let origin = browser(of: pane)?.currentURL.flatMap(Self.origin(of:)) ?? "(no page)"
         let result = try await browserPageAction(paneID: paneID, action)
-        let names = files.map { "\($0.name) (\(ByteCountFormatter.string(fromByteCount: Int64($0.data.count), countStyle: .file)))" }
+        let names = files.map { "\($0.name) (\(ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file)))" }
         noteUpload(files, origin: origin, pane: pane.id, opener: openedBy)
         let text = String(localized: "Uploaded \(names.joined(separator: ", ")) to \(origin)",
                           comment: "sidebar status after an agent gave files to a page; arguments: file names with sizes, the page's origin")
@@ -589,7 +600,7 @@ final class AppController {
     private func noteUpload(_ files: [BrowserUpload.File], origin: String, pane: String, opener: String) {
         let url = CmdsEnv.supportDirectoryURL().appendingPathComponent("uploads.log")
         let time = ISO8601DateFormatter().string(from: Date())
-        let lines = files.map { "\(time)\t\(origin)\t\($0.name)\t\($0.data.count)\t\(pane)\t\(opener)\n" }.joined()
+        let lines = files.map { "\(time)\t\(origin)\t\($0.name)\t\($0.size)\t\(pane)\t\(opener)\n" }.joined()
         if let handle = try? FileHandle(forWritingTo: url) {
             handle.seekToEndOfFile()
             handle.write(Data(lines.utf8))

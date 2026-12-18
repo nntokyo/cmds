@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `browser_upload` / `cmds browser upload` take files up to 1 GB together (20 MB before). Over 20 MB the CLI copies
+  them into a private folder cmds hands out (a clone on APFS: no time, no memory) and they reach the page through its
+  file dialog; a drop zone still takes up to 20 MB (#1041).
 - Dashboard (Window › Dashboard, ⇧⌘0): everything running at a glance — tiles for agents, the ones that need you,
   working and idle, the next schedule and the Mac's load; cards for every agent pane (a click goes to it); each
   account's limits as rings; schedules due in the next 12 hours on a timeline with recent failures; the latest team
