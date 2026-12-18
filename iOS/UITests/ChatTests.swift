@@ -142,5 +142,7 @@ final class ChatTests: XCTestCase {
         app.buttons["chat.option.1"].tap()
         let reply = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Pushed")).firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 10), "the pick did not answer")
+        XCTAssertTrue(reply.isHittable, "the answer's result is not in view")
+        XCTAssertFalse(app.buttons["chat.latest"].exists, "at the end, yet Latest is shown")
     }
 }

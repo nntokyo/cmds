@@ -11,8 +11,9 @@ struct ChatPaneView: View {
     @State private var atBottom = true
     @State private var latestRequests = 0
     @State private var questionHeight: CGFloat = 0
-    /// The question's area at most: the rest stays for the conversation.
-    private let maxQuestionHeight: CGFloat = 260
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// The question's area at most: the rest stays for the conversation (less of it in a landscape phone).
+    private var maxQuestionHeight: CGFloat { verticalSizeClass == .compact ? 110 : 260 }
 
     private var chat: ChatStore.Chat? { client.chats.chats[pane.id] }
     /// Kept by the store, so it outlives a look at the terminal or another pane (#1028).
@@ -62,7 +63,6 @@ struct ChatPaneView: View {
                         ContentUnavailableView("No messages yet", systemImage: "bubble.left.and.bubble.right")
                     }
                 }
-                // New items at the end (not an earlier page): the latest in view.
                 // New items or a growing last one: followed only while the reader is at the end; reading earlier
                 // messages stays put and Latest offers the way back (#1028).
                 .onChange(of: chat?.total) { follow(proxy) }
@@ -98,6 +98,7 @@ struct ChatPaneView: View {
         ForEach(options, id: \.number) { option in
             Button {
                 client.pickChat(option, question: state.question, in: pane.id)
+                atBottom = true
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("\(option.number)").bold().monospacedDigit()
@@ -162,6 +163,9 @@ struct ChatPaneView: View {
                     let text = draft
                     client.chats.drafts[pane.id] = nil
                     client.sendChat(text, to: pane.id)
+                    // One's own message: its items are followed to the end (not a scroll of its own here, which
+                    // with the question area appearing at the same time kept the layout busy).
+                    atBottom = true
                 } label: {
                     Image(systemName: "arrow.up.circle.fill").font(.title)
                 }
