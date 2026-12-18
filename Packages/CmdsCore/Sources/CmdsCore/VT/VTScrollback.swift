@@ -8,6 +8,9 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
     private var head = 0
     /// Most rows kept (0: none).
     public private(set) var limit: Int
+    /// Rows dropped past the limit so far (TerminalScrollbar.pruned): screen rows read earlier moved up by the
+    /// difference. Clearing, a new limit and a reflow do not count, as in libghostty's `PageList.pruned_rows`.
+    public private(set) var pruned = 0
 
     init(limit: Int) {
         self.limit = Swift.max(0, limit)
@@ -28,6 +31,7 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
         } else {
             storage[head] = row
             head = (head + 1) % limit
+            pruned += 1
         }
     }
 

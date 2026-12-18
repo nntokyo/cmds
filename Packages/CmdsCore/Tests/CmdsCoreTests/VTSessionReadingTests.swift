@@ -1,0 +1,70 @@
+@testable import CmdsCore
+import Foundation
+import XCTest
+#if os(macOS)
+
+/// The text side of a session (#1047 stage 4) in the forms the app reads from libghostty's surface.
+final class VTSessionReadingTests: XCTestCase {
+    private func session(_ output: String, rows: Int = 4, columns: Int = 10, scrollback: Int = 100) throws -> VTSession {
+        let script = "printf '%s' \"$1\"; sleep 2"
+        let pty = try VTPTY(executable: "/bin/sh", arguments: ["sh", "-c", script, "sh", output],
+                            environment: ["PATH=/usr/bin:/bin"], workingDirectory: nil,
+                            size: VTPTYSize(rows: UInt16(rows), columns: UInt16(columns)))
+        let session = VTSession(pty: pty, rows: rows, columns: columns, scrollbackLimit: scrollback,
+                                delegateQueue: DispatchQueue(label: "test.reading"))
+        session.start()
+        return session
+    }
+
+    private func waitFor(_ session: VTSession, _ text: String) {
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline, !session.scrollbackText(maxLines: 1000).contains(text) { usleep(20_000) }
+    }
+
+    func testViewportHistoryAndScrollbar() throws {
+        let session = try session((1...6).map { "line \($0)" }.joined(separator: "\r\n") + "\r\nend")
+        waitFor(session, "end")
+        XCTAssertEqual(session.visibleText(), "line 4\nline 5\nline 6\nend")
+        XCTAssertTrue(session.gridSize == (4, 10))
+        XCTAssertTrue(session.cursorPosition == (3, 3))
+        XCTAssertEqual(session.historyRows(maxRows: 2), ["line 2", "line 3"])
+        XCTAssertEqual(session.historyStyledRows(maxRows: 10).map(\.text), ["line 1", "line 2", "line 3"])
+        XCTAssertEqual(session.scrollbar(), TerminalScrollbar(total: 7, offset: 3, rows: 4, pruned: 0))
+        XCTAssertEqual(session.screenRows(0..<2), ["line 1", "line 2"])
+        XCTAssertNil(session.screenRows(5..<8), "past the screen")
+        XCTAssertEqual(session.scrollbackText(maxLines: 2), "line 6\nend")
+        XCTAssertNotNil(session.foregroundProcessGroupID)
+        session.close()
+    }
+
+    func testSoftWrapsJoinAndPrunedRowsCount() throws {
+        let session = try session("abcdefghijKLM\r\n1\r\n2\r\n3\r\n4\r\nend", scrollback: 2)
+        waitFor(session, "end")
+        // abcdefghij wrapped onto KLM; 7 rows in all, 4 shown, 2 kept: 1 pruned.
+        XCTAssertEqual(session.scrollbar(), TerminalScrollbar(total: 6, offset: 2, rows: 4, pruned: 1))
+        XCTAssertEqual(session.scrollbackText(maxLines: 10), "1\n2\n3\n4\nend")
+        let wrapped = try self.session("abcdefghijKLM\r\nend")
+        waitFor(wrapped, "end")
+        XCTAssertEqual(wrapped.screenText(0...1), "abcdefghijKLM")
+        XCTAssertEqual(wrapped.scrollbackText(maxLines: 10), "abcdefghijKLM\nend")
+        XCTAssertEqual(wrapped.visibleText(), "abcdefghij\nKLM\nend", "the viewport is not joined")
+        session.close()
+        wrapped.close()
+    }
+
+    func testAlternateScreenHasNoHistory() throws {
+        let session = try session("1\r\n2\r\n3\r\n4\r\n5\u{1B}[?1049hfull screen app")
+        waitFor(session, "full screen app")
+        XCTAssertEqual(session.scrollbar().offset, 0)
+        XCTAssertEqual(session.historyRows(maxRows: 10), [])
+        XCTAssertEqual(session.visibleText(), "full screen app\n\n\n")
+        session.close()
+    }
+
+    func testJoinedKeepsBlanksOfWrappedRows() {
+        var screen = VTScreen(rows: 2, columns: 4)
+        "ab  cd".unicodeScalars.forEach { screen.printScalar($0) }
+        XCTAssertEqual(VTSession.joined(screen.grid[...]), "ab  cd")
+    }
+}
+#endif

@@ -1,0 +1,109 @@
+import Foundation
+#if os(macOS)
+// macOS only, like VTPTY.
+
+/// What the app reads from a pane besides drawing it (#1047 stage 4, `TerminalSurface`'s text side), from the own
+/// engine in the forms `GhosttySurface` gives for libghostty: viewport rows with trailing blanks dropped, the history
+/// above them, screen rows counted from the top of the history, soft-wrapped rows joined where libghostty's text
+/// reader joins them. Each call reads one consistent snapshot under the session's lock.
+extension VTSession {
+    /// Rows and columns of the screen.
+    public var gridSize: (rows: Int, cols: Int) {
+        withTerminal { ($0.screen.rows, $0.screen.columns) }
+    }
+
+    /// The cursor's cell in the viewport (shown or not, as libghostty reports it).
+    public var cursorPosition: (row: Int, col: Int) {
+        withTerminal { ($0.screen.cursorRow, $0.screen.cursorColumn) }
+    }
+
+    /// The process group in the foreground of the pty (tcgetpgrp).
+    public var foregroundProcessGroupID: pid_t? { pty.foregroundProcessGroup }
+
+    /// One line per viewport row, not joined across soft wraps, so line N is row N.
+    public func visibleText() -> String {
+        withTerminal { $0.screen.text }
+    }
+
+    /// The viewport's rows with their style runs.
+    public func visibleStyledRows() -> [StyledRow] {
+        withTerminal { $0.screen.styledRows() }
+    }
+
+    /// The scrollbar's figures. The own engine's viewport always follows the output (scrolling back is the view's
+    /// job), so the offset is the history's length; the alternate screen has no history.
+    public func scrollbar() -> TerminalScrollbar {
+        withTerminal { terminal in
+            let screen = terminal.screen
+            let history = screen.onAlternateScreen ? 0 : screen.scrollback.count
+            return TerminalScrollbar(total: history + screen.rows, offset: history, rows: screen.rows,
+                                     pruned: screen.scrollback.pruned)
+        }
+    }
+
+    /// The last `maxRows` rows of the history, oldest first.
+    public func historyRows(maxRows: Int) -> [String] {
+        withTerminal { terminal in
+            guard maxRows > 0, !terminal.screen.onAlternateScreen else { return [] }
+            return terminal.screen.scrollback.suffix(maxRows).map(\.text)
+        }
+    }
+
+    /// `historyRows` with their style runs.
+    public func historyStyledRows(maxRows: Int) -> [StyledRow] {
+        withTerminal { terminal in
+            guard !terminal.screen.onAlternateScreen else { return [] }
+            return terminal.screen.historyStyledRows(maxRows: maxRows)
+        }
+    }
+
+    /// Screen rows (0 = the oldest history row), one line each; nil when the range leaves the screen.
+    public func screenRows(_ range: Range<Int>) -> [String]? {
+        withTerminal { terminal in
+            let rows = Self.screenRows(of: terminal.screen)
+            guard range.lowerBound >= 0, range.upperBound <= rows.count else { return nil }
+            return rows[range].map(\.text)
+        }
+    }
+
+    /// Screen rows `rows` as text, soft-wrapped rows joined into their line; nil when the range leaves the screen.
+    public func screenText(_ rows: ClosedRange<Int>) -> String? {
+        withTerminal { terminal in
+            let all = Self.screenRows(of: terminal.screen)
+            guard rows.lowerBound >= 0, rows.upperBound < all.count else { return nil }
+            return Self.joined(all[rows])
+        }
+    }
+
+    /// The whole screen as text (history and viewport, soft wraps joined, blank lines at the end dropped), its last
+    /// `maxLines` lines.
+    public func scrollbackText(maxLines: Int) -> String {
+        guard maxLines > 0 else { return "" }
+        return withTerminal { terminal in
+            var lines = Self.joined(Self.screenRows(of: terminal.screen)[...]).components(separatedBy: "\n")
+            while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty, lines.count > 1 {
+                lines.removeLast()
+            }
+            return lines.suffix(maxLines).joined(separator: "\n")
+        }
+    }
+
+    private static func screenRows(of screen: VTScreen) -> [VTRow] {
+        (screen.onAlternateScreen ? [] : Array(screen.scrollback)) + screen.grid
+    }
+
+    /// Rows as lines: a row that wraps onto the next keeps its trailing blanks and has no line break after it.
+    static func joined(_ rows: ArraySlice<VTRow>) -> String {
+        var out = ""
+        for (index, row) in zip(rows.indices, rows) {
+            if row.wrapped, index < rows.endIndex - 1 {
+                for cell in row.cells where !cell.isWideTail { out += cell.text.isEmpty ? " " : cell.text }
+            } else {
+                out += row.text
+                if index < rows.endIndex - 1 { out += "\n" }
+            }
+        }
+        return out
+    }
+}
+#endif
