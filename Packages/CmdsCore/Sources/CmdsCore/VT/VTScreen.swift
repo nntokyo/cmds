@@ -1,0 +1,461 @@
+import Foundation
+
+/// A colour as the program set it (#1047).
+public enum VTColor: Equatable, Hashable, Sendable {
+    case `default`
+    /// 0–255: the 16 ANSI colours, the 6×6×6 cube and the grey ramp.
+    case indexed(UInt8)
+    case rgb(UInt8, UInt8, UInt8)
+}
+
+/// A cell's attributes (SGR).
+public struct VTStyle: Equatable, Hashable, Sendable {
+    public enum Underline: UInt8, Sendable { case none, single, double, curly, dotted, dashed }
+    public var foreground: VTColor = .default
+    public var background: VTColor = .default
+    public var underlineColor: VTColor = .default
+    public var bold = false
+    public var faint = false
+    public var italic = false
+    public var underline: Underline = .none
+    public var blink = false
+    public var inverse = false
+    public var invisible = false
+    public var strikethrough = false
+    public var overline = false
+    public init() {}
+}
+
+/// One cell of the grid. A wide character fills its cell and leaves a wide tail (width 0) in the next one.
+public struct VTCell: Equatable, Sendable {
+    /// The grapheme drawn here ("" for an empty cell or a wide tail).
+    public var text: String
+    public var style: VTStyle
+    public var width: UInt8
+    /// OSC 8 link id, 0: none.
+    public var link: Int32
+    public static let blank = VTCell(text: "", style: VTStyle(), width: 1, link: 0)
+    public var isWideTail: Bool { width == 0 }
+}
+
+/// A row: its cells and whether it continues on the next row (a soft wrap).
+public struct VTRow: Equatable, Sendable {
+    public var cells: [VTCell]
+    public var wrapped = false
+    init(columns: Int, style: VTStyle = VTStyle()) {
+        var blank = VTCell.blank
+        blank.style.background = style.background
+        cells = Array(repeating: blank, count: columns)
+    }
+    /// The row's text, wide tails skipped, trailing blanks trimmed.
+    public var text: String {
+        var out = ""
+        for cell in cells where !cell.isWideTail { out += cell.text.isEmpty ? " " : cell.text }
+        while out.hasSuffix(" ") { out.removeLast() }
+        return out
+    }
+}
+
+/// The terminal's screen (#1047, docs/internals/terminal-engine.md stage 2): a grid of styled cells, the cursor, the
+/// scroll region, tab stops and a bounded scrollback. Counts given to it are at least 1 (an explicit `0` moves one,
+/// as `VTParameters.count` reads it). Wide characters are never left half on the grid.
+public struct VTScreen: Sendable {
+    public private(set) var rows: Int
+    public private(set) var columns: Int
+    public internal(set) var grid: [VTRow]
+    /// Rows scrolled off the top of the screen, oldest first.
+    public internal(set) var scrollback: [VTRow] = []
+    /// Most rows kept in the scrollback (a negative value counts as 0).
+    public var scrollbackLimit: Int {
+        didSet {
+            if scrollbackLimit < 0 { scrollbackLimit = 0 }
+            trimScrollback()
+        }
+    }
+    public internal(set) var cursorRow = 0
+    public internal(set) var cursorColumn = 0
+    /// The last column was written with autowrap on: the next character wraps first (DEC's pending wrap).
+    public internal(set) var pendingWrap = false
+    public internal(set) var style = VTStyle()
+    public internal(set) var scrollTop = 0
+    public internal(set) var scrollBottom: Int
+    public internal(set) var autowrap = true
+    public internal(set) var originMode = false
+    public internal(set) var insertMode = false
+    /// Columns with a tab stop, ascending.
+    var tabStops: [Int]
+    var saved: (row: Int, column: Int, style: VTStyle, origin: Bool, wrap: Bool)?
+    /// OSC 8 link of the text being printed, 0: none.
+    var link: Int32 = 0
+    /// The last printed grapheme and its width, for REP (CSI b).
+    var lastPrinted: (text: String, width: Int)?
+
+    public init(rows: Int, columns: Int, scrollbackLimit: Int = 10_000) {
+        self.rows = max(1, rows)
+        self.columns = max(1, columns)
+        self.scrollbackLimit = max(0, scrollbackLimit)
+        grid = Array(repeating: VTRow(columns: max(1, columns)), count: max(1, rows))
+        scrollBottom = max(1, rows) - 1
+        tabStops = Array(stride(from: 8, to: max(1, columns), by: 8))
+    }
+
+    // MARK: Reading
+
+    /// The visible screen's text, rows joined by "\n" (as `TerminalSurface.visibleText`).
+    public var text: String { grid.map(\.text).joined(separator: "\n") }
+
+    /// The scroll region is the whole screen.
+    var fullScreenRegion: Bool { scrollTop == 0 && scrollBottom == rows - 1 }
+
+    // MARK: Printing
+
+    /// Prints a grapheme of `width` columns (1 or 2) at the cursor; width 0 joins the previous cell's grapheme.
+    mutating func print(_ grapheme: String, width: Int) {
+        guard width > 0 else {
+            appendToPrevious(grapheme)
+            return
+        }
+        let width = min(width, 2)
+        if pendingWrap {
+            softWrap()
+        }
+        // A wide character that does not fit at the end of the row wraps first; without autowrap it is dropped.
+        if width == 2, cursorColumn == columns - 1, columns > 1 {
+            guard autowrap else { return }
+            // The last column is left blank, as in xterm.
+            grid[cursorRow].cells[cursorColumn] = blankCell()
+            repairWide(row: cursorRow)
+            softWrap()
+        }
+        if insertMode { insertBlanks(width) }
+        grid[cursorRow].cells[cursorColumn] = VTCell(text: grapheme, style: style, width: UInt8(width), link: link)
+        if width == 2, cursorColumn + 1 < columns {
+            grid[cursorRow].cells[cursorColumn + 1] = VTCell(text: "", style: style, width: 0, link: link)
+        }
+        repairWide(row: cursorRow)
+        lastPrinted = (grapheme, width)
+        if cursorColumn + width >= columns {
+            cursorColumn = columns - 1
+            // Pending wrap is only set while autowrap is on; without it the last column is written again.
+            pendingWrap = autowrap
+        } else {
+            cursorColumn += width
+        }
+    }
+
+    /// REP: the last printed grapheme `count` more times (stops early once a full screen has been written).
+    mutating func repeatLast(_ count: Int) {
+        guard let last = lastPrinted else { return }
+        let limit = rows * columns
+        for _ in 0..<min(max(count, 1), limit) { print(last.text, width: last.width) }
+    }
+
+    private mutating func softWrap() {
+        grid[cursorRow].wrapped = true
+        newLine()
+        cursorColumn = 0
+    }
+
+    private mutating func appendToPrevious(_ mark: String) {
+        // Without autowrap the cursor stays on the last column it wrote.
+        let stayed = pendingWrap || (!autowrap && cursorColumn == columns - 1)
+        var row = cursorRow, column = stayed ? cursorColumn : cursorColumn - 1
+        if column < 0 {
+            guard row > 0, grid[row - 1].wrapped else { return }
+            row -= 1
+            column = columns - 1
+        }
+        if grid[row].cells[column].isWideTail, column > 0 { column -= 1 }
+        grid[row].cells[column].text += mark
+    }
+
+    /// Blanks half of a wide character left by an edit: a tail without its head, or a head without its tail.
+    private mutating func repairWide(row: Int) {
+        var cells = grid[row].cells
+        var changed = false
+        for column in 0..<columns {
+            let cell = cells[column]
+            if cell.isWideTail, column == 0 || cells[column - 1].width != 2 {
+                cells[column] = blankCell()
+                changed = true
+            } else if cell.width == 2, columns > 1, column + 1 == columns || !cells[column + 1].isWideTail {
+                cells[column] = blankCell()
+                changed = true
+            }
+        }
+        if changed { grid[row].cells = cells }
+    }
+
+    /// Blanks both halves of a wide character whose tail is at `column` on the cursor's row.
+    private mutating func breakWide(at column: Int) {
+        guard grid[cursorRow].cells[column].isWideTail else { return }
+        grid[cursorRow].cells[column] = blankCell()
+        if column > 0 { grid[cursorRow].cells[column - 1] = blankCell() }
+    }
+
+    func blankCell() -> VTCell {
+        var cell = VTCell.blank
+        cell.style.background = style.background // erase with the current background (BCE)
+        return cell
+    }
+
+    // MARK: Lines and scrolling
+
+    /// LF / IND: down a row, scrolling the region at its bottom.
+    mutating func newLine() {
+        pendingWrap = false
+        if cursorRow == scrollBottom {
+            scrollUp(1)
+        } else if cursorRow < rows - 1 {
+            cursorRow += 1
+        }
+    }
+
+    /// RI: up a row, scrolling the region down at its top.
+    mutating func reverseIndex() {
+        pendingWrap = false
+        if cursorRow == scrollTop { scrollDown(1) } else if cursorRow > 0 { cursorRow -= 1 }
+    }
+
+    /// SU and scrolling at the bottom of the region. Rows go to the scrollback only when the region is the whole
+    /// screen (a status line kept by a region must not fill it).
+    mutating func scrollUp(_ count: Int) {
+        let n = min(max(count, 1), scrollBottom - scrollTop + 1)
+        let keep = fullScreenRegion && scrollbackLimit > 0
+        for _ in 0..<n {
+            let gone = grid.remove(at: scrollTop)
+            if keep { scrollback.append(gone) }
+            grid.insert(VTRow(columns: columns, style: style), at: scrollBottom)
+        }
+        trimScrollback()
+    }
+
+    private mutating func trimScrollback() {
+        let limit = max(0, scrollbackLimit)
+        if scrollback.count > limit { scrollback.removeFirst(scrollback.count - limit) }
+    }
+
+    /// SD and scrolling at the top of the region.
+    mutating func scrollDown(_ count: Int) {
+        let n = min(max(count, 1), scrollBottom - scrollTop + 1)
+        for _ in 0..<n {
+            grid.remove(at: scrollBottom)
+            grid.insert(VTRow(columns: columns, style: style), at: scrollTop)
+        }
+    }
+
+    // MARK: Cursor
+
+    /// CUP / HVP (0-based; relative to the region in origin mode).
+    mutating func moveTo(row: Int, column: Int) {
+        pendingWrap = false
+        let top = originMode ? scrollTop : 0, bottom = originMode ? scrollBottom : rows - 1
+        // Clamped before adding, so no count can overflow.
+        cursorRow = top + min(max(row, 0), bottom - top)
+        cursorColumn = min(max(column, 0), columns - 1)
+    }
+
+    /// CUU: stops at the top margin when the cursor is at or below it, else at the first row.
+    mutating func cursorUp(_ count: Int) {
+        pendingWrap = false
+        let top = cursorRow >= scrollTop ? scrollTop : 0
+        cursorRow = max(cursorRow - min(max(count, 1), rows), top)
+    }
+
+    /// CUD: stops at the bottom margin when the cursor is at or above it, else at the last row.
+    mutating func cursorDown(_ count: Int) {
+        pendingWrap = false
+        let bottom = cursorRow <= scrollBottom ? scrollBottom : rows - 1
+        cursorRow = min(cursorRow + min(max(count, 1), rows), bottom)
+    }
+
+    /// CUF
+    mutating func cursorForward(_ count: Int) {
+        pendingWrap = false
+        cursorColumn = min(cursorColumn + min(max(count, 1), columns), columns - 1)
+    }
+
+    /// CUB
+    mutating func cursorBackward(_ count: Int) {
+        pendingWrap = false
+        cursorColumn = max(cursorColumn - min(max(count, 1), columns), 0)
+    }
+
+    mutating func carriageReturn() {
+        pendingWrap = false
+        cursorColumn = 0
+    }
+
+    /// BS: one column left; a pending wrap is cleared too (the cursor leaves the last column).
+    mutating func backspace() {
+        pendingWrap = false
+        if cursorColumn > 0 { cursorColumn -= 1 }
+    }
+
+    /// HT / CHT: to the next tab stop, or the last column.
+    mutating func tab(_ count: Int = 1) {
+        pendingWrap = false
+        for _ in 0..<max(count, 1) {
+            guard cursorColumn < columns - 1 else { break }
+            cursorColumn = min(tabStops.first { $0 > cursorColumn } ?? columns - 1, columns - 1)
+        }
+    }
+
+    /// CBT: to the previous tab stop, or the first column.
+    mutating func backTab(_ count: Int = 1) {
+        pendingWrap = false
+        for _ in 0..<max(count, 1) {
+            guard cursorColumn > 0 else { break }
+            cursorColumn = tabStops.last { $0 < cursorColumn } ?? 0
+        }
+    }
+
+    /// HTS
+    mutating func setTabStop() {
+        guard !tabStops.contains(cursorColumn) else { return }
+        tabStops.append(cursorColumn)
+        tabStops.sort()
+    }
+
+    /// TBC: 0 the stop at the cursor, 3 all of them.
+    mutating func clearTabStops(all: Bool) {
+        if all { tabStops.removeAll() } else { tabStops.removeAll { $0 == cursorColumn } }
+    }
+
+    // MARK: Erasing and editing
+
+    /// ED: 0 below, 1 above, 2 all, 3 the scrollback.
+    mutating func eraseDisplay(_ mode: Int) {
+        switch mode {
+        case 0:
+            eraseLine(0)
+            for row in (cursorRow + 1)..<rows { grid[row] = VTRow(columns: columns, style: style) }
+        case 1:
+            eraseLine(1)
+            for row in 0..<cursorRow { grid[row] = VTRow(columns: columns, style: style) }
+        case 2:
+            pendingWrap = false
+            for row in 0..<rows { grid[row] = VTRow(columns: columns, style: style) }
+        case 3:
+            scrollback.removeAll()
+        default: break
+        }
+    }
+
+    /// EL: 0 right of the cursor, 1 left, 2 all.
+    mutating func eraseLine(_ mode: Int) {
+        let range: Range<Int>
+        switch mode {
+        case 0: range = cursorColumn..<columns
+        case 1: range = 0..<(cursorColumn + 1)
+        case 2: range = 0..<columns
+        default: return
+        }
+        pendingWrap = false
+        for column in range { grid[cursorRow].cells[column] = blankCell() }
+        if mode != 1 { grid[cursorRow].wrapped = false }
+        repairWide(row: cursorRow)
+    }
+
+    /// ECH: `count` cells from the cursor blanked.
+    mutating func eraseCharacters(_ count: Int) {
+        pendingWrap = false
+        let end = cursorColumn + min(max(count, 1), columns - cursorColumn)
+        for column in cursorColumn..<end { grid[cursorRow].cells[column] = blankCell() }
+        repairWide(row: cursorRow)
+    }
+
+    /// ICH: blanks inserted at the cursor, the rest of the row moved right (what passes the edge is lost).
+    mutating func insertBlanks(_ count: Int) {
+        pendingWrap = false
+        let n = min(max(count, 1), columns - cursorColumn)
+        var cells = grid[cursorRow].cells
+        cells.insert(contentsOf: Array(repeating: blankCell(), count: n), at: cursorColumn)
+        cells.removeLast(n)
+        grid[cursorRow].cells = cells
+        grid[cursorRow].wrapped = false
+        repairWide(row: cursorRow)
+    }
+
+    /// DCH: cells at the cursor removed, the rest of the row moved left, blanks at the end.
+    mutating func deleteCharacters(_ count: Int) {
+        pendingWrap = false
+        let n = min(max(count, 1), columns - cursorColumn)
+        // A wide character cut by either end of the deleted range is blanked first, so halves of two characters
+        // cannot meet and look whole.
+        breakWide(at: cursorColumn)
+        if cursorColumn + n < columns { breakWide(at: cursorColumn + n) }
+        var cells = grid[cursorRow].cells
+        cells.removeSubrange(cursorColumn..<(cursorColumn + n))
+        cells.append(contentsOf: Array(repeating: blankCell(), count: n))
+        grid[cursorRow].cells = cells
+        grid[cursorRow].wrapped = false
+        repairWide(row: cursorRow)
+    }
+
+    /// IL: only inside the scroll region.
+    mutating func insertLines(_ count: Int) {
+        guard cursorRow >= scrollTop, cursorRow <= scrollBottom else { return }
+        let n = min(max(count, 1), scrollBottom - cursorRow + 1)
+        for _ in 0..<n {
+            grid.remove(at: scrollBottom)
+            grid.insert(VTRow(columns: columns, style: style), at: cursorRow)
+        }
+        cursorColumn = 0
+        pendingWrap = false
+    }
+
+    /// DL: only inside the scroll region.
+    mutating func deleteLines(_ count: Int) {
+        guard cursorRow >= scrollTop, cursorRow <= scrollBottom else { return }
+        let n = min(max(count, 1), scrollBottom - cursorRow + 1)
+        for _ in 0..<n {
+            grid.remove(at: cursorRow)
+            grid.insert(VTRow(columns: columns, style: style), at: scrollBottom)
+        }
+        cursorColumn = 0
+        pendingWrap = false
+    }
+
+    /// DECSTBM (1-based, inclusive; 0 or omitted bottom: the last row); the cursor goes home.
+    mutating func setScrollRegion(top: Int, bottom: Int) {
+        let t = max(top, 1) - 1, b = min(bottom <= 0 ? rows : bottom, rows) - 1
+        guard t < b else { return }
+        scrollTop = t
+        scrollBottom = b
+        moveTo(row: 0, column: 0)
+    }
+
+    // MARK: Modes and saved state
+
+    /// DECSC
+    mutating func saveCursor() {
+        saved = (cursorRow, cursorColumn, style, originMode, pendingWrap)
+    }
+
+    /// DECRC: without a saved cursor, home with the default style. The pending wrap comes back only on the same
+    /// column (the size may have changed since).
+    mutating func restoreCursor() {
+        guard let saved else {
+            originMode = false
+            moveTo(row: 0, column: 0)
+            style = VTStyle()
+            return
+        }
+        cursorRow = min(saved.row, rows - 1)
+        cursorColumn = min(saved.column, columns - 1)
+        style = saved.style
+        originMode = saved.origin
+        // In origin mode the cursor stays inside the region, which may have moved since.
+        if originMode { cursorRow = min(max(cursorRow, scrollTop), scrollBottom) }
+        pendingWrap = saved.wrap && autowrap && cursorColumn == saved.column && cursorColumn == columns - 1
+    }
+
+    /// DECOM: the cursor goes home (the region's top in origin mode).
+    mutating func setOrigin(_ on: Bool) { originMode = on; moveTo(row: 0, column: 0) }
+    /// DECAWM: switching it off clears a pending wrap.
+    mutating func setAutowrap(_ on: Bool) { autowrap = on; if !on { pendingWrap = false } }
+    /// IRM
+    mutating func setInsert(_ on: Bool) { insertMode = on }
+    mutating func setStyle(_ newStyle: VTStyle) { style = newStyle }
+}
