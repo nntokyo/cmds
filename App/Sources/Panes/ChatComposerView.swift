@@ -542,6 +542,17 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     // MARK: Earlier messages (#693)
 
+    /// Another session behind the box (#1028): what belonged to the one before goes (the command list, where Up /
+    /// Down were in its history, a cannot-answer note); the text, its undo, an input method's composition and a
+    /// not-sent note stay.
+    func sessionChanged() {
+        historyIndex = nil
+        historyDraft = ""
+        cannotPickNote = nil
+        slashAll = nil
+        if isShowingCommands { showCommands([]) }
+    }
+
     /// This session's prompts, oldest first (Up / Down go through them, as in Claude Code's prompt).
     var history: (() -> [String])?
     /// Where Up / Down are in `history` (nil: the draft), and the draft kept meanwhile.
