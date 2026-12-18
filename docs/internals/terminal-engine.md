@@ -113,6 +113,27 @@ random-input test that checks the grid keeps its size and nothing traps.
    with libghostty's screens (read through `TerminalSurface.visibleStyledRows` in a DEBUG API). Differences are listed
    per case; stage 3 starts when the agreed cases match.
 
+## Corpus (stage 2, PR 7)
+
+libghostty owns the pseudo-terminal, and it has no hook that hands out the bytes it reads. The corpus is therefore
+recorded outside cmds and replayed into both engines, so the app does not change for it.
+
+- **Recording**: a program runs under `script -q -r FILE -F` (macOS `script(1)`: output with timestamps, flushed per
+  write) in a pane of a fixed size. The size is written next to the file (`cols x rows`). Cases: shell prompt and
+  `ls --color`, `vim` and `less` (alternate screen, scroll regions), `htop` or `top` (full redraws), `git log` with a
+  pager, Claude Code, Codex and agy sessions (synchronized output, OSC 8/9/133), Japanese and emoji text, a resize in
+  the middle, and `tput`-driven edge cases. Nothing private: cases are made in a scratch folder, and the files are read
+  before they are kept.
+- **Replay into libghostty**: a test build of cmds (isolated support folder) opens a pane of the recorded size and
+  writes the recorded output to it with a small replay tool (raw bytes, no timing), then reads the screen through a
+  DEBUG API built on `TerminalSurface.visibleStyledRows` and `historyRows`.
+- **Replay into the own engine**: the same bytes go through `VTTerminal` in a unit test, chunked at random points
+  (grapheme and escape sequences split across reads).
+- **Compare**: per cell, text first, then width, then style (colours resolved to the same palette). The report lists the
+  first difference per row and a count per case. Known differences that are libghostty's choices, not VT behaviour
+  (for example its own default colours), are listed once and ignored by name.
+- **Bounds**: a case is at most 4 MiB of output. The replay tool and the comparison run only in test builds.
+
 ## Risks
 
 - Correctness across the long tail of programs: the corpus and side-by-side running are the guard. Nothing switches
