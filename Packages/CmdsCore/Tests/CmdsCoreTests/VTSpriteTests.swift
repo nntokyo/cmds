@@ -4,14 +4,17 @@ import ImageIO
 import XCTest
 
 /// The sprite glyphs against libghostty's own reference images (`font/sprite/testdata`, copied to
-/// VTFixtures/sprites): each image is a 16 × 16 grid of the cells of U+2500–25FF with their padding, drawn by
+/// VTFixtures/sprites): each image is a 16 × 16 grid of the cells of a block (U+2500–25FF, U+2800–28FF) with their
+/// padding, drawn by
 /// `Face.zig`'s `testDrawRanges` at four sizes (even and odd cells and line thicknesses).
 final class VTSpriteTests: XCTestCase {
     /// (cell width, ascent, descent, thickness) as `testDrawRanges` is called.
     static let sizes = [(18, 30, 6, 4), (12, 20, 4, 3), (11, 19, 2, 2), (9, 15, 2, 1)]
 
     /// Drawn with antialiasing (z2d there, Core Graphics here): compared with a tolerance.
-    static let antialiased: Set<UInt32> = [0x256D, 0x256E, 0x256F, 0x2570, 0x2571, 0x2572, 0x2573]
+    static let antialiased: Set<UInt32> = [0x256D, 0x256E, 0x256F, 0x2570, 0x2571, 0x2572, 0x2573,
+                                           0x25E2, 0x25E3, 0x25E4, 0x25E5, 0x25F8, 0x25F9, 0x25FA, 0x25FF]
+    static let antialiasedMaxDiff = 24
 
     static func metrics(_ width: Int, _ ascent: Int, _ descent: Int, _ thickness: Int) -> VTFontMetrics {
         VTFontMetrics(VTFaceMetrics(pxPerEm: 16, cellWidth: Double(width), ascent: Double(ascent),
@@ -34,35 +37,45 @@ final class VTSpriteTests: XCTestCase {
         return (image.width, image.height, pixels)
     }
 
-    func testBoxDrawingAndBlocksMatchLibghostty() throws {
+    func testSpritesMatchLibghostty() throws {
         for (width, ascent, descent, thickness) in Self.sizes {
             let m = Self.metrics(width, ascent, descent, thickness)
             let height = ascent + descent
             XCTAssertEqual([m.cellWidth, m.cellHeight, m.boxThickness], [width, height, thickness])
-            let ref = try Self.reference("U+2500...U+25FF-\(width)x\(height)+\(thickness).png")
-            let strideX = width + 2 * (width / 4), strideY = height + 2 * (height / 4)
-            XCTAssertEqual([ref.width, ref.height], [strideX * 16, strideY * 16])
-            for cp in UInt32(0x2500)...0x259F {
-                let canvas = try XCTUnwrap(VTSprite.render(cp, metrics: m))
-                XCTAssertEqual([canvas.stride, canvas.rows], [strideX, strideY])
-                let ox = strideX * Int((cp - 0x2500) % 16), oy = strideY * Int((cp - 0x2500) / 16)
-                var maxDiff = 0, total = 0
-                for y in 0..<strideY {
-                    for x in 0..<strideX {
-                        let diff = abs(Int(canvas.pixels[y * strideX + x]) - Int(ref.pixels[(oy + y) * ref.width + ox + x]))
-                        maxDiff = max(maxDiff, diff)
-                        total += diff
-                    }
+            for base in [UInt32(0x2500), 0x2800] {
+                try compare(base: base, m, width, height, thickness)
+            }
+        }
+    }
+
+    /// Every cell of the reference image for `base`...`base + 0xFF`: the sprite where one is drawn, empty where
+    /// the font draws the character.
+    private func compare(base: UInt32, _ m: VTFontMetrics, _ width: Int, _ height: Int, _ thickness: Int) throws {
+        let name = String(format: "U+%X...U+%X-%dx%d+%d.png", base, base + 0xFF, width, height, thickness)
+        let ref = try Self.reference(name)
+        let strideX = width + 2 * (width / 4), strideY = height + 2 * (height / 4)
+        XCTAssertEqual([ref.width, ref.height], [strideX * 16, strideY * 16])
+        for cp in base...(base + 0xFF) {
+            let canvas = VTSprite.render(cp, metrics: m)
+            if let canvas { XCTAssertEqual([canvas.stride, canvas.rows], [strideX, strideY]) }
+            let ox = strideX * Int((cp - base) % 16), oy = strideY * Int((cp - base) / 16)
+            var maxDiff = 0, total = 0, ink = 0
+            for y in 0..<strideY {
+                for x in 0..<strideX {
+                    let own = Int(canvas?.pixels[y * strideX + x] ?? 0)
+                    let diff = abs(own - Int(ref.pixels[(oy + y) * ref.width + ox + x]))
+                    maxDiff = max(maxDiff, diff)
+                    total += diff
+                    ink += own
                 }
-                let label = String(format: "U+%04X at %dx%d+%d", cp, width, height, thickness)
-                if Self.antialiased.contains(cp) {
-                    // Measured: at most 32 of 255 on a pixel (the 1-pixel arcs), under 7% of the glyph's ink.
-                    let ink = canvas.pixels.reduce(0) { $0 + Int($1) }
-                    XCTAssertLessThanOrEqual(maxDiff, 40, label)
-                    XCTAssertLessThanOrEqual(Double(total), 0.08 * Double(max(ink, 1)), label)
-                } else {
-                    XCTAssertEqual(maxDiff, 0, label)
-                }
+            }
+            let label = String(format: "U+%04X at %dx%d+%d", cp, width, height, thickness)
+            if Self.antialiased.contains(cp) {
+                // Measured: at most 19 of 255 on a pixel, under 7% of the glyph's ink.
+                XCTAssertLessThanOrEqual(maxDiff, Self.antialiasedMaxDiff, label)
+                XCTAssertLessThanOrEqual(Double(total), 0.08 * Double(max(ink, 1)), label)
+            } else {
+                XCTAssertEqual(maxDiff, 0, label)
             }
         }
     }
@@ -71,6 +84,10 @@ final class VTSpriteTests: XCTestCase {
         let m = Self.metrics(9, 15, 2, 1)
         XCTAssertNil(VTSprite.render(0x24FF, metrics: m))
         XCTAssertNil(VTSprite.render(0x25A0, metrics: m))
+        XCTAssertNil(VTSprite.render(0x25E1, metrics: m))
+        XCTAssertNotNil(VTSprite.render(0x25FF, metrics: m))
+        XCTAssertNotNil(VTSprite.render(0x28FF, metrics: m))
+        XCTAssertNil(VTSprite.render(0x2900, metrics: m))
         XCTAssertTrue(VTSprite.draws(0x2500))
         XCTAssertTrue(VTSprite.draws(0x259F))
     }
@@ -78,6 +95,8 @@ final class VTSpriteTests: XCTestCase {
     func testTinyCellsDoNotTrap() {
         // A 1 × 1 cell: dashes fall back to a line, everything stays inside the bitmap.
         let m = Self.metrics(1, 1, 0, 1)
-        for cp in UInt32(0x2500)...0x259F { XCTAssertNotNil(VTSprite.render(cp, metrics: m)) }
+        for cp in Array(UInt32(0x2500)...0x259F) + Array(UInt32(0x2800)...0x28FF) + VTSpriteGeometric.codepoints {
+            XCTAssertNotNil(VTSprite.render(cp, metrics: m))
+        }
     }
 }
