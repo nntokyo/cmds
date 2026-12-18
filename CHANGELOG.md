@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- iPhone chat (#1028): a half-written message stays in its pane's box while you look at the terminal or another
+  pane, and a pane opened again shows Chat if you left it there. A refused message goes back to its own pane's box
+  (it could land in another pane's), and that pane's alert shows there; a pending answer no longer holds up other
+  panes' buttons. When the connection drops before the Mac answers, the chat says it may not have been done and puts
+  the message back. Offline, the chat says it is not connected (instead of loading for good) and Stop and the answer
+  buttons are off; a message over 16 KB says it is too long before sending; "1 image" is singular.
 - Chat view (#1028): a half-written message is still in the box after Show CLI and Show as Chat. Esc in the box with
   nothing to stop no longer opens the word completion list.
 

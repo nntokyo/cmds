@@ -436,6 +436,24 @@
             "state" : "translated",
             "value" : "画像 %lld 枚"
           }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld image"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld images"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -961,6 +979,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claude Code のサインインの期限が切れています。ペインで /login を実行してください。"
+          }
+        }
+      }
+    },
+    "Not connected to the Mac" : {
+      "comment" : "phone chat (#1028)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac につながっていません"
+          }
+        }
+      }
+    },
+    "The connection dropped before the Mac answered, so it may not have been done. Check the chat before trying again (a message is back in the box)." : {
+      "comment" : "phone chat (#1028)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac の返事の前に接続が切れたため、行われていないかもしれません。もう一度行う前にチャットを確かめてください（メッセージは入力欄に戻しました）。"
+          }
+        }
+      }
+    },
+    "The connection dropped before the Mac answered, so it may not have been done. Check the chat before trying again." : {
+      "comment" : "phone chat (#1028)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac の返事の前に接続が切れたため、行われていないかもしれません。もう一度行う前にチャットを確かめてください。"
+          }
+        }
+      }
+    },
+    "Too long to send from the phone (at most 16 KB)." : {
+      "comment" : "phone chat (#1028)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "長すぎて iPhone からは送れません（16 KB まで）。"
           }
         }
       }
