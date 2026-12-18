@@ -869,10 +869,20 @@ records for the id it came from), so the run goes there and a later switch or re
 **Exit Claude Code** or **Change login**, the bar offers the switch again. After a day without the session coming back
 it is offered again too.
 
+Only a switch you ask for yourself (the account menu, the bar's **Continue**, the notification) goes on into that
+question (#1044). A switch nobody watches — `cmds accounts switch` from an agent or a script, **Switch automatically**,
+a pane moved with another — is not started when the transcript's owner is not the target account's login: Claude Code
+would stop there with nobody to answer. The bar and a notification say so; choose the account in the pane's account
+menu and answer Claude Code in the pane, or start a new session under that account. The check is made again just
+before Claude Code is quit, as the session may have been given its first prompt meanwhile.
+
 When every other account is limited too, the bar offers **Continue at 15:01** (the notification **Continue When It
 Resets**): a [schedule](schedules.md) types `continue` into the session one minute after the account's reset.
 
-`cmds accounts switch [--pane P] [--to NAME]` does the same on request, also without a limit. Accounts are for local
+`cmds accounts switch [--pane P] [--to NAME]` does the same on request, also without a limit (refused when Claude Code
+would ask the account question, as above). `cmds accounts switch --cancel [--pane P | --all]` drops a switch that
+waits or is offered, as the bar's **Cancel** does (`--all`: in every pane, leaving those already quitting Claude Code or
+resuming). Accounts are for local
 panes; SSH panes are never switched.
 
 ### Sharing sessions between accounts
