@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.150.0] - 2026-12-18
+
 ### Fixed
 
 - iPhone chat: reading earlier messages is no longer pulled back to the end by each new one; a Latest button goes
