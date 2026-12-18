@@ -60,16 +60,16 @@ public struct VTRow: Equatable, Sendable {
 /// scroll region, tab stops and a bounded scrollback. Counts given to it are at least 1 (an explicit `0` moves one,
 /// as `VTParameters.count` reads it). Wide characters are never left half on the grid.
 public struct VTScreen: Sendable {
-    public private(set) var rows: Int
-    public private(set) var columns: Int
+    public internal(set) var rows: Int
+    public internal(set) var columns: Int
     public internal(set) var grid: [VTRow]
-    /// Rows scrolled off the top of the screen, oldest first.
-    public internal(set) var scrollback: [VTRow] = []
+    /// Rows scrolled off the top of the primary screen, oldest first (a ring buffer).
+    public internal(set) var scrollback: VTScrollback
     /// Most rows kept in the scrollback (a negative value counts as 0).
     public var scrollbackLimit: Int {
         didSet {
             if scrollbackLimit < 0 { scrollbackLimit = 0 }
-            trimScrollback()
+            scrollback.setLimit(scrollbackLimit)
         }
     }
     public internal(set) var cursorRow = 0
@@ -122,6 +122,7 @@ public struct VTScreen: Sendable {
         self.rows = max(1, rows)
         self.columns = max(1, columns)
         self.scrollbackLimit = max(0, scrollbackLimit)
+        scrollback = VTScrollback(limit: scrollbackLimit)
         grid = Array(repeating: VTRow(columns: max(1, columns)), count: max(1, rows))
         scrollBottom = max(1, rows) - 1
         tabStops = Array(stride(from: 8, to: max(1, columns), by: 8))
@@ -365,12 +366,6 @@ public struct VTScreen: Sendable {
             if keep { scrollback.append(gone) }
             grid.insert(VTRow(columns: columns, style: style), at: scrollBottom)
         }
-        trimScrollback()
-    }
-
-    private mutating func trimScrollback() {
-        let limit = max(0, scrollbackLimit)
-        if scrollback.count > limit { scrollback.removeFirst(scrollback.count - limit) }
     }
 
     /// SD and scrolling at the top of the region.

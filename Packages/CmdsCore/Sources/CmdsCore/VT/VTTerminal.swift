@@ -67,6 +67,11 @@ public struct VTTerminal: Sendable {
         screen = VTScreen(rows: rows, columns: columns, scrollbackLimit: scrollbackLimit)
     }
 
+    /// A new size for both screens (a same-size call does nothing). The parser's state is kept.
+    public mutating func resize(rows: Int, columns: Int) {
+        screen.resize(rows: rows, columns: columns)
+    }
+
     /// The kitty keyboard flags of the shown screen (0: legacy keys).
     public var keyboardFlags: Int { keyboardStack.last ?? 0 }
 
