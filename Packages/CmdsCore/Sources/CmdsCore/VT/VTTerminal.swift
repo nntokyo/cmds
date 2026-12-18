@@ -1,0 +1,304 @@
+import Foundation
+
+/// What the program asked of the host besides drawing (#1047). More cases (title, OSC events) come with OSC support.
+public enum VTEvent: Equatable, Sendable {
+    case bell
+    /// Bytes to send back to the program (device attributes, cursor position, mode reports).
+    case reply([UInt8])
+}
+
+/// A terminal (#1047, docs/internals/terminal-engine.md stage 2): `VTParser` feeding `VTScreen`, with the modes the
+/// input side reads and the replies the program asked for.
+public struct VTTerminal: Sendable {
+    public private(set) var screen: VTScreen
+    private var parser = VTParser()
+
+    // Modes the input encoder reads.
+    public private(set) var applicationCursorKeys = false
+    public private(set) var applicationKeypad = false
+    public private(set) var bracketedPaste = false
+    public private(set) var focusReporting = false
+    public private(set) var cursorVisible = true
+    public private(set) var synchronizedOutput = false
+    /// LNM: LF, VT and FF also return the carriage.
+    public private(set) var newLineMode = false
+    /// 9 X10, 1000 press/release, 1002 with drags, 1003 any motion; nil: off. Only its own number switches it off.
+    public private(set) var mouseTracking: Int?
+    /// 1005 UTF-8, 1006 SGR, 1015 urxvt, 1016 SGR pixels; nil: the X10 bytes. Only its own number switches it off.
+    public private(set) var mouseEncoding: Int?
+    /// DECSCUSR (CSI Ps SP q).
+    public private(set) var cursorShape = 0
+    /// Kitty keyboard flags, a stack per screen (CSI > u pushes, CSI < u pops, CSI = u sets).
+    private var keyboardStacks: (primary: [Int], alternate: [Int]) = ([], [])
+    /// Most entries kept on a keyboard-flags stack; pushing more drops the oldest.
+    public static let maxKeyboardStack = 16
+
+    public init(rows: Int, columns: Int, scrollbackLimit: Int = 10_000) {
+        screen = VTScreen(rows: rows, columns: columns, scrollbackLimit: scrollbackLimit)
+    }
+
+    /// The kitty keyboard flags of the shown screen (0: legacy keys).
+    public var keyboardFlags: Int { keyboardStack.last ?? 0 }
+
+    private var keyboardStack: [Int] {
+        get { screen.onAlternateScreen ? keyboardStacks.alternate : keyboardStacks.primary }
+        set { if screen.onAlternateScreen { keyboardStacks.alternate = newValue } else { keyboardStacks.primary = newValue } }
+    }
+
+    /// Feeds program output; returns the events it raised, in order. A grapheme cut by the end of `bytes` is
+    /// continued by the next call.
+    @discardableResult
+    public mutating func feed<S: Sequence>(_ bytes: S) -> [VTEvent] where S.Element == UInt8 {
+        var events: [VTEvent] = []
+        var parser = self.parser
+        parser.feed(bytes) { action in handle(action, &events) }
+        self.parser = parser
+        return events
+    }
+
+    // MARK: Dispatch
+
+    private mutating func handle(_ action: VTAction, _ events: inout [VTEvent]) {
+        if case .print(let scalar) = action {
+            screen.printScalar(scalar)
+            return
+        }
+        screen.endCluster()
+        switch action {
+        case .print: break
+        case .execute(let byte): execute(byte, &events)
+        case .csi(let params, let marker, let intermediates, let final): csi(params, marker, intermediates, final, &events)
+        case .esc(let intermediates, let final): esc(intermediates, final)
+        case .osc, .dcs: break // OSC in stage 2 PR 5; DCS (DECRQSS, sixel, tmux) later
+        }
+    }
+
+    private mutating func execute(_ byte: UInt8, _ events: inout [VTEvent]) {
+        switch byte {
+        case 0x07: events.append(.bell)
+        case 0x08: screen.backspace()
+        case 0x09: screen.tab()
+        case 0x0A, 0x0B, 0x0C:
+            screen.newLine()
+            if newLineMode { screen.carriageReturn() }
+        case 0x0D: screen.carriageReturn()
+        default: break // SO/SI and the rest: UTF-8 only, nothing to do
+        }
+    }
+
+    private mutating func esc(_ intermediates: [UInt8], _ final: UInt8) {
+        guard intermediates.isEmpty else { return } // charset designations (ESC ( B): UTF-8 only
+        switch final {
+        case UInt8(ascii: "7"): screen.saveCursor()
+        case UInt8(ascii: "8"): screen.restoreCursor()
+        case UInt8(ascii: "D"): screen.newLine()                              // IND
+        case UInt8(ascii: "E"): screen.newLine(); screen.carriageReturn()     // NEL
+        case UInt8(ascii: "H"): screen.setTabStop()                           // HTS
+        case UInt8(ascii: "M"): screen.reverseIndex()                         // RI
+        case UInt8(ascii: "c"): reset()                                       // RIS
+        case UInt8(ascii: "="): applicationKeypad = true                      // DECKPAM
+        case UInt8(ascii: ">"): applicationKeypad = false                     // DECKPNM
+        default: break
+        }
+    }
+
+    // MARK: CSI
+
+    private mutating func csi(_ params: [[Int]], _ marker: UInt8?, _ intermediates: [UInt8], _ final: UInt8,
+                              _ events: inout [VTEvent]) {
+        let count = VTParameters.count(params, 0)
+        let selector = VTParameters.selector(params, 0)
+        switch (marker, intermediates, final) {
+        case (UInt8(ascii: "?"), [], UInt8(ascii: "h")), (UInt8(ascii: "?"), [], UInt8(ascii: "l")):
+            // Every parameter is a mode (CSI ? 1049 ; 2004 h).
+            for param in params { setPrivateMode(param.first ?? -1, final == UInt8(ascii: "h")) }
+        case (UInt8(ascii: "?"), [UInt8(ascii: "$")], UInt8(ascii: "p")):
+            let mode = selector
+            let state = privateMode(mode).map { $0 ? 1 : 2 } ?? 0
+            events.append(.reply(Array("\u{1B}[?\(mode);\(state)$y".utf8)))       // DECRQM
+        case (UInt8(ascii: "?"), [], UInt8(ascii: "n")):
+            if selector == 6 {                                                    // DECXCPR
+                let (row, column) = reportedCursor()
+                events.append(.reply(Array("\u{1B}[?\(row);\(column);1R".utf8)))
+            }
+        case (UInt8(ascii: "?"), [], UInt8(ascii: "u")):
+            events.append(.reply(Array("\u{1B}[?\(keyboardFlags)u".utf8)))
+        case (UInt8(ascii: ">"), [], UInt8(ascii: "c")):
+            if selector == 0 { events.append(.reply(Array("\u{1B}[>1;10;0c".utf8))) } // DA2
+        case (UInt8(ascii: ">"), [], UInt8(ascii: "u")):
+            var stack = keyboardStack
+            if stack.count >= Self.maxKeyboardStack { stack.removeFirst() }
+            stack.append(max(0, selector))
+            keyboardStack = stack
+        case (UInt8(ascii: "<"), [], UInt8(ascii: "u")):
+            var stack = keyboardStack
+            stack.removeLast(min(count, stack.count))
+            keyboardStack = stack
+        case (UInt8(ascii: "="), [], UInt8(ascii: "u")):
+            let flags = max(0, selector), how = VTParameters.selector(params, 1, default: 1)
+            var stack = keyboardStack
+            let current = stack.last ?? 0
+            let updated: Int
+            switch how {
+            case 2: updated = current | flags
+            case 3: updated = current & ~flags
+            default: updated = flags
+            }
+            if stack.isEmpty { stack.append(updated) } else { stack[stack.count - 1] = updated }
+            keyboardStack = stack
+        case (nil, [UInt8(ascii: " ")], UInt8(ascii: "q")):
+            cursorShape = selector                                                 // DECSCUSR
+        case (nil, [UInt8(ascii: "!")], UInt8(ascii: "p")):
+            softReset()                                                            // DECSTR
+        case (nil, [], _):
+            plainCSI(params, final, count, selector, &events)
+        default:
+            break
+        }
+    }
+
+    private mutating func plainCSI(_ params: [[Int]], _ final: UInt8, _ count: Int, _ selector: Int,
+                                   _ events: inout [VTEvent]) {
+        switch final {
+        case UInt8(ascii: "@"): screen.insertBlanks(count)
+        case UInt8(ascii: "A"): screen.cursorUp(count)
+        case UInt8(ascii: "B"), UInt8(ascii: "e"): screen.cursorDown(count)
+        case UInt8(ascii: "C"), UInt8(ascii: "a"): screen.cursorForward(count)
+        case UInt8(ascii: "D"): screen.cursorBackward(count)
+        case UInt8(ascii: "E"): screen.cursorDown(count); screen.carriageReturn()
+        case UInt8(ascii: "F"): screen.cursorUp(count); screen.carriageReturn()
+        case UInt8(ascii: "G"), UInt8(ascii: "`"):
+            screen.moveTo(row: screen.cursorRow - originTop, column: count - 1)
+        case UInt8(ascii: "H"), UInt8(ascii: "f"):
+            screen.moveTo(row: count - 1, column: VTParameters.count(params, 1) - 1)
+        case UInt8(ascii: "I"): screen.tab(count)
+        case UInt8(ascii: "J"): screen.eraseDisplay(selector)
+        case UInt8(ascii: "K"): screen.eraseLine(selector)
+        case UInt8(ascii: "L"): screen.insertLines(count)
+        case UInt8(ascii: "M"): screen.deleteLines(count)
+        case UInt8(ascii: "P"): screen.deleteCharacters(count)
+        case UInt8(ascii: "S"): screen.scrollUp(count)
+        case UInt8(ascii: "T"): screen.scrollDown(count)
+        case UInt8(ascii: "X"): screen.eraseCharacters(count)
+        case UInt8(ascii: "Z"): screen.backTab(count)
+        case UInt8(ascii: "b"): screen.repeatLast(count)
+        case UInt8(ascii: "c"):
+            if selector == 0 { events.append(.reply(Array("\u{1B}[?62;22c".utf8))) } // DA1: VT220, ANSI colour
+        case UInt8(ascii: "d"): screen.moveTo(row: count - 1, column: screen.cursorColumn)
+        case UInt8(ascii: "g"):
+            if selector == 0 { screen.clearTabStops(all: false) } else if selector == 3 { screen.clearTabStops(all: true) }
+        case UInt8(ascii: "h"), UInt8(ascii: "l"):
+            for param in params { setANSIMode(param.first ?? -1, final == UInt8(ascii: "h")) }
+        case UInt8(ascii: "m"): break // SGR in stage 2 PR 5
+        case UInt8(ascii: "n"):
+            switch selector {
+            case 5: events.append(.reply(Array("\u{1B}[0n".utf8)))
+            case 6:
+                let (row, column) = reportedCursor()
+                events.append(.reply(Array("\u{1B}[\(row);\(column)R".utf8)))
+            default: break
+            }
+        case UInt8(ascii: "r"):
+            screen.setScrollRegion(top: VTParameters.selector(params, 0, default: 1),
+                                   bottom: VTParameters.selector(params, 1, default: 0))
+        case UInt8(ascii: "s"): screen.saveCursor()
+        case UInt8(ascii: "u"): screen.restoreCursor()
+        default: break
+        }
+    }
+
+    /// The first row CUP and CPR count from: the region's top in origin mode.
+    private var originTop: Int { screen.originMode ? screen.scrollTop : 0 }
+
+    /// The cursor for CPR/DECXCPR, 1-based and relative to the region in origin mode.
+    private func reportedCursor() -> (row: Int, column: Int) {
+        (screen.cursorRow - originTop + 1, screen.cursorColumn + 1)
+    }
+
+    // MARK: Modes
+
+    private mutating func setANSIMode(_ mode: Int, _ on: Bool) {
+        switch mode {
+        case 4: screen.setInsert(on)   // IRM
+        case 20: newLineMode = on      // LNM
+        default: break
+        }
+    }
+
+    private mutating func setPrivateMode(_ mode: Int, _ on: Bool) {
+        switch mode {
+        case 1: applicationCursorKeys = on
+        case 6: screen.setOrigin(on)
+        case 7: screen.setAutowrap(on)
+        case 25: cursorVisible = on
+        case 47:
+            screen.switchScreen(alternate: on)
+        case 1047:
+            // Leaving clears the alternate screen first.
+            if !on, screen.onAlternateScreen { screen.clearShownScreen() }
+            screen.switchScreen(alternate: on)
+        case 1048:
+            if on { screen.saveCursor() } else { screen.restoreCursor() }
+        case 1049:
+            // The primary screen's cursor is saved, the alternate screen cleared; leaving restores the cursor.
+            if on {
+                guard !screen.onAlternateScreen else { return }
+                screen.saveCursor()
+                screen.switchScreen(alternate: true)
+                screen.clearShownScreen()
+            } else {
+                guard screen.onAlternateScreen else { return }
+                screen.switchScreen(alternate: false)
+                screen.restoreCursor()
+            }
+        case 9, 1000, 1001, 1002, 1003:
+            if on { mouseTracking = mode } else if mouseTracking == mode { mouseTracking = nil }
+        case 1005, 1006, 1015, 1016:
+            if on { mouseEncoding = mode } else if mouseEncoding == mode { mouseEncoding = nil }
+        case 1004: focusReporting = on
+        case 2004: bracketedPaste = on
+        case 2026: synchronizedOutput = on
+        default: break
+        }
+    }
+
+    /// A private mode's state for DECRQM; nil: not recognised.
+    private func privateMode(_ mode: Int) -> Bool? {
+        switch mode {
+        case 1: return applicationCursorKeys
+        case 6: return screen.originMode
+        case 7: return screen.autowrap
+        case 25: return cursorVisible
+        case 47, 1047, 1049: return screen.onAlternateScreen
+        case 9, 1000, 1001, 1002, 1003: return mouseTracking == mode
+        case 1005, 1006, 1015, 1016: return mouseEncoding == mode
+        case 1004: return focusReporting
+        case 2004: return bracketedPaste
+        case 2026: return synchronizedOutput
+        default: return nil
+        }
+    }
+
+    // MARK: Resets
+
+    /// DECSTR: modes back to their defaults; the screens' contents stay.
+    private mutating func softReset() {
+        let (row, column) = (screen.cursorRow, screen.cursorColumn)
+        defer { screen.moveTo(row: row, column: column) } // the cursor stays where it is
+        cursorVisible = true
+        applicationCursorKeys = false
+        applicationKeypad = false
+        screen.setInsert(false)
+        screen.setOrigin(false)
+        screen.setAutowrap(true)
+        screen.setStyle(VTStyle())
+        screen.setScrollRegion(top: 1, bottom: 0)
+        screen.saved = nil
+    }
+
+    /// RIS: everything back to the start (both screens, scrollback, modes, keyboard flags).
+    private mutating func reset() {
+        let screen = self.screen
+        self = VTTerminal(rows: screen.rows, columns: screen.columns, scrollbackLimit: screen.scrollbackLimit)
+    }
+}

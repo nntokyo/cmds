@@ -84,7 +84,21 @@ public struct VTScreen: Sendable {
     public internal(set) var insertMode = false
     /// Columns with a tab stop, ascending.
     var tabStops: [Int]
-    var saved: (row: Int, column: Int, style: VTStyle, origin: Bool, wrap: Bool)?
+    typealias SavedCursor = (row: Int, column: Int, style: VTStyle, origin: Bool, wrap: Bool)
+    /// DECSC's cursor (each screen has its own).
+    var saved: SavedCursor?
+    /// The alternate screen is shown (47, 1047, 1049).
+    public internal(set) var onAlternateScreen = false
+    /// The screen not shown: its grid, saved cursor, margins and origin mode.
+    var inactive: ScreenState
+
+    struct ScreenState: Sendable {
+        var grid: [VTRow]
+        var saved: SavedCursor?
+        var scrollTop: Int
+        var scrollBottom: Int
+        var originMode: Bool
+    }
     /// OSC 8 link of the text being printed, 0: none.
     var link: Int32 = 0
     /// The last printed grapheme and its width, for REP (CSI b).
@@ -111,6 +125,7 @@ public struct VTScreen: Sendable {
         grid = Array(repeating: VTRow(columns: max(1, columns)), count: max(1, rows))
         scrollBottom = max(1, rows) - 1
         tabStops = Array(stride(from: 8, to: max(1, columns), by: 8))
+        inactive = ScreenState(grid: grid, saved: nil, scrollTop: 0, scrollBottom: max(1, rows) - 1, originMode: false)
     }
 
     // MARK: Reading
@@ -344,7 +359,7 @@ public struct VTScreen: Sendable {
     mutating func scrollUp(_ count: Int) {
         cluster = nil
         let n = min(max(count, 1), scrollBottom - scrollTop + 1)
-        let keep = fullScreenRegion && scrollbackLimit > 0
+        let keep = fullScreenRegion && !onAlternateScreen && scrollbackLimit > 0
         for _ in 0..<n {
             let gone = grid.remove(at: scrollTop)
             if keep { scrollback.append(gone) }
@@ -562,6 +577,31 @@ public struct VTScreen: Sendable {
         scrollTop = t
         scrollBottom = b
         moveTo(row: 0, column: 0)
+    }
+
+    // MARK: Screens
+
+    /// Shows the alternate or the primary screen. Each keeps its grid, saved cursor, margins and origin mode; the
+    /// cursor position and style carry over (as in xterm). The alternate screen never feeds the scrollback.
+    mutating func switchScreen(alternate: Bool) {
+        guard alternate != onAlternateScreen else { return }
+        cluster = nil
+        let shown = ScreenState(grid: grid, saved: saved, scrollTop: scrollTop, scrollBottom: scrollBottom,
+                                originMode: originMode)
+        grid = inactive.grid
+        saved = inactive.saved
+        scrollTop = inactive.scrollTop
+        scrollBottom = inactive.scrollBottom
+        originMode = inactive.originMode
+        inactive = shown
+        onAlternateScreen = alternate
+        pendingWrap = false
+    }
+
+    /// Blanks the shown screen (1047 leaving, 1049 entering), with the current background.
+    mutating func clearShownScreen() {
+        cluster = nil
+        for row in 0..<rows { grid[row] = VTRow(columns: columns, style: style) }
     }
 
     // MARK: Modes and saved state
