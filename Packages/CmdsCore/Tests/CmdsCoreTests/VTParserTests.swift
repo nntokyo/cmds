@@ -183,6 +183,26 @@ final class VTParserTests: XCTestCase {
         XCTAssertGreaterThan(count, 0)
     }
 
+    func testUTF8RightAfterESCStaysWhole() {
+        XCTAssertEqual(VTParserTests.parseBytes([0x1B, 0xC3, 0xA9]), [.print("é")])
+        XCTAssertEqual(VTParserTests.parseBytes([0x1B, 0xF0, 0x9F, 0x98, 0x80]), [.print("😀")])
+        XCTAssertEqual(VTParserTests.parseBytes([0x1B, 0x28, 0xC3, 0xA9]), [.print("é")])
+        XCTAssertEqual(VTParserTests.parseBytes([0x1B, 0x80]), [.print("\u{FFFD}")])
+    }
+
+    func testDELBetweenESCAndBackslashStillEndsString() {
+        XCTAssertEqual(parse("\u{1B}]0;ab\u{1B}\u{7F}\\x"), [.osc(Array("0;ab".utf8)), .print("x")])
+        XCTAssertEqual(parse("\u{1B}Pqab\u{1B}\u{7F}\\"),
+                       [.dcs(parameters: [], marker: nil, intermediates: [], final: 0x71, data: Array("ab".utf8))])
+    }
+
+    func testBytesPastASCIIInDCSHeaderAreIgnored() {
+        XCTAssertEqual(VTParserTests.parseBytes([0x1B, 0x50, 0x31, 0x80, 0x71, 0x61, 0x1B, 0x5C]),
+                       [.dcs(parameters: [[1]], marker: nil, intermediates: [], final: 0x71, data: [0x61])])
+        // A marker after parameters still drops it.
+        XCTAssertEqual(parse("\u{1B}P1?qa\u{1B}\\x"), [.print("x")])
+    }
+
     private static func parseBytes(_ bytes: [UInt8]) -> [VTAction] {
         var parser = VTParser()
         return parser.actions(bytes)

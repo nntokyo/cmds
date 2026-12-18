@@ -71,8 +71,11 @@ public struct VTParser: Sendable {
     }
 
     private mutating func step(_ byte: UInt8, _ emit: (VTAction) -> Void) {
-        // Inside a string, ESC may start ST (ESC \); anything else after it ends the string and is parsed anew.
+        // Inside a string, ESC may start ST (ESC \); anything else after it ends the string and is parsed anew. The
+        // string is dispatched then, as in Williams' state machine and libghostty (which the corpus compares with),
+        // so CAN or SUB right after that ESC no longer cancel it. DEL between ESC and \ is ignored.
         if stringEscape {
+            if byte == 0x7F { return }
             stringEscape = false
             endString(emit)
             if byte == 0x5C { return } // ST
@@ -211,8 +214,14 @@ public struct VTParser: Sendable {
         case 0x30...0x7E:
             emit(.esc(intermediates: intermediates, final: byte))
             state = .ground
-        default: state = .ground
+        default: abortToGround(byte, emit)
         }
+    }
+
+    /// A byte past 7F ends an escape sequence and is read again as text, so UTF-8 right after ESC stays whole.
+    private mutating func abortToGround(_ byte: UInt8, _ emit: (VTAction) -> Void) {
+        state = .ground
+        ground(byte, emit)
     }
 
     private mutating func escapeIntermediate(_ byte: UInt8, _ emit: (VTAction) -> Void) {
@@ -224,7 +233,7 @@ public struct VTParser: Sendable {
         case 0x30...0x7E:
             if !escapeOverflow { emit(.esc(intermediates: intermediates, final: byte)) }
             state = .ground
-        default: state = .ground
+        default: abortToGround(byte, emit)
         }
     }
 
@@ -319,7 +328,8 @@ public struct VTParser: Sendable {
         case 0x20...0x2F:
             state = addIntermediate(byte) ? .dcsIntermediate : .dcsIgnore
         case 0x40...0x7E: startDCS(byte)
-        default: state = .dcsIgnore
+        case 0x3C...0x3F: state = .dcsIgnore // a marker after parameters
+        default: break // bytes past 7F are ignored, as in CSI
         }
     }
 
