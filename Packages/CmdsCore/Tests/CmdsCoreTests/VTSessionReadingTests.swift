@@ -61,6 +61,31 @@ final class VTSessionReadingTests: XCTestCase {
         session.close()
     }
 
+    func testReviewEdges() throws {
+        // A wide character that did not fit leaves a blank at the edge that is not part of the line; a printed space
+        // there is.
+        var screen = VTScreen(rows: 3, columns: 4)
+        "abc漢".unicodeScalars.forEach { screen.printScalar($0) }
+        XCTAssertEqual(VTSession.joined(screen.grid[...]), "abc漢\n")
+        screen = VTScreen(rows: 3, columns: 4)
+        "abc 漢".unicodeScalars.forEach { screen.printScalar($0) }
+        XCTAssertEqual(VTSession.joined(screen.grid[...]), "abc 漢\n")
+        // Only blanks: no text at all.
+        let blanks = try session("     ", rows: 4, columns: 4)
+        usleep(300_000)
+        XCTAssertEqual(blanks.scrollbackText(maxLines: 10), "")
+        blanks.close()
+        // With no scrollback rows still count as pruned; the alternate screen reports none.
+        let none = try session("1\r\n2\r\n3\r\n4\r\n5\r\nend", scrollback: 0)
+        waitFor(none, "end")
+        XCTAssertEqual(none.scrollbar(), TerminalScrollbar(total: 4, offset: 0, rows: 4, pruned: 2))
+        none.close()
+        let alternate = try session("1\r\n2\r\n3\r\n4\r\n5\r\n6\u{1B}[?1049h\u{1B}[Hfull", scrollback: 1)
+        waitFor(alternate, "full")
+        XCTAssertEqual(alternate.scrollbar().pruned, 0)
+        alternate.close()
+    }
+
     func testJoinedKeepsBlanksOfWrappedRows() {
         var screen = VTScreen(rows: 2, columns: 4)
         "ab  cd".unicodeScalars.forEach { screen.printScalar($0) }

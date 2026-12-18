@@ -35,9 +35,11 @@ extension VTSession {
     public func scrollbar() -> TerminalScrollbar {
         withTerminal { terminal in
             let screen = terminal.screen
-            let history = screen.onAlternateScreen ? 0 : screen.scrollback.count
+            // The alternate screen has a history of its own in libghostty, empty, with nothing pruned from it.
+            let alternate = screen.onAlternateScreen
+            let history = alternate ? 0 : screen.scrollback.count
             return TerminalScrollbar(total: history + screen.rows, offset: history, rows: screen.rows,
-                                     pruned: screen.scrollback.pruned)
+                                     pruned: alternate ? 0 : screen.scrollback.pruned)
         }
     }
 
@@ -81,7 +83,7 @@ extension VTSession {
         guard maxLines > 0 else { return "" }
         return withTerminal { terminal in
             var lines = Self.joined(Self.screenRows(of: terminal.screen)[...]).components(separatedBy: "\n")
-            while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty, lines.count > 1 {
+            while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
                 lines.removeLast()
             }
             return lines.suffix(maxLines).joined(separator: "\n")
@@ -97,7 +99,13 @@ extension VTSession {
         var out = ""
         for (index, row) in zip(rows.indices, rows) {
             if row.wrapped, index < rows.endIndex - 1 {
-                for cell in row.cells where !cell.isWideTail { out += cell.text.isEmpty ? " " : cell.text }
+                var cells = row.cells[...]
+                // The blank left at the edge when a wide character did not fit is not part of the line (libghostty's
+                // spacer head; the reflow reads it the same way).
+                if rows[index + 1].cells.first?.width == 2, let last = cells.last, VTScreen.isPlainBlank(last) {
+                    cells = cells.dropLast()
+                }
+                for cell in cells where !cell.isWideTail { out += cell.text.isEmpty ? " " : cell.text }
             } else {
                 out += row.text
                 if index < rows.endIndex - 1 { out += "\n" }

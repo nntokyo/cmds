@@ -25,7 +25,11 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
     }
 
     mutating func append(_ row: VTRow) {
-        guard limit > 0 else { return }
+        guard limit > 0 else {
+            // Nothing is kept: the row is pruned at once.
+            pruned += 1
+            return
+        }
         if storage.count < limit {
             storage.append(row)
         } else {
