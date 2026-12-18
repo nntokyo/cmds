@@ -4664,6 +4664,17 @@
         }
       }
     },
+    "The message was not sent. It is back in the box.": {
+      "comment": "chat view (#1028): a message that did not reach the agent was put back in the message box",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メッセージは送信されませんでした。入力欄に戻しました。"
+          }
+        }
+      }
+    },
     "The pane for the dictation is gone.": {
       "comment": "assistant: the pane focused when dictation started was closed (#607)",
       "localizations": {

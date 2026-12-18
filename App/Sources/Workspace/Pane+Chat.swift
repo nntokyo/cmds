@@ -296,10 +296,11 @@ extension AppController {
             let mayPress = pane.chatMayPressReturn(message)
             if mayPress {
                 pane.terminal?.sendText("\r")
+                pane.chatView?.updateComposer()
             } else {
-                pane.chatView?.composer.showUnsent()
+                pane.chatView?.updateComposer()
+                pane.chatView?.composer.showUnsent(message)
             }
-            pane.chatView?.updateComposer()
             sent?(mayPress)
         }
         return true
@@ -426,6 +427,7 @@ extension AppController {
             "question": composer.question.map { question in .array(question.options.map { .string("\($0.number) \($0.label)") }) } ?? .null,
             "draft": .string(view.composer.draft), "focused": .bool(view.window?.firstResponder === view.composer.textView),
             "stopShown": .bool(view.composer.stopButtonIfShown != nil),
+            "note": view.composer.noteShown.map(JSONValue.string) ?? .null,
             "commands": .array(view.composer.debugCommands.map { .string($0) }),
         ])
         if let sent { state["sent"] = .bool(sent) }
