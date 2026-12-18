@@ -26,6 +26,14 @@ public struct VTStyle: Equatable, Hashable, Sendable {
     public init() {}
 }
 
+/// What a cell holds by the shell integration's marks (OSC 133): program output (the default), the command line a
+/// person types (after 133;B), or the prompt (after 133;A/P).
+public enum VTSemantic: UInt8, Sendable { case output, input, prompt }
+
+/// A row's prompt mark: none, a primary prompt (`k=i`/`k=r`) or a continuation (`k=c`/`k=s`, or a prompt or command
+/// line that went on to the next row).
+public enum VTRowPrompt: UInt8, Sendable { case none, prompt, continuation }
+
 /// One cell of the grid. A wide character fills its cell and leaves a wide tail (width 0) in the next one.
 public struct VTCell: Equatable, Sendable {
     /// The grapheme drawn here ("" for an empty cell or a wide tail).
@@ -34,6 +42,8 @@ public struct VTCell: Equatable, Sendable {
     public var width: UInt8
     /// OSC 8 link id, 0: none.
     public var link: Int32
+    /// What the shell integration said this cell is (OSC 133; libghostty's `semantic_content`).
+    public var semantic: VTSemantic = .output
     public static let blank = VTCell(text: "", style: VTStyle(), width: 1, link: 0)
     public var isWideTail: Bool { width == 0 }
 }
@@ -42,6 +52,8 @@ public struct VTCell: Equatable, Sendable {
 public struct VTRow: Equatable, Sendable {
     public var cells: [VTCell]
     public var wrapped = false
+    /// The row starts a prompt or continues one (OSC 133; libghostty's `semantic_prompt`).
+    public var prompt: VTRowPrompt = .none
     init(columns: Int, style: VTStyle = VTStyle()) {
         var blank = VTCell.blank
         blank.style.background = style.background
@@ -106,9 +118,15 @@ public struct VTScreen: Sendable {
         var scrollTop: Int
         var scrollBottom: Int
         var originMode: Bool
+        var semantic = VTSemantic.output
+        var semanticEndsAtEOL = false
     }
     /// OSC 8 link of the text being printed, 0: none.
     var link: Int32 = 0
+    /// What the text being printed is by the shell integration's marks (the cursor's `semantic_content`).
+    var semantic = VTSemantic.output
+    /// The command line ends at the end of the line (OSC 133;I): the next line is output again.
+    var semanticEndsAtEOL = false
     /// The last printed grapheme and its width, for REP (CSI b).
     var lastPrinted: (text: String, width: Int)?
     /// The grapheme printed last, while more scalars may still join it (even from a later read).
@@ -209,8 +227,8 @@ public struct VTScreen: Sendable {
                     cursorColumn = c.column + 1
                     insertBlanks(1)
                 }
-                grid[c.row].cells[c.column] = VTCell(text: c.text, style: style, width: 2, link: link)
-                grid[c.row].cells[c.column + 1] = VTCell(text: "", style: style, width: 0, link: link)
+                grid[c.row].cells[c.column] = VTCell(text: c.text, style: style, width: 2, link: link, semantic: semantic)
+                grid[c.row].cells[c.column + 1] = VTCell(text: "", style: style, width: 0, link: link, semantic: semantic)
                 repairWide(row: c.row)
                 if c.column + 2 >= columns {
                     cursorColumn = columns - 1
@@ -238,7 +256,7 @@ public struct VTScreen: Sendable {
                 grid[c.row].cells[c.column].text = c.text // no room and no wrap: stays one column
             }
         } else if newWidth == 1, c.width == 2 {
-            grid[c.row].cells[c.column] = VTCell(text: c.text, style: style, width: 1, link: link)
+            grid[c.row].cells[c.column] = VTCell(text: c.text, style: style, width: 1, link: link, semantic: semantic)
             if c.column + 1 < columns { grid[c.row].cells[c.column + 1] = blankCell() }
             if pendingWrap, c.column + 1 == columns - 1 {
                 pendingWrap = false
@@ -294,9 +312,9 @@ public struct VTScreen: Sendable {
         }
         let at = (row: cursorRow, column: cursorColumn)
         if insertMode { insertBlanks(width) }
-        grid[cursorRow].cells[cursorColumn] = VTCell(text: grapheme, style: style, width: UInt8(width), link: link)
+        grid[cursorRow].cells[cursorColumn] = VTCell(text: grapheme, style: style, width: UInt8(width), link: link, semantic: semantic)
         if width == 2, cursorColumn + 1 < columns {
-            grid[cursorRow].cells[cursorColumn + 1] = VTCell(text: "", style: style, width: 0, link: link)
+            grid[cursorRow].cells[cursorColumn + 1] = VTCell(text: "", style: style, width: 0, link: link, semantic: semantic)
         }
         repairWide(row: cursorRow)
         lastPrinted = (grapheme, width)
@@ -325,8 +343,12 @@ public struct VTScreen: Sendable {
     private mutating func softWrap() {
         // Only a row filled to the edge continues on the next (not one wrapped at a right margin).
         if cursorColumn == columns - 1 { grid[cursorRow].wrapped = true }
+        // A wrap keeps the semantic state (libghostty's printWrap), even a command line that ends at the end of line.
+        let (kept, endsAtEOL) = (semantic, semanticEndsAtEOL)
         newLine()
         cursorColumn = leftMargin
+        (semantic, semanticEndsAtEOL) = (kept, endsAtEOL)
+        if kept == .prompt { grid[cursorRow].prompt = .continuation }
     }
 
     private mutating func appendToPrevious(_ mark: String) {
@@ -387,6 +409,15 @@ public struct VTScreen: Sendable {
             if cursorInsideMargins { scrollUp(1) }
         } else if cursorRow < rows - 1 {
             cursorRow += 1
+        }
+        // libghostty's index: a prompt or command line goes on to the new row, unless it ended at the end of the line.
+        if semantic != .output {
+            if semanticEndsAtEOL {
+                semantic = .output
+                semanticEndsAtEOL = false
+            } else {
+                grid[cursorRow].prompt = .continuation
+            }
         }
     }
 
@@ -701,12 +732,14 @@ public struct VTScreen: Sendable {
         guard alternate != onAlternateScreen else { return }
         cluster = nil
         let shown = ScreenState(grid: grid, saved: saved, scrollTop: scrollTop, scrollBottom: scrollBottom,
-                                originMode: originMode)
+                                originMode: originMode, semantic: semantic, semanticEndsAtEOL: semanticEndsAtEOL)
         grid = inactive.grid
         saved = inactive.saved
         scrollTop = inactive.scrollTop
         scrollBottom = inactive.scrollBottom
         originMode = inactive.originMode
+        // Each screen has a cursor of its own in libghostty, and with it the semantic state.
+        (semantic, semanticEndsAtEOL) = (inactive.semantic, inactive.semanticEndsAtEOL)
         inactive = shown
         onAlternateScreen = alternate
         pendingWrap = false

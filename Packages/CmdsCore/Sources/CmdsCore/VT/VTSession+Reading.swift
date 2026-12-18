@@ -17,6 +17,11 @@ extension VTSession {
         withTerminal { ($0.screen.cursorRow, $0.screen.cursorColumn) }
     }
 
+    /// The shell's prompt state at the cursor from its integration's marks (OSC 133), as libghostty reads it.
+    public var shellPromptState: ShellPromptState {
+        withTerminal { $0.screen.shellPromptState }
+    }
+
     /// The process group in the foreground of the pty (tcgetpgrp).
     public var foregroundProcessGroupID: pid_t? { pty.foregroundProcessGroup }
 

@@ -140,15 +140,45 @@ extension VTTerminal {
 
     // MARK: OSC 133
 
-    /// OSC 133;A|B|C|D[;exit code][;key=value…]: the mark is the whole first field.
-    private func promptMark(_ rest: ArraySlice<UInt8>, _ events: inout [VTEvent]) {
-        let fields = rest.split(separator: UInt8(ascii: ";"), maxSplits: 2, omittingEmptySubsequences: false)
-        guard let first = fields.first, first.count == 1, let byte = first.first,
-              "ABCD".utf8.contains(byte) else { return }
-        let mark = Character(Unicode.Scalar(byte))
+    /// OSC 133 as libghostty parses it (`osc/parsers/semantic_prompt.zig`): A, N and P start a prompt (`k=c` or `k=s`
+    /// a continuation prompt), B the command line, I a command line that ends at the end of the line, C the output,
+    /// D the end of the command (with its exit code), L a fresh line. A letter is followed by nothing or by `;` and
+    /// options. A to D are also reported to the host (`promptMark`).
+    private mutating func promptMark(_ rest: ArraySlice<UInt8>, _ events: inout [VTEvent]) {
+        guard let byte = rest.first else { return }
+        let options = rest.dropFirst(2)
+        if rest.count > 1, rest[rest.startIndex + 1] != UInt8(ascii: ";") { return }
+        switch byte {
+        case UInt8(ascii: "A"), UInt8(ascii: "N"):
+            screen.freshLine()
+            screen.setSemantic(.prompt, continuation: Self.continuationPrompt(options))
+        case UInt8(ascii: "P"): screen.setSemantic(.prompt, continuation: Self.continuationPrompt(options))
+        case UInt8(ascii: "B"): screen.setSemantic(.input)
+        case UInt8(ascii: "I"): screen.setSemantic(.input, endsAtEOL: true)
+        case UInt8(ascii: "C"): screen.startOutput()
+        case UInt8(ascii: "D"): screen.setSemantic(.output)
+        case UInt8(ascii: "L"):
+            guard rest.count == 1 else { return }
+            screen.freshLine()
+        default: return
+        }
+        guard "ABCD".utf8.contains(byte) else { return }
         var exitCode: Int?
-        if mark == "D", fields.count > 1 { exitCode = Self.unsigned(fields[1]) }
-        events.append(.promptMark(mark, exitCode: exitCode))
+        if byte == UInt8(ascii: "D") {
+            let fields = rest.split(separator: UInt8(ascii: ";"), maxSplits: 2, omittingEmptySubsequences: false)
+            if fields.count > 1 { exitCode = Self.unsigned(fields[1]) }
+        }
+        events.append(.promptMark(Character(Unicode.Scalar(byte)), exitCode: exitCode))
+    }
+
+    /// The `k=` option names a continuation (`c`) or secondary (`s`) prompt; anything else is a primary one. The
+    /// first `k=` counts, as libghostty's `readOption` reads it.
+    private static func continuationPrompt(_ options: ArraySlice<UInt8>) -> Bool {
+        for option in options.split(separator: UInt8(ascii: ";")) where option.starts(with: "k=".utf8) {
+            let value = option.dropFirst(2)
+            return value.count == 1 && (value.first == UInt8(ascii: "c") || value.first == UInt8(ascii: "s"))
+        }
+        return false
     }
 
     // MARK: OSC 8 links
