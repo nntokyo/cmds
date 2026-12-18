@@ -280,6 +280,108 @@ final class VTScreenTests: XCTestCase {
         XCTAssertEqual(screen.scrollback.map(\.text), ["xxxx"])
     }
 
+    // MARK: Review cases
+
+    func testHugeCountsDoNotOverflow() {
+        var screen = VTScreen(rows: 5, columns: 5)
+        screen.moveTo(row: 1, column: 1)
+        screen.cursorDown(Int.max)
+        XCTAssertEqual(screen.cursorRow, 4)
+        screen.cursorForward(Int.max)
+        XCTAssertEqual(screen.cursorColumn, 4)
+        screen.cursorUp(Int.max)
+        screen.cursorBackward(Int.max)
+        XCTAssertEqual(screen.cursorRow, 0)
+        XCTAssertEqual(screen.cursorColumn, 0)
+        screen.moveTo(row: 0, column: 1)
+        screen.eraseCharacters(Int.max)
+        screen.insertBlanks(Int.max)
+        screen.deleteCharacters(Int.max)
+        screen.scrollUp(Int.max)
+        screen.scrollDown(Int.max)
+        screen.insertLines(Int.max)
+        screen.deleteLines(Int.max)
+        screen.repeatLast(Int.max)
+        screen.tab(Int.max)
+        screen.backTab(Int.max)
+        screen.setScrollRegion(top: 2, bottom: 5)
+        screen.setOrigin(true)
+        screen.moveTo(row: Int.max, column: Int.max)
+        XCTAssertEqual(screen.cursorRow, 4)
+        screen.moveTo(row: Int.min, column: Int.min)
+        XCTAssertEqual(screen.cursorRow, 1)
+        screen.setScrollRegion(top: Int.max, bottom: Int.max)
+        screen.setScrollRegion(top: Int.min, bottom: Int.min)
+    }
+
+    func testNegativeScrollbackLimitCountsAsZero() {
+        var screen = VTScreen(rows: 2, columns: 4, scrollbackLimit: -5)
+        screen.scrollbackLimit = Int.min
+        XCTAssertEqual(screen.scrollbackLimit, 0)
+        screen.scrollUp(1)
+        XCTAssertTrue(screen.scrollback.isEmpty)
+    }
+
+    func testDeleteAcrossTwoWideCharactersBlanksBoth() {
+        var screen = VTScreen(rows: 1, columns: 4)
+        var red = VTStyle(); red.background = .indexed(1)
+        var blue = VTStyle(); blue.background = .indexed(4)
+        screen.setStyle(red); screen.print("漢", width: 2)
+        screen.setStyle(blue); screen.print("字", width: 2)
+        screen.setStyle(VTStyle())
+        screen.moveTo(row: 0, column: 1)
+        screen.deleteCharacters(2)
+        XCTAssertEqual(screen.grid[0].text, "")
+        XCTAssertFalse(screen.grid[0].cells.contains { $0.width != 1 })
+    }
+
+    func testWideCharacterWrapBlanksTheLastColumn() {
+        var screen = VTScreen(rows: 2, columns: 4)
+        write(&screen, "1234")
+        screen.carriageReturn()
+        write(&screen, "abc日")
+        XCTAssertEqual(screen.text, "abc\n日")
+    }
+
+    func testRestoreInOriginModeStaysInRegion() {
+        var screen = VTScreen(rows: 10, columns: 10)
+        screen.setScrollRegion(top: 5, bottom: 8)
+        screen.setOrigin(true)
+        screen.saveCursor()
+        screen.setScrollRegion(top: 1, bottom: 3)
+        screen.restoreCursor()
+        XCTAssertTrue((0...2).contains(screen.cursorRow))
+    }
+
+    func testMarkAtLastColumnWithoutAutowrap() {
+        var screen = VTScreen(rows: 1, columns: 4)
+        screen.setAutowrap(false)
+        write(&screen, "abcd")
+        screen.print("\u{0301}", width: 0)
+        XCTAssertEqual(screen.grid[0].cells[3].text, "d\u{0301}")
+        XCTAssertEqual(screen.grid[0].cells[2].text, "c")
+    }
+
+    func testInsertAndDeleteCharactersClearTheSoftWrap() {
+        var screen = VTScreen(rows: 2, columns: 4)
+        write(&screen, "abcde")
+        XCTAssertTrue(screen.grid[0].wrapped)
+        screen.moveTo(row: 0, column: 0)
+        screen.deleteCharacters(2)
+        XCTAssertFalse(screen.grid[0].wrapped)
+    }
+
+    func testScrollbackEraseKeepsPendingWrap() {
+        var screen = VTScreen(rows: 2, columns: 4)
+        write(&screen, "abcd")
+        screen.eraseDisplay(3)
+        screen.eraseDisplay(99)
+        screen.eraseLine(99)
+        XCTAssertTrue(screen.pendingWrap)
+        write(&screen, "e")
+        XCTAssertEqual(screen.text, "abcd\ne")
+    }
+
     // MARK: Random input
 
     func testRandomOperationsKeepTheGridWhole() {
