@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.143.0] - 2026-12-18
+
 ### Fixed
 
 - iPhone: an error for another request (scrolling back in a closed pane, typing too fast, sign-ins) no longer fails a
