@@ -1,0 +1,140 @@
+{
+ "cursor": [
+  9,
+  0
+ ],
+ "history": [],
+ "rows": [
+  {
+   "runs": [
+    [
+     0,
+     6,
+     1,
+     4
+    ]
+   ],
+   "text": "corpus $ echo '日本語'; printf 'tabs:\\tx\\ty\\n'"
+  },
+  {
+   "runs": [],
+   "text": "日本語"
+  },
+  {
+   "runs": [],
+   "text": "tabs:   x       y"
+  },
+  {
+   "runs": [
+    [
+     0,
+     6,
+     1,
+     4
+    ]
+   ],
+   "text": "corpus $ ls src"
+  },
+  {
+   "runs": [],
+   "text": "main.swift      util.swift"
+  },
+  {
+   "runs": [
+    [
+     0,
+     6,
+     1,
+     4
+    ]
+   ],
+   "text": "corpus $ printf '\\033[31mred\\033[0m\\n'"
+  },
+  {
+   "runs": [
+    [
+     0,
+     3,
+     0,
+     1
+    ]
+   ],
+   "text": "red"
+  },
+  {
+   "runs": [
+    [
+     0,
+     6,
+     1,
+     4
+    ]
+   ],
+   "text": "corpus $ exit"
+  },
+  {
+   "runs": [],
+   "text": "exit"
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  }
+ ]
+}

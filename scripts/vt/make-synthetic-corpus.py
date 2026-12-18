@@ -52,6 +52,40 @@ CASES = {
         ),
         "after_resize": "\nfive after the resize",
         "resize": {"columns": 17, "rows": 8},
+    },    # Grapheme edges where terminals and Unicode versions disagree (skin tones after VS16, ZWJ without VS16,
+    # Hangul jamo, Indic conjuncts, prepend, format characters): each between bars, so the columns show the widths.
+    "graphemes-edge": {
+        "columns": 24, "rows": 29,
+        "text": (
+            "00|" + '\u261d\ufe0f\U0001f3fb' + "|\n"
+            "01|" + '\u26f9\ufe0f\U0001f3fb\u200d\u2640\ufe0f' + "|\n"
+            "02|" + 'a\U0001f3fb' + "|\n"
+            "03|" + '\u2764\u200d\U0001f525' + "|\n"
+            "04|" + '\u26a1\ufe0e\u200d\U0001f525' + "|\n"
+            "05|" + '\u261d\U0001f3fb' + "|\n"
+            "06|" + '\u1100\u1100' + "|\n"
+            "07|" + '\u1100\uac00' + "|\n"
+            "08|" + 'a\u1161' + "|\n"
+            "09|" + '\u1100\u11a8' + "|\n"
+            "10|" + '\uac01\u1161' + "|\n"
+            "11|" + '\U0001f469\u200d\ufe0f\U0001f525' + "|\n"
+            "12|" + '\U0001f469\u200d\u200d\U0001f525' + "|\n"
+            "13|" + '\U0001f469\u0903\u200d\U0001f525' + "|\n"
+            "14|" + '\u0e01\u0e33' + "|\n"
+            "15|" + '\u1000\u102b' + "|\n"
+            "16|" + '\u0915\u094d\u0937' + "|\n"
+            "17|" + '\u06001' + "|\n"
+            "18|" + 'a\u200b\u0301' + "|\n"
+            "19|" + '\u1100\u1161' + "|\n"
+            "20|" + '\u1100\u1161\u11a8' + "|\n"
+            "21|" + '\uac00\u11a8' + "|\n"
+            "22|" + 'a\u200e\u0301' + "|\n"
+            "23|" + 'a\ufeff' + "|\n"
+            "24|" + 'a\u200c\u0301' + "|\n"
+            "25|" + 'a\u2060' + "|\n"
+            "26|" + '\u0915\u094d\u200d' + "|\n"
+            "27|" + '\U0001f1ef\U0001f1f5\U0001f1fa' + "|\n"
+        ),
     },
 }
 
@@ -88,7 +122,10 @@ def main() -> int:
     if not os.path.isdir(os.path.dirname(CORPUS)):
         print("run from the repository root", file=sys.stderr)
         return 1
+    only = set(sys.argv[1:])
     for name, case in CASES.items():
+        if only and name not in only:
+            continue
         folder = os.path.join(CORPUS, name)
         os.makedirs(folder, exist_ok=True)
         meta = {"columns": case["columns"], "rows": case["rows"]}

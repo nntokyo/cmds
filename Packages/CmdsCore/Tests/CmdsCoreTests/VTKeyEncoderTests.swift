@@ -267,4 +267,12 @@ final class VTKeyEncoderTests: XCTestCase {
         return "\"" + bytes.map { (0x21...0x7E).contains($0) ? String(UnicodeScalar($0)) : String(format: "\\x%02X", $0) }
             .joined() + "\""
     }
+
+    func testKittyFlagsOutsideTheProtocolAreIgnored() {
+        var options = VTKeyOptions()
+        options.kittyFlags = 0x20
+        XCTAssertEqual(VTKeyEncoder.encode(VTKeyEvent(key: .escape), options), [0x1B])
+        options.kittyFlags = 0x21
+        XCTAssertEqual(VTKeyEncoder.encode(VTKeyEvent(key: .escape), options), Array("\u{1B}[27u".utf8))
+    }
 }
