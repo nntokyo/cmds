@@ -1,16 +1,30 @@
 import Foundation
 
-/// What the program asked of the host besides drawing (#1047). More cases (title, OSC events) come with OSC support.
+/// What the program asked of the host besides drawing (#1047).
 public enum VTEvent: Equatable, Sendable {
     case bell
     /// Bytes to send back to the program (device attributes, cursor position, mode reports).
     case reply([UInt8])
+    /// OSC 0/2.
+    case title(String)
+    /// OSC 7, only for a file URL on this Mac (`VTTerminal.localHostNames`): the path, percent-decoded.
+    case workingDirectory(String)
+    /// OSC 9 / OSC 777;notify.
+    case notification(title: String, body: String)
+    /// OSC 9;4: state 0 removes it, 1 normal, 2 error, 3 indeterminate, 4 paused.
+    case progress(state: Int, percent: Int?)
+    /// OSC 133: A prompt start, B input start, C output start, D end (with the exit code, if given).
+    case promptMark(Character, exitCode: Int?)
+    /// OSC 52 write: the program wants `text` on the clipboard `target` (the host asks the person first).
+    case clipboardWrite(target: String, text: String)
+    /// OSC 52 read (`?`): never answered by the terminal itself; the host asks the person and may reply.
+    case clipboardRead(target: String)
 }
 
 /// A terminal (#1047, docs/internals/terminal-engine.md stage 2): `VTParser` feeding `VTScreen`, with the modes the
 /// input side reads and the replies the program asked for.
 public struct VTTerminal: Sendable {
-    public private(set) var screen: VTScreen
+    public internal(set) var screen: VTScreen
     private var parser = VTParser()
 
     // Modes the input encoder reads.
@@ -28,6 +42,20 @@ public struct VTTerminal: Sendable {
     public private(set) var mouseEncoding: Int?
     /// DECSCUSR (CSI Ps SP q).
     public private(set) var cursorShape = 0
+    /// OSC 0/2.
+    public internal(set) var title = ""
+    /// OSC 7 (a path on this Mac).
+    public internal(set) var workingDirectory: String?
+    /// Host names OSC 7 accepts as this Mac ("" is `file:///path`). The host adds its own names.
+    public var localHostNames: Set<String> = ["", "localhost"]
+    /// OSC 8 links by id (cells keep the id).
+    public internal(set) var links: [Int32: String] = [:]
+    var nextLinkID: Int32 = 1
+    /// Links opened with an explicit `id=`: "id;uri" → link id, so the same pair shares one link.
+    var namedLinks: [String: Int32] = [:]
+    /// Link requests refused since the last sweep found nothing to drop: the next sweep waits for `maxLinks` of them,
+    /// so a full table of links in use costs one scan per `maxLinks` requests, not one per request.
+    var refusedLinks = 0
     /// Kitty keyboard flags, a stack per screen (CSI > u pushes, CSI < u pops, CSI = u sets).
     private var keyboardStacks: (primary: [Int], alternate: [Int]) = ([], [])
     /// Most entries kept on a keyboard-flags stack; pushing more drops the oldest.
@@ -71,7 +99,8 @@ public struct VTTerminal: Sendable {
         case .execute(let byte): execute(byte, &events)
         case .csi(let params, let marker, let intermediates, let final): csi(params, marker, intermediates, final, &events)
         case .esc(let intermediates, let final): esc(intermediates, final)
-        case .osc, .dcs: break // OSC in stage 2 PR 5; DCS (DECRQSS, sixel, tmux) later
+        case .osc(let bytes): osc(bytes, &events)
+        case .dcs: break // DECRQSS, sixel, tmux passthrough: later
         }
     }
 
@@ -201,7 +230,10 @@ public struct VTTerminal: Sendable {
             if selector == 0 { screen.clearTabStops(all: false) } else if selector == 3 { screen.clearTabStops(all: true) }
         case UInt8(ascii: "h"), UInt8(ascii: "l"):
             for param in params { setANSIMode(param.first ?? -1, final == UInt8(ascii: "h")) }
-        case UInt8(ascii: "m"): break // SGR in stage 2 PR 5
+        case UInt8(ascii: "m"):
+            var style = screen.style
+            VTSGR.apply(params, to: &style)
+            screen.setStyle(style)
         case UInt8(ascii: "n"):
             switch selector {
             case 5: events.append(.reply(Array("\u{1B}[0n".utf8)))
@@ -312,7 +344,8 @@ public struct VTTerminal: Sendable {
 
     /// RIS: everything back to the start (both screens, scrollback, modes, keyboard flags).
     private mutating func reset() {
-        let screen = self.screen
+        let screen = self.screen, hostNames = localHostNames
         self = VTTerminal(rows: screen.rows, columns: screen.columns, scrollbackLimit: screen.scrollbackLimit)
+        localHostNames = hostNames // the host's setting, not the program's
     }
 }
