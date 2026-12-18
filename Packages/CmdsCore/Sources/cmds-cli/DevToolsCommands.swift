@@ -8,6 +8,14 @@ extension CLI {
         try callNewMethod(ctx, method, browserTarget(ctx).merging(params) { $1 }, timeout: timeout)
     }
 
+    /// The folder `browser.upload_folder` handed out for large files (#1041): its id and path.
+    static func uploadFolder(_ result: JSONValue) throws -> (id: String, path: String) {
+        guard let id = result["id"]?.stringValue, let path = result["path"]?.stringValue else {
+            throw BrowserUpload.Invalid(description: "cmds did not hand out a folder for the files")
+        }
+        return (id, path)
+    }
+
     static let consoleCommand = Command(
         name: "browser console",
         usage: "browser console [--pane P] [--level L] [--limit N] [--clear] [--follow] [--show|--hide]",
@@ -129,7 +137,9 @@ extension CLI {
             with the files, as a person choosing them would (when no dialog opens, the field is set directly). Any other
             element gets them dropped (`dragenter`, `dragover`, `drop`). --via chooser: click this element (an "Upload"
             button) and answer the dialog it opens; --via drop: drop even on a file field. The files are read here, with
-            your rights, and sent to cmds: at most \(BrowserUpload.maxFiles), \(BrowserUpload.maxBytes / 1024 / 1024) MB together.
+            your rights, and sent to cmds: at most \(BrowserUpload.maxFiles), \(BrowserUpload.describe(BrowserUpload.maxStagedBytes)) together.
+            Over \(BrowserUpload.describe(BrowserUpload.maxBytes)) together they are copied into a private folder cmds hands out
+            and go only through the page's file dialog (a file field, its label, or --via chooser), not dropped.
             \(browserPaneNote)
             """,
         options: ["pane", "via"]
@@ -141,7 +151,11 @@ extension CLI {
         let target = try usageError { try ElementTarget.parse(ctx.args.positionals[0]) }
         let files: [BrowserUpload.File]
         do {
-            files = try ctx.args.positionals.dropFirst().map { try BrowserUpload.read(path: $0) }
+            let drops = ctx.args[option: "via"] == BrowserUpload.Via.drop.rawValue
+            files = try BrowserUpload.prepare(paths: Array(ctx.args.positionals.dropFirst())) {
+                guard !drops else { throw BrowserUpload.Invalid(description: BrowserUpload.largeDropRefusal) }
+                return try uploadFolder(devToolsCall(ctx, "browser.upload_folder", ["openedBy": .string(opener)]))
+            }
         } catch let error as BrowserUpload.Invalid {
             throw CLIError(message: error.description, code: .failure)
         }

@@ -250,6 +250,16 @@ final class APIServer {
                         .object(["profiles": .array(try await self.controller.removeBrowserProfile(profile).map { .string($0) })])
                     }
                 }
+            case "browser.upload_folder":
+                // Large files (#1041): an empty private folder the caller copies them into, then names in browser.upload.
+                // Handed out only for a browser pane the caller's terminal opened, as uploads are.
+                let pane = try browserPaneID(params)
+                guard let opener = try params.string("openedBy") else {
+                    throw RPCError(code: 403, message: "browser.upload_folder needs openedBy: the terminal pane that opened the browser pane")
+                }
+                Task { @MainActor in
+                    await respond(id, to: connection) { try self.controller.browserUploadFolder(paneID: pane, openedBy: opener) }
+                }
             case "browser.upload":
                 // Only into a browser pane the caller's terminal opened (`openedBy`), and every upload is noted and shown
                 // (AppController.browserUpload): a page cannot have an agent send files to a page it did not open.

@@ -141,10 +141,17 @@ extension MCPServer {
         case "browser_upload":
             guard case .array(let rawPaths)? = arguments["paths"], !rawPaths.isEmpty else { throw ToolError(message: "paths must list files") }
             var params = arguments
+            guard let envPane else { throw ToolError(message: "CMDS_PANE_ID is not set") }
             do {
-                let files = try rawPaths.map { value -> BrowserUpload.File in
+                let paths = try rawPaths.map { value -> String in
                     guard let path = value.stringValue else { throw BrowserUpload.Invalid(description: "paths must be strings") }
-                    return try BrowserUpload.read(path: path)
+                    return path
+                }
+                // Large files (#1041): copied into a folder the app hands out, for the browser pane this tool aims at.
+                let drops = arguments["via"]?.stringValue == BrowserUpload.Via.drop.rawValue
+                let files = try BrowserUpload.prepare(paths: paths) {
+                    guard !drops else { throw BrowserUpload.Invalid(description: BrowserUpload.largeDropRefusal) }
+                    return try CLI.uploadFolder(devToolsCall("browser.upload_folder", arguments, ["openedBy": .string(envPane)]))
                 }
                 if case .object(var object) = params {
                     object["files"] = BrowserUpload.json(files)
@@ -154,7 +161,6 @@ extension MCPServer {
             } catch let error as BrowserUpload.Invalid {
                 throw ToolError(message: error.description)
             }
-            guard let envPane else { throw ToolError(message: "CMDS_PANE_ID is not set") }
             let action = try toolArguments { try BrowserPageAction(method: "browser.upload", params: params) }
             var uploadParams = action.params
             uploadParams["openedBy"] = .string(envPane)  // only into a browser pane this terminal opened (the app checks)

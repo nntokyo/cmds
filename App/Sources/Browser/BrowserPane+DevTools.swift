@@ -126,12 +126,20 @@ extension BrowserPane {
             case .selector(let selector): return selector
             }
         }()
-        if via == .drop || (via == .auto && !isField) { return try await scriptUpload(target, files: files) }
+        // Files staged in a folder (over BrowserUpload.maxBytes, #1041) go only through the file dialog: a drop or a
+        // script would load them whole into the page.
+        let isStaged = files.first?.staging != nil
+        if via == .drop || (via == .auto && !isField) {
+            guard !isStaged else {
+                throw RPCError.invalidParams(BrowserUpload.largeDropRefusal)
+            }
+            return try await scriptUpload(target, files: files)
+        }
         if isField {
             if probe["disabled"]?.boolValue == true { throw RPCError.invalidParams("\(name) is disabled") }
             if files.count > 1, probe["multiple"]?.boolValue != true { throw RPCError.invalidParams("\(name) takes one file") }
         }
-        let staged = try BrowserUploadStaging.stage(files)
+        let staged = try isStaged ? BrowserUploadStaging.take(files, pane: paneID) : BrowserUploadStaging.stage(files)
         let armed = pageDelegate.armFiles(staged.urls, page: webView.url, seconds: BrowserUpload.chooserWait)
         // Any other dialog while this runs (a second one the page opens, a frame of another site) is refused, not shown.
         pageDelegate.agentClicking(for: BrowserEval.defaultTimeout + BrowserUpload.chooserWait)
@@ -154,6 +162,9 @@ extension BrowserPane {
             BrowserUploadStaging.remove(staged.folder)
             guard isField else {
                 throw RPCError(code: 409, message: "clicking \(name) opened no file dialog within \(Int(BrowserUpload.chooserWait)) s: aim at the page's file field or its drop zone instead")
+            }
+            guard !isStaged else {
+                throw RPCError(code: 409, message: "clicking \(name) opened no file dialog within \(Int(BrowserUpload.chooserWait)) s, and files over \(BrowserUpload.describe(BrowserUpload.maxBytes)) cannot be set by a script")
             }
             return try await scriptUpload(target, files: files)
         }
