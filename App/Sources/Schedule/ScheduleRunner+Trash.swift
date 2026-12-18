@@ -29,10 +29,13 @@ extension ScheduleRunner {
         }
     }
 
-    func keepRemoved(_ schedule: Schedule, by origin: ScheduleOrigin) {
-        guard let json = try? JSONValue.from(schedule) else { return }
-        trash.add(DeletedSchedule(schedule: json, deletedAt: now(), reason: .removed, removedBy: origin), now: now())
+    @discardableResult
+    func keepRemoved(_ schedule: Schedule, by origin: ScheduleOrigin) -> Date {
+        let at = now()
+        guard let json = try? JSONValue.from(schedule) else { return at }
+        trash.add(DeletedSchedule(schedule: json, deletedAt: at, reason: .removed, removedBy: origin), now: at)
         saveTrash()
+        return at
     }
 
     /// Schedules finished `Schedule.finishedKeep` or longer ago (#780) leave the list for Recently Deleted, where they
@@ -86,10 +89,20 @@ extension ScheduleRunner {
 
     /// Puts the newest deleted schedule `id` back, under a new id if a schedule has taken it. Checked as an edit is: a
     /// time that has passed does not stop it, and a one-time schedule whose time passed comes back with no next run.
+    /// `removedAt` (the window's Undo, #1056): only the entry that removal made, and only under its own id; one that
+    /// is back already (restored another way) is not put back twice.
     @discardableResult
-    func restore(id: String) throws -> Schedule {
+    func restore(id: String, removedAt: Date? = nil) throws -> Schedule {
         try requireWritable()
-        guard let index = trash.index(of: id) else { throw RPCError.notFound("no deleted schedule \(id)") }
+        let found: Int? = if let removedAt {
+            trash.deleted.firstIndex { $0.id == id && $0.reason == .removed && $0.deletedAt == removedAt }
+        } else {
+            trash.index(of: id)
+        }
+        guard let index = found else { throw RPCError.notFound("no deleted schedule \(id)") }
+        if removedAt != nil, schedules.contains(where: { $0.id == id }) {
+            throw RPCError.invalidParams("schedule \(id) is back already")
+        }
         let entry = trash.deleted[index]
         guard var schedule = entry.decoded else {
             throw RPCError.invalidParams("deleted schedule \(id) cannot be restored as it is (\(entry.problem ?? "it cannot be read")); "

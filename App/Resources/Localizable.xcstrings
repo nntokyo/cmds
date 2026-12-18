@@ -11280,6 +11280,36 @@
         }
       }
     },
+    "%lld of them are on.": {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "うち %lld 件はオンです。"
+          }
+        }
+      }
+    },
+    "Edit › Undo puts them back.": {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集 › 取り消すで元に戻せます。"
+          }
+        }
+      }
+    },
+    "Remove Schedules": {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スケジュールを削除"
+          }
+        }
+      }
+    },
     "Off": {
       "comment": "assistant state\nSettings › Assistant: no morning / evening summary (#614)\nshow subagents",
       "localizations": {

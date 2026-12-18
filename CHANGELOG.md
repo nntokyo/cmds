@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Schedules window (#1056): removing several schedules at once could be confirmed by mistake, and on 2026-12-19 a
+  Select All and one confirmation removed every schedule. The question for several now names them (the first five
+  and how many more, and how many are on), Remove is marked destructive and Return does not press it, and Edit ›
+  Undo (⌘Z) in the window puts back the schedules the last removal took. Removing one schedule is unchanged.
+
 ## [0.155.0] - 2026-12-19
 
 ### Fixed

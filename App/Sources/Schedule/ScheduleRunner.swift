@@ -620,18 +620,20 @@ final class ScheduleRunner {
     }
 
     /// Removes a schedule; its active run is cancelled, its history kept, and the schedule kept in Recently Deleted
-    /// (`schedule.restore`).
-    func remove(id: String, by origin: ScheduleOrigin) throws {
+    /// (`schedule.restore`). Returns when it was kept there (`restore(id:removedAt:)`, the window's Undo, #1056).
+    @discardableResult
+    func remove(id: String, by origin: ScheduleOrigin) throws -> Date {
         try requireWritable()
         let index = try index(of: id)
         for run in active where run.record.scheduleID == id { finish(run, .cancelled, .scheduleRemoved, notify: false) }
         dropKeptPrompt(of: id)
-        keepRemoved(schedules[index], by: origin)
+        let removedAt = keepRemoved(schedules[index], by: origin)
         schedules.remove(at: index)
         scheduleLog.info("removed schedule \(id, privacy: .public) (by \(origin.logDescription, privacy: .public))")
         save()
         emit(.schedules(id: id))
         arm()
+        return removedAt
     }
 
     /// A schedule put back from Recently Deleted (`restore(id:)`), already checked and given a free id.
