@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Chat view: clicking an answer cmds cannot press (a question screen it does not recognise in full) says to answer it
+  in the CLI instead of doing nothing; a question's options show in full as a tooltip when the pane is narrow (#1028).
 - Chat view: Stop comes back when the agent is still working a few seconds after it was pressed, so the chat can
   stop it again; it stayed hidden for the rest of that stretch (#1028).
 
