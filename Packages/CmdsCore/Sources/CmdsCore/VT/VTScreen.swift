@@ -158,6 +158,12 @@ public struct VTScreen: Sendable {
     /// else a new grapheme. The base is written at once and its cell grows, so a cluster split across reads stays
     /// whole.
     mutating func printScalar(_ scalar: Unicode.Scalar) {
+        // A variation selector not right after a base of an emoji variation sequence is dropped, not stored (as
+        // libghostty does).
+        if VTWidth.isVariationSelector(scalar) {
+            guard let current = cluster, isCurrent(current), let last = current.scalars.last,
+                  VTWidth.isVariationBase(last) else { return }
+        }
         if var current = cluster, isCurrent(current), VTWidth.extends(scalar, cluster: current.scalars) {
             current.scalars.append(scalar)
             current.text.unicodeScalars.append(scalar)
@@ -170,7 +176,8 @@ public struct VTScreen: Sendable {
         text.unicodeScalars.append(scalar)
         let width = VTWidth.width(of: scalar)
         guard width > 0, let at = print(text, width: width) else {
-            if width == 0 { appendToPrevious(text) }
+            // A zero-width character that breaks from the previous grapheme is dropped, as libghostty does.
+            if width == 0, !VTWidth.isDroppedAlone(scalar) { appendToPrevious(text) }
             return
         }
         cluster = Cluster(row: at.row, column: at.column, scalars: [scalar], text: text, width: width,

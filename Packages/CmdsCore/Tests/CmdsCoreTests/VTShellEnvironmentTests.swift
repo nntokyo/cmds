@@ -191,4 +191,19 @@ final class VTShellEnvironmentTests: XCTestCase {
         XCTAssertEqual(VTShellEnvironment.arguments("\"\""), [""])
         XCTAssertEqual(VTShellEnvironment.arguments(""), [])
     }
+
+    func testReviewEdges() {
+        XCTAssertEqual(VTShellEnvironment.parent("/App.app/Contents/Resources/ghostty/"), "/App.app/Contents/Resources")
+        XCTAssertEqual(VTShellEnvironment.parent("/ghostty"), "/")
+        var noHome = options()
+        noHome.home = nil
+        let (env, _, _) = VTShellEnvironment.build(base: ["HOME": "/Users/someone"], command: "bash", options: noHome,
+                                                   directoryExists: { _ in true }, fileExists: { _ in true })
+        XCTAssertEqual(env["HISTFILE"], "/Users/someone/.bash_history", "HOME of the base environment")
+        var emptyBin = options()
+        emptyBin.executableDirectory = ""
+        let (plain, _, _) = VTShellEnvironment.build(base: ["PATH": "/usr/bin"], command: "sh", options: emptyBin,
+                                                     directoryExists: { _ in true })
+        XCTAssertEqual(plain["PATH"], "/usr/bin")
+    }
 }

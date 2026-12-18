@@ -1,17 +1,32 @@
 import Foundation
+#if os(macOS)
+// macOS only, like VTPTY.
 
 /// A terminal session of the own engine (#1047, docs/internals/terminal-engine.md stage 3): a program on a pty
 /// (`VTPTY`), its output fed to a `VTTerminal`, the terminal's replies written back, and the view's input (keys,
-/// mouse, paste, focus) encoded for the program. Thread-safe: output is read on a queue of its own, input may come
-/// from any thread; `onEvents` and `onExit` are called on `delegateQueue`.
+/// mouse, paste, focus) encoded for the program.
+///
+/// Thread-safe. Output is read on a queue of its own. Replies and input are written on another, in the order they
+/// were made (so a program that is not reading its input never stops the reading, and a caller never waits for the
+/// program). The callbacks run in order on `delegateQueue`.
 public final class VTSession: @unchecked Sendable {
     public let pty: VTPTY
     /// Called with what the program asked of the host besides drawing (replies are already answered).
-    public var onEvents: (([VTEvent]) -> Void)?
-    /// Called once the program has ended and its output is read.
-    public var onExit: ((VTPTY.ExitStatus) -> Void)?
+    public var onEvents: (([VTEvent]) -> Void)? {
+        get { lock.withLock { _onEvents } }
+        set { lock.withLock { _onEvents = newValue } }
+    }
+    /// Called once when the program has ended, after the output it wrote before is shown. Programs it left running
+    /// on the tty can still write afterwards.
+    public var onExit: ((VTPTY.ExitStatus) -> Void)? {
+        get { lock.withLock { _onExit } }
+        set { lock.withLock { _onExit = newValue } }
+    }
     /// Called after output changed the screen.
-    public var onOutput: (() -> Void)?
+    public var onOutput: (() -> Void)? {
+        get { lock.withLock { _onOutput } }
+        set { lock.withLock { _onOutput = newValue } }
+    }
     public var optionAsAlt: VTKeyOptions.OptionAsAlt {
         get { lock.withLock { _optionAsAlt } }
         set { lock.withLock { _optionAsAlt = newValue } }
@@ -21,82 +36,124 @@ public final class VTSession: @unchecked Sendable {
     private var terminal: VTTerminal
     private var mouse = VTMouseEncoder()
     private var _optionAsAlt = VTKeyOptions.OptionAsAlt.no
+    private var _onEvents: (([VTEvent]) -> Void)?
+    private var _onExit: ((VTPTY.ExitStatus) -> Void)?
+    private var _onOutput: (() -> Void)?
     private let readQueue = DispatchQueue(label: "cmds.vt.session.read")
+    private let writeQueue = DispatchQueue(label: "cmds.vt.session.write")
+    /// Serial, so callbacks keep their order even when the caller's queue is concurrent.
     private let delegateQueue: DispatchQueue
     private var source: DispatchSourceRead?
-    private var ended = false
+    private var processSource: DispatchSourceProcess?
+    private var started = false
+    /// The pty reported its end (only read on `readQueue`).
+    private var outputEnded = false
+    private var exited = false
 
-    /// Starts reading `pty` into a terminal of the pty's size.
+    /// A session for `pty` with a terminal of the pty's size; nothing is read until `start`.
     public init(pty: VTPTY, rows: Int, columns: Int, scrollbackLimit: Int = 10_000, delegateQueue: DispatchQueue = .main) {
         self.pty = pty
-        self.delegateQueue = delegateQueue
+        self.delegateQueue = DispatchQueue(label: "cmds.vt.session.delegate", target: delegateQueue)
         terminal = VTTerminal(rows: rows, columns: columns, scrollbackLimit: scrollbackLimit)
     }
 
-    /// Begins reading the program's output (after the callbacks are set).
+    /// Begins reading the program's output and watching for its end (after the callbacks are set). Only the first
+    /// call does anything.
     public func start() {
-        let source = DispatchSource.makeReadSource(fileDescriptor: pty.masterFD, queue: readQueue)
-        source.setEventHandler { [weak self] in self?.readAvailable() }
-        lock.withLock { self.source = source }
+        let pty = self.pty
+        // Made only by the first call: a source released before it was resumed traps.
+        let sources: (DispatchSourceRead, DispatchSourceProcess)? = lock.withLock {
+            guard !started else { return nil }
+            started = true
+            let source = DispatchSource.makeReadSource(fileDescriptor: pty.masterFD, queue: readQueue)
+            let process = DispatchSource.makeProcessSource(identifier: pty.pid, eventMask: .exit, queue: readQueue)
+            self.source = source
+            processSource = process
+            return (source, process)
+        }
+        guard let (source, process) = sources else { return }
+        source.setEventHandler { [weak self] in _ = self?.readAvailable() }
+        // The pty, and so its descriptor, stays open until the source has stopped watching it.
+        source.setCancelHandler { _ = pty }
+        process.setEventHandler { [weak self] in self?.programEnded() }
         source.resume()
+        process.resume()
+        // It may have ended before the process source was watching.
+        readQueue.async { [weak self] in self?.programEnded() }
     }
 
     deinit {
         source?.cancel()
+        processSource?.cancel()
     }
 
     // MARK: Output
 
-    private func readAvailable() {
+    /// Reads what is there and feeds it to the terminal; false at the end of the output (or nothing read).
+    private func readAvailable() -> Bool {
+        guard !outputEnded else { return false }
         var buffer = [UInt8](repeating: 0, count: 65_536)
         let count = read(pty.masterFD, &buffer, buffer.count)
-        if count < 0, errno == EINTR || errno == EAGAIN { return }
+        if count < 0, errno == EINTR || errno == EAGAIN { return false }
         guard count > 0 else {
             // EOF, or EIO once the program and everything holding the tty are gone.
-            finish()
-            return
+            outputEnded = true
+            lock.withLock { source }?.cancel()
+            return false
         }
-        let events = lock.withLock { terminal.feed(buffer[0..<count]) }
-        var others: [VTEvent] = []
-        for event in events {
-            if case .reply(let bytes) = event { try? pty.write(bytes) } else { others.append(event) }
+        let others: [VTEvent] = lock.withLock {
+            var others: [VTEvent] = []
+            for event in terminal.feed(buffer[0..<count]) {
+                // Queued under the lock, so a reply goes out before input encoded after the bytes that asked.
+                if case .reply(let bytes) = event { enqueueWrite(bytes) } else { others.append(event) }
+            }
+            return others
         }
         delegateQueue.async { [weak self] in
             guard let self else { return }
-            if !others.isEmpty { self.onEvents?(others) }
-            self.onOutput?()
+            let (onEvents, onOutput) = lock.withLock { (self._onEvents, self._onOutput) }
+            if !others.isEmpty { onEvents?(others) }
+            onOutput?()
         }
+        return true
     }
 
-    private func finish() {
-        let source: DispatchSourceRead? = lock.withLock {
-            guard !ended else { return nil }
-            ended = true
-            return self.source
+    /// The program's process ended (or a check found it ended): its output so far is read, then `onExit`.
+    private func programEnded() {
+        guard !lock.withLock({ exited }), let status = pty.exitStatus() else { return }
+        // What it wrote before it ended is still in the pty.
+        while !outputEnded {
+            var pending = pollfd(fd: pty.masterFD, events: Int16(POLLIN), revents: 0)
+            guard poll(&pending, 1, 0) > 0, pending.revents & Int16(POLLIN | POLLHUP) != 0, readAvailable() else { break }
         }
-        guard let source else { return }
-        source.cancel()
-        let pty = self.pty
-        // The status is waited for off the read queue (the program may outlive its tty for a moment).
-        DispatchQueue.global().async { [weak self] in
-            let status = pty.exitStatus(wait: true) ?? .exited(-1)
-            self?.delegateQueue.async { self?.onExit?(status) }
+        let process: DispatchSourceProcess? = lock.withLock {
+            exited = true
+            return processSource
+        }
+        process?.cancel()
+        delegateQueue.async { [weak self] in
+            guard let self else { return }
+            lock.withLock { self._onExit }?(status)
         }
     }
 
     // MARK: Screen
 
-    /// Reads the terminal under the session's lock (a copy of what is needed should be taken inside).
+    /// Reads the terminal under the session's lock (a copy of what is needed should be taken inside; the session's
+    /// own methods must not be called from `body`).
     public func withTerminal<T>(_ body: (VTTerminal) throws -> T) rethrows -> T {
         try lock.withLock { try body(terminal) }
     }
 
-    /// A new size for the terminal and the pty (the program gets SIGWINCH).
+    /// A new size for the terminal and the pty (the program gets SIGWINCH). Both change under the lock, so two
+    /// resizes cannot leave them different.
     public func resize(rows: Int, columns: Int, cellWidth: Int = 0, cellHeight: Int = 0) {
-        lock.withLock { terminal.resize(rows: rows, columns: columns) }
         let size = VTPTYSize(rows: UInt16(clamping: rows), columns: UInt16(clamping: columns),
                              pixelWidth: UInt16(clamping: columns * cellWidth), pixelHeight: UInt16(clamping: rows * cellHeight))
-        try? pty.resize(size)
+        lock.withLock {
+            terminal.resize(rows: rows, columns: columns)
+            try? pty.resize(size)
+        }
     }
 
     // MARK: Input
@@ -104,17 +161,15 @@ public final class VTSession: @unchecked Sendable {
     /// A key press, repeat or release; returns whether it sent anything.
     @discardableResult
     public func key(_ event: VTKeyEvent) -> Bool {
-        let bytes = lock.withLock { VTKeyEncoder.encode(event, terminal.keyOptions(optionAsAlt: _optionAsAlt)) }
-        return send(bytes)
+        lock.withLock { enqueueWrite(VTKeyEncoder.encode(event, terminal.keyOptions(optionAsAlt: _optionAsAlt))) }
     }
 
     /// A mouse event in the view (`geometry` in pixels); returns whether the program was told.
     @discardableResult
     public func mouse(_ event: VTMouseEvent, geometry: VTMouseGeometry, anyButtonPressed: Bool) -> Bool {
-        let bytes = lock.withLock {
-            mouse.encode(event, terminal.mouseOptions(geometry: geometry, anyButtonPressed: anyButtonPressed))
+        lock.withLock {
+            enqueueWrite(mouse.encode(event, terminal.mouseOptions(geometry: geometry, anyButtonPressed: anyButtonPressed)))
         }
-        return send(bytes)
     }
 
     /// Whether the program reports the mouse at all (else the view selects text).
@@ -122,26 +177,27 @@ public final class VTSession: @unchecked Sendable {
 
     /// Pasted text, framed or with newlines as returns as the terminal's mode asks.
     public func paste(_ text: String) {
-        let bytes = lock.withLock { terminal.paste(Array(text.utf8)) }
-        send(bytes)
+        lock.withLock { _ = enqueueWrite(terminal.paste(Array(text.utf8))) }
     }
 
     /// The view gained or lost focus.
     public func focus(_ focused: Bool) {
-        let bytes = lock.withLock { terminal.focusReport(focused: focused) }
-        send(bytes)
+        lock.withLock { _ = enqueueWrite(terminal.focusReport(focused: focused)) }
     }
 
-    /// Bytes as they are (text an agent types, a committed input-method string).
+    /// Bytes as they are (text an agent types, a committed input-method string); returns whether there were any.
     @discardableResult
     public func send(_ bytes: [UInt8]) -> Bool {
+        lock.withLock { enqueueWrite(bytes) }
+    }
+
+    /// Queues bytes for the program (called under the lock, which fixes their order). The write waits on its own
+    /// queue while the program is not reading; once the program is gone it fails and the bytes are dropped.
+    private func enqueueWrite(_ bytes: [UInt8]) -> Bool {
         guard !bytes.isEmpty else { return false }
-        do {
-            try pty.write(bytes)
-            return true
-        } catch {
-            return false
-        }
+        let pty = self.pty
+        writeQueue.async { try? pty.write(bytes) }
+        return true
     }
 
     /// Ends the program as closing a terminal does (SIGHUP to its process group).
@@ -149,3 +205,4 @@ public final class VTSession: @unchecked Sendable {
         pty.signal(SIGHUP)
     }
 }
+#endif
