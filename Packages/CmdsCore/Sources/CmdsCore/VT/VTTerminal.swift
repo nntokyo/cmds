@@ -94,6 +94,37 @@ public struct VTTerminal: Sendable {
         return options
     }
 
+    /// What the mouse encoder needs from the terminal for a view of this geometry.
+    public func mouseOptions(geometry: VTMouseGeometry, anyButtonPressed: Bool) -> VTMouseOptions {
+        let tracking: VTMouseOptions.Tracking
+        switch mouseTracking {
+        case 9: tracking = .x10
+        case 1000: tracking = .normal
+        case 1002: tracking = .button
+        case 1003: tracking = .any
+        default: tracking = .none
+        }
+        let format: VTMouseOptions.Format
+        switch mouseEncoding {
+        case 1005: format = .utf8
+        case 1006: format = .sgr
+        case 1015: format = .urxvt
+        case 1016: format = .sgrPixels
+        default: format = .x10
+        }
+        return VTMouseOptions(tracking: tracking, format: format, geometry: geometry,
+                              anyButtonPressed: anyButtonPressed)
+    }
+
+    /// The bytes for pasted data in the terminal's paste mode (see `VTPaste.encode`).
+    public func paste(_ data: [UInt8]) -> [UInt8] { VTPaste.encode(data, bracketed: bracketedPaste) }
+
+    /// CSI I / CSI O when the view gains or loses focus and the program asked for them (mode 1004); else nothing.
+    public func focusReport(focused: Bool) -> [UInt8] {
+        guard focusReporting else { return [] }
+        return [0x1B, UInt8(ascii: "["), UInt8(ascii: focused ? "I" : "O")]
+    }
+
     /// The kitty keyboard flags of the shown screen (0: legacy keys).
     public var keyboardFlags: Int { keyboardStack.last ?? 0 }
 
