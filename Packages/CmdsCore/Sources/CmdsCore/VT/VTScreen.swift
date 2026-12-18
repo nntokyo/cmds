@@ -410,7 +410,8 @@ public struct VTScreen: Sendable {
             shiftColumns(from: scrollTop, through: scrollBottom, by: n)
             return
         }
-        let keep = fullScreenRegion && !onAlternateScreen && scrollbackLimit > 0
+        // With a limit of 0 the scrollback keeps nothing but counts the row as pruned.
+        let keep = fullScreenRegion && !onAlternateScreen
         for _ in 0..<n {
             let gone = grid.remove(at: scrollTop)
             if keep { scrollback.append(gone) }
