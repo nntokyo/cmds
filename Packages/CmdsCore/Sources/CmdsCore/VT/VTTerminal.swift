@@ -32,6 +32,8 @@ public struct VTTerminal: Sendable {
     private var keyboardStacks: (primary: [Int], alternate: [Int]) = ([], [])
     /// Most entries kept on a keyboard-flags stack; pushing more drops the oldest.
     public static let maxKeyboardStack = 16
+    /// The five kitty keyboard flags defined; other bits are not stored or reported.
+    static let keyboardFlagsMask = 0x1F
 
     public init(rows: Int, columns: Int, scrollbackLimit: Int = 10_000) {
         screen = VTScreen(rows: rows, columns: columns, scrollbackLimit: scrollbackLimit)
@@ -116,10 +118,19 @@ public struct VTTerminal: Sendable {
             let mode = selector
             let state = privateMode(mode).map { $0 ? 1 : 2 } ?? 0
             events.append(.reply(Array("\u{1B}[?\(mode);\(state)$y".utf8)))       // DECRQM
+        case (nil, [UInt8(ascii: "$")], UInt8(ascii: "p")):
+            let mode = selector
+            let state: Int
+            switch mode {
+            case 4: state = screen.insertMode ? 1 : 2
+            case 20: state = newLineMode ? 1 : 2
+            default: state = 0
+            }
+            events.append(.reply(Array("\u{1B}[\(mode);\(state)$y".utf8)))        // DECRQM, ANSI modes
         case (UInt8(ascii: "?"), [], UInt8(ascii: "n")):
             if selector == 6 {                                                    // DECXCPR
                 let (row, column) = reportedCursor()
-                events.append(.reply(Array("\u{1B}[?\(row);\(column);1R".utf8)))
+                events.append(.reply(Array("\u{1B}[?\(row);\(column)R".utf8)))  // as xterm and libghostty
             }
         case (UInt8(ascii: "?"), [], UInt8(ascii: "u")):
             events.append(.reply(Array("\u{1B}[?\(keyboardFlags)u".utf8)))
@@ -128,26 +139,27 @@ public struct VTTerminal: Sendable {
         case (UInt8(ascii: ">"), [], UInt8(ascii: "u")):
             var stack = keyboardStack
             if stack.count >= Self.maxKeyboardStack { stack.removeFirst() }
-            stack.append(max(0, selector))
+            stack.append(Self.keyboardFlagsMask & max(0, selector))
             keyboardStack = stack
         case (UInt8(ascii: "<"), [], UInt8(ascii: "u")):
             var stack = keyboardStack
             stack.removeLast(min(count, stack.count))
             keyboardStack = stack
         case (UInt8(ascii: "="), [], UInt8(ascii: "u")):
-            let flags = max(0, selector), how = VTParameters.selector(params, 1, default: 1)
+            let flags = Self.keyboardFlagsMask & max(0, selector), how = VTParameters.count(params, 1)
             var stack = keyboardStack
             let current = stack.last ?? 0
             let updated: Int
             switch how {
+            case 1: updated = flags
             case 2: updated = current | flags
             case 3: updated = current & ~flags
-            default: updated = flags
+            default: return // not a mode: nothing changes
             }
             if stack.isEmpty { stack.append(updated) } else { stack[stack.count - 1] = updated }
             keyboardStack = stack
         case (nil, [UInt8(ascii: " ")], UInt8(ascii: "q")):
-            cursorShape = selector                                                 // DECSCUSR
+            if (0...6).contains(selector) { cursorShape = selector }               // DECSCUSR
         case (nil, [UInt8(ascii: "!")], UInt8(ascii: "p")):
             softReset()                                                            // DECSTR
         case (nil, [], _):
@@ -178,7 +190,7 @@ public struct VTTerminal: Sendable {
         case UInt8(ascii: "M"): screen.deleteLines(count)
         case UInt8(ascii: "P"): screen.deleteCharacters(count)
         case UInt8(ascii: "S"): screen.scrollUp(count)
-        case UInt8(ascii: "T"): screen.scrollDown(count)
+        case UInt8(ascii: "T"): if params.count <= 1 { screen.scrollDown(count) } // more: XTHIMOUSE, ignored
         case UInt8(ascii: "X"): screen.eraseCharacters(count)
         case UInt8(ascii: "Z"): screen.backTab(count)
         case UInt8(ascii: "b"): screen.repeatLast(count)
@@ -199,10 +211,11 @@ public struct VTTerminal: Sendable {
             default: break
             }
         case UInt8(ascii: "r"):
-            screen.setScrollRegion(top: VTParameters.selector(params, 0, default: 1),
+            screen.setScrollRegion(top: VTParameters.count(params, 0),
                                    bottom: VTParameters.selector(params, 1, default: 0))
-        case UInt8(ascii: "s"): screen.saveCursor()
-        case UInt8(ascii: "u"): screen.restoreCursor()
+        // Only without parameters (with them, CSI s is DECSLRM).
+        case UInt8(ascii: "s"): if params.isEmpty { screen.saveCursor() }
+        case UInt8(ascii: "u"): if params.isEmpty { screen.restoreCursor() }
         default: break
         }
     }
@@ -212,7 +225,7 @@ public struct VTTerminal: Sendable {
 
     /// The cursor for CPR/DECXCPR, 1-based and relative to the region in origin mode.
     private func reportedCursor() -> (row: Int, column: Int) {
-        (screen.cursorRow - originTop + 1, screen.cursorColumn + 1)
+        (max(1, screen.cursorRow - originTop + 1), screen.cursorColumn + 1)
     }
 
     // MARK: Modes
@@ -241,13 +254,14 @@ public struct VTTerminal: Sendable {
             if on { screen.saveCursor() } else { screen.restoreCursor() }
         case 1049:
             // The primary screen's cursor is saved, the alternate screen cleared; leaving restores the cursor.
+            // As xterm: the save and restore happen even when already on that screen.
             if on {
-                guard !screen.onAlternateScreen else { return }
                 screen.saveCursor()
-                screen.switchScreen(alternate: true)
-                screen.clearShownScreen()
+                if !screen.onAlternateScreen {
+                    screen.switchScreen(alternate: true)
+                    screen.clearShownScreen()
+                }
             } else {
-                guard screen.onAlternateScreen else { return }
                 screen.switchScreen(alternate: false)
                 screen.restoreCursor()
             }

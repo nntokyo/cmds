@@ -112,7 +112,7 @@ final class VTTerminalTests: XCTestCase {
         XCTAssertEqual(feed(&t, "\u{1B}[>c"), [reply("\u{1B}[>1;10;0c")])
         XCTAssertEqual(feed(&t, "\u{1B}[5n"), [reply("\u{1B}[0n")])
         XCTAssertEqual(feed(&t, "\u{1B}[3;4r\u{1B}[?6h\u{1B}[2;5H\u{1B}[6n"), [reply("\u{1B}[2;5R")])
-        XCTAssertEqual(feed(&t, "\u{1B}[?6n"), [reply("\u{1B}[?2;5;1R")])
+        XCTAssertEqual(feed(&t, "\u{1B}[?6n"), [reply("\u{1B}[?2;5R")])
         XCTAssertEqual(feed(&t, "\u{1B}[?6l\u{1B}[6n"), [reply("\u{1B}[1;1R")])
         XCTAssertEqual(feed(&t, "\u{1B}[?2004$p\u{1B}[?9999$p"), [reply("\u{1B}[?2004;2$y"), reply("\u{1B}[?9999;0$y")])
         XCTAssertEqual(feed(&t, "\u{07}"), [.bell])
@@ -170,5 +170,48 @@ final class VTTerminalTests: XCTestCase {
             XCTAssertLessThanOrEqual(s.scrollback.count, 30)
             XCTAssertTrue(s.scrollTop < s.scrollBottom && s.scrollBottom < 6)
         }
+    }
+
+    // MARK: Review cases
+
+    func testSwitchingBackKeepsTheCursorInTheRegion() {
+        var t = terminal(24, 80)
+        XCTAssertEqual(feed(&t, "\u{1B}[5;15r\u{1B}[?6h\u{1B}[?47h\u{1B}[1;1H\u{1B}[?47l\u{1B}[6n"), [reply("\u{1B}[1;1R")])
+        feed(&t, "\u{1B}[10G")
+        XCTAssertEqual(t.screen.cursorRow, 4)
+    }
+
+    func testZeroTopMarginIsTheFirstRow() {
+        var t = terminal(24, 80)
+        feed(&t, "\u{1B}[0;10r")
+        XCTAssertEqual(t.screen.scrollTop, 0)
+        XCTAssertEqual(t.screen.scrollBottom, 9)
+    }
+
+    func test1049SavesAndRestoresEvenOnTheSameScreen() {
+        var t = terminal(24, 80)
+        XCTAssertEqual(feed(&t, "\u{1B}[5;5H\u{1B}7\u{1B}[10;10H\u{1B}[?1049l\u{1B}[6n"), [reply("\u{1B}[5;5R")])
+    }
+
+    func testANSIModeReports() {
+        var t = terminal()
+        XCTAssertEqual(feed(&t, "\u{1B}[4h\u{1B}[4$p\u{1B}[20$p\u{1B}[99$p"),
+                       [reply("\u{1B}[4;1$y"), reply("\u{1B}[20;2$y"), reply("\u{1B}[99;0$y")])
+    }
+
+    func testKeyboardFlagsMaskedAndBadModesIgnored() {
+        var t = terminal()
+        XCTAssertEqual(feed(&t, "\u{1B}[=1u\u{1B}[=0;4u\u{1B}[?u"), [reply("\u{1B}[?1u")])
+        XCTAssertEqual(feed(&t, "\u{1B}[>65535u\u{1B}[?u"), [reply("\u{1B}[?31u")])
+    }
+
+    func testParameterisedSaveRestoreShapeAndScrollDownIgnored() {
+        var t = terminal(24, 80)
+        XCTAssertEqual(feed(&t, "\u{1B}[5;5H\u{1B}7\u{1B}[10;10H\u{1B}[1;40s\u{1B}8\u{1B}[6n"), [reply("\u{1B}[5;5R")])
+        XCTAssertEqual(feed(&t, "\u{1B}[10;10H\u{1B}[1u\u{1B}[6n"), [reply("\u{1B}[10;10R")])
+        feed(&t, "\u{1B}[2 q\u{1B}[99 q")
+        XCTAssertEqual(t.cursorShape, 2)
+        feed(&t, "\u{1B}[1;1Hx\u{1B}[1;1;1;1;1T")
+        XCTAssertEqual(t.screen.grid[0].text, "x")
     }
 }

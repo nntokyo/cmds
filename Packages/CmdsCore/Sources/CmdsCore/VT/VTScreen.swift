@@ -596,6 +596,8 @@ public struct VTScreen: Sendable {
         inactive = shown
         onAlternateScreen = alternate
         pendingWrap = false
+        // In origin mode the cursor must stay inside the screen's own region.
+        if originMode { cursorRow = min(max(cursorRow, scrollTop), scrollBottom) }
     }
 
     /// Blanks the shown screen (1047 leaving, 1049 entering), with the current background.
