@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.149.0] - 2026-12-18
+
 ### Fixed
 
 - Chat view: Stop comes back when the agent is still working a few seconds after it was pressed, so the chat can
