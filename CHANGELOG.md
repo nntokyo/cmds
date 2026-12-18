@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - iPhone: opening another file or page picture while one is loading no longer fails it; it loads once the first is
-  done. A file that was loading when the connection dropped is asked for again (#1007).
+  done. A file that was loading when the connection dropped is asked for again, once (#1007).
 
 ## [0.143.0] - 2026-12-18
 

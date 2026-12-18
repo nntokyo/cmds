@@ -102,10 +102,15 @@ final class PreviewFileStore {
         return begin(waiting.request, paneID: waiting.key.paneID, path: waiting.key.path, snapshot: waiting.key.snapshot)
     }
 
-    /// A new connection: the file that was on its way is asked for again (the waiting one still waits for it).
+    /// A new connection: the file that was on its way is asked for again (the waiting one still waits for it). A
+    /// preview pane's own file is not: its view asks for it again when the connection is back (no second copy).
     func reconnected() -> ClientMessage? {
         guard let key = pending, let request = pendingRequest else { return nil }
         assembler.reset(paneID: key.paneID)
+        if key.path == nil, key.snapshot == nil {
+            if case .loading? = entries[key] { entries[key] = nil }
+            return next()
+        }
         pendingMoved = Date()
         entries[key] = .loading(received: 0, size: 0)
         return request
