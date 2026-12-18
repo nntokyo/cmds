@@ -70,9 +70,6 @@ public struct ChatTranscript: Equatable, Sendable {
     /// The last local command, while its output may still follow (a compact summary may come in between).
     private var openCommand: Int?
     var seen: Set<String> = []
-    /// Queued messages shown (`queuedPrompt`), each hiding one later user line with the same text.
-    private var queuedTexts: [String] = []
-    private var addingQueued = false
 
     public init() {}
 
@@ -96,10 +93,8 @@ public struct ChatTranscript: Equatable, Sendable {
             guard seen.insert(uuid).inserted else { return }
         }
         if let queued {
-            // Typed while Claude Code worked: written as a queued command, not as a user line (#1028).
-            addingQueued = true
-            appendPrompt([queued], images: 0)
-            addingQueued = false
+            // Typed while Claude Code worked: written only as a queued command, never also as a user line (#1028).
+            appendUser(queued)
             return
         }
         guard let message = entry["message"] as? [String: Any] else { return }
@@ -203,15 +198,27 @@ public struct ChatTranscript: Equatable, Sendable {
     }
 
     /// The prompt of a message the person typed while Claude Code worked (an `attachment` of type `queued_command`
-    /// from a human, in prompt mode); nil for other attachments (task notifications, messages from other sessions).
-    static func queuedPrompt(_ entry: [String: Any]) -> String? {
+    /// from a human, in prompt mode), as a user line's content: text, or blocks with pasted images. Nil for other
+    /// attachments (task notifications, messages from other sessions).
+    static func queuedPrompt(_ entry: [String: Any]) -> Any? {
         guard let attachment = entry["attachment"] as? [String: Any],
               attachment["type"] as? String == "queued_command",
               (attachment["origin"] as? [String: Any])?["kind"] as? String == "human",
-              (attachment["commandMode"] as? String ?? "prompt") == "prompt",
-              let prompt = attachment["prompt"] as? String,
-              !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return prompt
+              (attachment["commandMode"] as? String ?? "prompt") == "prompt" else { return nil }
+        if let text = attachment["prompt"] as? String { return unwrappingPastes(text) }
+        guard let blocks = attachment["prompt"] as? [[String: Any]] else { return nil }
+        return blocks.map { block in
+            guard block["type"] as? String == "text", let text = block["text"] as? String else { return block }
+            var block = block
+            block["text"] = unwrappingPastes(text)
+            return block
+        }
+    }
+
+    /// Pasted text in a queued prompt comes wrapped in `<pasted_content id="1">…</pasted_content id="1">`, which a
+    /// user line does not have: the text alone.
+    static func unwrappingPastes(_ text: String) -> String {
+        text.replacingOccurrences(of: #"</?pasted_content id="\d+">"#, with: "", options: .regularExpression)
     }
 
     private mutating func appendUser(_ content: Any?) {
@@ -284,13 +291,6 @@ public struct ChatTranscript: Equatable, Sendable {
             return
         }
         guard !text.isEmpty || images > 0 else { return }
-        if addingQueued {
-            queuedTexts.append(text)
-        } else if images == 0, let index = queuedTexts.firstIndex(of: text) {
-            // A queued message also written as a user line: shown once.
-            queuedTexts.remove(at: index)
-            return
-        }
         add(.prompt(text: text, images: images))
     }
 

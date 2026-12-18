@@ -31,7 +31,7 @@ final class ChatTranscriptTests: XCTestCase {
     }
 
     /// A message typed while Claude Code works is written as a queued command, not a user line: shown as a prompt;
-    /// task notifications and messages from other sessions are not, and a later user line with its text shows once (#1028).
+    /// task notifications and messages from other sessions are not (#1028).
     func testQueuedPrompts() {
         func queued(_ prompt: String, kind: String = "human", mode: String = "prompt") -> String {
             #"{"type":"attachment","uuid":"\#(UUID().uuidString)","attachment":{"type":"queued_command","prompt":"\#(prompt)","commandMode":"\#(mode)","origin":{"kind":"\#(kind)"}}}"#
@@ -50,9 +50,14 @@ final class ChatTranscriptTests: XCTestCase {
             .prompt(text: "also check the docs", images: 0),
             .reply(text: "Checked."),
         ])
-        // Also written as a user line: once; the same text typed again later: twice.
-        XCTAssertEqual(ChatTranscript(lines: [queued("again"), user(#""again""#), user(#""again""#)]).items,
+        // Claude Code never writes it again as a user line: the same text typed later is another message.
+        XCTAssertEqual(ChatTranscript(lines: [queued("again"), user(#""again""#)]).items,
                        [.prompt(text: "again", images: 0), .prompt(text: "again", images: 0)])
+        // Pasted text without its wrapper; a pasted image as blocks.
+        XCTAssertEqual(ChatTranscript(lines: [queued(#"see <pasted_content id=\"1\">log line</pasted_content id=\"1\">"#)]).items,
+                       [.prompt(text: "see log line", images: 0)])
+        let withImage = #"{"type":"attachment","uuid":"q1","attachment":{"type":"queued_command","commandMode":"prompt","origin":{"kind":"human"},"prompt":[{"type":"text","text":"this screen"},{"type":"image","source":{"type":"base64","media_type":"image/bmp","data":"AA=="}}]}}"#
+        XCTAssertEqual(ChatTranscript(lines: [withImage]).items, [.prompt(text: "this screen", images: 1)])
         XCTAssertTrue(lines.allSatisfy { ChatTranscriptReader.mayBeChat(Data($0.utf8)) })
     }
 
