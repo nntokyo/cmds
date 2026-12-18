@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- iPhone chat: tapping an answer that the Mac could not press now says so ("the question changed", or "the agent
+  cannot take that now" for a selector cmds cannot drive) instead of showing it as done (#1021).
+
 ## [0.146.0] - 2026-12-18
 
 ### Fixed
