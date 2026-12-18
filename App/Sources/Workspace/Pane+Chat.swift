@@ -227,12 +227,7 @@ extension AppController {
         // Back from the CLI to the same session: where the reader was (#695).
         if let saved = pane.chatPosition, saved.key == source.key, pane.chatView == nil { view.restoring = saved.position }
         pane.chatPosition = nil
-        // "/" in the message box: Claude Code's commands, the account's and the project's (#694).
-        if case .claude(let session) = source {
-            view.composer.commands = { [weak pane] in
-                SlashCommands.claude(configDir: session.configDir, cwd: session.cwd ?? pane?.workingDirectory)
-            }
-        }
+        setChatCommands(view, pane, source)
         // Up / Down in the message box: this session's earlier messages (#693).
         view.composer.history = { [weak view] in view?.promptHistory ?? [] }
         view.composerState = { [weak pane] in pane?.chatComposerState ?? ChatComposerView.State() }
@@ -258,11 +253,14 @@ extension AppController {
                 try? self.setChatShown(pane, false)
                 return
             }
-            // Another session without its file yet (after `/clear`): an empty chat that waits for it.
+            // The same view reads the other session (#1028): the message box keeps its text, undo and an input
+            // method's composition, and the find bar stays open. No file yet (after `/clear`): empty until it exists.
+            guard let view = pane.chatView else { return }
             let path = source.path
-            let hadFocus = pane.id == self.focusedPane?.id
-            self.showChat(pane, source: source, path: path)
-            if hadFocus { pane.chatView?.focusMessageBox() }
+            view.pendingPath = path == nil ? { [weak pane] in pane?.chatSource?.path } : nil
+            view.sessionKey = source.key
+            self.setChatCommands(view, pane, source)
+            view.switchSession(path: path ?? "", format: source.format)
         }
         view.onShowCLI = { [weak self, weak pane] in
             guard let self, let pane else { return }
@@ -275,6 +273,17 @@ extension AppController {
         pane.container.setOverlay(view)
         // Keys no longer reach the terminal below while the chat covers it.
         if pane.id == focusedPane?.id { view.focusMessageBox() }
+    }
+
+    /// "/" in the message box: Claude Code's commands, the account's and the project's (#694); none for other agents.
+    private func setChatCommands(_ view: ChatTranscriptView, _ pane: Pane, _ source: ChatSource) {
+        if case .claude(let session) = source {
+            view.composer.commands = { [weak pane] in
+                SlashCommands.claude(configDir: session.configDir, cwd: session.cwd ?? pane?.workingDirectory)
+            }
+        } else {
+            view.composer.commands = nil
+        }
     }
 
     /// The chat's message, pasted into the agent's input (one paste: line breaks stay in the message) and Return
@@ -415,6 +424,9 @@ extension AppController {
             state["find"] = .object(["count": .string(found.count), "selected": found.selected.map(JSONValue.string) ?? .null])
         }
         state["path"] = .string(view.path)
+        // Which view this is (kept across another session in the pane, #1028), and whether the box can undo.
+        state["view_id"] = .string(String(UInt(bitPattern: ObjectIdentifier(view).hashValue), radix: 16))
+        state["can_undo"] = .bool(view.composer.textView.undoManager?.canUndo ?? false)
         let format: String = switch view.format {
         case .codex: "codex"
         case .antigravity: "antigravity"

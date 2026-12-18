@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat view (#1028): when another session starts in the pane (`/clear`, a new session, an account switch), the chat
+  stays the same view and reads the new session. The message box keeps its text, its undo and an input method's
+  composition, and an open find bar searches the new conversation. The command list, the Up/Down history position
+  and a cannot-answer note from the session before are cleared, and Export saves the conversation that was shown.
+
 ## [0.154.0] - 2026-12-19
 
 ### Added

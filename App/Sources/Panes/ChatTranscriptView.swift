@@ -8,9 +8,9 @@ import CmdsCore
 /// queue; the most recent `pageSize` items are shown, "Show Earlier" adds more.
 @MainActor
 final class ChatTranscriptView: NSView {
-    let path: String
+    private(set) var path: String
     /// Claude Code's transcript or Codex's rollout file.
-    let format: ChatTranscriptReader.Format
+    private(set) var format: ChatTranscriptReader.Format
     /// "Show CLI" in the header, and Esc.
     var onShowCLI: (() -> Void)?
     /// A click in the view (the pane becomes the focused one).
@@ -38,7 +38,9 @@ final class ChatTranscriptView: NSView {
     private let emptyLabel = NSTextField(labelWithString: "")
     private let queue = DispatchQueue(label: "tokyo.n-n.cmds.chat-transcript", qos: .utility)
     /// Used on `queue` only.
-    private let reader: ChatTranscriptReader
+    private var reader: ChatTranscriptReader
+    /// Raised by `switchSession`: a read of the session before is not shown.
+    private var generation = 0
     private var items: [ChatTranscript.Item] = []
     /// When each item was written (#701).
     private var times: [Date?] = []
@@ -105,11 +107,7 @@ final class ChatTranscriptView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
         NotificationCenter.default.addObserver(self, selector: #selector(zoomChanged), name: .chatZoomChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(textChanged(_:)), name: .chatTextChanged, object: nil)
-        composer.agentName = switch format {
-        case .codex: "Codex"
-        case .antigravity: "Antigravity"
-        case .claude: "Claude Code"
-        }
+        composer.agentName = Self.agentName(format)
         wantsLayer = true
         defer { buildJumpButton() }
         // A taller message box (more lines, the command list) keeps the chat at its bottom.
@@ -121,6 +119,46 @@ final class ChatTranscriptView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    private static func agentName(_ format: ChatTranscriptReader.Format) -> String {
+        switch format {
+        case .codex: "Codex"
+        case .antigravity: "Antigravity"
+        case .claude: "Claude Code"
+        }
+    }
+
+    /// Another session in the pane (`/clear`, `/new`, a new `claude`, an account switch; #1028): this view reads the
+    /// new transcript from its start. The message box stays as it is (the text, its undo, an input method's
+    /// composition, the not-sent note), and so does the find bar, which searches the new transcript.
+    func switchSession(path: String, format: ChatTranscriptReader.Format) {
+        generation += 1
+        self.path = path
+        self.format = format
+        reader = ChatTranscriptReader(path: path, format: format)
+        composer.agentName = Self.agentName(format)
+        composer.sessionChanged()
+        // A control or selected text in the old items had the keys: the message box gets them.
+        let hadKeys = hasKeyFocus
+        itemViews.forEach { $0.removeFromSuperview() }
+        itemViews = []
+        items = []
+        times = []
+        firstShown = nil
+        openTools = []
+        expandedTools = []
+        restoring = nil
+        hasNew = false
+        wasShown = false
+        loaded = false
+        updateChrome()
+        updateJumpButton()
+        if hadKeys, !hasKeyFocus { focusMessageBox() }
+        // The old items' hits go now; the new ones are searched once they are read.
+        if find.isOpen { find.search() }
+        updateComposer()
+        refresh()
+    }
 
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
@@ -189,10 +227,11 @@ final class ChatTranscriptView: NSView {
         // Today where the person is (the ISO style's default zone is UTC).
         let day = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         panel.nameFieldStringValue = "\(composer.agentName) chat \(day).md"
-        panel.beginSheetModal(for: window) { [weak self] response in
-            guard response == .OK, let url = panel.url, let self else { return }
+        // The conversation shown now: another session may come into the view while the panel is open.
+        let items = items, times = times, agent = composer.agentName
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
             // Built and written off the main thread (a long session is many MB).
-            let items = self.items, times = self.times, agent = self.composer.agentName
             DispatchQueue.global(qos: .userInitiated).async {
                 let markdown = ChatExport.markdown(items: items, times: times, agent: agent)
                 do {
@@ -421,7 +460,7 @@ final class ChatTranscriptView: NSView {
             return
         }
         reading = true
-        let reader = reader
+        let reader = reader, generation = generation
         queue.async { [weak self] in
             let changed = reader.read()
             let items = changed ? reader.transcript.items : nil
@@ -430,8 +469,13 @@ final class ChatTranscriptView: NSView {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.reading = false
-                    if let times { self.times = times }
-                    if let items { self.show(items) } else if !self.loaded { self.show([]) }
+                    if self.generation != generation {
+                        // Read from the session before `switchSession`: read the new one instead.
+                        self.readAgain = true
+                    } else {
+                        if let times { self.times = times }
+                        if let items { self.show(items) } else if !self.loaded { self.show([]) }
+                    }
                     if self.readAgain {
                         self.readAgain = false
                         self.refresh()
@@ -498,8 +542,9 @@ final class ChatTranscriptView: NSView {
         }
         guard let firstShown else {
             items = newItems
-            updateChrome()
             loaded = true
+            updateChrome()
+            if find.isOpen { find.search(keepPosition: true) }
             return
         }
         let shown = Array(newItems[firstShown...])
@@ -525,14 +570,15 @@ final class ChatTranscriptView: NSView {
             itemViews.removeFirst(drop)
             self.firstShown = firstShown + drop
         }
-        updateChrome()
         loaded = true
-        if find.isOpen { find.search(keepPosition: true) }
+        updateChrome()
         if let restoringNow, !restoringNow.atBottom, let anchor = restoringNow.anchor {
             scroll(toAnchor: anchor)
         } else if atBottom || !wasShown {
             scrollToBottom()
         }
+        // After the scroll: the search scrolls to its selected hit.
+        if find.isOpen { find.search(keepPosition: wasShown) }
         if !newItems.isEmpty { wasShown = true }
     }
 
@@ -560,8 +606,10 @@ final class ChatTranscriptView: NSView {
         let hasEarlier = (firstShown ?? 0) > 0
         if hasEarlier, earlier.superview == nil { stack.insertArrangedSubview(earlier, at: 0) }
         if !hasEarlier { earlier.removeFromSuperview() }
-        if items.isEmpty, emptyLabel.superview == nil { stack.addArrangedSubview(emptyLabel) }
-        if !items.isEmpty { emptyLabel.removeFromSuperview() }
+        // Not before the first read (a session just switched to is not empty yet).
+        let empty = loaded && items.isEmpty
+        if empty, emptyLabel.superview == nil { stack.addArrangedSubview(emptyLabel) }
+        if !empty { emptyLabel.removeFromSuperview() }
     }
 
     @objc private func showEarlier() {
@@ -1141,6 +1189,8 @@ extension ChatTranscriptView: TextSizeActions {
     /// Every shown item drawn again at the new size; a chat at its bottom stays there, else the item at the top of
     /// the view stays at the top (at the same share of its height).
     @objc func zoomChanged() {
+        // Not read yet (a session just switched to): the first read draws at the new size.
+        guard loaded else { return composer.applyTextSize() }
         let anchor = isScrolledToBottom ? nil : topAnchor()
         let all = items
         itemViews.forEach { $0.removeFromSuperview() }
