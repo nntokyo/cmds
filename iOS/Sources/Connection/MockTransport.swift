@@ -67,8 +67,21 @@ final class MockTransport: SyncTransport {
         deliver(after: 0.15, .connected)
     }
 
+    /// `-mockSlowFiles`: preview files take 2.5 s to arrive, so a second one is asked for meanwhile (#1007).
+    private static let fileDelay: TimeInterval =
+        ProcessInfo.processInfo.arguments.contains("-mockSlowFiles") ? 2.5 : 0.2
+    private var sendingFileUntil = Date.distantPast
+
     func send(_ message: ClientMessage) {
         guard !closed else { return }
+        if case .requestFile(let request) = message {
+            // Like the Mac: one file at a time (#1007), for as long as the pieces take to come.
+            guard Date() >= sendingFileUntil else {
+                return emit(.error(.init(code: .badRequest, message: "a file is already being sent", request: "requestFile")))
+            }
+            let takes = request.snapshot != nil ? 0.3 : request.path != nil ? 0.2 : Self.fileDelay
+            sendingFileUntil = Date().addingTimeInterval(takes)
+        }
         switch message {
         case .hello(let hello):
             phoneStreamsHistory = streamsHistory && hello.features?.contains(SyncFeature.scrollbackStream) == true
@@ -132,7 +145,7 @@ final class MockTransport: SyncTransport {
             if request.paneID == "p-notes" {
                 let notes = Data(MockData.notesMarkdown.utf8)
                 for piece in SyncFile.messages(paneID: request.paneID, name: "NOTES.md", mime: "text/markdown", data: notes) {
-                    deliver(after: 0.2, .message(.file(piece)))
+                    deliver(after: Self.fileDelay, .message(.file(piece)))
                 }
                 return
             }
@@ -140,7 +153,7 @@ final class MockTransport: SyncTransport {
                 return emit(.error(.init(code: .badRequest, message: "pane \(request.paneID) is not a preview pane")))
             }
             for piece in SyncFile.messages(paneID: request.paneID, name: "chart.png", mime: "image/png", data: MockData.chartPNG()) {
-                deliver(after: 0.2, .message(.file(piece)))
+                deliver(after: Self.fileDelay, .message(.file(piece)))
             }
         case .assistantAsk(let ask):
             // Like a Mac with the assistant on (`-mockAssistantOff`: off): thinking, then the answer.
