@@ -165,7 +165,10 @@ enum VTKittyFlag {
 public enum VTKeyEncoder {
     /// The bytes for the event (often none: releases, dead keys, Command shortcuts).
     public static func encode(_ event: VTKeyEvent, _ options: VTKeyOptions) -> [UInt8] {
-        options.kittyFlags != 0 ? kitty(event, options) : legacy(event, options)
+        // The protocol has 5 flags (libghostty's is a u5): other bits do not turn it on.
+        var options = options
+        options.kittyFlags &= 0x1F
+        return options.kittyFlags != 0 ? kitty(event, options) : legacy(event, options)
     }
 
     // MARK: Kitty
