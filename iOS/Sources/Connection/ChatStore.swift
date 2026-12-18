@@ -20,16 +20,34 @@ final class ChatStore {
         var loadingEarlier = false
     }
 
+    /// A `chatAction` sent and not answered yet: the pane's message box waits.
+    struct Pending: Equatable {
+        var action: SyncChatAction
+        var paneID: String
+        /// `send`: the message, put back into the pane's box if it did not reach the agent.
+        var text: String?
+    }
+
+    /// What the pane's chat tells once (an alert), then forgets.
+    enum Notice: Equatable {
+        /// The Mac did not do the action.
+        case refused(SyncChatRefusal)
+        /// The connection dropped before the Mac answered: it may or may not have been done (#1028); `putBack`: a
+        /// message went back into the box.
+        case connectionLost(putBack: Bool)
+    }
+
     private(set) var chats: [String: Chat] = [:]
     /// The pane whose chat is open (followed): asked for again after a reconnect.
     private(set) var followed: String?
-    /// `chatAction`s sent and not answered yet, by id: the message box waits.
-    private(set) var pending: [String: SyncChatAction] = [:]
-    /// The last action the Mac did not do, shown once by the chat (nil once shown).
-    var refusal: SyncChatRefusal?
-    /// The text of a send the Mac refused, put back into the message box.
-    var unsentText: String?
-    private var sentTexts: [String: String] = [:]
+    /// `chatAction`s sent and not answered yet, by id.
+    private(set) var pending: [String: Pending] = [:]
+    /// Per pane, so a result never lands in another pane's chat (#1028).
+    var notices: [String: Notice] = [:]
+    /// Each pane's message box: kept while the person looks at the terminal or another pane (#1028).
+    var drafts: [String: String] = [:]
+    /// Panes shown as a chat rather than the terminal (the pane's Chat / Terminal choice).
+    var showsChat: Set<String> = []
 
     func open(_ paneID: String) -> ClientMessage? {
         followed = paneID
@@ -54,13 +72,13 @@ final class ChatStore {
     func action(_ action: SyncChatAction, paneID: String, text: String? = nil,
                 option: SyncChatComposer.Option? = nil, question: String? = nil) -> ClientMessage {
         let id = UUID().uuidString
-        pending[id] = action
-        if let text { sentTexts[id] = text }
+        pending[id] = Pending(action: action, paneID: paneID, text: text)
         return .chatAction(.init(id: id, paneID: paneID, action: action, text: text, number: option?.number,
                                  label: option?.label, question: question))
     }
 
-    var isWaiting: Bool { !pending.isEmpty }
+    /// The pane's box waits for the Mac's answer (another pane's does not hold it up).
+    func isWaiting(_ paneID: String) -> Bool { pending.values.contains { $0.paneID == paneID } }
 
     func receive(_ message: ServerMessage.Chat) {
         var chat = chats[message.paneID] ?? Chat()
@@ -84,13 +102,17 @@ final class ChatStore {
     }
 
     func receive(_ result: ServerMessage.ChatActionResult) {
-        pending.removeValue(forKey: result.id)
-        let text = sentTexts.removeValue(forKey: result.id)
-        if !result.ok {
-            refusal = result.refusal ?? .other
-            // Text that never reached the agent's input goes back to the box; text left unsent there stays there.
-            if result.refusal != .unsent, let text { unsentText = text }
-        }
+        guard let sent = pending.removeValue(forKey: result.id), !result.ok else { return }
+        notices[sent.paneID] = .refused(result.refusal ?? .other)
+        // Text that never reached the agent's input goes back to its pane's box; text left unsent there stays there.
+        if result.refusal != .unsent, let text = sent.text { putBack(text, in: sent.paneID) }
+    }
+
+    /// In front of what was typed since (nothing is written over).
+    private func putBack(_ text: String, in paneID: String) {
+        let draft = drafts[paneID] ?? ""
+        if draft == text { return }
+        drafts[paneID] = draft.isEmpty ? text : text + "\n" + draft
     }
 
     /// The Mac answered a request with an error (errors carry no request id): Show Earlier may be asked again
@@ -100,15 +122,23 @@ final class ChatStore {
     }
 
     /// A new connection: open chats are asked for again (the Mac follows none yet).
+    /// Actions not answered may or may not have been done: their panes say so, and a message goes back to its box.
     func reconnected() -> ClientMessage? {
+        for sent in pending.values {
+            notices[sent.paneID] = .connectionLost(putBack: sent.text != nil)
+            if let text = sent.text { putBack(text, in: sent.paneID) }
+        }
         pending.removeAll()
-        sentTexts.removeAll()
         for key in chats.keys { chats[key]?.loaded = false; chats[key]?.loadingEarlier = false }
         return followed.map { .requestChat(.init(paneID: $0)) }
     }
 
     func retain(paneIDs: Set<String>) {
         chats = chats.filter { paneIDs.contains($0.key) }
+        drafts = drafts.filter { paneIDs.contains($0.key) }
+        notices = notices.filter { paneIDs.contains($0.key) }
+        showsChat = showsChat.intersection(paneIDs)
+        pending = pending.filter { paneIDs.contains($0.value.paneID) }
         if let followed, !paneIDs.contains(followed) { self.followed = nil }
     }
 }
