@@ -184,7 +184,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         let workingChanged = new.working != state.working
         state = new
         settleUnsent()
-        let note = unsentNote ?? cannotPickNote ?? new.blocked
+        // "In the agent's input" explains a blocked box; "not sent" gives way to the reason the box cannot send.
+        let note = unsentInInput ? (unsentNote ?? cannotPickNote ?? new.blocked) : (cannotPickNote ?? new.blocked ?? unsentNote)
         blockedLabel.stringValue = note ?? ""
         blockedLabel.isHidden = note == nil
         updatePlaceholder()
@@ -363,7 +364,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     /// (#1028): never put back by itself, as it may still be in the agent's input or sent from there.
     func showUnsent(_ text: String) {
         unsentText = text
+        unsentHistoryCount = history?().count ?? 0
         unsentSeenBlocked = state.blocked != nil
+        unsentInInput = unsentSeenBlocked
         // Free at once: it did not stay in the input (cleared, or never there). Else it waits there.
         unsentNote = unsentSeenBlocked
             ? String(localized: "The message is in \(agentName)'s input but was not sent. Show CLI to check it, or press Up to get it back here.",
@@ -391,11 +394,15 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private var unsentText: String?
     /// The agent's input has been seen holding it (the box could not send) since.
     private var unsentSeenBlocked = false
+    /// The note says the message is in the agent's input (else: not sent).
+    private var unsentInInput = false
+    /// The session's prompts when it was left: one of those after it being the message means it was sent from the CLI.
+    private var unsentHistoryCount = 0
 
     /// "In the agent's input" ends once its input is free again (sent or cleared there): the note goes; Up still
     /// recalls the message.
     private func settleUnsent() {
-        guard unsentNote != nil, unsentText != nil else { return }
+        guard unsentNote != nil, unsentText != nil, unsentInInput else { return }
         if state.blocked != nil {
             unsentSeenBlocked = true
         } else if unsentSeenBlocked {
@@ -406,7 +413,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     /// The messages Up / Down go through: the session's, then the one that was not sent (unless it is the last).
     private var recallable: [String] {
         var prompts = history?() ?? []
-        if let unsent = unsentText?.trimmingCharacters(in: .whitespacesAndNewlines), !unsent.isEmpty, prompts.last != unsent {
+        // Sent from the CLI since (a prompt after the ones there were is the message): the history has it.
+        if let unsent = unsentText?.trimmingCharacters(in: .whitespacesAndNewlines), !unsent.isEmpty,
+           !prompts.dropFirst(unsentHistoryCount).contains(unsent), prompts.last != unsent {
             prompts.append(unsent)
         }
         return prompts
