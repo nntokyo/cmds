@@ -7,28 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.149.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.149.0</link>
-      <sparkle:version>173</sparkle:version>
-      <sparkle:shortVersionString>0.149.0</sparkle:shortVersionString>
+      <title>cmds 0.150.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.150.0</link>
+      <sparkle:version>174</sparkle:version>
+      <sparkle:shortVersionString>0.150.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 18 Dec 2026 08:00:20 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 09:07:31 GMT</pubDate>
       <description><![CDATA[
 <h3>修正</h3>
 <ul>
-<li>チャット表示：Claude Code の作業中に送ったメッセージもチャットに出るようにしました（↑ での呼び出しにも出ます）（#1028）。</li>
-<li>チャット表示：CLI 表示に切り替えて戻っても、書きかけのメッセージが残るようにしました。止めるものがないときの Esc で単語の候補一覧が出ないようにしました（#1028）。</li>
+<li>チャット表示：停止を押したあともエージェントが作業を続けているときは、数秒後に停止ボタンがまた出るようにしました（#1028）。</li>
+<li>チャット表示：cmds が押せない形の質問で答えを押したとき、何も起きないのではなく「CLI で答えてください」と出すようにしました。選択肢が途中で切れるときは、ポインタを重ねると全文が出ます（#1028）。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Chat view: a message typed while Claude Code works shows in the chat, and Up recalls it (#1028).</li>
-<li>Chat view: a half-written message is still in the box after Show CLI and Show as Chat; Esc with nothing to stop no longer opens the word completion list (#1028).</li>
+<li>Chat view: Stop comes back when the agent is still working a few seconds after it was pressed (#1028).</li>
+<li>Chat view: clicking an answer cmds cannot press says to answer it in the CLI; option labels show in full as a tooltip (#1028).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.149.0/cmds-0.149.0.dmg" length="23362576" type="application/octet-stream" sparkle:edSignature="Tiw55D8KgooyyfCaO2n6uW7QWFhstWOB27KfPJjLfkQOcPDpyjgJSn6yrGHsAks8pf6fbWP8VVJy1hyKi0tUCQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.150.0/cmds-0.150.0.dmg" length="23369311" type="application/octet-stream" sparkle:edSignature="fbTWpIhWORLuOl8BnBsCkqlDPflruR+ttH0pF8qiDLuOC7dvozzdsFShgOQv/UDCJk9SmwdBed0nETbjdD7TCQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Fz3YnyfU4kNfUwTISX0VEtl/03gw2O+7MM9fdQVKVE0SosnwsYinrKRYodQFAwGrgnPx6LPf7Veq2HQCEabQDg==
-length: 2019
+edSignature: dWLon5lComEvOFRi3C+JePjse04dBiu/IuxNoKDl0XLOFuUyj6a0lRCDLpJZLJ/0DosSY9yQ2Uxo+c3V0HHoBg==
+length: 2046
 -->
