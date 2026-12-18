@@ -105,7 +105,14 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
    - **Session** (`VTSession`): a pty read into a `VTTerminal` on a queue of its own, replies written back, and
      keys, mouse, paste, focus and raw bytes (an agent's typing, an input method's committed text) encoded for the
      program; tested end to end with `/bin/sh` (typing through the key encoder, a DSR reply read by the program,
-     SIGHUP on close). Input-method preedit stays in the view: only committed text reaches the session.
+     SIGHUP on close). Input-method preedit stays in the view: only committed text reaches the session. Replies
+     and input go to a write queue of their own in the order they were made, so a program that does not read its
+     input never stalls the reading (as libghostty's separate writer); the end of the program comes from a process
+     source, also while a background job keeps the tty open.
+   - **Reading** (`VTSession+Reading`): what the app reads from a pane besides drawing it, in the forms
+     `GhosttySurface` gives today: viewport text and styled rows, history rows, screen rows counted from the oldest
+     history row, screen text and scrollback text with soft wraps joined, and the scrollbar (rows pruned past the
+     scrollback limit counted as libghostty's `pruned_rows`). The alternate screen has no history.
    - **Terminfo**: the corpus cases `terminfo-edit` and `terminfo-attrs` run every output capability of
      `xterm-ghostty` (`infocmp -1 -x`) with parameters filled in. Left and right margins (DECLRMM, mode 69, and
      DECSLRM, `CSI l;r s`; terminfo `Enmg`/`Cmg`/`Clmg`) were missing and are ported from `Terminal.zig`: printing
