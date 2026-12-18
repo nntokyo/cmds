@@ -25,7 +25,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     var onTyping: (() -> Void)?
     /// The agent's name in the placeholder and notes ("Claude Code", "Codex").
     var agentName = "Claude Code" {
-        didSet { placeholder.stringValue = String(localized: "Message \(agentName)", comment: "chat view (#593): placeholder of the message box; %@ is the agent (Claude Code, Codex)") }
+        didSet { updatePlaceholder() }
     }
 
     let textView = ComposerTextView()
@@ -174,12 +174,16 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         guard force || new != state else { return }
         // A note about the question shown goes with it (the "not sent" note stays until the next send).
         if new.question != state.question { cannotPickNote = nil }
-        if force || new.question != state.question { showQuestion(new.question) }
+        if force || new.question != state.question {
+            showQuestion(new.question)
+            if !force, let question = new.question { announce(Self.spoken(question)) }
+        }
         let workingChanged = new.working != state.working
         state = new
         let note = unsentNote ?? cannotPickNote ?? new.blocked
         blockedLabel.stringValue = note ?? ""
         blockedLabel.isHidden = note == nil
+        updatePlaceholder()
         if force || workingChanged { stopButton.isHidden = !new.working }
         updateSendEnabled()
     }
@@ -203,6 +207,57 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             button.tag = option.number
             questionBox.addArrangedSubview(button)
         }
+    }
+
+    /// The question read out (VoiceOver), with how to answer it from the keyboard.
+    static func spoken(_ question: AgentPromptOptions) -> String {
+        let numbers = question.options.map(\.number)
+        let options = question.options.map { "\($0.number), \($0.label)" }.joined(separator: "; ")
+        let keys = answerKeysHint(numbers) ?? ""
+        return [question.question, options, keys].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ". ")
+    }
+
+    /// "Type 1–3 to answer" for the options' numbers; nil without options.
+    static func answerKeysHint(_ numbers: [Int]) -> String? {
+        guard let low = numbers.min(), let high = numbers.max() else { return nil }
+        let range = low == high ? "\(low)" : "\(low)–\(high)"
+        return String(localized: "Type \(range) to answer",
+                      comment: "chat view (#1028): placeholder of the empty message box while the agent asks a question; %@ is the option numbers (1–3)")
+    }
+
+    /// The option a key typed into the empty box answers (#1028): a digit (also full-width, from a Japanese input
+    /// source) that is one of the question's numbers; nil otherwise.
+    func optionKey(_ typed: String) -> Int? {
+        guard let question = state.question, textView.string.isEmpty, typed.count == 1,
+              let scalar = typed.unicodeScalars.first else { return nil }
+        let value: UInt32
+        switch scalar.value {
+        case 0x30...0x39: value = scalar.value - 0x30
+        case 0xFF10...0xFF19: value = scalar.value - 0xFF10
+        default: return nil
+        }
+        let number = Int(value)
+        return question.options.contains { $0.number == number } ? number : nil
+    }
+
+    func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
+        // Typed only: not a paste (⌘V), a dropped file or a message recalled with Up / Down.
+        guard let text, !textView.hasMarkedText(), !settingHistory, let event = NSApp.currentEvent, event.type == .keyDown,
+              !event.modifierFlags.contains(.command), let number = optionKey(text), let question = state.question else { return true }
+        onPick?(question, number)
+        return false
+    }
+
+    private func updatePlaceholder() {
+        let hint = state.question.flatMap { Self.answerKeysHint($0.options.map(\.number)) }
+        placeholder.stringValue = hint ?? String(localized: "Message \(agentName)", comment: "chat view (#593): placeholder of the message box; %@ is the agent (Claude Code, Codex)")
+    }
+
+    /// Read out by VoiceOver now (a question, a note under the box, a new reply).
+    func announce(_ text: String) {
+        guard !text.isEmpty else { return }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
     var questionButtons: [NSButton] { questionBox.arrangedSubviews.compactMap { $0 as? NSButton } }
@@ -292,6 +347,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         unsentNote = String(localized: "The message is in \(agentName)'s input but was not sent. Show CLI to check it.",
                             comment: "chat view (#593): the message was typed into the agent's input but Return was not pressed; %@ is the agent (Claude Code, Codex)")
         apply(state, force: true)
+        announce(unsentNote ?? "")
     }
 
     /// A picked option cmds could not press (a selector it does not recognise in full, #1028): said under the box
@@ -300,6 +356,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         cannotPickNote = String(localized: "cmds cannot answer this question from the chat. Show CLI to answer it there.",
                                 comment: "chat view (#1028): a question option was clicked but cmds could not press it")
         apply(state, force: true)
+        announce(cannotPickNote ?? "")
     }
 
     private var cannotPickNote: String?

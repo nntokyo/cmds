@@ -44,6 +44,38 @@ final class ChatTests: XCTestCase {
         add(attachment)
     }
 
+    /// A reply's code block, heading and list are drawn, not shown as typed Markdown (#1028).
+    func testReplyBlocksDrawn() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #endif
+        let app = XCUIApplication(bundleIdentifier: "tokyo.n-n.cmds.companion")
+        app.launchArguments = ["-mock", "-noNotify", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+
+        let workspace = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "api-server")).firstMatch
+        XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+        workspace.tap()
+        let toggle = app.segmentedControls["pane.chatToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.buttons["Chat"].tap()
+
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "5 attempts per minute")).firstMatch
+            .waitForExistence(timeout: 10), "reply not shown")
+        let code = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Code, ts")).firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 5), "no code block")
+        XCTAssertTrue((code.value as? String)?.contains("rateLimit") == true, "code block without its code")
+        let heading = app.staticTexts["Change"]
+        XCTAssertTrue(heading.exists, "heading not drawn")
+        let fences = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "```", "## "))
+        XCTAssertEqual(fences.count, 0, "Markdown shown as typed")
+        XCTAssertTrue(app.staticTexts["Limit per IP"].exists, "list item not drawn")
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     /// A half-written message and the Chat choice stay while the person looks at the terminal or leaves the pane (#1028).
     func testDraftAndChatChoiceStay() throws {
         #if !targetEnvironment(simulator)

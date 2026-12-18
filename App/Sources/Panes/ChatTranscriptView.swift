@@ -469,6 +469,7 @@ final class ChatTranscriptView: NSView {
         defer {
             if wasShown, newItems.count > oldCount, oldCount > 0, !isScrolledToBottom { hasNew = true }
             updateJumpButton()
+            if wasShown, oldCount > 0, newItems.count > oldCount { announceReply(in: newItems[oldCount...]) }
         }
         let restoringNow = wasShown ? nil : restoring
         if let restoringNow, firstShown == nil {
@@ -532,6 +533,22 @@ final class ChatTranscriptView: NSView {
     }
 
     private var wasShown = false
+
+    /// A new reply read out by VoiceOver (#1028), only in the chat that has the keys: the newest one, shortened.
+    private func announceReply(in added: ArraySlice<ChatTranscript.Item>) {
+        guard NSWorkspace.shared.isVoiceOverEnabled, window?.isKeyWindow == true, hasKeyFocus else { return }
+        let replies = added.compactMap { item -> String? in
+            if case .reply(let text) = item { return text }
+            return nil
+        }
+        guard let reply = replies.last?.trimmingCharacters(in: .whitespacesAndNewlines), !reply.isEmpty else { return }
+        let short = reply.count > Self.announcedLength ? String(reply.prefix(Self.announcedLength)) + "…" : reply
+        let agent = composer.agentName
+        composer.announce(String(localized: "\(agent) replied: \(short)",
+                                 comment: "chat view (#1028): VoiceOver announcement of a new reply; %1$@ is the agent (Claude Code), %2$@ the start of its reply"))
+    }
+
+    static let announcedLength = 300
 
     /// "Show Earlier" at the top while older items are hidden; the empty note when there is nothing.
     private func updateChrome() {
@@ -1043,6 +1060,9 @@ final class ChatTranscriptView: NSView {
         case "up": (126, String(UnicodeScalar(NSUpArrowFunctionKey)!))
         case "down": (125, String(UnicodeScalar(NSDownArrowFunctionKey)!))
         case "tab": (48, "\t")
+        // A digit key (#1028: answers the question from the empty box).
+        case "1", "2", "3", "4", "5", "6", "7", "8", "9":
+            ([18, 19, 20, 21, 23, 22, 26, 28, 25][Int(name)! - 1], name)
         default: (0, "")
         }
         guard !characters.isEmpty, let window,
