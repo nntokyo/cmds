@@ -73,6 +73,9 @@ final class PreviewFileStore {
             if case .loading? = entries[stuck] { entries[stuck] = nil }
             pending = nil
             pendingRequest = nil
+            // This request is the newest: an older waiting one goes too.
+            if let older = waiting?.key, older != key, case .loading? = entries[older] { entries[older] = nil }
+            waiting = nil
         }
         if pending != nil {
             if let older = waiting?.key, older != key, case .loading? = entries[older] { entries[older] = nil }
