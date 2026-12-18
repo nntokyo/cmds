@@ -138,4 +138,70 @@ final class VTCorpusTests: XCTestCase {
         XCTAssertTrue(VTCorpus.randomCuts(length: 100, count: 50, seed: 3).allSatisfy { (1..<100).contains($0) })
         XCTAssertEqual(VTCorpus.randomCuts(length: 1, count: 5, seed: 3), [])
     }
+
+    // MARK: Review findings (agy, PR 7a)
+
+    func testRunsPastTheEdgeOrBrokenDoNotTrap() {
+        typealias Row = VTCorpus.Screen.Row
+        let red = TerminalStyle(foreground: .palette(1))
+        for run in [StyleRun(column: 85, length: 2, style: red), StyleRun(column: 5, length: -1, style: red),
+                    StyleRun(column: -5, length: 2, style: red), StyleRun(column: Int.max, length: 1, style: red),
+                    StyleRun(column: 3, length: Int.max, style: red)] {
+            let cells = VTCorpus.cells(Row(text: "abc", runs: [run]), columns: 80)
+            XCTAssertLessThanOrEqual(cells.count, VTScreen.maxColumns)
+        }
+        XCTAssertEqual(VTCorpus.cells(Row(text: "ab", runs: []), columns: -3).count, 2)
+    }
+
+    func testTextAndRunsPastTheEdgeAreCompared() {
+        typealias Row = VTCorpus.Screen.Row
+        let e = VTCorpus.Screen(rows: [Row(text: String(repeating: "a", count: 80), runs: [])], history: [], cursor: [0, 0])
+        let a = VTCorpus.Screen(rows: [Row(text: String(repeating: "a", count: 85), runs: [])], history: [], cursor: [0, 0])
+        XCTAssertEqual(VTCorpus.compare(expected: e, actual: a, columns: 80).map(\.column), [80])
+    }
+
+    func testHistoryOfDifferentLengthsDiffers() {
+        typealias Row = VTCorpus.Screen.Row
+        let row = Row(text: "old", runs: [])
+        let e = VTCorpus.Screen(rows: [], history: [row, row], cursor: [0, 0])
+        let a = VTCorpus.Screen(rows: [], history: [row], cursor: [0, 0])
+        XCTAssertEqual(VTCorpus.compare(expected: e, actual: a, columns: 10).map(\.row), [-2])
+        XCTAssertEqual(VTCorpus.compare(expected: a, actual: e, columns: 10).map(\.kind), [.missingRow])
+    }
+
+    func testOwnWidthsShowAWidthDisagreement() {
+        // libghostty's row (text only) against a row whose engine gave "x" two cells: "A" lands one column later.
+        typealias Row = VTCorpus.Screen.Row
+        let e = VTCorpus.Screen(rows: [Row(text: "xA", runs: [])], history: [], cursor: [0, 0])
+        let a = VTCorpus.Screen(rows: [Row(text: "xA", runs: [], widths: [2, 1])], history: [], cursor: [0, 0])
+        let differences = VTCorpus.compare(expected: e, actual: a, columns: 5)
+        XCTAssertEqual(differences.first?.kind, .text)
+        XCTAssertEqual(differences.first?.column, 1)
+        // The own engine's rows carry their widths.
+        var t = VTTerminal(rows: 1, columns: 6)
+        t.feed(Array("日a".utf8))
+        XCTAssertEqual(VTCorpus.Screen(t, historyRows: 0).rows[0].widths, [2, 1])
+    }
+
+    func testRecordingsWithUnknownDirectionsAreRefused() {
+        XCTAssertThrowsError(try VTCorpus.outputRecords(Data(count: 24)))
+        var bigEndian = [UInt8](repeating: 0, count: 24)
+        bigEndian[23] = UInt8(ascii: "o")
+        XCTAssertThrowsError(try VTCorpus.outputRecords(Data(bigEndian)))
+    }
+
+    func testResizeOffsetsOutsideTheOutputDoNotTrap() throws {
+        var c = try VTCorpus.load("styles-wrap")
+        let json = #"{"columns": 20, "rows": 12, "resizes": [{"offset": 0, "columns": 10, "rows": 4}]}"#
+        c = VTCorpus.Case(name: c.name, output: c.output, meta: try JSONDecoder().decode(VTCorpus.Meta.self, from: Data(json.utf8)),
+                          expected: nil)
+        XCTAssertEqual(VTCorpus.replay(c).screen.columns, 10)
+        XCTAssertEqual(VTCorpus.randomCuts(length: 100, count: -1, seed: 1), [])
+    }
+
+    func testPrintedSpacesAreTrimmedLikeBlanks() {
+        var t = VTTerminal(rows: 1, columns: 10)
+        t.feed(Array("a   ".utf8))
+        XCTAssertEqual(t.screen.styledRows()[0].text, "a")
+    }
 }

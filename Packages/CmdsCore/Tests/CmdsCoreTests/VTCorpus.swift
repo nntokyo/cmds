@@ -11,8 +11,10 @@ import Foundation
 /// - `libghostty.json` (optional): libghostty's screen after the same bytes, `{"rows": [StyledRow], "history":
 ///   [StyledRow], "cursor": [row, column]}`, rows as `{"text": "…", "runs": [[column, length, …]]}`.
 enum VTCorpus {
-    /// Largest recording a case may have (the design's bound).
+    /// Most output a case may have (the design's bound); its files are checked before they are read.
     static let maxCaseBytes = 4 << 20
+    /// Largest `output.rec` read: the output plus input records and headers.
+    static let maxRecordingBytes = 2 * maxCaseBytes
 
     struct Case {
         let name: String
@@ -45,6 +47,9 @@ enum VTCorpus {
         struct Row: Codable, Equatable {
             var text: String
             var runs: [StyleRun]
+            /// The width of each character of `text`, when the engine knows its cells (the own engine). libghostty's
+            /// rows carry only text, so their widths are taken from `VTWidth`.
+            var widths: [Int]? = nil
         }
         var rows: [Row]
         var history: [Row] = []
@@ -66,10 +71,24 @@ enum VTCorpus {
         }
 
         init(_ terminal: VTTerminal, historyRows: Int) {
-            let row = { (r: StyledRow) in Row(text: r.text, runs: r.runs) }
-            rows = terminal.screen.styledRows().map(row)
-            history = terminal.screen.historyStyledRows(maxRows: historyRows).map(row)
+            rows = terminal.screen.grid.map(Self.row)
+            history = terminal.screen.scrollback.suffix(max(0, historyRows)).map(Self.row)
             cursor = [terminal.screen.cursorRow, terminal.screen.cursorColumn]
+        }
+
+        /// A row of the own engine with the width of each of its characters.
+        static func row(_ vtRow: VTRow) -> Row {
+            let styled = VTScreen.styled(vtRow)
+            var widths: [Int] = []
+            var joined = ""
+            for cell in vtRow.cells where !cell.isWideTail {
+                joined += cell.text.isEmpty ? " " : cell.text
+                widths.append(max(1, Int(cell.width)))
+            }
+            // Cells whose text joins the one before (an orphan mark) do not map one to one: widths unknown.
+            let count = styled.text.count
+            let known = joined.count == widths.count && count <= widths.count
+            return Row(text: styled.text, runs: styled.runs, widths: known ? Array(widths.prefix(count)) : nil)
         }
     }
 
@@ -77,12 +96,16 @@ enum VTCorpus {
         case truncated(offset: Int)
         case tooLarge(Int)
         case badSize(String)
+        case badRecord(offset: Int)
+        case fileTooLarge(String)
 
         var description: String {
             switch self {
             case .truncated(let offset): return "recording ends inside a record at byte \(offset)"
             case .tooLarge(let bytes): return "case output is \(bytes) bytes, more than \(maxCaseBytes)"
             case .badSize(let why): return "bad case.json: \(why)"
+            case .badRecord(let offset): return "record at byte \(offset) has an unknown direction"
+            case .fileTooLarge(let name): return "\(name) is larger than the corpus allows"
             }
         }
     }
@@ -100,23 +123,35 @@ enum VTCorpus {
 
     static func load(_ name: String) throws -> Case {
         let dir = folder.appendingPathComponent(name)
-        let output = try outputRecords(Data(contentsOf: dir.appendingPathComponent("output.rec")))
+        /// A file's bytes, refused before reading when it is larger than `limit`.
+        func read(_ file: String, limit: Int) throws -> Data {
+            let url = dir.appendingPathComponent(file)
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max
+            guard size <= limit else { throw LoadError.fileTooLarge(file) }
+            return try Data(contentsOf: url)
+        }
+        let output = try outputRecords(read("output.rec", limit: maxRecordingBytes))
         guard output.count <= maxCaseBytes else { throw LoadError.tooLarge(output.count) }
-        let meta = try JSONDecoder().decode(Meta.self, from: Data(contentsOf: dir.appendingPathComponent("case.json")))
-        guard meta.columns > 0, meta.rows > 0 else { throw LoadError.badSize("size \(meta.columns)x\(meta.rows)") }
-        for resize in meta.resizes where resize.columns <= 0 || resize.rows <= 0 || resize.offset < 0 {
+        let meta = try JSONDecoder().decode(Meta.self, from: read("case.json", limit: 1 << 16))
+        guard (1...VTScreen.maxColumns).contains(meta.columns), (1...VTScreen.maxRows).contains(meta.rows) else {
+            throw LoadError.badSize("size \(meta.columns)x\(meta.rows)")
+        }
+        for resize in meta.resizes where resize.columns <= 0 || resize.rows <= 0 || resize.offset < 0
+            || resize.offset > output.count {
             throw LoadError.badSize("resize at \(resize.offset)")
         }
-        let expectedURL = dir.appendingPathComponent("libghostty.json")
-        let expected = FileManager.default.fileExists(atPath: expectedURL.path)
-            ? try JSONDecoder().decode(Screen.self, from: Data(contentsOf: expectedURL)) : nil
+        let expectedFile = "libghostty.json"
+        let expected = FileManager.default.fileExists(atPath: dir.appendingPathComponent(expectedFile).path)
+            ? try JSONDecoder().decode(Screen.self, from: read(expectedFile, limit: maxCaseBytes)) : nil
         return Case(name: name, output: output, meta: meta, expected: expected)
     }
 
     /// The output bytes of a macOS `script -r` recording. Each record is a header — length (UInt64), seconds
     /// (UInt64), microseconds (UInt32), direction (UInt32: `s` start, `i` input, `o` output, `e` end), little-endian
-    /// — then `length` bytes. Input and the start/end records are skipped.
+    /// — then `length` bytes. Input and the start/end records are skipped; another direction is a broken (or
+    /// big-endian) file.
     static func outputRecords(_ data: Data) throws -> [UInt8] {
+        guard data.count <= maxRecordingBytes else { throw LoadError.fileTooLarge("output.rec") }
         let bytes = [UInt8](data)
         var out: [UInt8] = []
         var i = 0
@@ -127,6 +162,7 @@ enum VTCorpus {
             guard bytes.count - i >= 24 else { throw LoadError.truncated(offset: i) }
             let length = number(i, 8)
             let direction = number(i + 20, 4)
+            guard "sioe".utf8.contains(where: { UInt64($0) == direction }) else { throw LoadError.badRecord(offset: i) }
             i += 24
             guard length <= UInt64(bytes.count - i) else { throw LoadError.truncated(offset: i - 24) }
             if direction == UInt64(UInt8(ascii: "o")) { out += bytes[i..<i + Int(length)] }
@@ -136,14 +172,16 @@ enum VTCorpus {
     }
 
     /// Feeds `output` in pieces cut where `cuts` says (sorted offsets), taking the case's resizes at their offsets.
-    static func replay(_ c: Case, cuts: [Int] = [], historyRows: Int = 1000) -> VTTerminal {
+    static func replay(_ c: Case, cuts: [Int] = []) -> VTTerminal {
         var terminal = VTTerminal(rows: c.meta.rows, columns: c.meta.columns)
         var stops = Set(cuts.filter { $0 > 0 && $0 < c.output.count })
-        for resize in c.meta.resizes where resize.offset < c.output.count { stops.insert(resize.offset) }
+        for resize in c.meta.resizes where resize.offset > 0 && resize.offset < c.output.count { stops.insert(resize.offset) }
+        // A resize at offset 0 comes before any output; one at the end after all of it.
+        for resize in c.meta.resizes where resize.offset == 0 { terminal.resize(rows: resize.rows, columns: resize.columns) }
         var start = 0
         for stop in stops.sorted() + [c.output.count] {
             terminal.feed(c.output[start..<stop])
-            for resize in c.meta.resizes where resize.offset == stop {
+            for resize in c.meta.resizes where resize.offset == stop && stop > 0 {
                 terminal.resize(rows: resize.rows, columns: resize.columns)
             }
             start = stop
@@ -153,7 +191,7 @@ enum VTCorpus {
 
     /// `count` random cut points in `0..<length`, from a seeded generator so a failure can be replayed.
     static func randomCuts(length: Int, count: Int, seed: UInt64) -> [Int] {
-        guard length > 1 else { return [] }
+        guard length > 1, count > 0 else { return [] }
         var generator = SplitMix64(seed: seed)
         return (0..<count).map { _ in Int(generator.next() % UInt64(length - 1)) + 1 }.sorted()
     }
@@ -167,20 +205,27 @@ enum VTCorpus {
         var style: TerminalStyle
     }
 
-    /// A row's cells, `columns` of them: graphemes laid out by their width (`VTWidth`), the rest blank, styles from
-    /// the runs. Spaces and blanks are the same cell.
+    /// A row's cells: graphemes laid out by their width (the row's own widths, else `VTWidth`), blanks after them,
+    /// styles from the runs. At least `columns` cells, more when the text or a run goes past the edge (up to
+    /// `VTScreen.maxColumns`), so nothing past the edge is dropped unseen. Spaces and blanks are the same cell.
     static func cells(_ row: Screen.Row, columns: Int) -> [Cell] {
-        var cells = Array(repeating: Cell(text: "", width: 1, style: .plain), count: columns)
-        var column = 0
-        for character in row.text where column < columns {
-            let width = max(1, VTWidth.width(of: Array(character.unicodeScalars)))
-            cells[column].text = character == " " ? "" : String(character)
-            cells[column].width = width
-            for tail in column + 1..<min(column + width, columns) { cells[tail] = Cell(text: "", width: 0, style: .plain) }
-            column += width
+        let limit = VTScreen.maxColumns
+        var laid: [Cell] = []
+        let widths = row.widths.flatMap { $0.count == row.text.count ? $0 : nil }
+        for (i, character) in row.text.enumerated() where laid.count < limit {
+            let width = min(2, max(1, widths?[i] ?? VTWidth.width(of: Array(character.unicodeScalars))))
+            laid.append(Cell(text: character == " " ? "" : String(character), width: width, style: .plain))
+            if width == 2 { laid.append(Cell(text: "", width: 0, style: .plain)) }
         }
+        let runEnd = row.runs.map { $0.length > limit - min($0.column, limit) ? limit : $0.column + $0.length }.max() ?? 0
+        let count = min(limit, max(max(0, columns), laid.count, runEnd))
+        var cells = Array(laid.prefix(count))
+        cells += Array(repeating: Cell(text: "", width: 1, style: .plain), count: count - cells.count)
         for run in row.runs {
-            for c in max(0, run.column)..<min(run.end, columns) { cells[c].style = run.style }
+            let lower = max(0, run.column)
+            let upper = run.length > count - min(lower, count) ? count : min(count, lower + max(0, run.length))
+            guard lower < upper else { continue }
+            for c in lower..<upper { cells[c].style = run.style }
         }
         return cells
     }
@@ -208,9 +253,13 @@ enum VTCorpus {
                                               actual: a.map { "\"\($0.text)\"" } ?? "none"))
                 return
             }
-            let ec = cells(e, columns: columns), ac = cells(a, columns: columns)
+            var ec = cells(e, columns: columns), ac = cells(a, columns: columns)
+            let width = max(ec.count, ac.count)
+            let blank = Cell(text: "", width: 1, style: .plain)
+            ec += Array(repeating: blank, count: width - ec.count)
+            ac += Array(repeating: blank, count: width - ac.count)
             for kind in [Difference.Kind.text, .width, .style] {
-                for c in 0..<columns {
+                for c in 0..<width {
                     let (x, y) = (ec[c], ac[c])
                     let found: (String, String)?
                     switch kind {
@@ -229,10 +278,10 @@ enum VTCorpus {
             compareRows(expected.rows.indices.contains(r) ? expected.rows[r] : nil,
                         actual.rows.indices.contains(r) ? actual.rows[r] : nil, row: r)
         }
-        let shared = min(expected.history.count, actual.history.count)
-        for back in stride(from: 1, through: shared, by: 1) {
-            compareRows(expected.history[expected.history.count - back], actual.history[actual.history.count - back],
-                        row: -back)
+        // History from the newest row up; a row only one side has is a difference.
+        for back in stride(from: 1, through: max(expected.history.count, actual.history.count), by: 1) {
+            compareRows(back <= expected.history.count ? expected.history[expected.history.count - back] : nil,
+                        back <= actual.history.count ? actual.history[actual.history.count - back] : nil, row: -back)
         }
         if expected.cursor != actual.cursor {
             differences.append(Difference(row: expected.cursor.first ?? 0, column: expected.cursor.last ?? 0,

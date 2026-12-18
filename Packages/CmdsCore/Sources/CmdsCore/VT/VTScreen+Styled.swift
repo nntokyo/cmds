@@ -3,8 +3,8 @@ import Foundation
 /// The screen read as `StyledRow`s, the form `TerminalSurface.visibleStyledRows` gives for libghostty (#1047): the
 /// corpus compares the two engines in it, and the app can read the own engine the same way later.
 extension VTScreen {
-    /// The visible rows: each row's text (wide tails skipped, blank cells as spaces, trailing spaces kept only up to
-    /// the last styled cell) and its style runs.
+    /// The visible rows: each row's text (wide tails skipped, blank cells and spaces as spaces, trailing spaces kept
+    /// only up to the last styled cell) and its style runs.
     public func styledRows() -> [StyledRow] {
         grid.map(Self.styled)
     }
@@ -25,7 +25,8 @@ extension VTScreen {
             let width = max(1, Int(cell.width))
             let style = terminalStyle(cell.style)
             text += cell.text.isEmpty ? " " : cell.text
-            if !cell.text.isEmpty || !style.isPlain { kept = text.count }
+            // A printed space with no style is a blank as libghostty's text reads it.
+            if (!cell.text.isEmpty && cell.text != " ") || !style.isPlain { kept = text.count }
             if !style.isPlain {
                 if let last = runs.last, last.style == style, last.end == column {
                     runs[runs.count - 1].length += width
