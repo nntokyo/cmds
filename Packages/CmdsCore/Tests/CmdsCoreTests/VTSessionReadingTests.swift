@@ -47,17 +47,17 @@ final class VTSessionReadingTests: XCTestCase {
         waitFor(wrapped, "end")
         XCTAssertEqual(wrapped.screenText(0...1), "abcdefghijKLM")
         XCTAssertEqual(wrapped.scrollbackText(maxLines: 10), "abcdefghijKLM\nend")
-        XCTAssertEqual(wrapped.visibleText(), "abcdefghij\nKLM\nend", "the viewport is not joined")
+        XCTAssertEqual(wrapped.visibleText(), "abcdefghij\nKLM\nend\n", "the viewport is not joined")
         session.close()
         wrapped.close()
     }
 
     func testAlternateScreenHasNoHistory() throws {
-        let session = try session("1\r\n2\r\n3\r\n4\r\n5\u{1B}[?1049hfull screen app")
+        let session = try session("1\r\n2\r\n3\r\n4\r\n5\u{1B}[?1049h\u{1B}[Hfull screen app")
         waitFor(session, "full screen app")
         XCTAssertEqual(session.scrollbar().offset, 0)
         XCTAssertEqual(session.historyRows(maxRows: 10), [])
-        XCTAssertEqual(session.visibleText(), "full screen app\n\n\n")
+        XCTAssertEqual(session.visibleText(), "full scree\nn app\n\n")
         session.close()
     }
 
