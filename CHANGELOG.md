@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.153.0] - 2026-12-19
+
 ### Added
 
 - Schedules window (#1045): Return edits, Space turns on or off, Delete removes, ⌘N adds and ⌘D duplicates the
