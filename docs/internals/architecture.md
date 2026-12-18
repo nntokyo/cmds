@@ -434,7 +434,8 @@ CLI `cmds-cli/ScheduleCommands.swift`. Behaviour: [guide/schedules.md](../guide/
   `ScheduleRunTiming.step` says. Claude Code is idle by `PaneReadiness.isAgentIdle`; Codex, which has no hooks in
   cmds, only by the stricter `PaneReadiness.isCodexIdle` (its session file matched and quiet for 90 s, the screen
   unchanged for 5 s, no `esc to interrupt` in the bottom lines). Each typing step moves the
-  run on, so nothing is typed twice. Ended runs go to the history (50 per schedule, 300 in all, 90 days).
+  run on, so nothing is typed twice. Ended runs go to the history (50 per schedule, 300 in all, 90 days;
+  each schedule's newest run is kept before the rest, so frequent schedules do not push out a daily one's last run).
 - **Events**: `ScheduleRunner.changes` (separate from `AppController.changes`) → socket events `schedule.changed`,
   `schedule.run`. `schedule.*` is not in `RemoteAPIPolicy.allowedMethods`.
 - **Logging**: `Logger` category `schedule` with ids, states and reason codes only; prompts and commands never.

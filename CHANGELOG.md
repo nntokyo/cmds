@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Schedules: a daily or weekly schedule keeps its last run in the history (Schedules window, `cmds schedule`, the
+  phone) even when other schedules run every few minutes; they used to push it out after a day or so (#1024).
+
 ## [0.147.0] - 2026-12-18
 
 ### Fixed

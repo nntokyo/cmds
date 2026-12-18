@@ -145,19 +145,26 @@ public enum ScheduleStore {
 
 public enum ScheduleHistory {
     /// Newest first, at most `maxRunsPerSchedule` per schedule and `maxRuns` in all, none older than `runRetention`.
+    /// Each schedule's newest run is kept first (for up to half of `maxRuns` schedules), so schedules that run every
+    /// few minutes do not push out the last run of a daily or weekly one (its `lastRun`, #1024).
     public static func trimmed(_ runs: [ScheduleRun], now: Date = Date()) -> [ScheduleRun] {
-        let sorted = runs.sorted { $0.lastActivityAt > $1.lastActivityAt }
+        let sorted = runs.filter { now.timeIntervalSince($0.lastActivityAt) <= ScheduleLimits.runRetention }
+            .sorted { $0.lastActivityAt > $1.lastActivityAt }
         var perSchedule: [String: Int] = [:]
-        var kept: [ScheduleRun] = []
-        for run in sorted {
-            guard kept.count < ScheduleLimits.maxRuns else { break }
-            guard now.timeIntervalSince(run.lastActivityAt) <= ScheduleLimits.runRetention else { continue }
+        var keep = Set<Int>()
+        for (index, run) in sorted.enumerated() where perSchedule[run.scheduleID] == nil {
+            guard keep.count < ScheduleLimits.maxRuns / 2 else { break }
+            perSchedule[run.scheduleID] = 1
+            keep.insert(index)
+        }
+        for (index, run) in sorted.enumerated() where !keep.contains(index) {
+            guard keep.count < ScheduleLimits.maxRuns else { break }
             let count = perSchedule[run.scheduleID, default: 0]
             guard count < ScheduleLimits.maxRunsPerSchedule else { continue }
             perSchedule[run.scheduleID] = count + 1
-            kept.append(run)
+            keep.insert(index)
         }
-        return kept
+        return sorted.indices.filter(keep.contains).map { sorted[$0] }
     }
 
 }
