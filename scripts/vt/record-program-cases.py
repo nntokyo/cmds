@@ -32,6 +32,16 @@ CASES = {
                     [(1.0, b"5G"), (0.3, b"Ainserted text \xe6\x97\xa5\xe6\x9c\xac\x1b"), (0.3, b":split\r"),
                      (0.4, b"\x17w"), (0.3, b"G"), (0.3, b":set number\r"), (0.4, b":qa!\r")]),
     "program-tput": ("sh tput-demo.sh", []),
+    "program-seq-scroll": ("seq 1 200", []),
+    # An interactive shell with a coloured prompt marked by OSC 133, commands typed and run.
+    "program-shell": ("PS1='\\[\\033]133;A\\007\\033[1;34m\\]corpus\\[\\033[0m\\] \\$ \\[\\033]133;B\\007\\]' "
+                      "BASH_SILENCE_DEPRECATION_WARNING=1 /bin/bash --noprofile --norc -i",
+                      [(0.8, b"echo '\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e'; printf 'tabs:\\tx\\ty\\n'\r"), (0.5, b"ls src\r"),
+                       (0.5, b"printf '\\033[31mred\\033[0m\\n'\r"), (0.5, b"exit\r")]),
+    # Synchronized output (mode 2026) around a full redraw, as agents draw.
+    "program-sync-output": ("sh sync-demo.sh", []),
+    # Graphemes whose width terminals disagree on: ZWJ sequences, flags, keycaps, VS16/VS15, modifiers.
+    "program-emoji": ("sh emoji-demo.sh", []),
 }
 
 TPUT_DEMO = r"""
@@ -49,6 +59,27 @@ tput cup 22 0
 """
 
 
+SYNC_DEMO = r"""
+for frame in 1 2 3; do
+  printf '\033[?2026h\033[H\033[2J'
+  i=1; while [ $i -le 10 ]; do printf 'frame %s row %s\033[K\r\n' "$frame" "$i"; i=$((i + 1)); done
+  printf '\033[7m status: frame %s \033[0m\033[?2026l' "$frame"
+done
+printf '\r\n'
+"""
+
+EMOJI_DEMO = r"""
+printf 'zwj  [\360\237\221\250\342\200\215\360\237\221\251\342\200\215\360\237\221\247]|\r\n'
+printf 'flag [\360\237\207\257\360\237\207\265\360\237\207\272\360\237\207\270]|\r\n'
+printf 'key  [1\357\270\217\342\203\243#\342\203\243]|\r\n'
+printf 'vs16 [\342\235\244\357\270\217\342\230\272\357\270\217]|\r\n'
+printf 'vs15 [\360\237\230\200\357\270\216]|\r\n'
+printf 'tone [\360\237\221\213\360\237\217\277]|\r\n'
+printf 'mark [e\314\201\314\202 a\314\210]|\r\n'
+printf 'cjk  [\357\274\241\357\274\242 \357\275\261 \352\260\200]|\r\n'
+"""
+
+
 def make_scratch():
     root = tempfile.mkdtemp(prefix="vt-corpus-")
     os.makedirs(os.path.join(root, "src"))
@@ -61,6 +92,8 @@ def make_scratch():
         for i in range(1, 61):
             f.write(f"line {i}: the quick brown fox jumps over the lazy dog" + (" 日本語" if i % 7 == 0 else "") + "\n")
     open(os.path.join(root, "tput-demo.sh"), "w").write(TPUT_DEMO)
+    open(os.path.join(root, "sync-demo.sh"), "w").write(SYNC_DEMO)
+    open(os.path.join(root, "emoji-demo.sh"), "w").write(EMOJI_DEMO)
     env = dict(os.environ, GIT_AUTHOR_NAME="Corpus", GIT_AUTHOR_EMAIL="corpus@example.com",
                GIT_COMMITTER_NAME="Corpus", GIT_COMMITTER_EMAIL="corpus@example.com")
     git = lambda *a, **k: subprocess.run(["git", "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false", *a],
