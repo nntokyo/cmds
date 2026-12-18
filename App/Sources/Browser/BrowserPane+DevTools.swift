@@ -131,8 +131,7 @@ extension BrowserPane {
         let isStaged = files.first?.staging != nil
         if via == .drop || (via == .auto && !isField) {
             guard !isStaged else {
-                if let id = files.first?.staging { BrowserUploadStaging.discard(id) }
-                throw RPCError.invalidParams("files over \(BrowserUpload.describe(BrowserUpload.maxBytes)) together go only through the page's file dialog: aim at its file field or label, or use via chooser on the button that opens it")
+                throw RPCError.invalidParams(BrowserUpload.largeDropRefusal)
             }
             return try await scriptUpload(target, files: files)
         }
@@ -140,7 +139,7 @@ extension BrowserPane {
             if probe["disabled"]?.boolValue == true { throw RPCError.invalidParams("\(name) is disabled") }
             if files.count > 1, probe["multiple"]?.boolValue != true { throw RPCError.invalidParams("\(name) takes one file") }
         }
-        let staged = try isStaged ? BrowserUploadStaging.take(files) : BrowserUploadStaging.stage(files)
+        let staged = try isStaged ? BrowserUploadStaging.take(files, pane: paneID) : BrowserUploadStaging.stage(files)
         let armed = pageDelegate.armFiles(staged.urls, page: webView.url, seconds: BrowserUpload.chooserWait)
         // Any other dialog while this runs (a second one the page opens, a frame of another site) is refused, not shown.
         pageDelegate.agentClicking(for: BrowserEval.defaultTimeout + BrowserUpload.chooserWait)

@@ -61,6 +61,11 @@ public enum BrowserUpload {
     /// All files together through a staging folder (#1041): they reach only the page's file dialog, never a script.
     public static let maxStagedBytes = 1024 * 1024 * 1024
 
+    /// Why large files are not dropped (said before any folder is asked for, and by the app).
+    public static var largeDropRefusal: String {
+        "files over \(describe(maxBytes)) together go only through the page's file dialog: aim at its file field or label, or use via chooser on the button that opens it"
+    }
+
     /// "20 MB", "1 GB": a limit as said in messages.
     public static func describe(_ bytes: Int) -> String {
         bytes >= 1024 * 1024 * 1024 ? "\(bytes / 1024 / 1024 / 1024) GB" : "\(bytes / 1024 / 1024) MB"
@@ -89,7 +94,11 @@ public enum BrowserUpload {
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else { throw Invalid(description: "no such file: \(path)") }
         guard !isDirectory.boolValue else { throw Invalid(description: "\(path) is a folder") }
-        let size = (try? fileManager.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        // A plain file only (not /dev/zero, a pipe or a socket), its size read for sure.
+        var info = stat()
+        guard stat(url.path, &info) == 0 else { throw Invalid(description: "cannot read \(path)") }
+        guard (info.st_mode & S_IFMT) == S_IFREG else { throw Invalid(description: "\(path) is not a plain file") }
+        let size = Int(info.st_size)
         guard size <= limit else { throw Invalid(description: "\(path) is larger than \(describe(limit))") }
         return (url, size)
     }
@@ -110,7 +119,18 @@ public enum BrowserUpload {
         guard total <= maxStagedBytes else { throw Invalid(description: "the files are larger than \(describe(maxStagedBytes)) together") }
         let (id, root) = try folder()
         let rootURL = URL(fileURLWithPath: root, isDirectory: true)
-        return try checked.enumerated().map { index, item in
+        // A copy that fails halfway leaves nothing behind (the app also drops an unused folder after a while).
+        do {
+            return try copy(checked, into: rootURL, id: id, fileManager: fileManager)
+        } catch {
+            try? fileManager.removeItem(at: rootURL)
+            throw error
+        }
+    }
+
+    private static func copy(_ checked: [(url: URL, size: Int)], into rootURL: URL, id: String,
+                             fileManager: FileManager) throws -> [File] {
+        try checked.enumerated().map { index, item in
             let holder = rootURL.appendingPathComponent(String(index), isDirectory: true)
             try fileManager.createDirectory(at: holder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             let target = holder.appendingPathComponent(item.url.lastPathComponent, isDirectory: false)
@@ -152,14 +172,17 @@ public enum BrowserUpload {
         var total = 0
         let staging = items.first?["staging"]?.stringValue
         return try items.map { item in
-            guard let name = item["name"]?.stringValue, !name.isEmpty, name.count <= 255, !name.contains("/"),
-                  name != ".", name != ".." else { throw RPCError.invalidParams("each file needs a plain name") }
+            // No control characters (a name goes into uploads.log and the sidebar text).
+            guard let name = item["name"]?.stringValue, !name.isEmpty, name.utf8.count <= 255, !name.contains("/"),
+                  name != ".", name != "..", !name.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else {
+                throw RPCError.invalidParams("each file needs a plain name")
+            }
             let type = item["type"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? SyncFile.mimeType(forFileName: name)
             if let staging {
                 // A folder name the app made (a UUID), the same for every file.
                 // The size checked as a number first (`Int(_:)` traps on one too large).
                 guard item["staging"]?.stringValue == staging, UUID(uuidString: staging) != nil, item["data"] == nil,
-                      case .number(let raw)? = item["size"], raw >= 0, raw <= Double(maxStagedBytes) else {
+                      case .number(let raw)? = item["size"], raw >= 0, raw <= Double(maxStagedBytes), raw.rounded() == raw else {
                     throw RPCError.invalidParams("staged files need the same staging folder and a size, and no data")
                 }
                 let size = Int(raw)

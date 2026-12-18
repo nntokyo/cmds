@@ -39,6 +39,7 @@ final class BrowserUploadTests: XCTestCase {
         XCTAssertEqual(file.name, "a.txt")
         XCTAssertEqual(file.data, Data("hi".utf8))
         XCTAssertThrowsError(try BrowserUpload.read(path: folder.path), "a folder")
+        XCTAssertThrowsError(try BrowserUpload.read(path: "/dev/zero"), "not a plain file")
         XCTAssertThrowsError(try BrowserUpload.read(path: folder.appendingPathComponent("none").path))
     }
 
@@ -140,6 +141,9 @@ final class BrowserUploadTests: XCTestCase {
             ["selector": "x", "files": [["name": "a", "size": 3, "staging": .string(id), "data": "AA=="]]],
             ["selector": "x", "files": [["name": "a", "size": 3, "staging": .string(id)], ["name": "b", "data": "AA=="]]],
             ["selector": "x", "files": [["name": "a", "size": 3, "staging": .string(id)], ["name": "b", "size": 3, "staging": .string(UUID().uuidString)]]],
+            ["selector": "x", "files": [["name": "a", "size": 2.5, "staging": .string(id)]]],
+            ["selector": "x", "files": [["name": "a\nforged line", "data": "AA=="]]],
+            ["selector": "x", "files": [["name": .string(String(repeating: "é", count: 200)), "data": "AA=="]]],
             ["selector": "x", "files": [["name": "a", "size": .number(Double(BrowserUpload.maxStagedBytes)), "staging": .string(id)],
                                         ["name": "b", "size": 1, "staging": .string(id)]]],
         ]

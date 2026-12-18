@@ -148,8 +148,10 @@ extension MCPServer {
                     return path
                 }
                 // Large files (#1041): copied into a folder the app hands out, for the browser pane this tool aims at.
+                let drops = arguments["via"]?.stringValue == BrowserUpload.Via.drop.rawValue
                 let files = try BrowserUpload.prepare(paths: paths) {
-                    try CLI.uploadFolder(devToolsCall("browser.upload_folder", arguments, ["openedBy": .string(envPane)]))
+                    guard !drops else { throw BrowserUpload.Invalid(description: BrowserUpload.largeDropRefusal) }
+                    return try CLI.uploadFolder(devToolsCall("browser.upload_folder", arguments, ["openedBy": .string(envPane)]))
                 }
                 if case .object(var object) = params {
                     object["files"] = BrowserUpload.json(files)

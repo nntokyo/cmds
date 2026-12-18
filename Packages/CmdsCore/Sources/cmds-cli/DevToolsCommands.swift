@@ -151,8 +151,10 @@ extension CLI {
         let target = try usageError { try ElementTarget.parse(ctx.args.positionals[0]) }
         let files: [BrowserUpload.File]
         do {
+            let drops = ctx.args[option: "via"] == BrowserUpload.Via.drop.rawValue
             files = try BrowserUpload.prepare(paths: Array(ctx.args.positionals.dropFirst())) {
-                try uploadFolder(devToolsCall(ctx, "browser.upload_folder", ["openedBy": .string(opener)]))
+                guard !drops else { throw BrowserUpload.Invalid(description: BrowserUpload.largeDropRefusal) }
+                return try uploadFolder(devToolsCall(ctx, "browser.upload_folder", ["openedBy": .string(opener)]))
             }
         } catch let error as BrowserUpload.Invalid {
             throw CLIError(message: error.description, code: .failure)
