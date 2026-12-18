@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Chat view and iPhone chat: a message typed while Claude Code works shows in the chat (Claude Code writes it as a
+  queued command, which the chat skipped); Up recalls it too (#1028).
 - iPhone chat (#1028): a half-written message stays in its pane's box while you look at the terminal or another
   pane, and a pane opened again shows Chat if you left it there. A refused message goes back to its own pane's box
   (it could land in another pane's), and that pane's alert shows there; a pending answer no longer holds up other

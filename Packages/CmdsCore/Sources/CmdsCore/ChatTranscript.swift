@@ -83,14 +83,21 @@ public struct ChatTranscript: Equatable, Sendable {
     public mutating func append(line: some DataProtocol) {
         let data = line as? Data ?? Data(line)
         guard let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let type = entry["type"] as? String, type == "user" || type == "assistant",
-              entry["isSidechain"] as? Bool != true, entry["isMeta"] as? Bool != true,
-              let message = entry["message"] as? [String: Any] else { return }
+              let type = entry["type"] as? String,
+              entry["isSidechain"] as? Bool != true, entry["isMeta"] as? Bool != true else { return }
+        let queued = type == "attachment" ? Self.queuedPrompt(entry) : nil
+        guard queued != nil || type == "user" || type == "assistant" else { return }
         lineTime = (entry["timestamp"] as? String).flatMap(Self.time)
         // The same line can be written again: its uuid counts once.
         if let uuid = entry["uuid"] as? String {
             guard seen.insert(uuid).inserted else { return }
         }
+        if let queued {
+            // Typed while Claude Code worked: written only as a queued command, never also as a user line (#1028).
+            appendUser(queued)
+            return
+        }
+        guard let message = entry["message"] as? [String: Any] else { return }
         if type == "assistant" {
             if entry["isApiErrorMessage"] as? Bool == true {
                 let text = Self.texts(message["content"]).joined(separator: "\n")
@@ -188,6 +195,30 @@ public struct ChatTranscript: Equatable, Sendable {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         add(.reply(text: trimmed))
+    }
+
+    /// The prompt of a message the person typed while Claude Code worked (an `attachment` of type `queued_command`
+    /// from a human, in prompt mode), as a user line's content: text, or blocks with pasted images. Nil for other
+    /// attachments (task notifications, messages from other sessions).
+    static func queuedPrompt(_ entry: [String: Any]) -> Any? {
+        guard let attachment = entry["attachment"] as? [String: Any],
+              attachment["type"] as? String == "queued_command",
+              (attachment["origin"] as? [String: Any])?["kind"] as? String == "human",
+              (attachment["commandMode"] as? String ?? "prompt") == "prompt" else { return nil }
+        if let text = attachment["prompt"] as? String { return unwrappingPastes(text) }
+        guard let blocks = attachment["prompt"] as? [[String: Any]] else { return nil }
+        return blocks.map { block in
+            guard block["type"] as? String == "text", let text = block["text"] as? String else { return block }
+            var block = block
+            block["text"] = unwrappingPastes(text)
+            return block
+        }
+    }
+
+    /// Pasted text in a queued prompt comes wrapped in `<pasted_content id="1">…</pasted_content id="1">`, which a
+    /// user line does not have: the text alone.
+    static func unwrappingPastes(_ text: String) -> String {
+        text.replacingOccurrences(of: #"</?pasted_content id="\d+">"#, with: "", options: .regularExpression)
     }
 
     private mutating func appendUser(_ content: Any?) {
@@ -348,7 +379,7 @@ public final class ChatTranscriptReader: @unchecked Sendable {
     }
 
     /// The `type` of the records a chat shows, compact as Claude Code writes them and with a space after the colon.
-    private static let chatTypes = ["user", "assistant"].flatMap { type in
+    private static let chatTypes = ["user", "assistant", "queued_command"].flatMap { type in
         [Data(#""type":"\#(type)""#.utf8), Data(#""type": "\#(type)""#.utf8)]
     }
 
