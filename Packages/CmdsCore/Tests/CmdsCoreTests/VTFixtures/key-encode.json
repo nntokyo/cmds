@@ -1,0 +1,4116 @@
+{
+ "cases": [
+  {
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    117
+   ],
+   "kind": "sequence",
+   "sequence": {
+    "final": 117,
+    "key": 127
+   },
+   "test": "KittySequence: backspace"
+  },
+  {
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    59,
+    49,
+    58,
+    51,
+    117
+   ],
+   "kind": "sequence",
+   "sequence": {
+    "event": {
+     "enum": "release"
+    },
+    "final": 117,
+    "key": 127
+   },
+   "test": "KittySequence: backspace"
+  },
+  {
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    59,
+    50,
+    117
+   ],
+   "kind": "sequence",
+   "sequence": {
+    "final": 117,
+    "key": 127,
+    "mods": {
+     "shift": true
+    }
+   },
+   "test": "KittySequence: backspace"
+  },
+  {
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    59,
+    59,
+    54,
+    53,
+    117
+   ],
+   "kind": "sequence",
+   "sequence": {
+    "final": 117,
+    "key": 127,
+    "text": {
+     "bytes": [
+      65
+     ]
+    }
+   },
+   "test": "KittySequence: text"
+  },
+  {
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    59,
+    49,
+    58,
+    51,
+    59,
+    54,
+    53,
+    117
+   ],
+   "kind": "sequence",
+   "sequence": {
+    "event": {
+     "enum": "release"
+    },
+    "final": 117,
+    "key": 127,
+    "text": {
+     "bytes": [
+      65
+     ]
+    }
+   },
+   "test": "KittySequence: text"
+  },
+  {
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    59,
+    50,
+    59,
+    54,
+    53,
+    117
+   ],
+   "kind": "sequence",
+   "sequence": {
+    "final": 117,
+    "key": 127,
+    "mods": {
+     "shift": true
+    },
+    "text": {
+     "bytes": [
+      65
+     ]
+    }
+   },
+   "test": "KittySequence: text"
+  },
+  {
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    117
+   ],
+   "kind": "sequence",
+   "sequence": {
+    "final": 117,
+    "key": 127,
+    "text": {
+     "bytes": [
+      10
+     ]
+    }
+   },
+   "test": "KittySequence: text with control characters"
+  },
+  {
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    59,
+    59,
+    54,
+    53,
+    117
+   ],
+   "kind": "sequence",
+   "sequence": {
+    "final": 117,
+    "key": 127,
+    "text": {
+     "bytes": [
+      65,
+      10
+     ]
+    }
+   },
+   "test": "KittySequence: text with control characters"
+  },
+  {
+   "expected": [
+    27,
+    91,
+    65
+   ],
+   "kind": "sequence",
+   "sequence": {
+    "final": 65,
+    "key": 1
+   },
+   "test": "KittySequence: special no mods"
+  },
+  {
+   "expected": [
+    27,
+    91,
+    49,
+    59,
+    50,
+    65
+   ],
+   "kind": "sequence",
+   "sequence": {
+    "final": 65,
+    "key": 1,
+    "mods": {
+     "shift": true
+    }
+   },
+   "test": "KittySequence: special mods only"
+  },
+  {
+   "expected": [
+    27,
+    91,
+    49,
+    59,
+    50,
+    58,
+    51,
+    65
+   ],
+   "kind": "sequence",
+   "sequence": {
+    "event": {
+     "enum": "release"
+    },
+    "final": 65,
+    "key": 1,
+    "mods": {
+     "shift": true
+    }
+   },
+   "test": "KittySequence: special mods and event"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_a"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": [
+      97,
+      98,
+      99,
+      100
+     ]
+    }
+   },
+   "expected": [
+    97,
+    98,
+    99,
+    100
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: plain text"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "repeat"
+    },
+    "key": {
+     "enum": "key_a"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": [
+      97
+     ]
+    }
+   },
+   "expected": [
+    97
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: repeat with just disambiguate"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "enter"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    13
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: enter, backspace, tab"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    127
+   ],
+   "kind": "kitty",
+   "options": {
+    "backarrow_key_mode": false,
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: enter, backspace, tab"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    127
+   ],
+   "kind": "kitty",
+   "options": {
+    "backarrow_key_mode": true,
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: enter, backspace, tab"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "tab"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    9
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: enter, backspace, tab"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "release"
+    },
+    "key": {
+     "enum": "enter"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: enter, backspace, tab"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "release"
+    },
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: enter, backspace, tab"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "release"
+    },
+    "key": {
+     "enum": "tab"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: enter, backspace, tab"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "release"
+    },
+    "key": {
+     "enum": "enter"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    51,
+    59,
+    49,
+    58,
+    51,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: enter, backspace, tab"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "release"
+    },
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    59,
+    49,
+    58,
+    51,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: enter, backspace, tab"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "release"
+    },
+    "key": {
+     "enum": "tab"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    27,
+    91,
+    57,
+    59,
+    49,
+    58,
+    51,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: enter, backspace, tab"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {
+     "shift": true
+    },
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    59,
+    50,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: shift+backspace emits CSI u"
+  },
+  {
+   "event": {
+    "consumed_mods": {
+     "alt": true
+    },
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {
+     "alt": true
+    },
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    59,
+    51,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: alt+backspace emits CSI u"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "enter"
+    },
+    "mods": {
+     "shift": true
+    },
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    51,
+    59,
+    50,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: shift+enter emits CSI u"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "tab"
+    },
+    "mods": {
+     "shift": true
+    },
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    27,
+    91,
+    57,
+    59,
+    50,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: shift+tab emits CSI u"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "enter"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    91,
+    49,
+    51,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "skip": 1,
+   "test": "kitty: enter with all flags"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "control_left"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    91,
+    53,
+    55,
+    52,
+    52,
+    50,
+    59,
+    53,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "skip": 1,
+   "test": "kitty: ctrl with all flags"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "release"
+    },
+    "key": {
+     "enum": "control_left"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    91,
+    53,
+    55,
+    52,
+    52,
+    50,
+    59,
+    53,
+    58,
+    51,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "skip": 1,
+   "test": "kitty: ctrl release with ctrl mod set"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "delete"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": [
+      127
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    51,
+    126
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: delete"
+  },
+  {
+   "event": {
+    "composing": true,
+    "key": {
+     "enum": "key_a"
+    },
+    "mods": {
+     "shift": true
+    }
+   },
+   "expected": [],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: composing with no modifier"
+  },
+  {
+   "event": {
+    "composing": true,
+    "key": {
+     "enum": "shift_left"
+    },
+    "mods": {
+     "shift": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    53,
+    55,
+    52,
+    52,
+    49,
+    59,
+    50,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true
+    }
+   },
+   "test": "kitty: composing with modifier"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "unidentified"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": [
+      195,
+      187
+     ]
+    }
+   },
+   "expected": [
+    195,
+    187
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: composed text with report all"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "release"
+    },
+    "key": {
+     "enum": "unidentified"
+    },
+    "mods": {
+     "shift": true
+    },
+    "utf8": {
+     "bytes": [
+      33
+     ]
+    }
+   },
+   "expected": [],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": false,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: text fallback on release"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "release"
+    },
+    "key": {
+     "enum": "unidentified"
+    },
+    "mods": {
+     "shift": true
+    },
+    "utf8": {
+     "bytes": [
+      33
+     ]
+    }
+   },
+   "expected": [],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: text fallback on release"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "repeat"
+    },
+    "key": {
+     "enum": "unidentified"
+    },
+    "mods": {
+     "shift": true
+    },
+    "utf8": {
+     "bytes": [
+      33
+     ]
+    }
+   },
+   "expected": [
+    33
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: text fallback on repeat"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_a"
+    },
+    "mods": {
+     "shift": true
+    },
+    "unshifted_codepoint": 97,
+    "utf8": {
+     "bytes": [
+      65
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    57,
+    55,
+    58,
+    54,
+    53,
+    59,
+    50,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_alternates": true
+    }
+   },
+   "test": "kitty: shift+a on US keyboard"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_a"
+    },
+    "mods": {
+     "shift": true
+    },
+    "unshifted_codepoint": 65,
+    "utf8": {
+     "bytes": [
+      65
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    54,
+    53,
+    58,
+    58,
+    57,
+    55,
+    59,
+    50,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_alternates": true
+    }
+   },
+   "test": "kitty: matching unshifted codepoint"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_j"
+    },
+    "mods": {
+     "caps_lock": true
+    },
+    "unshifted_codepoint": 106,
+    "utf8": {
+     "bytes": [
+      74
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    48,
+    54,
+    59,
+    54,
+    53,
+    59,
+    55,
+    52,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true
+    }
+   },
+   "test": "kitty: report alternates with caps"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "semicolon"
+    },
+    "mods": {
+     "shift": true
+    },
+    "unshifted_codepoint": 59,
+    "utf8": {
+     "bytes": [
+      58
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    53,
+    57,
+    58,
+    53,
+    56,
+    59,
+    50,
+    59,
+    53,
+    56,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true
+    }
+   },
+   "test": "kitty: report alternates colon (shift+';')"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "semicolon"
+    },
+    "mods": {},
+    "unshifted_codepoint": 1095,
+    "utf8": {
+     "bytes": [
+      209,
+      135
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    48,
+    57,
+    53,
+    58,
+    58,
+    53,
+    57,
+    59,
+    59,
+    49,
+    48,
+    57,
+    53,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true
+    }
+   },
+   "test": "kitty: report alternates with ru layout"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "semicolon"
+    },
+    "mods": {
+     "shift": true
+    },
+    "unshifted_codepoint": 1095,
+    "utf8": {
+     "bytes": [
+      208,
+      167
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    48,
+    57,
+    53,
+    58,
+    49,
+    48,
+    54,
+    51,
+    58,
+    53,
+    57,
+    59,
+    50,
+    59,
+    49,
+    48,
+    54,
+    51,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true
+    }
+   },
+   "test": "kitty: report alternates with ru layout shifted"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "semicolon"
+    },
+    "mods": {
+     "caps_lock": true
+    },
+    "unshifted_codepoint": 1095,
+    "utf8": {
+     "bytes": [
+      208,
+      167
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    48,
+    57,
+    53,
+    58,
+    58,
+    53,
+    57,
+    59,
+    54,
+    53,
+    59,
+    49,
+    48,
+    54,
+    51,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true
+    }
+   },
+   "test": "kitty: report alternates with ru layout caps lock"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "release"
+    },
+    "key": {
+     "enum": "bracket_left"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "unshifted_codepoint": 337,
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    91,
+    51,
+    51,
+    55,
+    58,
+    58,
+    57,
+    49,
+    59,
+    53,
+    58,
+    51,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "skip": 1,
+   "test": "kitty: report alternates with hu layout release"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "arrow_up"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": [
+      30
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    65
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true
+    }
+   },
+   "test": "kitty: up arrow with utf8"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "tab"
+    },
+    "mods": {
+     "shift": true
+    },
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    27,
+    91,
+    57,
+    59,
+    50,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_alternates": true
+    }
+   },
+   "test": "kitty: shift+tab"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "shift_left"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_alternates": true
+    }
+   },
+   "test": "kitty: left shift"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "shift_left"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": []
+    }
+   },
+   "expected": [
+    27,
+    91,
+    53,
+    55,
+    52,
+    52,
+    49,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true
+    }
+   },
+   "test": "kitty: left shift with report all"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_w"
+    },
+    "mods": {
+     "alt": true
+    },
+    "unshifted_codepoint": 119,
+    "utf8": {
+     "bytes": [
+      226,
+      136,
+      145
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    49,
+    57,
+    59,
+    51,
+    59,
+    56,
+    55,
+    50,
+    49,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true
+    },
+    "macos_option_as_alt": {
+     "enum": "false"
+    }
+   },
+   "test": "kitty: report associated with alt text on macOS with option"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_w"
+    },
+    "mods": {
+     "alt": true
+    },
+    "unshifted_codepoint": 119,
+    "utf8": {
+     "bytes": [
+      226,
+      136,
+      145
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    49,
+    57,
+    59,
+    51,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true
+    },
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "kitty: report associated with alt text on macOS with alt"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_w"
+    },
+    "mods": {},
+    "unshifted_codepoint": 119,
+    "utf8": {
+     "bytes": [
+      226,
+      136,
+      145
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    49,
+    57,
+    59,
+    59,
+    56,
+    55,
+    50,
+    49,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true
+    },
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "kitty: report associated with alt text on macOS with alt"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_j"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "unshifted_codepoint": 106,
+    "utf8": {
+     "bytes": [
+      106
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    48,
+    54,
+    59,
+    53,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true
+    }
+   },
+   "test": "kitty: report associated with modifiers"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_j"
+    },
+    "mods": {
+     "shift": true
+    },
+    "unshifted_codepoint": 106,
+    "utf8": {
+     "bytes": [
+      74
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    48,
+    54,
+    58,
+    55,
+    52,
+    59,
+    50,
+    59,
+    55,
+    52,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true
+    }
+   },
+   "test": "kitty: report associated"
+  },
+  {
+   "event": {
+    "action": {
+     "enum": "release"
+    },
+    "key": {
+     "enum": "key_j"
+    },
+    "mods": {
+     "shift": true
+    },
+    "unshifted_codepoint": 106,
+    "utf8": {
+     "bytes": [
+      74
+     ]
+    }
+   },
+   "expected": [
+    91,
+    49,
+    48,
+    54,
+    58,
+    55,
+    52,
+    59,
+    50,
+    58,
+    51,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "skip": 1,
+   "test": "kitty: report associated on release"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "delete"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": [
+      127
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    51,
+    126
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true
+    }
+   },
+   "test": "kitty: alternates omit control characters"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "enter"
+    },
+    "unshifted_codepoint": 13,
+    "utf8": {
+     "bytes": [
+      65
+     ]
+    }
+   },
+   "expected": [
+    65
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true
+    }
+   },
+   "test": "kitty: enter with utf8 (dead key state)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "numpad_1"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": [
+      49
+     ]
+    }
+   },
+   "expected": [
+    91,
+    53,
+    55,
+    52,
+    48,
+    48,
+    59,
+    59,
+    52,
+    57,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "skip": 1,
+   "test": "kitty: keypad number"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "unshifted_codepoint": 13,
+    "utf8": {
+     "bytes": [
+      65
+     ]
+    }
+   },
+   "expected": [],
+   "kind": "kitty",
+   "options": {
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: backspace with utf8 (dead key state)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "unshifted_codepoint": 13,
+    "utf8": {
+     "bytes": [
+      65
+     ]
+    }
+   },
+   "expected": [],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: backspace with utf8 (dead key state)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "backarrow_key_mode": false,
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: backspace (DECBKM reset) (report_all: true)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    50,
+    55,
+    117
+   ],
+   "kind": "kitty",
+   "options": {
+    "backarrow_key_mode": true,
+    "kitty_flags": {
+     "disambiguate": true,
+     "report_all": true,
+     "report_alternates": true,
+     "report_associated": true,
+     "report_events": true
+    }
+   },
+   "test": "kitty: backspace (DECBKM set) (report_all: true)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "enter"
+    },
+    "unshifted_codepoint": 13,
+    "utf8": {
+     "bytes": [
+      65
+     ]
+    }
+   },
+   "expected": [
+    65
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: enter with utf8 (dead key state)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "escape"
+    },
+    "unshifted_codepoint": 13,
+    "utf8": {
+     "bytes": [
+      65
+     ]
+    }
+   },
+   "expected": [
+    65
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: esc with utf8 (dead key state)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "escape"
+    },
+    "mods": {
+     "alt": true
+    }
+   },
+   "expected": [
+    27,
+    27
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: alt+escape with modify other state 2"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "escape"
+    },
+    "mods": {
+     "alt": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    55,
+    59,
+    51,
+    59,
+    50,
+    55,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: alt+escape with modify other state 2"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "minus"
+    },
+    "mods": {
+     "ctrl": true,
+     "shift": true
+    },
+    "utf8": {
+     "bytes": [
+      95
+     ]
+    }
+   },
+   "expected": [
+    31
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: ctrl+shift+minus (underscore on US)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_c"
+    },
+    "mods": {
+     "alt": true,
+     "ctrl": true
+    },
+    "utf8": {
+     "bytes": [
+      99
+     ]
+    }
+   },
+   "expected": [
+    27,
+    3
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: ctrl+alt+c"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_c"
+    },
+    "mods": {
+     "alt": true
+    },
+    "utf8": {
+     "bytes": [
+      99
+     ]
+    }
+   },
+   "expected": [
+    27,
+    99
+   ],
+   "kind": "legacy",
+   "options": {
+    "alt_esc_prefix": true,
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "legacy: alt+c"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_e"
+    },
+    "mods": {
+     "alt": true
+    },
+    "unshifted_codepoint": 101
+   },
+   "expected": [
+    27,
+    101
+   ],
+   "kind": "legacy",
+   "options": {
+    "alt_esc_prefix": true,
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "legacy: alt+e only unshifted"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "unidentified"
+    },
+    "mods": {
+     "alt": true
+    },
+    "unshifted_codepoint": 233,
+    "utf8": {
+     "bytes": [
+      195,
+      169
+     ]
+    }
+   },
+   "expected": [
+    27,
+    195,
+    169
+   ],
+   "kind": "legacy",
+   "options": {
+    "alt_esc_prefix": true,
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "legacy: alt+unicode"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "unidentified"
+    },
+    "mods": {
+     "alt": true
+    },
+    "unshifted_codepoint": 337,
+    "utf8": {
+     "bytes": [
+      197,
+      145
+     ]
+    }
+   },
+   "expected": [
+    27,
+    197,
+    145
+   ],
+   "kind": "legacy",
+   "options": {
+    "alt_esc_prefix": true,
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "legacy: alt+unicode"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "unidentified"
+    },
+    "mods": {
+     "alt": true
+    },
+    "unshifted_codepoint": 30028,
+    "utf8": {
+     "bytes": [
+      231,
+      149,
+      140
+     ]
+    }
+   },
+   "expected": [
+    27,
+    231,
+    149,
+    140
+   ],
+   "kind": "legacy",
+   "options": {
+    "alt_esc_prefix": true,
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "legacy: alt+unicode"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "unidentified"
+    },
+    "mods": {
+     "alt": true
+    },
+    "unshifted_codepoint": 128512,
+    "utf8": {
+     "bytes": [
+      240,
+      159,
+      152,
+      128
+     ]
+    }
+   },
+   "expected": [
+    27,
+    240,
+    159,
+    152,
+    128
+   ],
+   "kind": "legacy",
+   "options": {
+    "alt_esc_prefix": true,
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "legacy: alt+unicode"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "unidentified"
+    },
+    "mods": {
+     "alt": true
+    },
+    "unshifted_codepoint": 30028
+   },
+   "expected": [
+    27,
+    231,
+    149,
+    140
+   ],
+   "kind": "legacy",
+   "options": {
+    "alt_esc_prefix": true,
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "legacy: alt+unicode only unshifted"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "unidentified"
+    },
+    "mods": {
+     "alt": true
+    },
+    "utf8": {
+     "bytes": [
+      240,
+      159,
+      152,
+      128
+     ]
+    }
+   },
+   "expected": [
+    27,
+    240,
+    159,
+    152,
+    128
+   ],
+   "kind": "legacy",
+   "options": {
+    "alt_esc_prefix": true,
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "legacy: alt+unicode without unshifted"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_c"
+    },
+    "mods": {
+     "alt": true
+    },
+    "unshifted_codepoint": 99,
+    "utf8": {
+     "bytes": [
+      226,
+      137,
+      136
+     ]
+    }
+   },
+   "expected": [
+    27,
+    99
+   ],
+   "kind": "legacy",
+   "options": {
+    "alt_esc_prefix": true,
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "legacy: alt+x macos"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "period"
+    },
+    "mods": {
+     "alt": true,
+     "shift": true
+    },
+    "unshifted_codepoint": 46,
+    "utf8": {
+     "bytes": [
+      62
+     ]
+    }
+   },
+   "expected": [
+    27,
+    62
+   ],
+   "kind": "legacy",
+   "options": {
+    "alt_esc_prefix": true,
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "legacy: shift+alt+. macos"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_f"
+    },
+    "mods": {
+     "alt": true
+    },
+    "utf8": {
+     "bytes": [
+      209,
+      132
+     ]
+    }
+   },
+   "expected": [
+    27,
+    209,
+    132
+   ],
+   "kind": "legacy",
+   "options": {
+    "alt_esc_prefix": true,
+    "macos_option_as_alt": {
+     "enum": "true"
+    }
+   },
+   "test": "legacy: alt+\u0444"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_c"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "utf8": {
+     "bytes": [
+      99
+     ]
+    }
+   },
+   "expected": [
+    3
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: ctrl+c"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "space"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "utf8": {
+     "bytes": [
+      32
+     ]
+    }
+   },
+   "expected": [
+    0
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: ctrl+space"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {
+     "ctrl": true,
+     "shift": true
+    }
+   },
+   "expected": [
+    8
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: ctrl+shift+backspace"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {
+     "alt": true,
+     "ctrl": true,
+     "shift": true
+    }
+   },
+   "expected": [
+    27,
+    8
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: ctrl+alt+shift+backspace"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {
+     "alt": true,
+     "ctrl": true,
+     "shift": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    55,
+    59,
+    56,
+    59,
+    49,
+    50,
+    55,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: ctrl+alt+shift+backspace"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {}
+   },
+   "expected": [
+    127
+   ],
+   "kind": "legacy",
+   "options": {
+    "backarrow_key_mode": false
+   },
+   "test": "legacy: backspace (DECBKM reset)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    8
+   ],
+   "kind": "legacy",
+   "options": {
+    "backarrow_key_mode": false
+   },
+   "test": "legacy: backspace (DECBKM reset, with ctrl)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {}
+   },
+   "expected": [
+    8
+   ],
+   "kind": "legacy",
+   "options": {
+    "backarrow_key_mode": true
+   },
+   "test": "legacy: backspace (DECBKM set)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    127
+   ],
+   "kind": "legacy",
+   "options": {
+    "backarrow_key_mode": true
+   },
+   "test": "legacy: backspace (DECBKM set, with ctrl)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_h"
+    },
+    "mods": {
+     "ctrl": true,
+     "shift": true
+    },
+    "utf8": {
+     "bytes": [
+      72
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    55,
+    59,
+    54,
+    59,
+    55,
+    50,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: ctrl+shift+char with modify other state 2"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_p"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "utf8": {
+     "bytes": [
+      112
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    55,
+    59,
+    53,
+    59,
+    49,
+    49,
+    50,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: ctrl+char with modify other state 2"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_p"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "utf8": {
+     "bytes": [
+      112
+     ]
+    }
+   },
+   "expected": [
+    16
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: ctrl+char without modify other state 2"
+  },
+  {
+   "event": {
+    "consumed_mods": {
+     "shift": true
+    },
+    "key": {
+     "enum": "key_h"
+    },
+    "mods": {
+     "ctrl": true,
+     "shift": true
+    },
+    "utf8": {
+     "bytes": [
+      72
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    55,
+    59,
+    54,
+    59,
+    55,
+    50,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: ctrl+shift+char with modify other state 2 and consumed mods"
+  },
+  {
+   "event": {
+    "consumed_mods": {},
+    "key": {
+     "enum": "digit_8"
+    },
+    "mods": {
+     "alt": true
+    },
+    "utf8": {
+     "bytes": [
+      56
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    55,
+    59,
+    51,
+    59,
+    53,
+    54,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "macos_option_as_alt": {
+     "enum": "true"
+    },
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: alt+digit with modify other state 2"
+  },
+  {
+   "event": {
+    "consumed_mods": {
+     "alt": true
+    },
+    "key": {
+     "enum": "digit_8"
+    },
+    "mods": {
+     "alt": true
+    },
+    "utf8": {
+     "bytes": [
+      91
+     ]
+    }
+   },
+   "expected": [
+    91
+   ],
+   "kind": "legacy",
+   "options": {
+    "macos_option_as_alt": {
+     "enum": "false"
+    },
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: alt+digit with modify other state 2 and macos-option-as-alt = false"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_i"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "utf8": {
+     "bytes": [
+      105
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    48,
+    53,
+    59,
+    53,
+    117
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: fixterm awkward letters"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_m"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "utf8": {
+     "bytes": [
+      109
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    48,
+    57,
+    59,
+    53,
+    117
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: fixterm awkward letters"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "bracket_left"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "utf8": {
+     "bytes": [
+      91
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    57,
+    49,
+    59,
+    53,
+    117
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: fixterm awkward letters"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "digit_2"
+    },
+    "mods": {
+     "ctrl": true,
+     "shift": true
+    },
+    "unshifted_codepoint": 50,
+    "utf8": {
+     "bytes": [
+      64
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    54,
+    52,
+    59,
+    53,
+    117
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: fixterm awkward letters"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_m"
+    },
+    "mods": {
+     "ctrl": true,
+     "shift": true
+    },
+    "unshifted_codepoint": 109,
+    "utf8": {
+     "bytes": [
+      77
+     ]
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    48,
+    57,
+    59,
+    54,
+    117
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: ctrl+shift+letter ascii"
+  },
+  {
+   "event": {
+    "consumed_mods": {
+     "shift": true
+    },
+    "key": {
+     "enum": "arrow_up"
+    },
+    "mods": {
+     "shift": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    59,
+    50,
+    65
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: shift+function key should use all mods"
+  },
+  {
+   "event": {
+    "consumed_mods": {},
+    "key": {
+     "enum": "numpad_enter"
+    },
+    "mods": {}
+   },
+   "expected": [
+    13
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: keypad enter"
+  },
+  {
+   "event": {
+    "consumed_mods": {},
+    "key": {
+     "enum": "numpad_1"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": [
+      49
+     ]
+    }
+   },
+   "expected": [
+    49
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: keypad 1"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "numpad_1"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "utf8": {
+     "bytes": [
+      49
+     ]
+    }
+   },
+   "expected": [
+    49
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: keypad 1 with modify other state 2"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "numpad_1"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "utf8": {
+     "bytes": [
+      49
+     ]
+    }
+   },
+   "expected": [
+    27,
+    79,
+    53,
+    113
+   ],
+   "kind": "legacy",
+   "options": {
+    "keypad_key_application": true,
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: keypad 1 with modify other state 2"
+  },
+  {
+   "event": {
+    "consumed_mods": {},
+    "key": {
+     "enum": "numpad_1"
+    },
+    "mods": {},
+    "utf8": {
+     "bytes": [
+      49
+     ]
+    }
+   },
+   "expected": [
+    27,
+    79,
+    113
+   ],
+   "kind": "legacy",
+   "options": {
+    "keypad_key_application": true
+   },
+   "test": "legacy: keypad 1 with application keypad"
+  },
+  {
+   "event": {
+    "consumed_mods": {},
+    "key": {
+     "enum": "numpad_1"
+    },
+    "mods": {
+     "num_lock": true
+    },
+    "utf8": {
+     "bytes": [
+      49
+     ]
+    }
+   },
+   "expected": [
+    27,
+    79,
+    113
+   ],
+   "kind": "legacy",
+   "options": {
+    "keypad_key_application": true
+   },
+   "test": "legacy: keypad 1 with application keypad and numlock"
+  },
+  {
+   "event": {
+    "consumed_mods": {},
+    "key": {
+     "enum": "numpad_1"
+    },
+    "mods": {
+     "num_lock": false
+    },
+    "utf8": {
+     "bytes": [
+      49
+     ]
+    }
+   },
+   "expected": [
+    49
+   ],
+   "kind": "legacy",
+   "options": {
+    "ignore_keypad_with_numlock": true,
+    "keypad_key_application": true
+   },
+   "test": "legacy: keypad 1 with application keypad and numlock ignore"
+  },
+  {
+   "event": {
+    "consumed_mods": {},
+    "key": {
+     "enum": "f1"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    59,
+    53,
+    80
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f1"
+  },
+  {
+   "event": {
+    "consumed_mods": {},
+    "key": {
+     "enum": "f2"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    59,
+    53,
+    81
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f1"
+  },
+  {
+   "event": {
+    "consumed_mods": {},
+    "key": {
+     "enum": "f3"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    51,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f1"
+  },
+  {
+   "event": {
+    "consumed_mods": {},
+    "key": {
+     "enum": "f4"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    59,
+    53,
+    83
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f1"
+  },
+  {
+   "event": {
+    "consumed_mods": {},
+    "key": {
+     "enum": "f5"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    49,
+    53,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f1"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f13"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f14"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    54,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f15"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    56,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f16"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    57,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f17"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    51,
+    49,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f18"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    51,
+    50,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f19"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    51,
+    51,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f20"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    51,
+    52,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f21"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    52,
+    50,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f22"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    52,
+    51,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f23"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    52,
+    52,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f24"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    52,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f25"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    52,
+    54,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f13"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    53,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f14"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    54,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f15"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    56,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f16"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    57,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f17"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    51,
+    49,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f18"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    51,
+    50,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f19"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    51,
+    51,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f20"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    51,
+    52,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f21"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    52,
+    50,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f22"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    52,
+    51,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f23"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    52,
+    52,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f24"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    52,
+    53,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "f25"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    52,
+    54,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: f13 through f25"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "help"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    56,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: help and context menu"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "context_menu"
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    57,
+    126
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: help and context menu"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "help"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    56,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: help and context menu"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "context_menu"
+    },
+    "mods": {
+     "ctrl": true
+    }
+   },
+   "expected": [
+    27,
+    91,
+    50,
+    57,
+    59,
+    53,
+    126
+   ],
+   "kind": "legacy",
+   "options": {
+    "modify_other_keys_state_2": true
+   },
+   "test": "legacy: help and context menu"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "tab"
+    },
+    "mods": {
+     "shift": true,
+     "sides": {
+      "shift": {
+       "enum": "left"
+      }
+     }
+    }
+   },
+   "expected": [
+    27,
+    91,
+    90
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: left_shift+tab"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "tab"
+    },
+    "mods": {
+     "shift": true,
+     "sides": {
+      "shift": {
+       "enum": "right"
+      }
+     }
+    }
+   },
+   "expected": [
+    27,
+    91,
+    90
+   ],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: right_shift+tab"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "bracket_left"
+    },
+    "mods": {
+     "ctrl": true
+    },
+    "unshifted_codepoint": 337,
+    "utf8": {
+     "bytes": [
+      197,
+      145
+     ]
+    }
+   },
+   "expected": [
+    91,
+    51,
+    51,
+    55,
+    59,
+    53,
+    117
+   ],
+   "kind": "legacy",
+   "options": {},
+   "skip": 1,
+   "test": "legacy: hu layout ctrl+\u0151 sends proper codepoint"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_b"
+    },
+    "mods": {
+     "super": true
+    },
+    "utf8": {
+     "bytes": [
+      98
+     ]
+    }
+   },
+   "expected": [],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: super-only on macOS with text"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "key_b"
+    },
+    "mods": {
+     "shift": true,
+     "super": true
+    },
+    "utf8": {
+     "bytes": [
+      66
+     ]
+    }
+   },
+   "expected": [],
+   "kind": "legacy",
+   "options": {},
+   "test": "legacy: super and other mods on macOS with text"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "unshifted_codepoint": 8,
+    "utf8": {
+     "bytes": [
+      127
+     ]
+    }
+   },
+   "expected": [
+    127
+   ],
+   "kind": "legacy",
+   "options": {
+    "backarrow_key_mode": false
+   },
+   "test": "legacy: backspace with DEL utf8 (DECBKM reset)"
+  },
+  {
+   "event": {
+    "key": {
+     "enum": "backspace"
+    },
+    "unshifted_codepoint": 8,
+    "utf8": {
+     "bytes": [
+      127
+     ]
+    }
+   },
+   "expected": [
+    8
+   ],
+   "kind": "legacy",
+   "options": {
+    "backarrow_key_mode": true
+   },
+   "test": "legacy: backspace with DEL utf8 (DECBKM set)"
+  },
+  {
+   "expected": 3,
+   "key": {
+    "enum": "unidentified"
+   },
+   "kind": "ctrlSeq",
+   "mods": {
+    "ctrl": true
+   },
+   "test": "ctrlseq: normal ctrl c",
+   "unshifted": 99,
+   "utf8": {
+    "bytes": [
+     99
+    ]
+   }
+  },
+  {
+   "expected": 3,
+   "key": {
+    "enum": "unidentified"
+   },
+   "kind": "ctrlSeq",
+   "mods": {
+    "ctrl": true,
+    "sides": {
+     "ctrl": {
+      "enum": "right"
+     }
+    }
+   },
+   "test": "ctrlseq: normal ctrl c, right control",
+   "unshifted": 99,
+   "utf8": {
+    "bytes": [
+     99
+    ]
+   }
+  },
+  {
+   "expected": 3,
+   "key": {
+    "enum": "unidentified"
+   },
+   "kind": "ctrlSeq",
+   "mods": {
+    "alt": true,
+    "ctrl": true
+   },
+   "test": "ctrlseq: alt should be allowed",
+   "unshifted": 99,
+   "utf8": {
+    "bytes": [
+     99
+    ]
+   }
+  },
+  {
+   "expected": null,
+   "key": {
+    "enum": "unidentified"
+   },
+   "kind": "ctrlSeq",
+   "mods": {},
+   "test": "ctrlseq: no ctrl does nothing",
+   "unshifted": 99,
+   "utf8": {
+    "bytes": [
+     99
+    ]
+   }
+  },
+  {
+   "expected": 31,
+   "key": {
+    "enum": "unidentified"
+   },
+   "kind": "ctrlSeq",
+   "mods": {
+    "ctrl": true,
+    "shift": true
+   },
+   "test": "ctrlseq: shifted non-character",
+   "unshifted": 45,
+   "utf8": {
+    "bytes": [
+     95
+    ]
+   }
+  },
+  {
+   "expected": 3,
+   "key": {
+    "enum": "unidentified"
+   },
+   "kind": "ctrlSeq",
+   "mods": {
+    "caps_lock": true,
+    "ctrl": true
+   },
+   "test": "ctrlseq: caps ascii letter",
+   "unshifted": 99,
+   "utf8": {
+    "bytes": [
+     67
+    ]
+   }
+  },
+  {
+   "expected": null,
+   "key": {
+    "enum": "unidentified"
+   },
+   "kind": "ctrlSeq",
+   "mods": {
+    "shift": true
+   },
+   "test": "ctrlseq: shift does not generate ctrl seq",
+   "unshifted": 99,
+   "utf8": {
+    "bytes": [
+     67
+    ]
+   }
+  },
+  {
+   "expected": null,
+   "key": {
+    "enum": "unidentified"
+   },
+   "kind": "ctrlSeq",
+   "mods": {
+    "ctrl": true,
+    "shift": true
+   },
+   "test": "ctrlseq: shift does not generate ctrl seq",
+   "unshifted": 99,
+   "utf8": {
+    "bytes": [
+     67
+    ]
+   }
+  },
+  {
+   "expected": 3,
+   "key": {
+    "enum": "key_c"
+   },
+   "kind": "ctrlSeq",
+   "mods": {
+    "ctrl": true
+   },
+   "test": "ctrlseq: russian ctrl c",
+   "unshifted": 1089,
+   "utf8": {
+    "bytes": [
+     209,
+     129
+    ]
+   }
+  },
+  {
+   "expected": null,
+   "key": {
+    "enum": "key_c"
+   },
+   "kind": "ctrlSeq",
+   "mods": {
+    "ctrl": true,
+    "shift": true
+   },
+   "test": "ctrlseq: russian shifted ctrl c",
+   "unshifted": 1089,
+   "utf8": {
+    "bytes": [
+     209,
+     129
+    ]
+   }
+  },
+  {
+   "expected": 3,
+   "key": {
+    "enum": "key_c"
+   },
+   "kind": "ctrlSeq",
+   "mods": {
+    "alt": true,
+    "ctrl": true
+   },
+   "test": "ctrlseq: russian alt ctrl c",
+   "unshifted": 1089,
+   "utf8": {
+    "bytes": [
+     209,
+     129
+    ]
+   }
+  },
+  {
+   "expected": 3,
+   "key": {
+    "enum": "key_c"
+   },
+   "kind": "ctrlSeq",
+   "mods": {
+    "ctrl": true,
+    "sides": {
+     "ctrl": {
+      "enum": "right"
+     }
+    }
+   },
+   "test": "ctrlseq: right ctrl c",
+   "unshifted": 99,
+   "utf8": {
+    "bytes": [
+     209,
+     129
+    ]
+   }
+  }
+ ],
+ "source": "ghostty src/input/key_encode.zig tests (MIT)"
+}

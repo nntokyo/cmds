@@ -30,6 +30,14 @@ public struct VTTerminal: Sendable {
     // Modes the input encoder reads.
     public private(set) var applicationCursorKeys = false
     public private(set) var applicationKeypad = false
+    /// DECBKM (mode 67): backspace sends BS.
+    public private(set) var backarrowKeyMode = false
+    /// Mode 1035 (on at start, as libghostty): the keypad stays numeric whatever Num Lock is.
+    public private(set) var ignoreKeypadWithNumlock = true
+    /// Mode 1036 (on at start, as libghostty): Alt sends ESC before the key.
+    public private(set) var altEscPrefix = true
+    /// xterm modifyOtherKeys state 2 (CSI > 4 ; 2 m); any other CSI > Ps m or CSI > Ps n ends it.
+    public private(set) var modifyOtherKeysState2 = false
     public private(set) var bracketedPaste = false
     public private(set) var focusReporting = false
     public private(set) var cursorVisible = true
@@ -70,6 +78,20 @@ public struct VTTerminal: Sendable {
     /// A new size for both screens (a same-size call does nothing). The parser's state is kept.
     public mutating func resize(rows: Int, columns: Int) {
         screen.resize(rows: rows, columns: columns)
+    }
+
+    /// What the key encoder needs from the terminal; Option-as-Alt is the person's setting.
+    public func keyOptions(optionAsAlt: VTKeyOptions.OptionAsAlt) -> VTKeyOptions {
+        var options = VTKeyOptions()
+        options.cursorKeyApplication = applicationCursorKeys
+        options.keypadKeyApplication = applicationKeypad
+        options.backarrowKeyMode = backarrowKeyMode
+        options.ignoreKeypadWithNumlock = ignoreKeypadWithNumlock
+        options.altEscPrefix = altEscPrefix
+        options.modifyOtherKeysState2 = modifyOtherKeysState2
+        options.kittyFlags = keyboardFlags
+        options.optionAsAlt = optionAsAlt
+        return options
     }
 
     /// The kitty keyboard flags of the shown screen (0: legacy keys).
@@ -168,6 +190,12 @@ public struct VTTerminal: Sendable {
             }
         case (UInt8(ascii: "?"), [], UInt8(ascii: "u")):
             events.append(.reply(Array("\u{1B}[?\(keyboardFlags)u".utf8)))
+        case (UInt8(ascii: ">"), [], UInt8(ascii: "m")):
+            // XTMODKEYS: only modifyOtherKeys' numeric form (4 ; 2) is kept, as libghostty; a bad one changes nothing.
+            if params.count > 2 || (!params.isEmpty && ![0, 1, 2, 4].contains(selector)) { return }
+            modifyOtherKeysState2 = selector == 4 && params.count == 2 && VTParameters.selector(params, 1) == 2
+        case (UInt8(ascii: ">"), [], UInt8(ascii: "n")):
+            modifyOtherKeysState2 = false // XTMODKEYS off: back to "numeric except"
         case (UInt8(ascii: ">"), [], UInt8(ascii: "c")):
             if selector == 0 { events.append(.reply(Array("\u{1B}[>1;10;0c".utf8))) } // DA2
         case (UInt8(ascii: ">"), [], UInt8(ascii: "u")):
@@ -280,6 +308,10 @@ public struct VTTerminal: Sendable {
         case 1: applicationCursorKeys = on
         case 6: screen.setOrigin(on)
         case 7: screen.setAutowrap(on)
+        case 66: applicationKeypad = on
+        case 67: backarrowKeyMode = on
+        case 1035: ignoreKeypadWithNumlock = on
+        case 1036: altEscPrefix = on
         case 25: cursorVisible = on
         case 47:
             screen.switchScreen(alternate: on)
@@ -319,6 +351,10 @@ public struct VTTerminal: Sendable {
         case 1: return applicationCursorKeys
         case 6: return screen.originMode
         case 7: return screen.autowrap
+        case 66: return applicationKeypad
+        case 67: return backarrowKeyMode
+        case 1035: return ignoreKeypadWithNumlock
+        case 1036: return altEscPrefix
         case 25: return cursorVisible
         case 47, 1047, 1049: return screen.onAlternateScreen
         case 9, 1000, 1001, 1002, 1003: return mouseTracking == mode
