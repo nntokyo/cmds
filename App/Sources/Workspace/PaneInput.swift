@@ -10,7 +10,10 @@ extension Pane {
     /// read (an SSH pane, a terminal still starting or without a process group): the foreground is then `.unknown`.
     func inputForeground(_ terminal: TerminalSurface, now: Date) -> (foreground: PaneForeground, group: pid_t?) {
         guard ssh == nil, now.timeIntervalSince(terminalStartedAt) >= PaneReadiness.localStartDelay,
-              let group = terminal.foregroundProcessGroupID else { return (.unknown, nil) }
+              let leader = terminal.foregroundProcessGroupID else { return (.unknown, nil) }
+        // A pane started with a command: the command, not the `login` leading its group (#1018). Only for the rules
+        // that read what runs in front; account switching and process attribution keep the group as it is.
+        let group = PaneProcessProbe.frontProcess(ofGroup: leader)
         return (PaneProcessProbe.foreground(of: group), group)
     }
 
@@ -193,7 +196,7 @@ enum PaneProcessProbe {
         return AgentProcessClassifier.antigravityInteractive(arguments: arguments(pid))
     }
 
-    /// The process in front of a pane's terminal, from its foreground process group `group`: the group's leader,
+    /// The process in front of a pane's terminal (for `inputForeground`), from its foreground process group `group`: the group's leader,
     /// except in a pane started with a command (`cmds new -- agy`, #1018). There the shell that `login` starts runs
     /// `exec -l agy` without job control, so `login` (started by cmds) leads the group and the command is its child in
     /// that group: that child is returned. A plain pane's shell leads its own group and is returned as it is.

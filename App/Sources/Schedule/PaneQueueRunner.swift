@@ -101,14 +101,14 @@ final class PaneQueueRunner {
         guard let group = pane.terminal?.foregroundProcessGroupID else {
             return pane.agentUsage.map(\.agent).flatMap { PaneQueueTiming.typesInto($0) ? nil : $0 }
         }
-        if PaneProcessProbe.otherAgentName(of: group) != nil { return .other }
+        if PaneProcessProbe.otherAgentName(of: PaneProcessProbe.frontProcess(ofGroup: group)) != nil { return .other }
         return nil
     }
 
     /// The interactive Antigravity CLI is in front in `pane` (else what its agent last reported, when that cannot be read).
     static func runsAntigravity(_ pane: Pane) -> Bool {
         guard let group = pane.terminal?.foregroundProcessGroupID else { return pane.agentUsage?.agent == .antigravity }
-        return PaneProcessProbe.isInteractiveAntigravity(group)
+        return PaneProcessProbe.isInteractiveAntigravity(PaneProcessProbe.frontProcess(ofGroup: group))
     }
 
     /// `id` is being pasted or confirmed now (its outcome is not known yet).

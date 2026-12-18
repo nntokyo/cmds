@@ -82,8 +82,7 @@ final class GhosttyTerminalSurface: TerminalSurface {
         guard let surface = surfaceView.surface else { return nil }
         let pgid = ghostty_surface_foreground_pid(surface) // tcgetpgrp of the pty, 0 when unknown
         guard pgid > 0, pgid <= UInt64(Int32.max) else { return nil }
-        // The command of a pane started with one, not the `login` that leads its group (#1018).
-        return PaneProcessProbe.frontProcess(ofGroup: pid_t(pgid))
+        return pid_t(pgid)
     }
 
     /// `ghostty_surface_prompt_state` (cmds' libghostty patch 0003, #841).
