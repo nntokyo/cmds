@@ -102,6 +102,10 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
      values read from a pane. `term` and `termProgram` are options: which `TERM` and
      `TERM_PROGRAM` the own engine announces is decided at switch-over (stage 5), when it is known which
      `xterm-ghostty` capabilities it covers.
+   - **Session** (`VTSession`): a pty read into a `VTTerminal` on a queue of its own, replies written back, and
+     keys, mouse, paste, focus and raw bytes (an agent's typing, an input method's committed text) encoded for the
+     program; tested end to end with `/bin/sh` (typing through the key encoder, a DSR reply read by the program,
+     SIGHUP on close). Input-method preedit stays in the view: only committed text reaches the session.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
