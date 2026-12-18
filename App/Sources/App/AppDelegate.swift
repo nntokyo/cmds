@@ -138,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DeviceService.shared.shutdownForQuit()
         SyncServer.shared.stop()
         controller.saveSession()
+        AppSettings.shared.removeEmptyIsolatedSuite()
         // Last: may show macOS's administrator dialog to restore lid-close sleep.
         KeepAwakeManager.shared.stop()
     }

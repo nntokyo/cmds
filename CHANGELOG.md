@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Isolated test instances (`CMDS_SUPPORT_DIR`) no longer leave an empty settings file in the Preferences folder
+  when they quit (#1016).
+
 ## [0.145.0] - 2026-12-18
 
 ### Fixed
