@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat view: a message that could not be sent (the agent's screen changed before Return) is no longer lost from the
+  box: Up brings it back until the next send, and the note under the box follows the agent's input (it goes once the
+  input is free again, sent or cleared there) (#1028).
+
 ### Added
 
 - `cmds accounts switch --cancel [--pane P | --all]` (API `account.switch_cancel`) drops account switches that wait (#1044).
