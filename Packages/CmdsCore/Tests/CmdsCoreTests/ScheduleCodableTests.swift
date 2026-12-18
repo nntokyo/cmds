@@ -262,6 +262,16 @@ final class ScheduleCodableTests: XCTestCase {
         // 400 runs over 10 schedules: 300 in all.
         let spread = (0..<400).map { run($0, schedule: "s0000000\($0 % 10)", age: TimeInterval($0)) }
         XCTAssertEqual(ScheduleHistory.trimmed(spread, now: now).count, 300)
+        // A daily schedule's run a day old outlives 400 newer runs of frequent schedules (#1024).
+        let busy = (0..<400).map { run($0, schedule: "s0000000\($0 % 8)", age: TimeInterval($0)) }
+        let daily = run(9_999, schedule: "s0000000d", age: 86400)
+        let withDaily = ScheduleHistory.trimmed(busy + [daily], now: now)
+        XCTAssertEqual(withDaily.count, 300)
+        XCTAssertEqual(withDaily.last?.id, daily.id)
+        XCTAssertEqual(withDaily.dropLast().map(\.id), busy.prefix(299).map(\.id))
+        // The newest run of at most 150 schedules is kept that way.
+        let manySchedules = (0..<200).map { run($0, schedule: String(format: "s%08x", $0), age: TimeInterval($0)) }
+        XCTAssertEqual(ScheduleHistory.trimmed(manySchedules, now: now).count, 200)
         // Older than 90 days: dropped.
         XCTAssertEqual(ScheduleHistory.trimmed([run(1, schedule: "s1", age: 91 * 86400), run(2, schedule: "s1", age: 89 * 86400)],
                                                now: now).map(\.id), [String(format: "r%08x", 2)])
