@@ -43,8 +43,8 @@ public struct VTMouseGeometry: Sendable, Equatable {
 
     /// Columns and rows that fit (at least 1 each).
     var grid: (columns: Int, rows: Int) {
-        let width = width.subtractingClamped(paddingLeft &+ paddingRight)
-        let height = height.subtractingClamped(paddingTop &+ paddingBottom)
+        let width = width.subtractingClamped(paddingLeft.addingClamped(paddingRight))
+        let height = height.subtractingClamped(paddingTop.addingClamped(paddingBottom))
         func fit(_ length: UInt32, _ cell: UInt32) -> Int {
             let count = Float(length) / Float(cell)
             return count.isFinite && count >= 1 ? Int(min(count, Float(UInt16.max))) : 1
@@ -55,6 +55,7 @@ public struct VTMouseGeometry: Sendable, Equatable {
 
 private extension UInt32 {
     func subtractingClamped(_ other: UInt32) -> UInt32 { self > other ? self - other : 0 }
+    func addingClamped(_ other: UInt32) -> UInt32 { let (sum, over) = addingReportingOverflow(other); return over ? .max : sum }
 }
 
 /// What the report depends on: the terminal's mouse modes and the view.
