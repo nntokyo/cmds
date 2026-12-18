@@ -141,6 +141,10 @@ extension VTScreen {
         // in the line even past its text.
         var lines: [[VTCell]] = []
         var current: [VTCell] = []
+        // Each source row's prompt mark from the offset of its first cell in the line: a new row takes the mark of
+        // the row its first cell came from (libghostty's reflow copies the row metadata so).
+        var linePrompts: [[(offset: Int, prompt: VTRowPrompt)]] = []
+        var currentPrompts: [(offset: Int, prompt: VTRowPrompt)] = []
         var markLine = Array(repeating: 0, count: marks.count), markOffset = Array(repeating: 0, count: marks.count)
         var screenStartLine = 0, screenStartOffset = 0
         for (index, row) in all.enumerated() {
@@ -157,13 +161,19 @@ extension VTScreen {
             if !row.wrapped {
                 while let last = cells.last, Self.isPlainBlank(last) { cells.removeLast() }
             }
+            currentPrompts.append((current.count, row.prompt))
             current += cells
             if !row.wrapped {
                 lines.append(current)
+                linePrompts.append(currentPrompts)
                 current = []
+                currentPrompts = []
             }
         }
-        if !current.isEmpty { lines.append(current) }
+        if !current.isEmpty {
+            lines.append(current)
+            linePrompts.append(currentPrompts)
+        }
 
         // 2. Lines wrapped at the new width. `out` keeps the newest rows only: once a line before the cursor's ends,
         // rows that can be neither on the screen nor in the scrollback are dropped (`dropped` counts them).
@@ -182,6 +192,7 @@ extension VTScreen {
                 var row = VTRow(columns: newColumns)
                 for (i, cell) in line[start..<end].enumerated() { row.cells[i] = cell }
                 row.wrapped = end < line.count
+                row.prompt = linePrompts[lineIndex].last { $0.offset <= start }?.prompt ?? .none
                 let last = end >= line.count
                 for m in marks.indices where markLine[m] == lineIndex {
                     let offset = markOffset[m]
