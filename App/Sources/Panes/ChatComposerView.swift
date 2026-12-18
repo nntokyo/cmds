@@ -262,10 +262,21 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     @objc private func stop() {
-        // Once per turn: hidden until the next state says the agent still works.
+        // Once per press: hidden while the Esc takes effect. Still working a few seconds later (the Esc did not take,
+        // or the next turn began within a poll): Stop again, so the chat can still stop it (#1028).
         stopButton.isHidden = true
+        stopsMade += 1
+        let press = stopsMade
         onStop?()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopAgainAfter) { [weak self] in
+            guard let self, self.stopsMade == press, self.state.working else { return }
+            self.stopButton.isHidden = false
+        }
     }
+
+    /// How long Stop stays hidden after a press while the agent still works.
+    static let stopAgainAfter: TimeInterval = 3
+    private var stopsMade = 0
 
     @objc private func pick(_ sender: NSButton) {
         guard let question = state.question else { return }
