@@ -63,6 +63,22 @@ def table(name, doc, rs):
     return "\n".join(lines)
 
 
+VARIATION_SEQUENCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "emoji-variation-sequences.txt")
+
+
+def variation_bases():
+    """Bases of the emoji variation sequences (Unicode's emoji-variation-sequences.txt, the copy libghostty uses):
+    only after them does VS15 or VS16 count; elsewhere a terminal drops the selector, as libghostty does."""
+    bases = set()
+    for line in open(VARIATION_SEQUENCES, encoding="utf-8"):
+        fields = line.split("#")[0].split(";")[0].split()
+        if len(fields) == 2 and fields[1] in ("FE0E", "FE0F"):
+            bases.add(int(fields[0], 16))
+    if not bases:
+        sys.exit(f"no variation sequences in {VARIATION_SEQUENCES}")
+    return ranges(lambda v: v in bases)
+
+
 def main():
     emoji = emoji_from_stdin()
     parts = [
@@ -78,6 +94,8 @@ def main():
         table("emoji", "Emoji.", emoji["E"]),
         table("emojiPresentation", "Emoji_Presentation: two columns by default.", emoji["P"]),
         table("emojiModifierBase", "Emoji_Modifier_Base: takes a skin-tone modifier.", emoji["B"]),
+        table("emojiVariationBase", "Bases of the emoji variation sequences: VS15 and VS16 count only after them.",
+              variation_bases()),
         "}",
         "",
     ]
