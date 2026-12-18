@@ -79,6 +79,10 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
      libghostty's own encoder tests is turned into `VTFixtures/key-encode.json` by
      `scripts/vt/convert-key-encode-tests.py` and must give the same bytes. The terminal keeps the modes the
      encoder reads (1, 66, 67, 1035 and 1036 on at start as in libghostty, XTMODKEYS 4;2, kitty flags).
+   - **Mouse, paste, focus** (`VTMouseEncoder`, `VTPaste`, `VTTerminal.focusReport`): ports of
+     `input/mouse_encode.zig` (X10, UTF-8, SGR, urxvt and SGR-pixel reports; moves sent once per cell; drags outside
+     the view only with a button held) and `input/paste.zig` (xterm's unsafe bytes as spaces, the 2004 frame,
+     newlines as CR without it, the safety checks). Their tests' cases are ported one for one.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
