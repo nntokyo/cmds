@@ -79,12 +79,20 @@ public struct VTScreen: Sendable {
     public internal(set) var style = VTStyle()
     public internal(set) var scrollTop = 0
     public internal(set) var scrollBottom: Int
+    /// DECSLRM's left and right margins (0-based, inclusive): the whole width unless DECLRMM (mode 69) is on and
+    /// a program set them. Like libghostty, one pair for both screens.
+    public internal(set) var leftMargin = 0
+    public internal(set) var rightMargin: Int
+    /// DECLRMM (mode 69): CSI s with parameters sets the left and right margins.
+    public internal(set) var horizontalMarginsEnabled = false
+    /// Designated and invoked character sets (one state for both screens, as libghostty carries it over).
+    var charset = VTCharsetState()
     public internal(set) var autowrap = true
     public internal(set) var originMode = false
     public internal(set) var insertMode = false
     /// Columns with a tab stop, ascending.
     var tabStops: [Int]
-    typealias SavedCursor = (row: Int, column: Int, style: VTStyle, origin: Bool, wrap: Bool)
+    typealias SavedCursor = (row: Int, column: Int, style: VTStyle, origin: Bool, wrap: Bool, charset: VTCharsetState)
     /// DECSC's cursor (each screen has its own).
     var saved: SavedCursor?
     /// The alternate screen is shown (47, 1047, 1049).
@@ -125,6 +133,7 @@ public struct VTScreen: Sendable {
         scrollback = VTScrollback(limit: scrollbackLimit)
         grid = Array(repeating: VTRow(columns: max(1, columns)), count: max(1, rows))
         scrollBottom = max(1, rows) - 1
+        rightMargin = max(1, columns) - 1
         tabStops = Array(stride(from: 8, to: max(1, columns), by: 8))
         inactive = ScreenState(grid: grid, saved: nil, scrollTop: 0, scrollBottom: max(1, rows) - 1, originMode: false)
     }
@@ -135,7 +144,13 @@ public struct VTScreen: Sendable {
     public var text: String { grid.map(\.text).joined(separator: "\n") }
 
     /// The scroll region is the whole screen.
-    var fullScreenRegion: Bool { scrollTop == 0 && scrollBottom == rows - 1 }
+    var fullScreenRegion: Bool { scrollTop == 0 && scrollBottom == rows - 1 && fullWidth }
+
+    /// The left and right margins are the whole width.
+    var fullWidth: Bool { leftMargin == 0 && rightMargin == columns - 1 }
+
+    /// The cursor is between the left and right margins.
+    var cursorInsideMargins: Bool { cursorColumn >= leftMargin && cursorColumn <= rightMargin }
 
     // MARK: Printing
 
@@ -258,8 +273,19 @@ public struct VTScreen: Sendable {
         if pendingWrap {
             softWrap()
         }
-        // A wide character that does not fit at the end of the row wraps first; without autowrap it is dropped.
-        if width == 2, cursorColumn == columns - 1, columns > 1 {
+        // Text stops at the right margin, or at the edge once the cursor is past the margin.
+        let rightLimit = cursorColumn > rightMargin ? columns : rightMargin + 1
+        // Margins one column apart leave no room for a wide character: an empty cell takes its place.
+        if width == 2, columns > 1, rightLimit - leftMargin <= 1 {
+            let at = (row: cursorRow, column: cursorColumn)
+            grid[cursorRow].cells[cursorColumn] = blankCell()
+            repairWide(row: cursorRow)
+            lastPrinted = (grapheme, width)
+            advance(by: 1, limit: rightLimit)
+            return at
+        }
+        // A wide character that does not fit before the limit wraps first; without autowrap it is dropped.
+        if width == 2, cursorColumn == rightLimit - 1, columns > 1 {
             guard autowrap else { return nil }
             // The last column is left blank, as in xterm.
             grid[cursorRow].cells[cursorColumn] = blankCell()
@@ -274,14 +300,19 @@ public struct VTScreen: Sendable {
         }
         repairWide(row: cursorRow)
         lastPrinted = (grapheme, width)
-        if cursorColumn + width >= columns {
-            cursorColumn = columns - 1
+        advance(by: width, limit: rightLimit)
+        return at
+    }
+
+    /// The cursor after a printed character: the next column, or the last before `limit` with a pending wrap.
+    private mutating func advance(by width: Int, limit: Int) {
+        if cursorColumn + width >= limit {
+            cursorColumn = limit - 1
             // Pending wrap is only set while autowrap is on; without it the last column is written again.
             pendingWrap = autowrap
         } else {
             cursorColumn += width
         }
-        return at
     }
 
     /// REP: the last printed grapheme `count` more times (stops early once a full screen has been written).
@@ -292,9 +323,10 @@ public struct VTScreen: Sendable {
     }
 
     private mutating func softWrap() {
-        grid[cursorRow].wrapped = true
+        // Only a row filled to the edge continues on the next (not one wrapped at a right margin).
+        if cursorColumn == columns - 1 { grid[cursorRow].wrapped = true }
         newLine()
-        cursorColumn = 0
+        cursorColumn = leftMargin
     }
 
     private mutating func appendToPrevious(_ mark: String) {
@@ -330,10 +362,12 @@ public struct VTScreen: Sendable {
     }
 
     /// Blanks both halves of a wide character whose tail is at `column` on the cursor's row.
-    private mutating func breakWide(at column: Int) {
-        guard grid[cursorRow].cells[column].isWideTail else { return }
-        grid[cursorRow].cells[column] = blankCell()
-        if column > 0 { grid[cursorRow].cells[column - 1] = blankCell() }
+    private mutating func breakWide(at column: Int) { breakWide(row: cursorRow, at: column) }
+
+    private mutating func breakWide(row: Int, at column: Int) {
+        guard grid[row].cells[column].isWideTail else { return }
+        grid[row].cells[column] = blankCell()
+        if column > 0 { grid[row].cells[column - 1] = blankCell() }
     }
 
     func blankCell() -> VTCell {
@@ -349,7 +383,8 @@ public struct VTScreen: Sendable {
         cluster = nil
         pendingWrap = false
         if cursorRow == scrollBottom {
-            scrollUp(1)
+            // Outside the left and right margins nothing scrolls and the cursor stays.
+            if cursorInsideMargins { scrollUp(1) }
         } else if cursorRow < rows - 1 {
             cursorRow += 1
         }
@@ -359,7 +394,11 @@ public struct VTScreen: Sendable {
     mutating func reverseIndex() {
         cluster = nil
         pendingWrap = false
-        if cursorRow == scrollTop { scrollDown(1) } else if cursorRow > 0 { cursorRow -= 1 }
+        if cursorRow == scrollTop {
+            if cursorInsideMargins { scrollDown(1) }
+        } else if cursorRow > 0 {
+            cursorRow -= 1
+        }
     }
 
     /// SU and scrolling at the bottom of the region. Rows go to the scrollback only when the region is the whole
@@ -367,6 +406,10 @@ public struct VTScreen: Sendable {
     mutating func scrollUp(_ count: Int) {
         cluster = nil
         let n = min(max(count, 1), scrollBottom - scrollTop + 1)
+        guard fullWidth else {
+            shiftColumns(from: scrollTop, through: scrollBottom, by: n)
+            return
+        }
         let keep = fullScreenRegion && !onAlternateScreen && scrollbackLimit > 0
         for _ in 0..<n {
             let gone = grid.remove(at: scrollTop)
@@ -379,9 +422,34 @@ public struct VTScreen: Sendable {
     mutating func scrollDown(_ count: Int) {
         cluster = nil
         let n = min(max(count, 1), scrollBottom - scrollTop + 1)
+        guard fullWidth else {
+            shiftColumns(from: scrollTop, through: scrollBottom, by: -n)
+            return
+        }
         for _ in 0..<n {
             grid.remove(at: scrollBottom)
             grid.insert(VTRow(columns: columns, style: style), at: scrollTop)
+        }
+    }
+
+    /// Scrolling between the left and right margins: rows `top...bottom` move up by `n` (down when negative),
+    /// only the columns between the margins, blanks where they came from.
+    private mutating func shiftColumns(from top: Int, through bottom: Int, by n: Int) {
+        let span = leftMargin...rightMargin
+        // Wide characters cut by a margin are blanked first, so no half moves.
+        for row in top...bottom {
+            breakWide(row: row, at: leftMargin)
+            if rightMargin + 1 < columns { breakWide(row: row, at: rightMargin + 1) }
+        }
+        let rowsInOrder = n > 0 ? Array(top...bottom) : Array((top...bottom).reversed())
+        for row in rowsInOrder {
+            let source = row + n
+            if source >= top, source <= bottom {
+                grid[row].cells.replaceSubrange(span, with: grid[source].cells[span])
+            } else {
+                for column in span { grid[row].cells[column] = blankCell() }
+            }
+            repairWide(row: row)
         }
     }
 
@@ -394,7 +462,8 @@ public struct VTScreen: Sendable {
         let top = originMode ? scrollTop : 0, bottom = originMode ? scrollBottom : rows - 1
         // Clamped before adding, so no count can overflow.
         cursorRow = top + min(max(row, 0), bottom - top)
-        cursorColumn = min(max(column, 0), columns - 1)
+        let left = originMode ? leftMargin : 0, right = originMode ? rightMargin : columns - 1
+        cursorColumn = left + min(max(column, 0), right - left)
     }
 
     /// CUU: stops at the top margin when the cursor is at or below it, else at the first row.
@@ -417,27 +486,31 @@ public struct VTScreen: Sendable {
     mutating func cursorForward(_ count: Int) {
         cluster = nil
         pendingWrap = false
-        cursorColumn = min(cursorColumn + min(max(count, 1), columns), columns - 1)
+        let right = cursorColumn <= rightMargin ? rightMargin : columns - 1
+        cursorColumn = max(min(cursorColumn + min(max(count, 1), columns), right), cursorColumn)
     }
 
     /// CUB
     mutating func cursorBackward(_ count: Int) {
         cluster = nil
         pendingWrap = false
-        cursorColumn = max(cursorColumn - min(max(count, 1), columns), 0)
+        let left = cursorColumn < leftMargin ? 0 : leftMargin
+        cursorColumn = min(max(cursorColumn - min(max(count, 1), columns), left), cursorColumn)
     }
 
+    /// CR: to the left margin (when the cursor is at or right of it, or in origin mode), else the first column.
     mutating func carriageReturn() {
         cluster = nil
         pendingWrap = false
-        cursorColumn = 0
+        cursorColumn = originMode || cursorColumn >= leftMargin ? leftMargin : 0
     }
 
     /// BS: one column left; a pending wrap is cleared too (the cursor leaves the last column).
     mutating func backspace() {
         cluster = nil
         pendingWrap = false
-        if cursorColumn > 0 { cursorColumn -= 1 }
+        let left = cursorColumn < leftMargin ? 0 : leftMargin
+        if cursorColumn > left { cursorColumn -= 1 }
     }
 
     /// HT / CHT: to the next tab stop, or the last column.
@@ -445,8 +518,9 @@ public struct VTScreen: Sendable {
         cluster = nil
         pendingWrap = false
         for _ in 0..<max(count, 1) {
-            guard cursorColumn < columns - 1 else { break }
-            cursorColumn = min(tabStops.first { $0 > cursorColumn } ?? columns - 1, columns - 1)
+            // Up to the right margin; past it the cursor stays.
+            guard cursorColumn < rightMargin else { break }
+            cursorColumn = min(tabStops.first { $0 > cursorColumn } ?? rightMargin, rightMargin)
         }
     }
 
@@ -455,8 +529,9 @@ public struct VTScreen: Sendable {
         cluster = nil
         pendingWrap = false
         for _ in 0..<max(count, 1) {
-            guard cursorColumn > 0 else { break }
-            cursorColumn = tabStops.last { $0 < cursorColumn } ?? 0
+            let left = originMode ? leftMargin : 0
+            guard cursorColumn > left else { break }
+            cursorColumn = max(tabStops.last { $0 < cursorColumn } ?? left, left)
         }
     }
 
@@ -522,53 +597,67 @@ public struct VTScreen: Sendable {
     mutating func insertBlanks(_ count: Int) {
         cluster = nil
         pendingWrap = false
-        let n = min(max(count, 1), columns - cursorColumn)
-        var cells = grid[cursorRow].cells
-        cells.insert(contentsOf: Array(repeating: blankCell(), count: n), at: cursorColumn)
+        // A pending wrap is cleared even outside the margins, as in xterm; the row keeps its soft wrap.
+        guard cursorInsideMargins else { return }
+        // The row from the cursor to the right margin moves; what passes the margin is lost.
+        let end = rightMargin + 1, n = min(max(count, 1), end - cursorColumn)
+        if end < columns { breakWide(at: end) }
+        var cells = Array(grid[cursorRow].cells[cursorColumn..<end])
+        cells.insert(contentsOf: Array(repeating: blankCell(), count: n), at: 0)
         cells.removeLast(n)
-        grid[cursorRow].cells = cells
-        grid[cursorRow].wrapped = false
+        grid[cursorRow].cells.replaceSubrange(cursorColumn..<end, with: cells)
         repairWide(row: cursorRow)
     }
 
     /// DCH: cells at the cursor removed, the rest of the row moved left, blanks at the end.
     mutating func deleteCharacters(_ count: Int) {
+        // Outside the margins nothing changes, not even a pending wrap (libghostty's deleteChars).
+        guard cursorInsideMargins else { return }
         cluster = nil
         pendingWrap = false
-        let n = min(max(count, 1), columns - cursorColumn)
-        // A wide character cut by either end of the deleted range is blanked first, so halves of two characters
-        // cannot meet and look whole.
+        let end = rightMargin + 1, n = min(max(count, 1), end - cursorColumn)
+        // A wide character cut by either end of the deleted range (or the margin) is blanked first, so halves of
+        // two characters cannot meet and look whole.
         breakWide(at: cursorColumn)
         if cursorColumn + n < columns { breakWide(at: cursorColumn + n) }
-        var cells = grid[cursorRow].cells
-        cells.removeSubrange(cursorColumn..<(cursorColumn + n))
+        if end < columns { breakWide(at: end) }
+        var cells = Array(grid[cursorRow].cells[cursorColumn..<end])
+        cells.removeSubrange(0..<n)
         cells.append(contentsOf: Array(repeating: blankCell(), count: n))
-        grid[cursorRow].cells = cells
+        grid[cursorRow].cells.replaceSubrange(cursorColumn..<end, with: cells)
         grid[cursorRow].wrapped = false
         repairWide(row: cursorRow)
     }
 
     /// IL: only inside the scroll region.
     mutating func insertLines(_ count: Int) {
-        guard cursorRow >= scrollTop, cursorRow <= scrollBottom else { return }
+        guard cursorRow >= scrollTop, cursorRow <= scrollBottom, cursorInsideMargins else { return }
         let n = min(max(count, 1), scrollBottom - cursorRow + 1)
-        for _ in 0..<n {
-            grid.remove(at: scrollBottom)
-            grid.insert(VTRow(columns: columns, style: style), at: cursorRow)
+        if fullWidth {
+            for _ in 0..<n {
+                grid.remove(at: scrollBottom)
+                grid.insert(VTRow(columns: columns, style: style), at: cursorRow)
+            }
+        } else {
+            shiftColumns(from: cursorRow, through: scrollBottom, by: -n)
         }
-        cursorColumn = 0
+        cursorColumn = leftMargin
         pendingWrap = false
     }
 
     /// DL: only inside the scroll region.
     mutating func deleteLines(_ count: Int) {
-        guard cursorRow >= scrollTop, cursorRow <= scrollBottom else { return }
+        guard cursorRow >= scrollTop, cursorRow <= scrollBottom, cursorInsideMargins else { return }
         let n = min(max(count, 1), scrollBottom - cursorRow + 1)
-        for _ in 0..<n {
-            grid.remove(at: cursorRow)
-            grid.insert(VTRow(columns: columns, style: style), at: scrollBottom)
+        if fullWidth {
+            for _ in 0..<n {
+                grid.remove(at: cursorRow)
+                grid.insert(VTRow(columns: columns, style: style), at: scrollBottom)
+            }
+        } else {
+            shiftColumns(from: cursorRow, through: scrollBottom, by: n)
         }
-        cursorColumn = 0
+        cursorColumn = leftMargin
         pendingWrap = false
     }
 
@@ -579,6 +668,28 @@ public struct VTScreen: Sendable {
         scrollTop = t
         scrollBottom = b
         moveTo(row: 0, column: 0)
+    }
+
+    /// DECSLRM (1-based, inclusive; 0 or omitted right: the last column), only while DECLRMM is on; the cursor
+    /// goes home.
+    mutating func setHorizontalMargins(left: Int, right: Int) {
+        guard horizontalMarginsEnabled else { return }
+        let l = max(left, 1) - 1, r = min(right <= 0 ? columns : right, columns) - 1
+        guard l < r else { return }
+        leftMargin = l
+        rightMargin = r
+        moveTo(row: 0, column: 0)
+    }
+
+    /// DECLRMM: switching it off gives back the whole width.
+    mutating func setHorizontalMarginsEnabled(_ on: Bool) {
+        horizontalMarginsEnabled = on
+        if !on { resetHorizontalMargins() }
+    }
+
+    mutating func resetHorizontalMargins() {
+        leftMargin = 0
+        rightMargin = columns - 1
     }
 
     // MARK: Screens
@@ -612,7 +723,7 @@ public struct VTScreen: Sendable {
 
     /// DECSC
     mutating func saveCursor() {
-        saved = (cursorRow, cursorColumn, style, originMode, pendingWrap)
+        saved = (cursorRow, cursorColumn, style, originMode, pendingWrap, charset)
     }
 
     /// DECRC: without a saved cursor, home with the default style. The pending wrap comes back only on the same
@@ -623,11 +734,13 @@ public struct VTScreen: Sendable {
             originMode = false
             moveTo(row: 0, column: 0)
             style = VTStyle()
+            charset = VTCharsetState()
             return
         }
         cursorRow = min(saved.row, rows - 1)
         cursorColumn = min(saved.column, columns - 1)
         style = saved.style
+        charset = saved.charset
         originMode = saved.origin
         // In origin mode the cursor stays inside the region, which may have moved since.
         if originMode { cursorRow = min(max(cursorRow, scrollTop), scrollBottom) }
