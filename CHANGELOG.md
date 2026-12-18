@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.152.0] - 2026-12-19
+
 ### Added
 
 - `browser_upload` / `cmds browser upload` take files up to 1 GB together (20 MB before). Over 20 MB the CLI copies
