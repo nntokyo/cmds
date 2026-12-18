@@ -577,6 +577,11 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
   `-mockScheduleActionFails`: every action refused; `-mockShowSchedules YES` opens ⋯ › Schedules at launch, for
   screenshots); `swipeLeft:<text>` of the device driver opens a row's swipe actions.
 
+- A phone answering the Antigravity CLI's question (#1018), by hand with a real agy: start it in a folder agy already
+  trusts with `cmds new --cwd DIR -- agy` (never answer its folder-trust dialog), queue a prompt asking for a choice
+  between two options with its question tool, then `CMDS_AGY_QUESTION_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt
+  CMDS_AGY_QUESTION_E2E_PANE=<pane> swift test --filter SyncAgyQuestionE2ETests` (in `Packages/CmdsCore`) follows the
+  chat, picks option 2 and checks that agy's selector is gone.
 - Asking the assistant from a phone (#243 phases 3a to 3c): `SyncAssistantTests` (CmdsCore) covers the messages, the text
   checks and what a spoken answer to a card means. On macOS 26 or later, `CMDS_ASSISTANT_E2E_PAIRING=$CMDS_SUPPORT_DIR/sync-test-pairing.txt swift test --filter
   SyncAssistantE2ETests` (in `Packages/CmdsCore`) drives the instance's assistant with `debug.assistant` (`on` with

@@ -97,7 +97,8 @@ protocol TerminalSurface: AnyObject {
     var cursorPosition: (row: Int, col: Int)? { get }
     /// Terminal grid size in cells; nil if unknown.
     var gridSize: (rows: Int, cols: Int)? { get }
-    /// Foreground process group of the terminal's pty (the shell itself while idle); nil if unknown.
+    /// Foreground process group of the terminal's pty (the shell itself while idle), as the process in front: for a
+    /// pane started with a command, the command rather than the `login` leading its group (#1018); nil if unknown.
     /// The app maps it to the pty's tty to find every process running in the pane (CPU/memory, ports):
     /// macOS hides the environment of Apple platform binaries such as /bin/zsh, so CMDS_* is not enough.
     var foregroundProcessGroupID: pid_t? { get }

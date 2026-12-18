@@ -136,6 +136,21 @@ final class ChatSendGateTests: XCTestCase {
         XCTAssertEqual(ChatSendGate.verdict(rows: trust, agent: .antigravity), .notAtPrompt)
     }
 
+    /// agy 1.6's question tool (captured in a real agy pane): numbered options under "Question 1/1", its last line
+    /// still "esc to cancel" (it works until answered). The chat reads the question and its options (#593).
+    func testAntigravityQuestion() {
+        let agyRule = String(repeating: "─", count: 60)
+        let rows = ["? Which color do you choose?", "Question", agyRule, "Question 1/1: Which color do you choose?",
+                    "> 1. Red", "  2. Blue", "  3. Write-in...", "  ↑/↓ Navigate · enter Select · esc Skip",
+                    "esc to cancel                                  auto · Gemini 4 Neon · high · ⚑ 1 needs you · alt+[ agents"]
+        guard case .question(let question) = ChatSendGate.verdict(rows: rows, agent: .antigravity) else {
+            return XCTFail("agy's question is not read as one: \(ChatSendGate.verdict(rows: rows, agent: .antigravity))")
+        }
+        XCTAssertEqual(question.options.map(\.label), ["Red", "Blue", "Write-in..."])
+        XCTAssertTrue(ChatSendGate.antigravityWorking(rows: rows))
+        XCTAssertFalse(ChatSendGate.mayPressReturn(rows: rows, agent: .antigravity, message: "Red"))
+    }
+
     /// agy 1.6 shows a long message's last rows under "↑ 4 more lines" (#841): Return when they end the message.
     func testAntigravityLongMessage() {
         let agyRule = String(repeating: "─", count: 60)

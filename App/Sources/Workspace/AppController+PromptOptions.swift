@@ -13,7 +13,8 @@ extension AppController {
     /// `label` / `question`: what the person saw; nothing is sent unless the screen still shows them.
     func pickPromptOption(paneID: String, number: Int, label: String?, question: String?) {
         guard let terminal = pane(id: paneID)?.terminal, let screen = terminal.liveScreenText() else { return }
-        guard let selector = ClaudeQuestionScreen.parse(screen) else {
+        // Claude Code's selector or agy's (#1018): picked with ↑/↓ and Return; a digit would be text or nothing.
+        guard let selector = ClaudeQuestionScreen.parse(screen) ?? ClaudeQuestionScreen.parseAntigravity(screen) else {
             // A selector the rules do not recognise in full: a digit would become text there.
             if ClaudeQuestionScreen.hasSelectorHint(screen) { return }
             if let menu = AgentPromptOptions.parse(screen), !Self.shows(menu.options, menu.question, number, label, question) {
@@ -44,7 +45,7 @@ extension AppController {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pickCheckInterval) { [weak self] in
             guard let self, let terminal = self.pane(id: paneID)?.terminal,
                   let screen = terminal.liveScreenText(),
-                  let now = ClaudeQuestionScreen.parse(screen),
+                  let now = ClaudeQuestionScreen.parse(screen) ?? ClaudeQuestionScreen.parseAntigravity(screen),
                   now.heading == selector.heading, now.question == selector.question,
                   now.options.map(\.label) == selector.options.map(\.label) else { return }
             if now.options.first(where: \.selected)?.number == number {

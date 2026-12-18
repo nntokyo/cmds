@@ -193,6 +193,22 @@ enum PaneProcessProbe {
         return AgentProcessClassifier.antigravityInteractive(arguments: arguments(pid))
     }
 
+    /// The process in front of a pane's terminal, from its foreground process group `group`: the group's leader,
+    /// except in a pane started with a command (`cmds new -- agy`, #1018). There the shell that `login` starts runs
+    /// `exec -l agy` without job control, so `login` (started by cmds) leads the group and the command is its child in
+    /// that group: that child is returned. A plain pane's shell leads its own group and is returned as it is.
+    static func frontProcess(ofGroup group: pid_t) -> pid_t {
+        guard let leader = kinfo(group), leader.kp_eproc.e_ppid == getpid() else { return group }
+        let name = withUnsafeBytes(of: leader.kp_proc.p_comm) { raw in String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self) }
+        guard name == "login" else { return group }
+        var children = [pid_t](repeating: 0, count: 32)
+        let count = children.withUnsafeMutableBytes { proc_listchildpids(group, $0.baseAddress, Int32($0.count)) }
+        let command = children.prefix(Int(max(0, count))).filter { child in
+            child > 0 && kinfo(child).map { $0.kp_eproc.e_pgid == group && $0.kp_proc.p_stat != SZOMB } == true
+        }.min()
+        return command ?? group
+    }
+
     private static func bsdInfo(_ pid: pid_t) -> proc_bsdinfo? {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)

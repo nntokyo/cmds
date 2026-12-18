@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Panes started with a command (such as `cmds new -- agy`) are seen as running that agent: kept
+  instructions, team orders and schedule prompts no longer wait forever with "another program runs in the pane" (#1018).
+- Antigravity CLI: answering its question from the phone, the Mac's chat view or the menu bar picks the option (agy
+  ignores the digit cmds typed before; it now moves with ↑/↓ and presses Return, as for Claude Code) (#1018).
 - Isolated test instances (`CMDS_SUPPORT_DIR`) no longer leave an empty settings file in the Preferences folder
   when they quit (#1016).
 

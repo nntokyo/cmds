@@ -111,4 +111,31 @@ final class ClaudeQuestionScreenTests: XCTestCase {
         member.question = question
         XCTAssertNil(member.withoutPaneText.question)
     }
+
+    /// agy 1.6's question selector, as a real pane showed it (#1018): picked with ↑/↓ and Return, the cursor on 1.
+    func testAntigravityQuestion() throws {
+        let rule = String(repeating: "─", count: 120)
+        let screen = ["> Ask me a question with two options.", "? Which color do you choose?", "Question", rule,
+                      "Question 1/1: Which color do you choose?", "> 1. Red", "  2. Blue", "  3. Write-in...",
+                      "  ↑/↓ Navigate · enter Select · esc Skip",
+                      "esc to cancel                                  auto · Gemini 4 Neon · high · ⚑ 1 needs you"]
+            .joined(separator: "\n")
+        let question = try XCTUnwrap(ClaudeQuestionScreen.parseAntigravity(screen))
+        XCTAssertEqual(question.heading, "Question 1/1")
+        // The question as the chat (and a phone's pick) names it.
+        XCTAssertEqual(question.question, "Question 1/1: Which color do you choose?")
+        XCTAssertEqual(question.question, AgentPromptOptions.parse(screen)?.question)
+        XCTAssertEqual(question.options.map(\.label), ["Red", "Blue", "Write-in..."])
+        XCTAssertEqual(question.ownAnswerNumber, 3)
+        XCTAssertTrue(question.isSimpleChoice)
+        XCTAssertEqual(question.cursorKeys(to: 2), "\u{1B}[B")
+        XCTAssertEqual(question.cursorKeys(to: 1), "")
+        // Not Claude Code's selector, and Claude Code's is not agy's.
+        XCTAssertNil(ClaudeQuestionScreen.parse(screen))
+        XCTAssertNil(ClaudeQuestionScreen.parseAntigravity(screen.replacingOccurrences(of: "enter Select", with: "enter")))
+        XCTAssertNil(ClaudeQuestionScreen.parseAntigravity(screen.replacingOccurrences(of: "Question 1/1:", with: "Pick one:")))
+        // Several questions.
+        XCTAssertEqual(ClaudeQuestionScreen.parseAntigravity(screen.replacingOccurrences(of: "1/1", with: "1/2"))?
+            .severalQuestions, true)
+    }
 }
