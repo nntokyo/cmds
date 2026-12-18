@@ -27,7 +27,11 @@ final class SyncChatTests: XCTestCase {
         let older = ServerMessage.error(.init(code: .notFound, message: "pane not found: p1"))
         let data = try codec.encode(older)
         XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("request"))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("paneID"))
         XCTAssertEqual(try codec.decodeServerMessage(data), older)
+        let closed = ServerMessage.error(.init(code: .notFound, message: "pane not found: p1", request: "requestFile",
+                                               paneID: "p1"))
+        XCTAssertEqual(try codec.decodeServerMessage(codec.encode(closed)), closed)
     }
 
     func testUnknownRefusalReadsAsOther() {

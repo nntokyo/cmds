@@ -134,6 +134,10 @@ final class SyncFilesBrowseE2ETests: XCTestCase {
                                                             pairingCode: instance.payload.code))
 
         try phone.send(.requestFile(.init(paneID: paneID, path: RemotePath.normalized(root.path) + "/big.bin")))
+        // The phone reads nothing yet, so the pieces back up on the Mac (it waits while its queue is over 4 MB);
+        // the pane is closed while the rest of the file waits there.
+        Thread.sleep(forTimeInterval: 1)
+        _ = try instance.api.call("pane.close", params: ["pane": .string(paneID)])
         var received = 0
         var stopped: ServerMessage.ErrorInfo?
         let deadline = Date().addingTimeInterval(20)
@@ -141,7 +145,6 @@ final class SyncFilesBrowseE2ETests: XCTestCase {
             switch try phone.next(timeout: max(0.1, deadline.timeIntervalSinceNow)) {
             case .file(let piece):
                 XCTAssertEqual(piece.paneID, paneID)
-                if received == 0 { _ = try instance.api.call("pane.close", params: ["pane": .string(paneID)]) }
                 received += piece.data.count
             case .error(let error):
                 stopped = error
@@ -153,5 +156,6 @@ final class SyncFilesBrowseE2ETests: XCTestCase {
         XCTAssertLessThan(received, size, "the whole file came after its pane was closed")
         XCTAssertEqual(stopped?.code, .notFound)
         XCTAssertEqual(stopped?.request, "requestFile")
+        XCTAssertEqual(stopped?.paneID, paneID)
     }
 }
