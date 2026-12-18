@@ -10,7 +10,7 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
     static let shared = SchedulesWindowController()
 
     private var runner: ScheduleRunner { AppController.shared.scheduleRunner }
-    private let table = NSTableView()
+    private let table = ScheduleListTable()
     private let historyTable = NSTableView()
     private let addRemove = NSSegmentedControl()
     private let editButton = NSButton(title: String(localized: "Edit…"), target: nil, action: nil)
@@ -20,6 +20,7 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
     private let note = NSTextField(wrappingLabelWithString: "")
     private let detail = NSTextField(wrappingLabelWithString: "")
     private var entries: [ScheduleListEntry] = []
+    private let search = NSSearchField()
     private var runs: [ScheduleRun] = []
     private var subscription: AnyCancellable?
     private var refreshTimer: Timer?
@@ -89,7 +90,14 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         super.init(window: window)
         window.delegate = self
         buildContent()
+        restoredFrame = window.setFrameUsingName(Self.frameName)
+        window.setFrameAutosaveName(Self.frameName)
     }
+
+    private static let frameName = "cmds.schedules"
+    /// Tests: the row the list's menu is for, as a right-click on it.
+    var debugMenuRow: Int?
+    private var restoredFrame = false
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
@@ -101,7 +109,11 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
             MainActor.assumeIsolated { SchedulesWindowController.shared.refresh() }
         }
         refresh()
-        if window?.isVisible != true { window?.center() }
+        // Where it was last (the frame is saved by name); centred only the first time.
+        if window?.isVisible != true, let window,
+           !restoredFrame || !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(window.frame) }) {
+            window.center()
+        }
         super.showWindow(sender)
         window?.makeKeyAndOrderFront(sender)
         refreshTimer?.invalidate()
@@ -133,16 +145,39 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
             tableColumn.title = column.title
             tableColumn.width = column.width
             tableColumn.minWidth = column == .enabled ? 24 : 60
+            // A click on the header sorts by it (#1045); the stored order until then.
+            tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: true)
             table.addTableColumn(tableColumn)
         }
         table.dataSource = self
         table.delegate = self
         table.usesAlternatingRowBackgroundColors = true
-        table.allowsMultipleSelection = false
+        // Several at once (#1045): ⇧/⌘-click, ⌘A; on/off, Run Now, Skip, Cancel Run and Remove act on all of them.
+        table.allowsMultipleSelection = true
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.target = self
         table.doubleAction = #selector(editSchedule)
         table.setAccessibilityIdentifier("cmds.schedules.table")
+        table.autosaveName = "cmds.schedules.table"
+        table.autosaveTableColumns = true
+        // Keys in the list (#1045): Return edits, Delete removes, Space turns on or off, ⌘N adds, ⌘D duplicates.
+        table.onKey = { [weak self] key in
+            guard let self else { return false }
+            switch key {
+            case .edit: self.editSchedule()
+            case .remove: self.removeSchedule()
+            case .toggle: self.toggleSelected()
+            case .add: self.addSchedule()
+            case .duplicate: self.duplicateSchedule()
+            }
+            return true
+        }
+        let menu = NSMenu()
+        menu.delegate = self
+        menu.autoenablesItems = false  // the items' own state, set in menuNeedsUpdate
+        table.menu = menu
+        // The search field finds by name; letters typed in the list no longer jump (Space toggles there).
+        table.allowsTypeSelect = false
 
         for column in HistoryColumn.allCases {
             let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("history." + column.rawValue))
@@ -156,6 +191,8 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         historyTable.usesAlternatingRowBackgroundColors = true
         historyTable.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         historyTable.setAccessibilityIdentifier("cmds.schedules.history")
+        historyTable.autosaveName = "cmds.schedules.history"
+        historyTable.autosaveTableColumns = true
 
         addRemove.segmentCount = 2
         addRemove.setImage(NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "Add Schedule")), forSegment: 0)
@@ -164,8 +201,8 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         addRemove.segmentStyle = .smallSquare
         addRemove.target = self
         addRemove.action = #selector(addRemoveClicked)
-        for (button, action) in [(editButton, #selector(editSchedule)), (runButton, #selector(runNow)), (cancelButton, #selector(cancelRun)),
-                                 (skipButton, #selector(skipNext))] {
+        for (button, action) in [(editButton, #selector(editSchedule)), (runButton, #selector(runNow(_:))), (cancelButton, #selector(cancelRun(_:))),
+                                 (skipButton, #selector(skipNext(_:)))] {
             button.bezelStyle = .rounded
             button.target = self
             button.action = action
@@ -186,7 +223,12 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
 
         let scroll = Self.scroll(table)
         let historyScroll = Self.scroll(historyTable)
-        let stack = NSStackView(views: [intro, note, scroll, buttons, detail, historyLabel, historyScroll])
+        search.placeholderString = String(localized: "Search schedules", comment: "Schedules window: search field over name, trigger and action (#1045)")
+        search.target = self
+        search.action = #selector(searchChanged)
+        search.sendsSearchStringImmediately = true
+        search.setAccessibilityIdentifier("cmds.schedules.search")
+        let stack = NSStackView(views: [intro, note, search, scroll, buttons, detail, historyLabel, historyScroll])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
@@ -201,6 +243,7 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
             scroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
             historyScroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
             buttons.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            search.widthAnchor.constraint(equalTo: stack.widthAnchor),
             scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 150),
             historyScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 110),
             historyScroll.heightAnchor.constraint(equalTo: scroll.heightAnchor, multiplier: 0.7),
@@ -223,12 +266,11 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
     // MARK: - State
 
     func refresh() {
-        let selected = selectedEntry?.schedule.id
-        entries = runner.list().schedules
+        let selected = Set(selectedEntries.map(\.schedule.id))
+        entries = sorted(filtered(runner.list().schedules))
         table.reloadData()
-        if let selected, let row = entries.firstIndex(where: { $0.schedule.id == selected }) {
-            table.selectRowIndexes([row], byExtendingSelection: false)
-        }
+        let rows = IndexSet(entries.indices.filter { selected.contains(entries[$0].schedule.id) })
+        if !rows.isEmpty { table.selectRowIndexes(rows, byExtendingSelection: false) }
         if runner.readOnly {
             note.stringValue = runner.readOnlyReason == .newerVersion
                 ? String(localized: "The schedules were saved by a newer version of cmds. They are shown, but not run or changed here.")
@@ -243,22 +285,84 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         selectionChanged()
     }
 
+    /// The one selected schedule (Edit, Duplicate, the details line); nil with none or several.
     private var selectedEntry: ScheduleListEntry? {
-        entries.indices.contains(table.selectedRow) ? entries[table.selectedRow] : nil
+        guard table.selectedRowIndexes.count == 1 else { return nil }
+        return entries.indices.contains(table.selectedRow) ? entries[table.selectedRow] : nil
     }
+
+    /// Every selected schedule, in the list's order.
+    private var selectedEntries: [ScheduleListEntry] {
+        table.selectedRowIndexes.compactMap { entries.indices.contains($0) ? entries[$0] : nil }
+    }
+
+    /// The search field's words, each in the name, trigger or action (#1045).
+    private func filtered(_ all: [ScheduleListEntry]) -> [ScheduleListEntry] {
+        let words = search.stringValue.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return all }
+        let accounts = AppController.shared.claudeAccounts.accounts
+        return all.filter { entry in
+            let text = [entry.schedule.name, ScheduleText.trigger(entry.schedule.trigger, accounts: accounts),
+                        ScheduleText.action(entry.schedule.action)].joined(separator: " ").lowercased()
+            return words.allSatisfy(text.contains)
+        }
+    }
+
+    /// The header's sort (#1045); the stored order without one.
+    private func sorted(_ list: [ScheduleListEntry]) -> [ScheduleListEntry] {
+        guard let sort = table.sortDescriptors.first, let key = sort.key, let column = Column(rawValue: key) else { return list }
+        let accounts = AppController.shared.claudeAccounts.accounts
+        func before(_ a: ScheduleListEntry, _ b: ScheduleListEntry) -> Bool {
+            switch column {
+            case .enabled: return a.schedule.enabled && !b.schedule.enabled
+            case .name: return a.schedule.name.localizedStandardCompare(b.schedule.name) == .orderedAscending
+            case .when: return ScheduleText.trigger(a.schedule.trigger, accounts: accounts)
+                .localizedStandardCompare(ScheduleText.trigger(b.schedule.trigger, accounts: accounts)) == .orderedAscending
+            case .action: return ScheduleText.action(a.schedule.action).localizedStandardCompare(ScheduleText.action(b.schedule.action)) == .orderedAscending
+            case .next:
+                // Soonest first; off or none left at the end.
+                let x = a.schedule.enabled ? a.nextFireAt : nil, y = b.schedule.enabled ? b.nextFireAt : nil
+                switch (x, y) {
+                case let (x?, y?): return x < y
+                case (_?, nil): return true
+                default: return false
+                }
+            case .last: return (a.lastRun?.startedAt ?? .distantPast) > (b.lastRun?.startedAt ?? .distantPast)
+            }
+        }
+        // Stable: equal ones keep the stored order.
+        let indexed = list.enumerated().sorted { l, r in
+            if before(l.element, r.element) { return sort.ascending }
+            if before(r.element, l.element) { return !sort.ascending }
+            return l.offset < r.offset
+        }
+        return indexed.map(\.element)
+    }
+
+    func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
+        guard tableView === table else { return }
+        refresh()
+    }
+
+    @objc private func searchChanged() { refresh() }
 
     private func selectionChanged() {
         let entry = selectedEntry
+        let chosen = selectedEntries
         runs = entry.map { runner.runs(scheduleID: $0.schedule.id, limit: ScheduleLimits.maxRunsPerSchedule) } ?? runner.runs(scheduleID: nil, limit: Self.recentRunsLimit)
         historyTable.reloadData()
         let writable = !runner.readOnly
         addRemove.setEnabled(writable, forSegment: 0)
-        addRemove.setEnabled(writable && entry != nil, forSegment: 1)
+        addRemove.setEnabled(writable && !chosen.isEmpty, forSegment: 1)
         editButton.isEnabled = writable && entry != nil
-        runButton.isEnabled = writable && entry != nil && entry?.activeRun == nil
-        cancelButton.isEnabled = entry?.activeRun != nil
-        skipButton.isEnabled = writable && entry?.schedule.enabled == true && entry?.nextFireAt != nil
-        if let entry {
+        runButton.isEnabled = writable && chosen.contains { $0.activeRun == nil }
+        cancelButton.isEnabled = chosen.contains { $0.activeRun != nil }
+        skipButton.isEnabled = writable && chosen.contains { $0.schedule.enabled && $0.nextFireAt != nil }
+        if chosen.count > 1 {
+            let on = chosen.filter(\.schedule.enabled).count
+            detail.stringValue = String(localized: "\(chosen.count) schedules selected (\(on) on)",
+                                        comment: "Schedules window: several selected (#1045); counts")
+        } else if let entry {
             var parts = [ScheduleText.origin(entry.schedule.origin)]
             if let until = ScheduleText.until(entry.schedule) { parts.append(until) }
             if let problem = runner.problem(of: entry.schedule) {
@@ -322,7 +426,10 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
             } else if let next = entry.nextFireAt, entry.schedule.enabled {
                 field.stringValue = ScheduleStrings.time(next)
             } else {
-                field.stringValue = "–"
+                // Off, or on with no run left (its end date passed, a one-time run done): said, not a bare dash.
+                field.stringValue = entry.schedule.enabled
+                    ? String(localized: "None left", comment: "Schedules window: Next Run of a schedule that is on but will not run again")
+                    : String(localized: "Off", comment: "Schedules window: Next Run of a schedule that is turned off")
                 field.textColor = .secondaryLabelColor
             }
         case .last:
@@ -422,9 +529,60 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         editor.begin(on: window)
     }
 
-    private func openEditor(_ schedule: Schedule?) {
-        guard let window, editor == nil else { return }
-        let editor = ScheduleEditorController(schedule: schedule)
+    /// Duplicate (⌘D, the list's menu): the editor filled in with the selected schedule as a new one (#1045).
+    @objc private func duplicateSchedule() {
+        guard let entry = selectedEntry, !runner.readOnly else { return }
+        openEditor(nil, duplicating: entry.schedule)
+    }
+
+    /// The schedules an action is for: a menu item's own (`representedObject`), else the selection.
+    private func targets(_ sender: Any?) -> [ScheduleListEntry] {
+        guard let ids = (sender as? NSMenuItem)?.representedObject as? [String] else { return selectedEntries }
+        let all = runner.list().schedules
+        return ids.compactMap { id in all.first { $0.schedule.id == id } }
+    }
+
+    @objc private func turnOn(_ sender: Any?) { setEnabled(true, targets(sender).map(\.schedule)) }
+    @objc private func turnOff(_ sender: Any?) { setEnabled(false, targets(sender).map(\.schedule)) }
+
+    /// Space in the list: the selected schedules on (if any is off) or all off (#1045).
+    @objc private func toggleSelected() {
+        let chosen = selectedEntries
+        guard !runner.readOnly, !chosen.isEmpty else { return }
+        setEnabled(chosen.contains { !$0.schedule.enabled }, chosen.map(\.schedule))
+    }
+
+    /// Turns `schedules` on or off; those that cannot be (the limit of schedules on, a problem) are named after.
+    private func setEnabled(_ on: Bool, _ schedules: [Schedule]) {
+        var refused: [String] = []
+        for schedule in schedules where schedule.enabled != on {
+            var draft = schedule.draft
+            draft.enabled = on
+            let problems = runner.problems(draft, excluding: schedule.id, full: ScheduleValidation.needsFullCheck(old: schedule.draft, new: draft))
+            if !problems.isEmpty {
+                refused.append("\(schedule.name): " + problems.map(ScheduleText.problem).joined(separator: " "))
+                continue
+            }
+            do { try runner.update(id: schedule.id) { $0.enabled = on } } catch { refused.append("\(schedule.name): " + ScheduleText.error(error)) }
+        }
+        refresh()
+        if !refused.isEmpty { showMessage(refused.joined(separator: "\n")) }
+    }
+
+    @objc private func removeSelected(_ sender: Any?) { removeSchedule(targets(sender)) }
+    @objc private func addFromMenu() { addSchedule() }
+
+    private func openEditor(_ schedule: Schedule?, duplicating copy: Schedule? = nil) {
+        guard let window else { return }
+        // An editor already open: brought to the front instead of a click that does nothing.
+        if let editor {
+            editor.window?.makeKeyAndOrderFront(nil)
+            NSSound.beep()
+            return
+        }
+        // Another sheet (Remove's question) is up: not an editor queued behind it.
+        guard window.attachedSheet == nil else { NSSound.beep(); return }
+        let editor = copy.map(ScheduleEditorController.init(duplicating:)) ?? ScheduleEditorController(schedule: schedule)
         self.editor = editor
         editor.onClose = { [weak self] in
             self?.editor = nil
@@ -434,18 +592,30 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         editor.begin(on: window)
     }
 
-    private func removeSchedule() {
-        guard let entry = selectedEntry, let window else { return }
+    private func removeSchedule(_ given: [ScheduleListEntry]? = nil) {
+        let chosen = given ?? selectedEntries
+        guard !chosen.isEmpty, !runner.readOnly, let window else { return }
         let alert = NSAlert()
-        alert.messageText = String(localized: "Remove “\(entry.schedule.name)”?")
-        alert.informativeText = entry.activeRun != nil
-            ? String(localized: "Its active run is cancelled. Its history is kept.")
-            : String(localized: "Its history is kept.")
+        let running = chosen.contains { $0.activeRun != nil }
+        if chosen.count == 1, let entry = chosen.first {
+            alert.messageText = String(localized: "Remove “\(entry.schedule.name)”?")
+            alert.informativeText = running
+                ? String(localized: "Its active run is cancelled. Its history is kept.")
+                : String(localized: "Its history is kept.")
+        } else {
+            alert.messageText = String(localized: "Remove \(chosen.count) schedules?", comment: "Schedules window: removing several (#1045)")
+            alert.informativeText = running
+                ? String(localized: "Their active runs are cancelled. Their history is kept.", comment: "Schedules window: removing several (#1045)")
+                : String(localized: "Their history is kept.", comment: "Schedules window: removing several (#1045)")
+        }
         alert.addButton(withTitle: String(localized: "Remove"))
         alert.addButton(withTitle: String(localized: "Cancel"))
+        let ids = chosen.map(\.schedule.id)
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn, let self else { return }
-            do { try self.runner.remove(id: entry.schedule.id, by: .app) } catch { self.showError(error) }
+            for id in ids {
+                do { try self.runner.remove(id: id, by: .app) } catch { self.showError(error); break }
+            }
         }
     }
 
@@ -468,19 +638,27 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         }
     }
 
-    @objc private func runNow() {
-        guard let entry = selectedEntry else { return }
-        do { try runner.runNow(id: entry.schedule.id) } catch { showError(error) }
+    /// Run Now, Skip Next Run, Cancel Run: each selected schedule it applies to (#1045); what failed is named after.
+    private func each(_ entries: [ScheduleListEntry], _ action: (ScheduleListEntry) throws -> Void) {
+        var failed: [String] = []
+        for entry in entries {
+            do { try action(entry) } catch { failed.append("\(entry.schedule.name): " + ScheduleText.error(error)) }
+        }
+        if !failed.isEmpty { showMessage(failed.joined(separator: "\n")) }
     }
 
-    @objc private func skipNext() {
-        guard let entry = selectedEntry else { return }
-        do { try runner.skip(id: entry.schedule.id) } catch { showError(error) }
+    @objc private func runNow(_ sender: Any?) {
+        each(targets(sender).filter { $0.activeRun == nil }) { try runner.runNow(id: $0.schedule.id) }
     }
 
-    @objc private func cancelRun() {
-        guard let run = selectedEntry?.activeRun else { return }
-        do { try runner.cancel(runID: run.id) } catch { showError(error) }
+    @objc private func skipNext(_ sender: Any?) {
+        each(targets(sender).filter { $0.schedule.enabled && $0.nextFireAt != nil }) { try runner.skip(id: $0.schedule.id) }
+    }
+
+    @objc private func cancelRun(_ sender: Any?) {
+        each(targets(sender).filter { $0.activeRun != nil }) { entry in
+            if let run = entry.activeRun { try runner.cancel(runID: run.id) }
+        }
     }
 
     private func showError(_ error: Error) {
@@ -494,3 +672,151 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
     }
 }
+
+// MARK: - The list's menu (#1045)
+
+extension SchedulesWindowController: NSMenuDelegate {
+    /// Right-click (or Control-click) on a row: what the buttons do, for that row.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let row = debugMenuRow ?? table.clickedRow
+        // A row outside the selection: that row alone; inside it: all the selected ones (as Finder does).
+        if row >= 0, !table.selectedRowIndexes.contains(row) { table.selectRowIndexes([row], byExtendingSelection: false) }
+        let writable = !runner.readOnly
+        let chosen = selectedEntries
+        guard row >= 0, !chosen.isEmpty else {
+            let add = menu.addItem(withTitle: String(localized: "New Schedule…"), action: #selector(addFromMenu), keyEquivalent: "")
+            add.target = self
+            add.isEnabled = writable
+            return
+        }
+        // Each item carries the schedules it was made for: a refresh while the menu is open does not retarget it.
+        let ids = chosen.map(\.schedule.id)
+        func item(_ title: String, _ action: Selector, enabled: Bool) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.isEnabled = enabled
+            item.representedObject = ids
+        }
+        let single = chosen.count == 1
+        item(String(localized: "Edit…"), #selector(editSchedule), enabled: writable && single)
+        item(String(localized: "Duplicate…", comment: "Schedules window: list menu item that opens the editor with a copy of the schedule"),
+             #selector(duplicateSchedule), enabled: writable && single)
+        menu.addItem(.separator())
+        item(String(localized: "Run Now"), #selector(runNow(_:)), enabled: writable && chosen.contains { $0.activeRun == nil })
+        item(String(localized: "Skip Next Run"), #selector(skipNext(_:)),
+             enabled: writable && chosen.contains { $0.schedule.enabled && $0.nextFireAt != nil })
+        if chosen.contains(where: { $0.activeRun != nil }) { item(String(localized: "Cancel Run"), #selector(cancelRun(_:)), enabled: true) }
+        let anyOff = chosen.contains { !$0.schedule.enabled }
+        if anyOff {
+            item(String(localized: "Turn On", comment: "Schedules window: list menu item"), #selector(turnOn(_:)), enabled: writable)
+        } else {
+            item(String(localized: "Turn Off", comment: "Schedules window: list menu item"), #selector(turnOff(_:)), enabled: writable)
+        }
+        menu.addItem(.separator())
+        item(String(localized: "Remove…", comment: "Schedules window: list menu item"), #selector(removeSelected(_:)), enabled: writable)
+    }
+}
+
+/// The schedules list, with keys for the common actions (#1045).
+final class ScheduleListTable: NSTableView {
+    enum Key { case edit, remove, toggle, add, duplicate }
+    /// True when the key was handled.
+    var onKey: ((Key) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        var key: Key?
+        if mods.isEmpty, !event.isARepeat {
+            switch event.keyCode {
+            case 36, 76: key = .edit       // Return, Enter
+            case 51, 117: key = .remove    // Delete, Forward Delete
+            case 49: key = .toggle         // Space
+            default: break
+            }
+        }
+        if let key, selectedRow >= 0, onKey?(key) == true { return }
+        super.keyDown(with: event)
+    }
+
+    /// ⌘N, ⌘D, ⌘⌫ while the list has the focus: before the menu bar's shortcuts. By key position, so they work
+    /// with any keyboard layout.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self, !event.isARepeat,
+              event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command else {
+            return super.performKeyEquivalent(with: event)
+        }
+        let key: Key?
+        switch event.keyCode {
+        case 45: key = .add                                   // N
+        case 2: key = selectedRow >= 0 ? .duplicate : nil      // D
+        case 51: key = selectedRow >= 0 ? .remove : nil        // ⌫
+        default: key = nil
+        }
+        if let key, onKey?(key) == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+#if DEBUG
+extension SchedulesWindowController {
+    /// Tests (#1045): `key` ("return", "space", "delete", "cmd-n", "cmd-d", "menu", "type-name:TEXT", "close-editor")
+    /// pressed in the list with `row` selected, off screen; then what the window shows.
+    func debugKey(_ key: String, row: Int?) -> [String: JSONValue] {
+        refresh()
+        // "menu": `row` is the row right-clicked (the selection is the menu's to change).
+        if let row, row >= 0, key != "menu" { table.selectRowIndexes([row], byExtendingSelection: false) }
+        window?.makeFirstResponder(table)  // as after a click in the list
+        var result: [String: JSONValue] = [:]
+        if key.hasPrefix("select:") {
+            // "select:0,2": those rows; then the rest of the key after "|" (e.g. "select:0,1|space").
+            let parts = key.dropFirst("select:".count).split(separator: "|", maxSplits: 1)
+            let rows = IndexSet(parts[0].split(separator: ",").compactMap { Int($0) }.filter { entries.indices.contains($0) })
+            table.selectRowIndexes(rows, byExtendingSelection: false)
+            if parts.count > 1 { return debugKey(String(parts[1]), row: nil) }
+        } else if key.hasPrefix("search:") {
+            search.stringValue = String(key.dropFirst("search:".count))
+            searchChanged()
+        } else if key.hasPrefix("sort:") {
+            let name = key.dropFirst("sort:".count)
+            table.sortDescriptors = name.isEmpty ? [] : [NSSortDescriptor(key: String(name.drop { $0 == "-" }), ascending: !name.hasPrefix("-"))]
+        } else if key == "menu" {
+            let menu = NSMenu()
+            debugMenuRow = row
+            menuNeedsUpdate(menu)
+            debugMenuRow = nil
+            result["menu"] = .array(menu.items.map { .string($0.isSeparatorItem ? "-" : $0.title + ($0.isEnabled ? "" : " (off)")) })
+        } else if key.hasPrefix("type-name:") {
+            editor?.debugTypeName(String(key.dropFirst("type-name:".count)))
+        } else if key == "close-editor" {
+            if let sheet = editor?.window { window?.endSheet(sheet) }
+            editor = nil
+        } else {
+            let codes: [String: (UInt16, String, NSEvent.ModifierFlags)] = [
+                "return": (36, "\r", []), "space": (49, " ", []), "delete": (51, "\u{7f}", []),
+                "cmd-n": (45, "n", .command), "cmd-d": (2, "d", .command),
+            ]
+            guard let (code, chars, mods) = codes[key],
+                  let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0,
+                                               windowNumber: window?.windowNumber ?? 0, context: nil, characters: chars,
+                                               charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)
+            else { return ["error": .string("unknown key")] }
+            if mods.contains(.command) { _ = table.performKeyEquivalent(with: event) } else { table.keyDown(with: event) }
+            // A sheet (Remove's question) attaches on the next turns of the run loop.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        refresh()
+        result["schedules"] = .array(entries.map { .string("\($0.schedule.name)=\($0.schedule.enabled ? "on" : "off")") })
+        result["next"] = .array(entries.indices.map { row in
+            let cell = tableView(table, viewFor: table.tableColumns.first { $0.identifier.rawValue == Column.next.rawValue }, row: row)
+            return .string((cell as? NSTableCellView)?.textField?.stringValue ?? "")
+        })
+        result["selected"] = .array(table.selectedRowIndexes.map { .number(Double($0)) })
+        result["detail"] = .string(detail.stringValue)
+        result["editor"] = editor.map { .object($0.debugState) } ?? .null
+        result["alert"] = .bool(window?.attachedSheet != nil && editor == nil)
+        if let alert = window?.attachedSheet, editor == nil { window?.endSheet(alert) }
+        return result
+    }
+}
+#endif

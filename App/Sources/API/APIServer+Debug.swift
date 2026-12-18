@@ -595,6 +595,10 @@ extension APIServer {
                 result["topProcesses"] = .array(controller.topProcessLines(workspaceID: workspaceID).map { .string($0) })
             }
             connection.reply(id: id, result: .object(result))
+        case "debug.schedules_key":
+            // Tests only (#1045): a key pressed in the Schedules window's list, off screen (SchedulesWindowController.debugKey).
+            let key = try params.string("key") ?? "", row = try params.int("row")
+            connection.reply(id: id, result: .object(SchedulesWindowController.shared.debugKey(key, row: row)))
         case "debug.offscreen_snapshot":
             // Tests only: a window drawn off screen, never shown (nothing on the screen changes). `what`:
             // `settings` (with `tab`; `dark`: in the dark appearance), or `schedule_editor` (with `schedule`, a Schedule; none: a new one).
@@ -622,6 +626,11 @@ extension APIServer {
                 (manager as? BrowserProfilesWindowController)?.reload()
                 let dark = try params.bool("dark") ?? false
                 png = manager.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+            case "schedules":
+                // Window › Schedules (#1045), drawn off screen.
+                let dark = try params.bool("dark") ?? false
+                SchedulesWindowController.shared.refresh()
+                png = SchedulesWindowController.shared.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
             case "dashboard":
                 // Window › Dashboard (#1036), drawn off screen at its current size.
                 let dark = try params.bool("dark") ?? false

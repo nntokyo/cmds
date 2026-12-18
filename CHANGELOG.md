@@ -7,11 +7,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Schedules window (#1045): several schedules can be selected (⇧/⌘-click, ⌘A) and turned on or off, run, skipped,
+  cancelled or removed together; a search field over name, trigger and action; sorting by a click on a column header;
+  Return edits, Space turns on or off, Delete removes, ⌘N adds and ⌘D duplicates; a right-click menu on the list.
+
+### Changed
+
+- Schedules window (#1045): the window and its columns keep their size and place; Next Run says Off or None left
+  instead of a dash; the editor sheet can be resized (the prompt box grows); a new schedule shows what is missing once
+  something has been entered, not in red at once; + while an editor is open brings it to the front.
+
 ### Fixed
 
 - Chat view: a message that could not be sent (the agent's screen changed before Return) is no longer lost from the
   box: Up brings it back until the next send, and the note under the box follows the agent's input (it goes once the
   input is free again, sent or cleared there) (#1028).
+
+## [0.153.0] - 2026-12-19
 
 ### Added
 

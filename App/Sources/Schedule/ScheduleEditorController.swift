@@ -64,6 +64,10 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
     private let lateField = NSTextField()
     private let notifyPopup = NSPopUpButton()
     private let problemsLabel = NSTextField(wrappingLabelWithString: "")
+    /// `update()` calls so far: the first is the editor's own fill-in; any after it follows an edit.
+    private var updates = 0
+    /// Something was entered (or it is a copy): the problems are shown.
+    private var touched = false
     private let saveButton = NSButton(title: String(localized: "Save"), target: nil, action: nil)
     /// At the limit of schedules on, a new schedule is saved off (#782).
     private var savesOff = false
@@ -86,12 +90,28 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
 
     init(schedule: Schedule?) {
         original = schedule
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 520), styleMask: [.titled], backing: .buffered,
-                              defer: true)
+        // Resizable (#1045): a long prompt or a narrow screen.
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 520), styleMask: [.titled, .resizable],
+                              backing: .buffered, defer: true)
+        window.contentMinSize = NSSize(width: 520, height: 400)
         window.identifier = NSUserInterfaceItemIdentifier("cmds.scheduleEditor")
         super.init(window: window)
         buildContent()
         load(schedule)
+        update()
+    }
+
+    /// A new schedule filled in from `schedule` (Duplicate in the Schedules window, #1045), named "… copy".
+    convenience init(duplicating schedule: Schedule) {
+        self.init(schedule: nil)
+        var draft = schedule.draft
+        let base = draft.name.trimmingCharacters(in: .whitespaces)
+        let named = { (name: String) in String(localized: "\(name) copy", comment: "schedule editor: the name of a duplicated schedule; %@ is the original's") }
+        // Shortened so the copy's name stays within the limit.
+        let room = ScheduleLimits.maxNameLength - (named("").count)
+        draft.name = named(String(base.prefix(max(0, room))))
+        load(draft: draft)
+        touched = true
         update()
     }
 
@@ -120,6 +140,18 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
     static func debugSnapshot(proposal: ScheduleProposals.Proposal, dark: Bool) -> Data? {
         let editor = ScheduleEditorController(proposal: proposal)
         return editor.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+    }
+
+    /// Tests (#1045): the name, and whether the problems are shown.
+    var debugState: [String: JSONValue] {
+        ["name": .string(nameField.stringValue), "problemsShown": .bool(!problemsLabel.isHidden),
+         "problems": .string(problemsLabel.stringValue), "resizable": .bool(window?.styleMask.contains(.resizable) == true)]
+    }
+
+    /// Tests (#1045): types `text` into the name field as an edit does.
+    func debugTypeName(_ text: String) {
+        nameField.stringValue = text
+        update()
     }
 
     static func debugSnapshot(of schedule: Schedule?, dark: Bool = false) -> Data? {
@@ -207,10 +239,15 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         promptScroll.documentView = promptView
         promptScroll.hasVerticalScroller = true
         promptScroll.borderType = .bezelBorder
-        promptView.autoresizingMask = [.width]
+        promptView.autoresizingMask = [.width, .height]
         promptView.minSize = NSSize(width: 0, height: 60)
         promptView.isVerticallyResizable = true
-        promptScroll.heightAnchor.constraint(equalToConstant: 64).isActive = true
+        // At least 4 lines; grows with the sheet (#1045).
+        promptScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 64).isActive = true
+        let promptHeight = promptScroll.heightAnchor.constraint(equalToConstant: 64)
+        promptHeight.priority = .init(1)  // below every control's hugging: the extra height goes here
+        promptHeight.isActive = true
+        promptScroll.setContentHuggingPriority(.init(1), for: .vertical)
         continuePromptField.placeholderString = ContinueSession.defaultPrompt
 
         latePopup.addItems(withTitles: [String(localized: "Skip the run"), String(localized: "Run if at most this late:"),
@@ -732,7 +769,10 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         let texts = savesOff ? [ScheduleText.savedOffAtLimit] : problems.map(ScheduleText.problem)
         for text in texts where !seen.contains(text) { seen.append(text) }
         problemsLabel.stringValue = seen.joined(separator: "\n")
-        problemsLabel.isHidden = seen.isEmpty
+        // A new, empty schedule: what is missing is said once something has been entered (#1045), not in red at once.
+        if updates > 0 { touched = true }
+        updates += 1
+        problemsLabel.isHidden = seen.isEmpty || !(touched || original != nil || proposal != nil || savesOff)
         saveButton.title = savesOff
             ? String(localized: "Save Off", comment: "schedule editor: Save when the schedule is saved turned off (#782)")
             : String(localized: "Save")
