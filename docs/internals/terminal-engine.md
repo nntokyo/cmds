@@ -198,6 +198,42 @@ recorded outside cmds and replayed into both engines, so the app does not change
   with `cat`, the app sizing the surface before each part (the login banner is cleared first). The screen is read once it stays
   the same.
 
+## Stage 4 plan (pull requests)
+
+Stage 3 left a `VTSession` that runs a program and answers everything a surface is asked for as text. Stage 4 draws it
+and takes input from a view, in the app, behind a DEBUG-only switch until stage 5. Each PR has unit tests where the
+logic allows (CmdsCore) and a check against libghostty in an isolated DEBUG instance where it does not (the view).
+
+1. **Surface adapter** (`VTTerminalSurface`, app): `TerminalSurface` over `VTSession` with a placeholder view (text
+   drawn by Core Text, no atlas) so the app's paths (agents, schedules, the phone's sync, export, search by
+   `screenRows`) run on the own engine early. Adds what the read side lacks: `shellPromptState` from OSC 133 marks
+   kept per row (`input/output/prompt` as libghostty's `semantic_content`), `screenText(ansi:)` as
+   `ghostty_surface_read_text_vt` writes it, and `historyRows` that is never nil (each read is one snapshot under the lock).
+2. **Font and cell metrics** (CmdsCore, Core Text): the cell size from the font as `font/Metrics.zig` computes it
+   (advance of the widest ASCII, ascent/descent/line gap rounded the same way, underline and strikethrough
+   positions), fallback with `CTFontCreateForString` (`font/CodepointResolver.zig`), emoji in colour, wide glyphs
+   fitted to two cells. Checked against the cell size libghostty reports for the same font and size.
+3. **Box drawing and block elements** (CmdsCore): drawn as shapes, not taken from the font, as `font/sprite` does,
+   so the line drawing of #1074 (DEC Special Graphics, U+2500–U+259F, powerline separators) joins without gaps at
+   every size. Tests compare rasterized cells with libghostty's sprite output for the same cell size.
+4. **Renderer** (app, Metal): a glyph atlas (`font/Atlas.zig`), one pass for backgrounds and one for glyphs,
+   underline styles, strikethrough, overline, the cursor styles (block, bar, underline, hollow when unfocused,
+   blinking), padding, the dark and light themes and the 256-colour palette. Draws only after output or a
+   change (no timer while idle); synchronized output (mode 2026) holds frames. Retina and display changes.
+5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
+   `GhosttyInput` maps them), `NSTextInputClient` with preedit drawn at the cursor and `isComposing`, mouse through
+   `VTMouseEncoder`, wheel scrolling of the viewport and the alternate scroll mode (1007), drag and drop of files
+   as quoted paths, focus reports. The Japanese input method is tested by hand on every change of this PR.
+6. **Selection and copy** (CmdsCore model, app gestures): character, word (`selection_codepoints.zig` word
+   boundaries) and line selection, rectangular with Option, selection kept while output scrolls it, copy with soft
+   wraps joined as `screenText` joins them.
+7. **Search and links** (CmdsCore): the find bar's search over history and screen (plain text, ASCII
+   case-insensitive, hits counted and selected from the bottom as libghostty reports them), OSC 8 links and
+   detected URLs and paths (`renderer/link.zig`'s patterns), ⌘-click and the hover underline.
+8. **Measurements** before stage 5: CPU while idle and while streaming (`yes`, a long `git log`), memory per pane,
+   and key-to-glyph latency, each against libghostty in the same isolated instance; the numbers go into this
+   document and stage 5 starts when the own engine is not worse on any of them.
+
 ## Risks
 
 - Correctness across the long tail of programs: the corpus and side-by-side running are the guard. Nothing switches
