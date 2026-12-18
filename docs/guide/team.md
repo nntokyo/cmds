@@ -137,3 +137,17 @@ Turn on **Settings › Skills › Manage other agents** (the `orchestrate` skill
 
 - [Kept instructions](queue.md): hand an agent work for when it is free; `cmds idle` lists panes with nothing in progress.
 - `cmds stall notice` tells one pane when another is stuck.
+
+## Dashboard
+
+**Window › Dashboard** (⇧⌘0) shows the same board as a picture, for taking in everything within half a minute:
+
+- tiles: how many agents, how many need you (a question, a permission prompt or an error), working, idle, the next
+  schedule, and the Mac's CPU and memory;
+- the agents that need you first, then a bar of agents per state and a card per agent pane (workspace, agent, account,
+  for how long, context, cost, queued instructions, the question or last line); a click goes to the pane;
+- each account's limits as rings (5-hour, 7-day, …) with their reset times;
+- the schedules due in the next 12 hours on a timeline, and runs that failed or were skipped in the last 24 hours;
+- the latest team orders (`cmds team send`) and how they went.
+
+It is read every 3 seconds while the window is visible.
