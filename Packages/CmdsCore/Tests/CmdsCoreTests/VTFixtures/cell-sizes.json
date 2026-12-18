@@ -1,0 +1,56 @@
+[
+ {
+  "family": "Menlo",
+  "points": 11,
+  "scale": 2,
+  "cell": [
+   13,
+   26
+  ]
+ },
+ {
+  "family": "Menlo",
+  "points": 13,
+  "scale": 2,
+  "cell": [
+   16,
+   30
+  ]
+ },
+ {
+  "family": "Menlo",
+  "points": 16,
+  "scale": 2,
+  "cell": [
+   19,
+   37
+  ]
+ },
+ {
+  "family": "Monaco",
+  "points": 12,
+  "scale": 2,
+  "cell": [
+   14,
+   32
+  ]
+ },
+ {
+  "family": "Courier New",
+  "points": 14,
+  "scale": 2,
+  "cell": [
+   17,
+   32
+  ]
+ },
+ {
+  "family": "Andale Mono",
+  "points": 13,
+  "scale": 2,
+  "cell": [
+   16,
+   29
+  ]
+ }
+]

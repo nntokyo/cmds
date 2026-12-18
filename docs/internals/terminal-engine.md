@@ -125,6 +125,12 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
+   - **Font metrics** (`VTFontMetrics`): the face read as `font/face/coretext.zig` reads it (`hhea`, `OS/2` with
+     its typo metrics when the font asks, `post`; the widest printable ASCII advance; "水" for the ideograph width)
+     and the cell computed as `font/Metrics.zig` does (rounded width and height, the line gap split, the baseline
+     centred, decoration lines from the top, the same estimates and minimums). The cell size matches the one
+     libghostty reports for Menlo, Monaco, Courier New and Andale Mono at 11–16 pt on Retina
+     (`VTFixtures/cell-sizes.json`, read by `scripts/vt/read-libghostty-cell-sizes.py` from a DEBUG build).
 5. **Switch-over**: Settings › Advanced › Terminal engine (libghostty | cmds, experimental), for new panes. Both
    engines run side by side in daily use. Once there is a week without a regression, the new engine becomes the
    default; one release after that, GhosttyKit and `vendor/ghostty` are removed.
@@ -216,7 +222,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    (advance of the widest ASCII, ascent/descent/line gap rounded the same way, underline and strikethrough
    positions and thicknesses), fallback with `CTFontCreateForString` (`font/CodepointResolver.zig`), emoji in
    colour, wide glyphs fitted to two cells. The cell size is checked against the one libghostty reports for the same
-   font and size; the other metrics by step 4's image comparison.
+   font and size; the other metrics by step 4's image comparison. Done in two PRs: the metrics first, then fallback,
+   emoji and wide glyphs with the glyph cache.
 2. **Surface adapter** (`VTTerminalSurface`, app): `TerminalSurface` over `VTSession` with a simple Core Text view so
    the app's paths (agents, schedules, the phone's sync, export, `screenRows` search) run on the own engine early.
    The grid size comes from the view's bounds, padding and step 1's cell size, on every layout and font-size change,

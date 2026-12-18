@@ -790,6 +790,9 @@ enum VTReplay {
         var rows: [Row]
         var history: [Row]
         var cursor: [Int]
+        /// libghostty's cell in pixels and the backing scale it was made for (#1047 stage 4: font metrics).
+        var cell: [Int]
+        var scale: Double
     }
 
     final class Delegate: TerminalSurfaceDelegate {
@@ -867,7 +870,13 @@ enum VTReplay {
         }
         let row = { (r: StyledRow) in Screen.Row(text: r.text, runs: r.runs) }
         let cursor = surface.cursorPosition.map { [$0.row, $0.col] } ?? []
-        return try .from(Screen(rows: rows.map(row), history: history.map(row), cursor: cursor))
+        var cell: [Int] = []
+        if let ghostty = (surface.view as? GhosttySurfaceView)?.surface {
+            let size = ghostty_surface_size(ghostty)
+            cell = [Int(size.cell_width_px), Int(size.cell_height_px)]
+        }
+        let scale = Double(window.backingScaleFactor)
+        return try .from(Screen(rows: rows.map(row), history: history.map(row), cursor: cursor, cell: cell, scale: scale))
     }
 
     /// Resizes the surface's view until libghostty's grid is `columns` × `rows`, from libghostty's cell size; after
