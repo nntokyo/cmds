@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Chat view and iPhone chat: a message typed while Claude Code works shows in the chat (Claude Code writes it as a
+  queued command, which the chat skipped); Up recalls it too (#1028).
 - Chat view (#1028): a half-written message is still in the box after Show CLI and Show as Chat. Esc in the box with
   nothing to stop no longer opens the word completion list.
 
