@@ -31,8 +31,9 @@ extension SyncServer {
                 piece.snapshot = snapshot
                 self.sendFilePieces([piece][...], to: client)
             case .failure(let error):
-                client.sendingFile = false
-                self.sendError(for: error, to: client)
+                // Sent after its request: named, so the phone fails only that request (#1013).
+                self.sendError(for: error, to: client, request: "requestFile", paneID: paneID)
+                self.fileFinished(client)
             }
         }
     }

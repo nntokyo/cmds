@@ -158,4 +158,55 @@ final class SyncFilesBrowseE2ETests: XCTestCase {
         XCTAssertEqual(stopped?.request, "requestFile")
         XCTAssertEqual(stopped?.paneID, paneID)
     }
+
+    /// A request that comes while a file is on its way waits for it instead of being refused; a newer one replaces
+    /// it (the phone asks for one file at a time, so it gave the older one up) (#1013).
+    func testARequestWaitsForTheFileOnItsWay() throws {
+        let instance = try SyncE2EInstance(pairingVariable: "CMDS_FILES_E2E_PAIRING")
+        let fm = FileManager.default
+        let root = URL(fileURLWithPath: "/tmp/cmds-files-e2e-\(UUID().uuidString.prefix(8))")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let size = SyncFile.maxBytes - 1
+        try Data(repeating: 0x61, count: size).write(to: root.appendingPathComponent("big.bin"))
+        try Data("small\n".utf8).write(to: root.appendingPathComponent("small.txt"))
+        try Data("third\n".utf8).write(to: root.appendingPathComponent("third.txt"))
+
+        let (workspaceID, shellPane) = try instance.createWorkspace(title: "files wait e2e")
+        defer { instance.closeWorkspace(workspaceID) }
+        let opened = try instance.api.call("files.open", params: ["pane": .string(shellPane), "path": .string(root.path),
+                                                                   "focus": false])
+        let paneID = try XCTUnwrap(opened["id"]?.stringValue)
+        let phone = try SyncE2EPhone(instance, hello: .init(deviceName: "files wait test", deviceID: "files-wait-test",
+                                                            features: [SyncFeature.filesBrowse],
+                                                            pairingCode: instance.payload.code))
+        let folder = RemotePath.normalized(root.path)
+        // One burst: the big file is still being read when the other two come.
+        try phone.send(.requestFile(.init(paneID: paneID, path: folder + "/big.bin")))
+        try phone.send(.requestFile(.init(paneID: paneID, path: folder + "/small.txt")))
+        try phone.send(.requestFile(.init(paneID: paneID, path: folder + "/third.txt")))
+
+        var bytes: [String: Int] = [:]
+        var order: [String] = []
+        var errors: [ServerMessage.ErrorInfo] = []
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline, bytes[folder + "/third.txt"] != 6 {
+            guard let message = try? phone.next(timeout: max(0.1, deadline.timeIntervalSinceNow)) else { break }
+            switch message {
+            case .file(let piece):
+                let path = piece.path ?? ""
+                if order.last != path { order.append(path) }
+                bytes[path, default: 0] += piece.data.count
+            case .error(let error):
+                errors.append(error)
+            default:
+                continue
+            }
+        }
+        XCTAssertEqual(order, [folder + "/big.bin", folder + "/third.txt"])
+        XCTAssertEqual(bytes[folder + "/big.bin"], size)
+        XCTAssertEqual(bytes[folder + "/third.txt"], 6)
+        XCTAssertNil(bytes[folder + "/small.txt"])
+        XCTAssertEqual(errors.map(\.message), [])
+    }
 }

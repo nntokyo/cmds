@@ -68,9 +68,11 @@ extension SyncServer {
                     case .success(let pieces):
                         self.sendFilePieces(pieces[...], to: client)
                     case .failure(let error):
-                        client.sendingFile = false
                         let failure = SyncListing.failure(for: error)
-                        self.sendError(failure == .notFound ? .notFound : .badRequest, failure.rawValue, to: client)
+                        // Sent after its request: named, so the phone fails only that request (#1013).
+                        self.sendError(failure == .notFound ? .notFound : .badRequest, failure.rawValue, to: client,
+                                       request: "requestFile", paneID: paneID)
+                        self.fileFinished(client)
                     }
                 }
             }
