@@ -70,6 +70,9 @@ public struct ChatTranscript: Equatable, Sendable {
     /// The last local command, while its output may still follow (a compact summary may come in between).
     private var openCommand: Int?
     var seen: Set<String> = []
+    /// Queued messages shown (`queuedPrompt`), each hiding one later user line with the same text.
+    private var queuedTexts: [String] = []
+    private var addingQueued = false
 
     public init() {}
 
@@ -83,14 +86,23 @@ public struct ChatTranscript: Equatable, Sendable {
     public mutating func append(line: some DataProtocol) {
         let data = line as? Data ?? Data(line)
         guard let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let type = entry["type"] as? String, type == "user" || type == "assistant",
-              entry["isSidechain"] as? Bool != true, entry["isMeta"] as? Bool != true,
-              let message = entry["message"] as? [String: Any] else { return }
+              let type = entry["type"] as? String,
+              entry["isSidechain"] as? Bool != true, entry["isMeta"] as? Bool != true else { return }
+        let queued = type == "attachment" ? Self.queuedPrompt(entry) : nil
+        guard queued != nil || type == "user" || type == "assistant" else { return }
         lineTime = (entry["timestamp"] as? String).flatMap(Self.time)
         // The same line can be written again: its uuid counts once.
         if let uuid = entry["uuid"] as? String {
             guard seen.insert(uuid).inserted else { return }
         }
+        if let queued {
+            // Typed while Claude Code worked: written as a queued command, not as a user line (#1028).
+            addingQueued = true
+            appendPrompt([queued], images: 0)
+            addingQueued = false
+            return
+        }
+        guard let message = entry["message"] as? [String: Any] else { return }
         if type == "assistant" {
             if entry["isApiErrorMessage"] as? Bool == true {
                 let text = Self.texts(message["content"]).joined(separator: "\n")
@@ -190,6 +202,18 @@ public struct ChatTranscript: Equatable, Sendable {
         add(.reply(text: trimmed))
     }
 
+    /// The prompt of a message the person typed while Claude Code worked (an `attachment` of type `queued_command`
+    /// from a human, in prompt mode); nil for other attachments (task notifications, messages from other sessions).
+    static func queuedPrompt(_ entry: [String: Any]) -> String? {
+        guard let attachment = entry["attachment"] as? [String: Any],
+              attachment["type"] as? String == "queued_command",
+              (attachment["origin"] as? [String: Any])?["kind"] as? String == "human",
+              (attachment["commandMode"] as? String ?? "prompt") == "prompt",
+              let prompt = attachment["prompt"] as? String,
+              !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return prompt
+    }
+
     private mutating func appendUser(_ content: Any?) {
         if let text = content as? String {
             appendPrompt([text], images: 0)
@@ -260,6 +284,13 @@ public struct ChatTranscript: Equatable, Sendable {
             return
         }
         guard !text.isEmpty || images > 0 else { return }
+        if addingQueued {
+            queuedTexts.append(text)
+        } else if images == 0, let index = queuedTexts.firstIndex(of: text) {
+            // A queued message also written as a user line: shown once.
+            queuedTexts.remove(at: index)
+            return
+        }
         add(.prompt(text: text, images: images))
     }
 
@@ -348,7 +379,7 @@ public final class ChatTranscriptReader: @unchecked Sendable {
     }
 
     /// The `type` of the records a chat shows, compact as Claude Code writes them and with a space after the colon.
-    private static let chatTypes = ["user", "assistant"].flatMap { type in
+    private static let chatTypes = ["user", "assistant", "queued_command"].flatMap { type in
         [Data(#""type":"\#(type)""#.utf8), Data(#""type": "\#(type)""#.utf8)]
     }
 

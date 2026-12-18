@@ -30,6 +30,32 @@ final class ChatTranscriptTests: XCTestCase {
         ])
     }
 
+    /// A message typed while Claude Code works is written as a queued command, not a user line: shown as a prompt;
+    /// task notifications and messages from other sessions are not, and a later user line with its text shows once (#1028).
+    func testQueuedPrompts() {
+        func queued(_ prompt: String, kind: String = "human", mode: String = "prompt") -> String {
+            #"{"type":"attachment","uuid":"\#(UUID().uuidString)","attachment":{"type":"queued_command","prompt":"\#(prompt)","commandMode":"\#(mode)","origin":{"kind":"\#(kind)"}}}"#
+        }
+        let lines = [
+            user(#""start""#),
+            assistant(#"{"type":"text","text":"Working."}"#),
+            queued("also check the docs"),
+            queued("<task-notification>done</task-notification>", kind: "task-notification", mode: "task-notification"),
+            queued("from another session", kind: "peer"),
+            assistant(#"{"type":"text","text":"Checked."}"#),
+        ]
+        XCTAssertEqual(ChatTranscript(lines: lines).items, [
+            .prompt(text: "start", images: 0),
+            .reply(text: "Working."),
+            .prompt(text: "also check the docs", images: 0),
+            .reply(text: "Checked."),
+        ])
+        // Also written as a user line: once; the same text typed again later: twice.
+        XCTAssertEqual(ChatTranscript(lines: [queued("again"), user(#""again""#), user(#""again""#)]).items,
+                       [.prompt(text: "again", images: 0), .prompt(text: "again", images: 0)])
+        XCTAssertTrue(lines.allSatisfy { ChatTranscriptReader.mayBeChat(Data($0.utf8)) })
+    }
+
     func testCommandsNotesAndSkippedLines() {
         let transcript = ChatTranscript(lines: [
             user(#""<command-name>/model</command-name>\n<command-args>opus</command-args>""#),
