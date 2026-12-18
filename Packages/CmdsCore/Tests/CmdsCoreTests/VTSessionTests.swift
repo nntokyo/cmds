@@ -1,6 +1,7 @@
 @testable import CmdsCore
 import Foundation
 import XCTest
+#if os(macOS)
 
 /// A session end to end (#1047 stage 3): /bin/sh on a pty, its output on the own terminal, keys typed through the
 /// key encoder, replies answered by the terminal.
@@ -71,3 +72,4 @@ final class VTSessionTests: XCTestCase {
         wait(for: [exited], timeout: 10)
     }
 }
+#endif

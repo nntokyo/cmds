@@ -1,4 +1,6 @@
 import Foundation
+#if os(macOS)
+// macOS only, like VTPTY.
 
 /// A terminal session of the own engine (#1047, docs/internals/terminal-engine.md stage 3): a program on a pty
 /// (`VTPTY`), its output fed to a `VTTerminal`, the terminal's replies written back, and the view's input (keys,
@@ -149,3 +151,4 @@ public final class VTSession: @unchecked Sendable {
         pty.signal(SIGHUP)
     }
 }
+#endif
