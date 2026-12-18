@@ -95,8 +95,11 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
      version, `GHOSTTY_RESOURCES_DIR`, `GHOSTTY_BIN_DIR` (also appended to `PATH`), `GHOSTTY_SHELL_FEATURES`
      (`cursor:blink,path,title`), `GHOSTTY_SURFACE_ID`, and appends its folders to `XDG_DATA_DIRS` and `MANPATH`;
      cmds adds `CMDS_PANE_ID`, `CMDS_WORKSPACE_ID`, `CMDS_SOCKET_PATH`, `CMDS_CLI_PATH` and its `bin` to `PATH`.
-     Next: the own engine builds the same environment (its own `TERM_PROGRAM`, the same terminfo until cmds has
-     its own) and the shell integration.
+   - **Environment** (`VTShellEnvironment`): ports `termio/Exec.zig`'s environment and
+     `termio/shell_integration.zig`'s feature list and zsh (ZDOTDIR), fish and elvish (XDG_DATA_DIRS) setup, held to
+     their tests and to the values read from a pane. `term` and `termProgram` are options: which `TERM` and
+     `TERM_PROGRAM` the own engine announces is decided at switch-over (stage 5), when it is known which
+     `xterm-ghostty` capabilities it covers. Bash and nushell integration follow.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
