@@ -231,9 +231,13 @@ the selected schedule (or of all schedules) with why each ended as it did. `cmds
 
 Run Now runs a schedule at once (also one that is off); Cancel Run stops an active run (nothing more is typed).
 
-In the list (#1045): **Return** edits the selected schedule, **Space** turns it on or off, **Delete** removes it (after
-asking), **⌘N** adds one and **⌘D** duplicates it (the editor opens with a copy named "… copy"; nothing is added until
-Save). Right-click a row for the same and Run Now, Skip Next Run and Cancel Run. Next Run says **Off** for a schedule
+In the list (#1045): select several with ⇧-click, ⌘-click or **⌘A**; **Space** turns them on (when any is off) or
+off, **Delete** removes them (after asking), and Run Now, Skip Next Run and Cancel Run act on each that it applies to
+(those that cannot are named after). **Return** edits the selected schedule, **⌘N** adds one and **⌘D** duplicates it
+(the editor opens with a copy named "… copy"; nothing is added until Save). Right-click a row for the same; on a row
+inside the selection the menu acts on all selected. The search field above the list keeps the schedules whose name,
+trigger or action contain every word typed; a click on a column header sorts by it (Next Run: soonest first, off ones
+last), a click on the same header the other way. Next Run says **Off** for a schedule
 that is off and **None left** for one that is on but will not run again. The window and its columns keep their size and
 place. The editor sheet can be resized (the prompt box grows with it); a new schedule shows what is missing once
 something has been entered.

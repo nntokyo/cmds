@@ -626,6 +626,11 @@ extension APIServer {
                 (manager as? BrowserProfilesWindowController)?.reload()
                 let dark = try params.bool("dark") ?? false
                 png = manager.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
+            case "schedules":
+                // Window › Schedules (#1045), drawn off screen.
+                let dark = try params.bool("dark") ?? false
+                SchedulesWindowController.shared.refresh()
+                png = SchedulesWindowController.shared.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
             case "dashboard":
                 // Window › Dashboard (#1036), drawn off screen at its current size.
                 let dark = try params.bool("dark") ?? false

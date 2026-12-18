@@ -11,9 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Schedules window (#1045): Return edits, Space turns on or off, Delete removes, ⌘N adds and ⌘D duplicates the
-  selected schedule; a right-click menu on the list with Edit, Duplicate, Run Now, Skip Next Run, Cancel Run, Turn
-  On/Off and Remove.
+- Schedules window (#1045): several schedules can be selected (⇧/⌘-click, ⌘A) and turned on or off, run, skipped,
+  cancelled or removed together; a search field over name, trigger and action; sorting by a click on a column header;
+  Return edits, Space turns on or off, Delete removes, ⌘N adds and ⌘D duplicates; a right-click menu on the list.
 
 ### Changed
 

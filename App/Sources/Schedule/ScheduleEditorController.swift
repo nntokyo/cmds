@@ -105,8 +105,11 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
     convenience init(duplicating schedule: Schedule) {
         self.init(schedule: nil)
         var draft = schedule.draft
-        let suffix = " " + String(localized: "copy", comment: "schedule editor: added to the name of a duplicated schedule")
-        draft.name = String(draft.name.prefix(max(0, ScheduleLimits.maxNameLength - suffix.count))) + suffix
+        let base = draft.name.trimmingCharacters(in: .whitespaces)
+        let named = { (name: String) in String(localized: "\(name) copy", comment: "schedule editor: the name of a duplicated schedule; %@ is the original's") }
+        // Shortened so the copy's name stays within the limit.
+        let room = ScheduleLimits.maxNameLength - (named("").count)
+        draft.name = named(String(base.prefix(max(0, room))))
         load(draft: draft)
         touched = true
         update()
@@ -236,13 +239,13 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         promptScroll.documentView = promptView
         promptScroll.hasVerticalScroller = true
         promptScroll.borderType = .bezelBorder
-        promptView.autoresizingMask = [.width]
+        promptView.autoresizingMask = [.width, .height]
         promptView.minSize = NSSize(width: 0, height: 60)
         promptView.isVerticallyResizable = true
         // At least 4 lines; grows with the sheet (#1045).
         promptScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 64).isActive = true
         let promptHeight = promptScroll.heightAnchor.constraint(equalToConstant: 64)
-        promptHeight.priority = .defaultLow
+        promptHeight.priority = .init(1)  // below every control's hugging: the extra height goes here
         promptHeight.isActive = true
         promptScroll.setContentHuggingPriority(.init(1), for: .vertical)
         continuePromptField.placeholderString = ContinueSession.defaultPrompt
@@ -769,7 +772,7 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         // A new, empty schedule: what is missing is said once something has been entered (#1045), not in red at once.
         if updates > 0 { touched = true }
         updates += 1
-        problemsLabel.isHidden = seen.isEmpty || !(touched || original != nil || proposal != nil)
+        problemsLabel.isHidden = seen.isEmpty || !(touched || original != nil || proposal != nil || savesOff)
         saveButton.title = savesOff
             ? String(localized: "Save Off", comment: "schedule editor: Save when the schedule is saved turned off (#782)")
             : String(localized: "Save")

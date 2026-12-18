@@ -11203,13 +11203,68 @@
         }
       }
     },
-    "copy": {
-      "comment": "schedule editor: added to the name of a duplicated schedule",
+    "%@ copy": {
+      "comment": "schedule editor: the name of a duplicated schedule; %@ is the original's",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "のコピー"
+            "value": "%@のコピー"
+          }
+        }
+      }
+    },
+    "Search schedules": {
+      "comment": "Schedules window: search field over name, trigger and action (#1045)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スケジュールを検索"
+          }
+        }
+      }
+    },
+    "%lld schedules selected (%lld on)": {
+      "comment": "Schedules window: several selected (#1045); counts",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 件を選択中（オン %2$lld 件）"
+          }
+        }
+      }
+    },
+    "Remove %lld schedules?": {
+      "comment": "Schedules window: removing several (#1045)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 件のスケジュールを削除しますか？"
+          }
+        }
+      }
+    },
+    "Their active runs are cancelled. Their history is kept.": {
+      "comment": "Schedules window: removing several (#1045)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実行中のものは取り消します。履歴は残ります。"
+          }
+        }
+      }
+    },
+    "Their history is kept.": {
+      "comment": "Schedules window: removing several (#1045)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "履歴は残ります。"
           }
         }
       }
