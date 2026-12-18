@@ -23,6 +23,17 @@
         }
       }
     },
+    "cmds cannot answer this question from the chat. Show CLI to answer it there.": {
+      "comment": "chat view (#1028): a question option was clicked but cmds could not press it",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この質問はチャットからは答えられません。CLI 表示に切り替えて、そこで答えてください。"
+          }
+        }
+      }
+    },
     "cmds cannot read this file: %@": {
       "comment": "Preview of an unreadable file (#919)",
       "localizations": {

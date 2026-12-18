@@ -314,8 +314,10 @@ extension AppController {
             return
         }
         pane.terminal?.noteHumanInput() // a person's click (#919)
-        pickPromptOption(paneID: pane.id, number: number,
-                         label: current.options.first { $0.number == number }?.label, question: current.question)
+        let outcome = pickPromptOption(paneID: pane.id, number: number,
+                                       label: current.options.first { $0.number == number }?.label, question: current.question)
+        // Nothing pressed and nothing will be: say so instead of a click that does nothing (#1028).
+        if outcome == .cannotDrive { pane.chatView?.composer.showCannotPick() }
         pane.chatView?.updateComposer()
     }
 

@@ -172,10 +172,12 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     /// Shows what the pane allows now: the question's buttons, why Send is off, Stop while the agent works.
     func apply(_ new: State, force: Bool = false) {
         guard force || new != state else { return }
+        // A note about the question shown goes with it (the "not sent" note stays until the next send).
+        if new.question != state.question { cannotPickNote = nil }
         if force || new.question != state.question { showQuestion(new.question) }
         let workingChanged = new.working != state.working
         state = new
-        let note = unsentNote ?? new.blocked
+        let note = unsentNote ?? cannotPickNote ?? new.blocked
         blockedLabel.stringValue = note ?? ""
         blockedLabel.isHidden = note == nil
         if force || workingChanged { stopButton.isHidden = !new.working }
@@ -196,6 +198,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             button.controlSize = .regular
             button.alignment = .left
             button.lineBreakMode = .byTruncatingTail
+            // The whole option when the pane is too narrow for it (#1028).
+            button.toolTip = option.label
             button.tag = option.number
             questionBox.addArrangedSubview(button)
         }
@@ -289,6 +293,16 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
                             comment: "chat view (#593): the message was typed into the agent's input but Return was not pressed; %@ is the agent (Claude Code, Codex)")
         apply(state, force: true)
     }
+
+    /// A picked option cmds could not press (a selector it does not recognise in full, #1028): said under the box
+    /// until the question changes.
+    func showCannotPick() {
+        cannotPickNote = String(localized: "cmds cannot answer this question from the chat. Show CLI to answer it there.",
+                                comment: "chat view (#1028): a question option was clicked but cmds could not press it")
+        apply(state, force: true)
+    }
+
+    private var cannotPickNote: String?
 
     /// Shown under the box until the next send.
     private var unsentNote: String?
