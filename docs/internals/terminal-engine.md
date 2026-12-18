@@ -141,6 +141,10 @@ recorded outside cmds and replayed into both engines, so the app does not change
   libghostty's rows are text without cell widths, so they are laid out with `VTWidth`; the own engine's rows keep
   their real widths. A width disagreement therefore shows as text in another column. What libghostty's text cannot
   show (two cells whose characters Swift joins into one grapheme) is out of reach of this comparison.
+- **Reading libghostty**: `scripts/vt/read-libghostty-screens.py APP` starts a DEBUG build as an isolated instance and
+  calls `debug.vt_replay` per case: an off-screen surface runs `/bin/sh` with the pty in raw mode and writes the parts
+  with `cat`, the app sizing the surface before each part (the login banner is cleared first). The screen is read once it stays
+  the same.
 
 ## Risks
 

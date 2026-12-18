@@ -1,0 +1,33 @@
+{
+ "rows": [
+  {
+   "text": "first line",
+   "runs": []
+  },
+  {
+   "text": "after",
+   "runs": []
+  },
+  {
+   "text": "",
+   "runs": []
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "text": "",
+   "runs": []
+  },
+  {
+   "text": "",
+   "runs": []
+  }
+ ],
+ "history": [],
+ "cursor": [
+  1,
+  5
+ ]
+}
