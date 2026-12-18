@@ -92,6 +92,22 @@ final class VTSpriteTests: XCTestCase {
         XCTAssertTrue(VTSprite.draws(0x259F))
     }
 
+    func testOutOfRangeSizes() {
+        // Lines far thicker than the cell fill only the bitmap, quickly.
+        var m = Self.metrics(10, 16, 4, 1)
+        m.boxThickness = 1_000_000
+        let start = Date()
+        XCTAssertNotNil(VTSprite.render(0x254B, metrics: m))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        // No stroke for a width of 0.
+        var canvas = VTSpriteCanvas(width: 4, height: 4, paddingX: 1, paddingY: 1)
+        canvas.line(from: .zero, to: CGPoint(x: 4, y: 4), width: 0)
+        XCTAssertEqual(canvas.pixels.max(), 0)
+        // Negative sizes are empty bitmaps.
+        let empty = VTSpriteCanvas(width: -3, height: 5, paddingX: -1, paddingY: 0)
+        XCTAssertEqual([empty.stride, empty.rows, empty.pixels.count], [0, 5, 0])
+    }
+
     func testTinyCellsDoNotTrap() {
         // A 1 × 1 cell: dashes fall back to a line, everything stays inside the bitmap.
         let m = Self.metrics(1, 1, 0, 1)

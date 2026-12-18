@@ -141,6 +141,15 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
      centred, decoration lines from the top, the same estimates and minimums). The cell size matches the one
      libghostty reports for Menlo, Monaco, Courier New and Andale Mono at 11–16 pt on Retina
      (`VTFixtures/cell-sizes.json`, read by `scripts/vt/read-libghostty-cell-sizes.py` from a DEBUG build).
+   - **Font fallback** (`VTFontResolver`): which font draws a character, as `font/CodepointResolver.zig` and
+     `font/discovery.zig` choose for the regular style: the faces already loaded in order (the primary font has a
+     character in any presentation, a fallback only in its own), then for the CJK unified ideographs Core Text's own
+     pick (`CTFontCreateForString`, which follows the system's languages), for anything else every installed font
+     with the character ranked by libghostty's `Score` (has it, monospace, style, glyph count) and Core Text's pick
+     only when none has it, never LastResort; then any presentation. Emoji presentation comes from Unicode unless
+     VS15/VS16 asks; colour glyphs are an `sbix` table or the glyphs in `SVG `. A fallback face is sized so its
+     ideograph width (else x height, cap height, line height) matches the primary font's in ems. Not yet: bold and
+     italic faces, codepoint overrides from the config, and the sprite face (step 3).
 5. **Switch-over**: Settings › Advanced › Terminal engine (libghostty | cmds, experimental), for new panes. Both
    engines run side by side in daily use. Once there is a week without a regression, the new engine becomes the
    default; one release after that, GhosttyKit and `vendor/ghostty` are removed.

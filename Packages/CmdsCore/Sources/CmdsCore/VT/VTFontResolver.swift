@@ -1,0 +1,320 @@
+import CoreGraphics
+import CoreText
+import Foundation
+
+/// Text or emoji: how a character is to be drawn (libghostty `font/Presentation`).
+public enum VTPresentation: Sendable {
+    case text, emoji
+}
+
+/// Which font draws a character (#1047 stage 4 step 1), chosen as libghostty's `font/CodepointResolver.zig` chooses
+/// for the regular style: the faces already in the collection in the order they were added (the primary font first),
+/// then a fallback found as `font/discovery.zig` finds one on macOS — for the CJK unified ideographs the font Core
+/// Text picks with `CTFontCreateForString` (it follows the system's languages), otherwise every installed font that
+/// has the character, ranked as libghostty ranks them, and Core Text's pick only when no font has it (never
+/// LastResort). A fallback face is sized so its ideograph width (else its x height, cap height or line height)
+/// matches the primary font's, as `Collection.scaleFactor` does with `.ic_width`.
+///
+/// The presentation is the character's own (emoji presentation from Unicode) unless one is asked for (VS15/VS16);
+/// the primary font has a character whatever its presentation, a fallback only in the right one; when nothing has it
+/// in that presentation, the faces are asked again for any presentation.
+public final class VTFontResolver {
+    /// A face in the collection.
+    public struct Face {
+        public let font: CTFont
+        public let isFallback: Bool
+        fileprivate let color: ColorState?
+    }
+
+    /// The face and glyph for a character.
+    public struct Resolved {
+        public let faceIndex: Int
+        public let glyph: CGGlyph
+    }
+
+    public private(set) var faces: [Face]
+    private var cache: [Key: Int?] = [:]
+    private let primaryMetrics: VTFaceMetrics
+    private let points: Double
+    /// Finds fallback fonts; replaceable in tests.
+    var discover: (_ codepoint: UInt32, _ primary: CTFont, _ points: Double) -> [CTFontDescriptor]
+
+    private struct Key: Hashable {
+        let codepoint: UInt32
+        let presentation: VTPresentation?
+    }
+
+    /// `primary` made at its pixel size; `points` is the size the user chose (discovery asks for fonts at it).
+    public init(primary: CTFont, points: Double) {
+        self.points = points
+        faces = [Face(font: primary, isFallback: false, color: ColorState(font: primary))]
+        primaryMetrics = VTFaceMetrics(font: primary)
+        discover = VTFontResolver.discoverFallback
+    }
+
+    /// The face for `codepoint` (its index in `faces`) and the glyph there; nil when no font has it.
+    public func resolve(_ codepoint: UInt32, presentation: VTPresentation? = nil) -> Resolved? {
+        let key = Key(codepoint: codepoint, presentation: presentation)
+        let index: Int?
+        if let cached = cache[key] {
+            index = cached
+        } else {
+            index = find(codepoint, presentation: presentation)
+            cache[key] = index
+        }
+        guard let index, let glyph = Self.glyph(faces[index].font, codepoint) else { return nil }
+        return Resolved(faceIndex: index, glyph: glyph)
+    }
+
+    private enum Mode {
+        case explicit(VTPresentation), byDefault(VTPresentation), any
+    }
+
+    private func find(_ codepoint: UInt32, presentation: VTPresentation?) -> Int? {
+        let mode: Mode = presentation.map { .explicit($0) } ?? .byDefault(Self.defaultPresentation(codepoint))
+        if let index = collectionIndex(codepoint, mode) { return index }
+        let wanted: VTPresentation
+        switch mode {
+        case .explicit(let p), .byDefault(let p): wanted = p
+        case .any: wanted = .text
+        }
+        for found in discover(codepoint, faces[0].font, points) {
+            // Without the character set the search used, or the face would have only that character.
+            let descriptor = CTFontDescriptorCreateCopyWithAttributes(
+                found, [kCTFontCharacterSetAttribute: kCFNull] as CFDictionary)
+            let probe = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
+            // Discovery cannot ask for a presentation: the face's colour trait has to match.
+            let isColor = CTFontGetSymbolicTraits(probe).contains(.traitColorGlyphs)
+            guard isColor == (wanted == .emoji), Self.glyph(probe, codepoint) != nil else { continue }
+            faces.append(makeFallback(descriptor))
+            return faces.count - 1
+        }
+        return collectionIndex(codepoint, .any)
+    }
+
+    /// The first face that has `codepoint` in `mode`.
+    private func collectionIndex(_ codepoint: UInt32, _ mode: Mode) -> Int? {
+        faces.indices.first { has(faces[$0], codepoint, mode) }
+    }
+
+    private func has(_ face: Face, _ codepoint: UInt32, _ mode: Mode) -> Bool {
+        guard let glyph = Self.glyph(face.font, codepoint) else { return false }
+        let wanted: VTPresentation
+        switch mode {
+        case .any: return true
+        case .byDefault(let p):
+            // The fonts asked for draw a character in either presentation; a fallback only in its own.
+            guard face.isFallback else { return true }
+            wanted = p
+        case .explicit(let p): wanted = p
+        }
+        let isColor = face.color?.isColorGlyph(glyph) ?? false
+        return isColor == (wanted == .emoji)
+    }
+
+    /// A fallback face at the primary's size scaled so the faces' ideograph widths match.
+    private func makeFallback(_ descriptor: CTFontDescriptor) -> Face {
+        let size = CTFontGetSize(faces[0].font)
+        let unscaled = CTFontCreateWithFontDescriptor(descriptor, size, nil)
+        let scale = Self.scaleFactor(primary: primaryMetrics, face: VTFaceMetrics(font: unscaled))
+        let font = scale == 1 ? unscaled : CTFontCreateWithFontDescriptor(descriptor, size * CGFloat(scale), nil)
+        return Face(font: font, isFallback: true, color: ColorState(font: font))
+    }
+
+    /// `Collection.scaleFactor` with `.ic_width`: the first metric the face itself gives, of ideograph width, x
+    /// height and cap height, else the line height, compared in ems.
+    static func scaleFactor(primary: VTFaceMetrics, face: VTFaceMetrics) -> Double {
+        let p = 1 / primary.pxPerEm, f = 1 / face.pxPerEm
+        let pair: (Double, Double)
+        if face.icWidth == face.icWidthOrEstimate {
+            pair = (primary.icWidthOrEstimate * p, face.icWidthOrEstimate * f)
+        } else if face.exHeight == face.exHeightOrEstimate {
+            pair = (primary.exHeightOrEstimate * p, face.exHeightOrEstimate * f)
+        } else if face.capHeight == face.capHeightOrEstimate {
+            pair = (primary.capHeightOrEstimate * p, face.capHeightOrEstimate * f)
+        } else {
+            pair = (primary.lineHeight * p, face.lineHeight * f)
+        }
+        let factor = pair.0 / pair.1
+        return factor.isFinite && factor > 0 ? factor : 1
+    }
+
+    /// Emoji presentation by default (Unicode `Emoji_Presentation`).
+    static func defaultPresentation(_ codepoint: UInt32) -> VTPresentation {
+        guard let scalar = Unicode.Scalar(codepoint) else { return .text }
+        return scalar.properties.isEmojiPresentation ? .emoji : .text
+    }
+
+    static func glyph(_ font: CTFont, _ codepoint: UInt32) -> CGGlyph? {
+        guard let scalar = Unicode.Scalar(codepoint) else { return nil }
+        var units = Array(String(Character(scalar)).utf16)
+        var glyphs = [CGGlyph](repeating: 0, count: units.count)
+        guard CTFontGetGlyphsForCharacters(font, &units, &glyphs, units.count) else { return nil }
+        return glyphs[0]
+    }
+
+    // MARK: Discovery (font/discovery.zig, CoreText)
+
+    /// Fallback candidates for `codepoint`, best first.
+    static func discoverFallback(_ codepoint: UInt32, _ primary: CTFont, _ points: Double) -> [CTFontDescriptor] {
+        if (0x4E00...0x9FFF).contains(codepoint) {
+            return forString(codepoint, primary).map { [$0] } ?? []
+        }
+        let found = matching(codepoint, size: points)
+        if found.isEmpty { return forString(codepoint, primary).map { [$0] } ?? [] }
+        return found
+    }
+
+    /// Every installed font with `codepoint`, ranked as `discovery.zig`'s `Score` ranks them for a regular,
+    /// not necessarily monospaced face.
+    static func matching(_ codepoint: UInt32, size: Double) -> [CTFontDescriptor] {
+        guard let scalar = Unicode.Scalar(codepoint) else { return [] }
+        var attributes: [CFString: Any] = [:]
+        attributes[kCTFontCharacterSetAttribute] = CharacterSet(charactersIn: scalar...scalar)
+        if size.isFinite, size > 0 {
+            attributes[kCTFontSizeAttribute] = NSNumber(value: Int32(min(size.rounded(), Double(Int32.max))))
+        }
+        let descriptor = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
+        let collection = CTFontCollectionCreateWithFontDescriptors([descriptor] as CFArray, nil)
+        guard let list = CTFontCollectionCreateMatchingFontDescriptors(collection) as? [CTFontDescriptor] else {
+            return []
+        }
+        let scored = list.map { (descriptor: $0, score: Score(codepoint: codepoint, descriptor: $0)) }
+        // Stable for equal scores (libghostty's sort is unstable; equal scores are fonts it does not tell apart).
+        return scored.enumerated().sorted { a, b in
+            a.element.score != b.element.score ? a.element.score > b.element.score : a.offset < b.offset
+        }.map(\.element.descriptor)
+    }
+
+    /// Core Text's own pick for `codepoint` after the primary font; nil for LastResort.
+    static func forString(_ codepoint: UInt32, _ primary: CTFont) -> CTFontDescriptor? {
+        guard let scalar = Unicode.Scalar(codepoint) else { return nil }
+        let string = String(Character(scalar)) as CFString
+        let font = CTFontCreateForString(primary, string, CFRange(location: 0, length: CFStringGetLength(string)))
+        guard (CTFontCopyPostScriptName(font) as String) != "LastResort" else { return nil }
+        return CTFontCopyFontDescriptor(font)
+    }
+
+    /// `discovery.zig` `Score` for a regular face: has the character, monospace, exact style, italic and bold
+    /// matching, fuzzy style, glyph count — in that order of weight (packed into one integer there).
+    struct Score: Comparable {
+        var codepoint = false
+        var monospace = false
+        var exactStyle = false
+        var italic = false
+        var bold = false
+        var fuzzyStyle: UInt8 = 0
+        var glyphCount: UInt16 = 0
+
+        static func < (a: Score, b: Score) -> Bool { a.packed < b.packed }
+
+        var packed: UInt32 {
+            var value = UInt32(glyphCount) | UInt32(fuzzyStyle) << 16
+            if bold { value |= 1 << 24 }
+            if italic { value |= 1 << 25 }
+            if exactStyle { value |= 1 << 26 }
+            if monospace { value |= 1 << 27 }
+            if codepoint { value |= 1 << 28 }
+            return value
+        }
+
+        init(codepoint: UInt32, descriptor: CTFontDescriptor) {
+            let font = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
+            glyphCount = UInt16(clamping: CTFontGetGlyphCount(font))
+            self.codepoint = VTFontResolver.glyph(font, codepoint) != nil
+            var symbolic = CTFontSymbolicTraits(rawValue: 0)
+            if let traits = CTFontDescriptorCopyAttribute(descriptor, kCTFontTraitsAttribute) as? [CFString: Any],
+               let number = traits[kCTFontSymbolicTrait] as? NSNumber {
+                symbolic = CTFontSymbolicTraits(rawValue: number.uint32Value)
+            }
+            monospace = symbolic.contains(.traitMonoSpace)
+            let (isBold, isItalic) = Self.boldItalic(font, symbolic)
+            bold = !isBold
+            italic = !isItalic
+            // libghostty copies the name into a 128-byte C string: a longer one counts as none.
+            var style = CTFontDescriptorCopyAttribute(descriptor, kCTFontStyleNameAttribute) as? String ?? ""
+            if style.utf8.count > 127 { style = "" }
+            let desired = ["regular", "upright"]
+            exactStyle = style.caseInsensitiveCompare(desired[0]) == .orderedSame
+            var fuzzy = style.utf8.count
+            for s in desired where style.range(of: s, options: .caseInsensitive) != nil {
+                fuzzy = max(fuzzy - s.utf8.count, 0)
+            }
+            fuzzyStyle = UInt8(255 - fuzzy)
+        }
+
+        /// Bold and italic from the traits, the `head` and `OS/2` tables and the variation axes.
+        static func boldItalic(_ font: CTFont, _ symbolic: CTFontSymbolicTraits) -> (Bool, Bool) {
+            var bold = symbolic.contains(.traitBold), italic = symbolic.contains(.traitItalic)
+            if let head = CTFontCopyTable(font, CTFontTableTag(kCTFontTableHead), []) as Data?, head.count >= 54 {
+                let macStyle = UInt16(head[head.startIndex + 44]) << 8 | UInt16(head[head.startIndex + 45])
+                bold = bold || macStyle & 1 != 0
+                italic = italic || macStyle & 2 != 0
+            }
+            if let os2 = CTFontCopyTable(font, CTFontTableTag(kCTFontTableOS2), []).map({ [UInt8]($0 as Data) }),
+               VTFaceMetrics.OS2(os2) != nil {
+                let selection = VTFaceMetrics.u16(os2, 62)
+                italic = italic || selection & 1 != 0
+                bold = bold || selection & (1 << 5) != 0
+            }
+            // By the axis's name, as libghostty compares it (not its tag).
+            if let axes = CTFontCopyVariationAxes(font) as? [[CFString: Any]] {
+                let values = CTFontCopyVariation(font) as? [NSNumber: NSNumber] ?? [:]
+                var italSeen = false
+                for axis in axes {
+                    guard let id = axis[kCTFontVariationAxisIdentifierKey] as? NSNumber,
+                          let name = axis[kCTFontVariationAxisNameKey] as? String else { continue }
+                    let defaultValue = (axis[kCTFontVariationAxisDefaultValueKey] as? NSNumber)?.doubleValue ?? 0
+                    let value = values[id]?.doubleValue ?? defaultValue
+                    switch name {
+                    case "wght": bold = value > 600
+                    case "ital": italic = value > 0.5; italSeen = true
+                    case "slnt" where !italSeen: italic = value <= -5
+                    default: break
+                    }
+                }
+            }
+            return (bold, italic)
+        }
+    }
+
+    // MARK: Colour glyphs (face/coretext.zig ColorState)
+
+    /// Which glyphs a face draws in colour: all of them when it has an `sbix` table, else those in its `SVG ` table.
+    /// Only for faces with the colour-glyphs trait.
+    fileprivate struct ColorState {
+        let sbix: Bool
+        let svgRanges: [(UInt16, UInt16)]
+
+        init?(font: CTFont) {
+            guard CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs) else { return nil }
+            sbix = (CTFontCopyTable(font, CTFontTableTag(kCTFontTableSbix), []) as Data?).map { !$0.isEmpty } ?? false
+            var ranges: [(UInt16, UInt16)] = []
+            if let data = CTFontCopyTable(font, CTFontTableTag(0x5356_4720), []).map({ [UInt8]($0 as Data) }),
+               data.count >= 6, VTFaceMetrics.u16(data, 0) == 0 {
+                let offset = Int(VTFaceMetrics.u16(data, 2)) << 16 | Int(VTFaceMetrics.u16(data, 4))
+                if offset + 2 <= data.count {
+                    let count = Int(VTFaceMetrics.u16(data, offset))
+                    for i in 0..<count {
+                        let record = offset + 2 + i * 12
+                        guard record + 12 <= data.count else { break }
+                        ranges.append((VTFaceMetrics.u16(data, record), VTFaceMetrics.u16(data, record + 2)))
+                    }
+                }
+            }
+            svgRanges = ranges
+        }
+
+        func isColorGlyph(_ glyph: CGGlyph) -> Bool {
+            if sbix { return true }
+            var low = 0, high = svgRanges.count - 1
+            while low <= high {
+                let mid = (low + high) / 2
+                if glyph < svgRanges[mid].0 { high = mid - 1 } else if glyph > svgRanges[mid].1 { low = mid + 1 } else {
+                    return true
+                }
+            }
+            return false
+        }
+    }
+}

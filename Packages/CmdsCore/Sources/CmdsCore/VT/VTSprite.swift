@@ -16,12 +16,14 @@ public struct VTSpriteCanvas: Equatable {
     public var stride: Int { width + 2 * paddingX }
     public var rows: Int { height + 2 * paddingY }
 
+    /// Sizes below 0 count as 0; above 4096 pixels a side as 4096 (no cell is that large).
     public init(width: Int, height: Int, paddingX: Int, paddingY: Int) {
-        self.width = width
-        self.height = height
-        self.paddingX = paddingX
-        self.paddingY = paddingY
-        pixels = [UInt8](repeating: 0, count: (width + 2 * paddingX) * (height + 2 * paddingY))
+        func clamp(_ value: Int) -> Int { min(max(value, 0), 4096) }
+        self.width = clamp(width)
+        self.height = clamp(height)
+        self.paddingX = clamp(paddingX)
+        self.paddingY = clamp(paddingY)
+        pixels = [UInt8](repeating: 0, count: (self.width + 2 * self.paddingX) * (self.height + 2 * self.paddingY))
     }
 
     /// The pixel at cell coordinates (negative and past the cell reach the padding); outside the bitmap ignored.
@@ -37,10 +39,15 @@ public struct VTSpriteCanvas: Equatable {
         return pixels[py * stride + px]
     }
 
+    /// Only the part inside the bitmap is visited, however large the rectangle.
     mutating func rect(x: Int, y: Int, width: Int, height: Int, _ value: UInt8 = 255) {
         guard width > 0, height > 0 else { return }
-        for row in y..<(y + height) {
-            for column in x..<(x + width) { pixel(column, row, value) }
+        let x0 = max(x, -paddingX), y0 = max(y, -paddingY)
+        let x1 = min(x.addingReportingOverflow(width).overflow ? Int.max : x + width, self.width + paddingX)
+        let y1 = min(y.addingReportingOverflow(height).overflow ? Int.max : y + height, self.height + paddingY)
+        guard x0 < x1, y0 < y1 else { return }
+        for row in y0..<y1 {
+            for column in x0..<x1 { pixels[(row + paddingY) * stride + column + paddingX] = value }
         }
     }
 
@@ -52,6 +59,8 @@ public struct VTSpriteCanvas: Equatable {
     /// Strokes a path (cell coordinates, y down) with butt caps, antialiased, painting full coverage over what is
     /// there (z2d's opaque pattern with the `.over` operator on an alpha surface).
     mutating func stroke(width lineWidth: Double, _ build: (CGMutablePath) -> Void) {
+        // Core Graphics would draw a line width of 0 or less as 1.
+        guard lineWidth > 0, lineWidth.isFinite else { return }
         let path = CGMutablePath()
         build(path)
         // The outline filled (non-zero), as z2d fills the stroke's polygon; Core Graphics' own stroking leaves out
