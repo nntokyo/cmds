@@ -174,9 +174,12 @@ up: [Antigravity CLI](#antigravity-cli)), and the box types into agy's `>` input
 and failures, errors and compactions show; agy's thinking does not. Stop shows while agy's last line says "esc to
 cancel"; while it works the box does not send (a question agy asks meanwhile would take the Return), and it
 presses Return only when agy's input shows the message. A new agy shows an empty chat until its first answer reports
-the conversation. agy's numbered questions (such as "Run this command?" in its Accept-edits mode) show as buttons and
-are answered with the option's number, as in its CLI; its pickers without numbers (`/model`) are not: the box says agy
-is not at its prompt, and Show CLI answers them there. The file's format is agy's own (not documented); steps cmds does not know are skipped.
+the conversation. agy's numbered questions show as buttons: a question it asks you ("Question 1/1: …" with a
+"Write-in" option) is answered by moving its cursor to the option and pressing Return, as its CLI does (a digit does
+nothing there), and its other numbered prompts (such as "Run this command?" in its Accept-edits mode) with the option's
+number. The same goes for an agy started with a command (`cmds new -- agy`). Its pickers without numbers (`/model`)
+are not answered: the box says agy is not at its prompt, and Show CLI answers them there. A tap that could not be
+pressed (the question changed on screen) says so on the phone. The file's format is agy's own (not documented); steps cmds does not know are skipped.
 
 Codex is not offered yet: its chat is built (it reads Codex's session file and types into its `›` input) but is turned
 off until it has been checked against the real Codex (`ChatSource.codexEnabled`) (#593).
