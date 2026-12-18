@@ -171,6 +171,8 @@ final class SyncServer {
     private var screenTimer: Timer?
     /// Reads followed chats again while a phone follows one (SyncServer+Chat).
     var chatTimer: Timer?
+    /// The type of the message being handled: errors sent meanwhile name it (`ErrorInfo.request`, #1004).
+    private var handling: String?
     /// Last snapshot read per streamed pane; skips per-client work when nothing changed.
     private var lastSnapshot: [String: ScreenSnapshot] = [:]
 
@@ -622,6 +624,8 @@ final class SyncServer {
             return
         }
 
+        handling = message.typeName
+        defer { handling = nil }
         switch message {
         case .hello:
             sendError(.badRequest, "already authenticated", to: client)
@@ -664,9 +668,7 @@ final class SyncServer {
             guard allowsSignIns(client) else { return }
             actOnSignIns(action, from: client)
         case .requestChat(let request):
-            guard client.wantsChat else {
-                return sendError(.badRequest, "chat not announced", to: client, request: "requestChat")
-            }
+            guard client.wantsChat else { return sendError(.badRequest, "chat not announced", to: client) }
             requestChat(request, from: client)
         case .chatAction(let action):
             guard client.wantsChat else { return sendError(.badRequest, "chat not announced", to: client) }
@@ -1114,7 +1116,7 @@ final class SyncServer {
     func sendError(_ code: SyncErrorCode, _ message: String, to client: Client, close: Bool = false,
                    request: String? = nil) {
         if close { client.closing = true }
-        send(.error(.init(code: code, message: message, request: request)), to: client, close: close)
+        send(.error(.init(code: code, message: message, request: request ?? handling)), to: client, close: close)
     }
 
     private func broadcast(_ message: ServerMessage) {
