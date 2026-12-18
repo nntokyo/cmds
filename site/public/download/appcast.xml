@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.142.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.142.0</link>
-      <sparkle:version>166</sparkle:version>
-      <sparkle:shortVersionString>0.142.0</sparkle:shortVersionString>
+      <title>cmds 0.143.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.143.0</link>
+      <sparkle:version>167</sparkle:version>
+      <sparkle:shortVersionString>0.143.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 18 Dec 2026 00:03:49 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 00:14:00 GMT</pubDate>
       <description><![CDATA[
 <h3>修正</h3>
 <ul>
-<li>iPhone との同期で、Mac が断った頼みの種類をエラーに書くようにしました。チャットの「前を表示」を断ったとき、iPhone で読み込み中のファイルのプレビューまで失敗扱いになることがなくなります（#1001）。</li>
+<li>iPhone との同期で、Mac は処理中の頼みの種類をすべてのエラーに書くようにしました。閉じたペインのさかのぼりや入力の速すぎなど、ほかの頼みのエラーで、iPhone の読み込み中のファイルのプレビューが失敗扱いになることがなくなります（#1004）。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Sync errors name the request the Mac refused, so a refused chat request no longer fails a file preview that is loading on the iPhone (#1001).</li>
+<li>Sync errors name every request they answer, so an error for another request (scrolling back in a closed pane, typing too fast) no longer fails a file preview loading on the iPhone (#1004).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.142.0/cmds-0.142.0.dmg" length="23346228" type="application/octet-stream" sparkle:edSignature="RC+MbLPb0Bgqhk9pUtYqPM6fCCUb+1HKZFdzcyj/gjRl3/j9WMcDEdVVrR7dnlY/SlYMAWIz4aCHGQt4ffV4Ag=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.143.0/cmds-0.143.0.dmg" length="23346286" type="application/octet-stream" sparkle:edSignature="pGF4Demvn9LwtCTLf3IDP5dTeV7QT/D7+TvgpHvz711ETIa09A/r53D/HNSxQ+6mByDQvUNfqfl4/vfY87iuAA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Ncomvnq4iXlW2SEGV4KoVEt+t8lnnY7uIJZuvB541E642b5JWeFI4+n91KZFYs4lvpeA+gexldAaw7/WADl2DA==
-length: 1754
+edSignature: wEn40JvL32mrJTxtBeGuNnCtHr8D9WCaVaYCKjr+xHjeDsavbR8ceVpkYmVuzp3jpSAoOoCCmQ/M8yqMDBNpCg==
+length: 1858
 -->
