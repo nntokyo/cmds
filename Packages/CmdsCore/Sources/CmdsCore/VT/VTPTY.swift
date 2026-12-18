@@ -1,5 +1,7 @@
 import Darwin
 import Dispatch
+#if os(macOS)
+// macOS only: the iOS app runs no local programs (posix_spawn and its chdir action are not available there).
 
 // The process side of the own terminal engine (#1047, docs/internals/terminal-engine.md stage 3): a pseudo-terminal
 // with the program on it, set up as libghostty sets it up on macOS (pty.zig, Command.zig, termio/Exec.zig): IUTF8 on,
@@ -273,3 +275,4 @@ public enum VTShellCommand {
         ["/usr/bin/login"] + (hushlogin ? ["-q"] : []) + ["-flp", user]
     }
 }
+#endif

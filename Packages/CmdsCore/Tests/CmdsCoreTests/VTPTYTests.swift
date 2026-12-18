@@ -1,6 +1,7 @@
 @testable import CmdsCore
 import Darwin
 import XCTest
+#if os(macOS)
 
 /// The pty and the shell command line (#1047 stage 3), with /bin/sh as the program (login(1) itself is not run:
 /// it would add login records).
@@ -137,3 +138,4 @@ final class VTPTYTests: XCTestCase {
         XCTAssertEqual(pty.exitStatus(wait: true), .exited(0))
     }
 }
+#endif
