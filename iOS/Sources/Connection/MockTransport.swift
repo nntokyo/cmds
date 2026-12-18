@@ -74,12 +74,13 @@ final class MockTransport: SyncTransport {
 
     func send(_ message: ClientMessage) {
         guard !closed else { return }
-        if case .requestFile = message {
-            // Like the Mac: one file at a time (#1007).
+        if case .requestFile(let request) = message {
+            // Like the Mac: one file at a time (#1007), for as long as the pieces take to come.
             guard Date() >= sendingFileUntil else {
                 return emit(.error(.init(code: .badRequest, message: "a file is already being sent", request: "requestFile")))
             }
-            sendingFileUntil = Date().addingTimeInterval(Self.fileDelay)
+            let takes = request.snapshot != nil ? 0.3 : request.path != nil ? 0.2 : Self.fileDelay
+            sendingFileUntil = Date().addingTimeInterval(takes)
         }
         switch message {
         case .hello(let hello):

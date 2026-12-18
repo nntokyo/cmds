@@ -481,7 +481,7 @@ final class CompanionClient {
             let live = Set(state.workspaces.flatMap { $0.panes.map(\.id) })
             unreadPaneIDs.formIntersection(live)
             unreadWorkspaceIDs.formIntersection(Set(state.workspaces.map(\.id)))
-            send(previewFiles.retain(paneIDs: live))
+            previewFiles.retain(paneIDs: live)
             folders.retain(paneIDs: live)
             chats.retain(paneIDs: live)
             for gone in screens.keys where !live.contains(gone) {

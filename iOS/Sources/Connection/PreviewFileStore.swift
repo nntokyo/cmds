@@ -28,6 +28,13 @@ final class PreviewFileStore {
     @ObservationIgnored private var assembler = SyncFileAssembler()
     @ObservationIgnored private var pending: Key?
     @ObservationIgnored private var pendingRequest: ClientMessage?
+    /// When the file on its way last moved (asked for, or a piece came).
+    @ObservationIgnored private var pendingMoved = Date.distantPast
+    /// A file on its way that has not moved for this long is given up when another is asked for (a Mac that never
+    /// answers must not hold every later request).
+    static let stalled: TimeInterval = 30
+    /// The panes the Mac has, from its last state (nil before the first).
+    @ObservationIgnored private var livePanes: Set<String>?
     /// The newest request made while a file was on its way: the Mac sends one file at a time and refuses another
     /// meanwhile, so it goes when that one is done (#1007).
     @ObservationIgnored private var waiting: (key: Key, request: ClientMessage)?
@@ -61,17 +68,24 @@ final class PreviewFileStore {
     /// sent when that one completes or fails) or this one is already coming.
     func begin(_ request: ClientMessage, paneID: String, path: String? = nil, snapshot: String? = nil) -> ClientMessage? {
         let key = Key(paneID: paneID, path: path, snapshot: snapshot)
-        guard pending != key else { return nil }
+        if let stuck = pending, Date().timeIntervalSince(pendingMoved) > Self.stalled {
+            assembler.reset(paneID: stuck.paneID)
+            if case .loading? = entries[stuck] { entries[stuck] = nil }
+            pending = nil
+            pendingRequest = nil
+        }
         if pending != nil {
             if let older = waiting?.key, older != key, case .loading? = entries[older] { entries[older] = nil }
+            // The same file again (reloaded, or the pane shows another file now) is asked for once this one is in.
             waiting = (key, request)
-            entries[key] = .loading(received: 0, size: 0)
+            if pending != key { entries[key] = .loading(received: 0, size: 0) }
             return nil
         }
         if waiting?.key == key { waiting = nil }
         assembler.reset(paneID: paneID)
         pending = key
         pendingRequest = request
+        pendingMoved = Date()
         entries[key] = .loading(received: 0, size: 0)
         return request
     }
@@ -89,6 +103,7 @@ final class PreviewFileStore {
     func reconnected() -> ClientMessage? {
         guard let key = pending, let request = pendingRequest else { return nil }
         assembler.reset(paneID: key.paneID)
+        pendingMoved = Date()
         entries[key] = .loading(received: 0, size: 0)
         return request
     }
@@ -96,6 +111,7 @@ final class PreviewFileStore {
     /// A piece of the file on its way; returns the waiting request to send once the file is complete.
     func receive(_ piece: ServerMessage.File) -> ClientMessage? {
         let key = Key(paneID: piece.paneID, path: piece.path, snapshot: piece.snapshot)
+        if pending == key { pendingMoved = Date() }
         switch assembler.add(piece) {
         case .partial(let received, let size):
             entries[key] = .loading(received: received, size: size)
@@ -105,7 +121,9 @@ final class PreviewFileStore {
         case .truncated(let name, _):
             entries[key] = .tooLarge(name: name)
         }
-        return pending == key ? next() : nil
+        guard pending == key else { return nil }
+        if waiting?.key != key, let livePanes, !livePanes.contains(key.paneID) { entries[key] = nil }
+        return next()
     }
 
     /// An `error` arrived while a request was open (older Macs answer `requestFile` with `badRequest`).
@@ -118,12 +136,11 @@ final class PreviewFileStore {
     }
 
     /// Drops what is cached for panes that are gone.
-    /// Returns the waiting request to send now, when the file on its way was of a pane that is gone.
-    func retain(paneIDs: Set<String>) -> ClientMessage? {
-        for key in entries.keys where !paneIDs.contains(key.paneID) { entries[key] = nil }
+    /// The file on its way for a pane that is gone still comes in full (the Mac sends it to the end), so the waiting
+    /// request still waits for it.
+    func retain(paneIDs: Set<String>) {
+        livePanes = paneIDs
+        for key in entries.keys where !paneIDs.contains(key.paneID) && key != pending { entries[key] = nil }
         if let key = waiting?.key, !paneIDs.contains(key.paneID) { waiting = nil }
-        guard let key = pending, !paneIDs.contains(key.paneID) else { return nil }
-        assembler.reset(paneID: key.paneID)
-        return next()
     }
 }
