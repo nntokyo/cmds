@@ -70,8 +70,9 @@ public struct VTFaceMetrics: Equatable, Sendable {
     /// The metrics of `font` (made at its pixel size).
     public init(font: CTFont) {
         let head = Self.table(font, "head") ?? Self.table(font, "bhed")
-        let unitsPerEm = head.flatMap { $0.count >= 20 ? Double(Self.u16($0, 18)) : nil }
-            .flatMap { $0 > 0 ? $0 : nil } ?? Double(CTFontGetUnitsPerEm(font))
+        // The whole table or none of it, as `opentype/head.zig` reads it; never 0 (libghostty would divide by it).
+        let unitsPerEm = head.flatMap { $0.count >= 54 ? Double(Self.u16($0, 18)) : nil }
+            .flatMap { $0 > 0 ? $0 : nil } ?? max(Double(CTFontGetUnitsPerEm(font)), 1)
         let pxPerEm = Double(CTFontGetSize(font))
         let pxPerUnit = pxPerEm / unitsPerEm
         let os2 = Self.table(font, "OS/2").flatMap(OS2.init)
@@ -213,6 +214,16 @@ public struct VTFontMetrics: Equatable, Sendable {
     public var faceY: Double
 
     public init(_ face: VTFaceMetrics) {
+        // A face with values that are not finite (a broken font, an absurd size) gives the minimums, not a trap.
+        var face = face
+        for path in [\VTFaceMetrics.pxPerEm, \.cellWidth, \.ascent, \.descent, \.lineGap] where !face[keyPath: path].isFinite {
+            face[keyPath: path] = 0
+        }
+        for path in [\VTFaceMetrics.underlinePosition, \.underlineThickness, \.strikethroughPosition,
+                     \.strikethroughThickness, \.capHeight, \.exHeight, \.asciiHeight, \.icWidth]
+        where face[keyPath: path].map({ !$0.isFinite }) ?? false {
+            face[keyPath: path] = nil
+        }
         let faceWidth = face.cellWidth, faceHeight = face.lineHeight
         let cellWidth = faceWidth.rounded(), cellHeight = faceHeight.rounded()
         let faceBaseline = face.lineGap / 2 - face.descent
@@ -220,23 +231,28 @@ public struct VTFontMetrics: Equatable, Sendable {
         let topToBaseline = cellHeight - cellBaseline
         let underlineThickness = max(1, face.underlineThicknessOrEstimate.rounded(.up))
         let capHeight = face.capHeightOrEstimate
-        self.cellWidth = max(Int(cellWidth), 1)
-        self.cellHeight = max(Int(cellHeight), 1)
-        self.cellBaseline = Int(cellBaseline)
-        self.underlinePosition = Int((topToBaseline - face.underlinePositionOrEstimate).rounded())
-        self.underlineThickness = Int(underlineThickness)
-        self.strikethroughPosition = Int((topToBaseline - face.strikethroughPositionOrEstimate).rounded())
-        self.strikethroughThickness = max(Int(face.strikethroughThicknessOrEstimate.rounded(.up)), 1)
+        self.cellWidth = max(Self.int(cellWidth), 1)
+        self.cellHeight = max(Self.int(cellHeight), 1)
+        self.cellBaseline = Self.int(cellBaseline)
+        self.underlinePosition = Self.int((topToBaseline - face.underlinePositionOrEstimate).rounded())
+        self.underlineThickness = Self.int(underlineThickness)
+        self.strikethroughPosition = Self.int((topToBaseline - face.strikethroughPositionOrEstimate).rounded())
+        self.strikethroughThickness = max(Self.int(face.strikethroughThicknessOrEstimate.rounded(.up)), 1)
         self.overlinePosition = 0
-        self.overlineThickness = Int(underlineThickness)
-        self.boxThickness = Int(underlineThickness)
+        self.overlineThickness = Self.int(underlineThickness)
+        self.boxThickness = Self.int(underlineThickness)
         self.cursorThickness = 1
-        self.cursorHeight = max(Int(cellHeight), 1)
+        self.cursorHeight = max(Self.int(cellHeight), 1)
         self.iconHeight = max(faceHeight, 1)
         self.iconHeightSingle = max((2 * capHeight + faceHeight) / 3, 1)
         self.faceWidth = max(faceWidth, 1)
         self.faceHeight = max(faceHeight, 1)
         self.faceY = cellBaseline - faceBaseline
+    }
+
+    /// A whole number of pixels, kept within ±2^20 (no font is that large; libghostty's fields are 32-bit).
+    private static func int(_ value: Double) -> Int {
+        Int(min(max(value, -1_048_576), 1_048_576))
     }
 
     /// The metrics of the regular face of `family` (as Settings › Terminal font names it) at `points` × `scale`

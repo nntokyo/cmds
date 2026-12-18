@@ -72,6 +72,19 @@ final class VTFontMetricsTests: XCTestCase {
         XCTAssertEqual(compared, cases.count, "every case's font is on every Mac")
     }
 
+    func testValuesThatAreNotFinite() {
+        // A broken face gives the minimums or the estimates instead of trapping.
+        let nan = VTFontMetrics(VTFaceMetrics(pxPerEm: .nan, cellWidth: .nan, ascent: .infinity, descent: -4, lineGap: .nan,
+                                              underlinePosition: .nan, underlineThickness: .infinity,
+                                              strikethroughPosition: -.infinity, strikethroughThickness: .nan))
+        XCTAssertEqual(nan.cellWidth, 1)
+        XCTAssertEqual(nan.cellHeight, 4)
+        XCTAssertEqual(nan.underlineThickness, 1)
+        XCTAssertTrue(nan.faceY.isFinite)
+        let huge = VTFontMetrics(VTFaceMetrics(pxPerEm: 1e20, cellWidth: 1e20, ascent: 1e20, descent: 0, lineGap: 0))
+        XCTAssertEqual(huge.cellWidth, 1_048_576)
+    }
+
     func testOS2Versions() {
         func table(version: UInt16, size: Int, typo: Bool = false) -> [UInt8] {
             var data = [UInt8](repeating: 0, count: size)
