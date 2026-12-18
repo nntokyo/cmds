@@ -75,7 +75,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `tokyo.n-n.cmds.isolated.<first 16 hex digits of SHA-256 of the support directory path>`, read live, so a test can
   change it from outside: `defaults write tokyo.n-n.cmds.isolated.<hash> TerminalFontSize -float 20` (keys:
   `TerminalFontFamily`, `TerminalFontSize`, `SidebarTextSize` small/medium/large, `BrowserPageZoom`,
-  `PreviewPageZoom`). `defaults delete` the suite afterwards. DEBUG builds open the window with
+  `PreviewPageZoom`). `defaults delete` the suite afterwards; an instance whose suite is empty removes it at quit (#1016). DEBUG builds open the window with
   `cmds rpc debug.show_settings` (→ `{"window"}`, its window number for `screencapture -l`). To check a layout without
   anything on the screen changing, prefer `cmds rpc debug.offscreen_snapshot '{"what": "settings", "tab": "agents"}'`
   or `{"what": "schedule_editor", "schedule": {…a Schedule…}}` (none: a new schedule), or `{"what": "passwords" |

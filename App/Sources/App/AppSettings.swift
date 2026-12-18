@@ -158,6 +158,18 @@ final class AppSettings: NSObject {
         for key in Self.keys { defaults.addObserver(self, forKeyPath: key, options: [], context: nil) }
     }
 
+    /// At quit, an isolated test instance whose settings were never changed leaves no empty
+    /// `tokyo.n-n.cmds.isolated.<hash>.plist` behind (one per test folder piled up in ~/Library/Preferences).
+    /// Settings a test wrote stay (it deletes them itself, docs/internals/testing.md).
+    func removeEmptyIsolatedSuite() {
+        guard let suiteName, defaults.persistentDomain(forName: suiteName)?.isEmpty ?? true else { return }
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults.synchronize()
+        let file = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Preferences/\(suiteName).plist")
+        try? FileManager.default.removeItem(at: file)
+    }
+
     /// `tokyo.n-n.cmds.isolated.<first 16 hex digits of SHA-256 of the support directory path>`.
     nonisolated static func isolatedSuiteName(supportDirectory: String) -> String {
         let digest = SHA256.hash(data: Data(supportDirectory.utf8))
