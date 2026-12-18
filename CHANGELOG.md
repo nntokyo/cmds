@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.156.0] - 2026-12-19
+
 ### Fixed
 
 - Schedules window (#1056): removing several schedules at once could be confirmed by mistake, and on 2026-12-19 a
