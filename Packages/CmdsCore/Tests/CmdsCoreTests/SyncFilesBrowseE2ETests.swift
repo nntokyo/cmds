@@ -111,4 +111,51 @@ final class SyncFilesBrowseE2ETests: XCTestCase {
         }
         XCTAssertTrue(refused)
     }
+
+    /// A pane closed while its file is on its way: the Mac stops sending and says so (`notFound`, request
+    /// `requestFile`), so the phone can ask for its next file at once (#1010). Before, every piece came to the end.
+    func testClosingThePaneStopsItsFile() throws {
+        let instance = try SyncE2EInstance(pairingVariable: "CMDS_FILES_E2E_PAIRING")
+        let fm = FileManager.default
+        let root = URL(fileURLWithPath: "/tmp/cmds-files-e2e-\(UUID().uuidString.prefix(8))")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        // Five pieces; the Mac sends the third only once the first two have drained.
+        let size = SyncFile.maxBytes - 1
+        try Data(repeating: 0x61, count: size).write(to: root.appendingPathComponent("big.bin"))
+
+        let (workspaceID, shellPane) = try instance.createWorkspace(title: "files close e2e")
+        defer { instance.closeWorkspace(workspaceID) }
+        let opened = try instance.api.call("files.open", params: ["pane": .string(shellPane), "path": .string(root.path),
+                                                                   "focus": false])
+        let paneID = try XCTUnwrap(opened["id"]?.stringValue)
+        let phone = try SyncE2EPhone(instance, hello: .init(deviceName: "files close test", deviceID: "files-close-test",
+                                                            features: [SyncFeature.filesBrowse],
+                                                            pairingCode: instance.payload.code))
+
+        try phone.send(.requestFile(.init(paneID: paneID, path: RemotePath.normalized(root.path) + "/big.bin")))
+        // The phone reads nothing yet, so the pieces back up on the Mac (it waits while its queue is over 4 MB);
+        // the pane is closed while the rest of the file waits there.
+        Thread.sleep(forTimeInterval: 1)
+        _ = try instance.api.call("pane.close", params: ["pane": .string(paneID)])
+        var received = 0
+        var stopped: ServerMessage.ErrorInfo?
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline, stopped == nil, received < size {
+            switch try phone.next(timeout: max(0.1, deadline.timeIntervalSinceNow)) {
+            case .file(let piece):
+                XCTAssertEqual(piece.paneID, paneID)
+                received += piece.data.count
+            case .error(let error):
+                stopped = error
+            default:
+                continue
+            }
+        }
+        XCTAssertGreaterThan(received, 0, "no piece came before the pane was closed")
+        XCTAssertLessThan(received, size, "the whole file came after its pane was closed")
+        XCTAssertEqual(stopped?.code, .notFound)
+        XCTAssertEqual(stopped?.request, "requestFile")
+        XCTAssertEqual(stopped?.paneID, paneID)
+    }
 }

@@ -464,7 +464,7 @@ final class CompanionClient {
             default:
                 // Per-request error; the connection stays up. Macs that name the request: only that one fails
                 // (#1004). Unnamed: an older Mac, or an error sent after its request (a file being read).
-                if info.request == nil || info.request == "requestFile" { send(previewFiles.requestFailed(info.message)) }
+                if info.request == nil || info.request == "requestFile" { send(previewFiles.requestFailed(info.message, paneID: info.paneID)) }
                 if info.request == nil || info.request == "requestChat" { chats.requestFailed() }
             }
             if info.code.isAuthFailure {

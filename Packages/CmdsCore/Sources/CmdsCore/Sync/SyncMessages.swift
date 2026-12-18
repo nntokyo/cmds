@@ -211,10 +211,14 @@ public enum ServerMessage: Equatable, Sendable {
         /// The type of the request refused (`requestChat`), when the Mac names it; nil from older Macs and for the
         /// rest, which a phone takes as its file request's (`requestFile`), as before.
         public var request: String?
-        public init(code: SyncErrorCode, message: String, request: String? = nil) {
+        /// The pane the refused request named, when the Mac knows it (`notFound` for a closed pane, #1010); a phone
+        /// fails only its request for that pane.
+        public var paneID: String?
+        public init(code: SyncErrorCode, message: String, request: String? = nil, paneID: String? = nil) {
             self.code = code
             self.message = message
             self.request = request
+            self.paneID = paneID
         }
     }
 

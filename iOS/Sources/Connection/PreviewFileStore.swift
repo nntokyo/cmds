@@ -139,17 +139,20 @@ final class PreviewFileStore {
     }
 
     /// An `error` arrived while a request was open (older Macs answer `requestFile` with `badRequest`).
-    /// Returns the waiting request to send now.
-    func requestFailed(_ message: String) -> ClientMessage? {
-        guard let key = pending else { return nil }
+    /// `paneID`: the pane the error names (a closed pane's file, #1010); an error for another pane than the pending
+    /// request's (a file given up after a stall) fails nothing. Returns the waiting request to send now.
+    func requestFailed(_ message: String, paneID: String? = nil) -> ClientMessage? {
+        guard let key = pending, paneID == nil || paneID == key.paneID else { return nil }
         assembler.reset(paneID: key.paneID)
-        entries[key] = .failed(SyncListing.Failure(rawValue: message).map(FolderBrowserStore.text) ?? message)
+        // A pane already known to be gone keeps nothing; otherwise the next state drops it (`retain`).
+        entries[key] = livePanes.map { $0.contains(key.paneID) } == false
+            ? nil : .failed(SyncListing.Failure(rawValue: message).map(FolderBrowserStore.text) ?? message)
         return next()
     }
 
     /// Drops what is cached for panes that are gone.
-    /// The file on its way for a pane that is gone still comes in full (the Mac sends it to the end), so the waiting
-    /// request still waits for it.
+    /// The file on its way for a pane that is gone stays pending: a Mac with #1010 stops it with an error, an older
+    /// Mac sends it to the end, and the waiting request goes after either.
     func retain(paneIDs: Set<String>) {
         livePanes = paneIDs
         for key in entries.keys where !paneIDs.contains(key.paneID) && key != pending { entries[key] = nil }

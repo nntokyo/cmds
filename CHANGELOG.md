@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - iPhone: opening another file or page picture while one is loading no longer fails it; it loads once the first is
   done. A file that was loading when the connection dropped is asked for again, once (#1007).
+- Phone sync: closing a preview, files or browser pane on the Mac stops sending its file or page picture to the
+  phone; the phone's next file no longer waits behind the rest of it (#1010).
 
 ## [0.143.0] - 2026-12-18
 
