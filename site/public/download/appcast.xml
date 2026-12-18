@@ -7,28 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.150.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.150.0</link>
-      <sparkle:version>174</sparkle:version>
-      <sparkle:shortVersionString>0.150.0</sparkle:shortVersionString>
+      <title>cmds 0.151.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.151.0</link>
+      <sparkle:version>175</sparkle:version>
+      <sparkle:shortVersionString>0.151.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 18 Dec 2026 09:07:31 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 15:19:06 GMT</pubDate>
       <description><![CDATA[
 <h3>修正</h3>
 <ul>
-<li>チャット表示：停止を押したあともエージェントが作業を続けているときは、数秒後に停止ボタンがまた出るようにしました（#1028）。</li>
-<li>チャット表示：cmds が押せない形の質問で答えを押したとき、何も起きないのではなく「CLI で答えてください」と出すようにしました。選択肢が途中で切れるときは、ポインタを重ねると全文が出ます（#1028）。</li>
+<li>チャット表示：エージェントの質問に、キーボードで答えられるようにしました。入力欄が空のときに選択肢の番号（1、2…）を押すと、その答えを選びます。入力欄にも押せる番号を表示します（#1028）。</li>
+<li>チャット表示：VoiceOver が、新しい質問・メッセージが送れなかったときのお知らせ・開いているチャットに届いた新しい返事を読み上げるようにしました（#1028）。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Chat view: Stop comes back when the agent is still working a few seconds after it was pressed (#1028).</li>
-<li>Chat view: clicking an answer cmds cannot press says to answer it in the CLI; option labels show in full as a tooltip (#1028).</li>
+<li>Chat view: answer the agent's question from the keyboard — with the message box empty, an option's number picks it, and the box says which keys answer (#1028).</li>
+<li>Chat view: VoiceOver reads out a new question, a note that a message was not sent, and a new reply in the chat you are in (#1028).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.150.0/cmds-0.150.0.dmg" length="23369311" type="application/octet-stream" sparkle:edSignature="fbTWpIhWORLuOl8BnBsCkqlDPflruR+ttH0pF8qiDLuOC7dvozzdsFShgOQv/UDCJk9SmwdBed0nETbjdD7TCQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.151.0/cmds-0.151.0.dmg" length="23374521" type="application/octet-stream" sparkle:edSignature="S20m4Vd/dbALx/gfe0K2/Tteq3+ZW587K3PGfQhBH4Qqgb+TfAgsD6vTYOzXXP/5n9g6JPZj2sEYa3JK84WnBg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: dWLon5lComEvOFRi3C+JePjse04dBiu/IuxNoKDl0XLOFuUyj6a0lRCDLpJZLJ/0DosSY9yQ2Uxo+c3V0HHoBg==
-length: 2046
+edSignature: gKfECER1TuFmLbt1hpK4661WJMd3Zrr4JDzV8xL+Ehktw1cMXiOHI0fDzjjgR5N9NRWZeSPk0ms9CX1V2nNGCQ==
+length: 2142
 -->
