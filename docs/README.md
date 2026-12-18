@@ -48,6 +48,7 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 | [internals/devices-detail.md](internals/devices-detail.md) | Detailed design of device simulators: device model and filters, process runner, the device pane, API/CLI/MCP, security checks, tests |
 | [internals/maps.md](internals/maps.md) | Diagrams (design): roadmaps, mind maps and ER diagrams as Mermaid `gantt`, `mindmap` and `erDiagram` blocks drawn in the preview, generated from issues, the team board and schemas |
 | [internals/maps-detail.md](internals/maps-detail.md) | Diagrams detailed design: syntax subsets, types, layout, links and escaping, files and tests |
+| [internals/terminal-engine.md](internals/terminal-engine.md) | Own terminal engine (#1047, design): what libghostty does for cmds, the `TerminalSurface` boundary, the inventory of `ghostty_*` calls, stages and risks |
 | [internals/localization.md](internals/localization.md) | String Catalogs, adding strings, what stays English, Japanese style |
 | [internals/testing.md](internals/testing.md) | Unit tests, isolated instances, sync and SSH end-to-end tests, device driver, UI tests, machine load |
 | [internals/release.md](internals/release.md) | Versions, signing, building a release |
