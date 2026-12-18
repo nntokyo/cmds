@@ -11,7 +11,16 @@ struct MockChat {
         .init(kind: "tool", name: "Read", summary: "src/routes/auth.ts", result: "export async function login(req, res) {\n  …\n}"),
         .init(kind: "tool", name: "Edit", summary: "src/routes/auth.ts", result: "Updated", added: 18, removed: 2),
         .init(kind: "tool", name: "Bash", summary: "npm test", result: "Tests: 142 passed, 142 total"),
-        .init(kind: "reply", text: "Login now allows **5 attempts per minute** per IP; the sixth gets `429 Too Many Requests`. All 142 tests pass."),
+        .init(kind: "reply", text: """
+            Login now allows **5 attempts per minute** per IP; the sixth gets `429 Too Many Requests`. All 142 tests pass.
+
+            ## Change
+            ```ts
+            app.post("/login", rateLimit({ windowMs: 60_000, max: 5 }), login)
+            ```
+            - Limit per IP
+            - Counted in memory
+            """),
     ]
     private(set) var composer = SyncChatComposer(agent: "claude", state: "ready", working: false)
     /// Index of the first item the phone has (paged as on the Mac: the latest page first, then Show Earlier).

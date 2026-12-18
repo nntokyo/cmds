@@ -248,7 +248,7 @@ struct ChatItemRow: View {
                 .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
             }
         case "reply":
-            Text(Self.markdown(item.text ?? "")).textSelection(.enabled)
+            ChatReplyText(text: item.text ?? "")
         case "tool":
             DisclosureGroup {
                 if let result = item.result {
@@ -300,5 +300,76 @@ struct ChatItemRow: View {
     static func markdown(_ text: String) -> AttributedString {
         (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(text)
+    }
+}
+
+/// An agent's reply with its blocks drawn (#1028), as in the Mac's chat: code blocks in a box that scrolls sideways,
+/// headings in bold, list items with their markers, quotes with a bar, tables as typed; the rest as inline Markdown.
+struct ChatReplyText: View {
+    let text: String
+
+    var body: some View {
+        let blocks = ChatMarkdownBlocks.split(text)
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                Self.view(block)
+            }
+        }
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    static func view(_ block: ChatMarkdownBlocks.Block) -> some View {
+        switch block {
+        case .text(let text):
+            Text(ChatItemRow.markdown(text))
+        case .heading(let level, let text):
+            Text(ChatItemRow.markdown(text))
+                .font(level <= 1 ? .title3.bold() : level == 2 ? .headline : .subheadline.bold())
+                .accessibilityAddTraits(.isHeader)
+        case .code(let language, let code, let inset):
+            ScrollView(.horizontal) {
+                Text(code)
+                    .font(.footnote.monospaced())
+                    .fixedSize()
+                    .padding(8)
+            }
+            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .padding(.leading, CGFloat(inset) * 16)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(language.flatMap { $0.isEmpty ? nil : String(localized: "Code, \($0)") } ?? String(localized: "Code"))
+            .accessibilityValue(code)
+        case .listItem(let item):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if !item.continuation {
+                    if let checked = item.checked {
+                        Image(systemName: checked ? "checkmark.square" : "square")
+                            .accessibilityLabel(checked ? String(localized: "Done") : String(localized: "Not done"))
+                    } else {
+                        Text(item.marker ?? "•").monospacedDigit().accessibilityHidden(item.marker == nil)
+                    }
+                } else {
+                    Text("•").hidden()
+                }
+                Text(ChatItemRow.markdown(item.text))
+            }
+            .padding(.leading, CGFloat(item.level) * 16)
+            .accessibilityElement(children: .combine)
+        case .quote(let level, let text):
+            HStack(spacing: 8) {
+                ForEach(0..<max(1, level), id: \.self) { _ in
+                    Rectangle().fill(Color.secondary.opacity(0.4)).frame(width: 3)
+                }
+                Text(ChatItemRow.markdown(text)).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        case .table(_, _, _, let source):
+            ScrollView(.horizontal) {
+                Text(source)
+                    .font(.footnote.monospaced())
+                    .fixedSize()
+            }
+        }
     }
 }

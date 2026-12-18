@@ -983,6 +983,26 @@
         }
       }
     },
+    "Code" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コード"
+          }
+        }
+      }
+    },
+    "Code, %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コード、%@"
+          }
+        }
+      }
+    },
     "Not connected to the Mac" : {
       "comment" : "phone chat (#1028)",
       "localizations" : {
@@ -990,6 +1010,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac につながっていません"
+          }
+        }
+      }
+    },
+    "Not done" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未完了"
           }
         }
       }

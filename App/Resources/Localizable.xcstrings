@@ -23,6 +23,34 @@
         }
       }
     },
+    "%@ replied: %@": {
+      "comment": "chat view (#1028): VoiceOver announcement of a new reply; %1$@ is the agent (Claude Code), %2$@ the start of its reply",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ replied: %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ の返事：%2$@"
+          }
+        }
+      }
+    },
+    "Type %@ to answer": {
+      "comment": "chat view (#1028): placeholder of the empty message box while the agent asks a question; %@ is the option numbers (1–3)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ を押して答える"
+          }
+        }
+      }
+    },
     "cmds cannot answer this question from the chat. Show CLI to answer it there.": {
       "comment": "chat view (#1028): a question option was clicked but cmds could not press it",
       "localizations": {

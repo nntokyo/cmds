@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat view: a question can be answered from the keyboard: with the message box empty, its number (1, 2, …) picks
+  that option, and the box says so. VoiceOver reads out a new question, a note that a message was not sent, and a new
+  reply in the chat you are in (#1028).
+- iPhone chat: code blocks, headings, lists, quotes and tables in a reply are drawn as on the Mac (they showed as
+  typed Markdown, with ``` and ##); a code block scrolls sideways and VoiceOver reads it as code (#1028).
+
 ## [0.150.0] - 2026-12-18
 
 ### Fixed
