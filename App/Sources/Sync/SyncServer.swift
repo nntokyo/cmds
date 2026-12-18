@@ -933,11 +933,18 @@ final class SyncServer {
     }
 
     /// Sends `file` pieces one after another, each only once the connection's write queue has drained below a few
-    /// MB, so a 10 MB file on a slow link (Bluetooth) never hits `SyncConnection.maxPendingBytes`.
+    /// MB, so a 10 MB file on a slow link (Bluetooth) never hits `SyncConnection.maxPendingBytes`. Stops with a
+    /// `notFound` error once the pane is closed.
     func sendFilePieces(_ pieces: ArraySlice<ServerMessage.File>, to client: Client) {
         guard let piece = pieces.first, !client.closing, clients[client.connection.id] === client else {
             client.sendingFile = false
             return
+        }
+        // The pane was closed while its file was on its way: stop, and say so, so the phone asks for its next file
+        // at once instead of waiting for pieces it would throw away (#1010).
+        guard AppController.shared.pane(id: piece.paneID) != nil else {
+            client.sendingFile = false
+            return sendPaneNotFound(piece.paneID, to: client, request: "requestFile")
         }
         guard client.connection.queuedBytes <= SyncConnection.maxPendingBytes / 2 else {
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.filePieceRetryInterval) { [weak self] in
