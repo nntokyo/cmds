@@ -1005,6 +1005,17 @@
         }
       }
     },
+    "The connection dropped before the Mac answered, so it may not have been done. Check the chat before trying again." : {
+      "comment" : "phone chat (#1028)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac の返事の前に接続が切れたため、行われていないかもしれません。もう一度行う前にチャットを確かめてください。"
+          }
+        }
+      }
+    },
     "Too long to send from the phone (at most 16 KB)." : {
       "comment" : "phone chat (#1028)",
       "localizations" : {

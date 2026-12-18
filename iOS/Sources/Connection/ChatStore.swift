@@ -32,8 +32,9 @@ final class ChatStore {
     enum Notice: Equatable {
         /// The Mac did not do the action.
         case refused(SyncChatRefusal)
-        /// The connection dropped before the Mac answered: it may or may not have been done (#1028).
-        case connectionLost
+        /// The connection dropped before the Mac answered: it may or may not have been done (#1028); `putBack`: a
+        /// message went back into the box.
+        case connectionLost(putBack: Bool)
     }
 
     private(set) var chats: [String: Chat] = [:]
@@ -124,7 +125,7 @@ final class ChatStore {
     /// Actions not answered may or may not have been done: their panes say so, and a message goes back to its box.
     func reconnected() -> ClientMessage? {
         for sent in pending.values {
-            notices[sent.paneID] = .connectionLost
+            notices[sent.paneID] = .connectionLost(putBack: sent.text != nil)
             if let text = sent.text { putBack(text, in: sent.paneID) }
         }
         pending.removeAll()
