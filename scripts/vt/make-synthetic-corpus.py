@@ -56,6 +56,56 @@ CASES = {
 }
 
 
+# Every output capability of the xterm-ghostty terminfo entry the panes announce (infocmp -1 -x xterm-ghostty),
+# with parameters filled in: the own engine must act on each as libghostty does before it may announce the same TERM.
+# Cursor movement, editing, margins and scrolling over a filled screen, each followed by a marker character.
+CASES["terminfo-edit"] = {
+    "columns": 20, "rows": 10,
+    "text": (
+        f"{E}]{E}\\{E}c"                                                        # rs1
+        + "".join(chr(ord("a") + row) * 20 + "\n" for row in range(9)) + "j" * 20
+        + f"{E}[3;4H1{E}[A2\n3\b4{E}[C5{E}[H6{E}[11G7{E}[6d8"               # cup cuu1 cud1 cub1 cuf1 home hpa vpa
+        + f"{E}[2A9{E}[1B!{E}[3D#{E}[4C$"                                       # cuu cud cub cuf
+        + f"{E}7{E}[8;1H%{E}8^\r&\t*{E}[Z("                                     # sc rc cr ht cbt
+        + f"{E}[3g{E}[1;5H{E}H{E}[1;1H\t)"                                      # tbc hts
+        + f"{E}[2;15H{E}[2X{E}[3;15H{E}[P{E}[2P{E}[4;15H{E}[@{E}[2@+"           # ech dch1 dch ich1 ich
+        + f"{E}[6;3H{E}[4hins{E}[4l"                                            # smir rmir
+        + f"{E}[7;10H{E}[K{E}[8;10H{E}[1K"                                      # el el1
+        + f"{E}[5;1H{E}[L={E}[2L{E}[9;1H{E}[M{E}[2M"                            # il1 il dl1 dl
+        + f"{E}[3;6r{E}[6;1H\nscr{E}[3;1H{E}Mrev{E}[2S{E}[1T{E}[r"              # csr ind ri indn rin
+        + f"{E}[?7l{E}[1;15Hnowrap-nowrap{E}[?7h"                               # rmam smam
+        + f"{E}[?69h{E}[5;10s{E}[4;5Hinside the margins{E}[?69l"                # Enmg Cmg Dsmg
+        + f"{E}[10;1Hx{E}[3b{E}[10;12H{E}[J{E}[3J"                              # rep ed E3
+        + f"{E}[s{E}[1;1H<{E}[u>"                                               # Clmg (SCOSC without margins)
+    ),
+}
+# Attributes, colors, the line-drawing set, modes and requests that leave the screen alone.
+CASES["terminfo-attrs"] = {
+    "columns": 24, "rows": 12,
+    "text": (
+        f"{E}[1mbo{E}(B{E}[m {E}[2mdi{E}(B{E}[m {E}[5mbl{E}(B{E}[m {E}[7mrv{E}[27m "   # bold dim blink rev rmso
+        f"{E}[3mit{E}[23m {E}[4mul{E}[24m {E}[8miv{E}(B{E}[m\n"                        # sitm ritm smul rmul invis
+        f"{E}[9mst{E}[29m {E}[53mov{E}[55m {E}[4:3mcu{E}[4:0m "                         # smxx rmxx Smol Rmol Smulx
+        f"{E}[4m{E}[58:2::1:2:3mlc{E}(B{E}[m\n"                                         # Setulc
+        + "".join(f"{E}[{30 + c}m{c}" for c in range(8))
+        + "".join(f"{E}[{90 + c - 8}m{c % 10}" for c in range(8, 16))
+        + f"{E}[38;5;200mX{E}[39;49m\n"                                                  # setaf op
+        + "".join(f"{E}[{40 + c}m{c}" for c in range(8))
+        + "".join(f"{E}[{100 + c - 8}m{c % 10}" for c in range(8, 16))
+        + f"{E}[48;5;22mY{E}[39;49m\n"                                                   # setab
+        f"{E}[38:2:10:20:30mrgbf{E}[48:2:200:100:0mrgbb{E}(B{E}[m\n"                    # setrgbf setrgbb
+        f"{E}(0{E}[0;1;4;7mlqk{E}(B{E}[0m {E}(0lqqkxxmqqj`afgjklmnopqrstuvwxyz{{|}}~{E}(B\n"  # sgr smacs acsc rmacs
+        f"{E}]4;1;rgb:FF/00/00{E}\\{E}[31mpal{E}]104\a{E}(B{E}[m "                     # initc oc
+        f"{E}[?25l{E}[?12l{E}[?25h{E}[?12;25h{E}[5 q{E}[0 q"                            # civis cnorm cvvis Ss Se
+        f"{E}[?1h{E}={E}[?1l{E}>{E}[?2004h{E}[?2004l{E}[?1004h{E}[?1004l"              # smkx rmkx BE BD fe fd
+        f"{E}[?1006;1000h{E}[?1006;1000l{E}[?2026hsync{E}[?2026l"                       # XM Sync
+        f"{E}]2;title\a{E}]2;\a\a{E}[?5h{E}[?5l"                                        # tsl fsl dsl bel flash
+        f"{E}[6n{E}[c{E}[>c{E}[>0q{E}]52;c;aGk=\a ok\n"                                # u7 u9 RV XR Ms
+        f"{E}[?1049halternate{E}[?1049l{E}[201~{E}[200~ back"                            # smcup rmcup PE PS
+    ),
+}
+
+
 def record(text: bytes, path: str) -> None:
     with tempfile.NamedTemporaryFile(delete=False) as payload:
         payload.write(text)
