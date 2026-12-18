@@ -20,11 +20,12 @@ extension AppController {
     func offerAccountSwitch(_ pane: Pane, from: String?, notify: Bool = true, announceAuto: Bool = true, now: Date = Date()) {
         let target = nextAccount(after: from, now: now)
         let session = switchableSession(pane)
-        let problem = switchProblem(pane, session: session, from: from, target: target)
+        let problem = switchProblem(pane, session: session, from: from, target: target, byPerson: true)
         if let target { readConfigDifferences(from: from, to: target) }
         var change = AccountSwitch(from: from, to: target?.name, session: session, phase: .offered(problem: problem))
         let fromName = AccountSwitch.displayName(from)
-        if problem == nil, notify, claudeAccounts.autoSwitch, let target {
+        if problem == nil, notify, claudeAccounts.autoSwitch, let target, let session,
+           !wouldAskOwner(session, target: target) {
             change.phase = .waitingForIdle
             change.automatic = true
             pane.accountSwitch = change
@@ -84,7 +85,7 @@ extension AppController {
             let session = switchableSession(other)
             // The limited pane's account: free, and not signed in to the same Claude account as any of `limited`.
             let target = pane.accountSwitch?.to.flatMap { claudeAccounts.account(named: $0) }
-            if let problem = switchProblem(other, session: session, from: account, target: target) {
+            if let problem = switchProblem(other, session: session, from: account, target: target, byPerson: false) {
                 other.accountSwitch = AccountSwitch(from: account, to: target?.name, session: session, phase: .offered(problem: problem))
                 stuck.append((other, problem))
             } else if let target {
@@ -169,7 +170,8 @@ extension AppController {
         }
     }
 
-    private func switchProblem(_ pane: Pane, session: AgentSession?, from: String?, target: ClaudeAccount?) -> AccountSwitchProblem? {
+    private func switchProblem(_ pane: Pane, session: AgentSession?, from: String?, target: ClaudeAccount?,
+                               byPerson: Bool) -> AccountSwitchProblem? {
         guard pane.ssh == nil else { return .notLocal }
         // A Claude Code that does not report: the session cmds knows (if any) is not the one running (#360).
         if let silent = silentClaude(in: pane) {
@@ -183,13 +185,24 @@ extension AppController {
         // prompted, so Claude Code wrote no transcript): then nothing is lost and Claude Code starts anew under the
         // target (`AgentResume.typedCommand`).
         if leavesConversationBehind(session, target: target) { return .notShared(account: target.name) }
+        if !byPerson, wouldAskOwner(session, target: target) { return .ownerQuestion(account: target.name) }
         return nil
+    }
+
+    /// Resumed under `target`, Claude Code would stop at "This session belongs to another account": the transcript's
+    /// owner (`ClaudeSessionOwner`) is not `target`'s login. False when either is unknown.
+    func wouldAskOwner(_ session: AgentSession, target: ClaudeAccount) -> Bool {
+        guard session.agent == .claude, session.host == nil,
+              let path = ClaudeTurnState.transcriptPath(sessionID: session.sessionID, configDir: session.configDir),
+              let owner = ClaudeSessionOwner.owner(transcriptAt: path),
+              let login = ClaudeSessionOwner.login(configDir: target.configDir) else { return false }
+        return owner != login
     }
 
     /// Why the pane's session cannot move to `name` now (the sidebar's account menu, before it asks): nil when it can.
     func accountSwitchProblem(_ pane: Pane, to name: String) -> AccountSwitchProblem? {
         switchProblem(pane, session: switchableSession(pane), from: limitedAccount(of: pane),
-                      target: claudeAccounts.account(named: name))
+                      target: claudeAccounts.account(named: name), byPerson: true)
     }
 
     // MARK: Switching
@@ -197,7 +210,7 @@ extension AppController {
     /// `account.switch` / the banner / the notification: continue the pane's session with `to` (default: the next
     /// free account) once Claude Code is idle. Returns the account.
     @discardableResult
-    func requestAccountSwitch(paneID: String?, to name: String?) throws -> String {
+    func requestAccountSwitch(paneID: String?, to name: String?, byPerson: Bool = false) throws -> String {
         let pane = try resolvePane(paneID)
         guard pane.kind == .terminal else { throw RPCError.invalidParams("pane \(pane.id) is not a terminal") }
         let from = limitedAccount(of: pane)
@@ -213,10 +226,20 @@ extension AppController {
             throw RPCError.invalidParams("pane \(pane.id) is resuming its session under \(pane.accountSwitch?.to ?? "another account"): answer Claude Code in the pane, or cancel the switch first")
         }
         let session = switchableSession(pane)
-        if let problem = switchProblem(pane, session: session, from: from, target: target) { throw RPCError.invalidParams(problem.english) }
+        if let problem = switchProblem(pane, session: session, from: from, target: target, byPerson: byPerson) {
+            throw RPCError.invalidParams(problem.english)
+        }
         guard let target else { throw RPCError.invalidParams(AccountSwitchProblem.noOtherAccount.english) }
-        if pane.accountSwitch?.isInProgress == true, pane.accountSwitch?.to == target.name { return target.name }
+        if pane.accountSwitch?.isInProgress == true, pane.accountSwitch?.to == target.name {
+            // Chosen again by the person: theirs now, not held for a draft or a choice as a pane moved with another.
+            if byPerson {
+                pane.accountSwitch?.byPerson = true
+                pane.accountSwitch?.together = false
+            }
+            return target.name
+        }
         pane.accountSwitch = AccountSwitch(from: from, to: target.name, session: session, phase: .waitingForIdle)
+        pane.accountSwitch?.byPerson = byPerson
         updateResumeBanner(pane)
         startAccountSwitchTimer()
         return target.name
@@ -231,10 +254,26 @@ extension AppController {
             return offerAccountSwitch(pane, from: change.from, notify: false)
         }
         do {
-            try requestAccountSwitch(paneID: pane.id, to: change.to)
+            try requestAccountSwitch(paneID: pane.id, to: change.to, byPerson: true)
         } catch {
             offerAccountSwitch(pane, from: change.from, notify: false)
         }
+    }
+
+    /// `account.switch_cancel` (`cmds accounts switch --cancel`): drops the switch of `paneID`, or with `all` of every
+    /// pane (but those already quitting or resuming), as the banner's Cancel does. Returns the panes whose switch was dropped.
+    func cancelAccountSwitches(paneID: String?, all: Bool) throws -> [String] {
+        let panes = all ? workspaces.flatMap(\.orderedPanes) : [try resolvePane(paneID)]
+        var cancelled: [String] = []
+        for pane in panes {
+            guard let change = pane.accountSwitch else { continue }
+            // Quitting or resuming: Claude Code is already being quit, or is starting (or asking) under the new
+            // account; only the pane's own Cancel (or `--pane`) drops those, never a sweep over every pane.
+            if all, change.phase == .quitting || change.isResuming { continue }
+            dismissAccountSwitch(pane)
+            cancelled.append(pane.id)
+        }
+        return cancelled
     }
 
     /// Dismiss / Cancel: nothing more is sent to the pane.
@@ -395,6 +434,14 @@ extension AppController {
                 return
             }
         }
+        // Nobody asked for it in person: a session Claude Code would stop at its account question is not quit for it
+        // (it would wait there unanswered, #1044). Read once, just before the quit: the session running now (it may
+        // have been given its first prompt, or another session resumed, since the switch was asked for).
+        if !change.byPerson, let session = switchableSession(pane) ?? change.session,
+           let target = change.to.flatMap({ claudeAccounts.account(named: $0) }), wouldAskOwner(session, target: target) {
+            stopAccountSwitch(pane, change, problem: .ownerQuestion(account: target.name))
+            return
+        }
         terminal.sendText(ClaudeAccountSwitchTiming.quit)
         change.phase = .quitting
         change.quitAttempts = 1
@@ -554,6 +601,7 @@ extension AppController {
         banner.onSwitchNow = { [weak self, weak pane] in
             guard let self, let pane, var change = pane.accountSwitch, change.phase == .waitingForIdle else { return }
             change.switchNow = true
+            change.byPerson = true  // a click: the person is there for Claude Code's account question
             pane.accountSwitch = change
             self.updateResumeBanner(pane)
         }

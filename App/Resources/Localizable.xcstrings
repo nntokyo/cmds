@@ -481,6 +481,16 @@
         }
       }
     },
+    "This session was started under another login than “%@”, so Claude Code would stop and ask whether to copy it there. cmds does not switch it without you: choose “%@” in the pane’s account menu and answer Claude Code in the pane.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このセッションは「%1$@」とは別のログインで始まったため、Claude Code が止まって「コピーして続けるか」を尋ねます。cmds はあなたのいないところでは切り替えません。ペインのアカウントメニューで「%2$@」を選び、ペインで Claude Code に答えてください。"
+          }
+        }
+      }
+    },
     "This table's end · line · the other table's end · other table · label": {
       "localizations": {
         "ja": {

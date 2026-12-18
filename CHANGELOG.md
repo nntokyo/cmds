@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `cmds accounts switch --cancel [--pane P | --all]` (API `account.switch_cancel`) drops account switches that wait (#1044).
+
+### Fixed
+
+- An account switch nobody watches (`cmds accounts switch`, Switch automatically, panes moved together) no longer
+  leaves Claude Code stopped at "This session belongs to another account": when the session was started under another
+  Claude login than the target account's, the switch is not started (checked again just before Claude Code is quit),
+  and the bar and a notification say why. Switches you choose yourself still go on to the question (#1044).
+
 ## [0.152.0] - 2026-12-19
 
 ### Added

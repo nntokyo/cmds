@@ -35,6 +35,10 @@ struct AccountSwitch {
     /// Moved because another pane on its account hit the limit (#858): the person may not have seen it stop, so it
     /// is not quit while its input box holds typed text or it shows a choice.
     var together = false
+    /// Asked for by the person (the account menu, the banner's Continue, the notification): they are there to answer
+    /// Claude Code's account question. Otherwise (the API and CLI, automatic switches) a switch that would stop at it
+    /// is not started (`AccountSwitchProblem.ownerQuestion`).
+    var byPerson = false
     /// Attempts to quit (a double Ctrl-C each), and when the last one was.
     var quitAttempts = 0
     var lastQuitAt: Date?
@@ -96,6 +100,9 @@ enum AccountSwitchProblem: Equatable {
     case resumeDeclined
     /// Resuming did not come back within a day.
     case resumeDidNotComeBack
+    /// The session was started under another Claude login than `account`'s: resumed there, Claude Code stops at "This
+    /// session belongs to another account" (Exit / Change login / Copy to … and continue). Not done unattended.
+    case ownerQuestion(account: String)
 
     /// Sharing the sessions (Settings › Claude Accounts) would solve it.
     /// The resume can be asked for again from the banner (Continue).
@@ -119,6 +126,7 @@ enum AccountSwitchProblem: Equatable {
         case .didNotQuit: return "Claude Code did not quit (Ctrl-C); quit it yourself and run cmds accounts switch again"
         case .resumeDeclined: return "Claude Code exited before continuing the session (Exit or Change login at its account question); switch again to resume it"
         case .resumeDidNotComeBack: return "the resumed session did not come back within a day; switch again to resume it"
+        case .ownerQuestion(let account): return "the session was started under another Claude login than account \(account)'s, so Claude Code would stop at \"This session belongs to another account\" and wait for an answer; not switched (switch from the pane's account menu and answer it there, or start a new session under \(account))"
         }
     }
 
@@ -134,6 +142,7 @@ enum AccountSwitchProblem: Equatable {
         case .didNotQuit: return String(localized: "Claude Code did not quit. Quit it yourself, then try again.")
         case .resumeDeclined: return String(localized: "Claude Code exited before continuing the session. Resume it again?")
         case .resumeDidNotComeBack: return String(localized: "The resumed session did not come back. Resume it again?")
+        case .ownerQuestion(let account): return String(localized: "This session was started under another login than “\(account)”, so Claude Code would stop and ask whether to copy it there. cmds does not switch it without you: choose “\(account)” in the pane’s account menu and answer Claude Code in the pane.")
         }
     }
 }
