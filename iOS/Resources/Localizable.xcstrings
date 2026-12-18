@@ -994,6 +994,17 @@
         }
       }
     },
+    "Scrolls to the newest message." : {
+      "comment" : "phone chat (#1028): Latest button hint",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いちばん新しいメッセージまで移動します。"
+          }
+        }
+      }
+    },
     "The connection dropped before the Mac answered, so it may not have been done. Check the chat before trying again (a message is back in the box)." : {
       "comment" : "phone chat (#1028)",
       "localizations" : {
