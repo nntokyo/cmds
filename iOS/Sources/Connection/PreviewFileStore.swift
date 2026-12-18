@@ -35,6 +35,8 @@ final class PreviewFileStore {
     static let stalled: TimeInterval = 30
     /// The panes the Mac has, from its last state (nil before the first).
     @ObservationIgnored private var livePanes: Set<String>?
+    /// The file asked for again after a reconnect: its view's own request for it right after is not sent twice.
+    @ObservationIgnored private var askedAgain: Key?
     /// The newest request made while a file was on its way: the Mac sends one file at a time and refuses another
     /// meanwhile, so it goes when that one is done (#1007).
     @ObservationIgnored private var waiting: (key: Key, request: ClientMessage)?
@@ -77,6 +79,10 @@ final class PreviewFileStore {
             if let older = waiting?.key, older != key, case .loading? = entries[older] { entries[older] = nil }
             waiting = nil
         }
+        if pending == key, askedAgain == key {
+            askedAgain = nil
+            return nil
+        }
         if pending != nil {
             if let older = waiting?.key, older != key, case .loading? = entries[older] { entries[older] = nil }
             // The same file again (reloaded, or the pane shows another file now) is asked for once this one is in.
@@ -95,6 +101,7 @@ final class PreviewFileStore {
 
     /// The request that was open is over: the waiting one, if any, to send now.
     private func next() -> ClientMessage? {
+        askedAgain = nil
         pending = nil
         pendingRequest = nil
         guard let waiting else { return nil }
@@ -102,15 +109,12 @@ final class PreviewFileStore {
         return begin(waiting.request, paneID: waiting.key.paneID, path: waiting.key.path, snapshot: waiting.key.snapshot)
     }
 
-    /// A new connection: the file that was on its way is asked for again (the waiting one still waits for it). A
-    /// preview pane's own file is not: its view asks for it again when the connection is back (no second copy).
+    /// A new connection: the file that was on its way is asked for again (the waiting one still waits for it). Its
+    /// view may ask for it too when the connection is back: that one request is not sent again (no second copy).
     func reconnected() -> ClientMessage? {
         guard let key = pending, let request = pendingRequest else { return nil }
         assembler.reset(paneID: key.paneID)
-        if key.path == nil, key.snapshot == nil {
-            if case .loading? = entries[key] { entries[key] = nil }
-            return next()
-        }
+        askedAgain = key
         pendingMoved = Date()
         entries[key] = .loading(received: 0, size: 0)
         return request
