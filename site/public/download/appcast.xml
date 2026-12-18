@@ -7,26 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.147.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.147.0</link>
-      <sparkle:version>171</sparkle:version>
-      <sparkle:shortVersionString>0.147.0</sparkle:shortVersionString>
+      <title>cmds 0.148.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.148.0</link>
+      <sparkle:version>172</sparkle:version>
+      <sparkle:shortVersionString>0.148.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 18 Dec 2026 04:11:13 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 04:56:42 GMT</pubDate>
       <description><![CDATA[
 <h3>修正</h3>
 <ul>
-<li>iPhone のチャットで質問の答えをタップしたのに Mac が押せなかったとき、「できた」と見せずに理由を出すようにしました（質問が変わった、または今は受け付けられない）（#1021）。</li>
+<li>予定：ほかの予定が数分ごとに動いていても、毎日・毎週の予定の「前回の実行」が履歴から消えないようにしました（予定の画面、cmds schedule、iPhone）（#1024）。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>iPhone chat: tapping an answer that the Mac could not press now says so ("the question changed", or "the agent cannot take that now") instead of showing it as done (#1021).</li>
+<li>Schedules: a daily or weekly schedule keeps its last run in the history (Schedules window, cmds schedule, the phone) even when other schedules run every few minutes (#1024).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.147.0/cmds-0.147.0.dmg" length="23363393" type="application/octet-stream" sparkle:edSignature="ZkPMABGu/Fw0iut5XUTtdy7RQAZB63p+4uTAA64HG/fybMkkosL3XvGV2A6KSpyaVB+ZgeYMVHK4GzMQ8lv4DQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.148.0/cmds-0.148.0.dmg" length="23364151" type="application/octet-stream" sparkle:edSignature="aqmEqhaoXptw1mRD27nLsO30PbMpWjJj0mMUy5LX8j5eDkmY1rGXvSbGBinkLmdC3wafO++rsWkmZpIyD1lcAA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: +j0Sy2chm0UzFozHBDh6zP+nziK0HhIN4Y6bZk30/JS1PFG9PJcjWdF/rDi8eJ4zW6eWYSQE0tJSedy+alD6Ag==
-length: 1752
+edSignature: BJrtV9UVImMMi49wk0u9y3fdmBgXQE5snynowdvrf3H1tt2XfYytaZjdTFIeHV7qBkYp6jliejJvrOmzbBQ4Bg==
+length: 1724
 -->
