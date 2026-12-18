@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Phone sync: a file the phone asks for while another is on its way is sent after it instead of being refused, so a
-  file opened after a stalled one no longer fails (#1013).
+  file opened after a stalled one no longer fails; errors of a file that fails later name it (#1013).
 
 ## [0.144.0] - 2026-12-18
 

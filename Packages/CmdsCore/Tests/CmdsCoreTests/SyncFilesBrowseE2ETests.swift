@@ -159,8 +159,8 @@ final class SyncFilesBrowseE2ETests: XCTestCase {
         XCTAssertEqual(stopped?.paneID, paneID)
     }
 
-    /// A request that comes while a file is on its way waits for it instead of being refused; a third one, while one
-    /// already waits, is refused as before (#1013).
+    /// A request that comes while a file is on its way waits for it instead of being refused; a newer one replaces
+    /// it (the phone asks for one file at a time, so it gave the older one up) (#1013).
     func testARequestWaitsForTheFileOnItsWay() throws {
         let instance = try SyncE2EInstance(pairingVariable: "CMDS_FILES_E2E_PAIRING")
         let fm = FileManager.default
@@ -190,7 +190,7 @@ final class SyncFilesBrowseE2ETests: XCTestCase {
         var order: [String] = []
         var errors: [ServerMessage.ErrorInfo] = []
         let deadline = Date().addingTimeInterval(30)
-        while Date() < deadline, bytes[folder + "/small.txt"] != 6 {
+        while Date() < deadline, bytes[folder + "/third.txt"] != 6 {
             guard let message = try? phone.next(timeout: max(0.1, deadline.timeIntervalSinceNow)) else { break }
             switch message {
             case .file(let piece):
@@ -203,10 +203,10 @@ final class SyncFilesBrowseE2ETests: XCTestCase {
                 continue
             }
         }
-        XCTAssertEqual(order, [folder + "/big.bin", folder + "/small.txt"])
+        XCTAssertEqual(order, [folder + "/big.bin", folder + "/third.txt"])
         XCTAssertEqual(bytes[folder + "/big.bin"], size)
-        XCTAssertEqual(bytes[folder + "/small.txt"], 6)
-        XCTAssertEqual(errors.map(\.message), ["a file is already being sent"])
-        XCTAssertEqual(errors.first?.request, "requestFile")
+        XCTAssertEqual(bytes[folder + "/third.txt"], 6)
+        XCTAssertNil(bytes[folder + "/small.txt"])
+        XCTAssertEqual(errors.map(\.message), [])
     }
 }

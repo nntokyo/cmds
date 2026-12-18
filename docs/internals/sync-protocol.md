@@ -154,7 +154,7 @@ Mac should answer `error{badRequest}`). Optional fields are omitted when nil.
 | `selectWorkspace` | `id` | Switch the Mac to that workspace. |
 | `focusPane` | `id` | Focus a pane on the Mac. |
 | `ping` | `nonce?:Int` | Phone pings every 10 s; reconnects if nothing received for 30 s. |
-| `requestFile` | `paneID, path?, snapshot?` | Optional (feature `preview`). The file shown in that preview pane; with `path` (feature `filesBrowse`) that file of a files pane, see "Files panes"; with `snapshot` (feature `pageSnapshots`) a picture of a browser pane's page, see "Pictures of pages". Answered with `file` pieces or `error` (`notFound`: no such pane / file missing; `badRequest`: not a preview pane, feature not announced, a third request while one runs and one waits). One file at a time per phone: a request that comes while a file is on its way waits for it and is answered after it (#1013; older Macs refused it). Older Macs answer `error{badRequest}` (unknown type). |
+| `requestFile` | `paneID, path?, snapshot?` | Optional (feature `preview`). The file shown in that preview pane; with `path` (feature `filesBrowse`) that file of a files pane, see "Files panes"; with `snapshot` (feature `pageSnapshots`) a picture of a browser pane's page, see "Pictures of pages". Answered with `file` pieces or `error` (`notFound`: no such pane / file missing; `badRequest`: not a preview pane, feature not announced, a request while one runs, from older Macs). One file at a time per phone: a request that comes while a file is on its way waits for it and is answered after it; a newer one replaces it (#1013; older Macs refused it). Errors for a file that fail after its request (a read, a picture) carry `request: requestFile` and the `paneID`. Older Macs answer `error{badRequest}` (unknown type). |
 | `requestListing` | `paneID, path?` | Optional (Macs whose `welcome.features` has `"filesBrowse"`). A folder of a files pane: `path` (absolute) or, absent, the folder the pane shows. Answered with `listing`, also on failure. See "Files panes". |
 | `scheduleAction` | `id, action` | Optional (Macs whose `welcome.features` has `"scheduleActions"`). `action`: `runNow`, `enable` or `disable` for the schedule `id` from `schedules`. Answered with `scheduleActionResult`. See "Schedules". |
 | `requestSignIns` | `id` | Optional (Macs whose `welcome.features` has `"signIns"`). The saved passwords (sites and user names) and login profiles. Answered with `signIns`. See "Sign-ins". |
@@ -251,8 +251,8 @@ picture the Mac takes (#174 G25). With `"pageSnapshots"` (`SyncFeature.pageSnaps
   and storage, not the pane's in-page state; the pane itself does not change).
 - The answer is a PNG named `<snapshot>.png` in `file` pieces like any file (10 MB cap, `truncated` beyond), each
   carrying `snapshot`; or `error` (`notFound`: no such pane; `badRequest`: not a browser pane, no web page, unknown
-  size, feature not announced, a file already being sent and another request waiting). One file at a time per
-  connection, shared with preview and files panes; one more request waits for it (#1013).
+  size, feature not announced, a file already being sent, from older Macs). One file at a time per connection, shared
+  with preview and files panes; the latest request waits for it (#1013).
 - A paired phone can already read and type into every terminal, so a picture of a page gives it nothing more.
 - **Older phones** never ask; with **older Macs** the pane says the page is the Mac's only.
 

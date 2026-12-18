@@ -77,7 +77,7 @@ final class SyncServer {
         var supportsFiles = false
         /// A `requestFile` is being read/sent (one at a time per phone).
         var sendingFile = false
-        /// The one `requestFile` that came while a file was on its way, answered when that one is done (#1013).
+        /// The latest `requestFile` that came while a file was on its way, answered when that one is done (#1013).
         var waitingFile: ClientMessage.RequestFile?
         /// `hello.features` has `SyncFeature.filesBrowse`: may list folders of files panes (SyncServer+Files).
         var browsesFiles = false
@@ -646,7 +646,8 @@ final class SyncServer {
         case .focusPane(let focus):
             perform(client) { try AppController.shared.focusPane(id: focus.id) }
         case .requestFile(let request):
-            if client.sendingFile, client.waitingFile == nil {
+            if client.sendingFile {
+                // The newest request waits; one it replaces was given up by the phone (it asks for one at a time).
                 client.waitingFile = request
             } else {
                 answerFileRequest(request, from: client)
@@ -754,11 +755,12 @@ final class SyncServer {
     }
 
     /// An AppController error as an `error` message: 404 → `notFound`, other API errors → `badRequest`.
-    func sendError(for error: Error, to client: Client) {
+    func sendError(for error: Error, to client: Client, request: String? = nil, paneID: String? = nil) {
         if let error = error as? RPCError {
-            sendError(error.code == 404 ? .notFound : .badRequest, error.message, to: client)
+            sendError(error.code == 404 ? .notFound : .badRequest, error.message, to: client, request: request,
+                      paneID: paneID)
         } else {
-            sendError(.internalError, "\(error)", to: client)
+            sendError(.internalError, "\(error)", to: client, request: request, paneID: paneID)
         }
     }
 
