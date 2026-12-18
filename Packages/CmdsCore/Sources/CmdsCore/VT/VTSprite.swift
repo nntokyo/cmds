@@ -118,11 +118,13 @@ public enum VTSprite {
             || VTSpriteGeometric.codepoints.contains(codepoint)
     }
 
-    /// The glyph for `codepoint` in a cell of `metrics`, with a padding of a quarter cell; nil when not drawn here.
-    public static func render(_ codepoint: UInt32, metrics: VTFontMetrics) -> VTSpriteCanvas? {
+    /// The glyph for `codepoint` drawn over `cells` cells of `metrics` (2 for a wide character), with a padding of a
+    /// quarter of that on each side; nil when not drawn here. As `Face.renderGlyph`: the box drawing and blocks keep
+    /// to the first cell's size, braille spreads over the whole width.
+    public static func render(_ codepoint: UInt32, metrics: VTFontMetrics, cells: Int = 1) -> VTSpriteCanvas? {
         guard draws(codepoint) else { return nil }
-        var canvas = VTSpriteCanvas(width: metrics.cellWidth, height: metrics.cellHeight,
-                                    paddingX: metrics.cellWidth / 4, paddingY: metrics.cellHeight / 4)
+        let width = metrics.cellWidth * max(cells, 1), height = metrics.cellHeight
+        var canvas = VTSpriteCanvas(width: width, height: height, paddingX: width / 4, paddingY: height / 4)
         draw(codepoint, on: &canvas, metrics: metrics)
         return canvas
     }
@@ -133,7 +135,7 @@ public enum VTSprite {
         case 0x2580...0x259F: VTSpriteBlock.draw(codepoint, &canvas, metrics)
         case 0x25E2...0x25FF: VTSpriteGeometric.draw(codepoint, &canvas, metrics)
         case 0x2800...0x28FF:
-            VTSpriteBraille.draw(codepoint, &canvas, width: metrics.cellWidth, height: metrics.cellHeight)
+            VTSpriteBraille.draw(codepoint, &canvas, width: canvas.width, height: canvas.height)
         default: break
         }
     }

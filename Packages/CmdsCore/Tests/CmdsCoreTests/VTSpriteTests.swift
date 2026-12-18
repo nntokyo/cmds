@@ -92,6 +92,21 @@ final class VTSpriteTests: XCTestCase {
         XCTAssertTrue(VTSprite.draws(0x259F))
     }
 
+    func testWideCells() throws {
+        // Over two cells the canvas is twice as wide; a box line keeps to the first cell, braille spreads.
+        let m = Self.metrics(9, 15, 2, 1)
+        let line = try XCTUnwrap(VTSprite.render(0x2500, metrics: m, cells: 2))
+        XCTAssertEqual([line.width, line.paddingX], [18, 4])
+        XCTAssertEqual(line.value(8, 8), 255)
+        XCTAssertEqual(line.value(9, 8), 0)
+        let dots = try XCTUnwrap(VTSprite.render(0x28FF, metrics: m, cells: 2))
+        let one = try XCTUnwrap(VTSprite.render(0x28FF, metrics: m))
+        func rightmost(_ c: VTSpriteCanvas) -> Int {
+            (0..<c.stride).last { x in (0..<c.rows).contains { c.pixels[$0 * c.stride + x] > 0 } } ?? 0
+        }
+        XCTAssertGreaterThan(rightmost(dots) - dots.paddingX, rightmost(one) - one.paddingX)
+    }
+
     func testOutOfRangeSizes() {
         // Lines far thicker than the cell fill only the bitmap, quickly.
         var m = Self.metrics(10, 16, 4, 1)
