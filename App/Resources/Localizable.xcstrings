@@ -4653,24 +4653,24 @@
         }
       }
     },
-    "The message is in %@'s input but was not sent. Show CLI to check it.": {
-      "comment": "chat view (#593): the message was typed into the agent's input but Return was not pressed; %@ is the agent (Claude Code, Codex)",
+    "The message is in %@'s input but was not sent. Show CLI to check it, or press Up to get it back here.": {
+      "comment": "chat view (#1028): the message was typed into the agent's input but Return was not pressed; %@ is the agent (Claude Code, Codex)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "メッセージは %@ の入力欄に入りましたが、送信していません。CLI を表示して確かめてください。"
+            "value": "メッセージは %@ の入力欄に入りましたが、送信していません。CLI を表示して確かめるか、↑ キーでここに戻してください。"
           }
         }
       }
     },
-    "The message was not sent. It is back in the box.": {
-      "comment": "chat view (#1028): a message that did not reach the agent was put back in the message box",
+    "The message was not sent. Press Up to get it back.": {
+      "comment": "chat view (#1028): a message that did not reach the agent; Up in the empty box recalls it",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "メッセージは送信されませんでした。入力欄に戻しました。"
+            "value": "メッセージは送信されませんでした。↑ キーで戻せます。"
           }
         }
       }

@@ -171,8 +171,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     /// Shows what the pane allows now: the question's buttons, why Send is off, Stop while the agent works.
     func apply(_ new: State, force: Bool = false) {
-        // An unsent message waits for the agent's input to be free, even in an unchanged state (`settleUnsent`).
-        guard force || new != state || (unsentText != nil && new.blocked == nil) else { return }
+        guard force || new != state else { return }
         // A note about the question shown goes with it (the "not sent" note stays until the next send).
         if new.question != state.question {
             cannotPickNote = nil
@@ -185,7 +184,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         let workingChanged = new.working != state.working
         state = new
         settleUnsent()
-        let note = unsentNote ?? cannotPickNote ?? new.blocked ?? restoredNote
+        let note = unsentNote ?? cannotPickNote ?? new.blocked
         blockedLabel.stringValue = note ?? ""
         blockedLabel.isHidden = note == nil
         updatePlaceholder()
@@ -292,7 +291,6 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         }
         unsentNote = nil
         unsentText = nil
-        restoredNote = nil
         // `／compact` typed whole (the list closes on a whole name): sent as the `/compact` Claude Code runs (#712).
         var text = textView.string
         if text.hasPrefix("\u{FF0F}") {
@@ -361,17 +359,17 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     /// The message went into the agent's input but was not sent (its screen changed before Return); called with the
-    /// state read from the screen since. `text`: the message, put back in the box if the agent's input turns out free
-    /// without it having been sent (#1028, `settleUnsent`).
+    /// state read from the screen since. `text`: the message, which Up in the box brings back until the next send
+    /// (#1028): never put back by itself, as it may still be in the agent's input or sent from there.
     func showUnsent(_ text: String) {
-        unsentNote = String(localized: "The message is in \(agentName)'s input but was not sent. Show CLI to check it.",
-                            comment: "chat view (#593): the message was typed into the agent's input but Return was not pressed; %@ is the agent (Claude Code, Codex)")
-        restoredNote = nil
         unsentText = text
-        unsentWasWorking = state.working
-        unsentLastPrompt = history?().last
-        unsentFreeSince = nil
-        unsentSeenBlocked = false
+        unsentSeenBlocked = state.blocked != nil
+        // Free at once: it did not stay in the input (cleared, or never there). Else it waits there.
+        unsentNote = unsentSeenBlocked
+            ? String(localized: "The message is in \(agentName)'s input but was not sent. Show CLI to check it, or press Up to get it back here.",
+                     comment: "chat view (#1028): the message was typed into the agent's input but Return was not pressed; %@ is the agent (Claude Code, Codex)")
+            : String(localized: "The message was not sent. Press Up to get it back.",
+                     comment: "chat view (#1028): a message that did not reach the agent; Up in the empty box recalls it")
         apply(state, force: true)
         if let note = unsentNote { announce(note) }
     }
@@ -389,71 +387,29 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     /// Shown under the box until the next send, or until the agent's input is free again (`settleUnsent`).
     private var unsentNote: String?
-    /// The message left unsent in the agent's input, until its input is free again (`settleUnsent`), with what was
-    /// true when it was left: whether the agent worked, the session's last prompt; when its input was last seen free.
+    /// The last message that was not sent: the newest message Up recalls, until the next send (#1028).
     private var unsentText: String?
-    private var unsentWasWorking = false
-    private var unsentLastPrompt: String?
-    private var unsentFreeSince: Date?
+    /// The agent's input has been seen holding it (the box could not send) since.
     private var unsentSeenBlocked = false
-    /// Said under the box after the message was put back in it, until it is edited or sent (after the reasons the box
-    /// cannot send).
-    private var restoredNote: String?
-    /// The text being put back: not the person typing.
-    private var restoring = false
 
-    /// How long the agent's input must stay free before the message counts as cleared there, not sent: a Return
-    /// pressed in the CLI empties the input before the agent shows it works and before the transcript has the prompt.
-    static let unsentSettleAfter: TimeInterval = 2
-
-    /// The unsent message once the agent's input is free (#1028). Sent from the CLI (the agent began to work, or the
-    /// session's last prompt became the message): the note goes. Free right away (never in its input, or cleared before
-    /// Return), or free for `unsentSettleAfter` after holding it: the message goes back into the box.
+    /// "In the agent's input" ends once its input is free again (sent or cleared there): the note goes; Up still
+    /// recalls the message.
     private func settleUnsent() {
-        guard let text = unsentText else { return }
-        guard state.blocked == nil else {
+        guard unsentNote != nil, unsentText != nil else { return }
+        if state.blocked != nil {
             unsentSeenBlocked = true
-            unsentFreeSince = nil
-            return
-        }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let last = history?().last
-        if (!unsentWasWorking && state.working) || (last == trimmed && unsentLastPrompt != trimmed) {
-            unsentText = nil
+        } else if unsentSeenBlocked {
             unsentNote = nil
-            return
         }
-        if unsentSeenBlocked {
-            let now = Date()
-            guard let since = unsentFreeSince else {
-                unsentFreeSince = now
-                DispatchQueue.main.asyncAfter(deadline: .now() + Self.unsentSettleAfter + 0.1) { [weak self] in
-                    guard let self, self.unsentText != nil else { return }
-                    self.apply(self.state)
-                }
-                return
-            }
-            guard now.timeIntervalSince(since) >= Self.unsentSettleAfter else { return }
+    }
+
+    /// The messages Up / Down go through: the session's, then the one that was not sent (unless it is the last).
+    private var recallable: [String] {
+        var prompts = history?() ?? []
+        if let unsent = unsentText?.trimmingCharacters(in: .whitespacesAndNewlines), !unsent.isEmpty, prompts.last != unsent {
+            prompts.append(unsent)
         }
-        // Not while a word is being composed in the box: the next state tries again.
-        guard !textView.hasMarkedText() else { return }
-        unsentText = nil
-        unsentNote = nil
-        restoredNote = String(localized: "The message was not sent. It is back in the box.",
-                              comment: "chat view (#1028): a message that did not reach the agent was put back in the message box")
-        restoring = true
-        defer { restoring = false }
-        historyIndex = nil
-        if textView.string.isEmpty {
-            draft = text
-            textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
-        } else {
-            // Something typed meanwhile stays, after the message (one Undo takes the message out again).
-            let start = NSRange(location: 0, length: 0)
-            textView.setSelectedRange(start)
-            textView.insertText(text + "\n", replacementRange: start)
-        }
-        announce(restoredNote ?? "")
+        return prompts
     }
 
     /// The message box at the chat's text size (#687), with the typed text kept.
@@ -467,14 +423,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     func textDidChange(_ notification: Notification) {
-        if !restoring {
-            if !textView.string.isEmpty || textView.hasMarkedText() { onTyping?() }
-            // The "back in the box" note is about the text as it was put back.
-            if restoredNote != nil {
-                restoredNote = nil
-                apply(state, force: true)
-            }
-        }
+        if !textView.string.isEmpty || textView.hasMarkedText() { onTyping?() }
         updateCommands()
         placeholder.isHidden = !textView.string.isEmpty
         updateSendEnabled()
@@ -611,7 +560,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private func recall(older: Bool) -> Bool {
         let cursor = textView.selectedRange()
         guard cursor.length == 0, !textView.hasMarkedText(), onEdgeLine(top: older, at: cursor.location) else { return false }
-        let prompts = history?() ?? []
+        let prompts = recallable
         var index = historyIndex
         if older {
             guard !prompts.isEmpty else { return false }
