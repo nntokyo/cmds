@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat view (#1028): a half-written message is still in the box after Show CLI and Show as Chat. Esc in the box with
+  nothing to stop no longer opens the word completion list.
+
 ## [0.148.0] - 2026-12-18
 
 ### Fixed

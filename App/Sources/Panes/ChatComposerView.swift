@@ -460,6 +460,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     /// earlier messages.
     func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         if commandKey(selector) { return true }
+        // Esc with nothing to stop: nothing (NSTextView would open its word completion list, #1028).
+        if selector == #selector(NSResponder.cancelOperation(_:)) { return true }
         if selector == #selector(NSResponder.moveUp(_:)) { return recall(older: true) }
         if selector == #selector(NSResponder.moveDown(_:)) { return recall(older: false) }
         guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }

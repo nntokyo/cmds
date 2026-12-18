@@ -48,6 +48,8 @@ final class Pane {
     var chatWanted: String?
     /// The chat's reading position when its CLI was shown (#695), for the same session's next chat view.
     var chatPosition: (key: String, position: ChatTranscriptView.Position)?
+    /// The message box's text when its CLI was shown, for the next chat view here (#1028).
+    var chatDraft: String?
     /// Hook events, title glyphs and reports of the agent here; `agentActivity` is derived from them
     /// (`AppController.updateAgentActivity`).
     var agentSignals = AgentSignals()
