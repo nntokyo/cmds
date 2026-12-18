@@ -207,46 +207,68 @@ recorded outside cmds and replayed into both engines, so the app does not change
 
 ## Stage 4 plan (pull requests)
 
-Stage 3 left a `VTSession` that runs a program and answers everything a surface is asked for as text. Stage 4 draws it
-and takes input from a view, in the app, behind a DEBUG-only switch until stage 5. Each PR has unit tests where the
-logic allows (CmdsCore) and a check against libghostty in an isolated DEBUG instance where it does not (the view).
+Stage 3 left a `VTSession` that runs a program and answers everything a surface is asked for as text (plain and
+styled rows, history, screen text, scrollbar). Stage 4 draws it and takes input from a view, in the app, behind a
+DEBUG-only switch until stage 5. Each PR has unit tests where the logic allows (CmdsCore) and a check against
+libghostty in an isolated DEBUG instance where it does not (the view).
 
-1. **Surface adapter** (`VTTerminalSurface`, app): `TerminalSurface` over `VTSession` with a placeholder view (text
-   drawn by Core Text, no atlas) so the app's paths (agents, schedules, the phone's sync, export, search by
-   `screenRows`) run on the own engine early. Adds what the read side lacks: `shellPromptState` from OSC 133 marks
-   kept per row (`input/output/prompt` as libghostty's `semantic_content`), `screenText(ansi:)` as
-   `ghostty_surface_read_text_vt` writes it, and `historyRows` that is never nil (each read is one snapshot under the lock).
-   The program's requests to the host go through the same paths as today: an OSC 52 clipboard read is answered
-   only after a person allows it in the confirmation `GhosttyRuntime.confirmReadClipboard` shows (denied without
-   one, never answered silently), OSC 52 writes, OSC 9/777 notifications, titles and the working directory
-   through the surface delegate.
-2. **Font and cell metrics** (CmdsCore, Core Text): the cell size from the font as `font/Metrics.zig` computes it
+1. **Font and cell metrics** (CmdsCore, Core Text): the cell size from the font as `font/Metrics.zig` computes it
    (advance of the widest ASCII, ascent/descent/line gap rounded the same way, underline and strikethrough
-   positions), fallback with `CTFontCreateForString` (`font/CodepointResolver.zig`), emoji in colour, wide glyphs
-   fitted to two cells. Checked against the cell size libghostty reports for the same font and size.
+   positions and thicknesses), fallback with `CTFontCreateForString` (`font/CodepointResolver.zig`), emoji in
+   colour, wide glyphs fitted to two cells. The cell size is checked against the one libghostty reports for the same
+   font and size; the other metrics by step 4's image comparison.
+2. **Surface adapter** (`VTTerminalSurface`, app): `TerminalSurface` over `VTSession` with a simple Core Text view so
+   the app's paths (agents, schedules, the phone's sync, export, `screenRows` search) run on the own engine early.
+   The grid size comes from the view's bounds, padding and step 1's cell size, on every layout and font-size change,
+   and goes to the session and the pty (SIGWINCH). `cellRect(viewportRow:column:width:)` maps cells to view
+   coordinates. Adds what the read side lacks: `shellPromptState` from OSC 133 marks kept per cell and row as
+   libghostty keeps them (`semantic_content`, `semantic_prompt`, cmds' patch 0003's count), the command's exit code
+   and duration from OSC 133;C to D (`commandFinishedWithExitCode`), and `screenText(ansi:)` as
+   `ghostty_surface_read_text_vt` writes it. The program's requests to the host go through the same paths as today:
+   an OSC 52 clipboard read is answered only after a person allows it in the confirmation
+   `GhosttyRuntime.confirmReadClipboard` shows (denied without one, never answered silently); OSC 52 writes, OSC
+   9/777 notifications, OSC 9;4 progress, titles and the working directory through the surface delegate.
 3. **Box drawing and block elements** (CmdsCore): drawn as shapes, not taken from the font, as `font/sprite` does,
-   so the line drawing of #1074 (DEC Special Graphics, U+2500–U+259F, powerline separators) joins without gaps at
-   every size. Tests compare rasterized cells with libghostty's sprite output for the same cell size.
+   so the line drawing of #1074 (DEC Special Graphics, U+2500–U+259F, powerline separators) joins without gaps.
+   Unit tests rasterize every glyph at cell sizes from 5×10 to 40×80 at 1× and 2× and check that the strokes that
+   should meet the cell's edges do; step 4's image comparison covers the look against libghostty.
 4. **Renderer** (app, Metal): a glyph atlas (`font/Atlas.zig`), one pass for backgrounds and one for glyphs,
-   underline styles, strikethrough, overline, the cursor styles (block, bar, underline, hollow when unfocused,
-   blinking), padding, the dark and light themes and the 256-colour palette. Draws only after output or a
-   change (no timer while idle); synchronized output (mode 2026) holds frames. Retina and display changes.
+   underline styles, strikethrough, overline, the cursor styles (block, bar, underline; hollow while the view is not
+   focused, from the window's key state), padding, the themes and the 256-colour palette, live dark/light changes,
+   Retina and display changes. The viewport can show history (an offset kept while output arrives when scrolled up,
+   back at the bottom on a key press, as libghostty does). Overlays are drawn from ranges the later steps give it:
+   selection, search hits and the selected hit, the hovered link's underline and the input method's preedit at the
+   cursor. Frames are drawn only after output or a change; the only timer is the blink of a focused blinking cursor
+   (as libghostty's); synchronized output (mode 2026) holds frames. Checked by rendering the same corpus screens in
+   both engines off-screen in an isolated DEBUG instance and comparing the images per cell.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
-   `GhosttyInput` maps them), `NSTextInputClient` with preedit drawn at the cursor and `isComposing`, mouse through
-   `VTMouseEncoder`, wheel scrolling of the viewport and the alternate scroll mode (1007), drag and drop of files
-   as quoted paths, focus reports. The Japanese input method is tested by hand on every change of this PR.
+   `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
+   `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;
+   `NSTextInputClient` with preedit and `isComposing`, `firstRect(forCharacterRange:)` from `cellRect` so the
+   candidate window sits at the cursor; the menu's Copy, Paste (bracketed when asked, the unsafe-paste confirmation
+   as today), Paste as Plain Text and Select All; the key bindings cmds uses from the user's terminal config
+   (`start_search`, `search_selection`, font size); `scroll(toRow:)`, wheel scrolling and the alternate scroll mode
+   (1007); drag and drop of files as quoted paths; focus reports. Mouse events go to the program while it reports
+   the mouse, and to selection and links while it does not or with Shift held, as in libghostty. The Japanese input
+   method is tested by hand on every change of this PR.
 6. **Selection and copy** (CmdsCore model, app gestures): character, word (`selection_codepoints.zig` word
-   boundaries) and line selection, rectangular with Option, selection kept while output scrolls it, copy with soft
-   wraps joined as `screenText` joins them.
-7. **Search and links** (CmdsCore): the find bar's search over history and screen (plain text, ASCII
-   case-insensitive, hits counted and selected from the bottom as libghostty reports them), OSC 8 links and
-   detected URLs and paths (`renderer/link.zig`'s patterns), ⌘-click and the hover underline. Only links with an
-   allowed scheme open: the schemes of libghostty's URL pattern (`config/url.zig`: http, https, file, mailto, ftp,
-   ssh, git, tel, magnet, ipfs, ipns, gemini, gopher, news) and plain file paths. The same list applies to OSC 8
-   links, which libghostty opens with any scheme: a program cannot make a click run a custom URL handler.
-8. **Measurements** before stage 5: CPU while idle and while streaming (`yes`, a long `git log`), memory per pane,
-   and key-to-glyph latency, each against libghostty in the same isolated instance; the numbers go into this
-   document and stage 5 starts when the own engine is not worse on any of them.
+   boundaries) and line selection, rectangular with Option, selection kept while output scrolls it, scrolling while
+   a drag passes the edge, copy with soft wraps joined as `screenText` joins them.
+7. **Search and links** (CmdsCore model; app highlights, hover and clicks): the find bar's search over history and
+   screen off the main thread (plain text, ASCII case-insensitive, hits counted and selected from the bottom and
+   updated as output arrives, as libghostty reports them through `searchDidUpdate`), OSC 8 links and detected URLs
+   and paths (`renderer/link.zig`'s patterns), ⌘-click and the hover underline. A path is resolved against the
+   shell's directory and kept only when the file exists, then given to the delegate's `openLink`; when it declines,
+   the link opens with the default app. Only links with an allowed scheme open: the schemes of libghostty's URL
+   pattern (`config/url.zig`: http, https, file, mailto, ftp, ssh, git, tel, magnet, ipfs, ipns, gemini, gopher,
+   news) and plain file paths. The same list applies to OSC 8 links, which libghostty opens with any scheme: a
+   program cannot make a click run a custom URL handler.
+8. **Measurements** before stage 5, each engine in its own isolated instance: CPU-seconds and wall time for fixed
+   workloads (`seq 1 2000000`, a fixed `git log`), idle CPU with focus and cursor blink matched (one run with
+   blinking, one without), memory per pane as the growth over N panes with an empty and with a full scrollback,
+   and key-to-glyph latency across the same outside boundary for both (a synthesized key event to the changed pixels
+   in a capture of the window). The numbers go into this document; stage 5 starts when the own engine is not worse
+   on any of them.
 
 ## Risks
 
