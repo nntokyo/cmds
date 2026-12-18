@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.151.0] - 2026-12-18
+
 ### Fixed
 
 - Chat view: a question can be answered from the keyboard: with the message box empty, its number (1, 2, …) picks
