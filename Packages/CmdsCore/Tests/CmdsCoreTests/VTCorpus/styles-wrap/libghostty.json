@@ -6,7 +6,6 @@
  "history": [],
  "rows": [
   {
-   "text": "bold red 208",
    "runs": [
     [
      0,
@@ -25,10 +24,10 @@
      0,
      208
     ]
-   ]
+   ],
+   "text": "bold red 208"
   },
   {
-   "text": "rgb curly inv",
    "runs": [
     [
      0,
@@ -46,10 +45,10 @@
      3,
      16
     ]
-   ]
+   ],
+   "text": "rgb curly inv"
   },
   {
-   "text": " blue background    ",
    "runs": [
     [
      0,
@@ -58,49 +57,50 @@
      -1,
      4
     ]
-   ]
+   ],
+   "text": " blue background    "
   },
   {
-   "text": "日本語と絵文字 👍🏽 🇯🇵",
-   "runs": []
+   "runs": [],
+   "text": "日本語と絵文字 👍🏽 🇯🇵"
   },
   {
-   "text": " é",
-   "runs": []
+   "runs": [],
+   "text": " é"
   },
   {
-   "text": "a long line that wra",
-   "runs": []
+   "runs": [],
+   "text": "a long line that wra"
   },
   {
-   "text": "ps over the right ed",
-   "runs": []
+   "runs": [],
+   "text": "ps over the right ed"
   },
   {
-   "text": "ge of a twenty colum",
-   "runs": []
+   "runs": [],
+   "text": "ge of a twenty colum"
   },
   {
-   "text": "n pane",
-   "runs": []
+   "runs": [],
+   "text": "n pane"
   },
   {
-   "text": "link strike",
    "runs": [
     [
      5,
      6,
      32
     ]
-   ]
+   ],
+   "text": "link strike"
   },
   {
-   "text": "",
-   "runs": []
+   "runs": [],
+   "text": ""
   },
   {
-   "text": "",
-   "runs": []
+   "runs": [],
+   "text": ""
   }
  ]
 }

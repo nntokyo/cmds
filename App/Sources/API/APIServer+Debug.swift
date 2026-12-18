@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import WebKit
 import CmdsCore
+import GhosttyKit
 
 #if DEBUG
 /// The DEBUG-only `debug.*` methods: hooks for tests that drive the app without UI scripting (testing.md).
@@ -513,17 +514,19 @@ extension APIServer {
             connection.reply(id: id, result: ["handled": .bool(pane.terminalSurface(terminal, openLink: try params.required("link")))])
         case "debug.vt_replay":
             // Tests only (#1047 corpus): output bytes replayed into an off-screen libghostty surface; returns its
-            // screen as the corpus's libghostty.json holds it. `parts`: files of raw output, `sizes`: columns and
-            // rows for each part (the surface takes that size before the part is written).
+            // screen as the corpus's libghostty.json holds it. `parts`: absolute paths of raw output files, `sizes`:
+            // columns and rows for each part (the surface takes that size before the part is written).
             let parts = try params.strings("parts") ?? []
-            let sizes = (try params.numbers("sizes") ?? []).map { Int($0) }
-            guard !parts.isEmpty, sizes.count == parts.count * 2, sizes.allSatisfy({ (1...4096).contains($0) }) else {
-                throw RPCError.invalidParams("parts: one file per part; sizes: columns and rows (1-4096) per part")
+            let sizes = (try params.numbers("sizes") ?? []).map { Int(exactly: $0) }
+            guard !parts.isEmpty, sizes.count == parts.count * 2,
+                  sizes.allSatisfy({ $0.map { (1...4096).contains($0) } ?? false }) else {
+                throw RPCError.invalidParams("parts: one file per part; sizes: whole columns and rows (1-4096) per part")
             }
+            let grid = sizes.compactMap { $0 }
             Task { @MainActor in
                 await respond(id, to: connection) {
-                    try await VTReplay.run(parts: parts, sizes: stride(from: 0, to: sizes.count, by: 2).map {
-                        (columns: sizes[$0], rows: sizes[$0 + 1])
+                    try await VTReplay.run(parts: parts, sizes: stride(from: 0, to: grid.count, by: 2).map {
+                        (columns: grid[$0], rows: grid[$0 + 1])
                     })
                 }
             }
@@ -770,10 +773,13 @@ extension APIServer {
         return true
     }
 }
-/// `debug.vt_replay` (#1047): the corpus read from libghostty. The surface runs `/bin/sh`, which puts the pty in raw
-/// mode (no CR added, nothing echoed) and writes each part with `cat` once the app has given the surface that part's
-/// size (it creates a `go` file per part); the screen is read when the last part is written and the screen has not
-/// changed for a moment.
+/// `debug.vt_replay` (#1047): the corpus read from libghostty. The surface runs a `/bin/sh` script (a file, so the
+/// user's login shell, which `/usr/bin/login` starts, only sees a plain path) that puts the pty in raw mode (no CR added,
+/// nothing echoed), clears the login banner, and writes each part with `cat` once the app has given the surface that
+/// part's size (the app creates a `go` file per part, 150 ms after the resize: libghostty applies a resize after 25 ms of
+/// gathering). After each part it asks for a device status report and reads
+/// the answer: libghostty answers only after it has parsed every byte before the question, so the part is on the
+/// screen when the script creates its `done` file.
 @MainActor
 enum VTReplay {
     struct Screen: Encodable {
@@ -796,28 +802,39 @@ enum VTReplay {
     }
 
     static func run(parts: [String], sizes: [(columns: Int, rows: Int)]) async throws -> JSONValue {
-        for part in parts where !FileManager.default.isReadableFile(atPath: part) {
-            throw RPCError.invalidParams("cannot read \(part)")
+        for part in parts {
+            var isDirectory: ObjCBool = false
+            guard part.hasPrefix("/"), FileManager.default.fileExists(atPath: part, isDirectory: &isDirectory),
+                  !isDirectory.boolValue, FileManager.default.isReadableFile(atPath: part) else {
+                throw RPCError.invalidParams("not a readable file at an absolute path: \(part)")
+            }
         }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cmds-vt-replay-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        let file = { (name: String) in folder.appendingPathComponent(name).path }
         func quoted(_ path: String) -> String { "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        // The login banner (/usr/bin/login starts the command) is cleared first: a reset, then the scrollback erased.
-        var script = "stty raw -echo; printf '\\033c\\033[3J'"
+        var script = "stty raw -echo\nprintf '\\033c\\033[3J'\n"
         for (i, part) in parts.enumerated() {
-            let go = quoted(folder.appendingPathComponent("go\(i)").path)
-            let done = quoted(folder.appendingPathComponent("done\(i)").path)
-            script += "; while [ ! -e \(go) ]; do sleep 0.02; done; cat \(quoted(part)); : > \(done)"
+            script += """
+            while [ ! -e \(quoted(file("go\(i)"))) ]; do sleep 0.02; done
+            cat -- \(quoted(part)) 2>/dev/null || { : > \(quoted(file("failed"))); exit 1; }
+            printf '\\033[5n'; head -c 4 > /dev/null
+            : > \(quoted(file("done\(i)")))
+
+            """
         }
-        script += "; exec sleep 600"
+        script += "exec sleep 600\n"
+        try script.write(toFile: file("run.sh"), atomically: true, encoding: .utf8)
+        guard !folder.path.contains(where: { " '\"\\$`!*?[]{}()<>|&;#~\n".contains($0) }) else {
+            throw RPCError.invalidParams("the temporary folder's path has shell characters: \(folder.path)")
+        }
         var config = TerminalLaunchConfig()
-        config.command = "/bin/sh -c " + quoted(script)
+        config.command = "/bin/sh " + file("run.sh")
         config.waitAfterCommand = true
         let surface = TerminalEngineProvider.shared.makeSurface(config: config)
         let delegate = Delegate()
         surface.delegate = delegate
-        defer { surface.close() }
         // Off screen: a window that is never ordered in.
         let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 800, height: 600),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -825,21 +842,25 @@ enum VTReplay {
         window.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         surface.view.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
         window.contentView?.addSubview(surface.view)
-        defer { window.close() }
+        defer {
+            withExtendedLifetime(delegate) { surface.close() }
+            surface.view.removeFromSuperview()
+            window.close()
+        }
 
         for (i, size) in sizes.enumerated() {
             try await fit(surface, columns: size.columns, rows: size.rows)
-            FileManager.default.createFile(atPath: folder.appendingPathComponent("go\(i)").path, contents: nil)
-            let done = folder.appendingPathComponent("done\(i)").path
-            try await wait(seconds: 30, "part \(i) was not written") { FileManager.default.fileExists(atPath: done) }
-        }
-        // libghostty reads the pty on its own thread: wait until the screen stays the same.
-        var last = surface.visibleText(), still = 0
-        for _ in 0..<200 where still < 5 {
-            try await Task.sleep(for: .milliseconds(50))
-            let now = surface.visibleText()
-            still = now == last ? still + 1 : 0
-            last = now
+            // libghostty's I/O thread applies a resize after gathering resizes for 25 ms (termio/Thread.zig,
+            // `Coalesce.min_ms`); the part waits well past that. (This build does not answer CSI 18 t, which would
+            // have told the size in band.)
+            try await Task.sleep(for: .milliseconds(150))
+            FileManager.default.createFile(atPath: file("go\(i)"), contents: nil)
+            try await wait(seconds: 30, "part \(i) was not written") {
+                if FileManager.default.fileExists(atPath: file("failed")) {
+                    throw RPCError.invalidParams("part \(i) could not be read: \(parts[i])")
+                }
+                return FileManager.default.fileExists(atPath: file("done\(i)"))
+            }
         }
         guard let rows = surface.visibleStyledRows(), let history = surface.historyStyledRows(maxRows: 1000) else {
             throw RPCError.invalidParams("the surface's screen could not be read")
@@ -849,31 +870,41 @@ enum VTReplay {
         return try .from(Screen(rows: rows.map(row), history: history.map(row), cursor: cursor))
     }
 
-    /// Resizes the surface's view until libghostty's grid is `columns` × `rows`.
+    /// Resizes the surface's view until libghostty's grid is `columns` × `rows`, from libghostty's cell size; after
+    /// each step it waits for the grid to change, so a late update is not taken for the old size.
     static func fit(_ surface: TerminalSurface, columns: Int, rows: Int) async throws {
-        try await wait(seconds: 10, "the surface has no grid") { surface.gridSize != nil }
+        let view = surface.view as? GhosttySurfaceView
+        // libghostty's cell size in points (`cellSize` comes with drawing, which an off-screen surface never does).
+        func cellSize() -> NSSize? {
+            guard let view, let ghostty = view.surface else { return nil }
+            let size = ghostty_surface_size(ghostty)
+            guard size.cell_width_px > 0, size.cell_height_px > 0 else { return nil }
+            return view.convertFromBacking(NSSize(width: Int(size.cell_width_px), height: Int(size.cell_height_px)))
+        }
+        try await wait(seconds: 10, "the surface has no grid or cell size") { surface.gridSize != nil && cellSize() != nil }
         for _ in 0..<20 {
-            guard let grid = surface.gridSize else { break }
+            guard let grid = surface.gridSize, let cell = cellSize() else { break }
             if grid.cols == columns, grid.rows == rows { return }
             let frame = surface.view.frame
-            // libghostty's cell size when known; else the frame per cell (padding included, so a step may overshoot).
-            let cell = (surface.view as? GhosttySurfaceView)?.cellSize ?? .zero
-            let cellWidth = cell.width > 0 ? cell.width : frame.width / CGFloat(max(grid.cols, 1))
-            let cellHeight = cell.height > 0 ? cell.height : frame.height / CGFloat(max(grid.rows, 1))
-            let size = NSSize(width: max(cellWidth, frame.width + CGFloat(columns - grid.cols) * cellWidth),
-                              height: max(cellHeight, frame.height + CGFloat(rows - grid.rows) * cellHeight))
-            surface.view.window?.setContentSize(NSSize(width: max(size.width, 1), height: max(size.height, 1)))
+            let size = NSSize(width: max(cell.width, frame.width + CGFloat(columns - grid.cols) * cell.width),
+                              height: max(cell.height, frame.height + CGFloat(rows - grid.rows) * cell.height))
+            surface.view.window?.setContentSize(size)
             surface.view.frame = NSRect(origin: .zero, size: size)
-            try await Task.sleep(for: .milliseconds(50))
+            // Until libghostty reports the new grid (or 1 s: the size gave the same grid).
+            let end = Date().addingTimeInterval(1)
+            while let now = surface.gridSize, now.cols == grid.cols, now.rows == grid.rows, Date() < end {
+                try await Task.sleep(for: .milliseconds(20))
+            }
         }
+        if let grid = surface.gridSize, grid.cols == columns, grid.rows == rows { return }
         let grid = surface.gridSize
         throw RPCError.invalidParams("the surface is \(grid?.cols ?? 0)x\(grid?.rows ?? 0), not \(columns)x\(rows)")
     }
 
-    static func wait(seconds: Double, _ failure: String, until done: () -> Bool) async throws {
+    static func wait(seconds: Double, _ failure: @autoclosure () -> String, until done: () throws -> Bool) async throws {
         let end = Date().addingTimeInterval(seconds)
-        while !done() {
-            guard Date() < end else { throw RPCError.invalidParams(failure) }
+        while try !done() {
+            guard Date() < end else { throw RPCError.invalidParams(failure()) }
             try await Task.sleep(for: .milliseconds(20))
         }
     }

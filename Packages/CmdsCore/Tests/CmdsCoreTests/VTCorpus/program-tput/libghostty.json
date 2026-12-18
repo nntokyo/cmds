@@ -1,0 +1,124 @@
+{
+ "cursor": [
+  22,
+  0
+ ],
+ "history": [],
+ "rows": [
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [
+    [
+     4,
+     11,
+     1
+    ]
+   ],
+   "text": "    bold at 2,4"
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [
+    [
+     0,
+     5,
+     0,
+     2
+    ]
+   ],
+   "text": "green plain"
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [
+    [
+     10,
+     10,
+     16
+    ]
+   ],
+   "text": "           reversed "
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": "region line 4"
+  },
+  {
+   "runs": [],
+   "text": "region line 5"
+  },
+  {
+   "runs": [],
+   "text": "region line 6"
+  },
+  {
+   "runs": [],
+   "text": "region line 7"
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": "wide: 日本語 👍🏽 end"
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": "                                                                      wraps at t"
+  },
+  {
+   "runs": [],
+   "text": "he edge of the screen"
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": "er"
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  }
+ ]
+}

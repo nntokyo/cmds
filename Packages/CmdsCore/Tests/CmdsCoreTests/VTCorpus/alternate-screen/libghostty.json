@@ -1,33 +1,33 @@
 {
+ "cursor": [
+  1,
+  5
+ ],
+ "history": [],
  "rows": [
   {
-   "text": "first line",
-   "runs": []
+   "runs": [],
+   "text": "first line"
   },
   {
-   "text": "after",
-   "runs": []
-  },
-  {
-   "text": "",
-   "runs": []
+   "runs": [],
+   "text": "after"
   },
   {
    "runs": [],
    "text": ""
   },
   {
-   "text": "",
-   "runs": []
+   "runs": [],
+   "text": ""
   },
   {
-   "text": "",
-   "runs": []
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
   }
- ],
- "history": [],
- "cursor": [
-  1,
-  5
  ]
 }
