@@ -280,7 +280,7 @@ enum ClaudeAccountMenu {
     static func request(_ name: String, pane: Pane, controller: AppController) -> String? {
         if let problem = controller.accountSwitchProblem(pane, to: name) { return problem.localized }
         do {
-            try controller.requestAccountSwitch(paneID: pane.id, to: name)
+            try controller.requestAccountSwitch(paneID: pane.id, to: name, byPerson: true)
         } catch {
             return error.localizedDescription
         }

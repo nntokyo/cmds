@@ -613,6 +613,11 @@ final class APIServer {
             let apply = try params.bool("apply") ?? false
             let steps = apply ? try controller.shareAccountSessions() : controller.accountSharingPlan()
             return .array(steps.map(Self.shareStep))
+        case "account.switch_cancel":
+            let all = try params.bool("all") ?? false
+            let pane = try params.string("pane")
+            if all, pane != nil { throw RPCError.invalidParams("give either pane or all, not both") }
+            return ["cancelled": .array(try controller.cancelAccountSwitches(paneID: pane, all: all).map(JSONValue.string))]
         case "account.switch":
             let account = try controller.requestAccountSwitch(paneID: try params.string("pane"), to: try params.string("account"))
             return ["account": .string(account)]

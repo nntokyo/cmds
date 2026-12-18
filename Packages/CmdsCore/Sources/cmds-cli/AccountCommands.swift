@@ -215,16 +215,33 @@ extension CLI {
             try ctx.args.expectPositionals(1...1, usage: "cmds accounts clear <name>")
             try ctx.call("account.clear_limit", ["name": .string(ctx.args.positionals[0])])
         },
-        Command(name: "accounts switch", usage: "accounts switch [--pane P] [--to NAME]",
+        Command(name: "accounts switch", usage: "accounts switch [--pane P] [--to NAME] | --cancel [--pane P | --all]",
                 summary: "Continue a pane's Claude Code session with another account (default: the next one without a limit).",
                 details: """
                     Waits until Claude Code is idle at its prompt (never mid-turn), quits it with Ctrl-C and types
                     `env CLAUDE_CONFIG_DIR='<dir>' claude --resume <id>` into the pane's shell. Needs the session id
                     (`cmds hook claude-status` in the status line) and shared sessions (cmds accounts share).
                     Local panes only. Prints the account.
+                    Refused when the session was started under another Claude login than the account's: Claude Code
+                    would stop at "This session belongs to another account" and wait. Switch from the pane's account
+                    menu and answer it there.
+                    --cancel drops the switch that waits in the pane (--all: in every pane, but those already quitting
+                    Claude Code or resuming), as the banner's Cancel does; prints the panes.
                     """,
-                options: ["pane", "to"]) { ctx in
-            try ctx.args.expectPositionals(0...0, usage: "cmds accounts switch [--pane P] [--to NAME]")
+                options: ["pane", "to"], flags: ["cancel", "all"]) { ctx in
+            try ctx.args.expectPositionals(0...0, usage: "cmds accounts switch [--pane P] [--to NAME] | --cancel [--pane P | --all]")
+            if ctx.args.has("cancel") {
+                if ctx.args[option: "to"] != nil { throw CLIError.usage("cmds accounts switch --cancel [--pane P | --all]") }
+                let all = ctx.args.has("all")
+                if all, ctx.args[option: "pane"] != nil { throw CLIError.usage("give either --pane or --all, not both") }
+                let result = try callNewMethod(ctx, "account.switch_cancel",
+                                               ["pane": all ? nil : ctx.pane.json, "all": .bool(all)])
+                if ctx.json { return ctx.printJSON(result) }
+                let panes = result["cancelled"]?.arrayValue?.compactMap(\.stringValue) ?? []
+                print(panes.isEmpty ? "no switch was waiting" : "cancelled: " + panes.joined(separator: " "))
+                return
+            }
+            if ctx.args.has("all") { throw CLIError.usage("--all goes with --cancel") }
             let result = try ctx.call("account.switch", ["pane": ctx.pane.json, "account": ctx.args[option: "to"].json])
             ctx.printResult(result, field: "account")
         },
