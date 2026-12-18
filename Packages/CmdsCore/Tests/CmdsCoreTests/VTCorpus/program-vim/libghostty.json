@@ -1,0 +1,187 @@
+{
+ "cursor": [
+  23,
+  0
+ ],
+ "history": [],
+ "rows": [
+  {
+   "runs": [],
+   "text": "line 3: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [],
+   "text": "line 4: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [],
+   "text": "line 5: the quick brown fox jumps over the lazy doginserted text 日本"
+  },
+  {
+   "runs": [],
+   "text": "line 6: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [],
+   "text": "line 7: the quick brown fox jumps over the lazy dog 日本語"
+  },
+  {
+   "runs": [],
+   "text": "line 8: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [],
+   "text": "line 9: the quick brown fox jumps over the lazy dog "
+  },
+  {
+   "runs": [],
+   "text": "line 10: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [],
+   "text": "line 11: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [],
+   "text": "line 12: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [],
+   "text": "line 13: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [
+    [
+     0,
+     80,
+     16
+    ]
+   ],
+   "text": "notes.txt [+]                                                                   "
+  },
+  {
+   "runs": [
+    [
+     0,
+     4,
+     0,
+     130
+    ]
+   ],
+   "text": " 51 line 51: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [
+    [
+     0,
+     4,
+     0,
+     130
+    ]
+   ],
+   "text": " 52 line 52: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [
+    [
+     0,
+     4,
+     0,
+     130
+    ]
+   ],
+   "text": " 53 line 53: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [
+    [
+     0,
+     4,
+     0,
+     130
+    ]
+   ],
+   "text": " 54 line 54: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [
+    [
+     0,
+     4,
+     0,
+     130
+    ]
+   ],
+   "text": " 55 line 55: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [
+    [
+     0,
+     4,
+     0,
+     130
+    ]
+   ],
+   "text": " 56 line 56: the quick brown fox jumps over the lazy dog 日本語"
+  },
+  {
+   "runs": [
+    [
+     0,
+     4,
+     0,
+     130
+    ]
+   ],
+   "text": " 57 line 57: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [
+    [
+     0,
+     4,
+     0,
+     130
+    ]
+   ],
+   "text": " 58 line 58: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [
+    [
+     0,
+     4,
+     0,
+     130
+    ]
+   ],
+   "text": " 59 line 59: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [
+    [
+     0,
+     4,
+     0,
+     130
+    ]
+   ],
+   "text": " 60 line 60: the quick brown fox jumps over the lazy dog"
+  },
+  {
+   "runs": [
+    [
+     0,
+     80,
+     17
+    ]
+   ],
+   "text": "notes.txt [+]                                                                   "
+  },
+  {
+   "runs": [],
+   "text": ""
+  }
+ ]
+}

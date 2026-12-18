@@ -102,6 +102,10 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   through its view's `keyDown`, and with `reconnect` presses the SSH no-answer bar's Reconnect; returns `noAnswerBar`
   and `watching`. A fake `ssh` first in the test instance's `PATH` (a small program in raw mode that echoes until a
   flag file exists) stands for a host that stops answering.
+  `debug.vt_replay {parts, sizes}` (#1047) writes raw output files into an off-screen libghostty surface (no pane,
+  no window shown), each part at its size (`sizes`: columns and rows per part), and returns the screen as the terminal
+  corpus's `libghostty.json` holds it (rows and history as `StyledRow`s, the cursor);
+  `scripts/vt/read-libghostty-screens.py APP` runs it for every corpus case in an isolated instance.
   `debug.device_pointer {pane, x?, y?, x2?, y2?}` (#861) presses a device live view's picture at pixel (x, y) and
   releases at (x2, y2), as window events through the picture's own mouse handling; returns `takesPointer` and the
   `lastGesture` decided (check the emulator with `adb exec-out screencap -p`).

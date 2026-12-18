@@ -136,11 +136,18 @@ recorded outside cmds and replayed into both engines, so the app does not change
 - **Files**: a case is a folder in `Packages/CmdsCore/Tests/CmdsCoreTests/VTCorpus/` with `output.rec`, `case.json`
   (size, and resizes as byte offsets of the output) and, once read from libghostty, `libghostty.json` (rows and
   history as `StyledRow`s, the cursor). `VTScreen.styledRows()` reads the own engine in the same form. Synthetic cases
-  (styles, the alternate screen, a resize) are recorded with `scripts/vt/make-synthetic-corpus.py`. Every case is
+  (styles, the alternate screen, a resize) are recorded with `scripts/vt/make-synthetic-corpus.py`; real programs
+  (`ls` with colours, `git log --graph`, `less`, `vim`, a `tput` script) with `scripts/vt/record-program-cases.py`,
+  in an 80 × 24 pty, in a scratch folder with a made-up repository, without user configuration, keys typed with
+  pauses. Every case is
   also replayed in random chunks and one byte at a time: the screen must not change.
   libghostty's rows are text without cell widths, so they are laid out with `VTWidth`; the own engine's rows keep
   their real widths. A width disagreement therefore shows as text in another column. What libghostty's text cannot
   show (two cells whose characters Swift joins into one grapheme) is out of reach of this comparison.
+- **Reading libghostty**: `scripts/vt/read-libghostty-screens.py APP` starts a DEBUG build as an isolated instance and
+  calls `debug.vt_replay` per case: an off-screen surface runs `/bin/sh` with the pty in raw mode and writes the parts
+  with `cat`, the app sizing the surface before each part (the login banner is cleared first). The screen is read once it stays
+  the same.
 
 ## Risks
 

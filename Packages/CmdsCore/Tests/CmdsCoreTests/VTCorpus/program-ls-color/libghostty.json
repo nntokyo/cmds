@@ -1,0 +1,118 @@
+{
+ "cursor": [
+  4,
+  0
+ ],
+ "history": [],
+ "rows": [
+  {
+   "runs": [],
+   "text": "alpha.txt    delta        notes.txt    tput-demo.sh"
+  },
+  {
+   "runs": [
+    [
+     13,
+     8,
+     0,
+     1
+    ],
+    [
+     26,
+     3,
+     0,
+     4
+    ]
+   ],
+   "text": "beta.md      gamma.sh     src"
+  },
+  {
+   "runs": [],
+   "text": "main.swift"
+  },
+  {
+   "runs": [],
+   "text": "util.swift"
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  }
+ ]
+}

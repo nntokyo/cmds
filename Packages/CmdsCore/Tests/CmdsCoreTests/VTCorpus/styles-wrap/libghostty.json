@@ -1,0 +1,106 @@
+{
+ "cursor": [
+  9,
+  11
+ ],
+ "history": [],
+ "rows": [
+  {
+   "runs": [
+    [
+     0,
+     4,
+     1
+    ],
+    [
+     5,
+     3,
+     0,
+     1
+    ],
+    [
+     9,
+     3,
+     0,
+     208
+    ]
+   ],
+   "text": "bold red 208"
+  },
+  {
+   "runs": [
+    [
+     0,
+     3,
+     0,
+     17437726
+    ],
+    [
+     4,
+     5,
+     8
+    ],
+    [
+     10,
+     3,
+     16
+    ]
+   ],
+   "text": "rgb curly inv"
+  },
+  {
+   "runs": [
+    [
+     0,
+     20,
+     0,
+     -1,
+     4
+    ]
+   ],
+   "text": " blue background    "
+  },
+  {
+   "runs": [],
+   "text": "日本語と絵文字 👍🏽 🇯🇵"
+  },
+  {
+   "runs": [],
+   "text": " é"
+  },
+  {
+   "runs": [],
+   "text": "a long line that wra"
+  },
+  {
+   "runs": [],
+   "text": "ps over the right ed"
+  },
+  {
+   "runs": [],
+   "text": "ge of a twenty colum"
+  },
+  {
+   "runs": [],
+   "text": "n pane"
+  },
+  {
+   "runs": [
+    [
+     5,
+     6,
+     32
+    ]
+   ],
+   "text": "link strike"
+  },
+  {
+   "runs": [],
+   "text": ""
+  },
+  {
+   "runs": [],
+   "text": ""
+  }
+ ]
+}

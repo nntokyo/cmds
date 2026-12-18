@@ -1,0 +1,54 @@
+{
+ "cursor": [
+  7,
+  4
+ ],
+ "history": [
+  {
+   "runs": [],
+   "text": "row one is quite "
+  },
+  {
+   "runs": [],
+   "text": "long and wraps on"
+  },
+  {
+   "runs": [],
+   "text": "ce in thirty"
+  }
+ ],
+ "rows": [
+  {
+   "runs": [],
+   "text": "two"
+  },
+  {
+   "runs": [],
+   "text": "三つ目の行は日本"
+  },
+  {
+   "runs": [],
+   "text": "語で、幅の広い文"
+  },
+  {
+   "runs": [],
+   "text": "字が折り返されま"
+  },
+  {
+   "runs": [],
+   "text": "す"
+  },
+  {
+   "runs": [],
+   "text": "four"
+  },
+  {
+   "runs": [],
+   "text": "five after the re"
+  },
+  {
+   "runs": [],
+   "text": "size"
+  }
+ ]
+}
