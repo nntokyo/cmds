@@ -289,7 +289,7 @@ public struct VTTerminal: Sendable {
         case UInt8(ascii: "b"): screen.repeatLast(count)
         case UInt8(ascii: "c"):
             if selector == 0 { events.append(.reply(Array("\u{1B}[?62;22c".utf8))) } // DA1: VT220, ANSI colour
-        case UInt8(ascii: "d"): screen.moveTo(row: count - 1, column: screen.cursorColumn)
+        case UInt8(ascii: "d"): screen.moveTo(row: count - 1, column: screen.cursorColumn - originLeft)
         case UInt8(ascii: "g"):
             if selector == 0 { screen.clearTabStops(all: false) } else if selector == 3 { screen.clearTabStops(all: true) }
         case UInt8(ascii: "h"), UInt8(ascii: "l"):
@@ -309,8 +309,14 @@ public struct VTTerminal: Sendable {
         case UInt8(ascii: "r"):
             screen.setScrollRegion(top: VTParameters.count(params, 0),
                                    bottom: VTParameters.selector(params, 1, default: 0))
-        // Only without parameters (with them, CSI s is DECSLRM).
-        case UInt8(ascii: "s"): if params.isEmpty { screen.saveCursor() }
+        // With DECLRMM on, CSI s is DECSLRM (no parameters: the whole width); else SCOSC without parameters.
+        case UInt8(ascii: "s"):
+            if screen.horizontalMarginsEnabled {
+                screen.setHorizontalMargins(left: VTParameters.count(params, 0),
+                                            right: VTParameters.selector(params, 1, default: 0))
+            } else if params.isEmpty {
+                screen.saveCursor()
+            }
         case UInt8(ascii: "u"): if params.isEmpty { screen.restoreCursor() }
         default: break
         }
@@ -321,8 +327,11 @@ public struct VTTerminal: Sendable {
 
     /// The cursor for CPR/DECXCPR, 1-based and relative to the region in origin mode.
     private func reportedCursor() -> (row: Int, column: Int) {
-        (max(1, screen.cursorRow - originTop + 1), screen.cursorColumn + 1)
+        (max(1, screen.cursorRow - originTop + 1), max(1, screen.cursorColumn - originLeft + 1))
     }
+
+    /// The first column CUP and CPR count from: the left margin in origin mode.
+    private var originLeft: Int { screen.originMode ? screen.leftMargin : 0 }
 
     // MARK: Modes
 
@@ -339,6 +348,7 @@ public struct VTTerminal: Sendable {
         case 1: applicationCursorKeys = on
         case 6: screen.setOrigin(on)
         case 7: screen.setAutowrap(on)
+        case 69: screen.setHorizontalMarginsEnabled(on)
         case 66: applicationKeypad = on
         case 67: backarrowKeyMode = on
         case 1035: ignoreKeypadWithNumlock = on
@@ -382,6 +392,7 @@ public struct VTTerminal: Sendable {
         case 1: return applicationCursorKeys
         case 6: return screen.originMode
         case 7: return screen.autowrap
+        case 69: return screen.horizontalMarginsEnabled
         case 66: return applicationKeypad
         case 67: return backarrowKeyMode
         case 1035: return ignoreKeypadWithNumlock
@@ -411,6 +422,8 @@ public struct VTTerminal: Sendable {
         screen.setAutowrap(true)
         screen.setStyle(VTStyle())
         screen.setScrollRegion(top: 1, bottom: 0)
+        // DECLRMM is off again, so CSI s saves the cursor.
+        screen.setHorizontalMarginsEnabled(false)
         screen.saved = nil
     }
 
