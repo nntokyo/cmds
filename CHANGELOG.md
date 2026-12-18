@@ -11,6 +11,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Schedules window (#1045): several schedules can be selected (⇧/⌘-click, ⌘A) and turned on or off, run, skipped,
+  cancelled or removed together; a search field over name, trigger and action; sorting by a click on a column header;
+  Return edits, Space turns on or off, Delete removes, ⌘N adds and ⌘D duplicates; a right-click menu on the list.
+
+### Changed
+
+- Schedules window (#1045): the window and its columns keep their size and place; Next Run says Off or None left
+  instead of a dash; the editor sheet can be resized (the prompt box grows); a new schedule shows what is missing once
+  something has been entered, not in red at once; + while an editor is open brings it to the front.
+
+### Added
+
 - `cmds accounts switch --cancel [--pane P | --all]` (API `account.switch_cancel`) drops account switches that wait (#1044).
 
 ### Fixed
