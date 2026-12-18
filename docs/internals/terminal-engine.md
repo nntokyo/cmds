@@ -87,8 +87,16 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
      close-on-exec, a new session whose controlling terminal is the tty, the usual signals back to their defaults),
      started with `posix_spawn` (`POSIX_SPAWN_SETSID` and opening the tty by name make it the controlling terminal,
      so no Swift code runs after a fork). The shell runs as libghostty runs it on macOS:
-     `/usr/bin/login [-q] -flp USER /bin/bash --noprofile --norc -c "exec -l SHELL"`. Next: the environment and
-     shell integration, compared with what libghostty gives a shell.
+     `/usr/bin/login [-q] -flp USER /bin/bash --noprofile --norc -c "exec -l SHELL"`.
+   - **What a pane's shell gets today** (`scripts/vt/read-libghostty-shell-env.py`, a pane of an isolated DEBUG
+     instance; values with the app path, home and user replaced): the chain is the app, then
+     `login -flp USER /bin/bash --noprofile --norc -c exec -l /bin/zsh`, then `-zsh`. libghostty adds `TERM=xterm-ghostty`
+     with `TERMINFO=<app>/Contents/Resources/terminfo`, `COLORTERM=truecolor`, `TERM_PROGRAM=ghostty` and its
+     version, `GHOSTTY_RESOURCES_DIR`, `GHOSTTY_BIN_DIR` (also appended to `PATH`), `GHOSTTY_SHELL_FEATURES`
+     (`cursor:blink,path,title`), `GHOSTTY_SURFACE_ID`, and appends its folders to `XDG_DATA_DIRS` and `MANPATH`;
+     cmds adds `CMDS_PANE_ID`, `CMDS_WORKSPACE_ID`, `CMDS_SOCKET_PATH`, `CMDS_CLI_PATH` and its `bin` to `PATH`.
+     Next: the own engine builds the same environment (its own `TERM_PROGRAM`, the same terminfo until cmds has
+     its own) and the shell integration.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
