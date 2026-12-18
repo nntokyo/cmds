@@ -1,7 +1,7 @@
 import Foundation
 
-/// OSC handling (#1047, stage 2 PR 5): fields are split exactly, lengths capped, and nothing private is answered
-/// without the host.
+/// OSC handling (#1047, stage 2 PR 5): fields are split exactly and only as far as needed, lengths are capped,
+/// controls are kept out of what the host shows or echoes, and nothing private is answered without the host.
 extension VTTerminal {
     /// Longest title kept (scalars).
     public static let maxTitleLength = 1024
@@ -10,113 +10,185 @@ extension VTTerminal {
     public static let maxNotificationBody = 4096
     /// Longest OSC 8 URI accepted (bytes); longer links are not linked.
     public static let maxLinkLength = 8192
+    /// Longest OSC 8 parameters (bytes).
+    public static let maxLinkParameters = 256
     /// Most links kept at once; when full, links no cell uses any more are dropped first.
     public static let maxLinks = 1024
+    /// Longest OSC 7 path (bytes, decoded).
+    public static let maxPathLength = 4096
 
     mutating func osc(_ bytes: [UInt8], _ events: inout [VTEvent]) {
-        // The command number, then the rest as sent.
-        guard let semicolon = bytes.firstIndex(of: UInt8(ascii: ";")) ?? (bytes.isEmpty ? nil : bytes.endIndex),
-              let command = Int(String(decoding: bytes[..<semicolon], as: UTF8.self)) else { return }
-        let rest = semicolon < bytes.endIndex ? Array(bytes[(semicolon + 1)...]) : []
-        let text = String(decoding: rest, as: UTF8.self)
+        // The command: ASCII digits only, then `;` (a command without one does nothing).
+        guard let semicolon = bytes.firstIndex(of: UInt8(ascii: ";")), semicolon > bytes.startIndex, semicolon <= 4,
+              bytes[..<semicolon].allSatisfy({ (0x30...0x39).contains($0) }) else { return }
+        let command = bytes[..<semicolon].reduce(0) { $0 * 10 + Int($1 - 0x30) }
+        let rest = bytes[(semicolon + 1)...]
         switch command {
         case 0, 2:
-            title = Self.capped(text, Self.maxTitleLength)
+            title = Self.shown(Self.text(rest), Self.maxTitleLength)
             events.append(.title(title))
-        case 7:
-            if let path = localPath(text) {
-                workingDirectory = path
-                events.append(.workingDirectory(path))
-            }
+        case 7: workingDirectory(rest, &events)
         case 8: hyperlink(rest)
-        case 9: conEmuOrNotification(text, &events)
-        case 52: clipboard(text, &events)
-        case 133: promptMark(text, &events)
+        case 9: conEmuOrNotification(rest, &events)
+        case 52: clipboard(rest, &events)
+        case 133: promptMark(rest, &events)
         case 777:
-            let fields = text.split(separator: ";", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-            if fields.first == "notify", fields.count >= 2 {
-                events.append(.notification(title: Self.capped(fields[1], Self.maxNotificationTitle),
-                                            body: Self.capped(fields.count > 2 ? fields[2] : "", Self.maxNotificationBody)))
-            }
+            let fields = rest.split(separator: UInt8(ascii: ";"), maxSplits: 2, omittingEmptySubsequences: false)
+            guard fields.count == 3, fields[0].elementsEqual("notify".utf8) else { return }
+            notify(title: Self.text(fields[1]), body: Self.text(fields[2]), &events)
         default: break
         }
     }
 
-    static func capped(_ text: String, _ limit: Int) -> String {
-        guard text.unicodeScalars.count > limit else { return text }
+    private static func text<C: Collection>(_ bytes: C) -> String where C.Element == UInt8 {
+        String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// Text for the host to show: DEL and C1 controls removed (C0 never reaches an OSC), capped at `limit` scalars.
+    static func shown(_ text: String, _ limit: Int) -> String {
         var out = ""
-        out.unicodeScalars.append(contentsOf: text.unicodeScalars.prefix(limit))
+        for scalar in text.unicodeScalars where !(0x7F...0x9F).contains(scalar.value) {
+            if out.unicodeScalars.count >= limit { break }
+            out.unicodeScalars.append(scalar)
+        }
         return out
     }
 
-    /// `file://host/path` with a local host: the percent-decoded path.
-    private func localPath(_ text: String) -> String? {
-        guard text.hasPrefix("file://") else { return nil }
-        let afterScheme = text.dropFirst("file://".count)
-        guard let slash = afterScheme.firstIndex(of: "/") else { return nil }
-        let host = afterScheme[..<slash].lowercased()
-        guard localHostNames.contains(host) || localHostNames.contains(String(afterScheme[..<slash])) else { return nil }
-        return String(afterScheme[slash...]).removingPercentEncoding
+    /// Kept for callers that cap without filtering.
+    static func capped(_ text: String, _ limit: Int) -> String { shown(text, limit) }
+
+    private func notify(title: String, body: String, _ events: inout [VTEvent]) {
+        let title = Self.shown(title, Self.maxNotificationTitle), body = Self.shown(body, Self.maxNotificationBody)
+        guard !(title.isEmpty && body.isEmpty) else { return }
+        events.append(.notification(title: title, body: body))
     }
 
-    /// OSC 9: ConEmu commands (`9;N;…`, only 4 progress is used) or a notification body.
-    private mutating func conEmuOrNotification(_ text: String, _ events: inout [VTEvent]) {
-        let fields = text.split(separator: ";", omittingEmptySubsequences: false).map(String.init)
-        if let first = fields.first, !first.isEmpty, first.allSatisfy({ ("0"..."9").contains($0) }), fields.count > 1 {
-            guard first == "4" else { return }
-            // 9;4;state[;percent]
-            guard fields.count >= 2, let state = Int(fields[1]), (0...4).contains(state) else { return }
-            var percent: Int?
-            if fields.count >= 3, let p = Int(fields[2]) { percent = min(max(p, 0), 100) }
-            events.append(.progress(state: state, percent: state == 0 ? nil : percent))
+    // MARK: OSC 7
+
+    /// `file://host/path` with this Mac as the host (scheme and host compared without case): the percent-decoded
+    /// path, refused when it is too long or decodes to a control character. An empty payload clears it.
+    private mutating func workingDirectory(_ rest: ArraySlice<UInt8>, _ events: inout [VTEvent]) {
+        if rest.isEmpty {
+            workingDirectory = nil
             return
         }
-        events.append(.notification(title: "", body: Self.capped(text, Self.maxNotificationBody)))
+        let text = Self.text(rest)
+        guard text.count > 7, text.prefix(7).lowercased() == "file://" else { return }
+        let afterScheme = text.dropFirst(7)
+        guard let slash = afterScheme.firstIndex(of: "/") else { return }
+        let host = afterScheme[..<slash].lowercased()
+        guard localHostNames.contains(where: { $0.lowercased() == host }),
+              let path = String(afterScheme[slash...]).removingPercentEncoding,
+              path.utf8.count <= Self.maxPathLength,
+              !path.unicodeScalars.contains(where: { $0.value < 0x20 || (0x7F...0x9F).contains($0.value) }) else { return }
+        workingDirectory = path
+        events.append(.workingDirectory(path))
     }
 
-    /// OSC 52 `target;data`: base64 data to write, `?` to read.
-    private func clipboard(_ text: String, _ events: inout [VTEvent]) {
-        guard let semicolon = text.firstIndex(of: ";") else { return }
-        var target = String(text[..<semicolon].prefix(16))
-        if target.isEmpty { target = "s0" } // xterm's default
-        let data = text[text.index(after: semicolon)...]
-        if data == "?" {
+    // MARK: OSC 9
+
+    /// OSC 9: ConEmu commands (`9;N…` with a known N; only 4, progress, is used) or a notification body.
+    private func conEmuOrNotification(_ rest: ArraySlice<UInt8>, _ events: inout [VTEvent]) {
+        let fields = rest.split(separator: UInt8(ascii: ";"), maxSplits: 3, omittingEmptySubsequences: false)
+        if let first = fields.first, let code = Self.unsigned(first), (1...12).contains(code) {
+            guard code == 4 else { return }
+            // 9;4;state or 9;4;state;percent, exactly.
+            guard (2...3).contains(fields.count), let state = Self.unsigned(fields[1]), (0...4).contains(state) else { return }
+            var percent: Int?
+            if fields.count == 3 {
+                guard let p = Self.unsigned(fields[2]) else { return }
+                percent = min(p, 100)
+            }
+            events.append(.progress(state: state, percent: state == 0 || state == 3 ? nil : percent))
+            return
+        }
+        notify(title: "", body: Self.text(rest.prefix(4 * Self.maxNotificationBody)), &events)
+    }
+
+    /// Unsigned ASCII digits, saturating (nil when empty or anything else).
+    private static func unsigned<C: Collection>(_ bytes: C) -> Int? where C.Element == UInt8 {
+        guard !bytes.isEmpty, bytes.allSatisfy({ (0x30...0x39).contains($0) }) else { return nil }
+        return bytes.reduce(0) { min($0 * 10 + Int($1 - 0x30), 1_000_000) }
+    }
+
+    // MARK: OSC 52
+
+    /// `target;data`: the target is the selection letters xterm knows (`cpqs0-7`, at most 16); the data is base64
+    /// (padding optional) to write, or exactly `?` to read. Anything else is ignored.
+    private func clipboard(_ rest: ArraySlice<UInt8>, _ events: inout [VTEvent]) {
+        let fields = rest.split(separator: UInt8(ascii: ";"), maxSplits: 1, omittingEmptySubsequences: false)
+        guard fields.count == 2, fields[0].count <= 16,
+              fields[0].allSatisfy({ "cpqs01234567".utf8.contains($0) }) else { return }
+        let target = fields[0].isEmpty ? "s0" : Self.text(fields[0])
+        let data = fields[1]
+        if data.elementsEqual("?".utf8) {
             events.append(.clipboardRead(target: target))
             return
         }
-        guard let decoded = Data(base64Encoded: String(data), options: .ignoreUnknownCharacters),
-              let string = String(data: decoded, encoding: .utf8) else { return }
+        let alphabet = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=".utf8)
+        guard data.allSatisfy({ alphabet.contains($0) }) else { return }
+        var base64 = Self.text(data)
+        switch base64.count % 4 {
+        case 1: return
+        case 2: base64 += "=="
+        case 3: base64 += "="
+        default: break
+        }
+        guard let decoded = Data(base64Encoded: base64), let string = String(data: decoded, encoding: .utf8) else { return }
         events.append(.clipboardWrite(target: target, text: string))
     }
 
+    // MARK: OSC 133
+
     /// OSC 133;A|B|C|D[;exit code][;key=value…]: the mark is the whole first field.
-    private func promptMark(_ text: String, _ events: inout [VTEvent]) {
-        let fields = text.split(separator: ";", omittingEmptySubsequences: false)
-        guard let first = fields.first, first.count == 1, let mark = first.first, "ABCD".contains(mark) else { return }
+    private func promptMark(_ rest: ArraySlice<UInt8>, _ events: inout [VTEvent]) {
+        let fields = rest.split(separator: UInt8(ascii: ";"), maxSplits: 2, omittingEmptySubsequences: false)
+        guard let first = fields.first, first.count == 1, let byte = first.first,
+              "ABCD".utf8.contains(byte) else { return }
+        let mark = Character(Unicode.Scalar(byte))
         var exitCode: Int?
-        if mark == "D", fields.count > 1, !fields[1].contains("=") { exitCode = Int(fields[1]) }
+        if mark == "D", fields.count > 1 { exitCode = Self.unsigned(fields[1]) }
         events.append(.promptMark(mark, exitCode: exitCode))
     }
 
-    // MARK: Links
+    // MARK: OSC 8 links
 
-    /// OSC 8 `params;uri`: an empty URI ends the link.
-    private mutating func hyperlink(_ rest: [UInt8]) {
-        guard let semicolon = rest.firstIndex(of: UInt8(ascii: ";")) else { return }
-        let uri = rest[(semicolon + 1)...]
-        guard !uri.isEmpty, uri.count <= Self.maxLinkLength,
-              !uri.contains(where: { $0 < 0x20 || $0 == 0x7F }) else {
-            screen.link = 0
+    /// OSC 8 `params;uri`: an empty URI ends the link. The URI must be printable ASCII (as the OSC 8 spec asks).
+    /// Links with the same explicit `id=` and URI share one link; every other OSC 8 opens a new one.
+    private mutating func hyperlink(_ rest: ArraySlice<UInt8>) {
+        screen.link = 0 // the link being replaced is not in use any more
+        let fields = rest.split(separator: UInt8(ascii: ";"), maxSplits: 1, omittingEmptySubsequences: false)
+        guard fields.count == 2, fields[0].count <= Self.maxLinkParameters else { return }
+        let uri = fields[1]
+        guard !uri.isEmpty, uri.count <= Self.maxLinkLength, uri.allSatisfy({ (0x20...0x7E).contains($0) }) else { return }
+        let uriText = Self.text(uri)
+        var id: String?
+        for parameter in fields[0].split(separator: UInt8(ascii: ":")) where parameter.starts(with: "id=".utf8) {
+            id = Self.text(parameter.dropFirst(3))
+        }
+        if let id, let existing = namedLinks[id + ";" + uriText], links[existing] == uriText {
+            screen.link = existing
             return
         }
-        screen.link = linkID(for: String(decoding: uri, as: UTF8.self))
+        let newID = newLinkID(for: uriText)
+        if let id, newID != 0 { namedLinks[id + ";" + uriText] = newID }
+        screen.link = newID
     }
 
-    /// The id of `uri`, added to the table when new; 0 (no link) when the table is full of links still in use.
-    mutating func linkID(for uri: String) -> Int32 {
-        if let existing = links.first(where: { $0.value == uri }) { return existing.key }
-        if links.count >= Self.maxLinks { dropUnusedLinks() }
-        guard links.count < Self.maxLinks else { return 0 }
+    /// A new link id for `uri`; 0 (no link) when the table is full of links still in use.
+    mutating func newLinkID(for uri: String) -> Int32 {
+        if links.count >= Self.maxLinks {
+            guard refusedLinks == 0 || refusedLinks >= Self.maxLinks else {
+                refusedLinks += 1
+                return 0
+            }
+            dropUnusedLinks()
+            if links.count >= Self.maxLinks {
+                refusedLinks = 1
+                return 0
+            }
+        }
+        refusedLinks = 0
         while links[nextLinkID] != nil || nextLinkID <= 0 {
             nextLinkID = nextLinkID >= Int32.max - 1 ? 1 : nextLinkID + 1
         }
@@ -129,9 +201,10 @@ extension VTTerminal {
     /// Drops links no cell on either screen or in the scrollback uses (and not the one being printed).
     private mutating func dropUnusedLinks() {
         var used: Set<Int32> = [screen.link]
-        for rows in [screen.grid, screen.inactive.grid, screen.scrollback] {
-            for row in rows { for cell in row.cells where cell.link != 0 { used.insert(cell.link) } }
+        for row in screen.grid + screen.inactive.grid + Array(screen.scrollback) {
+            for cell in row.cells where cell.link != 0 { used.insert(cell.link) }
         }
         links = links.filter { used.contains($0.key) }
+        namedLinks = namedLinks.filter { links[$0.value] != nil }
     }
 }

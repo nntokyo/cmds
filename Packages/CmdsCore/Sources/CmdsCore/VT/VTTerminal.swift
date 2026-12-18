@@ -51,6 +51,11 @@ public struct VTTerminal: Sendable {
     /// OSC 8 links by id (cells keep the id).
     public internal(set) var links: [Int32: String] = [:]
     var nextLinkID: Int32 = 1
+    /// Links opened with an explicit `id=`: "id;uri" → link id, so the same pair shares one link.
+    var namedLinks: [String: Int32] = [:]
+    /// Link requests refused since the last sweep found nothing to drop: the next sweep waits for `maxLinks` of them,
+    /// so a full table of links in use costs one scan per `maxLinks` requests, not one per request.
+    var refusedLinks = 0
     /// Kitty keyboard flags, a stack per screen (CSI > u pushes, CSI < u pops, CSI = u sets).
     private var keyboardStacks: (primary: [Int], alternate: [Int]) = ([], [])
     /// Most entries kept on a keyboard-flags stack; pushing more drops the oldest.

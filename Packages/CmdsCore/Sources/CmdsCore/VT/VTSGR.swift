@@ -64,7 +64,7 @@ enum VTSGR {
                     color = colorFromSubParameters(Array(param.dropFirst()))
                 } else {
                     let read = colorFromParameters(params, from: index)
-                    guard let found = read else { return } // missing arguments: the rest is dropped
+                    guard let found = read else { return } // missing or malformed arguments: the rest is dropped
                     color = found.color
                     index = found.next
                 }
@@ -96,16 +96,18 @@ enum VTSGR {
         }
     }
 
-    /// `38;5;n` or `38;2;r;g;b` from the parameters after the code; nil when arguments are missing or out of range.
+    /// `38;5;n` or `38;2;r;g;b` from the parameters after the code. nil when arguments are missing or carry `:`
+    /// sub-parameters (they cannot be told apart from other codes); a colour of nil when all arguments are there but
+    /// one is out of range (it is skipped and the codes after it still run).
     private static func colorFromParameters(_ params: [[Int]], from start: Int) -> (color: VTColor?, next: Int)? {
-        func value(_ i: Int) -> Int? { i < params.count ? params[i].first : nil }
+        func value(_ i: Int) -> Int? { i < params.count && params[i].count == 1 ? params[i][0] : nil }
         switch value(start) {
         case 5:
-            guard let raw = value(start + 1), let n = byte(raw) else { return nil }
-            return (.indexed(n), start + 2)
+            guard let raw = value(start + 1) else { return nil }
+            return (byte(raw).map { .indexed($0) }, start + 2)
         case 2:
-            guard let r = value(start + 1).flatMap(byte), let g = value(start + 2).flatMap(byte),
-                  let b = value(start + 3).flatMap(byte) else { return nil }
+            guard let r = value(start + 1), let g = value(start + 2), let b = value(start + 3) else { return nil }
+            guard let r = byte(r), let g = byte(g), let b = byte(b) else { return (nil, start + 4) }
             return (.rgb(r, g, b), start + 4)
         default:
             return nil
