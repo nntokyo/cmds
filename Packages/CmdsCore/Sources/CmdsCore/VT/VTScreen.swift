@@ -136,6 +136,7 @@ public struct VTScreen: Sendable {
             return
         }
         cluster = nil
+        guard !VTWidth.isControl(scalar) else { return }
         var text = ""
         text.unicodeScalars.append(scalar)
         let width = VTWidth.width(of: scalar)
@@ -161,9 +162,15 @@ public struct VTScreen: Sendable {
         var c = updated
         let newWidth = VTWidth.width(of: c.scalars)
         let style = grid[c.row].cells[c.column].style, link = grid[c.row].cells[c.column].link
-        if newWidth == 2, c.width == 1 {
+        if newWidth == 2, c.width == 1, columns > 1 {
             if c.column + 1 < columns {
-                // Widen in place: the tail takes the next cell, the cursor moves past it.
+                // Widen in place: the tail takes the next cell (in insert mode the row moves right first), the cursor
+                // moves past it.
+                if insertMode {
+                    cursorRow = c.row
+                    cursorColumn = c.column + 1
+                    insertBlanks(1)
+                }
                 grid[c.row].cells[c.column] = VTCell(text: c.text, style: style, width: 2, link: link)
                 grid[c.row].cells[c.column + 1] = VTCell(text: "", style: style, width: 0, link: link)
                 repairWide(row: c.row)
@@ -205,7 +212,7 @@ public struct VTScreen: Sendable {
         } else {
             grid[c.row].cells[c.column].text = c.text
         }
-        lastPrinted = (c.text, c.width)
+        lastPrinted = (c.text, newWidth)
         c.cursorRow = cursorRow
         c.cursorColumn = cursorColumn
         c.pendingWrap = pendingWrap
@@ -218,11 +225,13 @@ public struct VTScreen: Sendable {
     /// Returns where it was written (nil: dropped, or joined to the previous cell).
     @discardableResult
     mutating func print(_ grapheme: String, width: Int) -> (row: Int, column: Int)? {
+        cluster = nil
         guard width > 0 else {
             appendToPrevious(grapheme)
             return nil
         }
-        let width = min(width, 2)
+        // A one-column screen has no room for a wide character: it takes the one column.
+        let width = columns == 1 ? 1 : min(width, 2)
         if pendingWrap {
             softWrap()
         }
@@ -314,6 +323,7 @@ public struct VTScreen: Sendable {
 
     /// LF / IND: down a row, scrolling the region at its bottom.
     mutating func newLine() {
+        cluster = nil
         pendingWrap = false
         if cursorRow == scrollBottom {
             scrollUp(1)
@@ -324,6 +334,7 @@ public struct VTScreen: Sendable {
 
     /// RI: up a row, scrolling the region down at its top.
     mutating func reverseIndex() {
+        cluster = nil
         pendingWrap = false
         if cursorRow == scrollTop { scrollDown(1) } else if cursorRow > 0 { cursorRow -= 1 }
     }
@@ -361,6 +372,7 @@ public struct VTScreen: Sendable {
 
     /// CUP / HVP (0-based; relative to the region in origin mode).
     mutating func moveTo(row: Int, column: Int) {
+        cluster = nil
         pendingWrap = false
         let top = originMode ? scrollTop : 0, bottom = originMode ? scrollBottom : rows - 1
         // Clamped before adding, so no count can overflow.
@@ -370,6 +382,7 @@ public struct VTScreen: Sendable {
 
     /// CUU: stops at the top margin when the cursor is at or below it, else at the first row.
     mutating func cursorUp(_ count: Int) {
+        cluster = nil
         pendingWrap = false
         let top = cursorRow >= scrollTop ? scrollTop : 0
         cursorRow = max(cursorRow - min(max(count, 1), rows), top)
@@ -377,6 +390,7 @@ public struct VTScreen: Sendable {
 
     /// CUD: stops at the bottom margin when the cursor is at or above it, else at the last row.
     mutating func cursorDown(_ count: Int) {
+        cluster = nil
         pendingWrap = false
         let bottom = cursorRow <= scrollBottom ? scrollBottom : rows - 1
         cursorRow = min(cursorRow + min(max(count, 1), rows), bottom)
@@ -384,29 +398,34 @@ public struct VTScreen: Sendable {
 
     /// CUF
     mutating func cursorForward(_ count: Int) {
+        cluster = nil
         pendingWrap = false
         cursorColumn = min(cursorColumn + min(max(count, 1), columns), columns - 1)
     }
 
     /// CUB
     mutating func cursorBackward(_ count: Int) {
+        cluster = nil
         pendingWrap = false
         cursorColumn = max(cursorColumn - min(max(count, 1), columns), 0)
     }
 
     mutating func carriageReturn() {
+        cluster = nil
         pendingWrap = false
         cursorColumn = 0
     }
 
     /// BS: one column left; a pending wrap is cleared too (the cursor leaves the last column).
     mutating func backspace() {
+        cluster = nil
         pendingWrap = false
         if cursorColumn > 0 { cursorColumn -= 1 }
     }
 
     /// HT / CHT: to the next tab stop, or the last column.
     mutating func tab(_ count: Int = 1) {
+        cluster = nil
         pendingWrap = false
         for _ in 0..<max(count, 1) {
             guard cursorColumn < columns - 1 else { break }
@@ -416,6 +435,7 @@ public struct VTScreen: Sendable {
 
     /// CBT: to the previous tab stop, or the first column.
     mutating func backTab(_ count: Int = 1) {
+        cluster = nil
         pendingWrap = false
         for _ in 0..<max(count, 1) {
             guard cursorColumn > 0 else { break }
@@ -554,6 +574,7 @@ public struct VTScreen: Sendable {
     /// DECRC: without a saved cursor, home with the default style. The pending wrap comes back only on the same
     /// column (the size may have changed since).
     mutating func restoreCursor() {
+        cluster = nil
         guard let saved else {
             originMode = false
             moveTo(row: 0, column: 0)

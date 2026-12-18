@@ -11,13 +11,18 @@ public enum VTWidth {
     /// Most scalars kept in one cell; more start a new grapheme (or are dropped, for marks).
     public static let maxScalars = 32
 
-    /// Columns of a cluster: 0, 1 or 2.
+    /// Columns of a cluster: 0, 1 or 2. Emoji sequences are 2 (a skin-tone modifier on its base, pictographs joined
+    /// by ZWJ, a keycap with VS16); a variation selector counts only right after the base: VS16 makes a pictograph 2,
+    /// VS15 makes it 1.
     public static func width(of cluster: [Unicode.Scalar]) -> Int {
         guard let first = cluster.first else { return 0 }
         let base = width(of: first)
-        guard base > 0, cluster.count > 1, isEmoji(first) else { return base }
-        if cluster.contains(where: { $0.value == 0xFE0F }) { return 2 }
-        if cluster.contains(where: { $0.value == 0xFE0E }) { return 1 }
+        guard base > 0, cluster.count > 1 else { return base }
+        let second = cluster[1].value
+        if isModifier(cluster[1]), contains(VTWidthTables.emojiModifierBase, first.value) { return 2 }
+        if isPictograph(first), cluster.dropFirst().contains(where: isPictograph) { return 2 } // ZWJ sequence
+        if second == 0xFE0F, isPictograph(first) || cluster.contains(where: { $0.value == 0x20E3 }) { return 2 }
+        if second == 0xFE0E, isPictograph(first) { return 1 }
         return base
     }
 
@@ -25,6 +30,7 @@ public enum VTWidth {
     public static func width(of scalar: Unicode.Scalar) -> Int {
         let v = scalar.value
         if v >= 0x20, v < 0x7F { return 1 }
+        if isControl(scalar) { return 0 }
         if contains(VTWidthTables.zeroWidth, v) { return 0 }
         if contains(VTWidthTables.wide, v) || contains(VTWidthTables.emojiPresentation, v) { return 2 }
         return 1
@@ -34,12 +40,13 @@ public enum VTWidth {
     public static func extends(_ scalar: Unicode.Scalar, cluster: [Unicode.Scalar]) -> Bool {
         guard let first = cluster.first, let last = cluster.last, cluster.count < maxScalars else { return false }
         let v = scalar.value
+        if isControl(scalar) { return false }
+        // A skin-tone modifier only right after a modifier base (not after a ZWJ).
+        if isModifier(scalar) { return contains(VTWidthTables.emojiModifierBase, last.value) }
         // A pictograph after a ZWJ, when the cluster started with one (GB11).
-        if last.value == 0x200D { return isPictograph(first) && isPictograph(scalar) }
+        if last.value == 0x200D, isPictograph(scalar) { return isPictograph(first) }
         // The second regional indicator of a flag (GB12/13): only pairs.
         if isRegional(scalar) { return cluster.count == 1 && isRegional(first) }
-        // A skin-tone modifier only on a modifier base.
-        if (0x1F3FB...0x1F3FF).contains(v) { return contains(VTWidthTables.emojiModifierBase, last.value) }
         // Marks, format characters (ZWJ, tags), variation selectors, Hangul medial/final jamo (GB9, GB9a).
         if contains(VTWidthTables.zeroWidth, v) { return true }
         return scalar.properties.generalCategory == .spacingMark
@@ -47,8 +54,16 @@ public enum VTWidth {
 
     static func isEmoji(_ scalar: Unicode.Scalar) -> Bool { contains(VTWidthTables.emoji, scalar.value) }
 
-    /// Emoji outside ASCII (digits, `#` and `*` are Emoji but not pictographs).
-    static func isPictograph(_ scalar: Unicode.Scalar) -> Bool { scalar.value >= 0xA9 && isEmoji(scalar) }
+    /// Emoji outside ASCII that can start or join a sequence (digits, `#`, `*` and the skin-tone modifiers are Emoji
+    /// but not pictographs).
+    static func isPictograph(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.value >= 0xA9 && !isModifier(scalar) && isEmoji(scalar)
+    }
+
+    static func isModifier(_ scalar: Unicode.Scalar) -> Bool { (0x1F3FB...0x1F3FF).contains(scalar.value) }
+
+    /// C0, DEL and C1: never printed.
+    static func isControl(_ scalar: Unicode.Scalar) -> Bool { scalar.value < 0x20 || (0x7F...0x9F).contains(scalar.value) }
 
     static func isRegional(_ scalar: Unicode.Scalar) -> Bool { (0x1F1E6...0x1F1FF).contains(scalar.value) }
 

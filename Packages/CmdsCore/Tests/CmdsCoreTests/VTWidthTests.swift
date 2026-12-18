@@ -152,4 +152,64 @@ final class VTWidthTests: XCTestCase {
             }
         }
     }
+
+    // MARK: Review cases
+
+    func testEmojiSequencesAreWide() {
+        XCTAssertEqual(VTWidth.width(of: scalars("\u{270C}\u{1F3FD}")), 2)                    // ✌🏽
+        XCTAssertEqual(VTWidth.width(of: scalars("\u{2764}\u{200D}\u{1F525}")), 2)           // ❤‍🔥 without VS16
+        XCTAssertEqual(VTWidth.width(of: scalars("\u{1F1FA}\u{1F1F8}")), 2)                   // 🇺🇸
+        XCTAssertEqual(VTWidth.width(of: scalars("1\u{FE0F}\u{20E3}")), 2)                    // keycap
+        XCTAssertEqual(VTWidth.width(of: scalars("1\u{FE0F}")), 1)                             // no keycap
+        // Selectors count only right after the base.
+        XCTAssertEqual(VTWidth.width(of: scalars("\u{1F469}\u{200D}\u{2695}\u{FE0E}")), 2)
+        XCTAssertEqual(VTWidth.width(of: scalars("\u{2764}\u{FE0F}\u{FE0E}")), 2)
+        XCTAssertEqual(VTWidth.width(of: "\u{07}" as Unicode.Scalar), 0)
+        XCTAssertEqual(VTWidth.width(of: "\u{85}" as Unicode.Scalar), 0)
+    }
+
+    func testZWJRules() {
+        // Marks still extend after a ZWJ; modifiers do not.
+        XCTAssertTrue(VTWidth.extends("\u{093E}", cluster: scalars("\u{0915}\u{094D}\u{200D}")))
+        XCTAssertTrue(VTWidth.extends("\u{FE0F}", cluster: scalars("\u{2764}\u{200D}")))
+        XCTAssertFalse(VTWidth.extends("\u{1F3FB}", cluster: scalars("\u{1F600}\u{200D}")))
+        XCTAssertFalse(VTWidth.extends("\u{1F469}", cluster: scalars("\u{1F3FB}\u{200D}")))
+    }
+
+    func testWideningInInsertModeShiftsTheRow() {
+        var screen = VTScreen(rows: 1, columns: 6)
+        printAll(&screen, "ABC")
+        screen.setInsert(true)
+        screen.moveTo(row: 0, column: 0)
+        printAll(&screen, "\u{2764}\u{FE0F}")
+        XCTAssertEqual(screen.grid[0].text, "\u{2764}\u{FE0F}ABC")
+        XCTAssertEqual(screen.cursorColumn, 2)
+    }
+
+    func testOneColumnScreenHasNoHalves() {
+        var screen = VTScreen(rows: 2, columns: 1)
+        printAll(&screen, "中")
+        XCTAssertEqual(screen.grid[0].cells[0].width, 1)
+        printAll(&screen, "\u{2764}\u{FE0F}")
+        XCTAssertTrue(screen.grid.allSatisfy { $0.cells.allSatisfy { $0.width == 1 } })
+    }
+
+    func testCursorMoveEndsTheCluster() {
+        var screen = VTScreen(rows: 1, columns: 6)
+        printAll(&screen, "\u{1F1FA}")
+        screen.cursorForward(1)
+        screen.cursorBackward(1)
+        printAll(&screen, "\u{1F1F8}")
+        XCTAssertEqual(screen.grid[0].cells[0].text, "\u{1F1FA}")
+    }
+
+    func testRepeatUsesTheIntrinsicWidth() {
+        var screen = VTScreen(rows: 1, columns: 6)
+        screen.setAutowrap(false)
+        screen.moveTo(row: 0, column: 5)
+        printAll(&screen, "\u{2764}\u{FE0F}")
+        screen.moveTo(row: 0, column: 0)
+        screen.repeatLast(1)
+        XCTAssertEqual(screen.grid[0].cells[0].width, 2)
+    }
 }
