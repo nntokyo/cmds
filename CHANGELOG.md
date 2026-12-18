@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.147.0] - 2026-12-18
+
 ### Fixed
 
 - iPhone chat: tapping an answer that the Mac could not press now says so ("the question changed", or "the agent
