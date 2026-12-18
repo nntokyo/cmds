@@ -148,7 +148,7 @@ public struct VTTerminal: Sendable {
 
     private mutating func handle(_ action: VTAction, _ events: inout [VTEvent]) {
         if case .print(let scalar) = action {
-            screen.printScalar(scalar)
+            screen.printScalar(screen.charset.map(scalar))
             return
         }
         screen.endCluster()
@@ -171,13 +171,26 @@ public struct VTTerminal: Sendable {
             screen.newLine()
             if newLineMode { screen.carriageReturn() }
         case 0x0D: screen.carriageReturn()
-        default: break // SO/SI and the rest: UTF-8 only, nothing to do
+        case 0x0E: screen.charset.gl = 1 // SO: G1 into GL
+        case 0x0F: screen.charset.gl = 0 // SI: G0 into GL
+        default: break
         }
     }
 
     private mutating func esc(_ intermediates: [UInt8], _ final: UInt8) {
-        guard intermediates.isEmpty else { return } // charset designations (ESC ( B): UTF-8 only
+        if intermediates.count == 1 {
+            // SCS: ESC ( ) * + designate G0–G3.
+            guard let slot = [UInt8(ascii: "("), UInt8(ascii: ")"), UInt8(ascii: "*"), UInt8(ascii: "+")]
+                .firstIndex(of: intermediates[0]), let set = VTCharset(final: final) else { return }
+            screen.charset.slots[slot] = set
+            return
+        }
+        guard intermediates.isEmpty else { return }
         switch final {
+        case UInt8(ascii: "N"): screen.charset.singleShift = 2                 // SS2
+        case UInt8(ascii: "O"): screen.charset.singleShift = 3                 // SS3
+        case UInt8(ascii: "n"): screen.charset.gl = 2                          // LS2
+        case UInt8(ascii: "o"): screen.charset.gl = 3                          // LS3
         case UInt8(ascii: "7"): screen.saveCursor()
         case UInt8(ascii: "8"): screen.restoreCursor()
         case UInt8(ascii: "D"): screen.newLine()                              // IND
@@ -424,6 +437,7 @@ public struct VTTerminal: Sendable {
         screen.setScrollRegion(top: 1, bottom: 0)
         // DECLRMM is off again, so CSI s saves the cursor.
         screen.setHorizontalMarginsEnabled(false)
+        screen.charset = VTCharsetState()
         screen.saved = nil
     }
 

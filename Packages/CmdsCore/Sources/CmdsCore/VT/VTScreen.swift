@@ -85,12 +85,14 @@ public struct VTScreen: Sendable {
     public internal(set) var rightMargin: Int
     /// DECLRMM (mode 69): CSI s with parameters sets the left and right margins.
     public internal(set) var horizontalMarginsEnabled = false
+    /// Designated and invoked character sets (one state for both screens, as libghostty carries it over).
+    var charset = VTCharsetState()
     public internal(set) var autowrap = true
     public internal(set) var originMode = false
     public internal(set) var insertMode = false
     /// Columns with a tab stop, ascending.
     var tabStops: [Int]
-    typealias SavedCursor = (row: Int, column: Int, style: VTStyle, origin: Bool, wrap: Bool)
+    typealias SavedCursor = (row: Int, column: Int, style: VTStyle, origin: Bool, wrap: Bool, charset: VTCharsetState)
     /// DECSC's cursor (each screen has its own).
     var saved: SavedCursor?
     /// The alternate screen is shown (47, 1047, 1049).
@@ -721,7 +723,7 @@ public struct VTScreen: Sendable {
 
     /// DECSC
     mutating func saveCursor() {
-        saved = (cursorRow, cursorColumn, style, originMode, pendingWrap)
+        saved = (cursorRow, cursorColumn, style, originMode, pendingWrap, charset)
     }
 
     /// DECRC: without a saved cursor, home with the default style. The pending wrap comes back only on the same
@@ -732,11 +734,13 @@ public struct VTScreen: Sendable {
             originMode = false
             moveTo(row: 0, column: 0)
             style = VTStyle()
+            charset = VTCharsetState()
             return
         }
         cursorRow = min(saved.row, rows - 1)
         cursorColumn = min(saved.column, columns - 1)
         style = saved.style
+        charset = saved.charset
         originMode = saved.origin
         // In origin mode the cursor stays inside the region, which may have moved since.
         if originMode { cursorRow = min(max(cursorRow, scrollTop), scrollBottom) }
