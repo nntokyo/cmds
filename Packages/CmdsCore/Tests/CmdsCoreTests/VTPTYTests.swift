@@ -90,4 +90,50 @@ final class VTPTYTests: XCTestCase {
             XCTAssertEqual((error as? VTPTY.Failure)?.call, "posix_spawn")
         }
     }
+
+    func testWaitStatusDecoding() {
+        XCTAssertEqual(VTPTY.decode(0), .exited(0))
+        XCTAssertEqual(VTPTY.decode(3 << 8), .exited(3))
+        XCTAssertEqual(VTPTY.decode(SIGKILL), .signaled(SIGKILL))
+        XCTAssertNil(VTPTY.decode(0x7F | (SIGSTOP << 8)), "a stop is not an end")
+    }
+
+    func testSignalDoesNotWaitBehindABlockingWait() throws {
+        let pty = try VTPTY(executable: "/bin/sleep", arguments: ["sleep", "30"], environment: [],
+                            workingDirectory: nil, size: VTPTYSize(rows: 5, columns: 20))
+        let ended = expectation(description: "ended")
+        DispatchQueue.global().async {
+            XCTAssertEqual(pty.exitStatus(wait: true), .signaled(SIGTERM))
+            ended.fulfill()
+        }
+        usleep(200_000) // the waiter is inside waitid
+        pty.signal(SIGTERM)
+        wait(for: [ended], timeout: 5)
+    }
+
+    func testReleasedWhileRunningIsReapedLater() throws {
+        var pty: VTPTY? = try VTPTY(executable: "/bin/sh", arguments: ["sh", "-c", "sleep 0.3"], environment: [],
+                                    workingDirectory: nil, size: VTPTYSize(rows: 5, columns: 20))
+        let pid = pty!.pid
+        pty = nil
+        let deadline = Date().addingTimeInterval(5)
+        var gone = false
+        while Date() < deadline {
+            // kill(pid, 0) fails with ESRCH only once the process is reaped (a zombie still exists).
+            if kill(pid, 0) != 0, errno == ESRCH { gone = true; break }
+            usleep(50_000)
+        }
+        XCTAssertTrue(gone, "no zombie left behind")
+    }
+
+    func testConcurrentWritesStayWhole() throws {
+        let pty = try VTPTY(executable: "/bin/sh", arguments: ["sh", "-c", "stty raw -echo; head -c 40000 > /dev/null; echo done"],
+                            environment: ["PATH=/usr/bin:/bin"], workingDirectory: nil,
+                            size: VTPTYSize(rows: 5, columns: 20))
+        usleep(200_000)
+        DispatchQueue.concurrentPerform(iterations: 4) { index in
+            try? pty.write([UInt8](repeating: UInt8(ascii: "a") + UInt8(index), count: 10_000))
+        }
+        XCTAssertEqual(pty.exitStatus(wait: true), .exited(0))
+    }
 }
