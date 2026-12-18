@@ -83,6 +83,36 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
 
 Each stage is its own issue and PR series, with an adversarial review (agy). Every merge runs the corpus in CI.
 
+## Stage 2 plan (pull requests)
+
+Each PR adds code to CmdsCore only (`Sources/CmdsCore/VT/`). Nothing in the app calls it yet. Every PR has unit tests and a
+random-input test that checks the grid keeps its size and nothing traps.
+
+1. **Parser** (`VTParser`): DEC state machine, UTF-8 with maximal-subpart replacement, CSI with `:` sub-parameters, OSC,
+   DCS, SOS/PM/APC. Bounds: 32 parameters, 16 sub-parameters each, 4 intermediates, 1 MiB strings. DEL ignored in
+   escape and DCS states; C0 other than BEL, CAN, SUB and ESC ignored inside OSC.
+2. **Screen basics** (`VTScreen`): cells with styles, print with pending wrap (set only while autowrap is on; cleared
+   by BS, tabs, ICH, DECRC on another column), cursor moves with one-sided margins, erase/insert/delete that never
+   leave half a wide character, scroll regions (scrollback only from a full-screen region), tab stops, explicit `0`
+   parameters read as `1` where the default is `1`.
+3. **Graphemes and widths** (`VTWidth`): grapheme clusters kept across read chunks (the base is written at once and
+   the cell grows), regional-indicator pairs, emoji modifiers only on modifier bases, VS15/VS16 only on emoji, widths
+   from Unicode East Asian Width and Emoji_Presentation tables generated into a source file. At most 32 scalars per
+   cell.
+4. **Screens and modes**: 47, 1047 and 1049 kept apart; per-screen saved cursor, margins, origin mode and keyboard
+   flags; mouse modes switched off only by their own number; multi-parameter SM/RM; RIS resets everything; DA, DSR
+   (origin-relative) and DECXCPR replies.
+5. **SGR and OSC** (`VTTerminal`): SGR colours with missing arguments ignored without running them as other codes;
+   OSC 0/2/7 (local host only)/8/9/9;4/52 (target kept; reads asked, never answered silently)/133/777 with field-exact
+   parsing and length caps; the link table reference-counted and capped.
+6. **Scrollback and resize**: a ring buffer for the scrollback; same-size resize does nothing; shrinking trims blank
+   rows below the cursor first and never evicts the cursor's row; the alternate screen is resized without reflow and
+   the primary screen is resized with it; reflow bounded to the scrollback limit, wide characters kept whole, saved
+   cursor moved with its text.
+7. **Corpus check**: recorded byte streams from real sessions replayed through the engine and compared cell by cell
+   with libghostty's screens (read through `TerminalSurface.visibleStyledRows` in a DEBUG API). Differences are listed
+   per case; stage 3 starts when the agreed cases match.
+
 ## Risks
 
 - Correctness across the long tail of programs: the corpus and side-by-side running are the guard. Nothing switches
