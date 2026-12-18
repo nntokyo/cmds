@@ -163,7 +163,8 @@ public struct VTScreen: Sendable {
         text.unicodeScalars.append(scalar)
         let width = VTWidth.width(of: scalar)
         guard width > 0, let at = print(text, width: width) else {
-            if width == 0 { appendToPrevious(text) }
+            // A zero-width character that breaks from the previous grapheme is dropped, as libghostty does.
+            if width == 0, !VTWidth.isDroppedAlone(scalar) { appendToPrevious(text) }
             return
         }
         cluster = Cluster(row: at.row, column: at.column, scalars: [scalar], text: text, width: width,

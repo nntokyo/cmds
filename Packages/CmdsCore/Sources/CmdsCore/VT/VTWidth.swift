@@ -60,9 +60,54 @@ public enum VTWidth {
         if last.value == 0x200D, isPictograph(scalar) { return isPictograph(first) }
         // The second regional indicator of a flag (GB12/13): only pairs.
         if isRegional(scalar) { return cluster.count == 1 && isRegional(first) }
-        // Marks, format characters (ZWJ, tags), variation selectors, Hangul medial/final jamo (GB9, GB9a).
+        // Hangul medial and final jamo only inside a syllable (GB6-GB8).
+        if let joins = hangulJoins(scalar, after: last) { return joins }
+        // Format characters other than joiners and tags break (GB4/GB5).
+        if isGraphemeControl(scalar) { return false }
+        // Marks, ZWJ, ZWNJ, tags, variation selectors (GB9, GB9a).
         if contains(VTWidthTables.zeroWidth, v) { return true }
         return scalar.properties.generalCategory == .spacingMark
+    }
+
+    /// A zero-width character that never joins what came before it: libghostty (grapheme clustering, mode 2027)
+    /// drops it instead of storing it in the previous cell.
+    static func isDroppedAlone(_ scalar: Unicode.Scalar) -> Bool {
+        isGraphemeControl(scalar) || hangulJoins(scalar, after: "a") != nil
+    }
+
+    /// Format characters with Grapheme_Cluster_Break=Control (ZWSP, LRM/RLM, bidi controls, WJ, BOM…): all Cf
+    /// except ZWNJ, ZWJ, the Prepend ones and the tag characters, plus the line and paragraph separators.
+    static func isGraphemeControl(_ scalar: Unicode.Scalar) -> Bool {
+        let v = scalar.value
+        switch scalar.properties.generalCategory {
+        case .lineSeparator, .paragraphSeparator: return true
+        case .format:
+            if v == 0x200C || v == 0x200D || (0xE0020...0xE007F).contains(v) { return false }
+            let prepend: [ClosedRange<UInt32>] = [0x0600...0x0605, 0x06DD...0x06DD, 0x070F...0x070F, 0x0890...0x0891,
+                                                  0x08E2...0x08E2, 0x110BD...0x110BD, 0x110CD...0x110CD]
+            return !prepend.contains { $0.contains(v) }
+        default: return false
+        }
+    }
+
+    /// For a Hangul medial vowel (V) or final consonant (T): whether it joins `last` (L+V, V+V, LV+V; V+T, T+T,
+    /// LV+T, LVT+T). nil for other scalars.
+    static func hangulJoins(_ scalar: Unicode.Scalar, after last: Unicode.Scalar) -> Bool? {
+        enum Jamo { case l, v, t, lv, lvt, other }
+        func kind(_ value: UInt32) -> Jamo {
+            switch value {
+            case 0x1100...0x115F, 0xA960...0xA97C: return .l
+            case 0x1160...0x11A7, 0xD7B0...0xD7C6: return .v
+            case 0x11A8...0x11FF, 0xD7CB...0xD7FB: return .t
+            case 0xAC00...0xD7A3: return (value - 0xAC00) % 28 == 0 ? .lv : .lvt
+            default: return .other
+            }
+        }
+        switch kind(scalar.value) {
+        case .v: return [.l, .v, .lv].contains(kind(last.value))
+        case .t: return [.v, .t, .lv, .lvt].contains(kind(last.value))
+        default: return nil
+        }
     }
 
     static func isEmoji(_ scalar: Unicode.Scalar) -> Bool { contains(VTWidthTables.emoji, scalar.value) }
