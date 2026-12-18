@@ -83,6 +83,12 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
      `input/mouse_encode.zig` (X10, UTF-8, SGR, urxvt and SGR-pixel reports; moves sent once per cell; drags outside
      the view only with a button held) and `input/paste.zig` (xterm's unsafe bytes as spaces, the 2004 frame,
      newlines as CR without it, the safety checks). Their tests' cases are ported one for one.
+   - **Process** (`VTPTY`, `VTShellCommand`): a pty set up as libghostty sets it up (IUTF8 on, the master
+     close-on-exec, a new session whose controlling terminal is the tty, the usual signals back to their defaults),
+     started with `posix_spawn` (`POSIX_SPAWN_SETSID` and opening the tty by name make it the controlling terminal,
+     so no Swift code runs after a fork). The shell runs as libghostty runs it on macOS:
+     `/usr/bin/login [-q] -flp USER /bin/bash --noprofile --norc -c "exec -l SHELL"`. Next: the environment and
+     shell integration, compared with what libghostty gives a shell.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
