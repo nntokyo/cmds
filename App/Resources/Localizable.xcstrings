@@ -11160,6 +11160,60 @@
         }
       }
     },
+    "None left": {
+      "comment": "Schedules window: Next Run of a schedule that is on but will not run again",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予定なし"
+          }
+        }
+      }
+    },
+    "Duplicate…": {
+      "comment": "Schedules window: list menu item that opens the editor with a copy of the schedule",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製…"
+          }
+        }
+      }
+    },
+    "Turn On": {
+      "comment": "Schedules window: list menu item",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オンにする"
+          }
+        }
+      }
+    },
+    "New Schedule…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいスケジュール…"
+          }
+        }
+      }
+    },
+    "copy": {
+      "comment": "schedule editor: added to the name of a duplicated schedule",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "のコピー"
+          }
+        }
+      }
+    },
     "Off": {
       "comment": "assistant state\nSettings › Assistant: no morning / evening summary (#614)\nshow subagents",
       "localizations": {

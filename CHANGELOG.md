@@ -9,6 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Schedules window (#1045): Return edits, Space turns on or off, Delete removes, ⌘N adds and ⌘D duplicates the
+  selected schedule; a right-click menu on the list with Edit, Duplicate, Run Now, Skip Next Run, Cancel Run, Turn
+  On/Off and Remove.
+
+### Changed
+
+- Schedules window (#1045): the window and its columns keep their size and place; Next Run says Off or None left
+  instead of a dash; the editor sheet can be resized (the prompt box grows); a new schedule shows what is missing once
+  something has been entered, not in red at once; + while an editor is open brings it to the front.
+
+### Added
+
 - `cmds accounts switch --cancel [--pane P | --all]` (API `account.switch_cancel`) drops account switches that wait (#1044).
 
 ### Fixed

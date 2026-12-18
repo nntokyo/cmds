@@ -231,6 +231,13 @@ the selected schedule (or of all schedules) with why each ended as it did. `cmds
 
 Run Now runs a schedule at once (also one that is off); Cancel Run stops an active run (nothing more is typed).
 
+In the list (#1045): **Return** edits the selected schedule, **Space** turns it on or off, **Delete** removes it (after
+asking), **⌘N** adds one and **⌘D** duplicates it (the editor opens with a copy named "… copy"; nothing is added until
+Save). Right-click a row for the same and Run Now, Skip Next Run and Cancel Run. Next Run says **Off** for a schedule
+that is off and **None left** for one that is on but will not run again. The window and its columns keep their size and
+place. The editor sheet can be resized (the prompt box grows with it); a new schedule shows what is missing once
+something has been entered.
+
 **On the iPhone/iPad**: ⋯ › **Schedules** shows the same list and the recent runs (with a cmds release after 0.13.0 on
 the Mac and the companion). The phone gets each schedule's name, trigger, kind of action, next run and results, never
 its prompt, command, text, folder or session. With 0.45.0 or later on both, each schedule has a switch that turns it

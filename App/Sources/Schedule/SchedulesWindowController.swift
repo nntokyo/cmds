@@ -10,7 +10,7 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
     static let shared = SchedulesWindowController()
 
     private var runner: ScheduleRunner { AppController.shared.scheduleRunner }
-    private let table = NSTableView()
+    private let table = ScheduleListTable()
     private let historyTable = NSTableView()
     private let addRemove = NSSegmentedControl()
     private let editButton = NSButton(title: String(localized: "Edit…"), target: nil, action: nil)
@@ -89,7 +89,12 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         super.init(window: window)
         window.delegate = self
         buildContent()
+        restoredFrame = window.setFrameUsingName(Self.frameName)
+        window.setFrameAutosaveName(Self.frameName)
     }
+
+    private static let frameName = "cmds.schedules"
+    private var restoredFrame = false
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
@@ -101,7 +106,8 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
             MainActor.assumeIsolated { SchedulesWindowController.shared.refresh() }
         }
         refresh()
-        if window?.isVisible != true { window?.center() }
+        // Where it was last (the frame is saved by name); centred only the first time.
+        if window?.isVisible != true, !restoredFrame { window?.center() }
         super.showWindow(sender)
         window?.makeKeyAndOrderFront(sender)
         refreshTimer?.invalidate()
@@ -143,6 +149,23 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         table.target = self
         table.doubleAction = #selector(editSchedule)
         table.setAccessibilityIdentifier("cmds.schedules.table")
+        table.autosaveName = "cmds.schedules.table"
+        table.autosaveTableColumns = true
+        // Keys in the list (#1045): Return edits, Delete removes, Space turns on or off, ⌘N adds, ⌘D duplicates.
+        table.onKey = { [weak self] key in
+            guard let self else { return false }
+            switch key {
+            case .edit: self.editSchedule()
+            case .remove: self.removeSchedule()
+            case .toggle: self.toggleSelected()
+            case .add: self.addSchedule()
+            case .duplicate: self.duplicateSchedule()
+            }
+            return true
+        }
+        let menu = NSMenu()
+        menu.delegate = self
+        table.menu = menu
 
         for column in HistoryColumn.allCases {
             let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("history." + column.rawValue))
@@ -156,6 +179,8 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         historyTable.usesAlternatingRowBackgroundColors = true
         historyTable.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         historyTable.setAccessibilityIdentifier("cmds.schedules.history")
+        historyTable.autosaveName = "cmds.schedules.history"
+        historyTable.autosaveTableColumns = true
 
         addRemove.segmentCount = 2
         addRemove.setImage(NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "Add Schedule")), forSegment: 0)
@@ -322,7 +347,10 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
             } else if let next = entry.nextFireAt, entry.schedule.enabled {
                 field.stringValue = ScheduleStrings.time(next)
             } else {
-                field.stringValue = "–"
+                // Off, or on with no run left (its end date passed, a one-time run done): said, not a bare dash.
+                field.stringValue = entry.schedule.enabled
+                    ? String(localized: "None left", comment: "Schedules window: Next Run of a schedule that is on but will not run again")
+                    : String(localized: "Off", comment: "Schedules window: Next Run of a schedule that is turned off")
                 field.textColor = .secondaryLabelColor
             }
         case .last:
@@ -422,9 +450,34 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         editor.begin(on: window)
     }
 
-    private func openEditor(_ schedule: Schedule?) {
-        guard let window, editor == nil else { return }
-        let editor = ScheduleEditorController(schedule: schedule)
+    /// Duplicate (⌘D, the list's menu): the editor filled in with the selected schedule as a new one (#1045).
+    @objc private func duplicateSchedule() {
+        guard let entry = selectedEntry, !runner.readOnly else { return }
+        openEditor(nil, duplicating: entry.schedule)
+    }
+
+    /// Space in the list: the selected schedule on or off, as its checkbox.
+    @objc private func toggleSelected() {
+        // The On column wherever it was dragged to (the columns' order is kept).
+        let column = table.column(withIdentifier: NSUserInterfaceItemIdentifier(Column.enabled.rawValue))
+        guard !runner.readOnly, table.selectedRow >= 0, column >= 0,
+              let checkbox = table.view(atColumn: column, row: table.selectedRow, makeIfNecessary: true) as? NSButton else { return }
+        checkbox.state = checkbox.state == .on ? .off : .on
+        enabledToggled(checkbox)
+    }
+
+    @objc private func removeSelected() { removeSchedule() }
+    @objc private func addFromMenu() { addSchedule() }
+
+    private func openEditor(_ schedule: Schedule?, duplicating copy: Schedule? = nil) {
+        guard let window else { return }
+        // An editor already open: brought to the front instead of a click that does nothing.
+        if let editor {
+            editor.window?.makeKeyAndOrderFront(nil)
+            NSSound.beep()
+            return
+        }
+        let editor = copy.map(ScheduleEditorController.init(duplicating:)) ?? ScheduleEditorController(schedule: schedule)
         self.editor = editor
         editor.onClose = { [weak self] in
             self?.editor = nil
@@ -492,5 +545,65 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         alert.messageText = String(localized: "Schedules")
         alert.informativeText = text
         if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+    }
+}
+
+// MARK: - The list's menu (#1045)
+
+extension SchedulesWindowController: NSMenuDelegate {
+    /// Right-click (or Control-click) on a row: what the buttons do, for that row.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let row = table.clickedRow
+        if row >= 0, row != table.selectedRow { table.selectRowIndexes([row], byExtendingSelection: false) }
+        let writable = !runner.readOnly
+        guard row >= 0, let entry = selectedEntry else {
+            let add = menu.addItem(withTitle: String(localized: "New Schedule…"), action: #selector(addFromMenu), keyEquivalent: "")
+            add.target = self
+            add.isEnabled = writable
+            return
+        }
+        func item(_ title: String, _ action: Selector, enabled: Bool) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.isEnabled = enabled
+        }
+        item(String(localized: "Edit…"), #selector(editSchedule), enabled: writable)
+        item(String(localized: "Duplicate…", comment: "Schedules window: list menu item that opens the editor with a copy of the schedule"),
+             #selector(duplicateSchedule), enabled: writable)
+        menu.addItem(.separator())
+        item(String(localized: "Run Now"), #selector(runNow), enabled: writable && entry.activeRun == nil)
+        item(String(localized: "Skip Next Run"), #selector(skipNext), enabled: writable && entry.schedule.enabled && entry.nextFireAt != nil)
+        if entry.activeRun != nil { item(String(localized: "Cancel Run"), #selector(cancelRun), enabled: true) }
+        item(entry.schedule.enabled ? String(localized: "Turn Off", comment: "Schedules window: list menu item")
+                                    : String(localized: "Turn On", comment: "Schedules window: list menu item"),
+             #selector(toggleSelected), enabled: writable)
+        menu.addItem(.separator())
+        item(String(localized: "Remove…", comment: "Schedules window: list menu item"), #selector(removeSelected), enabled: writable)
+    }
+}
+
+/// The schedules list, with keys for the common actions (#1045).
+final class ScheduleListTable: NSTableView {
+    enum Key { case edit, remove, toggle, add, duplicate }
+    /// True when the key was handled.
+    var onKey: ((Key) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        var key: Key?
+        if mods == .command, chars == "n" { key = .add }
+        else if mods == .command, chars == "d" { key = .duplicate }
+        else if mods.isEmpty || mods == .command {
+            switch event.keyCode {
+            case 36, 76: if mods.isEmpty { key = .edit }          // Return, Enter
+            case 51, 117: key = .remove                            // Delete, Forward Delete (also ⌘⌫)
+            case 49: if mods.isEmpty { key = .toggle }             // Space
+            default: break
+            }
+        }
+        if let key, (key == .add || selectedRow >= 0), onKey?(key) == true { return }
+        super.keyDown(with: event)
     }
 }
