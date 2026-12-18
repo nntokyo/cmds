@@ -125,6 +125,13 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
+   - **Sprites** (`VTSprite`): the characters libghostty draws itself so lines join across cells whatever the
+     font, into an 8-bit cell bitmap with a quarter-cell padding (`font/sprite/canvas.zig`). So far box drawing
+     (U+2500–257F) and block elements (U+2580–259F), from `draw/box.zig` and `draw/block.zig`. Checked against
+     libghostty's reference images (`VTFixtures/sprites`, from `font/sprite/testdata`) at its four sizes: the
+     rectangle glyphs match pixel for pixel; the arcs and diagonals, antialiased by Core Graphics instead of z2d,
+     within 32/255 per pixel and 7% of their ink. Not yet: geometric shapes, braille, powerline, branch drawing and
+     the legacy computing symbols, and the cursor and underline sprites.
    - **Font metrics** (`VTFontMetrics`): the face read as `font/face/coretext.zig` reads it (`hhea`, `OS/2` with
      its typo metrics when the font asks, `post`; the widest printable ASCII advance; "水" for the ideograph width)
      and the cell computed as `font/Metrics.zig` does (rounded width and height, the line gap split, the baseline
