@@ -1,0 +1,184 @@
+import CoreGraphics
+import Foundation
+
+/// An 8-bit coverage bitmap of one cell with room around it (#1047 stage 4 step 3), as libghostty's
+/// `font/sprite/canvas.zig`: drawing coordinates start at the cell's top-left corner, inside a padding of a quarter
+/// of the cell on each side that glyphs may draw into. Rectangles set whole pixels; lines and curves are
+/// antialiased (Core Graphics here, z2d there).
+public struct VTSpriteCanvas: Equatable {
+    public let width: Int
+    public let height: Int
+    public let paddingX: Int
+    public let paddingY: Int
+    /// Row-major, `(width + 2 * paddingX) × (height + 2 * paddingY)`, top row first; 0 is empty, 255 full.
+    public internal(set) var pixels: [UInt8]
+
+    public var stride: Int { width + 2 * paddingX }
+    public var rows: Int { height + 2 * paddingY }
+
+    public init(width: Int, height: Int, paddingX: Int, paddingY: Int) {
+        self.width = width
+        self.height = height
+        self.paddingX = paddingX
+        self.paddingY = paddingY
+        pixels = [UInt8](repeating: 0, count: (width + 2 * paddingX) * (height + 2 * paddingY))
+    }
+
+    /// The pixel at cell coordinates (negative and past the cell reach the padding); outside the bitmap ignored.
+    mutating func pixel(_ x: Int, _ y: Int, _ value: UInt8) {
+        let px = x + paddingX, py = y + paddingY
+        guard px >= 0, py >= 0, px < stride, py < rows else { return }
+        pixels[py * stride + px] = value
+    }
+
+    func value(_ x: Int, _ y: Int) -> UInt8 {
+        let px = x + paddingX, py = y + paddingY
+        guard px >= 0, py >= 0, px < stride, py < rows else { return 0 }
+        return pixels[py * stride + px]
+    }
+
+    mutating func rect(x: Int, y: Int, width: Int, height: Int, _ value: UInt8 = 255) {
+        guard width > 0, height > 0 else { return }
+        for row in y..<(y + height) {
+            for column in x..<(x + width) { pixel(column, row, value) }
+        }
+    }
+
+    /// The rectangle between two corners, in either order.
+    mutating func box(_ x0: Int, _ y0: Int, _ x1: Int, _ y1: Int, _ value: UInt8 = 255) {
+        rect(x: min(x0, x1), y: min(y0, y1), width: abs(x1 - x0), height: abs(y1 - y0), value)
+    }
+
+    /// Strokes a path (cell coordinates, y down) with butt caps, antialiased, painting full coverage over what is
+    /// there (z2d's opaque pattern with the `.over` operator on an alpha surface).
+    mutating func stroke(width lineWidth: Double, _ build: (CGMutablePath) -> Void) {
+        let path = CGMutablePath()
+        build(path)
+        draw { context in
+            context.addPath(path)
+            context.setLineWidth(lineWidth)
+            context.setLineCap(.butt)
+            context.setLineJoin(.miter)
+            context.strokePath()
+        }
+    }
+
+    mutating func fill(_ build: (CGMutablePath) -> Void) {
+        let path = CGMutablePath()
+        build(path)
+        draw { context in
+            context.addPath(path)
+            context.fillPath()
+        }
+    }
+
+    mutating func line(from p0: CGPoint, to p1: CGPoint, width lineWidth: Double) {
+        stroke(width: lineWidth) { path in
+            path.move(to: p0)
+            path.addLine(to: p1)
+        }
+    }
+
+    /// Draws into the bitmap through an alpha-only Core Graphics context with y pointing down and the origin at the
+    /// cell's top-left corner.
+    private mutating func draw(_ body: (CGContext) -> Void) {
+        let stride = self.stride, rows = self.rows, paddingX = self.paddingX, paddingY = self.paddingY
+        pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: stride, height: rows, bitsPerComponent: 8,
+                                          bytesPerRow: stride, space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return }
+            context.translateBy(x: 0, y: CGFloat(rows))
+            context.scaleBy(x: 1, y: -1)
+            context.translateBy(x: CGFloat(paddingX), y: CGFloat(paddingY))
+            context.setShouldAntialias(true)
+            context.setAllowsAntialiasing(true)
+            context.setFillColor(gray: 0, alpha: 1)
+            context.setStrokeColor(gray: 0, alpha: 1)
+            body(context)
+        }
+    }
+}
+
+/// Characters libghostty draws itself instead of taking them from the font (`font/sprite/Face.zig`), so lines
+/// join across cells whatever the font. Ported so far: box drawing (U+2500–257F) and block elements (U+2580–259F).
+public enum VTSprite {
+    /// Whether `codepoint` is drawn here.
+    public static func draws(_ codepoint: UInt32) -> Bool {
+        (0x2500...0x259F).contains(codepoint)
+    }
+
+    /// The glyph for `codepoint` in a cell of `metrics`, with a padding of a quarter cell; nil when not drawn here.
+    public static func render(_ codepoint: UInt32, metrics: VTFontMetrics) -> VTSpriteCanvas? {
+        guard draws(codepoint) else { return nil }
+        var canvas = VTSpriteCanvas(width: metrics.cellWidth, height: metrics.cellHeight,
+                                    paddingX: metrics.cellWidth / 4, paddingY: metrics.cellHeight / 4)
+        draw(codepoint, on: &canvas, metrics: metrics)
+        return canvas
+    }
+
+    static func draw(_ codepoint: UInt32, on canvas: inout VTSpriteCanvas, metrics: VTFontMetrics) {
+        switch codepoint {
+        case 0x2500...0x257F: VTSpriteBox.draw(codepoint, &canvas, metrics)
+        case 0x2580...0x259F: VTSpriteBlock.draw(codepoint, &canvas, metrics)
+        default: break
+        }
+    }
+}
+
+// MARK: Shared (draw/common.zig)
+
+enum VTSpriteThickness {
+    case superLight, light, heavy
+
+    func pixels(_ base: Int) -> Int {
+        switch self {
+        case .superLight: return max(base / 2, 1)
+        case .light: return base
+        case .heavy: return base * 2
+        }
+    }
+}
+
+/// Shades of a block (`Shade`).
+enum VTSpriteShade: UInt8 {
+    case off = 0x00, light = 0x40, medium = 0x80, dark = 0xC0, on = 0xFF
+}
+
+/// A fraction of the cell (`Fraction`): `min` rounds from the far edge, `max` from the near one, so two fills that
+/// meet at the same fraction share no pixel and leave none out.
+enum VTSpriteFraction {
+    static func min(_ fraction: Double, _ size: Int) -> Int {
+        let s = Double(size)
+        return Int(s - ((1 - fraction) * s).rounded())
+    }
+
+    static func max(_ fraction: Double, _ size: Int) -> Int {
+        Int((fraction * Double(size)).rounded())
+    }
+}
+
+extension VTSpriteCanvas {
+    /// `common.fill`: the part of the cell between fractions.
+    mutating func fill(_ metrics: VTFontMetrics, _ x0: Double, _ x1: Double, _ y0: Double, _ y1: Double) {
+        box(VTSpriteFraction.min(x0, metrics.cellWidth), VTSpriteFraction.min(y0, metrics.cellHeight),
+            VTSpriteFraction.max(x1, metrics.cellWidth), VTSpriteFraction.max(y1, metrics.cellHeight))
+    }
+
+    mutating func hlineMiddle(_ metrics: VTFontMetrics, _ thickness: VTSpriteThickness) {
+        let px = thickness.pixels(metrics.boxThickness)
+        hline(0, metrics.cellWidth, Swift.max(metrics.cellHeight - px, 0) / 2, px)
+    }
+
+    mutating func vlineMiddle(_ metrics: VTFontMetrics, _ thickness: VTSpriteThickness) {
+        let px = thickness.pixels(metrics.boxThickness)
+        vline(0, metrics.cellHeight, Swift.max(metrics.cellWidth - px, 0) / 2, px)
+    }
+
+    mutating func hline(_ x1: Int, _ x2: Int, _ y: Int, _ thickness: Int) {
+        box(x1, y, x2, y + thickness)
+    }
+
+    mutating func vline(_ y1: Int, _ y2: Int, _ x: Int, _ thickness: Int) {
+        box(x, y1, x + thickness, y2)
+    }
+}
