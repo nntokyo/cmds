@@ -97,6 +97,10 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
     private static let frameName = "cmds.schedules"
     /// Tests: the row the list's menu is for, as a right-click on it.
     var debugMenuRow: Int?
+    #if DEBUG
+    /// Tests (#1056): the last removal question and the schedules it is about.
+    var debugRemoval: (alert: NSAlert, ids: [String])?
+    #endif
     private var restoredFrame = false
 
     @available(*, unavailable)
@@ -595,6 +599,22 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
     private func removeSchedule(_ given: [ScheduleListEntry]? = nil) {
         let chosen = given ?? selectedEntries
         guard !chosen.isEmpty, !runner.readOnly, let window else { return }
+        let (alert, removeResponse) = removalAlert(chosen)
+        let ids = chosen.map(\.schedule.id)
+        #if DEBUG
+        debugRemoval = (alert, ids)
+        #endif
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == removeResponse, let self else { return }
+            self.remove(ids)
+        }
+    }
+
+    /// The question before `chosen` are removed (#1056). Several at once: named (the first few), Remove marked as
+    /// destructive and only clicked (Cancel comes first and takes Esc, and the alert then gives Return to no button);
+    /// one: Return removes it, as before. Also the response Remove gives.
+    private func removalAlert(_ chosen: [ScheduleListEntry]) -> (NSAlert, NSApplication.ModalResponse) {
+        let question = ScheduleRemovalQuestion(names: chosen.map(\.schedule.name), onCount: chosen.filter(\.schedule.enabled).count)
         let alert = NSAlert()
         let running = chosen.contains { $0.activeRun != nil }
         if chosen.count == 1, let entry = chosen.first {
@@ -604,19 +624,58 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
                 : String(localized: "Its history is kept.")
         } else {
             alert.messageText = String(localized: "Remove \(chosen.count) schedules?", comment: "Schedules window: removing several (#1045)")
-            alert.informativeText = running
+            var lines = question.shownNames.map { "• " + $0 }
+            if question.more > 0 {
+                lines.append(String(localized: "and \(question.more) more", comment: "Schedules window (#1056): after the names of the schedules to remove, how many are not named"))
+            }
+            if question.onCount > 0 {
+                lines.append(String(localized: "\(question.onCount) of them are on.", comment: "Schedules window (#1056): how many of the schedules to remove are on"))
+            }
+            lines.append(running
                 ? String(localized: "Their active runs are cancelled. Their history is kept.", comment: "Schedules window: removing several (#1045)")
-                : String(localized: "Their history is kept.", comment: "Schedules window: removing several (#1045)")
+                : String(localized: "Their history is kept.", comment: "Schedules window: removing several (#1045)"))
+            lines.append(String(localized: "Edit › Undo puts them back.", comment: "Schedules window (#1056): removed schedules can be put back"))
+            alert.informativeText = lines.joined(separator: "\n")
         }
-        alert.addButton(withTitle: String(localized: "Remove"))
+        // The first button is the one Return presses, unless it already has a key (Cancel takes Esc).
+        guard !question.removeIsDefault else {
+            alert.addButton(withTitle: String(localized: "Remove"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            return (alert, .alertFirstButtonReturn)
+        }
         alert.addButton(withTitle: String(localized: "Cancel"))
-        let ids = chosen.map(\.schedule.id)
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn, let self else { return }
-            for id in ids {
-                do { try self.runner.remove(id: id, by: .app) } catch { self.showError(error); break }
+        let remove = alert.addButton(withTitle: String(localized: "Remove"))
+        remove.hasDestructiveAction = true
+        return (alert, .alertSecondButtonReturn)
+    }
+
+    /// Removes the schedules `ids` (stopping at an error) and lets Edit › Undo put back the ones it took (#1056).
+    private func remove(_ ids: [String]) {
+        var removed: [String] = []
+        for id in ids {
+            do {
+                try runner.remove(id: id, by: .app)
+                removed.append(id)
+            } catch {
+                showError(error)
+                break
             }
         }
+        guard !removed.isEmpty, let undo = window?.undoManager else { return }
+        undo.registerUndo(withTarget: self) { controller in controller.putBack(removed) }
+        undo.setActionName(removed.count == 1
+            ? String(localized: "Remove Schedule", comment: "Schedules window (#1056): Edit › Undo's action name")
+            : String(localized: "Remove Schedules", comment: "Schedules window (#1056): Edit › Undo's action name"))
+    }
+
+    /// Undo of a removal: each schedule back from Recently Deleted (those that cannot be are named after).
+    private func putBack(_ ids: [String]) {
+        var failed: [String] = []
+        for id in ids {
+            do { try runner.restore(id: id) } catch { failed.append(ScheduleText.error(error)) }
+        }
+        refresh()
+        if !failed.isEmpty { showMessage(failed.joined(separator: "\n")) }
     }
 
     @objc private func enabledToggled(_ sender: NSButton) {
@@ -788,6 +847,12 @@ extension SchedulesWindowController {
             result["menu"] = .array(menu.items.map { .string($0.isSeparatorItem ? "-" : $0.title + ($0.isEnabled ? "" : " (off)")) })
         } else if key.hasPrefix("type-name:") {
             editor?.debugTypeName(String(key.dropFirst("type-name:".count)))
+        } else if key == "confirm-remove" {
+            // Remove clicked in the last removal question (#1056).
+            if let removal = debugRemoval { remove(removal.ids) }
+            debugRemoval = nil
+        } else if key == "undo" {
+            window?.undoManager?.undo()
         } else if key == "close-editor" {
             if let sheet = editor?.window { window?.endSheet(sheet) }
             editor = nil
@@ -815,6 +880,16 @@ extension SchedulesWindowController {
         result["detail"] = .string(detail.stringValue)
         result["editor"] = editor.map { .object($0.debugState) } ?? .null
         result["alert"] = .bool(window?.attachedSheet != nil && editor == nil)
+        if let alert = debugRemoval?.alert {
+            alert.layout()  // as shown: the alert gives the first button Return here
+            result["question"] = .object([
+                "title": .string(alert.messageText), "text": .string(alert.informativeText),
+                "returnPresses": .string(alert.buttons.first { $0.keyEquivalent == "\r" }?.title
+                    ?? (alert.window.defaultButtonCell?.controlView as? NSButton)?.title ?? ""),
+                "keys": .array(alert.buttons.map { .string($0.title + "=" + $0.keyEquivalent.unicodeScalars.map { String($0.value) }.joined(separator: ",")) }),
+                "destructive": .bool(alert.buttons.contains { $0.hasDestructiveAction }),
+            ])
+        }
         if let alert = window?.attachedSheet, editor == nil { window?.endSheet(alert) }
         return result
     }
