@@ -182,6 +182,8 @@ extension AppController {
         guard shown else {
             if let view = pane.chatView {
                 pane.chatPosition = (view.sessionKey ?? "", view.position)
+                // A half-written message waits for the chat to come back (#1028).
+                pane.chatDraft = view.composer.draft.isEmpty ? nil : view.composer.draft
                 pane.container.setOverlay(nil)
                 if pane.id == focusedPane?.id, let view = pane.terminal?.view { view.window?.makeFirstResponder(view) }
             }
@@ -216,7 +218,8 @@ extension AppController {
     }
 
     private func showChat(_ pane: Pane, source: ChatSource, path: String?) {
-        let draft = pane.chatView?.composer.draft ?? ""
+        let draft = pane.chatView?.composer.draft ?? pane.chatDraft ?? ""
+        pane.chatDraft = nil
         let view = ChatTranscriptView(path: path ?? "", format: source.format)
         if path == nil { view.pendingPath = { [weak pane] in pane?.chatSource?.path } }
         view.composer.draft = draft
