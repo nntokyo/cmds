@@ -74,6 +74,11 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
 3. **Process and input**: PTY and shell start as libghostty does them (login shell, `TERM`, environment, `CMDS_*`),
    foreground process group, exit codes. Key, IME, mouse and paste encoding. Tests compare the encoded bytes with
    libghostty's for the same events.
+   - **Keys** (`VTKeyEncoder`): a port of libghostty's `input/key_encode.zig` and `function_keys.zig` (legacy keys,
+     modifyOtherKeys state 2, fixterms CSI u, the kitty keyboard protocol, macOS Option-as-Alt). Every call in
+     libghostty's own encoder tests is turned into `VTFixtures/key-encode.json` by
+     `scripts/vt/convert-key-encode-tests.py` and must give the same bytes. The terminal keeps the modes the
+     encoder reads (1, 66, 67, 1035 and 1036 on at start as in libghostty, XTMODKEYS 4;2, kitty flags).
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
