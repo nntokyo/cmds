@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.153.0] - 2026-12-19
+
 ### Added
 
 - `cmds accounts switch --cancel [--pane P | --all]` (API `account.switch_cancel`) drops account switches that wait (#1044).
