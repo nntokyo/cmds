@@ -89,6 +89,9 @@ struct DashboardSnapshot: Equatable {
     }
 }
 
+/// A percentage the view can draw: nil for NaN or infinity (`Int(_:)` traps on them).
+private func finite(_ value: Double?) -> Double? { value.flatMap { $0.isFinite ? $0 : nil } }
+
 @MainActor
 extension DashboardSnapshot {
     /// The dashboard now.
@@ -99,7 +102,7 @@ extension DashboardSnapshot {
         let agents = members.filter { $0.kind.isAgent && seen.insert($0.pane).inserted }.map { member in
             Agent(id: member.pane, tag: member.tag, workspace: member.workspace, workspaceTitle: member.workspaceTitle,
                   group: member.group, agent: member.agent ?? member.program ?? member.kind.rawValue, account: member.account,
-                  state: member.state, since: member.since, contextPercent: member.contextPercent,
+                  state: member.state, since: member.since, contextPercent: finite(member.contextPercent),
                   contextHigh: member.contextHigh == true, costUSD: member.costUSD, queued: member.queued,
                   detail: member.question?.heading ?? member.error?.label ?? member.last)
         }
@@ -110,7 +113,8 @@ extension DashboardSnapshot {
             guard let limits = member.limits, !limits.isEmpty else { continue }
             let name = [member.account, member.agent, member.kind.rawValue].compactMap { $0?.isEmpty == false ? $0 : nil }.first
                 ?? member.kind.rawValue
-            for limit in limits where (accounts[name]?[limit.id]?.usedPercent ?? -1) < limit.usedPercent {
+            // A figure that is not a number (a bad report) is left out: the view turns percentages into integers.
+            for limit in limits where limit.usedPercent.isFinite && (accounts[name]?[limit.id]?.usedPercent ?? -1) < limit.usedPercent {
                 accounts[name, default: [:]][limit.id] = limit
             }
         }
@@ -133,7 +137,7 @@ extension DashboardSnapshot {
                   at: order.queuedAt, outcome: order.outcome)
         }
         let stats = controller.systemStats
-        let memory = stats.flatMap { $0.memoryTotalBytes > 0 ? Double($0.memoryUsedBytes) / Double($0.memoryTotalBytes) * 100 : nil }
+        let memory = finite(stats.flatMap { $0.memoryTotalBytes > 0 ? Double($0.memoryUsedBytes) / Double($0.memoryTotalBytes) * 100 : nil })
         return DashboardSnapshot(at: now, agents: ordered(agents),
                                  accounts: accounts.map { name, limits in
                                      Account(id: name, limits: limits.values.sorted {
@@ -141,6 +145,6 @@ extension DashboardSnapshot {
                                      })
                                  }.sorted { $0.id < $1.id },
                                  upcoming: upcoming, nextSchedule: ahead.first, failures: Array(failures), orders: Array(orders),
-                                 cpuPercent: stats?.cpuPercent, memoryPercent: memory, memoryPressure: stats?.memoryPressure)
+                                 cpuPercent: finite(stats?.cpuPercent), memoryPercent: memory, memoryPressure: stats?.memoryPressure)
     }
 }
