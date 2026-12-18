@@ -94,6 +94,8 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
     }
 
     private static let frameName = "cmds.schedules"
+    /// Tests: the row the list's menu is for, as a right-click on it.
+    var debugMenuRow: Int?
     private var restoredFrame = false
 
     @available(*, unavailable)
@@ -554,7 +556,7 @@ extension SchedulesWindowController: NSMenuDelegate {
     /// Right-click (or Control-click) on a row: what the buttons do, for that row.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let row = table.clickedRow
+        let row = debugMenuRow ?? table.clickedRow
         if row >= 0, row != table.selectedRow { table.selectRowIndexes([row], byExtendingSelection: false) }
         let writable = !runner.readOnly
         guard row >= 0, let entry = selectedEntry else {
@@ -607,3 +609,50 @@ final class ScheduleListTable: NSTableView {
         super.keyDown(with: event)
     }
 }
+
+#if DEBUG
+extension SchedulesWindowController {
+    /// Tests (#1045): `key` ("return", "space", "delete", "cmd-n", "cmd-d", "menu", "type-name:TEXT", "close-editor")
+    /// pressed in the list with `row` selected, off screen; then what the window shows.
+    func debugKey(_ key: String, row: Int?) -> [String: JSONValue] {
+        refresh()
+        if let row { table.selectRowIndexes([row], byExtendingSelection: false) }
+        var result: [String: JSONValue] = [:]
+        if key == "menu" {
+            let menu = NSMenu()
+            debugMenuRow = row
+            menuNeedsUpdate(menu)
+            debugMenuRow = nil
+            result["menu"] = .array(menu.items.map { .string($0.isSeparatorItem ? "-" : $0.title + ($0.isEnabled ? "" : " (off)")) })
+        } else if key.hasPrefix("type-name:") {
+            editor?.debugTypeName(String(key.dropFirst("type-name:".count)))
+        } else if key == "close-editor" {
+            if let sheet = editor?.window { window?.endSheet(sheet) }
+            editor = nil
+        } else {
+            let codes: [String: (UInt16, String, NSEvent.ModifierFlags)] = [
+                "return": (36, "\r", []), "space": (49, " ", []), "delete": (51, "\u{7f}", []),
+                "cmd-n": (45, "n", .command), "cmd-d": (2, "d", .command),
+            ]
+            guard let (code, chars, mods) = codes[key],
+                  let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0,
+                                               windowNumber: window?.windowNumber ?? 0, context: nil, characters: chars,
+                                               charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)
+            else { return ["error": .string("unknown key")] }
+            table.keyDown(with: event)
+            // A sheet (Remove's question) attaches on the next turns of the run loop.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        refresh()
+        result["schedules"] = .array(entries.map { .string("\($0.schedule.name)=\($0.schedule.enabled ? "on" : "off")") })
+        result["next"] = .array(entries.indices.map { row in
+            let cell = tableView(table, viewFor: table.tableColumns.first { $0.identifier.rawValue == Column.next.rawValue }, row: row)
+            return .string((cell as? NSTableCellView)?.textField?.stringValue ?? "")
+        })
+        result["editor"] = editor.map { .object($0.debugState) } ?? .null
+        result["alert"] = .bool(window?.attachedSheet != nil && editor == nil)
+        if let alert = window?.attachedSheet, editor == nil { window?.endSheet(alert) }
+        return result
+    }
+}
+#endif

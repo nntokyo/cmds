@@ -139,6 +139,18 @@ final class ScheduleEditorController: NSWindowController, NSTextFieldDelegate, N
         return editor.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
     }
 
+    /// Tests (#1045): the name, and whether the problems are shown.
+    var debugState: [String: JSONValue] {
+        ["name": .string(nameField.stringValue), "problemsShown": .bool(!problemsLabel.isHidden),
+         "problems": .string(problemsLabel.stringValue), "resizable": .bool(window?.styleMask.contains(.resizable) == true)]
+    }
+
+    /// Tests (#1045): types `text` into the name field as an edit does.
+    func debugTypeName(_ text: String) {
+        nameField.stringValue = text
+        update()
+    }
+
     static func debugSnapshot(of schedule: Schedule?, dark: Bool = false) -> Data? {
         let editor = ScheduleEditorController(schedule: schedule)
         return editor.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
