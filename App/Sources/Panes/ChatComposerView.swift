@@ -183,7 +183,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         }
         let workingChanged = new.working != state.working
         state = new
-        let note = unsentNote ?? cannotPickNote ?? new.blocked
+        settleUnsent()
+        // "In the agent's input" explains a blocked box; "not sent" gives way to the reason the box cannot send.
+        let note = unsentInInput ? (unsentNote ?? cannotPickNote ?? new.blocked) : (cannotPickNote ?? new.blocked ?? unsentNote)
         blockedLabel.stringValue = note ?? ""
         blockedLabel.isHidden = note == nil
         updatePlaceholder()
@@ -274,6 +276,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     var questionButtons: [NSButton] { questionBox.arrangedSubviews.compactMap { $0 as? NSButton } }
     var stopButtonIfShown: NSButton? { stopButton.isHidden ? nil : stopButton }
+    /// The note under the box (tests): why it cannot send, or what happened to the last message.
+    var noteShown: String? { blockedLabel.isHidden ? nil : blockedLabel.stringValue }
 
     private func updateSendEnabled() {
         sendButton.isEnabled = state.blocked == nil && ChatMessageText.pasteable(textView.string) != nil
@@ -287,6 +291,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             return
         }
         unsentNote = nil
+        unsentText = nil
         // `／compact` typed whole (the list closes on a whole name): sent as the `/compact` Claude Code runs (#712).
         var text = textView.string
         if text.hasPrefix("\u{FF0F}") {
@@ -354,12 +359,22 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         onPick?(question, sender.tag)
     }
 
-    /// The message went into the agent's input but was not sent (its screen changed before Return).
-    func showUnsent() {
-        unsentNote = String(localized: "The message is in \(agentName)'s input but was not sent. Show CLI to check it.",
-                            comment: "chat view (#593): the message was typed into the agent's input but Return was not pressed; %@ is the agent (Claude Code, Codex)")
+    /// The message went into the agent's input but was not sent (its screen changed before Return); called with the
+    /// state read from the screen since. `text`: the message, which Up in the box brings back until the next send
+    /// (#1028): never put back by itself, as it may still be in the agent's input or sent from there.
+    func showUnsent(_ text: String) {
+        unsentText = text
+        unsentHistoryCount = history?().count ?? 0
+        unsentSeenBlocked = state.blocked != nil
+        unsentInInput = unsentSeenBlocked
+        // Free at once: it did not stay in the input (cleared, or never there). Else it waits there.
+        unsentNote = unsentSeenBlocked
+            ? String(localized: "The message is in \(agentName)'s input but was not sent. Show CLI to check it, or press Up to get it back here.",
+                     comment: "chat view (#1028): the message was typed into the agent's input but Return was not pressed; %@ is the agent (Claude Code, Codex)")
+            : String(localized: "The message was not sent. Press Up to get it back.",
+                     comment: "chat view (#1028): a message that did not reach the agent; Up in the empty box recalls it")
         apply(state, force: true)
-        announce(unsentNote ?? "")
+        if let note = unsentNote { announce(note) }
     }
 
     /// A picked option cmds could not press (a selector it does not recognise in full, #1028): said under the box
@@ -373,8 +388,38 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     private var cannotPickNote: String?
 
-    /// Shown under the box until the next send.
+    /// Shown under the box until the next send, or until the agent's input is free again (`settleUnsent`).
     private var unsentNote: String?
+    /// The last message that was not sent: the newest message Up recalls, until the next send (#1028).
+    private var unsentText: String?
+    /// The agent's input has been seen holding it (the box could not send) since.
+    private var unsentSeenBlocked = false
+    /// The note says the message is in the agent's input (else: not sent).
+    private var unsentInInput = false
+    /// The session's prompts when it was left: one of those after it being the message means it was sent from the CLI.
+    private var unsentHistoryCount = 0
+
+    /// "In the agent's input" ends once its input is free again (sent or cleared there): the note goes; Up still
+    /// recalls the message.
+    private func settleUnsent() {
+        guard unsentNote != nil, unsentText != nil, unsentInInput else { return }
+        if state.blocked != nil {
+            unsentSeenBlocked = true
+        } else if unsentSeenBlocked {
+            unsentNote = nil
+        }
+    }
+
+    /// The messages Up / Down go through: the session's, then the one that was not sent (unless it is the last).
+    private var recallable: [String] {
+        var prompts = history?() ?? []
+        // Sent from the CLI since (a prompt after the ones there were is the message): the history has it.
+        if let unsent = unsentText?.trimmingCharacters(in: .whitespacesAndNewlines), !unsent.isEmpty,
+           !prompts.dropFirst(unsentHistoryCount).contains(unsent), prompts.last != unsent {
+            prompts.append(unsent)
+        }
+        return prompts
+    }
 
     /// The message box at the chat's text size (#687), with the typed text kept.
     func applyTextSize() {
@@ -524,7 +569,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private func recall(older: Bool) -> Bool {
         let cursor = textView.selectedRange()
         guard cursor.length == 0, !textView.hasMarkedText(), onEdgeLine(top: older, at: cursor.location) else { return false }
-        let prompts = history?() ?? []
+        let prompts = recallable
         var index = historyIndex
         if older {
             guard !prompts.isEmpty else { return false }
