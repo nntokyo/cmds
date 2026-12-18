@@ -293,6 +293,8 @@ enum MainMenu {
         menu.addItem(item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"))
         menu.addItem(item("Zoom", #selector(NSWindow.performZoom(_:)), ""))
         menu.addItem(.separator())
+        menu.addItem(item("Dashboard", #selector(DashboardWindowController.showDashboard(_:)), "0", [.command, .shift],
+                          target: DashboardWindowController.shared))
         menu.addItem(item("Schedules…", #selector(SchedulesWindowController.showSchedules(_:)), "", target: SchedulesWindowController.shared))
         let harness = NSMenu(title: String(localized: "Claude Harness"))
         harness.addItem(item("Overview", #selector(CommandRouter.harnessOverview(_:)), "", target: router))

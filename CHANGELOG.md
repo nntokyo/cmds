@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Dashboard (Window › Dashboard, ⇧⌘0): everything running at a glance — tiles for agents, the ones that need you,
+  working and idle, the next schedule and the Mac's load; cards for every agent pane (a click goes to it); each
+  account's limits as rings; schedules due in the next 12 hours on a timeline with recent failures; the latest team
+  orders (#1036).
+
 ## [0.151.0] - 2026-12-18
 
 ### Fixed

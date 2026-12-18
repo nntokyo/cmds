@@ -51,6 +51,144 @@
         }
       }
     },
+    "%@ in %@, %@": {
+      "comment": "Dashboard window (#1036)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ in %2$@, %3$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ の %1$@、%3$@"
+          }
+        }
+      }
+    },
+    "%lld queued": {
+      "comment": "Dashboard window (#1036)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信待ち %lld 件"
+          }
+        }
+      }
+    },
+    "Asks": {
+      "comment": "Dashboard window (#1036)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "質問中"
+          }
+        }
+      }
+    },
+    "Dashboard": {
+      "comment": "Dashboard window (#1036)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダッシュボード"
+          }
+        }
+      }
+    },
+    "Error": {
+      "comment": "Dashboard window (#1036)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エラー"
+          }
+        }
+      }
+    },
+    "Needs you": {
+      "comment": "Dashboard window (#1036)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応待ち"
+          }
+        }
+      }
+    },
+    "No active agents": {
+      "comment": "Dashboard window (#1036)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動いているエージェントはありません"
+          }
+        }
+      }
+    },
+    "No upcoming schedules": {
+      "comment": "Dashboard window (#1036)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この先の予約はありません"
+          }
+        }
+      }
+    },
+    "No usage limits reported": {
+      "comment": "Dashboard window (#1036)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利用枠の報告はまだありません"
+          }
+        }
+      }
+    },
+    "Switching": {
+      "comment": "Dashboard window (#1036)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切り替え中"
+          }
+        }
+      }
+    },
+    "Team orders": {
+      "comment": "Dashboard window (#1036)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チームの指示"
+          }
+        }
+      }
+    },
+    "Usage limits": {
+      "comment": "Dashboard window (#1036)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利用枠"
+          }
+        }
+      }
+    },
     "cmds cannot answer this question from the chat. Show CLI to answer it there.": {
       "comment": "chat view (#1028): a question option was clicked but cmds could not press it",
       "localizations": {
