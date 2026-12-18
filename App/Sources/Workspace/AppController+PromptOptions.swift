@@ -11,27 +11,33 @@ extension AppController {
     /// Code's question selector takes a digit as text for "Type something else", so there the cursor is moved to the
     /// option and Return pressed once the same question shows with the cursor on it.
     /// `label` / `question`: what the person saw; nothing is sent unless the screen still shows them.
-    /// Returns whether keys were sent (a cursor move or a digit); false when the screen no longer shows the option.
+    /// What a pick did (#1021): `.pressing` once the digit is typed or the cursor moves toward the option (Return
+    /// follows when it gets there); `.changed` when the screen no longer shows the option; `.cannotDrive` for a
+    /// selector cmds does not recognise in full (nothing typed: a digit would be text there).
+    enum PickOutcome { case pressing, changed, cannotDrive }
+
     @discardableResult
-    func pickPromptOption(paneID: String, number: Int, label: String?, question: String?) -> Bool {
-        guard let pane = pane(id: paneID), let terminal = pane.terminal, let screen = terminal.liveScreenText() else { return false }
+    func pickPromptOption(paneID: String, number: Int, label: String?, question: String?) -> PickOutcome {
+        guard let pane = pane(id: paneID), let terminal = pane.terminal, let screen = terminal.liveScreenText() else {
+            return .changed
+        }
         // Claude Code's selector or, with agy in front, agy's (#1018): picked with ↑/↓ and Return; a digit would be
         // text or nothing.
         let antigravity = Self.runsAntigravity(pane, terminal)
         guard let selector = Self.selector(screen, antigravity: antigravity) else {
             // A selector the rules do not recognise in full: a digit would become text there.
-            if ClaudeQuestionScreen.hasSelectorHint(screen) { return false }
+            if ClaudeQuestionScreen.hasSelectorHint(screen) { return .cannotDrive }
             if let menu = AgentPromptOptions.parse(screen), !Self.shows(menu.options, menu.question, number, label, question) {
-                return false
+                return .changed
             }
             terminal.typeText("\(number)")
-            return true
+            return .pressing
         }
         guard Self.shows(selector.options, selector.question, number, label, question),
-              let keys = selector.cursorKeys(to: number) else { return false }
+              let keys = selector.cursorKeys(to: number) else { return .changed }
         if !keys.isEmpty { terminal.typeText(keys) }
         confirmPick(paneID: paneID, selector: selector, antigravity: antigravity, number: number, checksLeft: Self.pickChecks)
-        return true
+        return .pressing
     }
 
     private static func selector(_ screen: String, antigravity: Bool) -> ClaudeQuestionScreen? {

@@ -191,10 +191,13 @@ extension SyncServer {
             guard spendInput(1, from: client) else { return answer(false, .rateLimited) }
             // The owner's tap on a paired phone, as a click on the Mac's chat view (`chatPick`).
             pane.terminal?.noteHumanInput()
-            // Nothing pressed (the selector on screen is not this one any more): the tap did not count (#1021).
-            let pressed = controller.pickPromptOption(paneID: pane.id, number: number, label: option.label,
-                                                      question: current.question)
-            pressed ? answer(true) : answer(false, .questionChanged)
+            // Nothing pressed: the tap did not count, and the phone says why (#1021).
+            switch controller.pickPromptOption(paneID: pane.id, number: number, label: option.label,
+                                               question: current.question) {
+            case .pressing: answer(true)
+            case .changed: answer(false, .questionChanged)
+            case .cannotDrive: answer(false, .notNow)
+            }
         case .stop?:
             guard pane.chatAgentWorking else { return answer(false, .notNow) }
             guard spendInput(1, from: client) else { return answer(false, .rateLimited) }
