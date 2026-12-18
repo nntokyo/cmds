@@ -59,7 +59,7 @@ public struct VTSpriteCanvas: Equatable {
     /// Strokes a path (cell coordinates, y down) with butt caps, antialiased, painting full coverage over what is
     /// there (z2d's opaque pattern with the `.over` operator on an alpha surface).
     mutating func stroke(width lineWidth: Double, _ build: (CGMutablePath) -> Void) {
-        // Core Graphics would draw a line width of 0 or less as 1.
+        // Nothing for a width of 0 or less.
         guard lineWidth > 0, lineWidth.isFinite else { return }
         let path = CGMutablePath()
         build(path)
