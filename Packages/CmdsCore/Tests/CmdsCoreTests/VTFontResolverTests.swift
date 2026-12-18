@@ -121,6 +121,14 @@ final class VTFontResolverTests: XCTestCase {
         XCTAssertEqual(bold.fuzzyStyle, 255 - 4, "\"Bold\" shares nothing with regular/upright")
     }
 
+    func testDiscoveryEdgeCases() {
+        XCTAssertTrue(VTFontResolver.matching(0xD800, size: 12).isEmpty, "not a scalar")
+        XCTAssertFalse(VTFontResolver.matching(0x41, size: .nan).isEmpty, "no size asked for")
+        XCTAssertFalse(VTFontResolver.matching(0x41, size: 1e12).isEmpty)
+        let zero = VTFaceMetrics(pxPerEm: 0, cellWidth: 0, ascent: 0, descent: 0, lineGap: 0)
+        XCTAssertEqual(VTFontResolver.scaleFactor(primary: zero, face: zero), 1)
+    }
+
     func testDefaultPresentation() {
         XCTAssertEqual(VTFontResolver.defaultPresentation(0x1F600), .emoji)
         XCTAssertEqual(VTFontResolver.defaultPresentation(0x2764), .text)

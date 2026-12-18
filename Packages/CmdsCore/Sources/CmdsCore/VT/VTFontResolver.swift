@@ -135,7 +135,8 @@ public final class VTFontResolver {
         } else {
             pair = (primary.lineHeight * p, face.lineHeight * f)
         }
-        return pair.0 / pair.1
+        let factor = pair.0 / pair.1
+        return factor.isFinite && factor > 0 ? factor : 1
     }
 
     /// Emoji presentation by default (Unicode `Emoji_Presentation`).
@@ -167,11 +168,12 @@ public final class VTFontResolver {
     /// Every installed font with `codepoint`, ranked as `discovery.zig`'s `Score` ranks them for a regular,
     /// not necessarily monospaced face.
     static func matching(_ codepoint: UInt32, size: Double) -> [CTFontDescriptor] {
+        guard let scalar = Unicode.Scalar(codepoint) else { return [] }
         var attributes: [CFString: Any] = [:]
-        attributes[kCTFontCharacterSetAttribute] = CharacterSet(charactersIn: Unicode.Scalar(codepoint).map {
-            $0...$0
-        } ?? "\u{0}"..."\u{0}")
-        attributes[kCTFontSizeAttribute] = NSNumber(value: Int32(size.rounded()))
+        attributes[kCTFontCharacterSetAttribute] = CharacterSet(charactersIn: scalar...scalar)
+        if size.isFinite, size > 0 {
+            attributes[kCTFontSizeAttribute] = NSNumber(value: Int32(min(size.rounded(), Double(Int32.max))))
+        }
         let descriptor = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
         let collection = CTFontCollectionCreateWithFontDescriptors([descriptor] as CFArray, nil)
         guard let list = CTFontCollectionCreateMatchingFontDescriptors(collection) as? [CTFontDescriptor] else {
@@ -229,10 +231,12 @@ public final class VTFontResolver {
             let (isBold, isItalic) = Self.boldItalic(font, symbolic)
             bold = !isBold
             italic = !isItalic
-            let style = CTFontDescriptorCopyAttribute(descriptor, kCTFontStyleNameAttribute) as? String ?? ""
+            // libghostty copies the name into a 128-byte C string: a longer one counts as none.
+            var style = CTFontDescriptorCopyAttribute(descriptor, kCTFontStyleNameAttribute) as? String ?? ""
+            if style.utf8.count > 127 { style = "" }
             let desired = ["regular", "upright"]
             exactStyle = style.caseInsensitiveCompare(desired[0]) == .orderedSame
-            var fuzzy = min(style.utf8.count, 255)
+            var fuzzy = style.utf8.count
             for s in desired where style.range(of: s, options: .caseInsensitive) != nil {
                 fuzzy = max(fuzzy - s.utf8.count, 0)
             }
@@ -253,6 +257,7 @@ public final class VTFontResolver {
                 italic = italic || selection & 1 != 0
                 bold = bold || selection & (1 << 5) != 0
             }
+            // By the axis's name, as libghostty compares it (not its tag).
             if let axes = CTFontCopyVariationAxes(font) as? [[CFString: Any]] {
                 let values = CTFontCopyVariation(font) as? [NSNumber: NSNumber] ?? [:]
                 var italSeen = false
@@ -292,7 +297,7 @@ public final class VTFontResolver {
                     let count = Int(VTFaceMetrics.u16(data, offset))
                     for i in 0..<count {
                         let record = offset + 2 + i * 12
-                        guard record + 4 <= data.count else { break }
+                        guard record + 12 <= data.count else { break }
                         ranges.append((VTFaceMetrics.u16(data, record), VTFaceMetrics.u16(data, record + 2)))
                     }
                 }
