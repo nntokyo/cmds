@@ -77,6 +77,8 @@ final class SyncServer {
         var supportsFiles = false
         /// A `requestFile` is being read/sent (one at a time per phone).
         var sendingFile = false
+        /// The one `requestFile` that came while a file was on its way, answered when that one is done (#1013).
+        var waitingFile: ClientMessage.RequestFile?
         /// `hello.features` has `SyncFeature.filesBrowse`: may list folders of files panes (SyncServer+Files).
         var browsesFiles = false
         /// `hello.features` has `SyncFeature.pageSnapshots`: may ask for pictures of browser panes' pages.
@@ -644,12 +646,10 @@ final class SyncServer {
         case .focusPane(let focus):
             perform(client) { try AppController.shared.focusPane(id: focus.id) }
         case .requestFile(let request):
-            if let snapshot = request.snapshot {
-                sendPageSnapshot(paneID: request.paneID, snapshot: snapshot, to: client)
-            } else if let path = request.path {
-                sendBrowsedFile(paneID: request.paneID, path: path, to: client)
+            if client.sendingFile, client.waitingFile == nil {
+                client.waitingFile = request
             } else {
-                sendFile(paneID: request.paneID, to: client)
+                answerFileRequest(request, from: client)
             }
         case .requestListing(let request):
             sendListing(request, to: client)
@@ -903,6 +903,28 @@ final class SyncServer {
         return state.forPhone(supportsPreview: client.supportsPreview, supportsFiles: client.supportsFiles)
     }
 
+    private func answerFileRequest(_ request: ClientMessage.RequestFile, from client: Client) {
+        if let snapshot = request.snapshot {
+            sendPageSnapshot(paneID: request.paneID, snapshot: snapshot, to: client)
+        } else if let path = request.path {
+            sendBrowsedFile(paneID: request.paneID, path: path, to: client)
+        } else {
+            sendFile(paneID: request.paneID, to: client)
+        }
+    }
+
+    /// The file on its way to this phone is done (sent, stopped or failed): answers the request that waited for it.
+    func fileFinished(_ client: Client) {
+        client.sendingFile = false
+        guard let request = client.waitingFile else { return }
+        client.waitingFile = nil
+        guard !client.closing, clients[client.connection.id] === client else { return }
+        let previous = handling
+        handling = "requestFile"
+        defer { handling = previous }
+        answerFileRequest(request, from: client)
+    }
+
     /// `requestFile`: the file shown in a preview pane, read off the main thread and sent in `file` pieces.
     /// Only a preview pane's own file is ever sent (the request names a pane, never a path).
     private func sendFile(paneID: String, to client: Client) {
@@ -937,14 +959,13 @@ final class SyncServer {
     /// `notFound` error once the pane is closed.
     func sendFilePieces(_ pieces: ArraySlice<ServerMessage.File>, to client: Client) {
         guard let piece = pieces.first, !client.closing, clients[client.connection.id] === client else {
-            client.sendingFile = false
-            return
+            return fileFinished(client)
         }
         // The pane was closed while its file was on its way: stop, and say so, so the phone asks for its next file
         // at once instead of waiting for pieces it would throw away (#1010).
         guard AppController.shared.pane(id: piece.paneID) != nil else {
-            client.sendingFile = false
-            return sendPaneNotFound(piece.paneID, to: client, request: "requestFile")
+            sendPaneNotFound(piece.paneID, to: client, request: "requestFile")
+            return fileFinished(client)
         }
         guard client.connection.queuedBytes <= SyncConnection.maxPendingBytes / 2 else {
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.filePieceRetryInterval) { [weak self] in

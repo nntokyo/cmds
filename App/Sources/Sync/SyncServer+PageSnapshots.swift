@@ -31,8 +31,8 @@ extension SyncServer {
                 piece.snapshot = snapshot
                 self.sendFilePieces([piece][...], to: client)
             case .failure(let error):
-                client.sendingFile = false
                 self.sendError(for: error, to: client)
+                self.fileFinished(client)
             }
         }
     }

@@ -68,9 +68,9 @@ extension SyncServer {
                     case .success(let pieces):
                         self.sendFilePieces(pieces[...], to: client)
                     case .failure(let error):
-                        client.sendingFile = false
                         let failure = SyncListing.failure(for: error)
                         self.sendError(failure == .notFound ? .notFound : .badRequest, failure.rawValue, to: client)
+                        self.fileFinished(client)
                     }
                 }
             }

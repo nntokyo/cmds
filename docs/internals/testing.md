@@ -618,7 +618,9 @@ In addition to `CMDS_SUPPORT_DIR`, which also selects separate keychain items fo
   SyncFilesBrowseE2ETests` (in `Packages/CmdsCore`) opens a temporary folder in a files pane, lists it and a subfolder,
   fetches a file, checks the errors and that the Mac pane did not move, and that a phone without the feature is
   refused; `testClosingThePaneStopsItsFile` closes the pane while a 10 MB file backs up on the Mac (the
-  phone not reading) and expects the rest to stop with `notFound` for `requestFile` and the pane (#1010). It closes the workspace and removes the folder.
+  phone not reading) and expects the rest to stop with `notFound` for `requestFile` and the pane (#1010); `testARequestWaitsForTheFileOnItsWay`
+  asks for a 10 MB file and two small ones in one burst: the first small one waits and comes after it, the second is
+  refused (#1013). It closes the workspace and removes the folder.
 
 ### Files panes on SSH hosts
 
