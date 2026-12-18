@@ -209,6 +209,10 @@ logic allows (CmdsCore) and a check against libghostty in an isolated DEBUG inst
    `screenRows`) run on the own engine early. Adds what the read side lacks: `shellPromptState` from OSC 133 marks
    kept per row (`input/output/prompt` as libghostty's `semantic_content`), `screenText(ansi:)` as
    `ghostty_surface_read_text_vt` writes it, and `historyRows` that is never nil (each read is one snapshot under the lock).
+   The program's requests to the host go through the same paths as today: an OSC 52 clipboard read is answered
+   only after a person allows it in the confirmation `GhosttyRuntime.confirmReadClipboard` shows (denied without
+   one, never answered silently), OSC 52 writes, OSC 9/777 notifications, titles and the working directory
+   through the surface delegate.
 2. **Font and cell metrics** (CmdsCore, Core Text): the cell size from the font as `font/Metrics.zig` computes it
    (advance of the widest ASCII, ascent/descent/line gap rounded the same way, underline and strikethrough
    positions), fallback with `CTFontCreateForString` (`font/CodepointResolver.zig`), emoji in colour, wide glyphs
@@ -229,7 +233,10 @@ logic allows (CmdsCore) and a check against libghostty in an isolated DEBUG inst
    wraps joined as `screenText` joins them.
 7. **Search and links** (CmdsCore): the find bar's search over history and screen (plain text, ASCII
    case-insensitive, hits counted and selected from the bottom as libghostty reports them), OSC 8 links and
-   detected URLs and paths (`renderer/link.zig`'s patterns), ⌘-click and the hover underline.
+   detected URLs and paths (`renderer/link.zig`'s patterns), ⌘-click and the hover underline. Only links with an
+   allowed scheme open: the schemes of libghostty's URL pattern (`config/url.zig`: http, https, file, mailto, ftp,
+   ssh, git, tel, magnet, ipfs, ipns, gemini, gopher, news) and plain file paths. The same list applies to OSC 8
+   links, which libghostty opens with any scheme: a program cannot make a click run a custom URL handler.
 8. **Measurements** before stage 5: CPU while idle and while streaming (`yes`, a long `git log`), memory per pane,
    and key-to-glyph latency, each against libghostty in the same isolated instance; the numbers go into this
    document and stage 5 starts when the own engine is not worse on any of them.
