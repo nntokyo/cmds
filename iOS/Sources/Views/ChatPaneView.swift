@@ -332,13 +332,13 @@ struct ChatReplyText: View {
             ScrollView(.horizontal) {
                 Text(code)
                     .font(.footnote.monospaced())
-                    .fixedSize(horizontal: true, vertical: false)
+                    .fixedSize()
                     .padding(8)
             }
             .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
             .padding(.leading, CGFloat(inset) * 16)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(language.map { String(localized: "Code, \($0)") } ?? String(localized: "Code"))
+            .accessibilityLabel(language.flatMap { $0.isEmpty ? nil : String(localized: "Code, \($0)") } ?? String(localized: "Code"))
             .accessibilityValue(code)
         case .listItem(let item):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -347,7 +347,7 @@ struct ChatReplyText: View {
                         Image(systemName: checked ? "checkmark.square" : "square")
                             .accessibilityLabel(checked ? String(localized: "Done") : String(localized: "Not done"))
                     } else {
-                        Text(item.marker ?? "•").monospacedDigit()
+                        Text(item.marker ?? "•").monospacedDigit().accessibilityHidden(item.marker == nil)
                     }
                 } else {
                     Text("•").hidden()
@@ -355,6 +355,7 @@ struct ChatReplyText: View {
                 Text(ChatItemRow.markdown(item.text))
             }
             .padding(.leading, CGFloat(item.level) * 16)
+            .accessibilityElement(children: .combine)
         case .quote(let level, let text):
             HStack(spacing: 8) {
                 ForEach(0..<max(1, level), id: \.self) { _ in
@@ -367,7 +368,7 @@ struct ChatReplyText: View {
             ScrollView(.horizontal) {
                 Text(source)
                     .font(.footnote.monospaced())
-                    .fixedSize(horizontal: true, vertical: false)
+                    .fixedSize()
             }
         }
     }

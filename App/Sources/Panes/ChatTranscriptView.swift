@@ -466,10 +466,14 @@ final class ChatTranscriptView: NSView {
 
     private func show(_ newItems: [ChatTranscript.Item]) {
         let oldCount = items.count
+        let oldLast = items.last
         defer {
             if wasShown, newItems.count > oldCount, oldCount > 0, !isScrolledToBottom { hasNew = true }
             updateJumpButton()
-            if wasShown, oldCount > 0, newItems.count > oldCount { announceReply(in: newItems[oldCount...]) }
+            // Only items added after the ones shown (not a transcript replaced by a longer one).
+            if wasShown, oldCount > 0, newItems.count > oldCount, newItems[oldCount - 1] == oldLast {
+                announceReply(in: newItems[oldCount...])
+            }
         }
         let restoringNow = wasShown ? nil : restoring
         if let restoringNow, firstShown == nil {
@@ -545,7 +549,8 @@ final class ChatTranscriptView: NSView {
         let short = reply.count > Self.announcedLength ? String(reply.prefix(Self.announcedLength)) + "…" : reply
         let agent = composer.agentName
         composer.announce(String(localized: "\(agent) replied: \(short)",
-                                 comment: "chat view (#1028): VoiceOver announcement of a new reply; %1$@ is the agent (Claude Code), %2$@ the start of its reply"))
+                                 comment: "chat view (#1028): VoiceOver announcement of a new reply; %1$@ is the agent (Claude Code), %2$@ the start of its reply"),
+                          priority: .medium)
     }
 
     static let announcedLength = 300

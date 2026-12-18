@@ -70,7 +70,7 @@ final class ChatTests: XCTestCase {
         XCTAssertTrue(heading.exists, "heading not drawn")
         let fences = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "```", "## "))
         XCTAssertEqual(fences.count, 0, "Markdown shown as typed")
-        XCTAssertTrue(app.staticTexts["Limit per IP"].exists, "list item not drawn")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Limit per IP")).firstMatch.exists, "list item not drawn")
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.lifetime = .keepAlways
         add(attachment)
