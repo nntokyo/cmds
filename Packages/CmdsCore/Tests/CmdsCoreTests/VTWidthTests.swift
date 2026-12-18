@@ -31,9 +31,11 @@ final class VTWidthTests: XCTestCase {
         XCTAssertEqual(VTWidth.width(of: "\u{1160}" as Unicode.Scalar), 0) // Hangul medial vowel
     }
 
-    func testVariationSelectorsOnlyOnEmoji() {
+    func testVariationSelectorsOnlyAfterTheirBases() {
+        // As libghostty: a selector counts only after a base of an emoji variation sequence.
         XCTAssertEqual(VTWidth.width(of: scalars("\u{2764}\u{FE0F}")), 2)  // ❤️
-        XCTAssertEqual(VTWidth.width(of: scalars("\u{1F642}\u{FE0E}")), 1) // 🙂︎
+        XCTAssertEqual(VTWidth.width(of: scalars("\u{231A}\u{FE0E}")), 1)  // ⌚︎ (a base, wide by default)
+        XCTAssertEqual(VTWidth.width(of: scalars("\u{1F642}\u{FE0E}")), 2) // 🙂 is no base: VS15 changes nothing
         XCTAssertEqual(VTWidth.width(of: scalars("a\u{FE0F}")), 1)         // not an emoji: no change
         XCTAssertEqual(VTWidth.width(of: scalars("日\u{FE0E}")), 2)
     }
@@ -115,7 +117,7 @@ final class VTWidthTests: XCTestCase {
 
     func testVS15NarrowsInPlace() {
         var screen = VTScreen(rows: 1, columns: 10)
-        printAll(&screen, "\u{1F642}\u{FE0E}x")
+        printAll(&screen, "\u{231A}\u{FE0E}x")
         XCTAssertEqual(screen.grid[0].cells[0].width, 1)
         XCTAssertEqual(screen.grid[0].cells[1].text, "x")
         XCTAssertFalse(screen.grid[0].cells.contains { $0.isWideTail })
@@ -160,9 +162,9 @@ final class VTWidthTests: XCTestCase {
         XCTAssertEqual(VTWidth.width(of: scalars("\u{2764}\u{200D}\u{1F525}")), 2)           // ❤‍🔥 without VS16
         XCTAssertEqual(VTWidth.width(of: scalars("\u{1F1FA}\u{1F1F8}")), 2)                   // 🇺🇸
         XCTAssertEqual(VTWidth.width(of: scalars("1\u{FE0F}\u{20E3}")), 2)                    // keycap
-        XCTAssertEqual(VTWidth.width(of: scalars("1\u{FE0F}")), 1)                             // no keycap
-        // Selectors count only right after the base.
-        XCTAssertEqual(VTWidth.width(of: scalars("\u{1F469}\u{200D}\u{2695}\u{FE0E}")), 2)
+        XCTAssertEqual(VTWidth.width(of: scalars("1\u{FE0F}")), 2)                             // "1" is a base
+        // Selectors count only right after a base, wherever it is in the cluster (⚕ is one).
+        XCTAssertEqual(VTWidth.width(of: scalars("\u{1F469}\u{200D}\u{2695}\u{FE0E}")), 1)
         XCTAssertEqual(VTWidth.width(of: scalars("\u{2764}\u{FE0F}\u{FE0E}")), 2)
         XCTAssertEqual(VTWidth.width(of: "\u{07}" as Unicode.Scalar), 0)
         XCTAssertEqual(VTWidth.width(of: "\u{85}" as Unicode.Scalar), 0)
@@ -211,5 +213,15 @@ final class VTWidthTests: XCTestCase {
         screen.moveTo(row: 0, column: 0)
         screen.repeatLast(1)
         XCTAssertEqual(screen.grid[0].cells[0].width, 2)
+    }
+
+    func testSelectorsAfterOtherCharactersAreDropped() {
+        // libghostty keeps no selector it ignores: the cell holds the base alone (corpus case program-emoji).
+        var screen = VTScreen(rows: 1, columns: 10)
+        printAll(&screen, "\u{1F600}\u{FE0E}]a\u{FE0F}")
+        XCTAssertEqual(screen.grid[0].cells[0].text, "\u{1F600}")
+        XCTAssertEqual(screen.grid[0].cells[0].width, 2)
+        XCTAssertEqual(screen.grid[0].cells[2].text, "]")
+        XCTAssertEqual(screen.grid[0].cells[3].text, "a")
     }
 }
