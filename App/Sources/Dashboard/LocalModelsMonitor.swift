@@ -20,6 +20,23 @@ final class LocalModelsMonitor {
         var loaded: [OllamaLoadedModel]
         /// By name.
         var installed: [OllamaModel]
+
+        /// The same as the dashboard shows it: when a model is freed counts to the minute (Ollama gives a new time on
+        /// every read while a model loads), so the dashboard and console are not drawn again for it every read.
+        static func == (lhs: Status, rhs: Status) -> Bool {
+            func minute(_ date: Date?) -> Int? { date.map { Int($0.timeIntervalSinceReferenceDate / 60) } }
+            func same(_ a: [OllamaLoadedModel], _ b: [OllamaLoadedModel]) -> Bool {
+                a.count == b.count && zip(a, b).allSatisfy { x, y in
+                    var x = x, y = y
+                    let (ex, ey) = (minute(x.expires), minute(y.expires))
+                    x.expires = nil
+                    y.expires = nil
+                    return x == y && ex == ey
+                }
+            }
+            return lhs.endpoint == rhs.endpoint && lhs.place == rhs.place && lhs.version == rhs.version
+                && lhs.installed == rhs.installed && same(lhs.loaded, rhs.loaded)
+        }
     }
 
     /// The last answer; nil before the first, after two reads in a row without one, or when not read for a while.
@@ -47,9 +64,10 @@ final class LocalModelsMonitor {
 
     /// The server was chosen, not taken by default (an address that cannot be read counts as not chosen: this Mac is
     /// read then).
+    /// `OLLAMA_HOST` on this Mac (`0.0.0.0`, as Ollama's FAQ has it set for every app) is not a choice made for cmds.
     private static var isChosen: Bool {
         OllamaEndpoint.parse(AppSettings.shared.localModelServer) != nil
-            || OllamaEndpoint.parse(ProcessInfo.processInfo.environment["OLLAMA_HOST"]) != nil
+            || OllamaEndpoint.parse(ProcessInfo.processInfo.environment["OLLAMA_HOST"]).map { !$0.isLocal } == true
     }
 
     /// Sizes as Ollama and `cmds llm` give them: decimal gigabytes with one decimal ("5.6 GB"), megabytes below one.
