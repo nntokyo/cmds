@@ -56,6 +56,8 @@ final class AppController {
     private(set) var workspaces: [Workspace] = []
     /// Panes closed in this run: "pane not found" says what happened to an id (#757).
     private(set) var closedPanes = ClosedPanes()
+    /// Workspaces closed in this run, to open again (AppController+ClosedWorkspaces, #1118).
+    var closedWorkspaces = ClosedWorkspaces<SessionState.WorkspaceState>()
     private(set) var selectedWorkspaceID: String?
     /// Sidebar groups that are collapsed (#525; AppController+Groups). Saved with the session.
     var collapsedGroups: Set<String> = []
@@ -281,9 +283,15 @@ final class AppController {
         focusSelectedPaneView()
     }
 
-    func closeWorkspace(id: String?) throws {
+    /// `closingState`: the workspace as it was before its last pane closed (`closePane`), to open it again.
+    /// `keepsToReopen`: false for a state import that replaces every workspace (they would push out the person's own
+    /// closings).
+    func closeWorkspace(id: String?, closingState: SessionState.WorkspaceState? = nil,
+                        keepsToReopen: Bool = true) throws {
         let workspace = try resolveWorkspace(id)
         guard let index = workspaces.firstIndex(where: { $0 === workspace }) else { return }
+        // Kept to open again (File › Reopen Closed Workspace), read before its panes go.
+        if keepsToReopen { noteClosedWorkspace(workspace, state: closingState ?? workspaceState(workspace)) }
         workspace.panes.values.forEach { noteClosed($0); $0.tearDown() }
         workspace.panes.removeAll()
         let tiled = tiledWorkspaceIDs
@@ -444,6 +452,8 @@ final class AppController {
         }
         guard let workspace = workspace(id: pane.workspaceID), let root = workspace.root else { return }
         let next = nextFocus(afterRemoving: pane.id, from: workspace)
+        // The workspace closes with its last pane: read as it is, to open it again.
+        let closingState = workspace.panes.count == 1 ? workspaceState(workspace) : nil
         noteClosed(pane)
         pane.tearDown()
         workspace.panes[pane.id] = nil
@@ -451,7 +461,7 @@ final class AppController {
         if workspace.zoomedPaneID == pane.id { workspace.zoomedPaneID = nil }
         updateDockBadge()
         guard workspace.root != nil else {
-            try closeWorkspace(id: workspace.id)
+            try closeWorkspace(id: workspace.id, closingState: closingState)
             return
         }
         if workspace.focusedPaneID == pane.id, let next = next() { applyFocus(next, in: workspace) }
@@ -877,6 +887,19 @@ final class AppController {
     // MARK: - Session
 
     func sessionState() -> SessionState {
+        let states = workspaces.compactMap(workspaceState)
+        var state = SessionState(workspaces: states, selectedIndex: workspaces.firstIndex { $0.id == selectedWorkspaceID })
+        let groups = Set(workspaces.compactMap(\.group))
+        let collapsed = collapsedGroups.filter(groups.contains).sorted()
+        state.collapsedGroups = collapsed.isEmpty ? nil : collapsed
+        state.tagSessions = tagSessions.isEmpty ? nil : SessionState.TagSessions(tagSessions)
+        saveTiling(into: &state, savedWorkspaces: workspaces.filter { $0.root != nil })
+        return state
+    }
+
+    /// One workspace as the session file keeps it (layout, folders, agent sessions, accounts, tags…); nil without
+    /// panes. Also what a closed workspace opens again from (`closedWorkspaces`, #1118).
+    func workspaceState(_ workspace: Workspace) -> SessionState.WorkspaceState? {
         func node(_ split: SplitNode, in workspace: Workspace) -> SessionState.Node {
             switch split.content {
             case .leaf(let id):
@@ -907,71 +930,62 @@ final class AppController {
             }
             return .terminal(cwd: pane?.workingDirectory)
         }
-        let states = workspaces.compactMap { workspace -> SessionState.WorkspaceState? in
-            guard let root = workspace.root else { return nil }
-            let agentSessions = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneAgentSession? in
-                guard let pane = workspace.panes[id], let session = savedAgentSession(pane) else { return nil }
-                // Working now, or restored as cut off and not told to continue yet.
-                let interrupted = pane.agentActivity == .busy || pane.resumeInterrupted
-                // Always written (absent: saved by an older cmds, which the transcript then tells).
-                return SessionState.PaneAgentSession(paneIndex: index, session: session, interrupted: interrupted,
-                                                     switchResuming: pane.accountSwitch?.saved,
-                                                     lineage: pane.sessionLineage.isEmpty ? nil : pane.sessionLineage)
-            }
-            let paneAccounts = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneAccount? in
-                guard let pane = workspace.panes[id], pane.ssh == nil, let account = pane.claudeAccount else { return nil }
-                return SessionState.PaneAccount(paneIndex: index, account: account)
-            }
-            let paneProfiles = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneProfile? in
-                guard let pane = workspace.panes[id], pane.ssh == nil, let profile = pane.profileForOpenedPages else { return nil }
-                return SessionState.PaneProfile(paneIndex: index, profile: profile)
-            }
-            let paneTags = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneTag? in
-                guard let pane = workspace.panes[id], pane.ssh == nil, let tag = pane.scheduleTag else { return nil }
-                return SessionState.PaneTag(paneIndex: index, tag: tag)
-            }
-            let paneOpeners = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneOpener? in
-                guard let opener = workspace.panes[id]?.openedBy, let openerIndex = root.paneIDs.firstIndex(of: opener) else {
-                    return nil
-                }
-                return SessionState.PaneOpener(paneIndex: index, openerIndex: openerIndex,
-                                               agentTab: workspace.panes[id]?.agentTabOrder)
-            }
-            // Shown as a chat, or to be shown so once a remembered agent session runs again.
-            let chatPanes = root.paneIDs.enumerated().compactMap { index, id -> Int? in
-                guard let pane = workspace.panes[id], pane.kind == .terminal, pane.ssh == nil else { return nil }
-                let wanted = pane.chatWanted != nil && pane.chatWanted == (pane.agentSession ?? pane.resumeOffer)?.sessionID
-                return pane.chatView != nil || wanted ? index : nil
-            }
-            let paneIDs = root.paneIDs
-            let tabGroups = root.tabGroups.compactMap { group -> SessionState.TabGroup? in
-                let indices = group.tabs.compactMap { paneIDs.firstIndex(of: $0) }
-                guard indices.count == group.tabs.count, let shown = group.paneID else { return nil }
-                return SessionState.TabGroup(paneIndices: indices, selected: group.tabs.firstIndex(of: shown) ?? 0)
-            }
-            return SessionState.WorkspaceState(
-                title: workspace.customTitle, workingDirectory: workspace.workingDirectory,
-                layout: node(root, in: workspace),
-                focusedPaneIndex: workspace.focusedPaneID.flatMap { root.paneIDs.firstIndex(of: $0) },
-                agentSessions: agentSessions.isEmpty ? nil : agentSessions,
-                paneAccounts: paneAccounts.isEmpty ? nil : paneAccounts,
-                paneTags: paneTags.isEmpty ? nil : paneTags,
-                paneOpeners: paneOpeners.isEmpty ? nil : paneOpeners,
-                worktree: workspace.worktreePath,
-                tabGroups: tabGroups.isEmpty ? nil : tabGroups,
-                paneProfiles: paneProfiles.isEmpty ? nil : paneProfiles,
-                environment: workspace.environment.isEmpty ? nil : workspace.environment.lines,
-                browserProfile: workspace.browserProfile, separateSignIns: workspace.separateSignIns,
-                chosenBrowserProfile: workspace.chosenBrowserProfile.map { $0 ?? "" }, group: workspace.group,
-                chatPanes: chatPanes.isEmpty ? nil : chatPanes)
+        guard let root = workspace.root else { return nil }
+        let agentSessions = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneAgentSession? in
+            guard let pane = workspace.panes[id], let session = savedAgentSession(pane) else { return nil }
+            // Working now, or restored as cut off and not told to continue yet.
+            let interrupted = pane.agentActivity == .busy || pane.resumeInterrupted
+            // Always written (absent: saved by an older cmds, which the transcript then tells).
+            return SessionState.PaneAgentSession(paneIndex: index, session: session, interrupted: interrupted,
+                                                 switchResuming: pane.accountSwitch?.saved,
+                                                 lineage: pane.sessionLineage.isEmpty ? nil : pane.sessionLineage)
         }
-        var state = SessionState(workspaces: states, selectedIndex: workspaces.firstIndex { $0.id == selectedWorkspaceID })
-        let groups = Set(workspaces.compactMap(\.group))
-        let collapsed = collapsedGroups.filter(groups.contains).sorted()
-        state.collapsedGroups = collapsed.isEmpty ? nil : collapsed
-        state.tagSessions = tagSessions.isEmpty ? nil : SessionState.TagSessions(tagSessions)
-        saveTiling(into: &state, savedWorkspaces: workspaces.filter { $0.root != nil })
-        return state
+        let paneAccounts = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneAccount? in
+            guard let pane = workspace.panes[id], pane.ssh == nil, let account = pane.claudeAccount else { return nil }
+            return SessionState.PaneAccount(paneIndex: index, account: account)
+        }
+        let paneProfiles = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneProfile? in
+            guard let pane = workspace.panes[id], pane.ssh == nil, let profile = pane.profileForOpenedPages else { return nil }
+            return SessionState.PaneProfile(paneIndex: index, profile: profile)
+        }
+        let paneTags = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneTag? in
+            guard let pane = workspace.panes[id], pane.ssh == nil, let tag = pane.scheduleTag else { return nil }
+            return SessionState.PaneTag(paneIndex: index, tag: tag)
+        }
+        let paneOpeners = root.paneIDs.enumerated().compactMap { index, id -> SessionState.PaneOpener? in
+            guard let opener = workspace.panes[id]?.openedBy, let openerIndex = root.paneIDs.firstIndex(of: opener) else {
+                return nil
+            }
+            return SessionState.PaneOpener(paneIndex: index, openerIndex: openerIndex,
+                                           agentTab: workspace.panes[id]?.agentTabOrder)
+        }
+        // Shown as a chat, or to be shown so once a remembered agent session runs again.
+        let chatPanes = root.paneIDs.enumerated().compactMap { index, id -> Int? in
+            guard let pane = workspace.panes[id], pane.kind == .terminal, pane.ssh == nil else { return nil }
+            let wanted = pane.chatWanted != nil && pane.chatWanted == (pane.agentSession ?? pane.resumeOffer)?.sessionID
+            return pane.chatView != nil || wanted ? index : nil
+        }
+        let paneIDs = root.paneIDs
+        let tabGroups = root.tabGroups.compactMap { group -> SessionState.TabGroup? in
+            let indices = group.tabs.compactMap { paneIDs.firstIndex(of: $0) }
+            guard indices.count == group.tabs.count, let shown = group.paneID else { return nil }
+            return SessionState.TabGroup(paneIndices: indices, selected: group.tabs.firstIndex(of: shown) ?? 0)
+        }
+        return SessionState.WorkspaceState(
+            title: workspace.customTitle, workingDirectory: workspace.workingDirectory,
+            layout: node(root, in: workspace),
+            focusedPaneIndex: workspace.focusedPaneID.flatMap { root.paneIDs.firstIndex(of: $0) },
+            agentSessions: agentSessions.isEmpty ? nil : agentSessions,
+            paneAccounts: paneAccounts.isEmpty ? nil : paneAccounts,
+            paneTags: paneTags.isEmpty ? nil : paneTags,
+            paneOpeners: paneOpeners.isEmpty ? nil : paneOpeners,
+            worktree: workspace.worktreePath,
+            tabGroups: tabGroups.isEmpty ? nil : tabGroups,
+            paneProfiles: paneProfiles.isEmpty ? nil : paneProfiles,
+            environment: workspace.environment.isEmpty ? nil : workspace.environment.lines,
+            browserProfile: workspace.browserProfile, separateSignIns: workspace.separateSignIns,
+            chosenBrowserProfile: workspace.chosenBrowserProfile.map { $0 ?? "" }, group: workspace.group,
+            chatPanes: chatPanes.isEmpty ? nil : chatPanes)
     }
 
     /// Recreates workspaces from a saved session (cwd + layout; running programs are not restored).

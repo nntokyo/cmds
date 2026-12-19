@@ -35,6 +35,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   or Antigravity turn) and what runs in its terminals; each workspace's menu goes to it, renames it, moves it to a
   group, starts Claude Code or Codex in it (in a background tab, without a terminal in front of you; Claude Code is
   then talked to in the Chat tab) or closes it.
+- File › Reopen Closed Workspace (⌥⇧⌘T, #1118) opens the workspace closed last again as it was: its panes, folders,
+  pages, files, group, accounts and agent sessions (offered with Resume, never resumed on their own). The console's
+  Workspaces tab lists the last 10 closed since cmds started, each with Reopen.
 - Shortcuts: a key you gave a menu item stays yours when a newer cmds gives the same key to a new command (that
   command then has none); before, your key was dropped at launch.
 
