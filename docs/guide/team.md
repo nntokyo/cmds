@@ -177,5 +177,21 @@ still being entered, it stays in its box (a beep). While you type in the console
 workspace you are in leave the keys with you. When the agent you are typing to ends (its pane closes or it exits)
 while you type, or with something unsent for it, the console does not pick another agent for you: it says so and waits
 for your choice, and what you typed goes into the message box of the agent you pick. The tab you chose stays after cmds restarts. While the
-console is hidden or shows its overview, the chat reads nothing.
+console is hidden or shows another tab, the chat reads nothing.
+
+Its **Workspaces** tab lists every workspace in the sidebar's order, under its group:
+
+- its name (a click goes to it; the one you are in is marked), its folder and branch, or its SSH host;
+- how many terminal, browser, preview and files panes it has;
+- its agents, the ones that need you first, with their state and for how long. A click talks to one in the Chat tab
+  (or goes to its pane, as above); **Stop** ends a working agent's turn;
+- without agents: what runs in its terminals, or how long ago a command last finished there (with its exit code when
+  it failed).
+
+Its **…** button, or a right click on its card, goes to the workspace, renames it, moves it to a group (a new one, or
+out of its group), starts Claude Code or Codex in it, or closes it, asking first as the sidebar does when something
+still runs there. **Start** types the agent's command at the prompt of one of the workspace's terminals that runs
+nothing (the one you were in first), else in a new terminal split off beside it. The keys stay where they are, and
+the command is typed only once the shell waits at an empty prompt. It is offered for workspaces with a pane on this
+Mac (an agent is not started over SSH).
 

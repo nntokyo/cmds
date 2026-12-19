@@ -30,7 +30,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the Mac's load. It keeps the width you drag it to and stays shown after a restart. Its Chat tab talks to an agent
   picked from any workspace: its conversation, a message box to send it an instruction and buttons for its questions,
   as in a pane's chat view (a click on an agent in the overview opens it there, or goes to the agent's pane when the
-  chat cannot show its conversation; Show CLI goes to its pane).
+  chat cannot show its conversation; Show CLI goes to its pane). Its Workspaces tab lists every workspace by group
+  with its folder and branch, its panes, its agents with their state (a click talks to one; Stop ends its turn) and
+  what runs in its terminals; each workspace's menu goes to it, renames it, moves it to a group, starts Claude Code or
+  Codex in it (at an idle terminal's prompt, else in a new terminal beside) or closes it.
 - Shortcuts: a key you gave a menu item stays yours when a newer cmds gives the same key to a new command (that
   command then has none); before, your key was dropped at launch.
 

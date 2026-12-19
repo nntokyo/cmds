@@ -1,6 +1,160 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@, %@" : {
+      "comment" : "console workspaces (#1118): VoiceOver for an agent: its name and state",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@、%2$@"
+          }
+        }
+      }
+    },
+    "%@, shown" : {
+      "comment" : "console workspaces (#1118): VoiceOver for the workspace shown now",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@（表示中）"
+          }
+        }
+      }
+    },
+    "%lld terminal panes" : {
+      "comment" : "console workspaces (#1118): VoiceOver",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ターミナルペイン %lld 個"
+          }
+        }
+      }
+    },
+    "%lld browser panes" : {
+      "comment" : "console workspaces (#1118): VoiceOver",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラウザペイン %lld 個"
+          }
+        }
+      }
+    },
+    "%lld preview panes" : {
+      "comment" : "console workspaces (#1118): VoiceOver",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレビューペイン %lld 個"
+          }
+        }
+      }
+    },
+    "%lld files panes" : {
+      "comment" : "console workspaces (#1118): VoiceOver",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイル一覧ペイン %lld 個"
+          }
+        }
+      }
+    },
+    "Go to this workspace" : {
+      "comment" : "console workspaces (#1118): tooltip of a workspace's name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このワークスペースに移動します"
+          }
+        }
+      }
+    },
+    "Go to Workspace" : {
+      "comment" : "console workspaces (#1118): menu item",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークスペースに移動"
+          }
+        }
+      }
+    },
+    "Has a notification" : {
+      "comment" : "console workspaces (#1118): VoiceOver for a workspace's bell",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知あり"
+          }
+        }
+      }
+    },
+    "Since the last command" : {
+      "comment" : "console workspaces (#1118): followed by the time since a command last finished in a workspace's terminals (2 sec)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後のコマンドから"
+          }
+        }
+      }
+    },
+    "Start %@" : {
+      "comment" : "console workspaces (#1118): menu item; types the agent's command at a terminal's prompt in the workspace",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を起動"
+          }
+        }
+      }
+    },
+    "Talk in Chat" : {
+      "comment" : "console workspaces (#1118): an agent's context menu",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットで話す"
+          }
+        }
+      }
+    },
+    "Talk to this agent in the chat" : {
+      "comment" : "console workspaces (#1118): tooltip of an agent",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットでこのエージェントに話しかけます"
+          }
+        }
+      }
+    },
+    "Workspace actions" : {
+      "comment" : "console workspaces (#1118): tooltip and VoiceOver of a workspace's menu button",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークスペースの操作"
+          }
+        }
+      }
+    },
     "%@%@ (%@) — %@" : {
       "comment" : "console chat (#1118): an agent in the menu: the agent and its number among its kind in the workspace (empty for one), its state, its workspace",
       "localizations" : {

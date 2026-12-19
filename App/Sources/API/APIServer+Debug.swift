@@ -481,6 +481,9 @@ extension APIServer {
             // is) and gives whether it is shown, its width and, with `png`, the console drawn. `tab`: "overview" or
             // "chat"; `pane`: the agent pane the chat talks to; `type`/`send`: text into its message box and Return;
             // `pick`: an option of the question it shows, as its button; `dark`: false draws `png` in the Light appearance.
+            // Workspaces tab: `ws_do` (go, group, ungroup, new_group, rename, close, start, talk, show_pane, stop) on the
+            // workspace `ws` or the agent pane `ws_pane`, with `ws_group` / `ws_command`; `dismiss_sheet` cancels the sheet
+            // an action opened (after saying it opened). The tab's contents come back as `workspaces` while it shows.
             guard let window = controller.window?.windowController as? MainWindowController else {
                 throw RPCError.notFound("no main window")
             }
@@ -491,11 +494,16 @@ extension APIServer {
             let pick = try params.int("pick"), dark = try params.bool("dark") ?? true
             let choose = try params.string("choose"), showPane = try params.bool("show_pane") ?? false
             let escape = try params.bool("escape") ?? false
+            let workspaceAction = MainWindowController.DebugWorkspaceAction(
+                action: try params.string("ws_do"), workspace: try params.string("ws"), pane: try params.string("ws_pane"),
+                group: try params.string("ws_group"), command: try params.string("ws_command"),
+                dismissSheet: try params.bool("dismiss_sheet") ?? false)
             Task { @MainActor in
                 await respond(id, to: connection) {
-                    .object(await window.debugConsole(show: show, png: png, windowWidth: windowWidth, consoleWidth: consoleWidth,
-                                                      tab: tab, pane: pane, type: type, send: send, pick: pick, dark: dark,
-                                                      choose: choose, showPane: showPane, escape: escape))
+                    .object(try await window.debugConsole(show: show, png: png, windowWidth: windowWidth, consoleWidth: consoleWidth,
+                                                          tab: tab, pane: pane, type: type, send: send, pick: pick, dark: dark,
+                                                          choose: choose, showPane: showPane, escape: escape,
+                                                          workspaceAction: workspaceAction))
                 }
             }
         case "debug.sidebar_width":
