@@ -46,3 +46,27 @@ final class VTLinkHitTests: XCTestCase {
         XCTAssertNil(terminal.link(at: pt(0, -1)))
     }
 }
+
+#if os(macOS)
+final class VTSessionLinkHighlightTests: XCTestCase {
+    func testHighlightRowsAreViewportRows() throws {
+        // "x https://a.example/long" wraps over three rows; with "next" below, two are on screen.
+        let output = "x https://a.example/long\r\nnext"
+        let pty = try VTPTY(executable: "/bin/sh", arguments: ["sh", "-c", "printf '%s' \"$1\"; sleep 2", "sh", output],
+                            environment: ["PATH=/usr/bin:/bin"], workingDirectory: nil,
+                            size: VTPTYSize(rows: 2, columns: 10))
+        let session = VTSession(pty: pty, rows: 2, columns: 10, delegateQueue: DispatchQueue(label: "test.linkhover"))
+        session.start()
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline, !session.visibleText().contains("next") { usleep(20_000) }
+        defer { session.close() }
+
+        let highlight = session.linkHighlight(atViewport: VTSelection.Point(row: 0, column: 2))
+        XCTAssertEqual(highlight?.link.text, "https://a.example/long")
+        XCTAssertEqual(highlight?.rows.map(\.row), [0], "only the rows on screen")
+        XCTAssertEqual(highlight?.rows.first?.columns, 0...3)
+        XCTAssertNil(session.linkHighlight(atViewport: VTSelection.Point(row: 1, column: 1)))
+        XCTAssertNil(session.linkHighlight(atViewport: VTSelection.Point(row: 2, column: 1)))
+    }
+}
+#endif

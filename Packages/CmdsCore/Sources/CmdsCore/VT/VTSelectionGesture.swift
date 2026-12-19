@@ -344,7 +344,12 @@ extension VTSession {
     }
 
     static func selectionRows(of screen: VTScreen) -> [(row: Int, columns: ClosedRange<Int>)] {
-        guard let selection = screen.selection else { return [] }
+        selectionRows(screen.selection, of: screen)
+    }
+
+    /// The viewport rows `selection` (in screen rows) covers, with their columns.
+    static func selectionRows(_ selection: VTSelection?, of screen: VTScreen) -> [(row: Int, columns: ClosedRange<Int>)] {
+        guard let selection else { return [] }
         let top = screen.viewportTop
         return (0..<screen.rows).compactMap { row in
             guard let part = selection.containedRow(top + row, columns: screen.columns) else { return nil }

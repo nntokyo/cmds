@@ -68,6 +68,19 @@ extension VTSession {
         }
     }
 
+    /// The link at a viewport cell and the viewport cells it covers, for the hover underline (libghostty's
+    /// `mouseRefreshLinks` and the renderer's link highlight); nil when there is no link there.
+    public func linkHighlight(atViewport point: VTSelection.Point)
+        -> (link: VTLinkHit, rows: [(row: Int, columns: ClosedRange<Int>)])? {
+        withTerminal { terminal in
+            let screen = terminal.screen
+            guard (0..<screen.rows).contains(point.row),
+                  let link = terminal.link(at: VTSelection.Point(row: screen.viewportTop + point.row, column: point.column))
+            else { return nil }
+            return (link, Self.selectionRows(link.selection, of: screen))
+        }
+    }
+
     /// A right click with ⌘ (`right-click-action = context-menu` with the link modifiers): the link at the cell is
     /// selected, unless the selection already contains the cell. Returns whether the selection changed; nil when
     /// there is no link there (the caller selects the word instead).

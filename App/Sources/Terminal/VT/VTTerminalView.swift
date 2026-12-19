@@ -23,6 +23,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
             if closed {
                 dismissConfirmation()
                 stopAutoscroll()
+                watchModifiers(false)
+                setLinkHover(nil)
             }
         }
     }
@@ -58,6 +60,16 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private var focusClick = false
     /// Ticks while a selection drag is at or past the top or bottom edge (`gesture.autoscroll`).
     private var autoscrollTimer: Timer?
+    /// The viewport cell the pointer is over while it is over a link with the link modifiers held (libghostty's
+    /// `mouse.over_link` and the renderer's `mouse.point`): the link is underlined and the pointer is a hand.
+    private var linkHover: VTSelection.Point?
+    /// The cells of that link when it was found: a move within the same link draws nothing again.
+    private var linkHoverSelection: VTSelection?
+    /// Modifier changes reach only the focused view: this sees them for every pane under the pointer.
+    private var modifierMonitor: Any?
+    private var resignKeyObserver: NSObjectProtocol?
+    /// The cell and modifiers the link under the pointer was last looked up for (libghostty's `mouse.link_point`).
+    private var linkLookup: (point: VTSelection.Point, flags: NSEvent.ModifierFlags)?
 
     init(session: VTSession) {
         self.session = session
@@ -140,6 +152,13 @@ final class VTTerminalView: NSView, NSTextInputClient {
         let hits = Dictionary(grouping: frame.hits.sorted { !$0.selected && $1.selected }, by: \.row)
         let highlight = window?.firstResponder === self && window?.isKeyWindow == true && NSApp.isActive
             ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor
+        // The link under the pointer, underlined (looked up again: the output may have moved under it; gone, the hover
+        // ends, so the pointer is no longer a hand over plain text).
+        let linkUnderline = linkHover.flatMap { session.linkHighlight(atViewport: $0) }
+        if linkHover != nil, linkUnderline == nil {
+            DispatchQueue.main.async { [weak self] in self?.setLinkHover(nil, setCursor: false) }
+        }
+        let hovered = linkUnderline.map { Dictionary($0.rows.map { ($0.row, $0.columns) }) { first, _ in first } } ?? [:]
         for (index, row) in rows.enumerated() {
             let y = padding + CGFloat(index) * cell.height
             guard y < dirtyRect.maxY, y + cell.height > dirtyRect.minY else { continue }
@@ -178,8 +197,9 @@ final class VTTerminalView: NSView, NSTextInputClient {
             for character in row.text {
                 let width = TerminalCells.width(of: character)
                 while runIndex < row.runs.count, row.runs[runIndex].end <= column { runIndex += 1 }
-                let style = runIndex < row.runs.count && row.runs[runIndex].column <= column
+                var style = runIndex < row.runs.count && row.runs[runIndex].column <= column
                     ? row.runs[runIndex].style : .plain
+                if hovered[index]?.contains(column) == true { style.attributes.insert(.underline) }
                 let lined = !style.attributes.isDisjoint(with: [.underline, .strikethrough])
                 if character != " " || lined {
                     let hitColor = column < onHit.count && onHit[column]
@@ -273,7 +293,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
         // Only this view's own area (AppKit keeps others for tooltips and cursor rects); moves only while the
         // window is key, so a program is not told about a pointer passing over a window in the background.
         if let trackingArea { removeTrackingArea(trackingArea) }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, .inVisibleRect, .activeInKeyWindow],
+        let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .inVisibleRect,
+                                                          .activeInKeyWindow],
                                   owner: self, userInfo: nil)
         addTrackingArea(area)
         trackingArea = area
@@ -367,6 +388,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     override func mouseDragged(with event: NSEvent) {
         guard !focusClick, !closed else { return }
+        setLinkHover(nil)
         if capturedButtons.contains(.left) {
             reportMotion(event)
             return
@@ -455,8 +477,10 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     /// The modifiers that make a click a link click: exactly ⌘ (`ctrlOrSuper`), Shift left out while the program
     /// reports the mouse (`mouseModsWithCapture`: Shift is what takes the mouse back from it).
-    private func linkModifiers(_ event: NSEvent) -> Bool {
-        var mods = Self.mods(event.modifierFlags).intersection([.shift, .ctrl, .alt, .command])
+    private func linkModifiers(_ event: NSEvent) -> Bool { linkModifiers(event.modifierFlags) }
+
+    private func linkModifiers(_ flags: NSEvent.ModifierFlags) -> Bool {
+        var mods = Self.mods(flags).intersection([.shift, .ctrl, .alt, .command])
         if session.reportsMouse { mods.remove(.shift) }
         return mods == [.command]
     }
@@ -495,15 +519,21 @@ final class VTTerminalView: NSView, NSTextInputClient {
             report(.press, .right, event)
             return
         }
-        // `right-click-action = context-menu`: the link under the pointer when the link modifiers are held, else the
-        // word, unless the click is in the selection.
+        selectForContextMenu(event)
+        // The menu takes the events from here on: no ⌘ release or move will reach this view to end the hover.
+        setLinkHover(nil, setCursor: false)
+        super.rightMouseDown(with: event)
+    }
+
+    /// `right-click-action = context-menu`: the link under the pointer when the link modifiers are held, else the
+    /// word, unless the click is in the selection.
+    func selectForContextMenu(_ event: NSEvent) {
         let point = viewportPoint(event)
         if linkModifiers(event), let changed = session.selectLinkUnlessSelected(viewport: point) {
             selectionChanged(changed)
         } else {
             selectionChanged(session.selectWordUnlessSelected(viewport: point))
         }
-        super.rightMouseDown(with: event)
     }
 
     override func rightMouseUp(with event: NSEvent) {
@@ -555,9 +585,110 @@ final class VTTerminalView: NSView, NSTextInputClient {
         }
     }
 
-    override func rightMouseDragged(with event: NSEvent) { reportMotion(event) }
-    override func otherMouseDragged(with event: NSEvent) { reportMotion(event) }
-    override func mouseMoved(with event: NSEvent) { reportMotion(event) }
+    override func mouseMoved(with event: NSEvent) {
+        refreshLinkHover(at: convert(event.locationInWindow, from: nil), flags: event.modifierFlags)
+        reportMotion(event)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        // The pointer is over another view now, which sets its own cursor.
+        setLinkHover(nil, setCursor: false)
+    }
+
+    override func rightMouseDragged(with event: NSEvent) {
+        setLinkHover(nil)
+        reportMotion(event)
+    }
+
+    override func otherMouseDragged(with event: NSEvent) {
+        setLinkHover(nil)
+        reportMotion(event)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        watchModifiers(window != nil && !closed)
+    }
+
+    /// ⌘ pressed or let go over a link shows or hides its underline without a move, in whichever pane the pointer is
+    /// (a local monitor: `flagsChanged` goes to the focused view only); leaving the key window hides it.
+    private func watchModifiers(_ on: Bool) {
+        if let modifierMonitor { NSEvent.removeMonitor(modifierMonitor) }
+        if let resignKeyObserver { NotificationCenter.default.removeObserver(resignKeyObserver) }
+        modifierMonitor = nil
+        resignKeyObserver = nil
+        guard on, let window else { return }
+        modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            if let self, let window = self.window, event.window === window, !self.closed {
+                self.refreshLinkHover(at: self.convert(window.mouseLocationOutsideOfEventStream, from: nil),
+                                      flags: event.modifierFlags)
+            }
+            return event
+        }
+        resignKeyObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,
+                                                                   object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.setLinkHover(nil, setCursor: false) }
+        }
+    }
+
+    /// Tests only: the cursor the view's cursor rect shows.
+    var debugCursor: String { linkHover == nil ? "ibeam" : "hand" }
+    /// Tests only: modifiers pressed or let go with the pointer at `location` (the real path reads the pointer).
+    func debugFlagsChanged(_ flags: NSEvent.ModifierFlags, at location: NSPoint) {
+        refreshLinkHover(at: location, flags: flags)
+    }
+    /// Tests only: the selected text.
+    var debugSelection: String { session.selectionText() ?? "" }
+
+    override func resetCursorRects() {
+        // libghostty's default pointer is the text one (`mouse_shape = .text`), a hand over a link.
+        addCursorRect(visibleRect, cursor: linkHover == nil ? .iBeam : .pointingHand)
+    }
+
+    /// libghostty's `mouseRefreshLinks`: links are looked for with the link modifiers held, when the program does not
+    /// report the mouse or Shift takes it back, and not during a drag (a drag cancels a click on a link). Only where
+    /// this view is what the pointer is over (not under a banner or another view).
+    private func refreshLinkHover(at location: NSPoint, flags: NSEvent.ModifierFlags) {
+        guard !closed, isPointerTarget(location), linkModifiers(flags),
+              !session.reportsMouse || flags.contains(.shift), capturedButtons.isEmpty,
+              !(NSEvent.pressedMouseButtons & 1 != 0 && gesture.dragged)
+        else {
+            linkLookup = nil
+            return setLinkHover(nil, setCursor: isPointerTarget(location))
+        }
+        let point = viewportPoint(location)
+        let relevant = flags.intersection(.deviceIndependentFlagsMask)
+        if let linkLookup, linkLookup.point == point, linkLookup.flags == relevant { return }
+        let link = session.link(atViewport: point)
+        setLinkHover(link == nil ? nil : point, selection: link?.selection)
+        linkLookup = (point, relevant)
+    }
+
+    /// `location` (in this view) is inside it and the view the window would send a click there to.
+    private func isPointerTarget(_ location: NSPoint) -> Bool {
+        guard visibleRect.contains(location), let contentView = window?.contentView else { return false }
+        var hit = contentView.hitTest(contentView.superview?.convert(location, from: self) ?? location)
+        while let view = hit, view !== self { hit = view.superview }
+        return hit === self
+    }
+
+    /// Shows or hides the hover (redrawn only when the link changes); `setCursor` also sets the pointer at once
+    /// (only while it is over this view: elsewhere another view's cursor stands).
+    private func setLinkHover(_ point: VTSelection.Point?, selection: VTSelection? = nil, setCursor: Bool = true) {
+        if point == nil { linkLookup = nil }
+        guard point != linkHover else { return }
+        let changedShape = (point == nil) != (linkHover == nil)
+        linkHover = point
+        if selection != linkHoverSelection || point == nil {
+            linkHoverSelection = point == nil ? nil : selection
+            needsDisplay = true
+        }
+        if changedShape {
+            window?.invalidateCursorRects(for: self)
+            if setCursor, window != nil { (point == nil ? NSCursor.iBeam : NSCursor.pointingHand).set() }
+        }
+    }
 
     /// A move reported with the first captured button (none: a plain move, for any-event tracking). Moves without a
     /// captured button wait for a key window, and Shift held over them leaves them unreported (it selects).
