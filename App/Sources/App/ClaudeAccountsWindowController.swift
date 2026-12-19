@@ -38,13 +38,14 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
     private static let refreshInterval: TimeInterval = 30
 
     private enum Column: String, CaseIterable {
-        case name, directory, status, sessions
+        case name, directory, status, usage, sessions
 
         var title: String {
             switch self {
             case .name: return String(localized: "Name")
             case .directory: return String(localized: "Config Directory")
             case .status: return String(localized: "Status")
+            case .usage: return String(localized: "Usage")
             case .sessions: return String(localized: "Sessions")
             }
         }
@@ -54,6 +55,7 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
             case .name: return 110
             case .directory: return 200
             case .status: return 170
+            case .usage: return 150
             case .sessions: return 110
             }
         }
@@ -295,6 +297,17 @@ final class ClaudeAccountsWindowController: NSWindowController, NSWindowDelegate
             }
             if !account.panes.isEmpty {
                 field.stringValue += " · " + account.panes.joined(separator: " ")
+            }
+        case .usage:
+            // The figures this account's panes reported last (#1095): "5h 40% · 7d 12%".
+            if let limits = AppController.shared.claudeLimitsByAccount[account.name]?.active(at: Date()) {
+                field.stringValue = AgentFormat.limitsSummary(limits.limits, strings: .localized)
+                field.toolTip = AgentFormat.limitLines(limits.limits, now: Date(), strings: .localized).joined(separator: "\n")
+                if let top = limits.limits.map(\.usedPercent).max(), top >= 80 { field.textColor = .systemOrange }
+            } else {
+                field.stringValue = "–"
+                field.textColor = .secondaryLabelColor
+                field.toolTip = String(localized: "No figures yet: Claude Code reports them through its status line while it runs under this account.")
             }
         case .sessions:
             switch account.sessions {
