@@ -485,6 +485,8 @@ extension APIServer {
             // the workspace `ws`, the agent pane `ws_pane` or the closed workspace `ws_closed` (reopen; omitted: the newest,
             // as the menu), with `ws_group` / `ws_command`; `dismiss_sheet` cancels the sheet an action opened (after saying
             // it opened). The tab's contents come back as `workspaces` and `closed` while it shows.
+            // Timeline tab: `tl_add` logs turns for open panes, `tl_open` begins one under way, `tl_span` picks the span,
+            // `tl_select` a turn (as a click on its bar); `timeline` gives what it shows.
             guard let window = controller.window?.windowController as? MainWindowController else {
                 throw RPCError.notFound("no main window")
             }
@@ -499,12 +501,14 @@ extension APIServer {
                 action: try params.string("ws_do"), workspace: try params.string("ws"), pane: try params.string("ws_pane"),
                 group: try params.string("ws_group"), command: try params.string("ws_command"),
                 dismissSheet: try params.bool("dismiss_sheet") ?? false, closed: try params.int("ws_closed"))
+            let timeline = MainWindowController.DebugTimeline(add: params.value?["tl_add"], open: try params.string("tl_open"),
+                                                              span: try params.string("tl_span"), select: try params.string("tl_select"))
             Task { @MainActor in
                 await respond(id, to: connection) {
                     .object(try await window.debugConsole(show: show, png: png, windowWidth: windowWidth, consoleWidth: consoleWidth,
                                                           tab: tab, pane: pane, type: type, send: send, pick: pick, dark: dark,
                                                           choose: choose, showPane: showPane, escape: escape,
-                                                          workspaceAction: workspaceAction))
+                                                          workspaceAction: workspaceAction, timeline: timeline))
                 }
             }
         case "debug.sidebar_width":

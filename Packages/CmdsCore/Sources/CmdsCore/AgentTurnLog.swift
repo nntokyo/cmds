@@ -143,6 +143,8 @@ public struct AgentTurnTracker: Sendable {
     public init() {}
 
     public var openPaneIDs: [String] { Array(open.keys) }
+    /// The turns under way, oldest first (`openTurns(at:)`).
+    var openRecords: [Open] { open.values.sorted { $0.turn.startedAt < $1.turn.startedAt } }
 
     /// A prompt was sent in `paneID`. `usage`: the pane's last report of this agent, if any. Returns the pane's
     /// previous turn, now complete.
