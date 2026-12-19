@@ -146,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The simulators and emulators cmds started, only those (#861).
         DeviceService.shared.shutdownForQuit()
         SyncServer.shared.stop()
+        controller.endAllAgentTurns()
         controller.saveSession()
         AppSettings.shared.removeEmptyIsolatedSuite()
         // Last: may show macOS's administrator dialog to restore lid-close sleep.

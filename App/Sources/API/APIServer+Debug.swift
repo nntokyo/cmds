@@ -654,6 +654,11 @@ extension APIServer {
                 // Window › Dashboard (#1036), drawn off screen at its current size.
                 let dark = try params.bool("dark") ?? false
                 png = OffscreenSnapshot.png(of: DashboardWindowController.shared.debugView(), dark: dark)
+            case "agent_turns":
+                // Window › Agent Turns (#1096), drawn off screen.
+                let dark = try params.bool("dark") ?? false
+                AgentTurnsWindowController.shared.refresh()
+                png = AgentTurnsWindowController.shared.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
             case "claude_accounts", "share_config", "copy_settings":
                 // Settings › Claude Accounts' window, or its Share Configuration or Copy Settings sheet (#858), drawn
                 // off screen.

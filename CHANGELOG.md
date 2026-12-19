@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Agent turns (#1096): **Window › Agent Turns** lists every prompt Claude Code answered in any pane, with its
+  workspace, pane, account, model, time and cost, searchable, with the total of the turns shown. Prompts are never
+  kept.
+
 ## [0.157.0] - 2026-12-19
 
 ### Added
