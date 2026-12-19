@@ -74,6 +74,11 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         windowController?.sidebar.confirmClose(workspaceID: workspace.id)
     }
 
+    /// The workspace closed last, opened again as it was (#1118).
+    @objc func reopenClosedWorkspace(_ sender: Any?) {
+        do { try controller.reopenClosedWorkspace() } catch { NSSound.beep() }
+    }
+
     // MARK: Find and command palette
 
     /// The focused pane when it is a terminal with a surface (not a disconnected SSH pane's overlay).
@@ -738,6 +743,8 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         case #selector(closePane(_:)):
             menuItem.title = focusedPaneIsTab ? String(localized: "Close Tab") : String(localized: "Close Pane")
             return controller.focusedPane != nil
+        case #selector(reopenClosedWorkspace(_:)):
+            return !controller.closedWorkspaces.entries.isEmpty
         case #selector(closeWorkspace(_:)), #selector(splitRight(_:)), #selector(newTab(_:)),
              #selector(splitDown(_:)), #selector(openBrowser(_:)), #selector(renameWorkspace(_:)),
              #selector(focusLeft(_:)), #selector(focusRight(_:)), #selector(focusUp(_:)), #selector(focusDown(_:)):

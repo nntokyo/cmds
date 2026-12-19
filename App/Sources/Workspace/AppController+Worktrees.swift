@@ -102,6 +102,8 @@ extension AppController {
         guard refusals.isEmpty else { throw WorktreeError.refused(refusals) }
         if self.workspace(id: workspace.id) != nil { try closeWorkspace(id: workspace.id) }
         try await Self.git { try Worktrees.remove(record) }
+        // Its folder is gone: nothing to open again (Reopen Closed Workspace would open the home folder instead).
+        closedWorkspaces.forget(workspaceID: workspace.id)
         WorktreeRegistry.shared.remove(record)
         emit(.workspaces)
         return record

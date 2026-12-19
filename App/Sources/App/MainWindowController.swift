@@ -466,6 +466,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         if png, console.tab == .workspaces { console.debugRenderWorkspaces() }
         if console.tab == .workspaces, let snapshot = console.workspacesModel.snapshot {
             state["workspaces"] = snapshot.debugJSON
+            state["closed"] = snapshot.debugClosedJSON
         }
         if png, isConsoleShown, let data = OffscreenSnapshot.png(of: console.view, dark: dark) {
             // On the window's grey: the console draws on the window's background, which a bitmap does not have.
@@ -482,6 +483,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         var group: String?
         var command: String?
         var dismissSheet: Bool
+        /// `reopen`: the closed workspace's id (nil: the newest).
+        var closed: Int? = nil
     }
 
     /// Does what the Workspaces tab's menu item or button `action` does, through the tab's own actions (`start`:
@@ -500,6 +503,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         case "talk": actions.talk(pane)
         case "show_pane": actions.showPane(pane)
         case "stop": actions.stop(pane)
+        case "reopen":
+            // The tab's Reopen for one by id; else File › Reopen Closed Workspace, validated as when the menu opens
+            // (`menu_enabled`: false when it is disabled, and nothing was done).
+            if let closed = request.closed {
+                actions.reopen(closed)
+            } else {
+                state["menu_enabled"] = .bool(Self.debugPerformMenuItem(#selector(CommandRouter.reopenClosedWorkspace(_:))))
+            }
         case "start":
             do {
                 // As the menu item does: the chat then waits for the agent.
@@ -518,6 +529,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
         return state
+    }
+
+    /// The main menu's item for `action`, validated as when its menu opens and chosen when enabled; whether it was.
+    static func debugPerformMenuItem(_ action: Selector) -> Bool {
+        func find(in menu: NSMenu) -> (NSMenu, Int)? {
+            for (index, item) in menu.items.enumerated() {
+                if item.action == action { return (menu, index) }
+                if let submenu = item.submenu, let found = find(in: submenu) { return found }
+            }
+            return nil
+        }
+        guard let main = NSApp.mainMenu, let (menu, index) = find(in: main) else { return false }
+        menu.update()
+        guard menu.items[index].isEnabled else { return false }
+        menu.performActionForItem(at: index)
+        return true
     }
 
     /// For `debug.sidebar_width`: moves the divider to `width` as a drag would (nil: only reads) and gives the
