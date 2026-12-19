@@ -13,6 +13,8 @@ final class ChatTranscriptView: NSView {
     private(set) var format: ChatTranscriptReader.Format
     /// "Show CLI" in the header, and Esc.
     var onShowCLI: (() -> Void)?
+    /// Esc while the agent's question is shown: the Esc goes to the CLI, which takes it as No / cancel (#1028).
+    var onCancelQuestion: (() -> Void)?
     /// A click in the view (the pane becomes the focused one).
     var onFocus: (() -> Void)?
     /// The pane's session now (Claude Code: id and config folder; Codex: its session file), checked every refresh;
@@ -289,6 +291,34 @@ final class ChatTranscriptView: NSView {
         jumpButton.toolTip = label
     }
 
+    /// How long after a send Esc means Stop although the agent's screen does not say it works yet.
+    static let escStopsAfterSend: TimeInterval = 3
+
+    /// Page Up / Page Down / Home / End typed in the message box: the transcript scrolls (#1028).
+    func scrollTranscript(_ selector: Selector) -> Bool {
+        guard let document = scroll.documentView else { return false }
+        let visible = scroll.contentView.bounds.height
+        let bottom = max(0, document.frame.height - visible)
+        let y = scroll.contentView.bounds.origin.y
+        switch selector {
+        case #selector(NSResponder.scrollPageUp(_:)), #selector(NSResponder.pageUp(_:)):
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, y - visible * 0.9)))
+        case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)):
+            let target = min(bottom, y + visible * 0.9)
+            if target >= bottom { jumpToNewest(); return true }
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: target))
+        case #selector(NSResponder.scrollToBeginningOfDocument(_:)):
+            scroll.contentView.scroll(to: .zero)
+        case #selector(NSResponder.scrollToEndOfDocument(_:)):
+            jumpToNewest()
+            return true
+        default:
+            return false
+        }
+        scroll.reflectScrolledClipView(scroll.contentView)
+        return true
+    }
+
     @objc private func jumpToNewest() {
         hasNew = false
         scrollToBottom()
@@ -424,8 +454,24 @@ final class ChatTranscriptView: NSView {
             if self.window?.firstResponder === self.composer.textView, self.composer.textView.hasMarkedText() { return event }
             // The command list closes first (the text view's cancelOperation).
             if self.window?.firstResponder === self.composer.textView, self.composer.isShowingCommands { return event }
+            // The shown state is up to a second old: read it now (#1028).
+            if let composerState = self.composerState { self.composer.apply(composerState()) }
             // While the agent works: Stop, as in Claude Code's terminal (a typed message stays).
             if self.composer.stopIfWorking() { return nil }
+            // A question on the CLI's screen: Esc answers it as the terminal does (No / cancel), the chat stays.
+            if self.composer.state.question != nil {
+                self.onCancelQuestion?()
+                return nil
+            }
+            // Just sent: the agent is starting, before its screen says it works. Stay, and stop it once it does.
+            if let sent = self.composer.lastSentAt, Date().timeIntervalSince(sent) < Self.escStopsAfterSend {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                    guard let self, let composerState = self.composerState else { return }
+                    self.composer.apply(composerState())
+                    _ = self.composer.stopIfWorking()
+                }
+                return nil
+            }
             // Typed text is left alone; else back to the CLI.
             if self.window?.firstResponder === self.composer.textView, !self.composer.textView.string.isEmpty { return event }
             self.onShowCLI?()
@@ -1113,6 +1159,11 @@ final class ChatTranscriptView: NSView {
         case "up": (126, String(UnicodeScalar(NSUpArrowFunctionKey)!))
         case "down": (125, String(UnicodeScalar(NSDownArrowFunctionKey)!))
         case "tab": (48, "\t")
+        // #1028: the transcript's scroll keys, typed in the message box.
+        case "pageup": (116, String(UnicodeScalar(NSPageUpFunctionKey)!))
+        case "pagedown": (121, String(UnicodeScalar(NSPageDownFunctionKey)!))
+        case "home": (115, String(UnicodeScalar(NSHomeFunctionKey)!))
+        case "end": (119, String(UnicodeScalar(NSEndFunctionKey)!))
         // A digit key (#1028: answers the question from the empty box).
         case "1", "2", "3", "4", "5", "6", "7", "8", "9":
             ([18, 19, 20, 21, 23, 22, 26, 28, 25][Int(name)! - 1], name)

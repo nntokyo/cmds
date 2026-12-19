@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Chat view (#1028): Page Up / Page Down in the message box scroll the conversation, Home and End go to its top and
+  to the newest message. Esc while Claude Code asks a question answers it as the terminal does (No) instead of leaving
+  the chat; Esc right after sending stays in the chat and stops the turn once it starts. Return no longer beeps for
+  the second after a question is answered.
+
 ### Added
 
 - Terminal engine (cmds engine, #1047): ⌘-click opens a link (an OSC 8 link, a URL or an existing file path) as the

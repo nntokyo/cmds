@@ -21,6 +21,12 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     /// An option of the question picked: the question as its buttons showed it, and the option's number.
     var onPick: ((AgentPromptOptions, Int) -> Void)?
     var onStop: (() -> Void)?
+    /// The pane's state now, read again before refusing a send (the shown state is up to a second old, #1028).
+    var liveState: (() -> State)?
+    /// Page Up / Page Down / Home / End in the box (one line, nothing to page): the transcript scrolls (#1028).
+    var onScrollTranscript: ((Selector) -> Bool)?
+    /// When the last message was sent: Esc soon after is a Stop even before the screen says the agent works.
+    private(set) var lastSentAt: Date?
     /// A person typed in the box (Japanese being composed included): the pane counts it as typing (#919).
     var onTyping: (() -> Void)?
     /// The agent's name in the placeholder and notes ("Claude Code", "Codex").
@@ -286,6 +292,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     // MARK: Actions
 
     @objc func send() {
+        // A question just answered or the CLI's input just cleared: the shown state may still say no.
+        if state.blocked != nil, let liveState { apply(liveState()) }
         guard state.blocked == nil, !textView.hasMarkedText(), ChatMessageText.pasteable(textView.string) != nil else {
             NSSound.beep()
             return
@@ -299,6 +307,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             text = SlashCommands.asciiCommand(text, known: slashAll ?? [])
         }
         if onSend?(text) == true {
+            lastSentAt = Date()
             draft = ""
             historyIndex = nil
         }
@@ -612,6 +621,10 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         if commandKey(selector) { return true }
         // Esc with nothing to stop: nothing (NSTextView would open its word completion list, #1028).
         if selector == #selector(NSResponder.cancelOperation(_:)) { return true }
+        if [#selector(NSResponder.scrollPageUp(_:)), #selector(NSResponder.scrollPageDown(_:)),
+            #selector(NSResponder.pageUp(_:)), #selector(NSResponder.pageDown(_:)),
+            #selector(NSResponder.scrollToBeginningOfDocument(_:)), #selector(NSResponder.scrollToEndOfDocument(_:))]
+            .contains(selector), onScrollTranscript?(selector) == true { return true }
         if selector == #selector(NSResponder.moveUp(_:)) { return recall(older: true) }
         if selector == #selector(NSResponder.moveDown(_:)) { return recall(older: false) }
         guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }

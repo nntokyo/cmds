@@ -228,7 +228,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `text_size` `bigger` / `smaller` / `actual` as ⌘+ / ⌘− / ⌘0 (returns `text_zoom` and `font_sizes`, the live view's
   first text and message box); `find` types into the chat's find bar (opened as ⌘F), `find_next` presses ⌘G that many
   times (negative: ⇧⌘G), returning `find` (`count` as shown, `selected` hit); `keys` (space-separated `esc`, `up`,
-  `down`, `tab`; `top` scrolls the live view to the top, `jump` presses the jump-to-newest arrow) queues key events in the chat's window as the keyboard does (local
+  `down`, `tab`, `pageup`, `pagedown`, `home`, `end`; `top` scrolls the live view to the top, `jump` presses the jump-to-newest arrow) queues key events in the chat's window as the keyboard does (local
   monitors and the first responder see them), returning `shown: false` when Esc showed the CLI; the state has
   `scrollY`, `atBottom`, `composer.stopShown` and `composer.commands` (the slash command list, `> ` before the
   selected one), `jump` (`hidden`, `shown`, `new`); `copy_buttons` presses every copy button (messages, then each

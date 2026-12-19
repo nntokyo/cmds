@@ -130,7 +130,10 @@ and the project's (`.claude/commands`,
 terminal below as if you had typed it there, so it works the same: while the agent works, Claude Code queues it. When
 Claude Code asks a numbered question (a permission, a choice), the options show as buttons above the box and sending
 waits for the answer. **Stop** (or Esc) ends its turn as Esc does in the CLI; it shows only while Claude Code's screen says
-it is working ("esc to interrupt"), since Esc at rest would open its rewind menu.
+it is working ("esc to interrupt"), since Esc at rest would open its rewind menu. Esc in the first seconds after you
+send stays in the chat and stops the turn once it has started. Esc while a question shows goes to Claude Code, which
+takes it as No (cancel), as in the terminal. Page Up / Page Down in the box scroll the conversation, Home and End go to
+its top and to the newest message.
 
 To attach files, drop them on the box, paste them (⌘V after copying them in Finder) or pick them with the paper clip:
 their paths go into the message (in double quotes when they have blanks, and always the first one of an empty
@@ -162,7 +165,7 @@ message as written (Markdown for Claude's replies), and the buttons at the top r
 code. Scrolled up, a round arrow at the bottom right goes back to the newest message; it turns the accent colour when
 new messages came while you were reading.
 
-**Show CLI** (or Esc while the agent is not working, or View › Show CLI) goes back to the terminal, where the agent
+**Show CLI** (or Esc while the agent is not working and asks nothing, or View › Show CLI) goes back to the terminal, where the agent
 kept running. Showing the chat again returns to where you were reading, with the same tool calls open. A pane shown as a
 chat when cmds quits shows the chat again after the relaunch once that same session runs there again (resumed) and waits
 at its empty prompt; until then the terminal shows, with its Resume button. Another session in the pane drops it. Claude
