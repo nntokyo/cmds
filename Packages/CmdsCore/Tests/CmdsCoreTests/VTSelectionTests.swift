@@ -140,6 +140,22 @@ final class VTSelectionTests: XCTestCase {
         XCTAssertEqual(single.containedRow(1, columns: columns), single)
     }
 
+    /// Review: a selection kept across a resize or a cleared history can be off the screen; adjusting it does not
+    /// crash.
+    func testAdjustOffScreenSelection() {
+        let s = screen("ABC\nDEF", columns: 5, rows: 3)
+        let starts = [Point(row: 30, column: 0), Point(row: -2, column: 0), Point(row: 0, column: -2),
+                      Point(row: 1, column: 99)]
+        for start in starts {
+            for adjustment: VTSelection.Adjustment in [.left, .right, .up, .down, .home, .end, .pageUp, .pageDown,
+                                                       .beginningOfLine, .endOfLine] {
+                let adjusted = s.adjusted(VTSelection(start: start, end: start), adjustment)
+                XCTAssertTrue((0..<s.screenRowCount).contains(adjusted.end.row), "\(start) \(adjustment)")
+                XCTAssertTrue((0..<5).contains(adjusted.end.column), "\(start) \(adjustment)")
+            }
+        }
+    }
+
     func testAdjustRight() {
         let s = screen("A1234\nB5678\nC1234\nD5678", columns: 10, rows: 10)
         XCTAssertEqual(s.adjusted(sel(pt(5, 1), pt(3, 3)), .right), sel(pt(5, 1), pt(4, 3)))
