@@ -19,6 +19,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Chat view (#1028): a permission question shows what Claude Code asks to do above the options, as its dialog does
   (the tool with its command, or the file with its content, as far as the screen shows them; Codex's command too), in
   a box that scrolls and can be copied from; VoiceOver reads it after the question.
+- Local models (#1121): `cmds llm` shows the local model server (Ollama): its version, the models installed and the
+  ones in memory. `cmds llm chat <model>` asks one of them and prints the reply as it is written, `cmds llm unload`
+  frees its memory. Agents get the same through the MCP tools `local_llm` and `local_llm_chat`. Prompts go only to
+  the model server, on the Mac or the computer `OLLAMA_HOST` names: Ollama's cloud models are marked "cloud" and
+  refused (the command line sends to one only with `--cloud`). A prompt longer than Ollama keeps for the model's
+  context is reported as cut (`--context` / `context` sets a larger one). See docs/guide/local-models.md.
 - Console (#1118): View › Toggle Console (⌥⌘0) shows the overview of everything running, now in a sidebar at the right
   of the main window: agents by state with the ones that need you first, accounts' limits, schedules, team orders and
   the Mac's load. It keeps the width you drag it to and stays shown after a restart. Its Chat tab talks to an agent

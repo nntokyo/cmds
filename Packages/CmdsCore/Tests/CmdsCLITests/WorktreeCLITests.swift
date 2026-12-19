@@ -103,7 +103,7 @@ final class PositionalArgumentCLITests: XCTestCase {
     func testNoCommandIgnoresAnExtraBareArgument() {
         let exempt: Set<String> = ["hook claude-status", "hook agy-status", "hook claude", "hook codex",
                                    "send", "notify", "status", "tile", "browser upload", "group set", "group unset",
-                                   "video info", "device launch"]
+                                   "video info", "device launch", "llm chat"]
         for command in CLI.commands where !exempt.contains(command.name) {
             let words = command.name.split(separator: " ").map(String.init) + Array(repeating: "x", count: 4)
             XCTAssertEqual(exitCode(words), CLIError.Code.usage.rawValue, "cmds \(command.name) x x x x")

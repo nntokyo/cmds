@@ -126,11 +126,21 @@ final class MCPServer {
     private var skillsFailedAt: Date?
 
     init(environment: [String: String], call: @escaping Call, issueRunner: @escaping IssueTool.Run = IssueTool.runProcess,
-         directory: String? = nil) {
+         directory: String? = nil, localModels: OllamaClient? = nil) {
         self.environment = environment
         self.call = call
         self.issueRunner = issueRunner
         self.directory = directory
+        self.localModels = localModels
+    }
+
+    /// The local model server's client (tests); else one for OLLAMA_HOST, else this Mac (#1121).
+    private let localModels: OllamaClient?
+    /// The one client of this server's tool calls (one connection pool, not one per call).
+    private lazy var ownLocalModels = OllamaClient(endpoint: OllamaEndpoint.resolve(setting: nil, environment: environment))
+
+    func localModelClient() -> OllamaClient {
+        localModels ?? ownLocalModels
     }
 
     /// Runs gh and git for `track_issue` (tests replace it).
@@ -152,15 +162,25 @@ final class MCPServer {
         }
     }
 
-    /// Reads messages until stdin closes.
-    func serve() {
-        while let line = readLine(strippingNewline: true) {
+    /// Reads messages until stdin closes, answering one at a time. Lines are read on their own thread meanwhile, so
+    /// a call the client cancels (or a client that goes away) stops its work (`MCPInput`); a cancelled call is not
+    /// answered.
+    func serve(input: MCPInput = MCPInput(),
+               write: (String) -> Void = { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) }) {
+        self.input = input
+        defer { self.input = nil }
+        while let line = input.next() {
             guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-            if let response = handle(line: line) {
-                FileHandle.standardOutput.write(Data((encodeJSON(response, pretty: false) + "\n").utf8))
-            }
+            input.begin(line)
+            let response = handle(line: line)
+            if input.end(), let response { write(encodeJSON(response, pretty: false)) }
         }
     }
+
+    /// The input of `serve` while it runs: a tool whose work can stop registers how (`MCPInput.stops(with:)`).
+    var input: MCPInput?
+    /// `maxLocalReplyChars`, smaller in tests.
+    var localReplyLimit = MCPServer.maxLocalReplyChars
 
     func handle(line: String) -> JSONValue? {
         guard let message = try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)) else {
@@ -394,6 +414,7 @@ final class MCPServer {
     private func run(_ name: String, _ arguments: JSONValue) throws -> [JSONValue] {
         if let content = try runBrowserTool(name, arguments) { return content }
         if let content = try runDeviceOrVideoTool(name, arguments) { return content }
+        if let content = try runLocalModelTool(name, arguments) { return content }
         switch name {
         case "open_file":
             let path = absolutePath(try argument(arguments, "path"))

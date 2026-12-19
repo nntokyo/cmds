@@ -156,14 +156,15 @@ public enum AgentMCPRegistration {
     }
 
     /// The table appended to Codex's file. Codex starts MCP servers with a cleaned environment: `env_vars` passes on
-    /// the variables that tell cmds which terminal it runs in.
+    /// the variables that tell cmds which terminal it runs in, and OLLAMA_HOST for the local model tools (#1121). A
+    /// table written before keeps its list (docs/guide/local-models.md says how to add OLLAMA_HOST to it).
     public static func codexTable(cli: String) -> String {
         """
         # Added by cmds: its MCP server (browser panes, previews, terminal panes) for Codex in cmds terminals.
         [mcp_servers.\(serverName)]
         command = \(tomlString(cli))
         args = ["mcp"]
-        env_vars = ["CMDS_PANE_ID", "CMDS_WORKSPACE_ID", "CMDS_SOCKET_PATH"]
+        env_vars = ["CMDS_PANE_ID", "CMDS_WORKSPACE_ID", "CMDS_SOCKET_PATH", "OLLAMA_HOST"]
 
         """
     }
