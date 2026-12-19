@@ -4,7 +4,8 @@ import CmdsCore
 /// The own engine's view for stage 4 step 2: the screen drawn with Core Text cell by cell, keys and input methods
 /// to the session. Step 4 replaces the drawing with the Metal renderer, step 5 the keys with the full input view.
 /// Step 6: the mouse selects text as libghostty's `Surface.zig` does (`VTSelectionGesture`), or goes to the program
-/// while it reports the mouse (Shift selects anyway).
+/// while it reports the mouse (Shift selects anyway). The wheel scrolls the viewport through the history, reports
+/// to a program that reports the mouse, or sends cursor keys on the alternate screen (`Surface.scrollCallback`).
 @MainActor
 final class VTTerminalView: NSView, NSTextInputClient {
     weak var owner: VTTerminalSurface?
@@ -42,6 +43,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private var confirmation: NSAlert?
     /// Clicks and drags selecting text.
     private var gesture = VTSelectionGesture()
+    /// Wheel and trackpad deltas not yet a whole row or column.
+    private var wheel = VTScrollWheel()
     /// Buttons whose press went to the program: their drags and release go there too, whatever Shift or the
     /// program's mouse mode do meanwhile, so every press it got has its release.
     private var capturedButtons: Set<VTMouseButton> = []
@@ -180,7 +183,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
                 column += width
             }
         }
-        drawCursor(foreground)
+        drawCursor(foreground, at: frame.cursor)
     }
 
     /// libghostty's defaults for `search-background`, `search-selected-background` and their foregrounds.
@@ -216,9 +219,10 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     /// The cursor blended over its cell (outlined while the view is not focused), and the input method's marked
     /// text at the cursor, underlined.
-    private func drawCursor(_ color: NSColor) {
-        let cursor = session.cursorPosition
-        guard let rect = cellRect(row: cursor.row, column: cursor.col, width: 1) else { return }
+    private func drawCursor(_ color: NSColor, at cursor: (row: Int, col: Int)?) {
+        // Not drawn while the viewport is scrolled back past it; taken with the rows, so it sits on them.
+        guard let cursor,
+              let rect = cellRect(row: cursor.row, column: cursor.col, width: 1) else { return }
         if hasMarkedText() {
             let text = markedText.string
             let width = CGFloat(max(TerminalCells.width(of: text), 1)) * cell.width
@@ -417,6 +421,32 @@ final class VTTerminalView: NSView, NSTextInputClient {
         if !closed { report(.release, button, event) }
     }
 
+    // MARK: Wheel
+
+    /// `Surface.scrollCallback` with the deltas `GhosttySurfaceView` passes (precise ones doubled).
+    override func scrollWheel(with event: NSEvent) {
+        guard !closed else { return }
+        let precise = event.hasPreciseScrollingDeltas
+        let factor: CGFloat = precise ? 2 : 1
+        let deltas = wheel.deltas(x: Double(event.scrollingDeltaX * factor), y: Double(event.scrollingDeltaY * factor),
+                                  precise: precise, cellWidth: Double(cell.width * scale),
+                                  cellHeight: Double(cell.height * scale))
+        guard deltas.x != 0 || deltas.y != 0 else { return }
+        switch session.wheelTarget {
+        case .cursorKeys:
+            guard deltas.y != 0 else { return }
+            clearSelection()
+            session.sendAlternateScroll(rows: deltas.y)
+        case .program:
+            // The selection made with Shift gives way to the program, as it does for its clicks.
+            clearSelection()
+            for _ in 0..<abs(deltas.y) { report(.press, deltas.y > 0 ? .four : .five, event) }
+            for _ in 0..<abs(deltas.x) { report(.press, deltas.x > 0 ? .six : .seven, event) }
+        case .viewport:
+            if deltas.y != 0, session.scrollViewport(.deltaRow(-deltas.y)) { needsDisplay = true }
+        }
+    }
+
     override func rightMouseDragged(with event: NSEvent) { reportMotion(event) }
     override func otherMouseDragged(with event: NSEvent) { reportMotion(event) }
     override func mouseMoved(with event: NSEvent) { reportMotion(event) }
@@ -507,9 +537,12 @@ final class VTTerminalView: NSView, NSTextInputClient {
         return mods
     }
 
-    /// A key that sent something to the program clears the selection (`selection-clear-on-typing`, on by default).
+    /// A key that sent something to the program clears the selection (`selection-clear-on-typing`, on by default)
+    /// and brings the viewport back to the output (`scroll-to-bottom = keystroke`, the default).
     private func sent(_ sent: Bool) {
-        if sent { clearSelection() }
+        guard sent else { return }
+        clearSelection()
+        if session.scrollViewport(.active) { needsDisplay = true }
     }
 
     override func doCommand(by selector: Selector) {
@@ -591,8 +624,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     /// Where the input method's candidate window goes: under the cursor's cell, in screen coordinates.
     func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
-        let cursor = session.cursorPosition
-        let rect = cellRect(row: cursor.row, column: cursor.col, width: 1) ?? .zero
+        let rect = session.viewportCursorPosition.flatMap { cellRect(row: $0.row, column: $0.col, width: 1) } ?? .zero
         guard let window else { return rect }
         return window.convertToScreen(convert(rect, to: nil))
     }

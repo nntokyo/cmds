@@ -17690,13 +17690,23 @@
         }
       }
     },
-    "Recent steps: %@" : {
-      "comment" : "sidebar agent tooltip (#1096)",
+    "No figures yet: Claude Code reports them through its status line while it runs under this account." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最近の操作：%@"
+            "value" : "まだ数値がありません。このアカウントで Claude Code が動くと、ステータスラインから届きます。"
+          }
+        }
+      }
+    },
+    "Recent steps: %@" : {
+      "comment": "sidebar agent tooltip (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近の操作：%@"
           }
         }
       }

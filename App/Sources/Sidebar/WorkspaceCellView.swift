@@ -515,8 +515,8 @@ final class WorkspaceCellView: NSTableCellView {
             return (AgentFormat.detailLines(usage, now: now, strings: .localized) + steps + account + [pane.id == primary.pane.id ? String(localized: "Pane \(pane.id) (shown)") : String(localized: "Pane \(pane.id)")])
                 .joined(separator: "\n")
         }
-        if let limits = AppController.shared.agentLimitsByKind[usage.agent]?.active(at: now) {
-            blocks.append(([String(localized: "\(usage.agent.displayName) account")] + AgentFormat.limitLines(limits.limits, now: now, strings: .localized))
+        if let limits = AppController.shared.accountLimits(of: primary.pane, agent: usage.agent, now: now) {
+            blocks.append(([String(localized: "\(limits.displayName) account")] + AgentFormat.limitLines(limits.limits, now: now, strings: .localized))
                           .joined(separator: "\n"))
         }
         let tooltip = blocks.joined(separator: "\n\n")

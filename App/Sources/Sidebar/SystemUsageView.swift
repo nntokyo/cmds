@@ -10,7 +10,7 @@ final class SystemUsageView: NSView {
     private var tooltipText: String?
     /// Account limits of the coding agents, above CPU/memory; hidden while none is known.
     private let agentStack = NSStackView()
-    private var agentRows: [AgentKind: AgentLimitsRow] = [:]
+    private var agentRows: [String: AgentLimitsRow] = [:]
     private let stack = NSStackView()
     /// "Awake (lid closed OK)" while closing the lid does not sleep the Mac; click to turn it off.
     private let awakeButton = KeepAwakeIndicator.makeButton()
@@ -79,18 +79,18 @@ final class SystemUsageView: NSView {
     /// One row per agent kind with active limits (`Claude 5h ▰▱ 40%  7d ▰▱ 12%`). Rows are added/removed only when an
     /// agent's limits appear or all of its windows reset; otherwise only values and fills change.
     func update(agentLimits: [AgentLimits], now: Date = Date()) {
-        let kinds = agentLimits.map(\.agent)
+        let kinds = agentLimits.map(\.id)
         for (kind, row) in agentRows where !kinds.contains(kind) {
             agentStack.removeView(row)
             agentRows[kind] = nil
         }
         for (index, limits) in agentLimits.enumerated() {
             let row: AgentLimitsRow
-            if let existing = agentRows[limits.agent] {
+            if let existing = agentRows[limits.id] {
                 row = existing
             } else {
-                row = AgentLimitsRow(title: limits.agent.shortName)
-                agentRows[limits.agent] = row
+                row = AgentLimitsRow(title: limits.shortName)
+                agentRows[limits.id] = row
                 agentStack.insertView(row, at: min(index, agentStack.views.count), in: .top)
                 row.widthAnchor.constraint(equalTo: agentStack.widthAnchor).isActive = true
             }
@@ -175,7 +175,7 @@ final class SystemUsageView: NSView {
 /// then CPU and memory (coloured by memory pressure). Values are in the tooltip.
 final class CompactUsageView: NSView {
     private let stack = NSStackView()
-    private var agentMeters: [AgentKind: MeterView] = [:]
+    private var agentMeters: [String: MeterView] = [:]
     private let cpuMeter = MeterView()
     private let memoryMeter = MeterView()
     private var agentText: [String] = []
@@ -238,24 +238,24 @@ final class CompactUsageView: NSView {
     }
 
     func update(agentLimits: [AgentLimits]) {
-        let kinds = agentLimits.map(\.agent)
+        let kinds = agentLimits.map(\.id)
         for (kind, meter) in agentMeters where !kinds.contains(kind) {
             stack.removeView(meter)
             agentMeters[kind] = nil
         }
         agentText = []
         for (index, limits) in agentLimits.enumerated() {
-            let meter = agentMeters[limits.agent] ?? {
+            let meter = agentMeters[limits.id] ?? {
                 let meter = MeterView()
                 add(meter, at: min(index, stack.views.count))
-                agentMeters[limits.agent] = meter
+                agentMeters[limits.id] = meter
                 return meter
             }()
             let top = limits.limits.max { $0.usedPercent < $1.usedPercent }
             let level = UsageLevel(percent: top?.usedPercent)
             meter.set(fraction: (top?.usedPercent ?? 0) / 100,
                       color: level.color)
-            agentText.append("\(limits.agent.displayName) \(AgentFormat.limitsSummary(limits.limits, strings: .localized))")
+            agentText.append("\(limits.displayName) \(AgentFormat.limitsSummary(limits.limits, strings: .localized))")
         }
         updateTooltip()
     }
@@ -425,8 +425,8 @@ private final class AgentLimitsRow: NSView {
         // Old figures (no agent ran for a while) are dimmed.
         let old = now.timeIntervalSince(limits.updatedAt) > 3600
         alphaValue = old ? 0.6 : 1
-        var tooltip = [limits.plan.map { String(localized: "\(limits.agent.displayName) account limits (\($0))") }
-                       ?? String(localized: "\(limits.agent.displayName) account limits")]
+        var tooltip = [limits.plan.map { String(localized: "\(limits.displayName) account limits (\($0))") }
+                       ?? String(localized: "\(limits.displayName) account limits")]
         tooltip += AgentFormat.limitLines(windows, now: now, strings: .localized)
         tooltip.append(String(localized: "Updated \(AgentFormat.age(limits.updatedAt, now: now, strings: .localized))"))
         let text = tooltip.joined(separator: "\n")

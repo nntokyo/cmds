@@ -240,9 +240,9 @@ enum Format {
     /// `Claude  5h 40% (resets 15:30 (in 2h10m)) · 7d 12% (resets Fri 09:00)`.
     static func limits(_ limits: [AgentLimits], now: Date = Date()) -> String {
         guard !limits.isEmpty else { return "" }
-        let width = limits.map(\.agent.displayName.count).max() ?? 0
+        let width = limits.map(\.displayName.count).max() ?? 0
         return limits.map { entry in
-            var line = entry.agent.displayName.padding(toLength: width, withPad: " ", startingAt: 0) + "  "
+            var line = entry.displayName.padding(toLength: width, withPad: " ", startingAt: 0) + "  "
             line += entry.ordered.map { limit in
                 var text = "\(AgentFormat.limitLabel(limit)) \(AgentFormat.limitValue(limit))"
                 if let period = limit.period, limit.id == UsageLimit.spend { text += " \(period)" }

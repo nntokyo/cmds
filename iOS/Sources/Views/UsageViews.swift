@@ -32,7 +32,7 @@ struct AgentLimitsBar: View {
     var body: some View {
         let windows = Array(limits.ordered.prefix(3))
         HStack(alignment: .bottom, spacing: 12) {
-            Text(limits.agent.displayName)
+            Text(limits.displayName)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .frame(width: 44, alignment: .leading)
@@ -45,7 +45,7 @@ struct AgentLimitsBar: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "\(limits.agent.displayName) limits: \(AgentFormat.limitLines(windows, strings: .localized).joined(separator: ", "))"))
+        .accessibilityLabel(String(localized: "\(limits.displayName) limits: \(AgentFormat.limitLines(windows, strings: .localized).joined(separator: ", "))"))
     }
 }
 
