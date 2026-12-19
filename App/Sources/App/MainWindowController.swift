@@ -563,7 +563,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                 if case .number(let value)? = fields["cost"] { cost = value }
                 var model: String?
                 if case .string(let value)? = fields["model"] { model = value }
-                controller.agentTurns.append(AgentTurn(agent: .claude, startedAt: now.addingTimeInterval(-startAgo),
+                controller.logAgentTurn(AgentTurn(agent: .claude, startedAt: now.addingTimeInterval(-startAgo),
                                                        endedAt: now.addingTimeInterval(-endAgo),
                                                        workspace: controller.workspace(id: pane.workspaceID)?.title,
                                                        pane: pane.title, paneID: pane.id, model: model, costUSD: cost))
@@ -571,10 +571,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         if let paneID = request.open {
             guard let pane = controller.pane(id: paneID) else { throw RPCError.notFound("tl_open: no pane \(paneID)") }
-            let context = AgentTurnTracker.Context(workspace: controller.workspace(id: pane.workspaceID)?.title,
-                                                   pane: pane.title, account: nil)
-            _ = controller.agentTurnTracker.begin(paneID: pane.id, at: now.addingTimeInterval(-90), usage: nil, agent: .claude,
-                                                  context: context)
+            // As a real prompt starts one: a turn already open is logged, and the sweep settles this one.
+            controller.agentTurnBegan(pane, agent: .claude, now: now.addingTimeInterval(-90))
         }
         if let name = request.span {
             guard let span = ConsoleTimelineSpan.allCases.first(where: { "\($0)" == name }) else {

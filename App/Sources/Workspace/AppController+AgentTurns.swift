@@ -64,7 +64,7 @@ extension AppController {
         for id in agentTurnTracker.openPaneIDs.sorted() { logAgentTurn(agentTurnTracker.close(paneID: id, at: now)) }
     }
 
-    private func logAgentTurn(_ turn: AgentTurn?) {
+    func logAgentTurn(_ turn: AgentTurn?) {
         guard let turn else { return }
         agentTurns.append(turn)
         agentTurnsDirty = true
