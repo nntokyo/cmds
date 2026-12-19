@@ -124,6 +124,9 @@ final class VTSpriteTests: XCTestCase {
         var canvas = VTSpriteCanvas(width: 4, height: 4, paddingX: 1, paddingY: 1)
         canvas.line(from: .zero, to: CGPoint(x: 4, y: 4), width: 0)
         XCTAssertEqual(canvas.pixels.max(), 0)
+        // Absurd widths stay within the canvas's limit, with a quarter of it as padding.
+        let wide = VTSprite.render(0x2801, metrics: Self.metrics(3000, 16, 4, 1), cells: .max)
+        XCTAssertEqual([wide?.width, wide?.paddingX], [4096, 1024])
         // Negative sizes are empty bitmaps.
         let empty = VTSpriteCanvas(width: -3, height: 5, paddingX: -1, paddingY: 0)
         XCTAssertEqual([empty.stride, empty.rows, empty.pixels.count], [0, 5, 0])
