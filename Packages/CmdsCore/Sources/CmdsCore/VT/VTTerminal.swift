@@ -46,6 +46,9 @@ public struct VTTerminal: Sendable {
     public private(set) var newLineMode = false
     /// 9 X10, 1000 press/release, 1002 with drags, 1003 any motion; nil: off. Only its own number switches it off.
     public private(set) var mouseTracking: Int?
+    /// Mode 1007 (on at start, as libghostty): on the alternate screen without mouse reporting, the wheel sends
+    /// cursor keys.
+    public private(set) var alternateScroll = true
     /// 1005 UTF-8, 1006 SGR, 1015 urxvt, 1016 SGR pixels; nil: the X10 bytes. Only its own number switches it off.
     public private(set) var mouseEncoding: Int?
     /// DECSCUSR (CSI Ps SP q).
@@ -393,6 +396,7 @@ public struct VTTerminal: Sendable {
         case 1005, 1006, 1015, 1016:
             if on { mouseEncoding = mode } else if mouseEncoding == mode { mouseEncoding = nil }
         case 1004: focusReporting = on
+        case 1007: alternateScroll = on
         case 2004: bracketedPaste = on
         case 2026: synchronizedOutput = on
         default: break
@@ -415,6 +419,7 @@ public struct VTTerminal: Sendable {
         case 9, 1000, 1001, 1002, 1003: return mouseTracking == mode
         case 1005, 1006, 1015, 1016: return mouseEncoding == mode
         case 1004: return focusReporting
+        case 1007: return alternateScroll
         case 2004: return bracketedPaste
         case 2026: return synchronizedOutput
         default: return nil
