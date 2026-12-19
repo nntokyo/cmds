@@ -779,6 +779,10 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
             return controller.workspaces.indices.contains(menuItem.tag)
         case #selector(jumpToAttention(_:)):
             return controller.attentionCount > 0
+        case #selector(toggleConsole(_:)):
+            // A check mark while the console shows (VoiceOver says it too).
+            menuItem.state = windowController?.isConsoleShown == true ? .on : .off
+            return windowController != nil
         default:
             return true
         }

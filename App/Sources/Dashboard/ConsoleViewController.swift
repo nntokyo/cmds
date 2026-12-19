@@ -13,7 +13,8 @@ final class ConsoleViewController: NSViewController {
     private let model = DashboardModel()
     private var timer: Timer?
 
-    /// Shown (its split item expanded): reads now and every few seconds; hidden, it stops and lets go of what it drew.
+    /// Shown (its split item expanded): reads now and every few seconds; hidden, it stops (what it drew stays for the
+    /// collapse, and is read again when it shows).
     var isShown = false {
         didSet {
             guard isShown != oldValue else { return }
@@ -23,15 +24,33 @@ final class ConsoleViewController: NSViewController {
             } else {
                 timer?.invalidate()
                 timer = nil
-                model.snapshot = nil
             }
         }
     }
 
+    private var occlusionObserver: NSObjectProtocol?
+
     override func loadView() {
-        view = NSHostingView(rootView: ConsoleView(model: model) { paneID in
+        let host = NSHostingView(rootView: ConsoleView(model: model) { paneID in
             ConsoleViewController.go(to: paneID)
         })
+        // The split item sets the width, not the content.
+        host.sizingOptions = []
+        host.setAccessibilityLabel(String(localized: "Console", comment: "console (#1118): VoiceOver name of the sidebar at the right of the main window"))
+        view = host
+    }
+
+    /// Shown again (another Space, unminimized): current at once, not at the next tick.
+    override func viewWillAppear() {
+        super.viewWillAppear()
+        guard occlusionObserver == nil, let window = view.window else { return }
+        occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+                                                                   object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isShown, window.occlusionState.contains(.visible) else { return }
+                self.refresh()
+            }
+        }
     }
 
     /// A click on an agent: its pane (in whichever workspace). A pane closed meanwhile: a beep.
@@ -49,13 +68,14 @@ final class ConsoleViewController: NSViewController {
             MainActor.assumeIsolated { self?.tick() }
         }
         timer.tolerance = 1
-        RunLoop.main.add(timer, forMode: .common)
+        // Not while a divider is dragged or a menu is open.
+        RunLoop.main.add(timer, forMode: .default)
         self.timer = timer
     }
 
     private func tick() {
         // The window hidden (another Space, minimized): nothing to keep current; read again when it shows.
-        guard isShown, let window = view.window, window.occlusionState.contains(.visible) else { return }
+        guard isShown, let window = viewIfLoaded?.window, window.occlusionState.contains(.visible) else { return }
         refresh()
     }
 
@@ -76,6 +96,7 @@ struct ConsoleView: View {
             DashboardView(snapshot: snapshot, onSelectPane: onSelectPane, compact: true)
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityLabel(String(localized: "Reading the console", comment: "console (#1118): VoiceOver while its first read is pending"))
         }
     }
 }
