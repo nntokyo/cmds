@@ -483,6 +483,12 @@ final class AgentPromptOptionsTests: XCTestCase {
     func testAHeavyDividerInsideTheDialogIsNotItsTop() {
         let rule = String(repeating: "─", count: 50)
         let dashes = String(repeating: "╌", count: 50)
+        // A divider wider than the rows below it, with no box's bottom between them: only its junctions say it is
+        // not a top edge.
+        let divider = parse([rule, " Write file", dashes, "   ┣━━━━━━━━━━━━━━━━━━━━┫", "   short", dashes, "",
+                             " Do you want to proceed?", " ❯ 1. Yes", "   2. No"])
+        XCTAssertEqual(divider?.details?.components(separatedBy: "\n").first, "Write file")
+        // A whole box inside the dialog, with its own divider.
         let menu = parse([rule, " Bash command", dashes, "   ┏━━━━━━━━┓", "   ┃ title  ┃", "   ┣━━━━━━━━┫", "   ┃ body   ┃",
                           "   ┗━━━━━━━━┛", dashes, "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No"])
         XCTAssertEqual(menu?.details?.components(separatedBy: "\n").first, "Bash command")

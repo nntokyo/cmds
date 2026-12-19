@@ -132,10 +132,10 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
         return hint.contains("tonavigate") && hint.contains("esctocancel")
     }
 
-    /// The last rows of a screen (where its key hint is, wrapped over two or three in a narrow pane), lowercased and
-    /// without spaces.
+    /// The last rows of a screen (where its key hint is, wrapped over up to four in a narrow pane: as many as the chat
+    /// reads below a menu's last option), lowercased and without spaces.
     static func hintText(_ lines: [String]) -> String {
-        String(lines.suffix(3).joined().lowercased().filter { !$0.isWhitespace })
+        String(lines.suffix(AgentPromptOptions.maxTrailingLines).joined().lowercased().filter { !$0.isWhitespace })
     }
 
     /// A row of `─` across the screen (the line above Claude Code's input box and its selectors).

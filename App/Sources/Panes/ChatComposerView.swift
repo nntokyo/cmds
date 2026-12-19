@@ -178,17 +178,28 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     // MARK: State
 
+    /// A reading of the question shown at a new width, taken once the next reading agrees (`apply`).
+    private var resizedReading: AgentPromptOptions?
+
     /// Shows what the pane allows now: the question's buttons, why Send is off, Stop while the agent works.
     func apply(_ new: State, force: Bool = false) {
-        // The question shown, read again at another width (a resize): its view stays, and this reading is kept, so a
-        // later question at this width is compared with it exactly (`AgentPromptOptions ==`).
+        // The question shown, read again at another width (a resize): its view stays. The terminal reflows its rows
+        // before the agent draws them again, so a reading at the new width is taken only once the next one agrees with
+        // it; until then the question shown is kept, and a click still answers it (equal across widths). Once taken,
+        // a later question at that width is compared with it exactly (`AgentPromptOptions ==`).
         if !force, new == state, let question = new.question, question.columns != state.question?.columns {
+            guard let resized = resizedReading, resized == question else {
+                resizedReading = question
+                return
+            }
+            resizedReading = nil
             let redraw = question.details != state.question?.details
             state.question = question
             if keyPicked != nil { keyPicked = question }
             // What a click approves is what the box shows: the new reading's text, without announcing it again.
             if redraw { showQuestion(question) }
         }
+        resizedReading = nil
         guard force || new != state else { return }
         // A note about the question shown goes with it (the "not sent" note stays until the next send).
         if new.question != state.question {
