@@ -87,6 +87,13 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   picks a tab; the Assistant tab scrolls (at most 540 pt, less on a small screen, #264): `scroll: "top"|"bottom"` or a fraction such as `"0.3"`
   shows its first or last rows, and `snapshot: true` adds `png_base64`, the tab drawn off screen without the toolbar
   (also with the screen locked; transparent background, so composite it on a dark or light colour to view it).
+  `debug.window_png {png, background?}` (#1129) draws the main window as it is into the file `png` (an absolute path;
+  nothing on the screen changes; terminals and the sidebar's material may come out empty, so `background`, a hex
+  colour such as `1e1e1e`, `#1E1E1E` or `0x1e1e1e`, default `1e1e1e`, goes under it) and gives `{width, height}`
+  (points), `{pixels_wide, pixels_high}` (the PNG) and `app_dark` (the app's own appearance). Check the whole window
+  in both appearances with two instances: one started with `--args -NSRequiresAquaSystemAppearance YES` (the app in
+  Light; the window itself is always dark, so a colour fixed for the app's appearance shows up there) and one without,
+  which is Dark only while macOS is in Dark mode (`app_dark` says which you got).
   `debug.settings_resize {size?: [width, height]}` resizes the hidden Settings window to that content size and
   remembers it like the end of a drag (`SettingsWindowContentSize` in the instance's defaults; delete the suite
   afterwards), selects every tab and returns `{"tabs": [{tab, width, height, scrolls, ambiguous}]}` with the sizes as
@@ -350,7 +357,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   while the window is in view), `visible` (the window is in view: a test window behind others is not, so it does not
   read), `saved_shown` and `saved_width` (kept in the instance's own defaults suite, so a relaunch of the same test
   folder shows it again; only the menu and a drag of the edge save them) and, with `png`, the console drawn (read
-  first). Its chat (#1118): `tab` (`overview`/`chat`), `pane` (a click on an agent in the overview), `choose` (an agent
+  first). Its chat (#1118): `tab` (`overview`/`chat`/`workspaces`), `pane` (a click on an agent in the overview), `choose` (an agent
   picked in the chat's menu), `show_pane` (its Show Pane), `escape` (Esc through the event queue, where the chat's key
   monitor sees it; to the window itself while the console holds the keys on a note, as the background test window is
   not the key window), `type`, `send` (Return in its message box), `pick` (an option's button) and, in `chat`, what it
@@ -364,6 +371,21 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   console's timer does not read: `tab: "chat"` reads the agents again, as a tick would. To see a chat that
   cannot be shown, report a `sleep` in a terminal as Codex (`agent.report` with its pid and `{"agent":"codex"}`). `dark: false` draws `png` in the Light appearance. Its own timer reads only in view, so the call reads
   the transcript first. Delete the isolated suite afterwards (`defaults delete tokyo.n-n.cmds.isolated.<hash>`).
+  Its Workspaces tab: `tab: "workspaces"` gives `workspaces` (each workspace's group, panes by kind, agents, programs,
+  last command), and `ws_do` runs what its menu items and buttons do (docs/reference/api.md). An agent without a real
+  CLI: `(exec -a claude sleep 900)` in a test terminal reads as Claude Code (idle). Start with a harmless
+  `ws_command` (`echo ok`): typed in a new background tab beside the focused pane (`pane.list` shows it; the zoom
+  stays; your terminals are never typed into), and the console's chat waits for it (`chat.awaiting`, its note says it
+  is starting; not for `codex`, whose conversation the chat cannot show); 15 seconds after it is typed
+  with no agent in the tab (`echo ok` ends at once), the chat stops waiting and says the agent is not running, with
+  Show Pane; `cmds read --pane <started_in>` shows it ran; a second Start while one waits gives
+  `error` ("already starting"). To keep a Start waiting, make the new shell slow to get ready (a login shell that
+  sleeps), or watch `starting` for the 30 seconds after which it is dropped (`not_started` on its workspace and in
+  the chat's note, a beep, the tab closed when nothing ran in it; the queue checks the deadline by the clock). Do not
+  leave a real `claude` waiting: it would start once the prompt is ready. `rename`, `new_group` and a `close` with
+  something running open a sheet (`sheet: true`; `dismiss_sheet: true` cancels it). `png` draws the tab from its
+  model first: a background window gets no display cycles, so a plain picture would show the state before the last
+  change.
 - Local models in the dashboard (#1121): never point a test instance at the Ollama you use. Run a stand-in that
   answers `/api/version`, `/api/ps` and `/api/tags` (and `POST /api/generate` with `keep_alive: 0` for Unload) on a
   spare port, and start the instance with `--env OLLAMA_HOST=127.0.0.1:<port>`; `debug.console` with `tab:

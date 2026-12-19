@@ -397,7 +397,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func debugConsole(show: Bool?, png: Bool, windowWidth: Double? = nil, consoleWidth: Double? = nil, tab: String? = nil,
                       pane: String? = nil, type: String? = nil, send: Bool = false, pick: Int? = nil,
                       dark: Bool = true, choose: String? = nil, showPane: Bool = false,
-                      escape: Bool = false) async -> [String: JSONValue] {
+                      escape: Bool = false, workspaceAction: DebugWorkspaceAction? = nil) async throws -> [String: JSONValue] {
         // The window as a person would size it, before showing (the room the console needs): within its smallest
         // size and the screen.
         if let windowWidth, let window {
@@ -434,6 +434,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             if window.firstResponder === console.chat { window.sendEvent(event) } else { NSApp.postEvent(event, atStart: false) }
             try? await Task.sleep(nanoseconds: 300_000_000)
         }
+        var actionState: [String: JSONValue] = [:]
+        if let workspaceAction, workspaceAction.action != nil {
+            actionState = try await debugWorkspaceAction(workspaceAction)
+        }
         console.viewIfLoaded?.layoutSubtreeIfNeeded()
         let sent = console.chat.debugType(type, send: send)
         if let pick { console.chat.debugPick(pick) }
@@ -456,11 +460,62 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         state["keys_in_console"] = .bool(console.viewIfLoaded.map { responder?.isDescendant(of: $0) == true } ?? false)
         state["keys_in_pane"] = .bool(AppController.shared.focusedPane.map { responder?.isDescendant(of: $0.container) == true } ?? false)
         state["selected_workspace"] = AppController.shared.selectedWorkspaceID.map(JSONValue.string) ?? .null
+        state.merge(actionState) { _, new in new }
         // Read now for the drawing: a test window behind others is not in view, where the console does not read.
-        if png, isConsoleShown { console.refresh() }
+        if png || console.tab == .workspaces, isConsoleShown { console.refresh() }
+        if png, console.tab == .workspaces { console.debugRenderWorkspaces() }
+        if console.tab == .workspaces, let snapshot = console.workspacesModel.snapshot {
+            state["workspaces"] = snapshot.debugJSON
+        }
         if png, isConsoleShown, let data = OffscreenSnapshot.png(of: console.view, dark: dark) {
             // On the window's grey: the console draws on the window's background, which a bitmap does not have.
             state["png_base64"] = .string(data.base64EncodedString())
+        }
+        return state
+    }
+
+    /// `debug.console`'s Workspaces tab action (tests only).
+    struct DebugWorkspaceAction {
+        var action: String?
+        var workspace: String?
+        var pane: String?
+        var group: String?
+        var command: String?
+        var dismissSheet: Bool
+    }
+
+    /// Does what the Workspaces tab's menu item or button `action` does, through the tab's own actions (`start`:
+    /// through the function they call, to tell where it went). Gives `sheet` when the action opened one.
+    private func debugWorkspaceAction(_ request: DebugWorkspaceAction) async throws -> [String: JSONValue] {
+        let actions = console.workspaceActions
+        let id = request.workspace ?? "", pane = request.pane ?? ""
+        var state: [String: JSONValue] = [:]
+        switch request.action {
+        case "go": actions.go(id)
+        case "group": actions.moveToGroup(id, request.group)
+        case "ungroup": actions.moveToGroup(id, nil)
+        case "new_group": actions.newGroup(id)
+        case "rename": actions.rename(id)
+        case "close": actions.close(id)
+        case "talk": actions.talk(pane)
+        case "show_pane": actions.showPane(pane)
+        case "stop": actions.stop(pane)
+        case "start":
+            do {
+                // As the menu item does: the chat then waits for the agent.
+                let started = try console.startAgent(request.command ?? "claude", in: id)
+                state["started_in"] = .string(started)
+            } catch {
+                state["error"] = .string("\(error)")
+            }
+        default: throw RPCError.invalidParams("unknown ws_do: \(request.action ?? "")")
+        }
+        // Sheets open on the next turn of the run loop.
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        state["sheet"] = .bool(window?.attachedSheet != nil)
+        if request.dismissSheet, let window, let sheet = window.attachedSheet {
+            window.endSheet(sheet, returnCode: .cancel)
+            try? await Task.sleep(nanoseconds: 100_000_000)
         }
         return state
     }

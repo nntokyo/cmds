@@ -33,6 +33,22 @@ final class PaneQueueTests: XCTestCase {
         XCTAssertTrue(queue.expired(now: now) { _ in false }.isEmpty)
     }
 
+    func testAnInstructionWithADeadlineLapsesThenAndKeepsItAcrossASave() throws {
+        var queue = PaneQueue()
+        let timed = try queue.add(text: "claude", paneTag: "t1", shell: true, expiresAt: now.addingTimeInterval(30), now: now)
+        _ = try queue.add(text: "b", paneTag: "t1", now: now)
+        XCTAssertTrue(queue.lapsed(now: now.addingTimeInterval(29)).isEmpty)
+        XCTAssertEqual(queue.lapsed(now: now.addingTimeInterval(30)).map(\.id), [timed.id])
+        // Saved and read again (a quit): the deadline stays; an item written without one has none.
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let read = try decoder.decode(PaneQueue.self, from: encoder.encode(queue))
+        XCTAssertEqual(read.items.map(\.expiresAt), [now.addingTimeInterval(30), nil])
+        XCTAssertEqual(read.lapsed(now: now.addingTimeInterval(31)).map(\.id), [timed.id])
+    }
+
     func testOldestFirstPerPane() throws {
         var queue = PaneQueue()
         let a = try queue.add(text: "first", paneTag: "t0000000a", now: now)

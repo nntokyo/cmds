@@ -177,5 +177,31 @@ still being entered, it stays in its box (a beep). While you type in the console
 workspace you are in leave the keys with you. When the agent you are typing to ends (its pane closes or it exits)
 while you type, or with something unsent for it, the console does not pick another agent for you: it says so and waits
 for your choice, and what you typed goes into the message box of the agent you pick. The tab you chose stays after cmds restarts. While the
-console is hidden or shows its overview, the chat reads nothing.
+console is hidden or shows another tab, the chat reads nothing.
+
+Its **Workspaces** tab lists every workspace in the sidebar's order, under its group:
+
+- its name (a click goes to it; the one you are in is marked), its folder and branch, or its SSH host;
+- how many terminal, browser, preview and files panes it has;
+- its agents, the ones that need you first, with their state and for how long. A click talks to one in the Chat tab
+  (or goes to its pane, as above); **Stop** ends the turn of a Claude Code or Antigravity agent at work on this Mac, as
+  the chat's Stop does (Esc, once: the button is back after a few seconds if the agent still works);
+- without agents: what runs in its terminals, or how long ago a command last finished there (with its exit code when
+  it failed).
+
+Its **…** button, or a right click on its card, goes to the workspace, renames it, moves it to a group (a new one, or
+out of its group), starts Claude Code or Codex in it, or closes it, asking first as the sidebar does when something
+still runs there. **Start** runs the agent without putting a terminal in front of you: in a new terminal opened as a
+background tab beside the workspace's focused pane, in its folder, signed in to the Claude account the workspace's
+terminals use. Nothing else moves (a zoomed pane stays zoomed; a pane alone in its group gets a tab bar), and none of
+your terminals is typed into. For Claude Code the console switches to its Chat tab, which says the agent is starting
+and shows its conversation once it runs; talk to it there (the tab has its CLI, and **Show Pane** goes to it). Codex,
+whose conversation the chat cannot show, runs in its tab, where its card leads. The command is typed only once the
+new shell waits at an empty prompt; the card says **Starting…** until then, and one Start at a time goes to a
+workspace. When the shell is not ready within 30 seconds (counted by the clock, also while the Mac sleeps), the Start
+is dropped rather than typed later: cmds beeps, the card and the chat say the agent did not start (the chat then
+waits for you to choose an agent), and the tab is closed again when nothing was typed or run in it and it is not the
+workspace's last pane. When the command was typed but no agent runs in the tab 15 seconds later (not installed, or it
+exited at once), the chat says so and Show Pane shows what it printed. A Start still waiting when cmds quits is
+dropped. It is offered for workspaces with a terminal or their folder on this Mac (an agent is not started over SSH).
 

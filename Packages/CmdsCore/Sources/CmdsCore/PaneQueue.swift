@@ -29,19 +29,24 @@ public struct PaneQueue: Codable, Equatable, Sendable {
         /// A one-line shell command for a terminal pane (#841): typed only at a shell's empty, settled prompt, never into
         /// an agent. An instruction is never typed into a shell.
         public var isShellCommand: Bool
+        /// Taken out when not typed by then (`lapsed`), by the clock: also across a quit or while the Mac slept. nil:
+        /// it waits (a pane not open: `closedPaneLifetime`).
+        public var expiresAt: Date?
 
-        public init(id: String, paneTag: String, text: String, createdAt: Date, from: String? = nil, shell: Bool = false) {
+        public init(id: String, paneTag: String, text: String, createdAt: Date, from: String? = nil, shell: Bool = false,
+                    expiresAt: Date? = nil) {
             self.id = id
             self.paneTag = paneTag
             self.text = text
             self.createdAt = createdAt
             self.from = from
             isShellCommand = shell
+            self.expiresAt = expiresAt
         }
 
         /// A shell command is saved as `command`, not `text`: cmds before #841 cannot read a file that holds one (it
         /// sets the file aside and starts empty), so it never types the command into an agent as an instruction.
-        private enum CodingKeys: String, CodingKey { case id, paneTag, text, command, createdAt, from }
+        private enum CodingKeys: String, CodingKey { case id, paneTag, text, command, createdAt, from, expiresAt }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -49,6 +54,7 @@ public struct PaneQueue: Codable, Equatable, Sendable {
             paneTag = try c.decode(String.self, forKey: .paneTag)
             createdAt = try c.decode(Date.self, forKey: .createdAt)
             from = try c.decodeIfPresent(String.self, forKey: .from)
+            expiresAt = try c.decodeIfPresent(Date.self, forKey: .expiresAt)
             if let command = try c.decodeIfPresent(String.self, forKey: .command) {
                 text = command
                 isShellCommand = true
@@ -65,6 +71,7 @@ public struct PaneQueue: Codable, Equatable, Sendable {
             try c.encode(text, forKey: isShellCommand ? .command : .text)
             try c.encode(createdAt, forKey: .createdAt)
             try c.encodeIfPresent(from, forKey: .from)
+            try c.encodeIfPresent(expiresAt, forKey: .expiresAt)
         }
     }
 
@@ -176,12 +183,13 @@ public struct PaneQueue: Codable, Equatable, Sendable {
     }
 
     @discardableResult
-    public mutating func add(text: String, paneTag: String, from: String? = nil, shell: Bool = false, now: Date) throws -> Item {
+    public mutating func add(text: String, paneTag: String, from: String? = nil, shell: Bool = false, expiresAt: Date? = nil,
+                             now: Date) throws -> Item {
         if let problem = shell ? Self.shellProblem(of: text) : Self.problem(of: text) { throw problem }
         guard items.count < Self.maxItems else { throw Problem.queueFull }
         guard items.filter({ $0.paneTag == paneTag }).count < Self.maxPerPane else { throw Problem.paneFull }
         let id = ScheduleIDs.make(prefix: Self.idPrefix, taken: Set(items.map(\.id) + recent.map(\.id)))
-        let item = Item(id: id, paneTag: paneTag, text: text, createdAt: now, from: from, shell: shell)
+        let item = Item(id: id, paneTag: paneTag, text: text, createdAt: now, from: from, shell: shell, expiresAt: expiresAt)
         items.append(item)
         return item
     }
@@ -212,6 +220,11 @@ public struct PaneQueue: Codable, Equatable, Sendable {
     /// `closedPaneLifetime` ago.
     public func expired(now: Date, isOpen: (String) -> Bool) -> [Item] {
         items.filter { now.timeIntervalSince($0.createdAt) > Self.closedPaneLifetime && !isOpen($0.paneTag) }
+    }
+
+    /// Instructions whose `expiresAt` has come.
+    public func lapsed(now: Date) -> [Item] {
+        items.filter { $0.expiresAt.map { $0 <= now } == true }
     }
 
     /// Takes `id` out of the queue and records how it ended. nil when it does not wait.

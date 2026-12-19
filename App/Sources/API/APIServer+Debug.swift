@@ -481,6 +481,9 @@ extension APIServer {
             // is) and gives whether it is shown, its width and, with `png`, the console drawn. `tab`: "overview" or
             // "chat"; `pane`: the agent pane the chat talks to; `type`/`send`: text into its message box and Return;
             // `pick`: an option of the question it shows, as its button; `dark`: false draws `png` in the Light appearance.
+            // Workspaces tab: `ws_do` (go, group, ungroup, new_group, rename, close, start, talk, show_pane, stop) on the
+            // workspace `ws` or the agent pane `ws_pane`, with `ws_group` / `ws_command`; `dismiss_sheet` cancels the sheet
+            // an action opened (after saying it opened). The tab's contents come back as `workspaces` while it shows.
             guard let window = controller.window?.windowController as? MainWindowController else {
                 throw RPCError.notFound("no main window")
             }
@@ -491,11 +494,16 @@ extension APIServer {
             let pick = try params.int("pick"), dark = try params.bool("dark") ?? true
             let choose = try params.string("choose"), showPane = try params.bool("show_pane") ?? false
             let escape = try params.bool("escape") ?? false
+            let workspaceAction = MainWindowController.DebugWorkspaceAction(
+                action: try params.string("ws_do"), workspace: try params.string("ws"), pane: try params.string("ws_pane"),
+                group: try params.string("ws_group"), command: try params.string("ws_command"),
+                dismissSheet: try params.bool("dismiss_sheet") ?? false)
             Task { @MainActor in
                 await respond(id, to: connection) {
-                    .object(await window.debugConsole(show: show, png: png, windowWidth: windowWidth, consoleWidth: consoleWidth,
-                                                      tab: tab, pane: pane, type: type, send: send, pick: pick, dark: dark,
-                                                      choose: choose, showPane: showPane, escape: escape))
+                    .object(try await window.debugConsole(show: show, png: png, windowWidth: windowWidth, consoleWidth: consoleWidth,
+                                                          tab: tab, pane: pane, type: type, send: send, pick: pick, dark: dark,
+                                                          choose: choose, showPane: showPane, escape: escape,
+                                                          workspaceAction: workspaceAction))
                 }
             }
         case "debug.sidebar_width":
@@ -677,6 +685,58 @@ extension APIServer {
         case "debug.pull_requests":
             // Tests only: what the pull request monitor last got per worktree and branch.
             connection.reply(id: id, result: controller.pullRequests.debugState)
+        case "debug.window_png":
+            // Tests only (#1129): the main window drawn off screen as it is, written to `png` (nothing on the screen
+            // changes), to check the whole window with the app in Light and in Dark. Terminals (Metal) and the
+            // sidebar's material come out empty; `background` (hex, "1e1e1e", "#1E1E1E" or "0x1e1e1e") is drawn
+            // under it.
+            guard let path = try params.string("png"), let view = controller.window?.contentView else {
+                throw RPCError.invalidParams("png must be a file path")
+            }
+            var hex = 0x1E1E1E
+            if let text = try params.string("background") {
+                var digits = Substring(text.trimmingCharacters(in: .whitespaces))
+                if digits.hasPrefix("#") { digits = digits.dropFirst() }
+                if digits.lowercased().hasPrefix("0x") { digits = digits.dropFirst(2) }
+                guard digits.count == 6, let value = Int(digits, radix: 16) else {
+                    throw RPCError.invalidParams("background must be a hex colour such as 1e1e1e")
+                }
+                hex = value
+            }
+            view.layoutSubtreeIfNeeded()
+            guard let drawn = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                throw RPCError.invalidParams("the window has nothing to draw")
+            }
+            view.cacheDisplay(in: view.bounds, to: drawn)
+            let picture = NSImage(size: view.bounds.size)
+            picture.addRepresentation(drawn)
+            let output = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: drawn.pixelsWide,
+                                          pixelsHigh: drawn.pixelsHigh, bitsPerSample: 8, samplesPerPixel: 4,
+                                          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                          bytesPerRow: 0, bitsPerPixel: 0)
+            guard let output, let context = NSGraphicsContext(bitmapImageRep: output) else {
+                throw RPCError.invalidParams("no bitmap")
+            }
+            do {
+                NSGraphicsContext.saveGraphicsState()
+                defer { NSGraphicsContext.restoreGraphicsState() }
+                NSGraphicsContext.current = context
+                NSColor(srgbRed: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255,
+                        blue: CGFloat(hex & 255) / 255, alpha: 1).setFill()
+                let pixels = NSRect(x: 0, y: 0, width: drawn.pixelsWide, height: drawn.pixelsHigh)
+                pixels.fill()
+                picture.draw(in: pixels)
+            }
+            guard let data = output.representation(using: .png, properties: [:]) else {
+                throw RPCError.invalidParams("no PNG")
+            }
+            try data.write(to: URL(fileURLWithPath: path))
+            let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            connection.reply(id: id, result: .object([
+                "width": .number(Double(view.bounds.width)), "height": .number(Double(view.bounds.height)),
+                "pixels_wide": .number(Double(drawn.pixelsWide)), "pixels_high": .number(Double(drawn.pixelsHigh)),
+                "app_dark": .bool(dark),
+            ]))
         case "debug.sidebar_row":
             // Tests only: a workspace's sidebar row (expanded sidebar): its branch line, tooltip and picture.
             let workspace = try controller.resolveWorkspace(try params.string("workspace"))

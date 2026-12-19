@@ -34,7 +34,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the Mac's load. It keeps the width you drag it to and stays shown after a restart. Its Chat tab talks to an agent
   picked from any workspace: its conversation, a message box to send it an instruction and buttons for its questions,
   as in a pane's chat view (a click on an agent in the overview opens it there, or goes to the agent's pane when the
-  chat cannot show its conversation; Show CLI goes to its pane).
+  chat cannot show its conversation; Show CLI goes to its pane). Its Workspaces tab lists every workspace by group
+  with its folder and branch, its panes, its agents with their state (a click talks to one; Stop ends a Claude Code
+  or Antigravity turn) and what runs in its terminals; each workspace's menu goes to it, renames it, moves it to a
+  group, starts Claude Code or Codex in it (in a background tab, without a terminal in front of you; Claude Code is
+  then talked to in the Chat tab) or closes it.
 - Shortcuts: a key you gave a menu item stays yours when a newer cmds gives the same key to a new command (that
   command then has none); before, your key was dropped at launch.
 
@@ -44,6 +48,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   to the newest message. Esc while Claude Code asks a question answers it as the terminal does (No) instead of leaving
   the chat; Esc right after sending stays in the chat and stops the turn once it starts. Return no longer beeps for
   the second after a question is answered.
+
+### Fixed
+
+- The sidebar's topic and agent lines and status dots, the compact sidebar's status bar and dots, faint text and
+  coloured backgrounds in chat output, the terminal find bar's marker and the browser's point outline take their
+  colours from the window's appearance: made while macOS was in Light mode, they could keep Light-mode colours (black
+  text and bars) on the always-dark window (#1129).
 
 ## [0.159.0] - 2026-12-19
 

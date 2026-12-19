@@ -31,14 +31,14 @@ enum ChatOutputText {
         let inverse = style.attributes.contains(.inverse)
         let (foreground, background) = style.colors(
             foreground: defaultColor, background: NSColor.textBackgroundColor, color: color,
-            faint: { $0 == NSColor.secondaryLabelColor ? NSColor.tertiaryLabelColor : $0.withAlphaComponent(0.6) })
+            faint: { $0 == NSColor.secondaryLabelColor ? NSColor.tertiaryLabelColor : tint($0, 0.6) })
         var attributes: [NSAttributedString.Key: Any] = [
             .font: style.attributes.contains(.bold) ? bold : font, .foregroundColor: foreground,
         ]
         // Inverse: the swapped text colour is the background, drawn solid (translucent, the text over it would vanish).
         if let background {
             attributes[.backgroundColor] = inverse ? (background == defaultColor ? NSColor.labelColor : background)
-                : background.withAlphaComponent(backgroundOpacity)
+                : tint(background, backgroundOpacity)
         }
         if style.attributes.contains(.underline) { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         if style.attributes.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
@@ -47,6 +47,28 @@ enum ChatOutputText {
     }
 
     static let backgroundOpacity = 0.3
+
+    /// `dynamicAlpha`, made once per colour and alpha: a text rendered again (a resize) gets the same colour objects,
+    /// so it still equals the one shown and is not set again (`ChatReplyField`).
+    private static func tint(_ base: NSColor, _ alpha: CGFloat) -> NSColor {
+        tintLock.lock()
+        defer { tintLock.unlock() }
+        let key = TintKey(base: ObjectIdentifier(base), alpha: alpha)
+        // The entry keeps its base alive, so its identifier is not another colour's.
+        if let entry = tints[key], entry.base === base { return entry.tint }
+        if tints.count >= 512 { tints.removeAll() }
+        let tint = base.dynamicAlpha(alpha)
+        tints[key] = (base, tint)
+        return tint
+    }
+
+    private struct TintKey: Hashable {
+        let base: ObjectIdentifier
+        let alpha: CGFloat
+    }
+
+    nonisolated(unsafe) private static var tints: [TintKey: (base: NSColor, tint: NSColor)] = [:]
+    private static let tintLock = NSLock()
 
     /// A terminal colour as the chat draws it (resolves per appearance).
     static func color(_ color: TerminalColor) -> NSColor {
