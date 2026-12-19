@@ -13,59 +13,82 @@ final class ConsoleViewController: NSViewController {
     private let model = DashboardModel()
     private var timer: Timer?
 
-    /// Shown (its split item expanded): reads now and every few seconds; hidden, it stops (what it drew stays for the
-    /// collapse, and is read again when it shows).
+    /// Shown (its split item expanded): reads now and every few seconds while its window is visible; hidden, it stops
+    /// (what it drew stays for the collapse, and is read again when it shows).
     var isShown = false {
         didSet {
             guard isShown != oldValue else { return }
-            if isShown {
-                refresh()
-                startTimer()
-            } else {
-                timer?.invalidate()
-                timer = nil
-            }
+            updateReading()
         }
     }
+
+    /// Reading every few seconds now (tests).
+    var isReading: Bool { timer != nil }
 
     private var occlusionObserver: NSObjectProtocol?
 
     override func loadView() {
-        let host = NSHostingView(rootView: ConsoleView(model: model) { paneID in
-            ConsoleViewController.go(to: paneID)
+        let host = NSHostingView(rootView: ConsoleView(model: model) { [weak self] paneID in
+            self?.go(to: paneID)
         })
         // The split item sets the width, not the content.
         host.sizingOptions = []
-        host.setAccessibilityLabel(String(localized: "Console", comment: "console (#1118): VoiceOver name of the sidebar at the right of the main window"))
-        view = host
-    }
-
-    /// Shown again (another Space, unminimized): current at once, not at the next tick.
-    override func viewWillAppear() {
-        super.viewWillAppear()
-        guard occlusionObserver == nil, let window = view.window else { return }
+        host.translatesAutoresizingMaskIntoConstraints = false
+        // Below the title bar, as the workspace beside it (the window's content runs under its transparent title bar,
+        // where the pane buttons are).
+        let root = NSView()
+        root.addSubview(host)
+        NSLayoutConstraint.activate([
+            host.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            host.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            host.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
+        root.setAccessibilityElement(true)
+        root.setAccessibilityRole(.group)
+        root.setAccessibilityLabel(String(localized: "Console", comment: "console (#1118): VoiceOver name of the sidebar at the right of the main window"))
+        view = root
+        // Hidden, minimized or on another Space: no reading; shown again: current at once, not at the next tick.
         occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
-                                                                   object: window, queue: .main) { [weak self] _ in
+                                                                   object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                guard let self, self.isShown, window.occlusionState.contains(.visible) else { return }
-                self.refresh()
+                guard let self, let window = note.object as? NSWindow, window === self.viewIfLoaded?.window else { return }
+                self.updateReading()
             }
         }
     }
 
-    /// A click on an agent: its pane (in whichever workspace). A pane closed meanwhile: a beep.
-    static func go(to paneID: String) {
+    deinit {
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
+    }
+
+    /// Reads while shown in a visible window, else stops.
+    private func updateReading() {
+        let visible = isShown && viewIfLoaded?.window?.occlusionState.contains(.visible) == true
+        if visible {
+            guard timer == nil else { return }
+            refresh()
+            startTimer()
+        } else {
+            timer?.invalidate()
+            timer = nil
+        }
+    }
+
+    /// A click on an agent: its pane (in whichever workspace). A pane closed meanwhile: a beep, and its card goes.
+    private func go(to paneID: String) {
         do {
             try AppController.shared.focusPane(id: paneID)
         } catch {
             NSSound.beep()
+            refresh()
         }
     }
 
     private func startTimer() {
         guard timer == nil else { return }
         let timer = Timer(timeInterval: Self.refreshInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+            MainActor.assumeIsolated { self?.refresh() }
         }
         timer.tolerance = 1
         // Not while a divider is dragged or a menu is open.
@@ -73,15 +96,12 @@ final class ConsoleViewController: NSViewController {
         self.timer = timer
     }
 
-    private func tick() {
-        // The window hidden (another Space, minimized): nothing to keep current; read again when it shows.
-        guard isShown, let window = viewIfLoaded?.window, window.occlusionState.contains(.visible) else { return }
-        refresh()
-    }
-
+    /// The console read again; drawn again only when what it shows changed (a new time alone, once a minute).
     func refresh() {
-        let snapshot = DashboardSnapshot.read(AppController.shared)
-        if snapshot != model.snapshot { model.snapshot = snapshot }
+        // Its own reads keep the team board current while it shows: the board's timer (which samples every pane
+        // again, for 15 minutes after the last look) is not started for it.
+        let snapshot = DashboardSnapshot.read(AppController.shared, keepsBoardTimer: false)
+        if model.snapshot.map({ !snapshot.showsTheSame(as: $0) }) ?? true { model.snapshot = snapshot }
     }
 }
 

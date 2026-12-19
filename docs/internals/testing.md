@@ -341,6 +341,12 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   (`camera` true / false, `clock` "HH:MM"; null: the real camera and clock) pretends a video call or a time of day for
   the quiet times (#243 P2); `state` has `quiet` (`camera`, `hours` or null), `cameraInUse`, `silent` (the next answer
   would not be spoken) and the `quiet*` settings.
+- `debug.console {show?, png?, window_width?, console_width?}` (DEBUG builds) sets the main window's width (within its
+  smallest size and the screen), shows or hides the console as View › Toggle Console does, drags its edge to
+  `console_width`, and gives `shown`, `width`, `workspace_width`, `content_minimum`, `reading` (its 3-second reads run:
+  only while shown in a visible window), `saved_shown` and `saved_width` (kept in the instance's own defaults suite, so
+  a relaunch of the same test folder shows it again) and, with `png`, the console drawn. Delete the isolated suite
+  afterwards (`defaults delete tokyo.n-n.cmds.isolated.<hash>`).
 - `debug.sidebar_width {width?}` (DEBUG builds) moves the sidebar's edge to `width` (omitted: only reads) and gives
   `{width, fitting, minimum, maximum}`: the width then, the narrowest its content allows and the limits. With a
   schedule whose name is 64 characters long, `fitting` must stay below `minimum` and every width from 180 to 420

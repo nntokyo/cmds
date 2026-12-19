@@ -166,7 +166,9 @@ struct DashboardView: View {
             .frame(height: 16)
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
 
-            HStack(spacing: 14) {
+            // In rows as many as fit (the console is narrow): never cut inside a label.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 84 : 96), spacing: 14, alignment: .leading)],
+                      alignment: .leading, spacing: 6) {
                 ForEach(stateCounts) { item in
                     HStack(spacing: 5) {
                         Circle()
@@ -175,6 +177,7 @@ struct DashboardView: View {
                         Text("\(item.label) \(item.count)")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                 }
             }

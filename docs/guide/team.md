@@ -156,8 +156,9 @@ It is read every 3 seconds while the window is visible.
 
 **View › Toggle Console** (⌥⌘0) shows the same overview in a sidebar at the right of the main window, beside the
 workspace you are in, so it stays in view while you work. It is narrower, one column, and is read every 3 seconds
-while it is shown. Drag its edge to make it wider (300 to 640 points); it stays shown or hidden, at its width, after
-cmds restarts. If the window is too narrow for it, the window grows first; in full screen, or on a screen too small
+while it is shown and the window is in view. Drag its edge to make it wider (300 to 640 points); it stays shown or
+hidden, at its width, after cmds restarts. It opens at that width, narrower when the window has less room; if even its
+narrowest would leave the workspace under 300 points, the window grows first. In full screen, or on a screen too small
 for the sidebar, a workspace and the console side by side, it does not open (a beep). A click on an agent goes to its
 pane, in whichever workspace that is.
 

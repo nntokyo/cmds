@@ -40,11 +40,14 @@ final class TeamBoardSource {
     static var contextThreshold: Int { ContextWatch.threshold(AppSettings.shared.defaults.integer(forKey: ContextWatch.percentKey)) }
 
     /// The board. `all`: terminals too. `forAgent`: the caller is an agent's MCP server, which gets pane text only when
-    /// the user allowed it (the socket cannot tell who asks: this is the user's setting, not a gate).
-    func info(all: Bool, group: String?, caller: String?, forAgent: Bool) -> TeamBoardInfo {
+    /// the user allowed it (the socket cannot tell who asks: this is the user's setting, not a gate). `keepsTimer`
+    /// false: the caller samples every few seconds itself (the console), so the board's timer is not started for it.
+    func info(all: Bool, group: String?, caller: String?, forAgent: Bool, keepsTimer: Bool = true) -> TeamBoardInfo {
         let now = Date()
-        lastRequest = now
-        startTimer()
+        if keepsTimer {
+            lastRequest = now
+            startTimer()
+        }
         // A device stopped outside cmds leaves the board at the next look, not after two hours (#861).
         DeviceService.shared.refreshUsersIfStale(now: now)
         let paneText = !forAgent || Self.paneTextForAgents

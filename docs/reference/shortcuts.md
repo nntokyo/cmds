@@ -147,6 +147,7 @@ as menu shortcuts, so programs in terminals keep them.
 |---|---|---|
 | Command palette (workspaces, panes, commands, agent sessions, ports) | ⇧⌘P | View |
 | Toggle sidebar | ⌘B | View |
+| Toggle the console (the overview at the right of the window) | ⌥⌘0 | View |
 | Compact sidebar (52 pt rail; also the button at the top of the sidebar) | ⌃⌘S | View |
 | Filter workspaces (⌘F while the sidebar has the keyboard; Esc closes) | ⌥⌘F | View |
 | Group workspaces by project | – | View |

@@ -482,9 +482,10 @@ extension APIServer {
             guard let window = controller.window?.windowController as? MainWindowController else {
                 throw RPCError.notFound("no main window")
             }
-            // `window_width`: the main window's width first.
+            // `window_width`: the main window's width first; `console_width`: its edge dragged to that width after.
             connection.reply(id: id, result: .object(window.debugConsole(show: try params.bool("show"), png: try params.bool("png") ?? false,
-                                                                         windowWidth: try params.double("window_width"))))
+                                                                         windowWidth: try params.double("window_width"),
+                                                                         consoleWidth: try params.double("console_width"))))
         case "debug.sidebar_width":
             // Tests only: the sidebar's width after moving its divider to `width` (omitted: as it is), the
             // narrowest its content allows and its limits.

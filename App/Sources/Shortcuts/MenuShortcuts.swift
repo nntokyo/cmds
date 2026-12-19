@@ -81,21 +81,37 @@ enum MenuShortcuts {
     }
 
     /// Remembers the built keys, then applies the saved changes (at launch, after `MainMenu.build`). A saved change
-    /// whose item no longer exists, or whose key another item took meanwhile, is skipped.
+    /// whose item no longer exists is skipped. A saved key that a command added since has built in stays the user's:
+    /// that command goes without it (the first of two saved items with one key keeps it).
     static func applySaved(to given: NSMenu? = nil) {
         guard let menu = given ?? NSApp.mainMenu else { return }
         for (_, item) in items(in: menu, path: [], visible: false) where defaults[ObjectIdentifier(item)] == nil {
             defaults[ObjectIdentifier(item)] = .some(shortcut(of: item))
         }
         let saved = AppSettings.shared.customShortcuts
-        for entry in entries(in: menu) {
-            guard let spec = saved[entry.id] else { continue }
-            if spec.isEmpty {
-                set(nil, on: entry.item)
-            } else if let shortcut = try? KeyShortcut.parse(spec), owner(of: shortcut, in: menu, except: entry.item) == nil {
-                set(shortcut, on: entry.item)
+        let all = entries(in: menu)
+        let savedItems = Set(all.filter { saved[$0.id] != nil }.map { ObjectIdentifier($0.item) })
+        // Keys the user removed first: they are free for the others.
+        for entry in all where saved[entry.id]?.isEmpty == true { set(nil, on: entry.item) }
+        var applied = Set<ObjectIdentifier>()
+        for entry in all {
+            guard let spec = saved[entry.id], !spec.isEmpty, let shortcut = try? KeyShortcut.parse(spec) else { continue }
+            if let owner = owner(of: shortcut, in: menu, except: entry.item) {
+                let ownerID = ObjectIdentifier(owner.item)
+                // Another saved item that already has it, or keeps it (its own saved key is this one): it stays there.
+                if applied.contains(ownerID) || (savedItems.contains(ownerID) && saved[id(of: owner.item, in: all) ?? ""] == spec) {
+                    continue
+                }
+                set(nil, on: owner.item)
             }
+            set(shortcut, on: entry.item)
+            applied.insert(ObjectIdentifier(entry.item))
         }
+    }
+
+    /// The id `entries` gives `item`.
+    private static func id(of item: NSMenuItem, in entries: [Entry]) -> String? {
+        entries.first { $0.item === item }?.id
     }
 
     /// The item (other than `except`) that has `shortcut` now, hidden alternates included.
