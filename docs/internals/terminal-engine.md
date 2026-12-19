@@ -321,6 +321,20 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    the link under a cell on its logical line, as `linkAtPin` does (soft wraps joined, cut at a semantic-content
    change). The ICU pattern escapes `[:`, `$` and `&` in classes and writes the unbounded `(?<!\$\d*)` as the
    equivalent `(?<!\$)`; a link ending in a wide character also covers its tail column.
+   The search model is ported too (`VTSearch`, from `terminal/search`): the plain text with soft wraps joined as
+   `PageFormatter` writes it, UTF-8 compared byte for byte with ASCII case ignored, overlapping hits, newest first,
+   nothing selected until next (older, from the newest) or previous (newer, from the oldest), both wrapping. Hits
+   keep absolute rows (`scrollback.pruned` plus the screen row; `VTScrollback.generation` tells when those stop
+   meaning the same rows), so an update searches only the screen and what scrolled into the history since, and drops
+   hits that fell off. `VTSession.search`/`navigateSearch`/`endSearch` copy the screen under the lock (constant time)
+   and search on a queue of their own, one queued update per burst of output instead of libghostty's 24 ms poll,
+   reporting `onSearchUpdate(total, selected)`; a full search of 10,000 rows takes 0.4 s in a debug build. Different
+   from libghostty: no page boundaries (libghostty's per-page text can differ in how many line breaks separate blank
+   rows, which only a needle with line breaks sees); a selected hit that scrolled into the history stays selected
+   (libghostty can move it to the newest when the page leaves its active area); a resize, a cleared scrollback, a
+   reset or a screen switch search again with nothing selected (libghostty keeps a per-screen search across a
+   switch); a hit ending on a wide character also covers its tail column; scrolling the viewport to the selected hit
+   is the view's job.
 8. **Measurements** before stage 5, each engine in its own isolated instance: CPU-seconds and wall time for fixed
    workloads (`seq 1 2000000`, a fixed `git log`), idle CPU with focus and cursor blink matched (one run with
    blinking, one without), memory per pane as the growth over N panes with an empty and with a full scrollback,

@@ -11,9 +11,29 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
     /// Rows dropped past the limit so far (TerminalScrollbar.pruned): screen rows read earlier moved up by the
     /// difference. Clearing, a new limit and a reflow do not count, as in libghostty's `PageList.pruned_rows`.
     public private(set) var pruned = 0
+    /// Changes whenever kept rows are dropped or replaced other than by the limit (clearing, a new limit, a
+    /// reflow), and differs between scrollbacks (a full reset makes a new one). While it stays the same, a row's
+    /// absolute number (`pruned` + its index) names the same row with the same cells: rows only move up and fall off
+    /// the top. `VTSearch` keeps its hits in these numbers.
+    public private(set) var generation = VTScrollback.nextGeneration()
 
     init(limit: Int) {
         self.limit = Swift.max(0, limit)
+    }
+
+    private static let generations = GenerationCounter()
+
+    private static func nextGeneration() -> UInt64 { generations.next() }
+
+    private final class GenerationCounter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var last: UInt64 = 0
+        func next() -> UInt64 {
+            lock.withLock {
+                last += 1
+                return last
+            }
+        }
     }
 
     public var startIndex: Int { 0 }
@@ -42,6 +62,7 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
     mutating func removeAll() {
         storage.removeAll()
         head = 0
+        generation = Self.nextGeneration()
     }
 
     /// A new limit: the newest rows are kept.
@@ -52,11 +73,13 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
         limit = newLimit
         storage = kept
         head = 0
+        generation = Self.nextGeneration()
     }
 
     /// Replaces the rows (a reflow); only the newest `limit` are kept.
     mutating func replace<C: Collection>(with rows: C) where C.Element == VTRow {
         storage = Array(rows.suffix(limit))
         head = 0
+        generation = Self.nextGeneration()
     }
 }
