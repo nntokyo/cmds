@@ -83,8 +83,9 @@ public struct AgentStep: Codable, Equatable, Sendable {
         for part in commands {
             let words = part.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
             var index = 0
-            while index < words.count, words[index].contains("="), !words[index].hasPrefix("-") { index += 1 }
-            while index < words.count, ["sudo", "env", "time", "nice", "exec", "command"].contains(words[index]) { index += 1 }
+            // `NAME=value` assignments and wrappers (`sudo env A=1 make`), in any order.
+            while index < words.count, (words[index].contains("=") && !words[index].hasPrefix("-"))
+                || ["sudo", "env", "time", "nice", "exec", "command"].contains(words[index]) { index += 1 }
             guard index < words.count else { continue }
             let name = (words[index] as NSString).lastPathComponent
             if name == "cd", commands.count > 1 { continue }  // `cd DIR && cmd`: the command after it
