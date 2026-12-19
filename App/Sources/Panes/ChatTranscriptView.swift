@@ -13,6 +13,8 @@ final class ChatTranscriptView: NSView {
     private(set) var format: ChatTranscriptReader.Format
     /// "Show CLI" in the header, and Esc.
     var onShowCLI: (() -> Void)?
+    /// Esc while the agent's question is shown: the Esc goes to the CLI, which takes it as No / cancel (#1028).
+    var onCancelQuestion: (() -> Void)?
     /// A click in the view (the pane becomes the focused one).
     var onFocus: (() -> Void)?
     /// The pane's session now (Claude Code: id and config folder; Codex: its session file), checked every refresh;
@@ -289,6 +291,62 @@ final class ChatTranscriptView: NSView {
         jumpButton.toolTip = label
     }
 
+    /// How long after a send Esc means Stop although the agent's screen does not say it works yet.
+    static let escStopsAfterSend: TimeInterval = 3
+    /// The question an Esc was last sent for, and when (system uptime).
+    private var cancelledQuestion: AgentPromptOptions?
+    private var cancelledQuestionAt: TimeInterval = 0
+    private var pendingStop: Timer?
+
+    /// Stops the turn once the screen says the agent works, until `deadline` (system uptime); nothing after it, or
+    /// once the chat is no longer in a window.
+    private func stopWhenWorking(until deadline: TimeInterval) {
+        guard pendingStop == nil else { return }
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, self.window != nil, ProcessInfo.processInfo.systemUptime < deadline,
+                      let composerState = self.composerState else {
+                    timer.invalidate()
+                    self?.pendingStop = nil
+                    return
+                }
+                self.composer.apply(composerState())
+                if self.composer.state.working {
+                    _ = self.composer.stopIfWorking()
+                    timer.invalidate()
+                    self.pendingStop = nil
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pendingStop = timer
+    }
+
+    /// Page Up / Page Down / Home / End typed in the message box: the transcript scrolls (#1028).
+    func scrollTranscript(_ selector: Selector) -> Bool {
+        guard let document = scroll.documentView else { return false }
+        let visible = scroll.contentView.bounds.height
+        let bottom = max(0, document.frame.height - visible)
+        let y = scroll.contentView.bounds.origin.y
+        switch selector {
+        case #selector(NSResponder.scrollPageUp(_:)), #selector(NSResponder.pageUp(_:)):
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, y - visible * 0.9)))
+        case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)):
+            let target = min(bottom, y + visible * 0.9)
+            if target >= bottom { jumpToNewest(); return true }
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: target))
+        case #selector(NSResponder.scrollToBeginningOfDocument(_:)):
+            scroll.contentView.scroll(to: .zero)
+        case #selector(NSResponder.scrollToEndOfDocument(_:)):
+            jumpToNewest()
+            return true
+        default:
+            return false
+        }
+        scroll.reflectScrolledClipView(scroll.contentView)
+        return true
+    }
+
     @objc private func jumpToNewest() {
         hasNew = false
         scrollToBottom()
@@ -424,8 +482,27 @@ final class ChatTranscriptView: NSView {
             if self.window?.firstResponder === self.composer.textView, self.composer.textView.hasMarkedText() { return event }
             // The command list closes first (the text view's cancelOperation).
             if self.window?.firstResponder === self.composer.textView, self.composer.isShowingCommands { return event }
+            // The shown state is up to a second old: read it now (#1028).
+            if let composerState = self.composerState { self.composer.apply(composerState()) }
             // While the agent works: Stop, as in Claude Code's terminal (a typed message stays).
             if self.composer.stopIfWorking() { return nil }
+            let now = ProcessInfo.processInfo.systemUptime
+            // A question on the CLI's screen: Esc answers it as the terminal does (No / cancel), the chat stays. Once
+            // per question shown: a second Esc before the screen changes would reach the idle prompt (rewind menu).
+            if let question = self.composer.state.question {
+                if self.cancelledQuestion != question || now - self.cancelledQuestionAt > Self.escStopsAfterSend {
+                    self.cancelledQuestion = question
+                    self.cancelledQuestionAt = now
+                    self.onCancelQuestion?()
+                }
+                return nil
+            }
+            // Just sent: the agent is starting, before its screen says it works. Stay, and stop it once it does
+            // (checked every 0.2 s until the window ends; one check at a time, ended by the chat closing).
+            if let sent = self.composer.lastSentAt, now - sent < Self.escStopsAfterSend {
+                self.stopWhenWorking(until: sent + Self.escStopsAfterSend)
+                return nil
+            }
             // Typed text is left alone; else back to the CLI.
             if self.window?.firstResponder === self.composer.textView, !self.composer.textView.string.isEmpty { return event }
             self.onShowCLI?()
@@ -1113,6 +1190,11 @@ final class ChatTranscriptView: NSView {
         case "up": (126, String(UnicodeScalar(NSUpArrowFunctionKey)!))
         case "down": (125, String(UnicodeScalar(NSDownArrowFunctionKey)!))
         case "tab": (48, "\t")
+        // #1028: the transcript's scroll keys, typed in the message box.
+        case "pageup": (116, String(UnicodeScalar(NSPageUpFunctionKey)!))
+        case "pagedown": (121, String(UnicodeScalar(NSPageDownFunctionKey)!))
+        case "home": (115, String(UnicodeScalar(NSHomeFunctionKey)!))
+        case "end": (119, String(UnicodeScalar(NSEndFunctionKey)!))
         // A digit key (#1028: answers the question from the empty box).
         case "1", "2", "3", "4", "5", "6", "7", "8", "9":
             ([18, 19, 20, 21, 23, 22, 26, 28, 25][Int(name)! - 1], name)

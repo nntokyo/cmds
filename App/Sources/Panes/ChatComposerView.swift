@@ -21,6 +21,13 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     /// An option of the question picked: the question as its buttons showed it, and the option's number.
     var onPick: ((AgentPromptOptions, Int) -> Void)?
     var onStop: (() -> Void)?
+    /// The pane's state now, read again before refusing a send (the shown state is up to a second old, #1028).
+    var liveState: (() -> State)?
+    /// Page Up / Page Down / Home / End in the box (one line, nothing to page): the transcript scrolls (#1028).
+    var onScrollTranscript: ((Selector) -> Bool)?
+    /// When the last message was sent (system uptime): Esc soon after is a Stop even before the screen says the
+    /// agent works. Cleared once the screen says it works (the turn started; Esc then stops it as usual).
+    private(set) var lastSentAt: TimeInterval?
     /// A person typed in the box (Japanese being composed included): the pane counts it as typing (#919).
     var onTyping: (() -> Void)?
     /// The agent's name in the placeholder and notes ("Claude Code", "Codex").
@@ -182,6 +189,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             if !force, let question = new.question { announce(Self.spoken(question)) }
         }
         let workingChanged = new.working != state.working
+        if new.working { lastSentAt = nil }
         state = new
         settleUnsent()
         // "In the agent's input" explains a blocked box; "not sent" gives way to the reason the box cannot send.
@@ -286,6 +294,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     // MARK: Actions
 
     @objc func send() {
+        // The shown state is up to a second old either way (a question just answered, or one just asked): read it now.
+        if let liveState { apply(liveState()) }
         guard state.blocked == nil, !textView.hasMarkedText(), ChatMessageText.pasteable(textView.string) != nil else {
             NSSound.beep()
             return
@@ -299,6 +309,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             text = SlashCommands.asciiCommand(text, known: slashAll ?? [])
         }
         if onSend?(text) == true {
+            lastSentAt = ProcessInfo.processInfo.systemUptime
             draft = ""
             historyIndex = nil
         }
@@ -327,6 +338,11 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             self?.attach(panel.urls.map(\.path))
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: done) } else { done(panel.runModal()) }
+    }
+
+    /// The message is taller than the box shows (it scrolls inside the box).
+    private var messageOverflows: Bool {
+        (textScroll.documentView?.frame.height ?? 0) > textScroll.contentView.bounds.height + 1
     }
 
     /// Esc while the agent works (#692): Stop, as the button does. False when there is nothing to stop.
@@ -612,6 +628,10 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         if commandKey(selector) { return true }
         // Esc with nothing to stop: nothing (NSTextView would open its word completion list, #1028).
         if selector == #selector(NSResponder.cancelOperation(_:)) { return true }
+        // Only while the message fits the box: a longer one scrolls in the box as usual.
+        if [#selector(NSResponder.scrollPageUp(_:)), #selector(NSResponder.scrollPageDown(_:)),
+            #selector(NSResponder.scrollToBeginningOfDocument(_:)), #selector(NSResponder.scrollToEndOfDocument(_:))]
+            .contains(selector), !messageOverflows, onScrollTranscript?(selector) == true { return true }
         if selector == #selector(NSResponder.moveUp(_:)) { return recall(older: true) }
         if selector == #selector(NSResponder.moveDown(_:)) { return recall(older: false) }
         guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
