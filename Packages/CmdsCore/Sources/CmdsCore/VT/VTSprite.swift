@@ -58,14 +58,14 @@ public struct VTSpriteCanvas: Equatable {
 
     /// Strokes a path (cell coordinates, y down) with butt caps, antialiased, painting full coverage over what is
     /// there (z2d's opaque pattern with the `.over` operator on an alpha surface).
-    mutating func stroke(width lineWidth: Double, _ build: (CGMutablePath) -> Void) {
+    mutating func stroke(width lineWidth: Double, cap: CGLineCap = .butt, _ build: (CGMutablePath) -> Void) {
         // Nothing for a width of 0 or less.
         guard lineWidth > 0, lineWidth.isFinite else { return }
         let path = CGMutablePath()
         build(path)
         // The outline filled (non-zero), as z2d fills the stroke's polygon; Core Graphics' own stroking leaves out
         // the thin tip of a sharp mitred corner.
-        let outline = path.copy(strokingWithWidth: lineWidth, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
+        let outline = path.copy(strokingWithWidth: lineWidth, lineCap: cap, lineJoin: .miter, miterLimit: 10)
         draw { context in
             context.addPath(outline)
             context.fillPath(using: .winding)
