@@ -123,7 +123,9 @@ public enum VTSprite {
     /// to the first cell's size, braille spreads over the whole width.
     public static func render(_ codepoint: UInt32, metrics: VTFontMetrics, cells: Int = 1) -> VTSpriteCanvas? {
         guard draws(codepoint) else { return nil }
-        let width = metrics.cellWidth * max(cells, 1), height = metrics.cellHeight
+        // At most 4096 pixels a side (the canvas's limit), so the padding is a quarter of what is drawn.
+        let width = min(max(metrics.cellWidth, 0) * min(max(cells, 1), 16), 4096)
+        let height = min(max(metrics.cellHeight, 0), 4096)
         var canvas = VTSpriteCanvas(width: width, height: height, paddingX: width / 4, paddingY: height / 4)
         draw(codepoint, on: &canvas, metrics: metrics)
         return canvas
