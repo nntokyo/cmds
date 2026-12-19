@@ -276,7 +276,14 @@ final class GhosttyRuntime {
             DispatchQueue.main.async { [weak view] in
                 MainActor.assumeIsolated {
                     if view?.owner?.handleOpenLink(str) == true { return } // file paths → preview pane
-                    NSWorkspace.shared.open(URL(string: str) ?? URL(fileURLWithPath: str))
+                    // A file that would run when opened (an app, a .command script, an executable) is only selected
+                    // in Finder: an OSC 8 link's text can show anything (#1089).
+                    let url = URL(string: str).flatMap { $0.scheme == nil ? nil : $0 } ?? URL(fileURLWithPath: str)
+                    switch VTLinkPolicy.opening(url) {
+                    case .reveal(let file): NSWorkspace.shared.activateFileViewerSelecting([file])
+                    case .open(let target): NSWorkspace.shared.open(target)
+                    case nil: break
+                    }
                 }
             }
             return true
