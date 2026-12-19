@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Reading the console": {
+      "comment": "console (#1118): VoiceOver while its first read is pending",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コンソールを読み込み中"
+          }
+        }
+      }
+    },
     "… and %lld more characters.": {
       "comment": "Own terminal engine (#1047): the clipboard read confirmation's preview was cut short",
       "localizations": {
@@ -18147,6 +18158,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld ターン · %@"
+          }
+        }
+      }
+    },
+    "Toggle Console" : {
+      "comment" : "View menu (#1118): shows or hides the console at the right of the main window",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンソールを表示／隠す"
           }
         }
       }
