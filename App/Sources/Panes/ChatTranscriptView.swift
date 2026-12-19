@@ -246,6 +246,13 @@ final class ChatTranscriptView: NSView {
     // MARK: Jump to the newest (#698)
 
     private let jumpButton = RoundButton()
+    /// "Claude Code is working · 12 s" at the bottom of the conversation while a turn runs (#1028): Claude Code writes
+    /// whole messages, so without it a long turn looks the same as one that hangs.
+    private let workingBadge = NSVisualEffectView()
+    private let workingSpinner = NSProgressIndicator()
+    private let workingLabel = NSTextField(labelWithString: "")
+    /// When the shown turn began to work (system uptime), nil while it does not.
+    private var workingSince: TimeInterval?
     /// Items came while the reader was scrolled up.
     private var hasNew = false
     private var jumpState: (shows: Bool, new: Bool)?
@@ -260,6 +267,7 @@ final class ChatTranscriptView: NSView {
         jumpButton.isHidden = true
         jumpButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(jumpButton, positioned: .above, relativeTo: scroll)
+        buildWorkingBadge()
         NSLayoutConstraint.activate([
             jumpButton.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -10),
             jumpButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
@@ -450,7 +458,79 @@ final class ChatTranscriptView: NSView {
 
     func updateComposer() {
         if let composerState { composer.apply(composerState()) }
+        updateWorkingBadge()
     }
+
+    private func buildWorkingBadge() {
+        workingBadge.material = .popover
+        workingBadge.blendingMode = .withinWindow
+        workingBadge.state = .active
+        workingBadge.wantsLayer = true
+        workingBadge.layer?.cornerRadius = 11
+        workingBadge.isHidden = true
+        workingBadge.translatesAutoresizingMaskIntoConstraints = false
+        workingSpinner.style = .spinning
+        workingSpinner.controlSize = .small
+        workingSpinner.isIndeterminate = true
+        workingSpinner.translatesAutoresizingMaskIntoConstraints = false
+        workingLabel.font = .systemFont(ofSize: Self.scaled(NSFont.smallSystemFontSize))
+        workingLabel.textColor = .secondaryLabelColor
+        workingLabel.translatesAutoresizingMaskIntoConstraints = false
+        workingBadge.addSubview(workingSpinner)
+        workingBadge.addSubview(workingLabel)
+        workingBadge.setAccessibilityElement(true)
+        workingBadge.setAccessibilityRole(.staticText)
+        addSubview(workingBadge, positioned: .above, relativeTo: scroll)
+        NSLayoutConstraint.activate([
+            workingBadge.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            workingBadge.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -10),
+            workingBadge.heightAnchor.constraint(equalToConstant: 22),
+            workingSpinner.leadingAnchor.constraint(equalTo: workingBadge.leadingAnchor, constant: 8),
+            workingSpinner.centerYAnchor.constraint(equalTo: workingBadge.centerYAnchor),
+            workingSpinner.widthAnchor.constraint(equalToConstant: 12),
+            workingSpinner.heightAnchor.constraint(equalToConstant: 12),
+            workingLabel.leadingAnchor.constraint(equalTo: workingSpinner.trailingAnchor, constant: 6),
+            workingLabel.trailingAnchor.constraint(equalTo: workingBadge.trailingAnchor, constant: -10),
+            workingLabel.centerYAnchor.constraint(equalTo: workingBadge.centerYAnchor),
+        ])
+    }
+
+    /// "12s", "2m 5s" (in the user's language).
+    private static let elapsedFormatter: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.hour, .minute, .second]
+        formatter.unitsStyle = .abbreviated
+        formatter.zeroFormattingBehavior = .dropAll
+        return formatter
+    }()
+
+    /// Shows the working badge while the composer says the agent works, with the time since it began.
+    private func updateWorkingBadge() {
+        let working = composer.state.working
+        if working, workingSince == nil { workingSince = ProcessInfo.processInfo.systemUptime }
+        if !working { workingSince = nil }
+        guard let since = workingSince else {
+            if !workingBadge.isHidden {
+                workingBadge.isHidden = true
+                workingSpinner.stopAnimation(nil)
+            }
+            return
+        }
+        let elapsed = Self.elapsedFormatter.string(from: ProcessInfo.processInfo.systemUptime - since) ?? ""
+        let text = String(localized: "\(composer.agentName) is working · \(elapsed)",
+                          comment: "chat view (#1028): badge while the agent works; %1$@ is the agent, %2$@ the time so far (12s, 2m 5s)")
+        workingLabel.stringValue = text
+        workingBadge.setAccessibilityLabel(text)
+        if workingBadge.isHidden {
+            workingBadge.isHidden = false
+            workingSpinner.startAnimation(nil)
+        }
+    }
+
+    #if DEBUG
+    /// `debug.chat`: the working badge as shown, nil while hidden.
+    var debugWorkingBadge: String? { workingBadge.isHidden ? nil : workingLabel.stringValue }
+    #endif
 
     /// Reads what the transcript gained (off the main thread) and shows it.
     func refresh(completion: (() -> Void)? = nil) {

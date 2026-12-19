@@ -130,7 +130,9 @@ and the project's (`.claude/commands`,
 terminal below as if you had typed it there, so it works the same: while the agent works, Claude Code queues it. When
 Claude Code asks a numbered question (a permission, a choice), the options show as buttons above the box and sending
 waits for the answer. **Stop** (or Esc) ends its turn as Esc does in the CLI; it shows only while Claude Code's screen says
-it is working ("esc to interrupt"), since Esc at rest would open its rewind menu.
+it is working ("esc to interrupt"), since Esc at rest would open its rewind menu. While it works, a badge at the
+bottom left of the conversation says so, with the time so far (Claude Code writes whole messages, so a long answer
+would otherwise look like nothing is happening).
 
 To attach files, drop them on the box, paste them (⌘V after copying them in Finder) or pick them with the paper clip:
 their paths go into the message (in double quotes when they have blanks, and always the first one of an empty

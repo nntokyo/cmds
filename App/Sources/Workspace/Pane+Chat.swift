@@ -439,6 +439,7 @@ extension AppController {
             "question": composer.question.map { question in .array(question.options.map { .string("\($0.number) \($0.label)") }) } ?? .null,
             "draft": .string(view.composer.draft), "focused": .bool(view.window?.firstResponder === view.composer.textView),
             "stopShown": .bool(view.composer.stopButtonIfShown != nil),
+            "workingBadge": view.debugWorkingBadge.map(JSONValue.string) ?? .null,
             "note": view.composer.noteShown.map(JSONValue.string) ?? .null,
             "commands": .array(view.composer.debugCommands.map { .string($0) }),
         ])

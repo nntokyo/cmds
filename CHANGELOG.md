@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Chat view (#1028): while Claude Code works on a turn, a badge at the bottom of the conversation says so, with the
+  time so far.
+
 ## [0.159.0] - 2026-12-19
 
 ### Added
