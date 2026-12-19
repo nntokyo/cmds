@@ -21,6 +21,10 @@ extension AppController {
         guard let entry = closedWorkspaces.take(id) else {
             throw RPCError.notFound(id.map { "no closed workspace \($0)" } ?? "no closed workspace to open again")
         }
+        // Its worktree removed outside cmds since (`git worktree remove`): it would open in the home folder.
+        if let worktree = entry.state.worktree, !FileManager.default.fileExists(atPath: worktree) {
+            throw RPCError.notFound("the folder of \(entry.title) is gone")
+        }
         var state = entry.state
         // A session someone carried on elsewhere since (Agent History, `claude --resume`) is not offered a second time.
         let live = Set(workspaces.flatMap { $0.panes.values }
@@ -29,6 +33,8 @@ extension AppController {
             // Closed by a person, not cut off by a restart: nothing to tell it to continue.
             var saved = $0
             saved.interrupted = false
+            // An account switch that was resuming would resume on its own: offered like the rest.
+            saved.switchResuming = nil
             return saved
         }
         // Somebody is there (they asked for it): offered, never resumed on its own, even with Resume Always (an agent
@@ -36,6 +42,7 @@ extension AppController {
         let mode: AgentResumeMode = AgentResumeSettings.mode == .never ? .never : .ask
         let restored = restoreWorkspaces(SessionState(workspaces: [state], selectedIndex: nil), resumeMode: mode)
         guard let workspace = restored.first else {
+            closedWorkspaces.restore(entry)
             throw RPCError.notFound("the closed workspace could not be opened again")
         }
         // Back beside its group's other workspaces (a group that is gone is made again).
@@ -68,8 +75,9 @@ extension AppController {
             default: nil
             }
         }
-        if state.workingDirectory == nil, let host = firstHost(state.layout) { return host }
-        return state.workingDirectory.map { ConsoleWorkspaceOrder.folderName($0) } ?? firstHost(state.layout)
+        // An SSH workspace's folder is the remote one: its host says more, as on the console's cards.
+        if let host = firstHost(state.layout) { return host }
+        return state.workingDirectory.map { ConsoleWorkspaceOrder.folderName($0) }
     }
 
     static func leafCount(_ node: SessionState.Node) -> Int {

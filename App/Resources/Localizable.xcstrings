@@ -24,7 +24,7 @@
       }
     },
     "Reopen Closed Workspace" : {
-      "comment" : "File menu (#1118): opens the workspace closed last again (⇧⌘T)",
+      "comment" : "File menu (#1118): opens the workspace closed last again (⌥⇧⌘T)",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
