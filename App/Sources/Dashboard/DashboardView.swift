@@ -393,7 +393,7 @@ private struct LoadedModelRow: View {
                     .lineLimit(2)
             }
             Spacer(minLength: 6)
-            if !OllamaAPI.namesCloudModel(model.name) { unloadButton }
+            if !LocalModelsMonitor.shared.isCloud(model.name) { unloadButton }
         }
         .padding(10)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

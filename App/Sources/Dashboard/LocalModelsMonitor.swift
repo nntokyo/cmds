@@ -22,7 +22,7 @@ final class LocalModelsMonitor {
         var installed: [OllamaModel]
     }
 
-    /// The last answer; nil before the first, or when the server did not answer the last read.
+    /// The last answer; nil before the first, after two reads in a row without one, or when not read for a while.
     private(set) var status: Status?
     /// Why the last read got no answer, as the dashboard says it. Said only when the server was chosen (Settings or
     /// `OLLAMA_HOST`) or answered before in this run, so a Mac without Ollama shows nothing.
@@ -54,7 +54,7 @@ final class LocalModelsMonitor {
 
     /// Sizes as Ollama and `cmds llm` give them: decimal gigabytes with one decimal ("5.6 GB"), megabytes below one.
     nonisolated static func gigabytes(_ bytes: Int64) -> String {
-        if bytes < 1_000_000_000 {
+        if bytes < 999_500_000 {
             // "0.0 GB" would read as nothing.
             return max(1, (Double(bytes) / 1_000_000).rounded()).formatted(.number.precision(.fractionLength(0))) + " MB"
         }
@@ -77,7 +77,8 @@ final class LocalModelsMonitor {
     }
 
     /// Called when the dashboard or the console reads: the server read again in the background when the last read is
-    /// `interval` old (at once when the server setting changed). Its answer shows at their next read.
+    /// `interval` old (when the server setting changed: as soon as no read is under way). Its answer shows at their
+    /// next read. Ollama's own cloud service is not read: it is not a model server of yours.
     func touch(now: Date = Date()) {
         let endpoint = Self.currentEndpoint()
         if endpoint != self.endpoint {
@@ -92,6 +93,12 @@ final class LocalModelsMonitor {
             status = nil
             problem = nil
             failures = 0
+        }
+        if endpoint.isOllamaCloud {
+            status = nil
+            problem = String(localized: "Ollama's cloud service is not a local model server: set your own in Settings › Agents",
+                             comment: "dashboard › Local models (#1121): the server set is ollama.com")
+            return
         }
         guard !reading, lastRead.map({ now.timeIntervalSince($0) >= Self.interval }) ?? true else { return }
         reading = true
@@ -150,14 +157,21 @@ final class LocalModelsMonitor {
         }
     }
 
+    struct UnloadRefused: Error {}
+
+    /// A model that runs in Ollama's cloud service: by its name, or installed from one (`remote_host`).
+    func isCloud(_ model: String) -> Bool {
+        OllamaAPI.namesCloudModel(model) || status?.installed.contains { $0.name == model && $0.isCloud } == true
+    }
+
     /// Frees the memory `model` takes on `endpoint`, the server whose list showed it (Ollama loads it again when it is
     /// used); the server read again after. Refused when the setting has moved to another server since, and for a cloud
     /// model (its request would go to the internet).
     func unload(_ model: String, on endpoint: OllamaEndpoint) async throws {
-        guard endpoint == Self.currentEndpoint(), !OllamaAPI.namesCloudModel(model) else {
-            throw OllamaError.malformed("not this server's model")
-        }
+        guard endpoint == Self.currentEndpoint(), !isCloud(model) else { throw UnloadRefused() }
         try await OllamaClient(endpoint: endpoint).unload(model)
+        // Gone from the list at once (a read under way may still have it; the next one has not).
+        status?.loaded.removeAll { $0.name == model }
         lastRead = nil
         touch()
     }

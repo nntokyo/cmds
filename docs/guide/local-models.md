@@ -59,7 +59,8 @@ answers:
 cmds reads the lists about every 5 seconds while the dashboard or the console's overview shows them, and nothing else:
 no prompt is sent from there. A Mac without Ollama shows no section. When the server stops answering (twice in a row:
 a busy server missing one read keeps its lists), or a server you chose does not answer, the section says so. An
-address with a user name or password is not taken: cmds sends none.
+address with a user name or password is not taken (cmds sends none), nor Ollama's cloud service (`ollama.com`): it is
+not a model server of yours.
 
 The server is the one set in **Settings › Agents › Local models** (a host, `host:port` or URL, read as `OLLAMA_HOST`
 is), else `OLLAMA_HOST` as cmds was started with, else this Mac. macOS lets the app itself use plain HTTP only on the

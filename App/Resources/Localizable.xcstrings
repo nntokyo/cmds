@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Ollama's cloud service is not a local model server: set your own in Settings › Agents" : {
+      "comment" : "dashboard › Local models (#1121): the server set is ollama.com",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ollama のクラウドサービスはローカルのモデルサーバーではありません。設定 › エージェントで自分のサーバーを指定してください"
+          }
+        }
+      }
+    },
     "%@ is not running in its tab. Show Pane shows what it printed." : {
       "comment" : "console workspaces (#1118): a Start was typed but the agent did not run (not installed, exited at once)",
       "localizations" : {
