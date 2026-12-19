@@ -22,7 +22,7 @@ final class ConsoleViewController: NSViewController {
         }
     }
 
-    /// Reading every few seconds now (tests).
+    /// Its timer runs (tests): while it is shown.
     var isReading: Bool { timer != nil }
 
     private var occlusionObserver: NSObjectProtocol?
@@ -48,12 +48,13 @@ final class ConsoleViewController: NSViewController {
         root.setAccessibilityRole(.group)
         root.setAccessibilityLabel(String(localized: "Console", comment: "console (#1118): VoiceOver name of the sidebar at the right of the main window"))
         view = root
-        // Hidden, minimized or on another Space: no reading; shown again: current at once, not at the next tick.
+        // Shown again (unminimized, another Space): current at once, not at the next tick.
         occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
                                                                    object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                guard let self, let window = note.object as? NSWindow, window === self.viewIfLoaded?.window else { return }
-                self.updateReading()
+                guard let self, let window = note.object as? NSWindow, window === self.viewIfLoaded?.window,
+                      self.isShown, self.isInView else { return }
+                self.refresh()
             }
         }
     }
@@ -62,18 +63,20 @@ final class ConsoleViewController: NSViewController {
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
     }
 
-    /// Reads while shown in a visible window, else stops.
+    /// Shown: a read now (when its window is in view) and every few seconds; hidden: none. While its window is hidden
+    /// (minimized, another Space, covered) the ticks read nothing, and it reads at once when the window shows again.
     private func updateReading() {
-        let visible = isShown && viewIfLoaded?.window?.occlusionState.contains(.visible) == true
-        if visible {
+        if isShown {
             guard timer == nil else { return }
-            refresh()
+            if isInView { refresh() }
             startTimer()
         } else {
             timer?.invalidate()
             timer = nil
         }
     }
+
+    private var isInView: Bool { viewIfLoaded?.window?.occlusionState.contains(.visible) == true }
 
     /// A click on an agent: its pane (in whichever workspace). A pane closed meanwhile: a beep, and its card goes.
     private func go(to paneID: String) {
@@ -88,7 +91,10 @@ final class ConsoleViewController: NSViewController {
     private func startTimer() {
         guard timer == nil else { return }
         let timer = Timer(timeInterval: Self.refreshInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated {
+                guard let self, self.isShown, self.isInView else { return }
+                self.refresh()
+            }
         }
         timer.tolerance = 1
         // Not while a divider is dragged or a menu is open.

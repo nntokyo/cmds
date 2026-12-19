@@ -148,7 +148,7 @@ extension DashboardSnapshot {
                                  }.sorted { $0.id < $1.id },
                                  upcoming: upcoming, nextSchedule: ahead.first, failures: Array(failures), orders: Array(orders),
                                  // Whole percents, as shown: a tenth more is not a change to draw.
-                                 cpuPercent: finite(stats?.cpuPercent)?.rounded(.down), memoryPercent: memory?.rounded(.down),
+                                 cpuPercent: finite(stats?.cpuPercent)?.rounded(), memoryPercent: memory?.rounded(),
                                  memoryPressure: stats?.memoryPressure)
     }
 

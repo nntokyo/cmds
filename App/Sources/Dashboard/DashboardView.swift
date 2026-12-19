@@ -48,18 +48,22 @@ struct DashboardView: View {
     }
 
     private var summarySection: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 118 : 140), spacing: 10)], spacing: 10) {
-            SummaryTile(title: "Agents", value: "\(snapshot.agents.count)", tint: .primary)
-            SummaryTile(
-                title: "Needs you",
-                value: "\(needsYouAgents.count)",
-                tint: needsYouAgents.isEmpty ? .secondary : .red,
-                highlighted: !needsYouAgents.isEmpty
-            )
-            SummaryTile(title: "Working", value: "\(workingCount)", tint: workingCount > 0 ? .blue : .secondary)
-            SummaryTile(title: "Idle", value: "\(idleCount)", tint: idleCount > 0 ? .green : .secondary)
-            nextScheduleTile
-            macTile
+        VStack(spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 118 : 140), spacing: 10)], spacing: 10) {
+                SummaryTile(title: "Agents", value: "\(snapshot.agents.count)", tint: .primary)
+                SummaryTile(
+                    title: "Needs you",
+                    value: "\(needsYouAgents.count)",
+                    tint: needsYouAgents.isEmpty ? .secondary : .red,
+                    highlighted: !needsYouAgents.isEmpty
+                )
+                SummaryTile(title: "Working", value: "\(workingCount)", tint: workingCount > 0 ? .blue : .secondary)
+                SummaryTile(title: "Idle", value: "\(idleCount)", tint: idleCount > 0 ? .green : .secondary)
+                nextScheduleTile
+                if !compact { macTile }
+            }
+            // Narrow (the console): the two rings take a row of their own, wider than a tile's column.
+            if compact { macTile }
         }
     }
 

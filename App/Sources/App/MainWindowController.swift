@@ -19,6 +19,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let contentItem: NSSplitViewItem
     private var consoleObservation: NSKeyValueObservation?
     private var consoleResizeObserver: NSObjectProtocol?
+    /// The width cmds opened the console at (within the room there is): not the user's width to keep. Another width
+    /// while it shows (a drag of its edge) is the user's.
+    private var openedConsoleWidth: CGFloat?
     /// Sidebar width before switching to the compact rail, restored when leaving it.
     private var expandedSidebarWidth: CGFloat = 220
     private var subscription: AnyCancellable?
@@ -99,11 +102,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         // As it was at quit, at its width; hidden when the window has no room for it now.
         if Self.storedConsoleShown {
             window.layoutIfNeeded()
-            if let width = makeRoomForConsole() {
-                console.view.setFrameSize(NSSize(width: width, height: console.view.frame.height))
-                consoleItem.isCollapsed = false
-                setConsoleWidth(width)
-            }
+            if let width = makeRoomForConsole() { expandConsole(width: width) }
         }
         consoleStateChanged()
     }
@@ -141,17 +140,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                 NSSound.beep()
                 return
             }
-            // At once, at its width: AppKit opens a collapsed item at the width its view kept, and widens the window
-            // itself when that does not fit; the view gets the width that fits first.
-            console.view.setFrameSize(NSSize(width: width, height: console.view.frame.height))
-            consoleItem.isCollapsed = false
-            setConsoleWidth(width)
+            expandConsole(width: width)
         } else if animated {
             consoleItem.animator().isCollapsed = true
         } else {
             consoleItem.isCollapsed = true
         }
         consoleStateChanged()
+    }
+
+    /// At once, at `width`: AppKit opens a collapsed item at the width its view kept, and widens the window itself
+    /// when that does not fit; the view gets the width that fits first.
+    private func expandConsole(width: CGFloat) {
+        openedConsoleWidth = width.rounded()
+        console.view.setFrameSize(NSSize(width: width, height: console.view.frame.height))
+        consoleItem.isCollapsed = false
+        setConsoleWidth(width)
     }
 
     private func consoleStateChanged() {
@@ -164,10 +168,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         guard window?.isVisible == true else { return }
         let defaults = AppSettings.shared.defaults
         if defaults.bool(forKey: Self.consoleShownKey) != shown { defaults.set(shown, forKey: Self.consoleShownKey) }
+        // The user's width: a drag of its edge, not cmds opening it narrower nor a window resize squeezing it.
         let width = console.view.frame.width.rounded()
-        if shown, width >= Self.consoleMinimum, width <= Self.consoleMaximum,
-           defaults.double(forKey: Self.consoleWidthKey) != Double(width) {
+        if shown, width != openedConsoleWidth, window?.inLiveResize != true, width >= Self.consoleMinimum,
+           width <= Self.consoleMaximum, defaults.double(forKey: Self.consoleWidthKey) != Double(width) {
             defaults.set(Double(width), forKey: Self.consoleWidthKey)
+            openedConsoleWidth = nil
         }
     }
 
@@ -345,15 +351,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                                           "saved_width": .number(AppSettings.shared.defaults.double(forKey: Self.consoleWidthKey)),
                                           "reading": .bool(console.isReading),
                                           "visible": .bool(window?.occlusionState.contains(.visible) == true)]
-        if png, isConsoleShown {
-            let view = console.view
-            view.layoutSubtreeIfNeeded()
-            if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                view.cacheDisplay(in: view.bounds, to: rep)
-                if let data = rep.representation(using: .png, properties: [:]) {
-                    state["png_base64"] = .string(data.base64EncodedString())
-                }
-            }
+        // Read now for the drawing: a test window behind others is not in view, where the console does not read.
+        if png, isConsoleShown { console.refresh() }
+        if png, isConsoleShown, let data = OffscreenSnapshot.png(of: console.view, dark: true) {
+            // On the window's dark grey: the console draws on the window's background, which a bitmap does not have.
+            state["png_base64"] = .string(data.base64EncodedString())
         }
         return state
     }
