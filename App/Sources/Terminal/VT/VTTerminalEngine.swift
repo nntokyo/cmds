@@ -207,6 +207,12 @@ final class VTTerminalSurface: TerminalSurface {
         delegate?.terminalSurfaceDidReceiveKeyInput(self)
     }
 
+    /// ⌘-click on a link: true when the pane opened it (a file path in a preview pane, a server's localhost).
+    func openLink(_ link: String) -> Bool {
+        guard !closed else { return false }
+        return delegate?.terminalSurface(self, openLink: link) ?? false
+    }
+
     // MARK: From the program
 
     private func handle(_ events: [VTEvent]) {

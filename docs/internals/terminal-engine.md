@@ -340,9 +340,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    rectangle, Shift-click extending after the double-click interval, the selection drawn under the text, cleared
    by a key or input method composition that sends something; a right click selects the word for the menu; ⌘C
    copies `selectionText`, Select All selects history and screen. While the program reports the mouse, presses,
-   releases and moves go to it (`VTSession.mouse`) and Shift selects instead. Not yet: scrolling while a drag
-   passes the edge (needs step 7's scrolling; the view shows the grid only), wheel reports, Force Touch word
-   selection, double-click on a link, click-to-move the cursor at a prompt and copy-on-select (off on macOS).
+   releases and moves go to it (`VTSession.mouse`) and Shift selects instead. Not yet: Force Touch word
+   selection, click-to-move the cursor at a prompt and copy-on-select (off on macOS).
 7. **Search and links** (CmdsCore model; app highlights, hover and clicks): the find bar's search over history and
    screen off the main thread (plain text, ASCII case-insensitive, hits counted and selected from the bottom and
    updated as output arrives, as libghostty reports them through `searchDidUpdate`), OSC 8 links and detected URLs
@@ -356,6 +355,15 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    the link under a cell on its logical line, as `linkAtPin` does (soft wraps joined, cut at a semantic-content
    change). The ICU pattern escapes `[:`, `$` and `&` in classes and writes the unbounded `(?<!\$\d*)` as the
    equivalent `(?<!\$)`; a link ending in a wide character also covers its tail column.
+   Clicks are wired (`VTLinkHit`, `VTTerminal.link(at:)`, as `Surface.linkAtPos`): the cell's OSC 8 URI first (the
+   hit covers the run of cells with that link; libghostty's is the one cell), else the detected link on its logical line (history included, at most 64 rows each way).
+   ⌘-click opens it on the release of a single click that did not drag; the modifiers must be exactly ⌘, Shift left out
+   while the program reports the mouse (`mouseModsWithCapture`), so ⇧⌘-click opens links in such programs, whose
+   presses otherwise go to them (libghostty also checks links on a reported release; here every reported press
+   keeps its release). The pane opens it first (a path in a preview pane, a server's localhost through its forward,
+   as with the default engine), else `VTLinkPolicy` with the default app, or Finder for a file that would run.
+   ⌘-right-click selects the link instead of the word (`right-click-action = context-menu`). Not yet: the hover
+   underline and pointing-hand cursor.
    The search model is ported too (`VTSearch`, from `terminal/search`): the plain text with soft wraps joined as
    `PageFormatter` writes it, UTF-8 compared byte for byte with ASCII case ignored, overlapping hits, newest first,
    nothing selected until next (older, from the newest) or previous (newer, from the oldest), both wrapping. Hits
