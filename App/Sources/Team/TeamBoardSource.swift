@@ -40,18 +40,32 @@ final class TeamBoardSource {
     static var contextThreshold: Int { ContextWatch.threshold(AppSettings.shared.defaults.integer(forKey: ContextWatch.percentKey)) }
 
     /// The board. `all`: terminals too. `forAgent`: the caller is an agent's MCP server, which gets pane text only when
-    /// the user allowed it (the socket cannot tell who asks: this is the user's setting, not a gate).
-    func info(all: Bool, group: String?, caller: String?, forAgent: Bool) -> TeamBoardInfo {
+    /// the user allowed it (the socket cannot tell who asks: this is the user's setting, not a gate). `keepsTimer`
+    /// false: the caller samples every few seconds itself (the console), so the board's timer is not started for it.
+    func info(all: Bool, group: String?, caller: String?, forAgent: Bool, keepsTimer: Bool = true) -> TeamBoardInfo {
         let now = Date()
-        lastRequest = now
-        startTimer()
+        if keepsTimer {
+            lastRequest = now
+            startTimer()
+        }
         // A device stopped outside cmds leaves the board at the next look, not after two hours (#861).
         DeviceService.shared.refreshUsersIfStale(now: now)
         let paneText = !forAgent || Self.paneTextForAgents
-        let members = sample(now: now, caller: caller).filter { member in
+        // The console reads every few seconds itself: while the board's timer runs (agents orchestrating), the sample
+        // it took less than `interval` ago serves it, instead of reading every pane again.
+        var at = now
+        let sampled: [TeamMember]
+        if !keepsTimer, caller == nil, timer != nil, let last = timerSample, now.timeIntervalSince(last.at) >= 0,
+           now.timeIntervalSince(last.at) < Self.interval {
+            sampled = last.members
+            at = last.at
+        } else {
+            sampled = sample(now: now, caller: caller)
+        }
+        let members = sampled.filter { member in
             (all || member.kind.isAgent) && (group == nil || member.group == group)
         }
-        return TeamBoardInfo(members: paneText ? members : members.map(\.withoutPaneText), at: now, paneText: paneText)
+        return TeamBoardInfo(members: paneText ? members : members.map(\.withoutPaneText), at: at, paneText: paneText)
     }
 
     /// What the stall notice needs from one sample of the board (once a minute): the agents read as `error` now
@@ -84,9 +98,11 @@ final class TeamBoardSource {
         guard let lastRequest, Date().timeIntervalSince(lastRequest) < Self.keepAlive else {
             timer?.invalidate()
             timer = nil
+            timerSample = nil
             return
         }
-        _ = sample(now: Date(), caller: nil)
+        let now = Date()
+        timerSample = (now, sample(now: now, caller: nil))
     }
 
     // MARK: Orders (#846)
@@ -238,6 +254,9 @@ final class TeamBoardSource {
         otherAgentNames = otherAgentNames.filter { open.contains($0.key) }
         return members
     }
+
+    /// The board timer's last sample, and when.
+    private var timerSample: (at: Date, members: [TeamMember])?
 
     private func member(_ pane: Pane, terminal: TerminalSurface, workspace: Workspace, controller: AppController,
                         watched: Date, caller: String?, now: Date) -> TeamMember {

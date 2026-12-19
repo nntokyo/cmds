@@ -44,7 +44,7 @@ Each row shows:
 
 The footer shows each agent's account limits (Claude's 5-hour / 7-day windows and spend limit, Codex's windows, as
 far as they are known), Mac-wide CPU and memory meters (with memory pressure) and, when there are any, a
-"3 leftover processes · 1.2 GB" row ([Memory and leftover processes](#memory-and-leftover-processes)). ⌘B hides the sidebar; ⌃⌘S (or the
+"3 leftover processes · 1.2 GB" row ([Memory and leftover processes](#memory-and-leftover-processes)). ⌘B hides the sidebar (⌥⌘0 shows the [console](team.md#console) at the right); ⌃⌘S (or the
 button at the top) switches to a compact 52 pt rail with workspace numbers, state dots in the same colours (working
 pulses), a status colour and tiny meters. The sidebar width and the compact state are kept across launches.
 
