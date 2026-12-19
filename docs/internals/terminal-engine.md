@@ -273,6 +273,15 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    an OSC 52 clipboard read is answered only after a person allows it in the confirmation
    `GhosttyRuntime.confirmReadClipboard` shows (denied without one, never answered silently); OSC 52 writes, OSC
    9/777 notifications, OSC 9;4 progress, titles and the working directory through the surface delegate.
+   First PR: `VTTerminalSurface` and `VTTerminalView` (app, `Terminal/VT/`), used by DEBUG builds started with
+   `CMDS_TERMINAL_ENGINE=cmds`. The shell starts as libghostty starts it (login(1), `VTShellEnvironment`); the grid
+   follows the view's size; text cmds sends is split as `GhosttySendText` splits it (`VTTextInput`: printable runs,
+   Return, Tab, Backspace, Escape and Ctrl+letters as keys, other escape sequences as they are); keys go through
+   `VTKeyEncoder` with the Mac key codes of libghostty's `keycodes.zig` (`VTKey(macKeyCode:)`). OSC 52 reads are
+   answered only after the sheet's Allow (`VTHostRequests.clipboardReply`); writes go to the standard clipboard as
+   libghostty's `clipboard-write = allow` does; OSC 133 C to D reports the command's exit code and run time as
+   `Surface.zig` does (`VTHostRequests.CommandTimer`); `screenText(ansi: true)` is the VT form above. Not yet: search, scrolling back
+   (steps 6–7), and link opening, which step 7 adds with the scheme allowlist.
 3. **Box drawing and block elements** (CmdsCore): drawn as shapes, not taken from the font, as `font/sprite` does,
    so the line drawing of #1074 (DEC Special Graphics, U+2500–U+259F, powerline separators) joins without gaps.
    Unit tests rasterize every glyph at cell sizes from 5×10 to 40×80 at 1× and 2× and check that the strokes that
@@ -315,6 +324,10 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    pattern (`config/url.zig`: http, https, file, mailto, ftp, ssh, git, tel, magnet, ipfs, ipns, gemini, gopher,
    news) and plain file paths. The same list applies to OSC 8 links, which libghostty opens with any scheme: a
    program cannot make a click run a custom URL handler.
+   Detection is ported: `VTLinkDetector` is url.zig's pattern in ICU (passing url.zig's whole test table) and finds
+   the link under a cell on its logical line, as `linkAtPin` does (soft wraps joined, cut at a semantic-content
+   change). The ICU pattern escapes `[:`, `$` and `&` in classes and writes the unbounded `(?<!\$\d*)` as the
+   equivalent `(?<!\$)`; a link ending in a wide character also covers its tail column.
 8. **Measurements** before stage 5, each engine in its own isolated instance: CPU-seconds and wall time for fixed
    workloads (`seq 1 2000000`, a fixed `git log`), idle CPU with focus and cursor blink matched (one run with
    blinking, one without), memory per pane as the growth over N panes with an empty and with a full scrollback,
