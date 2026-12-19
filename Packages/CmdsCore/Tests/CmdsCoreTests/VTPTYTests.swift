@@ -27,6 +27,19 @@ final class VTPTYTests: XCTestCase {
                   workingDirectory: workingDirectory, size: size)
     }
 
+    /// The exit status, reading the output meanwhile: a program that leads its session and has the tty as its
+    /// controlling terminal waits, as it exits, until what it wrote has been read (the app's session always reads).
+    private func exit(_ pty: VTPTY) -> VTPTY.ExitStatus? {
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            if let status = pty.exitStatus() { return status }
+            var pending = pollfd(fd: pty.masterFD, events: Int16(POLLIN), revents: 0)
+            if poll(&pending, 1, 50) > 0, Darwin.read(pty.masterFD, &buffer, buffer.count) <= 0 { usleep(10_000) }
+        }
+        return pty.exitStatus()
+    }
+
     func testLoginCommandMatchesLibghostty() {
         // termio/Exec.zig tests "execCommand darwin: shell command" and "direct command".
         XCTAssertEqual(VTShellCommand.login(user: "testuser", hushlogin: false, shell: "foo bar baz"),
@@ -43,16 +56,18 @@ final class VTPTYTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
         let pty = try shell("""
             (exec 3</dev/tty) && echo CTTY; stty size; stty -a | grep -o iutf8 | head -1; pwd; echo "v=$VALUE"; \
-            ps -o sess= -o tpgid= -p $$; echo END
+            echo "tpgid=$(ps -o tpgid= -p $$ | tr -d ' ') tty=$(ps -o tty= -p $$ | tr -d ' ')"; echo END
             """, size: VTPTYSize(rows: 33, columns: 101), environment: ["PATH=/usr/bin:/bin", "VALUE=kept"],
             workingDirectory: folder)
         let output = read(pty, until: "END")
         XCTAssertTrue(output.contains("CTTY"), "the tty is the controlling terminal: \(output)")
+        // Its foreground group is the program's, so it gets SIGWINCH, ^C and job control (TIOCSCTTY).
+        XCTAssertTrue(output.contains("tpgid=\(pty.pid) tty=ttys"), output)
         XCTAssertTrue(output.contains("33 101"), output)
         XCTAssertTrue(output.contains("iutf8"), output)
         XCTAssertTrue(output.contains(folder), output)
         XCTAssertTrue(output.contains("v=kept"), output)
-        XCTAssertEqual(pty.exitStatus(wait: true), .exited(0))
+        XCTAssertEqual(exit(pty), .exited(0))
     }
 
     func testInputResizeAndForegroundGroup() throws {
@@ -65,7 +80,7 @@ final class VTPTYTests: XCTestCase {
         try pty.write(Array("x\n".utf8)) // wakes `read` so the trap runs
         XCTAssertTrue(read(pty, until: "10 42").contains("10 42"))
         try pty.write([0x04]) // EOF
-        XCTAssertEqual(pty.exitStatus(wait: true), .exited(0))
+        XCTAssertEqual(exit(pty), .exited(0))
     }
 
     func testExitCodesAndSignals() throws {
@@ -88,8 +103,25 @@ final class VTPTYTests: XCTestCase {
     func testFailuresAreThrown() {
         XCTAssertThrowsError(try VTPTY(executable: "/nonexistent/program", arguments: ["x"], environment: [],
                                        workingDirectory: nil, size: VTPTYSize(rows: 2, columns: 2))) { error in
-            XCTAssertEqual((error as? VTPTY.Failure)?.call, "posix_spawn")
+            XCTAssertEqual((error as? VTPTY.Failure)?.code, ENOENT)
         }
+        // A folder that is not there: reported, the child reaped.
+        XCTAssertThrowsError(try shell("true", workingDirectory: "/nonexistent/folder")) { error in
+            XCTAssertEqual((error as? VTPTY.Failure)?.call, "spawn")
+            XCTAssertEqual((error as? VTPTY.Failure)?.code, ENOENT)
+        }
+    }
+
+    func testOnlyTheTerminalIsInherited() throws {
+        // A descriptor of this process without close-on-exec does not reach the program.
+        let open = Darwin.open("/dev/null", O_RDONLY)
+        XCTAssertGreaterThan(open, 2)
+        defer { close(open) }
+        let pty = try shell("/usr/sbin/lsof -a -p $$ -d 0-99 -F fn | tr '\\n' ' '; echo END")
+        let output = read(pty, until: "END")
+        XCTAssertTrue(output.contains("f0 ") && output.contains("f2 "), output)
+        XCTAssertFalse(output.contains(" f3 ") || output.contains(" f\(open) "), "nothing past 2: \(output)")
+        XCTAssertEqual(exit(pty), .exited(0))
     }
 
     func testWaitStatusDecoding() {
@@ -135,7 +167,7 @@ final class VTPTYTests: XCTestCase {
         DispatchQueue.concurrentPerform(iterations: 4) { index in
             try? pty.write([UInt8](repeating: UInt8(ascii: "a") + UInt8(index), count: 10_000))
         }
-        XCTAssertEqual(pty.exitStatus(wait: true), .exited(0))
+        XCTAssertEqual(exit(pty), .exited(0))
     }
 }
 #endif
