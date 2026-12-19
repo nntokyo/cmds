@@ -98,7 +98,7 @@ enum AgentOverview {
         var reasons: [String] = []
         for limits in controller.activeAgentLimits() {
             for limit in limits.ordered where UsageLevel(percent: limit.usedPercent) == .critical {
-                reasons.append("\(limits.agent.displayName) \(AgentFormat.limitLabel(limit, strings: .localized)) \(AgentFormat.percent(limit.usedPercent))")
+                reasons.append("\(limits.displayName) \(AgentFormat.limitLabel(limit, strings: .localized)) \(AgentFormat.percent(limit.usedPercent))")
             }
         }
         if controller.systemSample?.stats.pressure == .critical {

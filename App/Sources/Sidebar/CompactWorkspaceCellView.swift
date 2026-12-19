@@ -104,12 +104,13 @@ final class CompactWorkspaceCellView: NSTableCellView {
     /// Called for every usage sample; touches layers/tooltips only when they change.
     @MainActor
     func updateUsage(with workspace: Workspace) {
-        let agent = workspace.primaryAgent?.usage
+        let primary = workspace.primaryAgent
+        let agent = primary?.usage
         var level = UsageLevel.normal
         if workspace.isCPUBusy { level = .warning }
-        if let agent {
+        if let agent, let primary {
             level = max(level, UsageLevel(percent: agent.contextUsedPercent))
-            if let limits = AppController.shared.agentLimitsByKind[agent.agent]?.active(at: Date()) {
+            if let limits = AppController.shared.accountLimits(of: primary.pane, agent: agent.agent) {
                 level = max(level, limits.limits.map { UsageLevel(percent: $0.usedPercent) }.max() ?? .normal)
             }
         }

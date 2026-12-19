@@ -277,20 +277,36 @@ public struct AgentUsage: Codable, Equatable, Sendable {
     }
 }
 
-/// Latest account limits of one agent kind (whichever pane reported them last).
+/// Latest limits of one agent account: one per agent kind, and for Claude Code one per cmds Claude account
+/// (`account`, the name of the account the reporting pane runs under; nil: Claude Code's default folder), since
+/// panes signed in to different accounts report different figures (#1095).
 public struct AgentLimits: Codable, Equatable, Sendable, Identifiable {
     public var agent: AgentKind
     public var limits: [UsageLimit]
     public var plan: String?
     public var updatedAt: Date
+    /// The cmds Claude account these figures are of (Claude Code only); nil for other agents and the default folder.
+    public var account: String?
 
-    public var id: String { agent.rawValue }
+    public var id: String { account.map { "\(agent.rawValue)/\($0)" } ?? agent.rawValue }
 
-    public init(agent: AgentKind, limits: [UsageLimit], plan: String? = nil, updatedAt: Date = Date()) {
+    public init(agent: AgentKind, limits: [UsageLimit], plan: String? = nil, updatedAt: Date = Date(),
+                account: String? = nil) {
         self.agent = agent
         self.limits = limits
         self.plan = plan
         self.updatedAt = updatedAt
+        self.account = account
+    }
+
+    /// The agent's name, with the account when there is one ("Claude · work").
+    public var displayName: String {
+        account.map { "\(agent.displayName) · \($0)" } ?? agent.displayName
+    }
+
+    /// `displayName` with the agent's short name ("agy").
+    public var shortName: String {
+        account.map { "\(agent.shortName) · \($0)" } ?? agent.shortName
     }
 
     /// How long a reached `UsageLimit.usageLimit` without a reset time counts after `updatedAt` (Codex did not say
@@ -321,7 +337,7 @@ public struct AgentLimits: Codable, Equatable, Sendable, Identifiable {
         }.map(\.element)
     }
 
-    private enum CodingKeys: String, CodingKey { case agent, limits, plan, updatedAt }
+    private enum CodingKeys: String, CodingKey { case agent, limits, plan, updatedAt, account }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -329,6 +345,7 @@ public struct AgentLimits: Codable, Equatable, Sendable, Identifiable {
         limits = c.lenientLimits(.limits)
         plan = c.lenientString(.plan)
         updatedAt = c.lenientDate(.updatedAt) ?? Date()
+        account = c.lenientString(.account)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -337,6 +354,7 @@ public struct AgentLimits: Codable, Equatable, Sendable, Identifiable {
         try c.encode(limits, forKey: .limits)
         try c.encodeIfPresent(plan, forKey: .plan)
         try c.encode(updatedAt.timeIntervalSince1970, forKey: .updatedAt)
+        try c.encodeIfPresent(account, forKey: .account)
     }
 }
 
@@ -384,6 +402,15 @@ extension AgentUsage {
 
 extension Array where Element == AgentLimits {
     public func limits(for agent: AgentKind) -> AgentLimits? { first { $0.agent == agent } }
+
+    /// The limits of a pane's agent: for Claude Code those of the pane's account (`AgentLimits.account`; a Mac
+    /// before #1095 sends one entry without an account, which is used then), for other agents the kind's.
+    public func limits(for agent: AgentKind, account: String?) -> AgentLimits? {
+        guard agent == .claude else { return limits(for: agent) }
+        return first { $0.agent == agent && $0.account == account }
+            ?? first { $0.agent == agent && $0.account == nil && account == nil }
+            ?? (contains { $0.agent == agent && $0.account != nil } ? nil : limits(for: agent))
+    }
 }
 
 extension AgentLimits {
