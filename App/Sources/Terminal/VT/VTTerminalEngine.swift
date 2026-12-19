@@ -136,9 +136,9 @@ final class VTTerminalSurface: TerminalSurface {
     func historyStyledRows(maxRows: Int) -> [StyledRow]? { session.historyStyledRows(maxRows: maxRows) }
     func screenRows(_ range: Range<Int>) -> [String]? { session.screenRows(range) }
 
-    /// Plain text only for now: the VT form (`ghostty_surface_read_text_vt`) comes with stage 4's next PR.
+    /// Plain text, or the VT form `ghostty_surface_read_text_vt` writes (Export Scrollback with colours).
     func screenText(_ rows: ClosedRange<Int>, ansi: Bool) -> String? {
-        ansi ? nil : session.screenText(rows)
+        session.screenText(rows, ansi: ansi)
     }
 
     func cellRect(viewportRow row: Int, column: Int, width: Int) -> NSRect? {

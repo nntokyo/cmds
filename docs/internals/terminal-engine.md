@@ -271,7 +271,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    `VTKeyEncoder` with the Mac key codes of libghostty's `keycodes.zig` (`VTKey(macKeyCode:)`). OSC 52 reads are
    answered only after the sheet's Allow (`VTHostRequests.clipboardReply`); writes go to the standard clipboard as
    libghostty's `clipboard-write = allow` does; OSC 133 C to D reports the command's exit code and run time as
-   `Surface.zig` does (`VTHostRequests.CommandTimer`). Not yet: `screenText(ansi: true)`, search, scrolling back
+   `Surface.zig` does (`VTHostRequests.CommandTimer`); `screenText(ansi: true)` is the VT form above. Not yet: search, scrolling back
    (steps 6–7), and link opening, which step 7 adds with the scheme allowlist.
 3. **Box drawing and block elements** (CmdsCore): drawn as shapes, not taken from the font, as `font/sprite` does,
    so the line drawing of #1074 (DEC Special Graphics, U+2500–U+259F, powerline separators) joins without gaps.
