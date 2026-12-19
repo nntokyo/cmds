@@ -317,6 +317,12 @@ targets:
       path: App/CLI-Info.plist
       properties:
         CMDSSupportFolderName: $(CMDS_SUPPORT_FOLDER)
+        # `cmds llm` and the MCP local model tools (#1121) reach the model server the user names (--host,
+        # OLLAMA_HOST), often over plain HTTP on another computer (Ollama has no TLS): App Transport Security would
+        # refuse it by host name (gpu.tailnet.ts.net), allowing only IP addresses. The CLI loads nothing else by URL
+        # but S3 endpoints the user configures.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
         # XcodeGen would otherwise write 1.0 / 1, which win over the generated values.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

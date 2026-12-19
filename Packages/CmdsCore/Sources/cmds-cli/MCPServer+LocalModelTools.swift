@@ -5,24 +5,28 @@ import Foundation
 extension MCPServer {
     /// Bytes (UTF-8) of a prompt and its system text a tool call may send.
     static let maxLocalPromptBytes = 1_000_000
-    /// Characters of a reply (and of its reasoning) a tool call returns, as browser_source by default: a model writing
-    /// in a loop is stopped there.
+    /// Characters of a reply a tool call returns, and of its reasoning apart, as browser_source by default: a model
+    /// writing in a loop is stopped there.
     static let maxLocalReplyChars = 100_000
-    /// Seconds a chat may take in all, as terminal_wait at most: the server reads one call at a time.
-    static let localChatLimit: TimeInterval = 600
+    /// Seconds a chat waits for its reply by default, and at most, as terminal_wait: the server answers one call at a
+    /// time (a cancelled call stops at once).
+    static let localChatDefault: TimeInterval = 120
+    static let localChatMax: TimeInterval = 600
 
     static let localModelTools: [Tool] = [
         Tool(name: "local_llm",
              description: "The local model server (Ollama; OLLAMA_HOST, else this Mac) (#1121): its version, where it runs, the models installed (size, parameters, quantization; cloud models marked \"cloud\", which local_llm_chat refuses) and the ones in memory now, with the memory they take and when they unload. unload: a model's name to free its memory first (before a large build, when system_stats shows memory pressure).",
              properties: ["unload": string("A model's name: free the memory it takes (the server loads it again when it is next used).")]),
         Tool(name: "local_llm_chat",
-             description: "Ask a model on the local model server (Ollama) one question and get its whole reply (#1121). The prompt never leaves this Mac (or the OLLAMA_HOST computer): use it for private data the user wants kept local, or when the user asks for a local model's answer. Cloud models (names ending in :cloud or -cloud, or made from one) are refused. No history: put all the context into prompt. A large model may take a minute to load; a call ends after 10 minutes. keep_alive \"0\" frees its memory right after.",
+             description: "Ask a model on the local model server (Ollama) one question and get its whole reply (#1121). The prompt goes only to the model server (this Mac, or the OLLAMA_HOST computer): use it for private data the user wants kept on their computers, or when the user asks for a local model's answer. Cloud models (names ending in :cloud or -cloud, or made from one) are refused. No history: put all the context into prompt, the question at its end (Ollama drops the start of a prompt longer than half the model's context: the result says when, and context sets a larger one). A large model may take a minute to load; when timeout runs out, the reply so far. keep_alive \"0\" frees its memory right after.",
              properties: [
                 "model": string("A model's name from local_llm (e.g. qwen2.5:7b)."),
                 "prompt": string("The question, with everything the model needs to answer it."),
                 "system": string("Instructions replacing the model's own for this question."),
                 "keep_alive": string("How long the model stays in memory after: 5m, 1h, 0 (default: the server's). Seconds as a number are taken too."),
                 "think": .object(["type": "boolean", "description": "A thinking model reasons first (its reasoning is returned before the reply); false skips it."]),
+                "context": .object(["type": "integer", "description": .string("The model's context in tokens (num_ctx, \(OllamaAPI.contextRange.lowerBound) to \(OllamaAPI.contextRange.upperBound)) for a long prompt; default: the model's. Another size loads the model again and takes more memory.")]),
+                "timeout": .object(["type": "integer", "description": .string("Seconds to wait for the reply (default \(Int(localChatDefault)), at most \(Int(localChatMax))); then the reply so far, and the model stops.")]),
              ],
              required: ["model", "prompt"]),
     ]
@@ -63,52 +67,60 @@ extension MCPServer {
             case .bool(let value)?: think = value
             default: throw ToolError(message: "think: true or false")
             }
+            let context = try Self.integer(arguments["context"], "context", in: OllamaAPI.contextRange)
+            let timeout = try Self.integer(arguments["timeout"], "timeout", in: 1...Int(Self.localChatMax))
+                .map(TimeInterval.init) ?? Self.localChatDefault
             let client = localModelClient()
-            let limit = Self.maxLocalReplyChars
-            let address = client.endpoint.url.absoluteString
             let conversation = messages
-            let (reply, reasoning, stats, cut) = try localModelWork {
-                try await OllamaClient.within(Self.localChatLimit, address: address) {
-                    var reply = "", reasoning = ""
-                    // Counted as it comes (counting the whole text again at every piece would grow with its square).
-                    var count = 0
-                    var stats: OllamaChatStats?
-                    // Leaving the loop ends the stream, which stops the request.
-                    for try await event in client.chat(model: model, messages: conversation, keepAlive: keepAlive, think: think) {
-                        switch event {
-                        case .text(let text):
-                            reply += text
-                            count += text.count
-                        case .thinking(let text):
-                            reasoning += text
-                            count += text.count
-                        case .done(let figures): stats = figures
+            // Kept as it comes: a call whose time runs out returns the reply so far.
+            let reply = LocalReply(limit: localReplyLimit)
+            var timedOut = false
+            do {
+                try localModelWork {
+                    try await OllamaClient.within(timeout, address: client.endpoint.url.absoluteString, otherwise: LocalReply.TimeUp()) {
+                        // Leaving the loop ends the stream, which stops the request (and the model).
+                        for try await event in client.chat(model: model, messages: conversation, keepAlive: keepAlive,
+                                                           think: think, context: context) where reply.take(event) {
+                            return
                         }
-                        if count > limit { return (reply, reasoning, stats, true) }
                     }
-                    return (reply, reasoning, stats, false)
                 }
+            } catch is LocalReply.TimeUp {
+                timedOut = true
             }
-            var text = ""
-            // A thinking model's reasoning unless it was turned off.
-            if think != false, !reasoning.isEmpty { text += "Reasoning:\n\(reasoning)\n\nReply:\n" }
-            text += reply.isEmpty ? "(no reply)" : reply
-            if cut { text += "\n\n(stopped at \(limit) characters)" }
-            text += "\n\n(" + Self.localFigures(model: model, stats) + ")"
-            return [Self.text(text)]
+            return [Self.text(reply.text(model: model, showReasoning: think != false,
+                                         timedOut: timedOut ? Int(timeout) : nil))]
         default:
             return nil
         }
     }
 
-    /// "qwen2.5:7b · 20 tokens · 1.1 s · 49.6 tokens/s", and why it stopped when it was cut.
+    /// "qwen2.5:7b · 12 prompt tokens · 20 reply tokens · 1.1 s · 49.6 tokens/s", and why it stopped when it was cut.
     static func localFigures(model: String, _ stats: OllamaChatStats?) -> String {
         var parts = [model]
-        if let tokens = stats?.replyTokens { parts.append("\(tokens) tokens") }
+        if let tokens = stats?.promptTokens { parts.append("\(tokens) prompt tokens") }
+        if let tokens = stats?.replyTokens { parts.append("\(tokens) reply tokens") }
         if let seconds = stats?.total { parts.append(String(format: "%.1f s", seconds)) }
         if let rate = stats?.tokensPerSecond { parts.append(String(format: "%.1f tokens/s", rate)) }
         if stats?.reason == "length" { parts.append("cut at the length limit") }
         return parts.joined(separator: " · ")
+    }
+
+    /// What to say when the prompt was cut to fit the model's context (`OllamaChatStats.promptCut`).
+    static func promptCutNote(_ stats: OllamaChatStats?, option: String) -> String? {
+        guard let stats, stats.promptCut, let read = stats.promptTokens, let context = stats.contextLength else { return nil }
+        let larger = min(context * 4, OllamaAPI.contextRange.upperBound)
+        return "The prompt was cut: Ollama gives a prompt at most half of the model's context (\(context) tokens), so the model read only its first 4 and last \(read - 4) tokens. Ask again with a larger \(option), such as \(larger)."
+    }
+
+    /// An integer argument within `range` (nil when not given).
+    static func integer(_ value: JSONValue?, _ name: String, in range: ClosedRange<Int>) throws -> Int? {
+        switch value {
+        case nil, .null?: return nil
+        case .number(let number)? where number.rounded() == number && Double(range.lowerBound)...Double(range.upperBound) ~= number:
+            return Int(number)
+        default: throw ToolError(message: "\(name): a whole number from \(range.lowerBound) to \(range.upperBound)")
+        }
     }
 
     /// `keep_alive` as Ollama reads it: a duration in text ("5m", "0"; a number alone in text is seconds), or seconds as
@@ -122,19 +134,92 @@ extension MCPServer {
         }
     }
 
-    /// The server's errors as the tool's: nothing listening says how to start it.
+    /// The server's errors as the tool's: nothing listening says how to start it. A cancellation from the client (or
+    /// the client going away) stops the work at once (`MCPInput`).
     private func localModelWork<T>(_ work: @escaping @Sendable () async throws -> T) throws -> T {
+        defer { input?.stops(with: nil) }
         do {
-            return try CLI.blocking(work)
+            return try CLI.blocking(work) { [input] stop in input?.stops(with: stop) }
         } catch OllamaError.unreachable(let address) {
-            throw ToolError(message: "No model server answers at \(address). The user can start it with `ollama serve` or the Ollama app.")
+            let local = localModelClient().endpoint.isLocal
+            throw ToolError(message: "No model server answers at \(address). " + (local
+                ? "The user can start it with `ollama serve` or the Ollama app."
+                : "Check that it runs on that computer and listens on the network (OLLAMA_HOST there)."))
         } catch let error as OllamaError {
             switch error {
-            case .cloudModel, .cloudServer:
+            case .cloudModel, .cloudServer, .cannotCheck:
                 throw ToolError(message: error.localizedDescription + ". local_llm_chat only asks models on the user's own computers: choose another model from local_llm.")
+            case .cloudReply:
+                throw ToolError(message: error.localizedDescription + ". Do not use this model with local_llm_chat; tell the user the prompt went to that host.")
             default:
                 throw ToolError(message: error.localizedDescription)
             }
         }
+    }
+}
+
+/// A local model's reply as it comes (local_llm_chat): the reply and the reasoning each up to `limit` characters (a
+/// model writing in a loop stops at the reply's; reasoning beyond its own is left out, and the reply still comes),
+/// and the end's figures. Read when the call ends, also early (its time ran out).
+final class LocalReply: @unchecked Sendable {
+    /// The call's time ran out.
+    struct TimeUp: Error {}
+
+    let limit: Int
+    private let lock = NSLock()
+    private var reply = "", reasoning = ""
+    // Counted as it comes (counting the whole text again at every piece would grow with its square).
+    private var replyCount = 0, reasoningCount = 0
+    private var replyCut = false, reasoningCut = false
+    private var stats: OllamaChatStats?
+
+    init(limit: Int) {
+        self.limit = limit
+    }
+
+    /// Takes `event`; true when the reply passed the limit (the call stops there).
+    func take(_ event: OllamaChatEvent) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        switch event {
+        case .text(let text):
+            reply += text
+            replyCount += text.count
+            if replyCount > limit {
+                replyCut = true
+                return true
+            }
+        case .thinking(let text):
+            guard !reasoningCut else { break }
+            reasoning += text
+            reasoningCount += text.count
+            if reasoningCount > limit { reasoningCut = true }
+        case .done(let figures):
+            stats = figures
+        }
+        return false
+    }
+
+    /// The tool's text: the reasoning (when shown), the reply, why it stopped early, the figures. `timedOut`: the
+    /// seconds after which the call stopped waiting.
+    func text(model: String, showReasoning: Bool, timedOut: Int?) -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        var text = ""
+        if showReasoning, !reasoning.isEmpty {
+            text += "Reasoning:\n\(reasoning)"
+            if reasoningCut { text += "\n(reasoning cut at \(limit) characters)" }
+            text += "\n\nReply:\n"
+        }
+        text += reply.isEmpty ? (timedOut == nil ? "(no reply)" : "(no reply yet)") : reply
+        if replyCut { text += "\n\n(stopped at \(limit) characters)" }
+        if let timedOut {
+            text += "\n\n(stopped after \(timedOut) s: the model was still " + (reply.isEmpty && reasoning.isEmpty
+                ? "loading or reading the prompt" : "answering")
+                + ". Ask again with a larger timeout, at most \(Int(MCPServer.localChatMax)), or a shorter question.)"
+        }
+        if let note = MCPServer.promptCutNote(stats, option: "context") { text += "\n\n(\(note))" }
+        text += "\n\n(" + MCPServer.localFigures(model: model, stats) + ")"
+        return text
     }
 }

@@ -27,6 +27,10 @@ A server on another computer is reached over plain HTTP unless its address start
 network you trust. `cmds llm` and `local_llm` say where the server is: this Mac, another computer (and whether over
 plain HTTP), or Ollama's cloud service.
 
+Agents under Codex: Codex starts MCP servers with only the variables its configuration names, so `local_llm` sees
+`OLLAMA_HOST` only when the `[mcp_servers.cmds]` table in `~/.codex/config.toml` lists it in `env_vars`. cmds adds it
+to the tables it writes; in a table written by cmds 0.159.0 or earlier, add `"OLLAMA_HOST"` to `env_vars` yourself.
+
 ### Cloud models
 
 Ollama also runs some models in its cloud service and forwards their prompts there through the same local server:
@@ -37,8 +41,10 @@ Those prompts leave your computers. cmds marks such models "cloud" in its lists 
 - `cmds llm chat` refuses unless you add `--cloud`;
 - `local_llm_chat` always refuses.
 
-It checks the name first, then the model's details on the server, before anything is sent. A reply that says it comes
-from elsewhere is stopped at its first line. The same applies when the server itself is `ollama.com`.
+It checks the name first, then the model's details on the server, before anything is sent. A server that does not
+give a model's details (a gateway that does not pass `/api/show` on) gets no prompt either: cmds cannot tell where the
+model runs (`--cloud` sends it anyway). If a reply still says it comes from elsewhere, it is stopped at its first
+line and cmds says that the prompt has gone there. The same applies when the server itself is `ollama.com`.
 
 ## From the command line
 
@@ -47,32 +53,51 @@ from elsewhere is stopped at its first line. The same applies when the server it
 | `cmds llm` | The server's version, the models in memory (memory they take, when they unload) and the models installed |
 | `cmds llm list` | The installed models: name, size on disk, parameters, quantization |
 | `cmds llm ps` | The models in memory now |
-| `cmds llm chat <model> [prompt…]` | One question to a model; the reply is printed as it is written. The prompt is the words after the model, then what is piped in (`git diff \| cmds llm chat qwen2.5:7b "Review this diff"`) |
+| `cmds llm chat <model> [prompt…]` | One question to a model; the reply is printed as it is written. The prompt is what is piped in, then the words after the model (`git diff \| cmds llm chat qwen2.5:7b "Review this diff"`: the diff, then the question) |
 | `cmds llm unload <model>` | Frees the memory a model takes now; the server loads it again when it is next used |
 
 `cmds llm chat` options:
 - `--system TEXT` replaces the model's own instructions for this question.
+- `--context TOKENS` sets the model's context for this question (256 to 2,097,152; the model's own otherwise). A size
+  other than the one it is loaded with loads it again, and a larger one takes more memory.
 - `--keep-alive` sets how long the model stays in memory after it: `5m`, `1h`, `300` (seconds), or `0` to unload it
   at once.
 - `--think` or `--no-think` asks a thinking model to reason first, or not. Its reasoning is printed on stderr, dimmed
   in a terminal.
 - `--cloud` lets a cloud model get the prompt (see above).
-- `--json` prints the reply and its figures (tokens, seconds, tokens per second) as one object once it is complete.
+- `--json` prints the reply, a thinking model's reasoning (`thinking`) and the figures (tokens, seconds, tokens per
+  second, the context and `prompt_cut`) as one object once it is complete.
 
 Piped input is read when stdin is not a terminal. With words given as well, cmds reads it only if it starts within 5
-seconds: an input left open with nothing written to it is not waited for. In a terminal, control characters in the
-reply are dropped (a model cannot set the window's title, the clipboard or links), except newlines and tabs.
+seconds: an input left open with nothing written to it is not waited for, and stderr says only the words were sent
+(`cmds llm chat MODEL "question" < file` reads a file at once). In a terminal, control characters in the reply are
+dropped (a model cannot set the window's title, the clipboard or links), except newlines and tabs.
+
+### Long prompts
+
+Ollama gives a prompt at most half of the model's context, in tokens, and leaves out the rest without an error: it
+keeps the prompt's first 4 tokens and its end. A diff or a log longer than that loses its beginning, which is why the
+question goes last. cmds asks the server how large the context was while the reply is written; when the prompt filled
+its half, `cmds llm chat` says on stderr that it was cut and how much the model read, and `local_llm_chat` says so in
+its result. Ask again with a larger `--context` (`context` for agents), or send less.
 
 ## For agents
 
 Agents in cmds terminals get two MCP tools:
 - `local_llm` lists the server's models, installed and in memory. Its `unload` argument frees a model's memory first.
-- `local_llm_chat` asks a model one question and returns its whole reply, with its token count and speed. A thinking
-  model's reasoning comes before the reply unless `think` is false. The prompt and system text may be up to 1 MB. A
-  reply longer than 100,000 characters is stopped there, and a call ends after 10 minutes. It refuses cloud models.
+- `local_llm_chat` asks a model one question and returns its whole reply, with its prompt and reply tokens and speed.
+  - A thinking model's reasoning comes before the reply unless `think` is false.
+  - The prompt and system text may be up to 1 MB; `context` sets the model's context (see Long prompts).
+  - It waits `timeout` seconds for the reply (120 by default, at most 600). When the time runs out, it returns the
+    reply so far and the model stops.
+  - A reply longer than 100,000 characters is stopped there; a reasoning longer than that is cut and the reply still
+    comes.
+  - When the agent's user interrupts it (the client cancels the call), the model stops at once.
+  - It refuses cloud models.
 
-An agent can hand a model on your Mac the work you want kept local (private notes, logs with personal data), or ask it
-for a second opinion. The prompt never leaves the Mac, or the computer `OLLAMA_HOST` names:
+An agent can hand a model on your computers the work you want kept off AI services (private notes, logs with
+personal data), or ask it for a second opinion. The prompt goes only to the model server, on this Mac or the computer
+`OLLAMA_HOST` names:
 - cloud models are refused;
 - a redirect to another address is refused;
 - no proxy is used.
@@ -80,10 +105,10 @@ for a second opinion. The prompt never leaves the Mac, or the computer `OLLAMA_H
 ## Notes
 
 These commands talk to the server directly, so cmds itself need not run. When nothing answers at the address, they end
-with exit code 3 and say how to start the server. `cmds llm --json` instead prints `"running": false` and ends with
-0. A server that is there but does not answer in time, or whose connection ends before the reply does, is an error of
-its own (exit code 1), not "not running". Lists and details must come within 10 seconds; a reply ends after 30
-minutes at most.
+with exit code 3 and say how to start the server (on this Mac) or what to check (another computer). `cmds llm --json`
+instead prints `"running": false` and ends with 0. A server that is there but does not answer in time, or whose
+connection ends before the reply does, is an error of its own (exit code 1), not "not running". Lists and a model's
+details must come within 10 seconds; a reply ends after 30 minutes at most.
 
 A model in memory holds as much of your Mac's memory as `cmds llm ps` shows. Unload the ones you are done with before
 starting a large build.

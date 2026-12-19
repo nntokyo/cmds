@@ -47,7 +47,7 @@ final class AgentMCPRegistrationTests: XCTestCase {
         let moved = AgentMCPRegistration.codexReplacingCommand(added, stale: app, cli: "/Apps/cmds.app/Contents/Resources/bin/cmds")
         XCTAssertEqual(AgentMCPRegistration.codexState(moved, exists: { _ in true }),
                        .registered(command: "/Apps/cmds.app/Contents/Resources/bin/cmds"))
-        XCTAssertTrue(moved.contains(#"env_vars = ["CMDS_PANE_ID", "CMDS_WORKSPACE_ID", "CMDS_SOCKET_PATH"]"#))
+        XCTAssertTrue(moved.contains(#"env_vars = ["CMDS_PANE_ID", "CMDS_WORKSPACE_ID", "CMDS_SOCKET_PATH", "OLLAMA_HOST"]"#))
         // The user's own table under another name, and a quoted name.
         XCTAssertEqual(AgentMCPRegistration.codexState("[mcp_servers.term]\ncommand = 'cmds'\nargs = [\"mcp\"]\n"),
                        .registered(command: "cmds"))

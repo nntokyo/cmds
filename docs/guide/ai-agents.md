@@ -256,7 +256,7 @@ propose schedules:
 | `browser_point` | Ask the user to click an element (`prompt`: what to click; `timeout` seconds, default 120, at most 600) and get it back: selector, text, box, styles, opening tag, components and source line ([Point at an element](workspaces-and-panes.md#point-at-an-element)); an error when the user cancels or time runs out |
 | `open_file` | Show a file (image, PDF, Markdown, diff, …) in a preview pane; given a folder, a files pane with its [folder tree](files.md#folder-tree) instead (files clicked in it show in the preview pane; the next folder reuses the pane) |
 | `device_list` / `device_boot` / `device_shutdown` / `device_install` / `device_launch` / `device_terminate` / `device_open_url` / `device_screenshot` / `device_record` / `device_logs` / `device_ui` / `device_tap` / `device_swipe` / `device_type` / `device_key` | [Simulators and emulators](devices.md): list, start and stop iOS simulators and Android emulators (never physical phones; memory checked), install and start apps, open URLs, see the screen, record it for up to 3 minutes, read the log; on Android, list the screen's elements and tap, swipe, type and press keys |
-| `local_llm` / `local_llm_chat` | [Local models](local-models.md) (Ollama): the server's models, installed and in memory, and freeing one's memory; one question to a model, its whole reply with tokens and speed. The prompt stays on the Mac (cloud models are refused) |
+| `local_llm` / `local_llm_chat` | [Local models](local-models.md) (Ollama): the server's models, installed and in memory, and freeing one's memory; one question to a model, its whole reply with tokens and speed. The prompt goes only to the model server, on this Mac or the computer `OLLAMA_HOST` names (cloud models are refused) |
 | `video_info` / `video_frames` / `video_edit` / `video_status` | [Video editing](video.md): a file's length, size and codecs; a contact sheet of its frames for the agent to look at; render an edit (cut, join, text, subtitles, size, format, sound, silence cuts, music) and show the result; a render's progress or `cancel` |
 | `terminal_split` | Open a terminal pane split off the agent's terminal (`direction` `right` / `down`, `cwd`), without taking the focus, and type `command` into its shell (a dev server, a watcher); the pane stays when the command exits. Returns the pane id |
 | `terminal_read` | The visible screen of a terminal pane opened from the agent's terminal, or its last `lines` lines including scrollback (at most 2000) |
@@ -291,6 +291,10 @@ agent to use these tools rather than Chrome inside cmds, and Chrome only when yo
 Chrome sign-ins (browser panes do not share them), or for what the browser tools cannot do (native dialogs; files are given with `browser_upload`). Outside a cmds
 terminal (`CMDS_PANE_ID` not set) the server offers no tools, so registering it for every project is harmless.
 
+The server answers one call at a time. A call the agent's client cancels (when you interrupt the agent, or the client
+stops waiting) gets no answer; `local_llm_chat` stops its model at once, and the other tools end at their own time
+limit. When the client goes away, a running `local_llm_chat` stops too.
+
 cmds registers it by itself: when it starts, when you add a Claude account, and when Claude Code reports a config
 folder in a pane (at most once a minute, so an account you sign in to while cmds runs is covered), it adds `cmds mcp`
 (by the full path of the CLI inside cmds.app) where it is missing:
@@ -319,8 +323,9 @@ claude mcp add --scope user cmds -- cmds mcp      # Claude Code
 [mcp_servers.cmds]
 command = "cmds"
 args = ["mcp"]
-# Codex starts MCP servers with a cleaned environment; pass on the variables that tell cmds which terminal it runs in.
-env_vars = ["CMDS_PANE_ID", "CMDS_WORKSPACE_ID", "CMDS_SOCKET_PATH"]
+# Codex starts MCP servers with a cleaned environment; pass on the variables that tell cmds which terminal it runs in
+# (and OLLAMA_HOST, the model server of the local model tools).
+env_vars = ["CMDS_PANE_ID", "CMDS_WORKSPACE_ID", "CMDS_SOCKET_PATH", "OLLAMA_HOST"]
 ```
 
 Other MCP clients take the same command (`cmds mcp`). The [skill](#skill) adds the working rules around it (helper

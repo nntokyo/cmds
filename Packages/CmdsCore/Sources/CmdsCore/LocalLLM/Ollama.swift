@@ -233,21 +233,33 @@ public struct OllamaChatStats: Equatable, Sendable {
     public var load: Double?
     /// Seconds generating the reply.
     public var generating: Double?
+    /// The model's context in tokens as the server ran it (`/api/ps` while the reply was written; nil when it could not
+    /// tell).
+    public var contextLength: Int?
 
     public init(reason: String? = nil, promptTokens: Int? = nil, replyTokens: Int? = nil, total: Double? = nil,
-                load: Double? = nil, generating: Double? = nil) {
+                load: Double? = nil, generating: Double? = nil, contextLength: Int? = nil) {
         self.reason = reason
         self.promptTokens = promptTokens
         self.replyTokens = replyTokens
         self.total = total
         self.load = load
         self.generating = generating
+        self.contextLength = contextLength
     }
 
     /// Reply tokens a second while generating.
     public var tokensPerSecond: Double? {
         guard let replyTokens, let generating, generating > 0 else { return nil }
         return Double(replyTokens) / generating
+    }
+
+    /// The model read only the end of the prompt: Ollama keeps at most half of the context (and 2 tokens) for a prompt,
+    /// its first 4 tokens and its last ones, and drops the rest without a word (seen with Ollama 0.40: 7,940 tokens
+    /// read as 514 in a context of 1,024). A prompt that reaches that limit was cut.
+    public var promptCut: Bool {
+        guard let promptTokens, let contextLength, contextLength > 0 else { return false }
+        return promptTokens >= contextLength / 2
     }
 }
 
@@ -268,6 +280,12 @@ public enum OllamaError: Error, Equatable, LocalizedError {
     case cloudModel(String)
     /// The server is Ollama's cloud service itself.
     case cloudServer(String)
+    /// The model's reply came from another computer (`remote_host`): the server had already passed the prompt on.
+    case cloudReply(model: String, host: String)
+    /// The server did not say where the model runs (its details could not be read): the prompt is not sent.
+    case cannotCheck(model: String, reason: String)
+    /// macOS refused plain HTTP to that address (App Transport Security).
+    case insecureHTTP(String)
 
     public var errorDescription: String? {
         switch self {
@@ -281,6 +299,11 @@ public enum OllamaError: Error, Equatable, LocalizedError {
         case .cloudModel(let model):
             "\(model) is an Ollama cloud model: its prompts go to Ollama's cloud service, not to the model server's computer"
         case .cloudServer(let address): "\(address) is Ollama's cloud service, not a model server of yours"
+        case .cloudReply(let model, let host):
+            "\(model) answered from \(host): the model server passed the prompt on to it, so the prompt has left the server's computer. The reply was stopped"
+        case .cannotCheck(let model, let reason):
+            "The model server did not say where \(model) runs (\(reason)), so the prompt was not sent"
+        case .insecureHTTP(let address): "macOS refused plain HTTP to \(address): use https, or the server's IP address"
         }
     }
 }
@@ -344,10 +367,10 @@ public enum OllamaAPI {
     }
 
     /// One line of a streamed reply, its bytes up to a newline (only a newline ends a line: a model's text may hold
-    /// U+0085 or U+2028 as they are). `remote`: the server says a model elsewhere wrote it (`remote_host`).
-    static func parseChatLine(_ line: Data) throws -> (events: [OllamaChatEvent], remote: Bool) {
+    /// U+0085 or U+2028 as they are). `remote`: the host the server says a model elsewhere wrote it on (`remote_host`).
+    static func parseChatLine(_ line: Data) throws -> (events: [OllamaChatEvent], remote: String?) {
         // Blank (spaces, the CR of a CRLF): nothing.
-        guard line.contains(where: { ![0x20, 0x09, 0x0D].contains($0) }) else { return ([], false) }
+        guard line.contains(where: { ![0x20, 0x09, 0x0D].contains($0) }) else { return ([], nil) }
         guard let object = try json(line) else { throw OllamaError.malformed("not an object") }
         if let error = object["error"] as? String { throw OllamaError.server(error) }
         var events: [OllamaChatEvent] = []
@@ -365,7 +388,7 @@ public enum OllamaAPI {
                                                 total: seconds(object["total_duration"]), load: seconds(object["load_duration"]),
                                                 generating: seconds(object["eval_duration"]))))
         }
-        return (events, remoteHost(object) != nil)
+        return (events, remoteHost(object))
     }
 
     /// The server's `{"error": "…"}` in a failed answer, if it gave one.
@@ -373,17 +396,26 @@ public enum OllamaAPI {
         (try? json(data))?["error"] as? String
     }
 
-    /// The body of `/api/chat`.
-    public static func chatBody(model: String, messages: [OllamaMessage], keepAlive: String?, think: Bool?) throws -> Data {
+    /// The body of `/api/chat`. `context`: the model's context in tokens (`num_ctx`; nil: the model's or the server's).
+    public static func chatBody(model: String, messages: [OllamaMessage], keepAlive: String?, think: Bool?,
+                                context: Int? = nil) throws -> Data {
+        struct Options: Encodable {
+            var num_ctx: Int
+        }
         struct Body: Encodable {
             var model: String
             var messages: [OllamaMessage]
             var stream = true
             var keep_alive: String?
             var think: Bool?
+            var options: Options?
         }
-        return try JSONEncoder().encode(Body(model: model, messages: messages, keep_alive: keepAlive, think: think))
+        return try JSONEncoder().encode(Body(model: model, messages: messages, keep_alive: keepAlive, think: think,
+                                             options: context.map(Options.init)))
     }
+
+    /// Contexts a chat may ask for (`num_ctx`): a larger one than the model's takes more memory, and loads it again.
+    public static let contextRange = 256...2_097_152
 
     // MARK: Values
 

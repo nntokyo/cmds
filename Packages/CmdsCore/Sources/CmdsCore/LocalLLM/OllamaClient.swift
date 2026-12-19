@@ -3,7 +3,7 @@ import Foundation
 /// Requests to a local model server (#1121; `Ollama` reads its answers): its version, the installed models, the ones in
 /// memory, a streamed chat, unloading a model. Nothing is sent anywhere but `endpoint` (a redirect is refused, so a
 /// prompt never follows one to another host); no cookies, no cache, no proxy. A chat is refused for a cloud model
-/// unless asked for (`allowCloud`).
+/// unless asked for (`allowCloud`), and for a model whose details the server does not give.
 public final class OllamaClient: @unchecked Sendable {
     public let endpoint: OllamaEndpoint
     private let session: URLSession
@@ -27,6 +27,8 @@ public final class OllamaClient: @unchecked Sendable {
     public static let maxLineBytes = 4 * 1024 * 1024
     /// `maxLineBytes`, smaller in tests.
     var lineLimit = OllamaClient.maxLineBytes
+    /// `quickLimit`, smaller in tests.
+    var quickWithin = OllamaClient.quickLimit
 
     /// `session`: tests only.
     public init(endpoint: OllamaEndpoint = .default, session: URLSession? = nil) {
@@ -66,14 +68,14 @@ public final class OllamaClient: @unchecked Sendable {
         }
     }
 
-    /// `work`, or `OllamaError.timedOut` after `seconds` (the work cancelled).
-    public static func within<T: Sendable>(_ seconds: TimeInterval, address: String,
+    /// `work`, or `OllamaError.timedOut` (or `otherwise`) after `seconds` (the work cancelled).
+    public static func within<T: Sendable>(_ seconds: TimeInterval, address: String, otherwise: (any Error & Sendable)? = nil,
                                            _ work: @escaping @Sendable () async throws -> T) async throws -> T {
         try await withThrowingTaskGroup(of: T.self) { group in
             group.addTask { try await work() }
             group.addTask {
                 try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                throw OllamaError.timedOut(address)
+                throw otherwise ?? OllamaError.timedOut(address)
             }
             defer { group.cancelAll() }
             guard let first = try await group.next() else { throw CancellationError() }
@@ -107,39 +109,56 @@ public final class OllamaClient: @unchecked Sendable {
     }
 
     /// The prompt for `model` stays on the server's computer: the server is not Ollama's cloud service, and the model
-    /// not a cloud model (by its name, before anything is sent; else by its details, `remote_host`). A model the
-    /// server does not have is left to the chat, which says so.
+    /// not a cloud model (by its name, before anything is sent; else by its details, `remote_host`). Details the
+    /// server does not give (a gateway that does not pass `/api/show` on) leave it unknown: refused too, since the
+    /// chat's own lines say where it runs only once the prompt has gone. A model the server does not have: its error.
     func checkRunsOnServer(_ model: String) async throws {
         if endpoint.isOllamaCloud { throw OllamaError.cloudServer(endpoint.url.absoluteString) }
         if OllamaAPI.namesCloudModel(model) { throw OllamaError.cloudModel(model) }
-        var request = URLRequest(url: endpoint.url("api/show"), timeoutInterval: Self.quickLimit)
+        var request = URLRequest(url: endpoint.url("api/show"), timeoutInterval: quickWithin)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["model": model])
-        let (status, data) = try await answer(request, within: 2 * Self.quickLimit)
-        if status == 404 { return }
+        // `name` as well: Ollama before 0.3 reads only that.
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["model": model, "name": model])
+        let (status, data) = try await answer(request, within: quickWithin)
         guard (200..<300).contains(status) else {
-            throw OllamaAPI.errorMessage(data).map(OllamaError.server) ?? OllamaError.http(status)
+            let message = OllamaAPI.errorMessage(data)
+            if status == 404, let message, message.lowercased().contains("not found") { throw OllamaError.server(message) }
+            throw OllamaError.cannotCheck(model: model, reason: message ?? "HTTP \(status)")
         }
-        if try OllamaAPI.parseShowRunsElsewhere(data) { throw OllamaError.cloudModel(model) }
+        let parsed: Bool
+        do {
+            parsed = try OllamaAPI.parseShowRunsElsewhere(data)
+        } catch {
+            throw OllamaError.cannotCheck(model: model, reason: "its details are not Ollama's")
+        }
+        if parsed { throw OllamaError.cloudModel(model) }
     }
 
     /// A reply from `model` to `messages`, as it is written. `keepAlive`: how long the model stays in memory after it
     /// ("5m", "0"; nil: the server's default). `think`: a thinking model's reasoning apart (nil: the model's default).
+    /// `context`: the model's context in tokens (nil: its own); the end's figures say how large it was and whether the
+    /// prompt was cut to fit (`OllamaChatStats.promptCut`).
     /// `allowCloud`: a cloud model, or Ollama's cloud service as the server, may get the prompt (else refused before
-    /// it is sent, `checkRunsOnServer`, and a reply that says it comes from elsewhere is stopped at its first line).
+    /// it is sent, `checkRunsOnServer`, and a reply that says it comes from elsewhere is stopped at its first line —
+    /// `cloudReply`: the prompt has gone by then).
     /// Cancelling the stream's task stops the request. The request starts at once: iterate the stream (or let it go
     /// after iterating, which stops it). A reply that ends without the server's last line is an error, not a short reply.
     public func chat(model: String, messages: [OllamaMessage], keepAlive: String? = nil, think: Bool? = nil,
-                     allowCloud: Bool = false) -> AsyncThrowingStream<OllamaChatEvent, Error> {
+                     context: Int? = nil, allowCloud: Bool = false) -> AsyncThrowingStream<OllamaChatEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
+                // The model's context as the server runs it, asked while the reply is written (the model is in memory
+                // then; one kept for no time is gone after its last line).
+                var contextAsk: Task<Int?, Never>?
+                defer { contextAsk?.cancel() }
                 do {
                     if !allowCloud { try await checkRunsOnServer(model) }
                     var request = URLRequest(url: endpoint.url("api/chat"), timeoutInterval: Self.streamIdleTimeout)
                     request.httpMethod = "POST"
                     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                    request.httpBody = try OllamaAPI.chatBody(model: model, messages: messages, keepAlive: keepAlive, think: think)
+                    request.httpBody = try OllamaAPI.chatBody(model: model, messages: messages, keepAlive: keepAlive, think: think,
+                                                              context: context)
                     let (bytes, response) = try await session.bytes(for: request)
                     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                         // The server's reason is in the body ({"error": …}).
@@ -151,12 +170,23 @@ public final class OllamaClient: @unchecked Sendable {
                         throw OllamaAPI.errorMessage(body).map(OllamaError.server) ?? OllamaError.http(http.statusCode)
                     }
                     var done = false
-                    func take(_ line: Data) throws {
+                    func take(_ line: Data) async throws {
                         let (events, remote) = try OllamaAPI.parseChatLine(line)
-                        if remote, !allowCloud { throw OllamaError.cloudModel(model) }
+                        if let remote, !allowCloud { throw OllamaError.cloudReply(model: model, host: remote) }
+                        if contextAsk == nil, !events.isEmpty {
+                            contextAsk = Task { [weak self] in
+                                guard let self, let loaded = try? await self.loaded() else { return nil }
+                                return Self.context(of: model, in: loaded)
+                            }
+                        }
                         for event in events {
-                            if case .done = event { done = true }
-                            continuation.yield(event)
+                            if case .done(var figures) = event {
+                                done = true
+                                figures.contextLength = await contextAsk?.value
+                                continuation.yield(.done(figures))
+                            } else {
+                                continuation.yield(event)
+                            }
                         }
                     }
                     // Lines end at a newline byte only (not at U+0085 or U+2028 in the model's text), and one longer
@@ -164,14 +194,14 @@ public final class OllamaClient: @unchecked Sendable {
                     var line = Data()
                     for try await byte in bytes {
                         if byte == 0x0A {
-                            try take(line)
+                            try await take(line)
                             line.removeAll(keepingCapacity: true)
                         } else {
                             guard line.count < lineLimit else { throw OllamaError.malformed("a line too long") }
                             line.append(byte)
                         }
                     }
-                    if !line.isEmpty { try take(line) }
+                    if !line.isEmpty { try await take(line) }
                     guard done else { throw OllamaError.interrupted(endpoint.url.absoluteString) }
                     continuation.finish()
                 } catch {
@@ -182,12 +212,18 @@ public final class OllamaClient: @unchecked Sendable {
         }
     }
 
+    /// The context of `model` among the loaded ones (its name as given, or with the `:latest` the server adds).
+    static func context(of model: String, in loaded: [OllamaLoadedModel]) -> Int? {
+        let names = model.contains(":") ? [model] : [model, model + ":latest"]
+        return loaded.first { names.contains($0.name) }?.contextLength
+    }
+
     // MARK: Requests
 
     private func get(_ path: String) async throws -> Data {
-        var request = URLRequest(url: endpoint.url(path), timeoutInterval: Self.quickTimeout)
+        var request = URLRequest(url: endpoint.url(path), timeoutInterval: min(Self.quickTimeout, quickWithin))
         request.httpMethod = "GET"
-        return try await send(request, within: Self.quickLimit)
+        return try await send(request, within: quickWithin)
     }
 
     /// A successful answer's body; the server's error otherwise.
@@ -231,6 +267,8 @@ public final class OllamaClient: @unchecked Sendable {
                 return OllamaError.timedOut(address)
             case .networkConnectionLost:
                 return OllamaError.interrupted(address)
+            case .appTransportSecurityRequiresSecureConnection:
+                return OllamaError.insecureHTTP(address)
             case .cancelled:
                 return CancellationError()
             default:

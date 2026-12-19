@@ -162,15 +162,25 @@ final class MCPServer {
         }
     }
 
-    /// Reads messages until stdin closes.
-    func serve() {
-        while let line = readLine(strippingNewline: true) {
+    /// Reads messages until stdin closes, answering one at a time. Lines are read on their own thread meanwhile, so
+    /// a call the client cancels (or a client that goes away) stops its work (`MCPInput`); a cancelled call is not
+    /// answered.
+    func serve(input: MCPInput = MCPInput(),
+               write: (String) -> Void = { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) }) {
+        self.input = input
+        defer { self.input = nil }
+        while let line = input.next() {
             guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-            if let response = handle(line: line) {
-                FileHandle.standardOutput.write(Data((encodeJSON(response, pretty: false) + "\n").utf8))
-            }
+            input.begin(line)
+            let response = handle(line: line)
+            if input.end(), let response { write(encodeJSON(response, pretty: false)) }
         }
     }
+
+    /// The input of `serve` while it runs: a tool whose work can stop registers how (`MCPInput.stops(with:)`).
+    var input: MCPInput?
+    /// `maxLocalReplyChars`, smaller in tests.
+    var localReplyLimit = MCPServer.maxLocalReplyChars
 
     func handle(line: String) -> JSONValue? {
         guard let message = try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)) else {

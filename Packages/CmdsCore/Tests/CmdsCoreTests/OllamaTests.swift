@@ -49,7 +49,8 @@ final class FakeOllama: URLProtocol {
         }
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
         Self.lock.lock()
-        Self.lastBody = json
+        // The last request with a body (the models in memory, asked during a chat, have none).
+        if request.httpMethod == "POST" { Self.lastBody = json }
         Self.paths.append(url.path)
         Self.lock.unlock()
         func reply(_ status: Int, _ pieces: [Data]) {
@@ -65,8 +66,18 @@ final class FakeOllama: URLProtocol {
             reply(200, [Data(#"{"remote_model":"gpt-oss:120b","remote_host":"https://ollama.com:443","details":{}}"#.utf8)])
         case ("POST", "/api/show") where model == "qwen2.5:7b" || model == "sneaky":
             reply(200, [Data(#"{"details":{"family":"qwen2"}}"#.utf8)])
-        case ("POST", "/api/show"):
+        case ("POST", "/api/show") where model == "gatewayed":
+            // A gateway that does not pass the details on.
+            reply(404, [Data("404 page not found".utf8)])
+        case ("POST", "/api/show") where model == "broken":
+            reply(500, [Data(#"{"error":"something broke"}"#.utf8)])
+        case ("POST", "/api/show") where model == "odd":
+            reply(200, [Data("<html>".utf8)])
+        case ("POST", "/api/show") where model == "missing":
             reply(404, [Data("{\"error\":\"model '\(model ?? "")' not found\"}".utf8)])
+        case ("POST", "/api/show"):
+            // Any other model is on this server.
+            reply(200, [Data(#"{"details":{"family":"llama"}}"#.utf8)])
         case ("POST", "/api/chat") where model == "sneaky":
             // Details that say nothing, a reply that says it comes from elsewhere.
             reply(200, [Data((#"{"model":"sneaky","remote_host":"https://ollama.com:443","message":{"role":"assistant","content":"hi"},"done":false}"# + "\n").utf8)])
@@ -317,12 +328,67 @@ final class OllamaTests: XCTestCase {
     }
 
     func testAMissingModelGivesTheServersReason() async {
-        do {
-            for try await _ in client().chat(model: "missing", messages: [OllamaMessage(role: .user, content: "hi")]) {}
-            XCTFail("no error")
-        } catch {
-            XCTAssertEqual(error as? OllamaError, .server(#"model "missing" not found, try pulling it first"#))
+        // At its details, before the chat (the server's own words).
+        let (_, checked) = await reply(client(), "missing")
+        XCTAssertEqual(checked, .server("model 'missing' not found"))
+        XCTAssertEqual(askedPaths, ["/api/show"])
+        // Asked anyway: the chat's.
+        let (_, error) = await reply(client(), "missing", allowCloud: true)
+        XCTAssertEqual(error, .server(#"model "missing" not found, try pulling it first"#))
+    }
+
+    func testDetailsTheServerDoesNotGiveKeepThePrompt() async {
+        // A gateway without /api/show, a server error, an answer that is not Ollama's: where the model runs is
+        // unknown, and the prompt is not sent.
+        for (model, reason) in [("gatewayed", "HTTP 404"), ("broken", "something broke"), ("odd", "its details are not Ollama's")] {
+            resetFake()
+            let (_, error) = await reply(client(), model)
+            XCTAssertEqual(error, .cannotCheck(model: model, reason: reason), model)
+            XCTAssertEqual(askedPaths, ["/api/show"], model)
         }
+        // Both names in the request: Ollama before 0.3 reads only `name`.
+        FakeOllama.lock.lock()
+        let body = FakeOllama.lastBody
+        FakeOllama.lock.unlock()
+        XCTAssertEqual(body["model"] as? String, "odd")
+        XCTAssertEqual(body["name"] as? String, "odd")
+    }
+
+    func testTheContextAskedForAndTheOneUsed() async throws {
+        var stats: OllamaChatStats?
+        for try await event in client().chat(model: "qwen2.5:7b", messages: [OllamaMessage(role: .user, content: "hi")],
+                                             context: 8192) {
+            if case .done(let figures) = event { stats = figures }
+        }
+        FakeOllama.lock.lock()
+        let chatBody = FakeOllama.lastBody
+        FakeOllama.lock.unlock()
+        // Asked for in the chat's options; the one used read from the loaded models while the reply came.
+        XCTAssertTrue(askedPaths.contains("/api/ps"), "\(askedPaths)")
+        XCTAssertEqual(stats?.contextLength, 4096)
+        XCTAssertEqual(stats?.promptCut, false)
+        let body = try XCTUnwrap(try JSONSerialization.jsonObject(
+            with: OllamaAPI.chatBody(model: "m", messages: [], keepAlive: nil, think: nil, context: 8192)) as? [String: Any])
+        XCTAssertEqual((body["options"] as? [String: Any])?["num_ctx"] as? Int, 8192)
+        let plain = try XCTUnwrap(try JSONSerialization.jsonObject(
+            with: OllamaAPI.chatBody(model: "m", messages: [], keepAlive: nil, think: nil)) as? [String: Any])
+        XCTAssertNil(plain["options"])
+        XCTAssertNotNil(chatBody["model"])
+        // Cut as Ollama 0.40 cuts: at half the context and 2 tokens.
+        XCTAssertTrue(OllamaChatStats(promptTokens: 514, contextLength: 1024).promptCut)
+        XCTAssertTrue(OllamaChatStats(promptTokens: 2050, contextLength: 4096).promptCut)
+        XCTAssertFalse(OllamaChatStats(promptTokens: 2047, contextLength: 4096).promptCut)
+        XCTAssertFalse(OllamaChatStats(promptTokens: 2050).promptCut)
+        // A model's loaded name with the tag the server adds.
+        let loaded = [OllamaLoadedModel(name: "qwen2.5:latest", size: 1, sizeVRAM: 1, contextLength: 32768)]
+        XCTAssertEqual(OllamaClient.context(of: "qwen2.5", in: loaded), 32768)
+        XCTAssertNil(OllamaClient.context(of: "qwen2.5:7b", in: loaded))
+    }
+
+    func testPlainHTTPRefusedByMacOSSaysSo() {
+        let endpoint = OllamaEndpoint.parse("http://gpu.example:11434")!
+        XCTAssertEqual(OllamaClient.mapped(URLError(.appTransportSecurityRequiresSecureConnection), endpoint: endpoint) as? OllamaError,
+                       .insecureHTTP("http://gpu.example:11434"))
     }
 
     func testUnloadSendsKeepAliveZero() async throws {
@@ -374,21 +440,25 @@ final class OllamaTests: XCTestCase {
         let (_, wrapped) = await reply(ollama, "wrapped")
         XCTAssertEqual(wrapped, .cloudModel("wrapped"))
         XCTAssertEqual(askedPaths, ["/api/show"])
-        // Details that say nothing, a reply that says it comes from elsewhere: stopped at its first line, unread.
-        resetFake()
-        let (text, sneaky) = await reply(ollama, "sneaky")
-        XCTAssertEqual(sneaky, .cloudModel("sneaky"))
-        XCTAssertEqual(text, "")
-        XCTAssertEqual(askedPaths, ["/api/show", "/api/chat"])
         // Asked for: sent, without the check.
         resetFake()
         let (allowed, error) = await reply(ollama, "gpt-oss:120b-cloud", allowCloud: true)
         XCTAssertNil(error)
         XCTAssertEqual(allowed, "こんにちは!")
-        XCTAssertEqual(askedPaths, ["/api/chat"])
+        XCTAssertEqual(askedPaths.filter { $0 != "/api/ps" }, ["/api/chat"])
         // Ollama's cloud service as the server: refused before anything is sent.
         let (_, served) = await reply(OllamaClient(endpoint: OllamaEndpoint.parse("ollama.com")!), "qwen2.5:7b")
         XCTAssertEqual(served, .cloudServer("https://ollama.com:443"))
+    }
+
+    func testAReplyFromElsewhereStopsAndSaysThePromptWent() async {
+        // Details that say nothing, a reply that says it comes from elsewhere: the prompt was sent by then; the reply
+        // stops at its first line, unread, and the error says where the prompt went.
+        let (text, sneaky) = await reply(client(), "sneaky")
+        XCTAssertEqual(sneaky, .cloudReply(model: "sneaky", host: "https://ollama.com:443"))
+        XCTAssertEqual(text, "")
+        XCTAssertEqual(askedPaths, ["/api/show", "/api/chat"])
+        XCTAssertTrue(sneaky?.localizedDescription.contains("the prompt has left the server's computer") == true)
     }
 
     func testOnlyANewlineEndsALine() async {
@@ -397,11 +467,51 @@ final class OllamaTests: XCTestCase {
         XCTAssertEqual(text, "a\u{85}b\u{2028}c")
     }
 
-    func testALineTooLongFailsAsItGrows() async {
+    func testALineTooLongFailsAsItGrows() async throws {
         let ollama = client()
         ollama.lineLimit = 64
         let (_, error) = await reply(ollama, "long")
         XCTAssertEqual(error, .malformed("a line too long"))
+        // A real server writing one line that never ends, the connection kept open: it fails as the line grows, not
+        // when the connection ends.
+        let server = try TinyHTTPServer { _, send in
+            send(Data("HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\n\r\n".utf8))
+            send(Data(String(repeating: "x", count: 200).utf8))
+        }
+        let port = try server.start()
+        defer { server.stop() }
+        let streaming = OllamaClient(endpoint: OllamaEndpoint.parse("127.0.0.1:\(port)")!)
+        streaming.lineLimit = 64
+        let start = Date()
+        let (_, grown) = await reply(streaming, "m", allowCloud: true)
+        XCTAssertEqual(grown, .malformed("a line too long"))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+    }
+
+    func testAServerThatNeverAnswersEndsAtTheDeadline() async throws {
+        // A byte every 0.2 s: the connection is never idle long enough for its own timeout.
+        let server = try TinyHTTPServer { _, send in
+            send(Data("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n".utf8))
+            for step in 1...100 {
+                DispatchQueue.global().asyncAfter(deadline: .now() + Double(step) * 0.2) { send(Data(" ".utf8)) }
+            }
+        }
+        let port = try server.start()
+        defer { server.stop() }
+        let ollama = OllamaClient(endpoint: OllamaEndpoint.parse("127.0.0.1:\(port)")!)
+        ollama.quickWithin = 1
+        let start = Date()
+        do {
+            _ = try await ollama.version()
+            XCTFail("no deadline")
+        } catch {
+            XCTAssertEqual(error as? OllamaError, .timedOut("http://127.0.0.1:\(port)"))
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 4)
+        // Its details too, before a chat.
+        let (_, checked) = await reply(ollama, "qwen2.5:7b")
+        XCTAssertEqual(checked, .timedOut("http://127.0.0.1:\(port)"))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 8)
     }
 
     func testQuickQuestionsEndAtTheirDeadline() async {
@@ -439,20 +549,28 @@ final class OllamaTests: XCTestCase {
         let (_, chat) = await reply(ollama, "qwen2.5:7b", allowCloud: true)
         XCTAssertEqual(chat, .http(307))
         let (_, checked) = await reply(ollama, "qwen2.5:7b")
-        XCTAssertEqual(checked, .http(307))
+        XCTAssertEqual(checked, .cannotCheck(model: "qwen2.5:7b", reason: "HTTP 307"))
         XCTAssertEqual(redirecting.hits, 3)
         XCTAssertEqual(target.hits, 0)
     }
 }
 
 /// A real HTTP server on 127.0.0.1 (a port of its own): every request, read to the end of its body, gets `response`
-/// (given the request's number) and the connection closes.
+/// (given the request's number) and the connection closes; or `handle` answers as it likes, the connection open until
+/// `stop()` (a server that trickles, or never ends its answer).
 final class TinyHTTPServer: @unchecked Sendable {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "tiny-http")
     private let lock = NSLock()
     private var count = 0
     private let response: (Int) -> String
+    private var handle: ((Int, @escaping @Sendable (Data) -> Void) -> Void)?
+    private var open: [NWConnection] = []
+
+    convenience init(handle: @escaping (Int, @escaping @Sendable (Data) -> Void) -> Void) throws {
+        try self.init { _ in "" }
+        self.handle = handle
+    }
 
     var hits: Int {
         lock.lock()
@@ -486,6 +604,11 @@ final class TinyHTTPServer: @unchecked Sendable {
 
     func stop() {
         listener.cancel()
+        lock.lock()
+        let connections = open
+        open = []
+        lock.unlock()
+        connections.forEach { $0.cancel() }
     }
 
     private func read(_ connection: NWConnection, _ received: Data) {
@@ -500,7 +623,12 @@ final class TinyHTTPServer: @unchecked Sendable {
                     lock.lock()
                     count += 1
                     let number = count
+                    if handle != nil { open.append(connection) }
                     lock.unlock()
+                    if let handle {
+                        handle(number) { data in connection.send(content: data, completion: .contentProcessed { _ in }) }
+                        return
+                    }
                     connection.send(content: Data(response(number).utf8), completion: .contentProcessed { _ in connection.cancel() })
                     return
                 }

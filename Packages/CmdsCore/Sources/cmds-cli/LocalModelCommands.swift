@@ -31,8 +31,7 @@ extension CLI {
                                            "error": .string(error.localizedDescription)]))
                     return
                 }
-                throw CLIError(message: "\(error.localizedDescription). Start it with `ollama serve` (or open Ollama).",
-                               code: .unavailable)
+                throw CLIError(message: "\(error.localizedDescription). " + startHint(client.endpoint), code: .unavailable)
             }
             if ctx.json {
                 ctx.printJSON(.object(["endpoint": .string(client.endpoint.url.absoluteString), "running": .bool(true),
@@ -69,25 +68,33 @@ extension CLI {
             if loaded.isEmpty { print("No model in memory.") }
             for model in loaded { print(loadedLine(model)) }
         },
-        Command(name: "llm chat", usage: "llm chat <model> [prompt…] [--system TEXT] [--keep-alive DURATION] [--think|--no-think] [--cloud] [--host URL]",
-                summary: "Ask a local model and print its reply as it is written (the prompt from the arguments and stdin).",
+        Command(name: "llm chat", usage: "llm chat <model> [prompt…] [--system TEXT] [--context TOKENS] [--keep-alive DURATION] [--think|--no-think] [--cloud] [--host URL]",
+                summary: "Ask a local model and print its reply as it is written (the prompt from stdin and the arguments).",
                 details: """
-                    One question, one reply: no history. The prompt is the words after the model (after `--` too),
-                    then what is piped in (`git diff | cmds llm chat qwen2.5:7b "Review this diff"`). --system sets
-                    the instructions (the model's own otherwise); --keep-alive how long it stays in memory after (5m,
-                    1h, 300 seconds, 0 to unload at once; the server's default otherwise); --think / --no-think a
-                    thinking model's reasoning (printed dimmed to stderr). A cloud model, or ollama.com as the server,
-                    is refused unless --cloud: the prompt would go to Ollama's cloud service. On a terminal, control
-                    characters in the reply are dropped. With --json, the reply and its figures as one object when it
-                    is complete.
+                    One question, one reply: no history. The prompt is what is piped in, then the words after the
+                    model (after `--` too): `git diff | cmds llm chat qwen2.5:7b "Review this diff"` asks about the
+                    diff with the question last. --system sets the instructions (the model's own otherwise);
+                    --context the model's context in tokens (Ollama drops the start of a prompt longer than half of
+                    it: cmds says so on stderr); --keep-alive how long it stays in memory after (5m, 1h, 300 seconds,
+                    0 to unload at once; the server's default otherwise); --think / --no-think a thinking model's
+                    reasoning (printed dimmed to stderr). A cloud model, or ollama.com as the server, is refused unless
+                    --cloud: the prompt would go to Ollama's cloud service. On a terminal, control characters in the
+                    reply are dropped. With --json, the reply (and the reasoning) and its figures as one object when
+                    it is complete.
                     \(hostDetails)
                     """,
-                options: ["host", "system", "keep-alive"], flags: ["think", "no-think", "cloud"]) { ctx in
+                options: ["host", "system", "keep-alive", "context"], flags: ["think", "no-think", "cloud"]) { ctx in
             guard let model = ctx.args.positionals.first, !model.isEmpty else {
                 throw CLIError.usage("usage: cmds llm chat <model> [prompt…]")
             }
             let words = Array(ctx.args.positionals.dropFirst()) + (ctx.args.rest ?? [])
             let typed = words.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            let context = try ctx.args[option: "context"].map { text in
+                guard let value = Int(text), OllamaAPI.contextRange.contains(value) else {
+                    throw CLIError.usage("--context: tokens, \(OllamaAPI.contextRange.lowerBound) to \(OllamaAPI.contextRange.upperBound)")
+                }
+                return value
+            }
             let prompt = chatPrompt(words: words, piped: readPipedInput(waitForever: typed.isEmpty))
             guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw CLIError.usage("give the prompt as arguments or on stdin")
@@ -108,17 +115,19 @@ extension CLI {
             let outTerminal = isatty(FileHandle.standardOutput.fileDescriptor) != 0
             let errTerminal = isatty(FileHandle.standardError.fileDescriptor) != 0
             let conversation = messages
-            let (reply, stats) = try run {
-                var reply = ""
+            let (reply, reasoning, stats) = try run {
+                var reply = "", reasoning = ""
                 var stats: OllamaChatStats?
                 for try await event in client.chat(model: model, messages: conversation, keepAlive: keepAlive, think: think,
-                                                   allowCloud: allowCloud) {
+                                                   context: context, allowCloud: allowCloud) {
                     switch event {
                     case .text(let text):
                         reply += text
                         if !json { try FileHandle.standardOutput.write(contentsOf: Data((outTerminal ? forTerminal(text) : text).utf8)) }
                     case .thinking(let text):
-                        if !json {
+                        if json {
+                            reasoning += text
+                        } else {
                             let shown = errTerminal ? "\u{1B}[2m" + forTerminal(text) + "\u{1B}[0m" : text
                             try FileHandle.standardError.write(contentsOf: Data(shown.utf8))
                         }
@@ -126,20 +135,24 @@ extension CLI {
                         stats = figures
                     }
                 }
-                return (reply, stats)
+                return (reply, reasoning, stats)
             }
             if json {
                 var object: [String: JSONValue] = ["model": .string(model), "reply": .string(reply)]
+                if !reasoning.isEmpty { object["thinking"] = .string(reasoning) }
                 if let stats {
                     object["reason"] = stats.reason.map(JSONValue.string) ?? .null
                     object["prompt_tokens"] = stats.promptTokens.map { .number(Double($0)) } ?? .null
                     object["reply_tokens"] = stats.replyTokens.map { .number(Double($0)) } ?? .null
                     object["seconds"] = stats.total.map(JSONValue.number) ?? .null
                     object["tokens_per_second"] = stats.tokensPerSecond.map(JSONValue.number) ?? .null
+                    object["context_length"] = stats.contextLength.map { .number(Double($0)) } ?? .null
+                    object["prompt_cut"] = .bool(stats.promptCut)
                 }
                 return ctx.printJSON(.object(object))
             }
             if !reply.hasSuffix("\n") { print("") }
+            if let note = MCPServer.promptCutNote(stats, option: "--context") { printError(note) }
         },
         Command(name: "llm unload", usage: "llm unload <model> [--host URL]",
                 summary: "Free the memory a local model takes now (the server loads it again when it is next used).",
@@ -160,7 +173,13 @@ extension CLI {
             guard let endpoint = OllamaEndpoint.parse(host) else { throw CLIError.usage("--host: a host, host:port or http(s) URL") }
             return OllamaClient(endpoint: endpoint)
         }
-        return OllamaClient(endpoint: OllamaEndpoint.resolve(setting: nil))
+        return OllamaClient(endpoint: OllamaEndpoint.resolve(setting: nil, environment: ctx.environment))
+    }
+
+    /// How to get a server to answer at `endpoint`: on this Mac, start it; elsewhere, check that computer.
+    static func startHint(_ endpoint: OllamaEndpoint) -> String {
+        endpoint.isLocal ? "Start it with `ollama serve` (or open Ollama)."
+            : "Check the address, and that Ollama runs on that computer and listens on the network (OLLAMA_HOST there)."
     }
 
     /// `work` run to its end, its errors as the CLI reports them (nothing listening: the app-unavailable code).
@@ -168,47 +187,63 @@ extension CLI {
         do {
             return try blocking(work)
         } catch OllamaError.unreachable(let address) {
-            throw CLIError(message: "No model server answers at \(address). Start it with `ollama serve` (or open Ollama).",
+            let endpoint = OllamaEndpoint.parse(address)
+            throw CLIError(message: "No model server answers at \(address). " + (endpoint.map(startHint) ?? ""),
                            code: .unavailable)
         } catch let error as OllamaError {
-            if case .cloudModel = error { throw CLIError.failure(error.localizedDescription + ". Add --cloud to send it there.") }
-            if case .cloudServer = error { throw CLIError.failure(error.localizedDescription + ". Add --cloud to send it there.") }
-            throw CLIError.failure(error.localizedDescription)
+            switch error {
+            case .cloudModel, .cloudServer:
+                throw CLIError.failure(error.localizedDescription + ". Add --cloud to send it there.")
+            case .cannotCheck:
+                throw CLIError.failure(error.localizedDescription + ". Add --cloud to send it anyway.")
+            case .cloudReply:
+                throw CLIError.failure(error.localizedDescription + ". Add --cloud to take replies from there.")
+            default:
+                throw CLIError.failure(error.localizedDescription)
+            }
         } catch let error as CocoaError {
             // stdout or stderr closed (a pipe whose reader quit).
             throw CLIError.failure(error.localizedDescription)
         }
     }
 
-    /// Async work from the CLI's synchronous commands (and the MCP server's tools).
-    static func blocking<T>(_ work: @escaping @Sendable () async throws -> T) throws -> T {
+    /// Async work from the CLI's synchronous commands (and the MCP server's tools). `stop` gets how to cancel the work
+    /// while it is waited for (the MCP server's cancellations).
+    static func blocking<T>(_ work: @escaping @Sendable () async throws -> T,
+                            stop: ((@escaping @Sendable () -> Void) -> Void)? = nil) throws -> T {
         let box = BlockingResult<T>()
         let done = DispatchSemaphore(value: 0)
-        Task.detached {
+        let task = Task.detached {
             do { box.result = .success(try await work()) } catch { box.result = .failure(error) }
             done.signal()
         }
+        stop?({ task.cancel() })
         done.wait()
         return try box.result!.get()
     }
 
-    /// The prompt of `llm chat`: its words, then what was piped in after a blank line.
+    /// The prompt of `llm chat`: what was piped in, then its words after a blank line. The question last: Ollama drops
+    /// the start of a prompt too long for the model's context, never its end.
     static func chatPrompt(words: [String], piped: String?) -> String {
         let typed = words.joined(separator: " ")
         guard let piped, !piped.isEmpty else { return typed }
-        return typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? piped : typed + "\n\n" + piped
+        guard !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return piped }
+        return (piped.hasSuffix("\n") ? piped : piped + "\n") + "\n" + typed
     }
 
     /// What is piped in: stdin when it is not a terminal, its bytes read as UTF-8 as well as they can be. With words
     /// given as well, only input that starts within 5 seconds: an input left open with nothing written to it (some
-    /// shells an agent runs) is not waited for.
+    /// shells an agent runs) is not waited for (stderr says so).
     private static func readPipedInput(waitForever: Bool) -> String? {
         let descriptor = FileHandle.standardInput.fileDescriptor
         guard isatty(descriptor) == 0 else { return nil }
         if !waitForever {
             // Readable: data, or the input's end.
             var request = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
-            guard poll(&request, 1, 5000) > 0 else { return nil }
+            guard poll(&request, 1, 5000) > 0 else {
+                printError("nothing came on stdin within 5 seconds: only the words are sent (`cmds llm chat MODEL < file` for a file)")
+                return nil
+            }
         }
         let data = FileHandle.standardInput.readDataToEndOfFile()
         return data.isEmpty ? nil : String(decoding: data, as: UTF8.self)
