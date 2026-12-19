@@ -276,10 +276,16 @@ final class GhosttyRuntime {
             DispatchQueue.main.async { [weak view] in
                 MainActor.assumeIsolated {
                     if view?.owner?.handleOpenLink(str) == true { return } // file paths → preview pane
-                    // A file that would run when opened (an app, a .command script, an executable) is only selected
-                    // in Finder: an OSC 8 link's text can show anything (#1089).
-                    let url = URL(string: str).flatMap { $0.scheme == nil ? nil : $0 } ?? URL(fileURLWithPath: str)
-                    switch VTLinkPolicy.opening(url) {
+                    // Only allowed schemes and existing files (an OSC 8 link's text can show anything; #1110), and a
+                    // file that would run when opened (an app, a .command script, an executable) is only selected in
+                    // Finder (#1089). libghostty has made a detected relative path absolute (`resolvePathForOpening`).
+                    let url: URL?
+                    switch VTLinkPolicy.target(str, osc8: v.kind == GHOSTTY_ACTION_OPEN_URL_KIND_OSC8) {
+                    case .url(let found): url = found
+                    case .path(let path): url = VTLinkPolicy.fileURL(for: path, in: nil)
+                    case nil: url = nil
+                    }
+                    switch url.flatMap(VTLinkPolicy.opening) {
                     case .reveal(let file): NSWorkspace.shared.activateFileViewerSelecting([file])
                     case .open(let target): NSWorkspace.shared.open(target)
                     case nil: break

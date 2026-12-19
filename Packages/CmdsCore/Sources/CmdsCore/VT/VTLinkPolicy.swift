@@ -13,6 +13,10 @@ public enum VTLinkPolicy {
         "news",
     ]
 
+    /// Schemes an OSC 8 link may not have, though a link shown as it is may: their handlers act at once (`ssh:` runs
+    /// `ssh` to the host in a terminal, `tel:` places a call), and an OSC 8 link's text can show anything (#1110).
+    public static let shownOnlySchemes: Set<String> = ["ssh", "tel"]
+
     public enum Target: Equatable, Sendable {
         /// A URL with an allowed scheme, for the default app.
         case url(URL)
@@ -30,9 +34,16 @@ public enum VTLinkPolicy {
               !link.unicodeScalars.contains(where: { forbidden.contains($0.properties.generalCategory) })
         else { return nil }
         guard let (scheme, rest) = split(link) else { return osc8 ? nil : .path(link) }
-        if schemes.contains(scheme.lowercased()) {
+        let lowered = scheme.lowercased()
+        if schemes.contains(lowered) {
+            if osc8, shownOnlySchemes.contains(lowered) { return nil }
             // What `NSWorkspace` will see: Foundation's own reading of the scheme must be the same allowed one.
-            guard let url = URL(string: link), url.scheme?.lowercased() == scheme.lowercased() else { return nil }
+            guard let url = URL(string: link), url.scheme?.lowercased() == lowered else { return nil }
+            // A file URL names a file on this Mac by its full path: no other host, no relative path.
+            if lowered == "file" {
+                guard url.isFileURL, [nil, "", "localhost"].contains(url.host?.lowercased()),
+                      url.path.hasPrefix("/") else { return nil }
+            }
             return .url(url)
         }
         // `main.swift:12` or `a.c:3:7`: a file with a line (and column), not a scheme; opened only as a file
@@ -43,24 +54,39 @@ public enum VTLinkPolicy {
         return (1...2).contains(numbers.count) && numbers.allSatisfy(digits) ? .path(link) : nil
     }
 
-    /// The existing file a `.path` target names: `~` expanded, a `:line[:col]` suffix dropped when the whole does not
-    /// exist, relative paths resolved against `directory` (the shell's). Always a file URL (never parsed as a URL
-    /// string), nil when nothing exists there.
+    /// The existing file a `.path` target names: `~` expanded, a trailing `:line[:col]` suffix dropped when the whole
+    /// does not exist, relative paths resolved against `directory` (the shell's; with none, a relative path names
+    /// nothing, rather than a file in the app's own directory). Always a file URL (never parsed as a URL string), nil
+    /// when nothing exists there.
     public static func fileURL(for path: String, in directory: String?) -> URL? {
         var candidates = [path]
-        if let colon = path.unicodeScalars.firstIndex(of: ":") { candidates.append(String(path[..<colon])) }
+        if let bare = withoutLineSuffix(path) { candidates.append(bare) }
         for candidate in candidates where !candidate.isEmpty {
             let expanded = (candidate as NSString).expandingTildeInPath
             let url: URL
-            if let directory, !expanded.hasPrefix("/") {
+            if expanded.hasPrefix("/") {
+                url = URL(fileURLWithPath: expanded)
+            } else if let directory {
                 url = URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: directory, isDirectory: true))
             } else {
-                url = URL(fileURLWithPath: expanded)
+                continue
             }
             guard url.isFileURL, FileManager.default.fileExists(atPath: url.path) else { continue }
             return url.standardizedFileURL
         }
         return nil
+    }
+
+    /// `path` without a trailing `:line` or `:line:col` (digits only), nil when it has none.
+    static func withoutLineSuffix(_ path: String) -> String? {
+        var rest = Substring(path)
+        for _ in 0..<2 {
+            guard let colon = rest.lastIndex(of: ":") else { break }
+            let tail = rest[rest.index(after: colon)...]
+            guard !tail.isEmpty, tail.allSatisfy({ $0.isASCII && $0.isNumber }) else { break }
+            rest = rest[..<colon]
+        }
+        return rest.count < path.count ? String(rest) : nil
     }
 
     /// What a click does with a link's file or URL.
@@ -72,11 +98,14 @@ public enum VTLinkPolicy {
     }
 
     /// Extensions of files and bundles that run when opened with their default app: applications and other code
-    /// bundles, Terminal scripts and settings, Automator workflows and actions, installers, and location files that
-    /// can point at any of these.
+    /// bundles and extensions, Terminal scripts and settings, Automator workflows and actions, installers and
+    /// configuration profiles, and location files (Finder's and Windows' Internet shortcuts) that can point at any of
+    /// these.
     public static let runnableExtensions: Set<String> = [
-        "app", "command", "tool", "terminal", "workflow", "action", "pkg", "mpkg", "prefpane", "saver", "qlgenerator",
-        "bundle", "plugin", "kext", "scpt", "scptd", "applescript", "fileloc", "inetloc", "webloc", "jar", "shortcut",
+        "app", "command", "tool", "terminal", "term", "workflow", "action", "pkg", "mpkg", "prefpane", "saver",
+        "qlgenerator", "mdimporter", "bundle", "plugin", "appex", "xpc", "osax", "kext", "systemextension", "dext",
+        "scpt", "scptd", "applescript", "fileloc", "inetloc", "webloc", "url", "jar", "shortcut", "mobileconfig",
+        "configprofile",
     ]
 
     /// What a click on `url` does: a file URL (from a `file:` link or `fileURL(for:in:)`) that would run something
@@ -89,16 +118,18 @@ public enum VTLinkPolicy {
     }
 
     /// Whether opening the file at `url` would run code: a runnable extension (`runnableExtensions`, on the path or
-    /// on what a symlink points at), an executable type (`UTType` application, bundle, executable), or a file (not a
-    /// folder) with an execute permission bit.
+    /// on what a symlink points at), a Finder alias (opening one opens what it points at, whatever its own name), an
+    /// executable type (`UTType` application, bundle, executable), or a file (not a folder) with an execute
+    /// permission bit.
     public static func runnable(_ url: URL) -> Bool {
         let resolved = url.resolvingSymlinksInPath()
         if [url, resolved].contains(where: { runnableExtensions.contains($0.pathExtension.lowercased()) }) {
             return true
         }
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isExecutableKey, .contentTypeKey]
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isExecutableKey, .contentTypeKey,
+                                         .isAliasFileKey]
         guard let values = try? resolved.resourceValues(forKeys: keys) else { return true }
-        if values.isPackage == true { return true }
+        if values.isPackage == true || values.isAliasFile == true { return true }
         let types: [UTType] = [.application, .applicationBundle, .executable, .bundle, .pluginBundle]
         if let type = values.contentType, types.contains(where: type.conforms) {
             return true

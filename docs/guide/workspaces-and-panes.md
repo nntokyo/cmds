@@ -814,7 +814,9 @@ saves; a deleted file shows a placeholder until it is back).
   of them, and the pane says which; a file cmds may not read says why instead of showing a blank page.
 
 Open one with **File › Open in Preview…** (⇧⌘O), by ⌘-clicking a file path printed in a terminal (`path:line[:col]`
-works too; URLs, folders and missing files open in their default app instead), or with `cmds open`:
+works too; URLs and folders open in their default app instead, a file that would run something, such as an app, a
+script or a Finder alias, is only shown in Finder, and a link a program gave other text, an OSC 8 link, opens only
+with a web, mail, file or similar address, never `ssh:`, `tel:` or an app's own scheme), or with `cmds open`:
 
 ```sh
 cmds open --no-focus out/report.md
