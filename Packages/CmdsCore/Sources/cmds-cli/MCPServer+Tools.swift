@@ -22,7 +22,7 @@ extension MCPServer {
         }
     }
 
-    private static func string(_ description: String) -> JSONValue {
+    static func string(_ description: String) -> JSONValue {
         .object(["type": "string", "description": .string(description)])
     }
 
@@ -365,5 +365,5 @@ extension MCPServer {
         Tool(name: "skill",
              description: "Read a cmds skill: a step-by-step guide for a kind of task in cmds (checking a web page, running a dev server or tests, showing results, signing in safely, …). The skills the user turned on are listed in this server's instructions; read one before doing its task.",
              properties: ["name": string("The skill's name from the instructions, e.g. web-check.")], required: ["name"]),
-    ]
+    ] + localModelTools  // MCPServer+LocalModelTools.swift
 }

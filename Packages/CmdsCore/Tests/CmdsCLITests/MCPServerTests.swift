@@ -167,7 +167,7 @@ final class MCPServerTests: XCTestCase {
                         "device_open_url", "device_screenshot", "device_record", "device_tap", "device_swipe", "device_type", "device_key", "device_ui", "device_logs", "video_info", "video_frames", "video_edit", "video_status", "terminal_split", "terminal_read", "terminal_send", "terminal_wait", "list_panes",
                         "list_ports", "system_stats", "list_processes", "close_pane", "set_status", "list_agents", "team_status", "notify_user",
                         "list_schedules", "propose_schedule", "request_schedule_run", "list_workspaces", "create_workspace",
-                        "set_workspace_group", "track_issue", "skill"])
+                        "set_workspace_group", "track_issue", "skill", "local_llm", "local_llm_chat"])
         XCTAssertEqual(server(inside: false).handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)?["result"]?["tools"], .array([]))
 
         let result = callTool(server(inside: false), "browser_open", #"{"url":"http://localhost:3000"}"#)

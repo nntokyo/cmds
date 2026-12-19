@@ -18,6 +18,7 @@ Overview, requirements and build steps: [project README](../README.md) ([日本�
 | [guide/diagrams.md](guide/diagrams.md) | Diagrams: Mermaid roadmaps (`gantt`) and mind maps (`mindmap`) drawn in the preview, as GitHub draws them, with issue links |
 | [guide/queue.md](guide/queue.md) | Kept instructions (`cmds queue`): hand work to a busy agent, typed in when it is free; `cmds idle`: panes with nothing in progress |
 | [guide/stall-notice.ja.md](guide/stall-notice.ja.md) | 詰まりの通知（`cmds stall`）を使う手順（日本語、1 枚）: 入れる 1 行、届く 1 行、理由の語、切り方 |
+| [guide/local-models.md](guide/local-models.md) | Local models through Ollama: the server, `cmds llm` (installed and loaded models, a question to a model, freeing memory) |
 | [guide/ai-agents.md](guide/ai-agents.md) | Claude Code hooks and status line, the MCP server, the cmds skill, Codex, usage and limits, resuming sessions, moving to a new version, agents on servers |
 | [guide/assistant.md](guide/assistant.md) | The voice assistant (macOS 26+, beta): turning it on, what to say in Japanese and English, confirming actions, the HUD, privacy |
 | [guide/devices.md](guide/devices.md) | Simulators and emulators: `cmds device` and the `device_*` MCP tools, a Flutter check, memory, files |

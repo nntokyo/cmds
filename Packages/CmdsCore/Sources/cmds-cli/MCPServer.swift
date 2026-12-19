@@ -126,11 +126,19 @@ final class MCPServer {
     private var skillsFailedAt: Date?
 
     init(environment: [String: String], call: @escaping Call, issueRunner: @escaping IssueTool.Run = IssueTool.runProcess,
-         directory: String? = nil) {
+         directory: String? = nil, localModels: OllamaClient? = nil) {
         self.environment = environment
         self.call = call
         self.issueRunner = issueRunner
         self.directory = directory
+        self.localModels = localModels
+    }
+
+    /// The local model server's client (tests); else one for OLLAMA_HOST, else this Mac (#1121).
+    private let localModels: OllamaClient?
+
+    func localModelClient() -> OllamaClient {
+        localModels ?? OllamaClient(endpoint: OllamaEndpoint.resolve(setting: nil, environment: environment))
     }
 
     /// Runs gh and git for `track_issue` (tests replace it).
@@ -394,6 +402,7 @@ final class MCPServer {
     private func run(_ name: String, _ arguments: JSONValue) throws -> [JSONValue] {
         if let content = try runBrowserTool(name, arguments) { return content }
         if let content = try runDeviceOrVideoTool(name, arguments) { return content }
+        if let content = try runLocalModelTool(name, arguments) { return content }
         switch name {
         case "open_file":
             let path = absolutePath(try argument(arguments, "path"))

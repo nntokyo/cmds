@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Chat view (#1028): while Claude Code works on a turn, a badge at the bottom of the conversation says so, with the
   time so far.
+- Local models (#1121): `cmds llm` shows the local model server (Ollama): its version, the models installed and the
+  ones in memory. `cmds llm chat <model>` asks one of them and prints the reply as it is written, `cmds llm unload`
+  frees its memory. Agents get the same through the MCP tools `local_llm` and `local_llm_chat`. Prompts stay on the
+  Mac, or on the computer `OLLAMA_HOST` names. See docs/guide/local-models.md.
 
 ### Changed
 
