@@ -266,7 +266,10 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    coordinates. Adds what the read side lacks: `shellPromptState` from OSC 133 marks kept per cell and row as
    libghostty keeps them (`semantic_content`, `semantic_prompt`, cmds' patch 0003's count), the command's exit code
    and duration from OSC 133;C to D (`commandFinishedWithExitCode`), and `screenText(ansi:)` as
-   `ghostty_surface_read_text_vt` writes it. The program's requests to the host go through the same paths as today:
+   `ghostty_surface_read_text_vt` writes it (the own engine writes it now: `VTSession.screenText(_:ansi:)` ports
+   `formatter.zig`'s VT output byte for byte, SGR, CUF, ECH, OSC 8 and the kept blank rows at the end; the one
+   difference is that Ghostty closes and reopens the style and link at each of its memory pages, which the own engine
+   does not have). The program's requests to the host go through the same paths as today:
    an OSC 52 clipboard read is answered only after a person allows it in the confirmation
    `GhosttyRuntime.confirmReadClipboard` shows (denied without one, never answered silently); OSC 52 writes, OSC
    9/777 notifications, OSC 9;4 progress, titles and the working directory through the surface delegate.

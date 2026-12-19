@@ -82,6 +82,14 @@ extension VTSession {
         }
     }
 
+    /// `screenText(_:)`, or with `ansi` the same rows with the VT sequences of their colours, attributes and links as
+    /// `ghostty_surface_read_text_vt` writes them (`VTScreen.vtText`: rows end with "\r\n", the blank rows at the
+    /// end are kept); nil when the range leaves the screen.
+    public func screenText(_ rows: ClosedRange<Int>, ansi: Bool) -> String? {
+        guard ansi else { return screenText(rows) }
+        return withTerminal { $0.screenTextVT(rows) }
+    }
+
     /// The whole screen as text (history and viewport, soft wraps joined, blank lines at the end dropped), its last
     /// `maxLines` lines.
     public func scrollbackText(maxLines: Int) -> String {
