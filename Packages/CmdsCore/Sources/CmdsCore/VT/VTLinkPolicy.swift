@@ -77,16 +77,19 @@ public enum VTLinkPolicy {
         return nil
     }
 
-    /// `path` without a trailing `:line` or `:line:col` (digits only), nil when it has none.
+    /// `path` without a trailing `:line` or `:line:col` (digits only; compiler output's colon after it too, as
+    /// `Pane.existingFile`), nil when it has none.
     static func withoutLineSuffix(_ path: String) -> String? {
         var rest = Substring(path)
+        if rest.hasSuffix(":"), rest.dropLast().last?.isNumber == true { rest = rest.dropLast() }
+        let bare = rest.count
         for _ in 0..<2 {
             guard let colon = rest.lastIndex(of: ":") else { break }
             let tail = rest[rest.index(after: colon)...]
             guard !tail.isEmpty, tail.allSatisfy({ $0.isASCII && $0.isNumber }) else { break }
             rest = rest[..<colon]
         }
-        return rest.count < path.count ? String(rest) : nil
+        return rest.count < bare ? String(rest) : nil
     }
 
     /// What a click does with a link's file or URL.

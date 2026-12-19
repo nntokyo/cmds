@@ -157,6 +157,8 @@ final class VTLinkPolicyTests: XCTestCase {
         XCTAssertEqual(VTLinkPolicy.withoutLineSuffix("c.swift:12"), "c.swift")
         XCTAssertNil(VTLinkPolicy.withoutLineSuffix("a:b/c.swift"))
         XCTAssertNil(VTLinkPolicy.withoutLineSuffix("c.swift:"))
+        XCTAssertEqual(VTLinkPolicy.withoutLineSuffix("c.swift:3:7:"), "c.swift")
+        XCTAssertNil(VTLinkPolicy.withoutLineSuffix("a1:"))
     }
 
     /// #1110: Finder aliases and Internet shortcuts open something else, whatever their own name.
