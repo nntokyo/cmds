@@ -465,6 +465,7 @@ final class ChatTranscriptView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        updateWorkingBadge()
         timer?.invalidate()
         timer = nil
         if let escMonitor { NSEvent.removeMonitor(escMonitor) }
@@ -542,12 +543,17 @@ final class ChatTranscriptView: NSView {
         workingBadge.isHidden = true
         workingBadge.translatesAutoresizingMaskIntoConstraints = false
         workingSpinner.style = .spinning
-        workingSpinner.controlSize = .small
+        workingSpinner.controlSize = .mini
         workingSpinner.isIndeterminate = true
         workingSpinner.translatesAutoresizingMaskIntoConstraints = false
         workingLabel.font = .systemFont(ofSize: Self.scaled(NSFont.smallSystemFontSize))
         workingLabel.textColor = .secondaryLabelColor
         workingLabel.translatesAutoresizingMaskIntoConstraints = false
+        workingLabel.lineBreakMode = .byTruncatingTail
+        workingLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // One element for VoiceOver: the badge, not its spinner and label as well.
+        workingSpinner.setAccessibilityElement(false)
+        workingLabel.setAccessibilityElement(false)
         workingBadge.addSubview(workingSpinner)
         workingBadge.addSubview(workingLabel)
         workingBadge.setAccessibilityElement(true)
@@ -556,11 +562,12 @@ final class ChatTranscriptView: NSView {
         NSLayoutConstraint.activate([
             workingBadge.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             workingBadge.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -10),
-            workingBadge.heightAnchor.constraint(equalToConstant: 22),
+            // Clear of the jump button on the right, however narrow the pane.
+            workingBadge.trailingAnchor.constraint(lessThanOrEqualTo: jumpButton.leadingAnchor, constant: -8),
+            workingBadge.heightAnchor.constraint(equalTo: workingLabel.heightAnchor, constant: 8),
             workingSpinner.leadingAnchor.constraint(equalTo: workingBadge.leadingAnchor, constant: 8),
             workingSpinner.centerYAnchor.constraint(equalTo: workingBadge.centerYAnchor),
-            workingSpinner.widthAnchor.constraint(equalToConstant: 12),
-            workingSpinner.heightAnchor.constraint(equalToConstant: 12),
+
             workingLabel.leadingAnchor.constraint(equalTo: workingSpinner.trailingAnchor, constant: 6),
             workingLabel.trailingAnchor.constraint(equalTo: workingBadge.trailingAnchor, constant: -10),
             workingLabel.centerYAnchor.constraint(equalTo: workingBadge.centerYAnchor),
@@ -573,12 +580,17 @@ final class ChatTranscriptView: NSView {
         formatter.allowedUnits = [.hour, .minute, .second]
         formatter.unitsStyle = .abbreviated
         formatter.zeroFormattingBehavior = .dropAll
+        // In the language the app shows, not the system's (the sentence around it is the app's).
+        var calendar = Calendar.current
+        calendar.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+        formatter.calendar = calendar
         return formatter
     }()
 
-    /// Shows the working badge while the composer says the agent works, with the time since it began.
+    /// Shows the working badge while the composer says the agent works, with the time since it began (since this view
+    /// first saw it working: a chat opened during a turn counts from then). Hidden out of a window.
     private func updateWorkingBadge() {
-        let working = composer.state.working
+        let working = composerState != nil && window != nil && composer.state.working
         if working, workingSince == nil { workingSince = ProcessInfo.processInfo.systemUptime }
         if !working { workingSince = nil }
         guard let since = workingSince else {
@@ -592,7 +604,7 @@ final class ChatTranscriptView: NSView {
         let text = String(localized: "\(composer.agentName) is working · \(elapsed)",
                           comment: "chat view (#1028): badge while the agent works; %1$@ is the agent, %2$@ the time so far (12s, 2m 5s)")
         workingLabel.stringValue = text
-        workingBadge.setAccessibilityLabel(text)
+        workingBadge.setAccessibilityValue(text)
         if workingBadge.isHidden {
             workingBadge.isHidden = false
             workingSpinner.startAnimation(nil)
@@ -1346,6 +1358,7 @@ extension ChatTranscriptView: TextSizeActions {
     /// Every shown item drawn again at the new size; a chat at its bottom stays there, else the item at the top of
     /// the view stays at the top (at the same share of its height).
     @objc func zoomChanged() {
+        workingLabel.font = .systemFont(ofSize: Self.scaled(NSFont.smallSystemFontSize))
         // Not read yet (a session just switched to): the first read draws at the new size.
         guard loaded else { return composer.applyTextSize() }
         let anchor = isScrolledToBottom ? nil : topAnchor()
@@ -1367,8 +1380,12 @@ extension ChatTranscriptView: TextSizeActions {
 
 /// The working badge's background: the control background with a hairline border, drawn in the view's own appearance.
 private final class BadgeBackground: NSView {
+    /// Only shows: clicks and scrolling go to the conversation under it.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10.5, yRadius: 10.5)
+        let radius = bounds.height / 2 - 0.5
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
         NSColor.controlBackgroundColor.setFill()
         path.fill()
         NSColor.separatorColor.setStroke()
