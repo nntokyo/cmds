@@ -127,11 +127,14 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
    pane, and key-to-glyph latency.
    - **Sprites** (`VTSprite`): the characters libghostty draws itself so lines join across cells whatever the
      font, into an 8-bit cell bitmap with a quarter-cell padding (`font/sprite/canvas.zig`). So far box drawing
-     (U+2500–257F) and block elements (U+2580–259F), from `draw/box.zig` and `draw/block.zig`. Checked against
-     libghostty's reference images (`VTFixtures/sprites`, from `font/sprite/testdata`) at its four sizes: the
-     rectangle glyphs match pixel for pixel; the arcs and diagonals, antialiased by Core Graphics instead of z2d,
-     within 32/255 per pixel and 7% of their ink. Not yet: geometric shapes, braille, powerline, branch drawing and
-     the legacy computing symbols, and the cursor and underline sprites.
+     (U+2500–257F), block elements (U+2580–259F), the corner triangles of the geometric shapes and braille
+     (U+2800–28FF), from `draw/box.zig`, `draw/block.zig`, `draw/geometric_shapes.zig` and `draw/braille.zig`.
+     Checked against libghostty's reference images (`VTFixtures/sprites`, from `font/sprite/testdata`) at its four
+     sizes, every cell of U+2500–25FF and U+2800–28FF (those the font draws must be empty): the rectangle glyphs
+     match pixel for pixel; the arcs, diagonals and triangles, antialiased by Core Graphics instead of z2d, within
+     19/255 per pixel and 7% of their ink. Strokes are filled outlines (`CGPath.copy(strokingWithWidth:)`): Core
+     Graphics' own stroking drops the tip of a sharp mitred corner that z2d draws. Not yet: powerline, branch
+     drawing, the legacy computing symbols, and the cursor and underline sprites.
    - **Font metrics** (`VTFontMetrics`): the face read as `font/face/coretext.zig` reads it (`hhea`, `OS/2` with
      its typo metrics when the font asks, `post`; the widest printable ASCII advance; "水" for the ideograph width)
      and the cell computed as `font/Metrics.zig` does (rounded width and height, the line gap split, the baseline

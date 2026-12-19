@@ -59,16 +59,16 @@ public struct VTSpriteCanvas: Equatable {
     /// Strokes a path (cell coordinates, y down) with butt caps, antialiased, painting full coverage over what is
     /// there (z2d's opaque pattern with the `.over` operator on an alpha surface).
     mutating func stroke(width lineWidth: Double, _ build: (CGMutablePath) -> Void) {
-        // Core Graphics would draw a line width of 0 or less as 1.
+        // Nothing for a width of 0 or less.
         guard lineWidth > 0, lineWidth.isFinite else { return }
         let path = CGMutablePath()
         build(path)
+        // The outline filled (non-zero), as z2d fills the stroke's polygon; Core Graphics' own stroking leaves out
+        // the thin tip of a sharp mitred corner.
+        let outline = path.copy(strokingWithWidth: lineWidth, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
         draw { context in
-            context.addPath(path)
-            context.setLineWidth(lineWidth)
-            context.setLineCap(.butt)
-            context.setLineJoin(.miter)
-            context.strokePath()
+            context.addPath(outline)
+            context.fillPath(using: .winding)
         }
     }
 
@@ -109,18 +109,24 @@ public struct VTSpriteCanvas: Equatable {
 }
 
 /// Characters libghostty draws itself instead of taking them from the font (`font/sprite/Face.zig`), so lines
-/// join across cells whatever the font. Ported so far: box drawing (U+2500–257F) and block elements (U+2580–259F).
+/// join across cells whatever the font. Ported so far: box drawing (U+2500–257F), block elements (U+2580–259F), the
+/// corner triangles of the geometric shapes and braille patterns (U+2800–28FF).
 public enum VTSprite {
     /// Whether `codepoint` is drawn here.
     public static func draws(_ codepoint: UInt32) -> Bool {
-        (0x2500...0x259F).contains(codepoint)
+        (0x2500...0x259F).contains(codepoint) || (0x2800...0x28FF).contains(codepoint)
+            || VTSpriteGeometric.codepoints.contains(codepoint)
     }
 
-    /// The glyph for `codepoint` in a cell of `metrics`, with a padding of a quarter cell; nil when not drawn here.
-    public static func render(_ codepoint: UInt32, metrics: VTFontMetrics) -> VTSpriteCanvas? {
+    /// The glyph for `codepoint` drawn over `cells` cells of `metrics` (2 for a wide character), with a padding of a
+    /// quarter of that on each side; nil when not drawn here. As `Face.renderGlyph`: the box drawing and blocks keep
+    /// to the first cell's size, braille spreads over the whole width.
+    public static func render(_ codepoint: UInt32, metrics: VTFontMetrics, cells: Int = 1) -> VTSpriteCanvas? {
         guard draws(codepoint) else { return nil }
-        var canvas = VTSpriteCanvas(width: metrics.cellWidth, height: metrics.cellHeight,
-                                    paddingX: metrics.cellWidth / 4, paddingY: metrics.cellHeight / 4)
+        // At most 4096 pixels a side (the canvas's limit), so the padding is a quarter of what is drawn.
+        let width = min(max(metrics.cellWidth, 0) * min(max(cells, 1), 16), 4096)
+        let height = min(max(metrics.cellHeight, 0), 4096)
+        var canvas = VTSpriteCanvas(width: width, height: height, paddingX: width / 4, paddingY: height / 4)
         draw(codepoint, on: &canvas, metrics: metrics)
         return canvas
     }
@@ -129,6 +135,9 @@ public enum VTSprite {
         switch codepoint {
         case 0x2500...0x257F: VTSpriteBox.draw(codepoint, &canvas, metrics)
         case 0x2580...0x259F: VTSpriteBlock.draw(codepoint, &canvas, metrics)
+        case 0x25E2...0x25FF: VTSpriteGeometric.draw(codepoint, &canvas, metrics)
+        case 0x2800...0x28FF:
+            VTSpriteBraille.draw(codepoint, &canvas, width: canvas.width, height: canvas.height)
         default: break
         }
     }
