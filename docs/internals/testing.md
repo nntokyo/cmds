@@ -402,6 +402,11 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   setting is `LocalModelServer` in the instance's suite (`tokyo.n-n.cmds.isolated.<hash>`, the hash taken from the
   support folder's standardized path: `/tmp/…`, also when `/private/tmp/…` was passed); a name under `.invalid`
   checks the plain HTTP refusal without any request leaving the Mac.
+- Chat with a local model (#1121): the stand-in also answers `POST /api/show` (details without `remote_host`) and
+  streams `POST /api/chat` as NDJSON (a slow one, about a word every half second, for Stop). `debug.console` with
+  `tab: "chat"`, then `llm_pick` (call it twice the first time: the first read starts the server's lists), `llm_send`,
+  `llm_stop`, `llm_new`; check the stand-in's log for what was sent (no system prompt, the conversation so far) and the
+  support folder's `local-chats` for what is kept. A cloud model in `/api/tags` (`remote_host`) must not be listed.
 - `debug.sidebar_width {width?}` (DEBUG builds) moves the sidebar's edge to `width` (omitted: only reads) and gives
   `{width, fitting, minimum, maximum}`: the width then, the narrowest its content allows and the limits. With a
   schedule whose name is 64 characters long, `fitting` must stay below `minimum` and every width from 180 to 420

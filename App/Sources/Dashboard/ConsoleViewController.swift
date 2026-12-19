@@ -286,9 +286,10 @@ final class ConsoleViewController: NSViewController {
         }
         // Its own reads keep the team board current while it shows: the board's timer (which samples every pane
         // again, for 15 minutes after the last look) is not started for it.
-        let snapshot = DashboardSnapshot.read(AppController.shared, keepsBoardTimer: false, readsLocalModels: tab == .overview)
+        let snapshot = DashboardSnapshot.read(AppController.shared, keepsBoardTimer: false, readsLocalModels: tab == .overview || tab == .chat)
         if model.snapshot.map({ !snapshot.showsTheSame(as: $0) }) ?? true { model.snapshot = snapshot }
-        if tab == .chat { chat.update(agents: snapshot.agents) }
+        // The chat's menu lists the local models too (#1121).
+        if tab == .chat { chat.update(agents: snapshot.agents, localModels: snapshot.localModels) }
     }
 
     // MARK: Workspaces tab

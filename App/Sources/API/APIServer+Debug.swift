@@ -487,6 +487,8 @@ extension APIServer {
             // it opened). The tab's contents come back as `workspaces` and `closed` while it shows.
             // Timeline tab: `tl_add` logs turns for open panes, `tl_open` begins one under way, `tl_span` picks the span,
             // `tl_select` a turn (as a click on its bar); `timeline` gives what it shows.
+            // Chat with a local model (#1121): `llm_pick` a model of the menu (the console read first), `llm_send` text to
+            // it, `llm_stop` / `llm_new` as their buttons; `chat.local` gives the conversation.
             guard let window = controller.window?.windowController as? MainWindowController else {
                 throw RPCError.notFound("no main window")
             }
@@ -503,12 +505,16 @@ extension APIServer {
                 dismissSheet: try params.bool("dismiss_sheet") ?? false, closed: try params.int("ws_closed"))
             let timeline = MainWindowController.DebugTimeline(add: params.value?["tl_add"], open: try params.string("tl_open"),
                                                               span: try params.string("tl_span"), select: try params.string("tl_select"))
+            let llmPick = try params.string("llm_pick"), llmSend = try params.string("llm_send")
+            let llmStop = try params.bool("llm_stop") ?? false, llmNew = try params.bool("llm_new") ?? false
+            let local = llmPick != nil || llmSend != nil || llmStop || llmNew
+                ? MainWindowController.DebugLocal(pick: llmPick, send: llmSend, stop: llmStop, new: llmNew) : nil
             Task { @MainActor in
                 await respond(id, to: connection) {
                     .object(try await window.debugConsole(show: show, png: png, windowWidth: windowWidth, consoleWidth: consoleWidth,
                                                           tab: tab, pane: pane, type: type, send: send, pick: pick, dark: dark,
                                                           choose: choose, showPane: showPane, escape: escape,
-                                                          workspaceAction: workspaceAction, timeline: timeline))
+                                                          workspaceAction: workspaceAction, timeline: timeline, local: local))
                 }
             }
         case "debug.sidebar_width":

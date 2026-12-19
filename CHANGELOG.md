@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Chat with a local model (#1121): the console's Chat tab lists your model server's installed models (Ollama; not its
+  cloud models) after the agents. Picking one talks to the model directly: its reply as it is written, Stop, Copy on
+  each message and New Conversation. cmds adds no system prompt (a model's own from its Modelfile applies), sends only
+  to the server the model was listed from, and keeps the conversation on this Mac per server and model.
+
 ## [0.160.0] - 2026-12-20
 
 ### Added
