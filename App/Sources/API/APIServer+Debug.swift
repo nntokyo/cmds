@@ -536,17 +536,38 @@ extension APIServer {
             connection.reply(id: id, result: try .from(PerfProbe.report(reset: try params.bool("reset") ?? false)))
         case "debug.terminal_key":
             // Tests only (#919): a key press in a terminal pane through its view's own `keyDown` (`key`: "return",
-            // "tab" or one character; none: only report). Returns whether the SSH no-answer bar is up.
+            // "tab", "up", "down", "home", "end", "pageup", "pagedown" or one character, with `mods`; none: only
+            // report). Returns whether the SSH no-answer bar is up.
             guard let pane = controller.pane(id: try params.required("pane")), let terminal = pane.terminal else {
                 throw RPCError.invalidParams("not a terminal pane")
             }
             if let key = try params.string("key"), let window = terminal.view.window {
+                let function = { (scalar: Int) in String(Character(UnicodeScalar(scalar)!)) }
                 let (code, text): (UInt16, String) = switch key {
                 case "return": (36, "\r")
                 case "tab": (48, "\t")
+                // #1047: the viewport keys.
+                case "up": (126, function(NSUpArrowFunctionKey))
+                case "down": (125, function(NSDownArrowFunctionKey))
+                case "home": (115, function(NSHomeFunctionKey))
+                case "end": (119, function(NSEndFunctionKey))
+                case "pageup": (116, function(NSPageUpFunctionKey))
+                case "pagedown": (121, function(NSPageDownFunctionKey))
+                case "j": (38, "j")
                 default: (0, key)
                 }
-                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                // `mods`: "cmd", "shift", "ctrl", "alt", joined with "+".
+                var flags: NSEvent.ModifierFlags = []
+                for mod in (try params.string("mods") ?? "").split(separator: "+") {
+                    switch mod {
+                    case "cmd": flags.insert(.command)
+                    case "shift": flags.insert(.shift)
+                    case "ctrl": flags.insert(.control)
+                    case "alt": flags.insert(.option)
+                    default: throw RPCError.invalidParams("mods: cmd, shift, ctrl or alt joined with +")
+                    }
+                }
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                                 windowNumber: window.windowNumber, context: nil, characters: text,
                                                 charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) {
                     terminal.view.keyDown(with: event)
@@ -654,6 +675,11 @@ extension APIServer {
                 // Window › Dashboard (#1036), drawn off screen at its current size.
                 let dark = try params.bool("dark") ?? false
                 png = OffscreenSnapshot.png(of: DashboardWindowController.shared.debugView(), dark: dark)
+            case "agent_turns":
+                // Window › Agent Turns (#1096), drawn off screen.
+                let dark = try params.bool("dark") ?? false
+                AgentTurnsWindowController.shared.refresh()
+                png = AgentTurnsWindowController.shared.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
             case "claude_accounts", "share_config", "copy_settings":
                 // Settings › Claude Accounts' window, or its Share Configuration or Copy Settings sheet (#858), drawn
                 // off screen.

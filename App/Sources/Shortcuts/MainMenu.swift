@@ -297,6 +297,8 @@ enum MainMenu {
         menu.addItem(item("Dashboard", #selector(DashboardWindowController.showDashboard(_:)), "0", [.command, .shift],
                           target: DashboardWindowController.shared))
         menu.addItem(item("Schedules…", #selector(SchedulesWindowController.showSchedules(_:)), "", target: SchedulesWindowController.shared))
+        menu.addItem(item("Agent Turns", #selector(AgentTurnsWindowController.showAgentTurns(_:)), "",
+                          target: AgentTurnsWindowController.shared))
         let harness = NSMenu(title: String(localized: "Claude Harness"))
         harness.addItem(item("Overview", #selector(CommandRouter.harnessOverview(_:)), "", target: router))
         harness.addItem(item("Suggest CLAUDE.md Changes", #selector(CommandRouter.harnessSuggest(_:)), "", target: router))
