@@ -81,9 +81,19 @@ public struct VTScreen: Sendable {
     public var scrollbackLimit: Int {
         didSet {
             if scrollbackLimit < 0 { scrollbackLimit = 0 }
+            let before = scrollback.count
             scrollback.setLimit(scrollbackLimit)
+            // The oldest rows dropped by a smaller limit leave the top of the primary screen's rows.
+            if !onAlternateScreen { removedRows += before - scrollback.count }
         }
     }
+    /// Rows gone from the top of the shown screen's rows (history then grid) so far: evicted from a full history,
+    /// pruned at once with no history, scrolled off the alternate screen, erased with the history (ED 3) or trimmed
+    /// by a smaller limit. A row's absolute number, `removedRows` plus its screen row, stays the same while it
+    /// lives, so a selection kept in absolute rows follows its text (`VTScreen+Selection`).
+    public internal(set) var removedRows = 0
+    /// The selection in absolute rows (see `removedRows`); read and set through `selection`.
+    var selectionAnchor: VTSelection?
     public internal(set) var cursorRow = 0
     public internal(set) var cursorColumn = 0
     /// The last column was written with autowrap on: the next character wraps first (DEC's pending wrap).
@@ -406,7 +416,7 @@ public struct VTScreen: Sendable {
         pendingWrap = false
         if cursorRow == scrollBottom {
             // Outside the left and right margins nothing scrolls and the cursor stays.
-            if cursorInsideMargins { scrollUp(1) }
+            if cursorInsideMargins { scrollUp(1, index: true) }
         } else if cursorRow < rows - 1 {
             cursorRow += 1
         }
@@ -432,9 +442,14 @@ public struct VTScreen: Sendable {
         }
     }
 
-    /// SU and scrolling at the bottom of the region. Rows go to the scrollback only when the region is the whole
-    /// screen (a status line kept by a region must not fill it).
-    mutating func scrollUp(_ count: Int) {
+    /// SU and scrolling at the bottom of the region (`index`: a line feed, IND). Rows go to the scrollback only when
+    /// the region is the whole screen (a status line kept by a region must not fill it).
+    ///
+    /// The selection follows its rows as libghostty's tracked pins do: rows that enter the history keep their
+    /// screen row; a row evicted from a full history, pruned with no history or scrolled off the whole alternate
+    /// screen counts in `removedRows`; a line feed in a smaller region moves the selected rows of the region up with
+    /// their text (`cursorScrollRegionUp`), while SU there leaves them (libghostty's `deleteLines` path).
+    mutating func scrollUp(_ count: Int, index: Bool = false) {
         cluster = nil
         let n = min(max(count, 1), scrollBottom - scrollTop + 1)
         guard fullWidth else {
@@ -443,10 +458,18 @@ public struct VTScreen: Sendable {
         }
         // With a limit of 0 the scrollback keeps nothing but counts the row as pruned.
         let keep = fullScreenRegion && !onAlternateScreen
+        let pruned = scrollback.pruned
         for _ in 0..<n {
             let gone = grid.remove(at: scrollTop)
             if keep { scrollback.append(gone) }
             grid.insert(VTRow(columns: columns, style: style), at: scrollBottom)
+        }
+        if keep {
+            removedRows += scrollback.pruned - pruned
+        } else if fullScreenRegion {
+            removedRows += n
+        } else if index {
+            moveSelection(rows: scrollTop...scrollBottom, by: -n)
         }
     }
 
@@ -595,6 +618,8 @@ public struct VTScreen: Sendable {
             pendingWrap = false
             for row in 0..<rows { grid[row] = VTRow(columns: columns, style: style) }
         case 3:
+            // The history's rows leave the top of the primary screen's rows (the alternate screen has none).
+            if !onAlternateScreen { removedRows += scrollback.count }
             scrollback.removeAll()
         default: break
         }
@@ -731,6 +756,8 @@ public struct VTScreen: Sendable {
     mutating func switchScreen(alternate: Bool) {
         guard alternate != onAlternateScreen else { return }
         cluster = nil
+        // Each switch clears the selection of the screen shown next, as libghostty's `switchScreen` does.
+        selectionAnchor = nil
         let shown = ScreenState(grid: grid, saved: saved, scrollTop: scrollTop, scrollBottom: scrollBottom,
                                 originMode: originMode, semantic: semantic, semanticEndsAtEOL: semanticEndsAtEOL)
         grid = inactive.grid

@@ -3,7 +3,8 @@ import Foundation
 /// Resizing (#1047, stage 2 PR 6). Both screens take the new size together, so switching screens afterwards never
 /// shows a grid of the old size. The primary screen is reflowed (soft-wrapped lines are wrapped again at the new
 /// width, wide characters kept whole, the cursor and saved cursor moved with their text); the alternate screen is
-/// cut or padded without reflow, as full-screen programs redraw it.
+/// cut or padded without reflow, as full-screen programs redraw it. The selection moves with its text, as libghostty's
+/// tracked pins do through `PageList.resize`; a point whose row is no longer kept goes to the top left cell.
 extension VTScreen {
     /// A cursor position in the grid (row, column).
     typealias Position = (row: Int, column: Int)
@@ -19,11 +20,16 @@ extension VTScreen {
         guard newRows != rows || newColumns != columns else { return }
         cluster = nil
         let cursor: Mark = (cursorRow, cursorColumn, pendingWrap)
+        // The selection's points as screen rows (the shown screen's history, then its grid).
+        let selected = selectionPoints ?? []
+        var movedSelection: [Position?] = []
 
         if onAlternateScreen {
             // Shown: the alternate screen with the cursor. Kept aside: the primary screen, anchored on its last
             // line with text or its saved cursor, whichever is lower, so shrinking pushes its top into the scrollback.
-            let alternate = Self.cut(grid: grid, cursor: cursor, saved: saved, rows: newRows, columns: newColumns)
+            let alternate = Self.cut(grid: grid, cursor: cursor, saved: saved, rows: newRows, columns: newColumns,
+                                     extra: selected)
+            movedSelection = alternate.extra
             grid = alternate.grid
             (cursorRow, cursorColumn, pendingWrap) = alternate.cursor
             saved = alternate.saved
@@ -34,7 +40,9 @@ extension VTScreen {
             inactive.grid = primary.grid
             inactive.saved = primary.saved
         } else {
-            let primary = reflow(grid: grid, cursor: cursor, saved: saved, rows: newRows, columns: newColumns)
+            let primary = reflow(grid: grid, cursor: cursor, saved: saved, rows: newRows, columns: newColumns,
+                                 extra: selected)
+            movedSelection = primary.extra
             grid = primary.grid
             (cursorRow, cursorColumn, pendingWrap) = primary.cursor
             saved = primary.saved
@@ -58,6 +66,7 @@ extension VTScreen {
         cursorRow = min(max(cursorRow, 0), newRows - 1)
         cursorColumn = min(max(cursorColumn, 0), newColumns - 1)
         if !autowrap || cursorColumn != newColumns - 1 { pendingWrap = false }
+        restoreSelection(movedSelection)
     }
 
     /// A cursor in the grid with its pending wrap.
@@ -74,18 +83,21 @@ extension VTScreen {
 
     /// Rows and columns cut or padded. Shrinking drops blank rows below the cursor first, then rows from the top
     /// down to the cursor's row (the alternate screen keeps no scrollback), then rows from the bottom; the cursor's
-    /// row stays.
-    static func cut(grid: [VTRow], cursor: Mark, saved: SavedCursor?, rows newRows: Int, columns newColumns: Int)
-        -> (grid: [VTRow], cursor: Mark, saved: SavedCursor?) {
+    /// row stays. `extra` points (grid rows) move with their rows: nil when the row was cut from the top, the last
+    /// row when it was cut from the bottom.
+    static func cut(grid: [VTRow], cursor: Mark, saved: SavedCursor?, rows newRows: Int, columns newColumns: Int,
+                    extra: [Position] = []) -> (grid: [VTRow], cursor: Mark, saved: SavedCursor?, extra: [Position?]) {
         var grid = grid.map { resized($0, to: newColumns) }
         var cursor = cursor
         var saved = saved
+        var extraRows = extra.map(\.row)
         while grid.count > newRows, grid.count - 1 > cursor.row, isBlank(grid[grid.count - 1]) { grid.removeLast() }
         if grid.count > newRows {
             let fromTop = min(grid.count - newRows, max(0, cursor.row - (newRows - 1)))
             grid.removeFirst(fromTop)
             cursor.row -= fromTop
             saved?.row -= fromTop
+            extraRows = extraRows.map { $0 - fromTop }
             if grid.count > newRows { grid.removeLast(grid.count - newRows) }
         }
         while grid.count < newRows { grid.append(VTRow(columns: newColumns)) }
@@ -96,7 +108,10 @@ extension VTScreen {
             (s.column, s.wrap) = place(s.column, wrap: s.wrap, columns: newColumns)
             saved = s
         }
-        return (grid, cursor, saved)
+        let moved: [Position?] = zip(extra, extraRows).map { point, row in
+            row < 0 ? nil : (min(row, newRows - 1), min(point.column, newColumns - 1))
+        }
+        return (grid, cursor, saved, moved)
     }
 
     /// A row cut or padded to `columns` (at least 2), without half a wide character at the new edge. A row of
@@ -128,14 +143,18 @@ extension VTScreen {
 
     /// The scrollback and `grid` joined into lines (soft wraps followed), wrapped again at `columns`, and the screen
     /// taken from the end. Rows older than the scrollback limit are dropped as they are made, so the work and memory
-    /// stay within the scrollback limit plus the screen.
-    mutating func reflow(grid: [VTRow], cursor: Mark, saved: SavedCursor?, rows newRows: Int, columns newColumns: Int)
-        -> (grid: [VTRow], cursor: Mark, saved: SavedCursor?) {
+    /// stay within the scrollback limit plus the screen. `extra` points (rows counted from the oldest history row)
+    /// move with their text too; nil when their row is no longer kept.
+    mutating func reflow(grid: [VTRow], cursor: Mark, saved: SavedCursor?, rows newRows: Int, columns newColumns: Int,
+                         extra: [Position] = [])
+        -> (grid: [VTRow], cursor: Mark, saved: SavedCursor?, extra: [Position?]) {
         let all = Array(scrollback) + grid
         let base = scrollback.count
         // Absolute rows of the points that move with their text; a pending wrap counts as one cell more.
         var marks: [Mark] = [(base + cursor.row, cursor.column, cursor.wrap)]
         if let s = saved { marks.append((base + s.row, s.column, s.wrap)) }
+        let firstExtra = marks.count
+        marks += extra.map { ($0.row, $0.column, false) }
 
         // 1. Lines: soft-wrapped rows joined; plain blanks at the end of a line dropped. A mark keeps its offset
         // in the line even past its text.
@@ -230,7 +249,13 @@ extension VTScreen {
         top = min(max(top, cursorOut - newRows + 1, 0), max(cursorOut, 0))
         var screen = Array(out[top..<min(out.count, top + newRows)])
         while screen.count < newRows { screen.append(VTRow(columns: newColumns)) }
-        scrollback.replace(with: out[max(0, top - scrollback.limit)..<top])
+        let historyStart = max(0, top - scrollback.limit)
+        scrollback.replace(with: out[historyStart..<top])
+        // The extra points as rows of the new history and screen.
+        let movedExtra: [Position?] = marks.indices.dropFirst(firstExtra).map { m in
+            let row = markOut[m].row - dropped - historyStart
+            return row < 0 ? nil : (min(row, scrollback.count + newRows - 1), markOut[m].column)
+        }
 
         var newSaved = saved
         if var s = saved {
@@ -238,6 +263,6 @@ extension VTScreen {
             (s.column, s.wrap) = (markOut[1].column, markOut[1].wrap)
             newSaved = s
         }
-        return (screen, (cursorOut - top, markOut[0].column, markOut[0].wrap), newSaved)
+        return (screen, (cursorOut - top, markOut[0].column, markOut[0].wrap), newSaved, movedExtra)
     }
 }
