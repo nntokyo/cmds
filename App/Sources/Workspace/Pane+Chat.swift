@@ -440,10 +440,12 @@ extension AppController {
         }
         state["format"] = .string(format)
         let composer = view.composer.state
+        let detailsBox: JSONValue = view.composer.debugDetailsBox.map { box in .object(box.mapValues { JSONValue.number($0) }) } ?? .null
         state["composer"] = .object([
             "blocked": composer.blocked.map(JSONValue.string) ?? .null, "working": .bool(composer.working),
             "question": composer.question.map { question in .array(question.options.map { .string("\($0.number) \($0.label)") }) } ?? .null,
             "details": composer.question?.details.map(JSONValue.string) ?? .null,
+            "detailsBox": detailsBox,
             "draft": .string(view.composer.draft), "focused": .bool(view.window?.firstResponder === view.composer.textView),
             "stopShown": .bool(view.composer.stopButtonIfShown != nil),
             "note": view.composer.noteShown.map(JSONValue.string) ?? .null,

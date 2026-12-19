@@ -289,4 +289,92 @@ final class AgentPromptOptionsTests: XCTestCase {
         XCTAssertEqual(wide, narrow)
         XCTAssertNotEqual(wide, AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "Bash command\nrm -rf src"))
     }
+
+    func testAWrappedJapaneseQuestionReadsTheSameForTheSelector() {
+        // Wrapped at 100 columns: the chat (whole screen) and the selector (rows below the rule) read one question,
+        // so a pick from the chat names the question the selector shows.
+        let screen = [
+            "❯ ask me",
+            "",
+            String(repeating: "─", count: 100),
+            "  Ask · 確認",
+            "",
+            "  このプルリクエストをマージする前に、追加の単体テストと統合テストを書いてから、もう一度レビューに",
+            "  出しますか？",
+            "",
+            "  ❯ 1. Yes",
+            "    2. No",
+            "",
+            "  ↑/↓ to navigate · enter to select · esc to cancel",
+        ].joined(separator: "\n")
+        let chat = AgentPromptOptions.parse(screen)
+        XCTAssertEqual(chat?.question, "このプルリクエストをマージする前に、追加の単体テストと統合テストを書いてから、もう一度レビューに出しますか？")
+        XCTAssertEqual(ClaudeQuestionScreen.parse(screen)?.question, chat?.question)
+        XCTAssertNil(chat?.details)
+    }
+
+    func testAQuestionWrappedAtSixtyColumnsIsJoined() {
+        // " Do you want to make this edit to" is short, but the next word did not fit after it.
+        let rule = String(repeating: "─", count: 60)
+        let dashes = String(repeating: "╌", count: 60)
+        let menu = parse([
+            rule, " Edit file", " AgentPromptOptionsTests.swift", dashes, "  1 -old", "  1 +new", dashes,
+            " Do you want to make this edit to",
+            " AgentPromptOptionsTests.swift?",
+            " ❯ 1. Yes",
+            "   2. No",
+        ])
+        XCTAssertEqual(menu?.question, "Do you want to make this edit to AgentPromptOptionsTests.swift?")
+    }
+
+    func testACommandOrOutputAboveTheQuestionIsNotItsStart() {
+        // agy's approval: the command, indented, above its question.
+        let agy = parse([
+            "   rm -rf ~/Source/tools/cmds/build/DerivedData/cmds-abcdefghijklmnop",
+            "Run this command?",
+            "> 1. Yes",
+            "  2. No",
+        ])
+        XCTAssertEqual(agy?.question, "Run this command?")
+        // Codex: a long output row above its question.
+        let codex = parse([
+            "  └ total 48 drwxr-xr-x  12 user  staff  384 Dec 19 10:00 . and more columns here",
+            "Would you like to run the following command?",
+            "  $ ls -la",
+            "› 1. Yes, proceed (y)",
+            "  2. No, and tell Codex what to do differently (esc)",
+        ])
+        XCTAssertEqual(codex?.question, "Would you like to run the following command?")
+        XCTAssertEqual(codex?.details, "$ ls -la")
+    }
+
+    func testTheSelectorHasNoDetailsWhateverItsQuestionSays() {
+        let rule = String(repeating: "─", count: 60)
+        let menu = parse([rule, "  Ask · Tests", "", "  Do you want to add tests for the parser as well?", "",
+                          "  ❯ 1. Yes", "    2. No", "", "  ↑/↓ to navigate · enter to select · esc to cancel"])
+        XCTAssertEqual(menu?.question, "Do you want to add tests for the parser as well?")
+        XCTAssertNil(menu?.details)
+        // Text between a question and its options is a permission's only for Codex ("Would you like to …").
+        let other = parse(["Should I also update the README?", "It still documents the old --legacy flag.",
+                           "❯ 1. Yes", "  2. No"])
+        XCTAssertNil(other?.details)
+    }
+
+    func testADoubleBoxInsideTheDialogIsPartOfIt() {
+        let rule = String(repeating: "─", count: 60)
+        let dashes = String(repeating: "╌", count: 60)
+        let menu = parse([
+            rule, " Bash command", dashes, "   cat banner.txt", "   ╔════════════╗", "   ║ Show it    ║",
+            "   ╚════════════╝", dashes, "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No",
+        ])
+        XCTAssertEqual(menu?.details?.components(separatedBy: "\n").first, "Bash command")
+    }
+
+    func testAWordWrappedInsideIsTheSameQuestion() {
+        let options = [AgentPromptOptions.Option(number: 1, label: "Yes", selected: true),
+                       AgentPromptOptions.Option(number: 2, label: "No", selected: false)]
+        let at80 = AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "rm build/cmds-abcdefghijklmnopqrst\nuvwxyz")
+        let at60 = AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "rm build/cmds-\nabcdefghijklmnopqrstuvwxyz")
+        XCTAssertEqual(at80, at60)
+    }
 }

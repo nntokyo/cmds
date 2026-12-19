@@ -230,7 +230,9 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   times (negative: ⇧⌘G), returning `find` (`count` as shown, `selected` hit); `keys` (space-separated `esc`, `up`,
   `down`, `tab`, `pageup`, `pagedown`, `home`, `end`; `top` scrolls the live view to the top, `jump` presses the jump-to-newest arrow) queues key events in the chat's window as the keyboard does (local
   monitors and the first responder see them), returning `shown: false` when Esc showed the CLI; the state has
-  `scrollY`, `atBottom`, `composer.stopShown` and `composer.commands` (the slash command list, `> ` before the
+  `scrollY`, `atBottom`, `composer.stopShown`, `composer.details` (what a permission asks to do, as the box shows it; `composer.detailsBox` its `height`, its
+  `text`'s height and whether its `scroller` shows)
+  and `composer.commands` (the slash command list, `> ` before the
   selected one), `jump` (`hidden`, `shown`, `new`); `copy_buttons` presses every copy button (messages, then each
   reply's code blocks) into a private pasteboard and returns what each copied as `copy_buttons`; `hover` draws the
   snapshot with every message's copy buttons shown; `export` writes the conversation's Markdown to that path as Export Chat does

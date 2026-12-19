@@ -33,10 +33,11 @@ public struct AgentPromptOptions: Equatable, Sendable {
     public var question: String?
     public var options: [Option]
     /// What a permission asks to do (#1028), their common indentation removed:
-    /// - the lines between the question and option 1 (Codex shows its command there);
+    /// - Codex's command or edits, the lines between its question ("Would you like to …") and option 1;
     /// - else Claude Code's permission dialog above the question: the lines between the dialog's top edge and the
-    ///   question (the tool and its whole command, the file and its content). Only for a permission (a dashed rule
-    ///   frames the command or content, or the question starts "Do you want to"), not for another question or picker.
+    ///   question (the tool and its command, the file and its content, as far as the screen shows them). Only for a
+    ///   permission (a dashed rule frames the command or content, or the question starts "Do you want to"), never on
+    ///   Claude Code's question selector (AskUserQuestion: its key hint "to navigate · … esc to cancel").
     /// Nil otherwise, so output above a menu never counts.
     public var details: String?
 
@@ -46,14 +47,14 @@ public struct AgentPromptOptions: Equatable, Sendable {
         self.details = details
     }
 
-    /// Equal also when only the details' line breaks or indentation differ: the terminal wraps them again at another
-    /// width, which is not another question.
+    /// Equal also when only the details' white space differs: the terminal wraps them again at another width (also
+    /// inside a long word), which is not another question.
     public static func == (a: AgentPromptOptions, b: AgentPromptOptions) -> Bool {
-        a.question == b.question && a.options == b.options && collapsed(a.details) == collapsed(b.details)
+        a.question == b.question && a.options == b.options && squeezed(a.details) == squeezed(b.details)
     }
 
-    private static func collapsed(_ text: String?) -> String? {
-        text.map { $0.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") }
+    private static func squeezed(_ text: String?) -> String? {
+        text.map { String($0.filter { !$0.isWhitespace }) }
     }
 
     /// Non-blank lines (other than borders) allowed below the last option.
@@ -160,8 +161,16 @@ public struct AgentPromptOptions: Equatable, Sendable {
               let low = numberColumns.min(), let high = numberColumns.max(), high - low <= 1 else { return nil }
 
         let asked = question(above: optionIndices[0], in: lines)
-        let between = asked.map { dedented(Array(lines[($0.last + 1)..<optionIndices[0]])) } ?? nil
+        // Claude Code's question selector (AskUserQuestion) has no details, whatever its question says.
+        let selector = lines.last(where: { !isBlank($0) }).map { last in
+            let lower = last.lowercased()
+            return lower.contains("to navigate") && lower.contains("esc to cancel")
+        } ?? false
+        guard !selector else { return AgentPromptOptions(question: asked?.text, options: options) }
         let permission = asked?.text.hasPrefix("Do you want to") == true
+        // Codex: "Would you like to run the following command?" with the command below it.
+        let codex = asked?.text.hasPrefix("Would you like to") == true
+        let between = codex ? asked.map { dedented(Array(lines[($0.last + 1)..<optionIndices[0]])) } ?? nil : nil
         return AgentPromptOptions(question: asked?.text, options: options,
                                   details: between ?? details(above: asked?.first ?? optionIndices[0], in: lines,
                                                               permission: permission))
@@ -197,7 +206,7 @@ public struct AgentPromptOptions: Equatable, Sendable {
                 if !opensBox(line) {
                     if closesBox(line) { inner += 1 }
                 } else if inner > 0 {
-                    if line.contains(where: { "╭┌".contains($0) }) { inner -= 1 }
+                    if line.contains(where: { "╭┌╔┏╒╓┍┎".contains($0) }) { inner -= 1 }
                 } else if width(line) >= widest {
                     top = i
                     break
@@ -222,16 +231,16 @@ public struct AgentPromptOptions: Equatable, Sendable {
         return top == nil ? "…\n" + text : text
     }
 
-    /// Columns a row takes, without trailing spaces.
+    /// Cells a row takes (a wide character two), without trailing spaces.
     static func width(_ line: String) -> Int {
         var text = Substring(line)
         while text.last == " " { text = text.dropLast() }
-        return text.count
+        return TerminalCells.width(of: String(text))
     }
 
-    /// A box's bottom border (`╰──╯`, `└──┘`).
+    /// A box's bottom border (`╰──╯`, `└──┘`, `╚══╝`, `┗━━┛`).
     static func closesBox(_ line: String) -> Bool {
-        line.contains { "╰└".contains($0) }
+        line.contains { "╰└╚┗╘╙┕┖".contains($0) }
     }
 
     /// A border that can be a box's top: no closing corner (`╰ ╯ └ ┘`) or divider junction (`├ ┤ ┼ ┴`).
@@ -239,10 +248,12 @@ public struct AgentPromptOptions: Equatable, Sendable {
         !line.unicodeScalars.contains { closing.contains($0.value) }
     }
 
-    /// ╰ ╯ └ ┘ ├ ┤ ┼ ┴ ╞ ╡ ╟ ╢ ╠ ╣ ╪ ╫ ╬ ╧ ╨ ╩
+    /// ╰ ╯ └ ┘ ├ ┤ ┼ ┴ ╞ ╡ ╟ ╢ ╠ ╣ ╪ ╫ ╬ ╧ ╨ ╩, and the double and heavy bottoms ╚ ╝ ┗ ┛ ╘ ╛ ╙ ╜ ┕ ┙ ┖ ┚
     private static let closing: Set<UInt32> = [0x2570, 0x256F, 0x2514, 0x2518, 0x251C, 0x2524, 0x253C, 0x2534,
                                                0x255E, 0x2561, 0x255F, 0x2562, 0x2560, 0x2563, 0x256A, 0x256B,
-                                               0x256C, 0x2567, 0x2568, 0x2569]
+                                               0x256C, 0x2567, 0x2568, 0x2569,
+                                               0x255A, 0x255D, 0x2517, 0x251B, 0x2558, 0x255B, 0x2559, 0x255C,
+                                               0x2515, 0x2519, 0x2516, 0x251A]
 
     /// The nearest non-blank line above the first option, if it is text; a line ending in "?" a little higher wins
     /// (Codex shows the command between its question and the options).
@@ -263,19 +274,32 @@ public struct AgentPromptOptions: Equatable, Sendable {
             texts.append((line.trimmingCharacters(in: .whitespaces), i + 1))
         }
         guard let asked = texts.first(where: { $0.text.hasSuffix("?") || $0.text.hasSuffix("？") }) ?? texts.first else { return nil }
-        // A question wrapped in a narrow pane: the rows right above it that run near the screen's width and do not end
-        // a sentence are its start (a short heading such as "Edit file" is not).
+        // A question wrapped in a narrow pane: a row right above it is its start when it was wrapped there, the same
+        // indentation, not the end of a sentence, and too full for the question row's first word (a short heading
+        // such as "Edit file", a command or output above the question are not). The screen's width is its widest row.
         var text = asked.text
         var first = asked.index
-        let wrapWidth = max(20, (lines.map(width).max() ?? 0) * 6 / 10)
+        let columns = lines.map(width).max() ?? 0
         while asked.index - first + 1 < maxQuestionRows, first > 0 {
-            let above = lines[first - 1].trimmingCharacters(in: .whitespaces)
-            guard !above.isEmpty, width(lines[first - 1]) >= wrapWidth, !isBorder(lines[first - 1]),
-                  optionLine(lines[first - 1]) == nil, let end = above.last, !".:?!。：？！".contains(end) else { break }
-            text = above + " " + text
+            let row = lines[first - 1], current = lines[first]
+            let above = row.trimmingCharacters(in: .whitespaces)
+            guard !above.isEmpty, !isBorder(row), optionLine(row) == nil, indentation(row) == indentation(current),
+                  let end = above.last, !".:?!。：？！".contains(end),
+                  width(row) + 1 + firstWordWidth(current) > columns else { break }
+            // Wide characters wrap anywhere: no space where they were cut.
+            let joint = TerminalCells.width(of: end) > 1 ? "" : " "
+            text = above + joint + text
             first -= 1
         }
         return (text, first, asked.index)
+    }
+
+    /// Cells of a row's first word (its first character when that is wide: such text wraps anywhere).
+    private static func firstWordWidth(_ row: String) -> Int {
+        let text = row.drop { $0 == " " || $0 == "\u{00A0}" }
+        guard let first = text.first else { return 0 }
+        if TerminalCells.width(of: first) > 1 { return TerminalCells.width(of: first) }
+        return TerminalCells.width(of: String(text.prefix { $0 != " " }))
     }
 
     // MARK: Lines
