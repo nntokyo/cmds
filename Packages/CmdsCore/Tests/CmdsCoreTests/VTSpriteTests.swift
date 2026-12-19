@@ -5,7 +5,7 @@ import XCTest
 
 /// The sprite glyphs against libghostty's own reference images (`font/sprite/testdata`, copied to
 /// VTFixtures/sprites): each image is a 16 × 16 grid of the cells of a block (U+2500–25FF, U+2800–28FF,
-/// U+E000–E0FF, U+F500–F6FF, U+1FB00–1FBFF) with their padding, drawn by
+/// U+E000–E0FF, U+F500–F6FF, U+1CC00–1CEFF, U+1FB00–1FBFF) with their padding, drawn by
 /// `Face.zig`'s `testDrawRanges` at four sizes (even and odd cells and line thicknesses).
 final class VTSpriteTests: XCTestCase {
     /// (cell width, ascent, descent, thickness) as `testDrawRanges` is called.
@@ -15,6 +15,7 @@ final class VTSpriteTests: XCTestCase {
     static let antialiased = Set<UInt32>([0x256D, 0x256E, 0x256F, 0x2570, 0x2571, 0x2572, 0x2573,
                                           0x25E2, 0x25E3, 0x25E4, 0x25E5, 0x25F8, 0x25F9, 0x25FA, 0x25FF])
         .union(VTSpritePowerline.codepoints).union(UInt32(0xF5D6)...0xF60D).union(VTSpriteLegacy.antialiased)
+        .union(VTSpriteLegacySupplement.antialiased)
     static let antialiasedMaxDiff = 24
     /// The corner and cell diagonals and circles of U+1FB00–1FBFF.
     static let legacyThinLines = Set(UInt32(0x1FBA0)...0x1FBAE).union(UInt32(0x1FBD0)...0x1FBE3)
@@ -46,7 +47,7 @@ final class VTSpriteTests: XCTestCase {
             let m = Self.metrics(width, ascent, descent, thickness)
             let height = ascent + descent
             XCTAssertEqual([m.cellWidth, m.cellHeight, m.boxThickness], [width, height, thickness])
-            for base in [UInt32(0x2500), 0x2800, 0xE000, 0xF500, 0xF600, 0x1FB00] {
+            for base in [UInt32(0x2500), 0x2800, 0xE000, 0xF500, 0xF600, 0x1CC00, 0x1CD00, 0x1CE00, 0x1FB00] {
                 try compare(base: base, m, width, height, thickness)
             }
         }
@@ -85,6 +86,12 @@ final class VTSpriteTests: XCTestCase {
                 // the ink (U+1FBA3 at 9x17).
                 XCTAssertLessThanOrEqual(maxDiff, 36, label)
                 XCTAssertLessThanOrEqual(Double(total), 0.12 * Double(max(ink, 1)), label)
+            } else if VTSpriteLegacySupplement.antialiased.contains(cp) {
+                // The supplement's circle and ellipse pieces and white circle halves: curved lines as wide as the
+                // box line thickness, where the rasterisers differ as for the lines above: measured at most 35 of 255
+                // on a pixel (U+1CC35 at 18x36+4), 8.6% of the ink (U+1CC3B at 9x17+1).
+                XCTAssertLessThanOrEqual(maxDiff, 36, label)
+                XCTAssertLessThanOrEqual(Double(total), 0.1 * Double(max(ink, 1)), label)
             } else if Self.antialiased.contains(cp) {
                 // Measured: at most 19 of 255 on a pixel, under 7% of the glyph's ink (the legacy computing symbols'
                 // mosaics, triangles and fills: at most 17, 5.2%).
@@ -146,7 +153,7 @@ final class VTSpriteTests: XCTestCase {
         // A 1 × 1 cell: dashes fall back to a line, everything stays inside the bitmap.
         let m = Self.metrics(1, 1, 0, 1)
         for cp in Array(UInt32(0x2500)...0x259F) + Array(UInt32(0x2800)...0x28FF) + VTSpriteGeometric.codepoints
-            + VTSpriteLegacy.codepoints.sorted() {
+            + VTSpriteLegacy.codepoints.sorted() + VTSpriteLegacySupplement.codepoints.sorted() {
             XCTAssertNotNil(VTSprite.render(cp, metrics: m))
         }
     }
@@ -168,12 +175,18 @@ final class VTSpriteTests: XCTestCase {
         negative.cellWidth = -5
         negative.boxThickness = -1
         for m in [thin, thick, flat, tall, negative] {
-            for cp in VTSpriteLegacy.codepoints.sorted() { _ = VTSprite.render(cp, metrics: m) }
+            for cp in VTSpriteLegacy.codepoints.sorted() + VTSpriteLegacySupplement.codepoints.sorted() {
+                _ = VTSprite.render(cp, metrics: m)
+            }
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 20)
         XCTAssertTrue(VTSprite.draws(0x1FB93), "unallocated, drawn empty as libghostty does")
         XCTAssertFalse(VTSprite.draws(0x1FBB0))
         XCTAssertFalse(VTSprite.draws(0x1FBF0))
+        XCTAssertFalse(VTSprite.draws(0x1CC1F), "left to the font, as libghostty does")
+        XCTAssertFalse(VTSprite.draws(0x1CE50))
+        XCTAssertFalse(VTSprite.draws(0x1CEB0))
+        XCTAssertTrue(VTSprite.draws(0x1CDE5))
     }
 }
 

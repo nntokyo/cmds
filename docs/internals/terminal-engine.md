@@ -144,8 +144,13 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
      computed from `Metrics.calc` by hand. The symbols for legacy computing, U+1FB00–1FBEF (`VTSpriteLegacy`,
      `draw/symbols_for_legacy_computing.zig`): sextants, eighth blocks, shaded and checkerboard fills match exactly,
      the smooth mosaics, triangles and diagonal fills within 24/255 and 8% (measured 17 and 5.2%), the corner and
-     cell diagonals and circles within 36/255 and 12% (measured 33 and 11.0%). Not yet: the supplement
-     (U+1CC00–1CEAF).
+     cell diagonals and circles within 36/255 and 12% (measured 33 and 11.0%). Their supplement, U+1CC00–1CEAF
+     (`VTSpriteLegacySupplement`, `draw/symbols_for_legacy_computing_supplement.zig`): the box drawing pieces
+     (U+1CC1B–1CC1E, U+1CE16–1CE19), separated quadrants and sextants, octants (U+1CD00–1CDE5) and sixteenth
+     blocks match exactly; the twelfth and quarter circle pieces (U+1CC30–1CC3F), the white circle halves
+     (U+1CE00, U+1CE01) and ellipse halves (U+1CE0B, U+1CE0C) within 36/255 and 10% (measured 35 and 8.6%). The
+     rest of the supplement (U+1CC00–1CC1A, U+1CC1F, U+1CC20, U+1CC40–1CCFF, U+1CE02–1CE0A, U+1CE0D–1CE15,
+     U+1CE1A–1CE50) comes from the font, as in libghostty.
    - **Font metrics** (`VTFontMetrics`): the face read as `font/face/coretext.zig` reads it (`hhea`, `OS/2` with
      its typo metrics when the font asks, `post`; the widest printable ASCII advance; "水" for the ideograph width)
      and the cell computed as `font/Metrics.zig` does (rounded width and height, the line gap split, the baseline
