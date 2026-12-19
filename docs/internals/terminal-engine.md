@@ -141,7 +141,11 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
      circles within 30/255 and 8.4%. The decorations and cursors (`VTSpecialSprite`, `draw/special.zig`):
      underline in five styles, strikethrough, overline, and the block, hollow, bar and underline cursors, the block
      ones `cursorHeight` tall; libghostty has no reference images for them, so the tests check the rows and columns
-     computed from `Metrics.calc` by hand. Not yet: the legacy computing symbols.
+     computed from `Metrics.calc` by hand. The symbols for legacy computing, U+1FB00–1FBEF (`VTSpriteLegacy`,
+     `draw/symbols_for_legacy_computing.zig`): sextants, eighth blocks, shaded and checkerboard fills match exactly,
+     the smooth mosaics, triangles and diagonal fills within 24/255 and 8% (measured 17 and 5.2%), the corner and
+     cell diagonals and circles within 36/255 and 12% (measured 33 and 11.0%). Not yet: the supplement
+     (U+1CC00–1CEAF).
    - **Font metrics** (`VTFontMetrics`): the face read as `font/face/coretext.zig` reads it (`hhea`, `OS/2` with
      its typo metrics when the font asks, `post`; the widest printable ASCII advance; "水" for the ideograph width)
      and the cell computed as `font/Metrics.zig` does (rounded width and height, the line gap split, the baseline

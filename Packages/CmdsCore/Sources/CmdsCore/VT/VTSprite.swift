@@ -72,12 +72,30 @@ public struct VTSpriteCanvas: Equatable {
         }
     }
 
-    mutating func fill(_ build: (CGMutablePath) -> Void) {
+    /// Fills a path (non-zero winding), antialiased, at `value` (a shade; 255 is full).
+    mutating func fill(value: UInt8 = 255, _ build: (CGMutablePath) -> Void) {
         let path = CGMutablePath()
         build(path)
         draw { context in
+            context.setFillColor(gray: 0, alpha: CGFloat(value) / 255)
             context.addPath(path)
             context.fillPath()
+        }
+    }
+
+    /// Every pixel of the bitmap, padding included, turned to its opposite (`Canvas.invert`).
+    mutating func invert() {
+        for index in pixels.indices { pixels[index] = 255 - pixels[index] }
+    }
+
+    /// Empties the padding: what libghostty's glyphs that set their clip to the padding leave out
+    /// (`clip_left = padding_x` and so on, which the atlas and the reference images drop).
+    mutating func clipToCell() {
+        for row in 0..<rows {
+            for column in 0..<stride
+            where row < paddingY || row >= paddingY + height || column < paddingX || column >= paddingX + width {
+                pixels[row * stride + column] = 0
+            }
         }
     }
 
@@ -119,13 +137,13 @@ public struct VTSpriteCanvas: Equatable {
 /// Characters libghostty draws itself instead of taking them from the font (`font/sprite/Face.zig`), so lines
 /// join across cells whatever the font. Ported so far: box drawing (U+2500–257F), block elements (U+2580–259F), the
 /// corner triangles of the geometric shapes, braille patterns (U+2800–28FF), the powerline symbols and branch
-/// drawing (U+F5D0–F60D).
+/// drawing (U+F5D0–F60D) and the symbols for legacy computing (U+1FB00–1FBEF).
 public enum VTSprite {
     /// Whether `codepoint` is drawn here.
     public static func draws(_ codepoint: UInt32) -> Bool {
         (0x2500...0x259F).contains(codepoint) || (0x2800...0x28FF).contains(codepoint)
             || VTSpriteGeometric.codepoints.contains(codepoint) || VTSpritePowerline.codepoints.contains(codepoint)
-            || (0xF5D0...0xF60D).contains(codepoint)
+            || (0xF5D0...0xF60D).contains(codepoint) || VTSpriteLegacy.codepoints.contains(codepoint)
     }
 
     /// The glyph for `codepoint` drawn over `cells` cells of `metrics` (2 for a wide character), with a padding of a
@@ -150,6 +168,7 @@ public enum VTSprite {
             VTSpriteBraille.draw(codepoint, &canvas, width: canvas.width, height: canvas.height)
         case 0xE0B0...0xE0D4: VTSpritePowerline.draw(codepoint, &canvas, metrics)
         case 0xF5D0...0xF60D: VTSpriteBranch.draw(codepoint, &canvas, metrics)
+        case 0x1FB00...0x1FBEF: VTSpriteLegacy.draw(codepoint, &canvas, metrics)
         default: break
         }
     }

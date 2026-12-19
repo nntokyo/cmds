@@ -4,8 +4,8 @@ import ImageIO
 import XCTest
 
 /// The sprite glyphs against libghostty's own reference images (`font/sprite/testdata`, copied to
-/// VTFixtures/sprites): each image is a 16 × 16 grid of the cells of a block (U+2500–25FF, U+2800–28FF) with their
-/// padding, drawn by
+/// VTFixtures/sprites): each image is a 16 × 16 grid of the cells of a block (U+2500–25FF, U+2800–28FF,
+/// U+E000–E0FF, U+F500–F6FF, U+1FB00–1FBFF) with their padding, drawn by
 /// `Face.zig`'s `testDrawRanges` at four sizes (even and odd cells and line thicknesses).
 final class VTSpriteTests: XCTestCase {
     /// (cell width, ascent, descent, thickness) as `testDrawRanges` is called.
@@ -14,8 +14,11 @@ final class VTSpriteTests: XCTestCase {
     /// Drawn with antialiasing (z2d there, Core Graphics here): compared with a tolerance.
     static let antialiased = Set<UInt32>([0x256D, 0x256E, 0x256F, 0x2570, 0x2571, 0x2572, 0x2573,
                                           0x25E2, 0x25E3, 0x25E4, 0x25E5, 0x25F8, 0x25F9, 0x25FA, 0x25FF])
-        .union(VTSpritePowerline.codepoints).union(UInt32(0xF5D6)...0xF60D)
+        .union(VTSpritePowerline.codepoints).union(UInt32(0xF5D6)...0xF60D).union(VTSpriteLegacy.antialiased)
     static let antialiasedMaxDiff = 24
+    /// The corner and cell diagonals and circles of U+1FB00–1FBFF.
+    static let legacyThinLines = Set(UInt32(0x1FBA0)...0x1FBAE).union(UInt32(0x1FBD0)...0x1FBE3)
+        .union(UInt32(0x1FBE8)...0x1FBEF)
 
     static func metrics(_ width: Int, _ ascent: Int, _ descent: Int, _ thickness: Int) -> VTFontMetrics {
         VTFontMetrics(VTFaceMetrics(pxPerEm: 16, cellWidth: Double(width), ascent: Double(ascent),
@@ -43,7 +46,7 @@ final class VTSpriteTests: XCTestCase {
             let m = Self.metrics(width, ascent, descent, thickness)
             let height = ascent + descent
             XCTAssertEqual([m.cellWidth, m.cellHeight, m.boxThickness], [width, height, thickness])
-            for base in [UInt32(0x2500), 0x2800, 0xE000, 0xF500, 0xF600] {
+            for base in [UInt32(0x2500), 0x2800, 0xE000, 0xF500, 0xF600, 0x1FB00] {
                 try compare(base: base, m, width, height, thickness)
             }
         }
@@ -76,8 +79,15 @@ final class VTSpriteTests: XCTestCase {
                 // rasterisers' coverage differs most: measured at most 38 of 255 on a pixel, 8.4% of the ink.
                 XCTAssertLessThanOrEqual(maxDiff, 40, label)
                 XCTAssertLessThanOrEqual(Double(total), 0.1 * Double(max(ink, 1)), label)
+            } else if Self.legacyThinLines.contains(cp) {
+                // Light lines and circles of the legacy computing symbols, a pixel or two wide, where z2d's 4 × 4
+                // samples a pixel and Core Graphics its exact area: measured at most 33 of 255 on a pixel, 11.0% of
+                // the ink (U+1FBA3 at 9x17).
+                XCTAssertLessThanOrEqual(maxDiff, 36, label)
+                XCTAssertLessThanOrEqual(Double(total), 0.12 * Double(max(ink, 1)), label)
             } else if Self.antialiased.contains(cp) {
-                // Measured: at most 19 of 255 on a pixel, under 7% of the glyph's ink.
+                // Measured: at most 19 of 255 on a pixel, under 7% of the glyph's ink (the legacy computing symbols'
+                // mosaics, triangles and fills: at most 17, 5.2%).
                 XCTAssertLessThanOrEqual(maxDiff, Self.antialiasedMaxDiff, label)
                 XCTAssertLessThanOrEqual(Double(total), 0.08 * Double(max(ink, 1)), label)
             } else {
@@ -135,9 +145,35 @@ final class VTSpriteTests: XCTestCase {
     func testTinyCellsDoNotTrap() {
         // A 1 × 1 cell: dashes fall back to a line, everything stays inside the bitmap.
         let m = Self.metrics(1, 1, 0, 1)
-        for cp in Array(UInt32(0x2500)...0x259F) + Array(UInt32(0x2800)...0x28FF) + VTSpriteGeometric.codepoints {
+        for cp in Array(UInt32(0x2500)...0x259F) + Array(UInt32(0x2800)...0x28FF) + VTSpriteGeometric.codepoints
+            + VTSpriteLegacy.codepoints.sorted() {
             XCTAssertNotNil(VTSprite.render(cp, metrics: m))
         }
+    }
+
+    func testLegacyOutOfRangeMetrics() {
+        // No thickness (libghostty would divide by it), absurd thicknesses and sizes: no trap, and quickly.
+        let start = Date()
+        var thin = Self.metrics(9, 15, 2, 1)
+        thin.boxThickness = 0
+        var thick = Self.metrics(9, 15, 2, 1)
+        thick.boxThickness = 1_000_000
+        var flat = Self.metrics(1, 1, 0, 1)
+        flat.cellWidth = 1_000_000
+        flat.cellHeight = 0
+        var tall = Self.metrics(1, 1, 0, 1)
+        tall.cellHeight = 1_000_000
+        tall.cellWidth = 1
+        var negative = Self.metrics(9, 15, 2, 1)
+        negative.cellWidth = -5
+        negative.boxThickness = -1
+        for m in [thin, thick, flat, tall, negative] {
+            for cp in VTSpriteLegacy.codepoints.sorted() { _ = VTSprite.render(cp, metrics: m) }
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 20)
+        XCTAssertTrue(VTSprite.draws(0x1FB93), "unallocated, drawn empty as libghostty does")
+        XCTAssertFalse(VTSprite.draws(0x1FBB0))
+        XCTAssertFalse(VTSprite.draws(0x1FBF0))
     }
 }
 
