@@ -577,6 +577,59 @@ extension APIServer {
             if try params.bool("reconnect") == true { (pane.container.banner as? SSHNoAnswerBannerView)?.onReconnect?() }
             connection.reply(id: id, result: .object(["noAnswerBar": .bool(pane.container.banner is SSHNoAnswerBannerView),
                                                       "watching": .bool(pane.sshAnswer.since != nil)]))
+        case "debug.terminal_mouse":
+            // Tests only (#1047): a mouse event at a terminal cell of the cmds engine through its view's own handlers
+            // (`action`: "move", "down", "up", "flags" (modifiers changed with the pointer there) or "rightdown" (the
+            // right click's selection only: the context menu would wait for a person); `row`, `col`; `mods` as for
+            // debug.terminal_key). Returns the cursor the view's cursor rect shows ("hand" over a link with ⌘ held)
+            // and the selected text.
+            guard let pane = controller.pane(id: try params.required("pane")), let terminal = pane.terminal,
+                  let window = terminal.view.window else { throw RPCError.invalidParams("not a terminal pane") }
+            guard let rect = terminal.cellRect(viewportRow: try params.int("row") ?? 0, column: try params.int("col") ?? 0,
+                                               width: 1) else { throw RPCError.invalidParams("row/col off the grid") }
+            var flags: NSEvent.ModifierFlags = []
+            for mod in (try params.string("mods") ?? "").split(separator: "+") {
+                switch mod {
+                case "cmd": flags.insert(.command)
+                case "shift": flags.insert(.shift)
+                case "ctrl": flags.insert(.control)
+                case "alt": flags.insert(.option)
+                default: throw RPCError.invalidParams("mods: cmd, shift, ctrl or alt joined with +")
+                }
+            }
+            guard let view = terminal.view as? VTTerminalView else { throw RPCError.invalidParams("not the cmds engine") }
+            let location = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+            let action = try params.string("action") ?? "move"
+            let type: NSEvent.EventType? = switch action {
+            case "move": .mouseMoved
+            case "down": .leftMouseDown
+            case "up": .leftMouseUp
+            case "rightdown": .rightMouseDown
+            case "flags": nil
+            default: throw RPCError.invalidParams("action: move, down, up, rightdown or flags")
+            }
+            let time = ProcessInfo.processInfo.systemUptime
+            if let type {
+                guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: flags, timestamp: time,
+                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                                     clickCount: type == .mouseMoved ? 0 : 1, pressure: 1) else {
+                    throw RPCError.invalidParams("no event")
+                }
+                switch type {
+                case .mouseMoved: view.mouseMoved(with: event)
+                case .leftMouseDown: view.mouseDown(with: event)
+                case .leftMouseUp: view.mouseUp(with: event)
+                default: view.selectForContextMenu(event)
+                }
+            } else {
+                view.debugFlagsChanged(flags, at: view.convert(location, from: nil))
+            }
+            // `png`: the view's own drawing written there (drawn offscreen, nothing on screen changes).
+            if let png = try params.string("png"), let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+                try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: png))
+            }
+            connection.reply(id: id, result: ["cursor": .string(view.debugCursor), "selection": .string(view.debugSelection)])
         case "debug.key_equivalent":
             // Tests only: a key event handed to the main menu (no window brought forward); whether an item took it.
             do {

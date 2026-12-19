@@ -362,8 +362,13 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    presses otherwise go to them (libghostty also checks links on a reported release; here every reported press
    keeps its release). The pane opens it first (a path in a preview pane, a server's localhost through its forward,
    as with the default engine), else `VTLinkPolicy` with the default app, or Finder for a file that would run.
-   ⌘-right-click selects the link instead of the word (`right-click-action = context-menu`). Not yet: the hover
-   underline and pointing-hand cursor.
+   ⌘-right-click selects the link instead of the word (`right-click-action = context-menu`). With the link
+   modifiers held the link under the pointer is underlined and the pointer is a hand (`mouseRefreshLinks`: looked up
+   when the cell or the modifiers change, also on ⌘ pressed or let go without a move, not during a drag, and not
+   while the program reports the mouse unless Shift is held); the underline is looked up again on each draw, so it
+   follows the output. An OSC 8 link's underline is its run of cells (libghostty underlines every cell on screen
+   with the same link). The pointer is otherwise the text one, libghostty's default; OSC 22 shapes are not read.
+   `debug.terminal_mouse` drives these through the view's own handlers (right click: its selection only).
    The search model is ported too (`VTSearch`, from `terminal/search`): the plain text with soft wraps joined as
    `PageFormatter` writes it, UTF-8 compared byte for byte with ASCII case ignored, overlapping hits, newest first,
    nothing selected until next (older, from the newest) or previous (newer, from the oldest), both wrapping. Hits

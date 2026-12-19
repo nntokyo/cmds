@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Terminal engine (cmds engine, #1047): with ⌘ held, the link under the pointer is underlined and the pointer becomes
+  a hand; elsewhere the pointer is the text cursor.
+
 ## [0.158.0] - 2026-12-19
 
 ### Added
