@@ -11,6 +11,8 @@ final class LocalModelsMonitor {
 
     /// What the server answered.
     struct Status: Equatable, Sendable {
+        /// The server that answered (an unload goes to it, not to one set since).
+        var endpoint: OllamaEndpoint
         /// "this Mac", or the host (and port) it is on.
         var place: String
         var version: String
@@ -31,6 +33,9 @@ final class LocalModelsMonitor {
     nonisolated static let readLimit: TimeInterval = 4
 
     private var lastRead: Date?
+    /// Reads in a row that got no answer: the last answer stays through one (a busy server missing the limit once),
+    /// so the section does not flicker.
+    private var failures = 0
     private var reading = false
     private var answered = false
     private var endpoint: OllamaEndpoint?
@@ -40,14 +45,20 @@ final class LocalModelsMonitor {
         OllamaEndpoint.resolve(setting: AppSettings.shared.localModelServer, environment: ProcessInfo.processInfo.environment)
     }
 
-    /// The server was chosen, not taken by default.
+    /// The server was chosen, not taken by default (an address that cannot be read counts as not chosen: this Mac is
+    /// read then).
     private static var isChosen: Bool {
-        !AppSettings.shared.localModelServer.isEmpty || ProcessInfo.processInfo.environment["OLLAMA_HOST"] != nil
+        OllamaEndpoint.parse(AppSettings.shared.localModelServer) != nil
+            || OllamaEndpoint.parse(ProcessInfo.processInfo.environment["OLLAMA_HOST"]) != nil
     }
 
-    /// Sizes as Ollama and `cmds llm` give them: decimal gigabytes, one decimal ("5.6 GB").
+    /// Sizes as Ollama and `cmds llm` give them: decimal gigabytes with one decimal ("5.6 GB"), megabytes below one.
     nonisolated static func gigabytes(_ bytes: Int64) -> String {
-        (Double(bytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(1))) + " GB"
+        if bytes < 1_000_000_000 {
+            // "0.0 GB" would read as nothing.
+            return max(1, (Double(bytes) / 1_000_000).rounded()).formatted(.number.precision(.fractionLength(0))) + " MB"
+        }
+        return (Double(bytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(1))) + " GB"
     }
 
     /// The installed models' list starts open: tests draw it (`CMDS_DEBUG_EXPAND_MODELS=1`, DEBUG builds only).
@@ -74,7 +85,13 @@ final class LocalModelsMonitor {
             status = nil
             problem = nil
             answered = false
+            failures = 0
             lastRead = nil
+        } else if let lastRead, now.timeIntervalSince(lastRead) > Self.interval * 6 {
+            // Not read for a while (neither showed): what it said then is not shown as now, Unload buttons included.
+            status = nil
+            problem = nil
+            failures = 0
         }
         guard !reading, lastRead.map({ now.timeIntervalSince($0) >= Self.interval }) ?? true else { return }
         reading = true
@@ -88,7 +105,7 @@ final class LocalModelsMonitor {
                     async let version = client.version()
                     async let loaded = client.loaded()
                     async let installed = client.models()
-                    return Status(place: place, version: try await version, loaded: try await loaded,
+                    return Status(endpoint: endpoint, place: place, version: try await version, loaded: try await loaded,
                                   installed: try await installed.sorted { $0.name < $1.name })
                 })
             } catch {
@@ -106,8 +123,12 @@ final class LocalModelsMonitor {
         case .success(let status):
             self.status = status
             answered = true
+            failures = 0
             problem = nil
         case .failure(let error):
+            failures += 1
+            // One miss keeps the last answer (a busy server); a refused address never had one.
+            if failures == 1, status != nil { return }
             status = nil
             problem = Self.problem(error, place: Self.place(of: endpoint), worthSaying: answered || Self.isChosen)
         }
@@ -129,9 +150,13 @@ final class LocalModelsMonitor {
         }
     }
 
-    /// Frees the memory `model` takes (Ollama loads it again when it is used); the server read again after.
-    func unload(_ model: String) async throws {
-        let endpoint = Self.currentEndpoint()
+    /// Frees the memory `model` takes on `endpoint`, the server whose list showed it (Ollama loads it again when it is
+    /// used); the server read again after. Refused when the setting has moved to another server since, and for a cloud
+    /// model (its request would go to the internet).
+    func unload(_ model: String, on endpoint: OllamaEndpoint) async throws {
+        guard endpoint == Self.currentEndpoint(), !OllamaAPI.namesCloudModel(model) else {
+            throw OllamaError.malformed("not this server's model")
+        }
         try await OllamaClient(endpoint: endpoint).unload(model)
         lastRead = nil
         touch()

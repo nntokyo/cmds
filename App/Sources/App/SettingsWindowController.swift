@@ -1019,7 +1019,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     @objc private func localModelServerChanged() {
         let text = localModelServerField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         // Not a server address: said at once, and the setting kept as it was.
-        if !text.isEmpty, OllamaEndpoint.parse(text) == nil {
+        // A user name or password is refused too: cmds sends none, and it would be kept in plain text.
+        let withScheme = text.contains("://") ? text : "http://" + text
+        if !text.isEmpty, OllamaEndpoint.parse(text) == nil || URL(string: withScheme)?.user != nil {
             NSSound.beep()
             localModelServerField.stringValue = settings.localModelServer
             return

@@ -233,7 +233,7 @@ struct DashboardView: View {
                 } else {
                     VStack(spacing: 8) {
                         ForEach(local.loaded) { model in
-                            LoadedModelRow(model: model, now: snapshot.at)
+                            LoadedModelRow(model: model, endpoint: local.endpoint, now: snapshot.at)
                         }
                     }
                 }
@@ -373,6 +373,7 @@ private struct StateCount: Identifiable {
 @MainActor
 private struct LoadedModelRow: View {
     let model: OllamaLoadedModel
+    let endpoint: OllamaEndpoint
     let now: Date
     @State private var unloading = false
 
@@ -392,26 +393,33 @@ private struct LoadedModelRow: View {
                     .lineLimit(2)
             }
             Spacer(minLength: 6)
-            Button(String(localized: "Unload", comment: "dashboard › Local models (#1121): frees the memory a model takes")) {
-                unloading = true
-                Task {
-                    do { try await LocalModelsMonitor.shared.unload(model.name) } catch { NSSound.beep() }
-                    unloading = false
-                }
-            }
-            .controlSize(.small)
-            .disabled(unloading)
-            .help(String(localized: "Free the memory this model takes; Ollama loads it again when it is used", comment: "dashboard › Local models (#1121): Unload's tooltip"))
-            .accessibilityLabel(String(localized: "Unload \(model.name)", comment: "dashboard › Local models (#1121): VoiceOver of Unload"))
+            if !OllamaAPI.namesCloudModel(model.name) { unloadButton }
         }
         .padding(10)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 
+    private var unloadButton: some View {
+        Button(String(localized: "Unload", comment: "dashboard › Local models (#1121): frees the memory a model takes")) {
+            unloading = true
+            Task {
+                do { try await LocalModelsMonitor.shared.unload(model.name, on: endpoint) } catch { NSSound.beep() }
+                unloading = false
+            }
+        }
+        .controlSize(.small)
+        .disabled(unloading)
+        .help(String(localized: "Free the memory this model takes; Ollama loads it again when it is used", comment: "dashboard › Local models (#1121): Unload's tooltip"))
+        .accessibilityLabel(String(localized: "Unload \(model.name)", comment: "dashboard › Local models (#1121): VoiceOver of Unload"))
+    }
+
     /// "5.2 GB in memory · 100% GPU · unloads in 4 min".
     private var details: String {
-        var parts = [String(localized: "\(LocalModelsMonitor.gigabytes(model.size)) in memory", comment: "dashboard › Local models (#1121): the memory a loaded model takes")]
+        var parts: [String] = []
+        if model.size > 0 {
+            parts.append(String(localized: "\(LocalModelsMonitor.gigabytes(model.size)) in memory", comment: "dashboard › Local models (#1121): the memory a loaded model takes"))
+        }
         if model.size > 0, model.sizeVRAM > 0 {
             let share = Int((Double(model.sizeVRAM) / Double(model.size) * 100).rounded())
             parts.append(String(localized: "\(share)% GPU", comment: "dashboard › Local models (#1121): the share of a loaded model on the GPU"))
