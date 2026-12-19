@@ -7,54 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.157.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.157.0</link>
-      <sparkle:version>181</sparkle:version>
-      <sparkle:shortVersionString>0.157.0</sparkle:shortVersionString>
+      <title>cmds 0.158.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.158.0</link>
+      <sparkle:version>182</sparkle:version>
+      <sparkle:shortVersionString>0.158.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 19 Dec 2026 05:03:29 GMT</pubDate>
+      <pubDate>Sat, 19 Dec 2026 06:01:42 GMT</pubDate>
       <description><![CDATA[
 <h3>新機能</h3>
 <ul>
-<li>チェックポイント：git プロジェクトのフォルダーで動くローカルのペインで Claude Code にプロンプトを送るたびに、プロジェクトのファイル（追跡外を含み、無視したものは除く）を保存します。コミット、ブランチ、ステージ、stash には触れません。「ペイン › チェックポイントを復元…」で変わるファイルを確認して元に戻せます。その後に増えたファイルはゴミ箱へ移り、復元前の状態も先に保存されるので復元を取り消せます。サブモジュール、スパースチェックアウト、Git LFS のリポジトリは対象外です。設定 › エージェント › チェックポイント（#1096）。</li>
-<li>最近の手順：Claude Code のペインのサイドバーのツールチップに最近の手順（「Read a.swift → Bash swift → Edit b.swift」）を表示し、iPhone ではエージェントの下に最新 3 件を表示します。表示はツール名と短い対象（ファイル名、URL のホスト、よく使う開発ツールならコマンド名）だけです（#1096）。</li>
-<li>初回起動：はじめての方に、何から始めるか（ガイドを横に開いてエージェントを使う、iPhone から見る、ターミナルだけ使う）を尋ねます。「ヘルプ › はじめに」でもう一度表示できます（#1096）。</li>
-<li>デバイスの省エネ（#1097、既定でオン、設定 › 一般 › メモリ）：cmds が起動する Android エミュレーターはメモリ 2 GB（AVD の設定より多くはしません）、2 コア、音声とカメラなしで動きます。cmds が起動したシミュレーターとエミュレーターは、デバイス操作、ライブ表示、録画、flutter run が 20 分ないと終了します。自分で起動したデバイスは止めません。</li>
-<li>Claude アカウント画面：各アカウントの 5 時間と 7 日の使用量の列を追加しました（#1095）。</li>
-<li>ターミナルエンジン（cmds エンジン、#1047）：ホイール、検索、キーで履歴をスクロールできます。代替画面ではホイールをプログラムに送ります。</li>
-</ul>
-<h3>不具合の修正</h3>
-<ul>
-<li>Claude を 2 つのアカウントで使うと、5 時間と 7 日の使用量が 1 つしか保存されず、互いに上書きしていました。アカウントごとに保存し、ペインには自分のアカウントの値を表示します（#1095）。</li>
-<li>アカウント切り替えが Claude Code の待機を待っているペインに、いま使っているアカウントへの切り替えを指示すると、待機中の切り替えを取りやめるようにしました（#1095）。</li>
-</ul>
-<h3>セキュリティ</h3>
-<ul>
-<li>ターミナルのリンクを ⌘ クリックしたとき、開くと実行されるもの（アプリ、.command などのスクリプト、インストーラー、実行ファイル）は開かずに Finder で選択するようにしました（#1089）。</li>
+<li>エージェントのターン：「ウインドウ › エージェントのターン」に、どのペインでも Claude Code が答えたプロンプトを新しい順に一覧します。ワークスペース、ペイン、アカウント、モデル、かかった時間、コストを表示し、検索と、表示中のターンの合計コストも出します。プロンプトの内容は保存しません（#1096）。</li>
+<li>開発中のターミナルエンジン（cmds エンジン、#1047、まだ既定では使われません）：⌘Home／⌘End で履歴の先頭と末尾へ、⌘Page Up／⌘Page Down で 1 画面ずつ、⌘↑／⌘↓ でシェルのプロンプト間を移動し、⌘J で選択範囲までスクロールします。選択をペインの上下の端より外へドラッグすると履歴がスクロールし、ペインより長い範囲を選べます。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Checkpoints: each prompt sent to Claude Code in a local pane of a git project saves the project's files without touching commits, branches, staged changes or stash. Pane › Restore Checkpoint… brings them back, and a restore can be undone (#1096).</li>
-<li>Recent steps in the sidebar tooltip of a Claude Code pane and on the iPhone (#1096).</li>
-<li>First run: a new user is asked what to start with; Help › Getting Started asks again (#1096).</li>
-<li>Devices energy saver, on by default: lighter Android emulators, and devices cmds started shut down after 20 idle minutes (#1097).</li>
-<li>Claude Accounts window: a Usage column (#1095).</li>
-<li>cmds terminal engine: scrolling through the history with the wheel, find and keys (#1047).</li>
-</ul>
-<h3>Fixed</h3>
-<ul>
-<li>Claude limits are kept per account; with two accounts they overwrote each other (#1095).</li>
-<li>Asking a pane to switch to the account it already uses drops its waiting switch (#1095).</li>
-</ul>
-<h3>Security</h3>
-<ul>
-<li>⌘-clicking a terminal link to something that would run when opened now selects it in Finder instead of opening it (#1089).</li>
+<li>Agent turns: Window › Agent Turns lists every prompt Claude Code answered in any pane with its workspace, pane, account, model, time and cost, searchable, with the total of the turns shown. Prompts are never kept (#1096).</li>
+<li>cmds terminal engine (in development, not used by default yet): ⌘Home/⌘End, ⌘Page Up/Down, ⌘↑/↓ prompt jumps and ⌘J to the selection; dragging a selection past the edge scrolls the history (#1047).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.157.0/cmds-0.157.0.dmg" length="24439436" type="application/octet-stream" sparkle:edSignature="MlbDzlWInsUup9G04+yGIjN0Dqx4kfDkvJVbC45WJzxexIhAk+SwyJ/FKtfJYP5T9JhhqUfHGsXrCLRpQxQkBA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.158.0/cmds-0.158.0.dmg" length="24547043" type="application/octet-stream" sparkle:edSignature="vcyTT999MpvVHR+wY99ifaIQzNtKdkEquoMWMMxC1UMD8bPSmCMJZ1qaPE6F0OrmlnlRvzYQ+wPW6J8aV4yuBw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: BaX7NX1logNfxW5isx/vVi7GrG+B6yWYfiXDReqPIVCO4jsmnr+bma7YKDPgmdMxJkCXlAO3OLLIBTKtGK+YBg==
-length: 5620
+edSignature: Prr5k2E9GSX6nEqtXh1nsbRIcZOgvl+eVqbbZSatHtNqyutQ3MwdyDUmRB5iAAxFwTlunCuYCI0Xqdq0XrXQCQ==
+length: 2687
 -->

@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.158.0] - 2026-12-19
+
 ### Added
 
 - Terminal engine (cmds engine, #1047): ⌘-click opens a link (an OSC 8 link, a URL or an existing file path) as the
