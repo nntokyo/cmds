@@ -386,6 +386,13 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   something running open a sheet (`sheet: true`; `dismiss_sheet: true` cancels it). `png` draws the tab from its
   model first: a background window gets no display cycles, so a plain picture would show the state before the last
   change.
+- Local models in the dashboard (#1121): never point a test instance at the Ollama you use. Run a stand-in that
+  answers `/api/version`, `/api/ps` and `/api/tags` (and `POST /api/generate` with `keep_alive: 0` for Unload) on a
+  spare port, and start the instance with `--env OLLAMA_HOST=127.0.0.1:<port>`; `debug.console` with `tab:
+  "overview"` and `png` draws the section. `--env CMDS_DEBUG_EXPAND_MODELS=1` opens the installed models' list. The
+  setting is `LocalModelServer` in the instance's suite (`tokyo.n-n.cmds.isolated.<hash>`, the hash taken from the
+  support folder's standardized path: `/tmp/…`, also when `/private/tmp/…` was passed); a name under `.invalid`
+  checks the plain HTTP refusal without any request leaving the Mac.
 - `debug.sidebar_width {width?}` (DEBUG builds) moves the sidebar's edge to `width` (omitted: only reads) and gives
   `{width, fitting, minimum, maximum}`: the width then, the narrowest its content allows and the limits. With a
   schedule whose name is 64 characters long, `fitting` must stay below `minimum` and every width from 180 to 420

@@ -65,6 +65,10 @@ struct DashboardSnapshot: Equatable {
     var cpuPercent: Double?
     var memoryPercent: Double?
     var memoryPressure: Int?
+    /// The local model server's last answer (#1121), and why it did not answer when that is worth saying
+    /// (`LocalModelsMonitor`).
+    var localModels: LocalModelsMonitor.Status?
+    var localModelsProblem: String?
 
     /// Hours ahead the schedule timeline covers.
     static let hoursAhead: Double = 12
@@ -96,7 +100,8 @@ private func finite(_ value: Double?) -> Double? { value.flatMap { $0.isFinite ?
 extension DashboardSnapshot {
     /// The dashboard now. `keepsBoardTimer` false: the caller reads again every few seconds itself, so the team
     /// board's own timer is not started for it (it would sample every pane a second time).
-    static func read(_ controller: AppController, now: Date = Date(), keepsBoardTimer: Bool = true) -> DashboardSnapshot {
+    static func read(_ controller: AppController, now: Date = Date(), keepsBoardTimer: Bool = true,
+                     readsLocalModels: Bool = true) -> DashboardSnapshot {
         let members = controller.teamBoard.info(all: false, group: nil, caller: nil, forAgent: false,
                                                 keepsTimer: keepsBoardTimer).members
         // One card per pane (the board lists each pane once; kept unique for the view's identity).
@@ -140,6 +145,10 @@ extension DashboardSnapshot {
         }
         let stats = controller.systemStats
         let memory = finite(stats.flatMap { $0.memoryTotalBytes > 0 ? Double($0.memoryUsedBytes) / Double($0.memoryTotalBytes) * 100 : nil })
+        // The model server is asked in the background; its last answer shows (a new one at the next read). Not while
+        // the console shows another tab than the overview.
+        let localModels = LocalModelsMonitor.shared
+        if readsLocalModels { localModels.touch(now: now) }
         return DashboardSnapshot(at: now, agents: ordered(agents),
                                  accounts: accounts.map { name, limits in
                                      Account(id: name, limits: limits.values.sorted {
@@ -149,7 +158,8 @@ extension DashboardSnapshot {
                                  upcoming: upcoming, nextSchedule: ahead.first, failures: Array(failures), orders: Array(orders),
                                  // Whole percents, as shown: a tenth more is not a change to draw.
                                  cpuPercent: finite(stats?.cpuPercent)?.rounded(), memoryPercent: memory?.rounded(),
-                                 memoryPressure: stats?.memoryPressure)
+                                 memoryPressure: stats?.memoryPressure, localModels: localModels.status,
+                                 localModelsProblem: localModels.problem)
     }
 
     /// The same to draw as `other`: equal but for the time it was read, unless a minute passed (the timeline's "now"

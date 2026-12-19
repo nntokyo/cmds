@@ -113,9 +113,13 @@ targets:
         NSPrincipalClass: NSApplication
         NSHighResolutionCapable: true
         # Browser panes load plain-http pages (intranet sites, dev servers on a LAN name). Only WebKit's content is
-        # exempt from App Transport Security; the app's own connections (updates, sync, APIs) stay https-only.
+        # exempt from App Transport Security; the app's own connections (updates, sync, APIs) stay https-only, but for
+        # the local network: the dashboard reads the Ollama server the user names (#1121), plain HTTP at `localhost`,
+        # a `.local` name or a name without dots (IP addresses are exempt anyway). A server by a full host name over
+        # plain HTTP is still refused, and the dashboard says so.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
+          NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: cmds syncs terminals to the iOS companion over the local network.
         NSBonjourServices: [_cmds._tcp]
         NSBluetoothAlwaysUsageDescription: cmds lets the iOS companion connect over Bluetooth when Wi‑Fi is off. The connection stays end-to-end encrypted.

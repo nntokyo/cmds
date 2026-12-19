@@ -46,6 +46,29 @@ give a model's details (a gateway that does not pass `/api/show` on) gets no pro
 model runs (`--cloud` sends it anyway). If a reply still says it comes from elsewhere, it is stopped at its first
 line and cmds says that the prompt has gone there. The same applies when the server itself is `ollama.com`.
 
+## In the dashboard and the console
+
+The dashboard (Window › Dashboard) and the console's overview show a **Local models** section while the server
+answers:
+- Ollama's version and where it runs (this Mac, or its host and port);
+- the models in memory, each with the memory it takes, its share on the GPU and when Ollama frees it; **Unload** frees
+  it now (the server loads it again when it is next used; not offered for a cloud model);
+- the installed models, folded under their count: each with its parameters, quantization and size, and "cloud" for
+  the ones that run in Ollama's cloud service.
+
+cmds reads the lists about every 5 seconds while the dashboard or the console's overview shows them, and nothing else:
+no prompt is sent from there. A Mac without Ollama shows no section. When the server stops answering (twice in a row:
+a busy server missing one read keeps its lists), or a server you chose does not answer, the section says so. An
+address with a user name or password is not taken (cmds sends none), nor Ollama's cloud service (`ollama.com`): it is
+not a model server of yours.
+
+The server is the one set in **Settings › Agents › Local models** (a host, `host:port` or URL, read as `OLLAMA_HOST`
+is), else `OLLAMA_HOST` as cmds was started with, else this Mac. macOS lets the app itself use plain HTTP only on the
+local network: `localhost`, an IP address, a `.local` name or a name without dots. For a server by its full host name
+(`gpu.example.com`) give an `https://` address or its IP address; the section says when macOS refused one. The
+setting is the dashboard's and the console's: `cmds llm` and the MCP tools keep using `--host` or `OLLAMA_HOST`, and
+macOS does not limit them this way.
+
 ## From the command line
 
 | Command | What it does |

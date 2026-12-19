@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the model server, on the Mac or the computer `OLLAMA_HOST` names: Ollama's cloud models are marked "cloud" and
   refused (the command line sends to one only with `--cloud`). A prompt longer than Ollama keeps for the model's
   context is reported as cut (`--context` / `context` sets a larger one). See docs/guide/local-models.md.
+- Local models in the dashboard and the console (#1121): a Local models section shows Ollama's version and where it
+  runs, the models in memory (the memory each takes, its share on the GPU, when it is freed, and Unload) and the
+  installed ones ("cloud" marked). It is read about every 5 seconds while shown; the section shows when Ollama answers
+  or was chosen. Settings › Agents › Local models sets the server (else `OLLAMA_HOST`, else this Mac).
 - Console (#1118): View › Toggle Console (⌥⌘0) shows the overview of everything running, now in a sidebar at the right
   of the main window: agents by state with the ones that need you first, accounts' limits, schedules, team orders and
   the Mac's load. It keeps the width you drag it to and stays shown after a restart. Its Chat tab talks to an agent
