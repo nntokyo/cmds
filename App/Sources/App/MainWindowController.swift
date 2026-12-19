@@ -396,7 +396,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// console drawn (cacheDisplay, no screen capture).
     func debugConsole(show: Bool?, png: Bool, windowWidth: Double? = nil, consoleWidth: Double? = nil, tab: String? = nil,
                       pane: String? = nil, type: String? = nil, send: Bool = false, pick: Int? = nil,
-                      dark: Bool = true) async -> [String: JSONValue] {
+                      dark: Bool = true, choose: String? = nil, showPane: Bool = false,
+                      escape: Bool = false) async -> [String: JSONValue] {
         // The window as a person would size it, before showing (the room the console needs): within its smallest
         // size and the screen.
         if let windowWidth, let window {
@@ -419,6 +420,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             console.select(chosen, persist: false)
         }
         if let pane { console.talk(to: pane) }
+        // `choose`: an agent picked in the chat's menu; `show_pane`: its Show Pane pressed.
+        let chose = choose.map { console.chat.debugChoose($0) }
+        let pressedShowPane = showPane ? console.chat.debugShowPane() : nil
+        // `escape`: Esc as typed, through the app's event queue (where the chat's key monitor sees it).
+        if escape, let window, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                            timestamp: ProcessInfo.processInfo.systemUptime,
+                                                            windowNumber: window.windowNumber, context: nil,
+                                                            characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}",
+                                                            isARepeat: false, keyCode: 53) {
+            NSApp.postEvent(event, atStart: false)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
         console.viewIfLoaded?.layoutSubtreeIfNeeded()
         let sent = console.chat.debugType(type, send: send)
         if let pick { console.chat.debugPick(pick) }
@@ -433,6 +446,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                                           "visible": .bool(window?.occlusionState.contains(.visible) == true),
                                           "tab": .string("\(console.tab)"), "chat": .object(console.chat.debugState)]
         if let sent { state["sent"] = .bool(sent) }
+        if let chose { state["chose"] = .bool(chose) }
+        if let pressedShowPane { state["pressed_show_pane"] = .bool(pressedShowPane) }
+        state["focused_pane"] = AppController.shared.focusedPane.map { .string($0.id) } ?? .null
+        state["selected_workspace"] = AppController.shared.selectedWorkspaceID.map(JSONValue.string) ?? .null
         // Read now for the drawing: a test window behind others is not in view, where the console does not read.
         if png, isConsoleShown { console.refresh() }
         if png, isConsoleShown, let data = OffscreenSnapshot.png(of: console.view, dark: dark) {

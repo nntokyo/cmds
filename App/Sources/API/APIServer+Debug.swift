@@ -489,10 +489,13 @@ extension APIServer {
             let pane = try params.string("pane"), type = try params.string("type"), send = try params.bool("send") ?? false
             let windowWidth = try params.double("window_width"), consoleWidth = try params.double("console_width")
             let pick = try params.int("pick"), dark = try params.bool("dark") ?? true
+            let choose = try params.string("choose"), showPane = try params.bool("show_pane") ?? false
+            let escape = try params.bool("escape") ?? false
             Task { @MainActor in
                 await respond(id, to: connection) {
                     .object(await window.debugConsole(show: show, png: png, windowWidth: windowWidth, consoleWidth: consoleWidth,
-                                                      tab: tab, pane: pane, type: type, send: send, pick: pick, dark: dark))
+                                                      tab: tab, pane: pane, type: type, send: send, pick: pick, dark: dark,
+                                                      choose: choose, showPane: showPane, escape: escape))
                 }
             }
         case "debug.sidebar_width":

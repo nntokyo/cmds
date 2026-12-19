@@ -66,6 +66,8 @@ final class ConsoleViewController: NSViewController {
         overview.translatesAutoresizingMaskIntoConstraints = false
         chat.translatesAutoresizingMaskIntoConstraints = false
         chat.onShowPane = { [weak self] paneID in self?.go(to: paneID) }
+        // Esc leaves the console's chat for the pane you were in (it does not switch workspaces).
+        chat.onEscape = { AppController.shared.focusSelectedPaneView() }
         root.addSubview(tabs)
         for content in [overview, chat] as [NSView] {
             root.addSubview(content)
@@ -131,18 +133,23 @@ final class ConsoleViewController: NSViewController {
         if isShown { refresh() }
     }
 
-    /// A click on an agent in the overview: the chat with it.
+    /// A click on an agent in the overview: the chat with it; its pane when it has no conversation the chat can show
+    /// (another agent CLI, a session before its first message).
     func talk(to paneID: String) {
+        guard AppController.shared.pane(id: paneID)?.chatSource != nil else { return go(to: paneID) }
         chat.choose(paneID)
         select(.chat, persist: true)
         chat.focusMessageBox()
     }
 
-    /// The chat's Show CLI: the agent's pane (in whichever workspace). A pane closed meanwhile: a beep, and it goes
-    /// from the lists.
+    /// The chat's Show CLI: the agent's pane (in whichever workspace), as its terminal also when the pane shows its own
+    /// chat. A pane closed meanwhile: a beep, and it goes from the lists.
     func go(to paneID: String) {
         do {
             try AppController.shared.focusPane(id: paneID)
+            if let pane = AppController.shared.pane(id: paneID), pane.chatView != nil {
+                try AppController.shared.setChatShown(pane, false)
+            }
         } catch {
             NSSound.beep()
             refresh()

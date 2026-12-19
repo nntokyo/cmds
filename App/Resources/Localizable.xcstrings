@@ -18228,6 +18228,17 @@
         }
       }
     },
+    "Show Pane" : {
+      "comment" : "console chat (#1118): button that goes to the chosen agent's pane, which has no conversation to show in the console",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペインを表示"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {

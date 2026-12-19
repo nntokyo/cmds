@@ -350,9 +350,13 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   while the window is in view), `visible` (the window is in view: a test window behind others is not, so it does not
   read), `saved_shown` and `saved_width` (kept in the instance's own defaults suite, so a relaunch of the same test
   folder shows it again; only the menu and a drag of the edge save them) and, with `png`, the console drawn (read
-  first). Its chat (#1118): `tab` (`overview`/`chat`), `pane` (the agent it talks to), `type`, `send` (Return in its
-  message box), `pick` (an option's button) and, in `chat`, what it shows: `agents` (the menu), `items`/`kinds` (the
-  conversation as read), `question`/`options`, `draft`, `working`. `dark: false` draws `png` in the Light appearance. Its own timer reads only in view, so the call reads
+  first). Its chat (#1118): `tab` (`overview`/`chat`), `pane` (a click on an agent in the overview), `choose` (an agent
+  picked in the chat's menu), `show_pane` (its Show Pane), `escape` (Esc through the event queue, where the chat's key
+  monitor sees it), `type`, `send` (Return in its message box), `pick` (an option's button) and, in `chat`, what it
+  shows: `agents` (the menu), `selected` (the menu's choice), `items`/`kinds` (the conversation as read),
+  `question`/`options`, `draft`, `working`, `focused` (its message box has the keys), `holds_keys` (the console keeps
+  them while it shows a note), `find_open`; with `focused_pane` and `selected_workspace` beside. To see a chat that
+  cannot be shown, report a `sleep` in a terminal as Codex (`agent.report` with its pid and `{"agent":"codex"}`). `dark: false` draws `png` in the Light appearance. Its own timer reads only in view, so the call reads
   the transcript first. Delete the isolated suite afterwards (`defaults delete tokyo.n-n.cmds.isolated.<hash>`).
 - `debug.sidebar_width {width?}` (DEBUG builds) moves the sidebar's edge to `width` (omitted: only reads) and gives
   `{width, fitting, minimum, maximum}`: the width then, the narrowest its content allows and the limits. With a

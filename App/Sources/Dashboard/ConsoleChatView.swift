@@ -9,6 +9,10 @@ import SwiftUI
 final class ConsoleChatView: NSView {
     private let picker = NSPopUpButton(frame: .zero, pullsDown: false)
     private let emptyLabel = NSTextField(wrappingLabelWithString: "")
+    /// Under the note of an agent without a conversation here (another agent CLI, a Claude Code session before its
+    /// first message): its pane.
+    private let showPaneButton = NSButton(title: String(localized: "Show Pane", comment: "console chat (#1118): button that goes to the chosen agent's pane, which has no conversation to show in the console"),
+                                          target: nil, action: nil)
     private let chatArea = NSView()
     private var chat: ChatTranscriptView?
     /// The pane `chat` was made for.
@@ -19,6 +23,8 @@ final class ConsoleChatView: NSView {
     private var listed: [(id: String, title: String)] = []
     /// Show CLI: the agent's pane in its workspace (the console goes there).
     var onShowPane: ((String) -> Void)?
+    /// Esc in the chat with nothing to stop or answer: the keys back to the workspace.
+    var onEscape: (() -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -26,6 +32,15 @@ final class ConsoleChatView: NSView {
         picker.action = #selector(picked(_:))
         picker.translatesAutoresizingMaskIntoConstraints = false
         picker.setAccessibilityLabel(String(localized: "Agent to talk to", comment: "console (#1118): the menu of agent panes the console's chat talks to"))
+        // As wide as the console, its title cut: a long workspace name never widens the console (it holds its width at
+        // 480; a menu resists at 750 by default).
+        picker.setContentCompressionResistancePriority(.init(250), for: .horizontal)
+        (picker.cell as? NSPopUpButtonCell)?.lineBreakMode = .byTruncatingTail
+        showPaneButton.target = self
+        showPaneButton.action = #selector(showPane)
+        showPaneButton.bezelStyle = .rounded
+        showPaneButton.translatesAutoresizingMaskIntoConstraints = false
+        showPaneButton.isHidden = true
         emptyLabel.alignment = .center
         emptyLabel.textColor = .secondaryLabelColor
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -33,6 +48,7 @@ final class ConsoleChatView: NSView {
         addSubview(picker)
         addSubview(chatArea)
         addSubview(emptyLabel)
+        addSubview(showPaneButton)
         NSLayoutConstraint.activate([
             picker.topAnchor.constraint(equalTo: topAnchor, constant: 6),
             picker.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
@@ -44,6 +60,8 @@ final class ConsoleChatView: NSView {
             emptyLabel.centerYAnchor.constraint(equalTo: chatArea.centerYAnchor),
             emptyLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 24),
             emptyLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -24),
+            showPaneButton.topAnchor.constraint(equalTo: emptyLabel.bottomAnchor, constant: 10),
+            showPaneButton.centerXAnchor.constraint(equalTo: centerXAnchor),
         ])
         showEmpty(String(localized: "No agent is running.", comment: "console chat (#1118): no agent pane to talk to"))
     }
@@ -54,13 +72,15 @@ final class ConsoleChatView: NSView {
     /// The agents to choose from, in the overview's order (the ones that need you first). The chosen one stays while it
     /// is listed; without one, the first that needs you, else the focused pane's agent, else the first.
     func update(agents: [DashboardSnapshot.Agent]) {
-        let items = agents.map { (id: $0.id, title: Self.title($0)) }
+        let items = zip(agents, Self.titles(agents)).map { (id: $0.id, title: $1) }
         if items.map(\.id) != listed.map(\.id) || items.map(\.title) != listed.map(\.title) {
             picker.removeAllItems()
-            for (index, agent) in agents.enumerated() {
-                picker.addItem(withTitle: items[index].title)
-                picker.lastItem?.representedObject = agent.id
-                picker.lastItem?.image = Self.dot(NSColor(agent.state.color))
+            for (agent, item) in zip(agents, items) {
+                // Not `addItem(withTitle:)`: it drops an item with the same title as one already there.
+                let menuItem = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
+                menuItem.representedObject = agent.id
+                menuItem.image = Self.dot(NSColor(agent.state.color))
+                picker.menu?.addItem(menuItem)
             }
             listed = items
         }
@@ -68,9 +88,7 @@ final class ConsoleChatView: NSView {
             let focused = AppController.shared.focusedPane?.id
             paneID = agents.first(where: \.needsYou)?.id ?? agents.first(where: { $0.id == focused })?.id ?? agents.first?.id
         }
-        if let index = listed.firstIndex(where: { $0.id == paneID }), picker.indexOfSelectedItem != index {
-            picker.selectItem(at: index)
-        }
+        selectChosen()
         picker.isHidden = listed.isEmpty
         showChat()
     }
@@ -78,8 +96,19 @@ final class ConsoleChatView: NSView {
     /// Talk to `paneID` (a click on its card in the overview).
     func choose(_ paneID: String) {
         self.paneID = paneID
-        if let index = listed.firstIndex(where: { $0.id == paneID }) { picker.selectItem(at: index) }
+        selectChosen()
         showChat()
+    }
+
+    /// The menu shows the chosen pane (found by its id: titles may repeat).
+    private func selectChosen() {
+        guard let item = picker.itemArray.first(where: { $0.representedObject as? String == paneID }),
+              picker.selectedItem !== item else { return }
+        picker.select(item)
+    }
+
+    @objc private func showPane() {
+        if let paneID { onShowPane?(paneID) }
     }
 
     func focusMessageBox() {
@@ -92,16 +121,21 @@ final class ConsoleChatView: NSView {
         focusMessageBox()
     }
 
-    /// The chosen pane's conversation: a view made for it, following its session; a note when it has none yet.
+    /// The chosen pane's conversation: a view made for it, following its session; a note when it has none yet. The
+    /// keyboard stays in the console when the chat it was in is replaced.
     private func showChat() {
+        let hadKeyboard = chat.map(hasKeyboard) ?? false
         guard let paneID, let pane = AppController.shared.pane(id: paneID) else {
             removeChat()
             showEmpty(String(localized: "No agent is running.", comment: "console chat (#1118): no agent pane to talk to"))
+            if hadKeyboard { holdKeyboard() }
             return
         }
         guard let source = pane.chatSource else {
             removeChat()
-            showEmpty(String(localized: "No conversation in this pane yet.", comment: "console chat (#1118): the chosen agent pane has no session file yet"))
+            showEmpty(String(localized: "No conversation in this pane yet.", comment: "console chat (#1118): the chosen agent pane has no session file yet"),
+                      paneButton: true)
+            if hadKeyboard { holdKeyboard() }
             return
         }
         if let chat, chatPaneID == paneID {
@@ -123,6 +157,7 @@ final class ConsoleChatView: NSView {
             AppController.shared.followSession(view, of: pane, source: source)
         }
         view.onShowCLI = { [weak self] in self?.onShowPane?(paneID) }
+        view.onEscape = { [weak self] in self?.onEscape?() }
         view.translatesAutoresizingMaskIntoConstraints = false
         chatArea.addSubview(view)
         NSLayoutConstraint.activate([
@@ -134,6 +169,25 @@ final class ConsoleChatView: NSView {
         chat = view
         chatPaneID = paneID
         emptyLabel.isHidden = true
+        showPaneButton.isHidden = true
+        if hadKeyboard { view.focusMessageBox() }
+    }
+
+    /// Whether the keys go into `view` (its message box, its find bar, the transcript).
+    private func hasKeyboard(_ view: NSView) -> Bool {
+        guard let responder = window?.firstResponder else { return false }
+        if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView {
+            return field.isDescendant(of: view)
+        }
+        return (responder as? NSView)?.isDescendant(of: view) == true
+    }
+
+    /// Takes the keys while it shows a note: not handed to the window, whose next workspace rebuild would give them
+    /// to a terminal (typing meant for an agent would land there).
+    override var acceptsFirstResponder: Bool { chat == nil }
+
+    private func holdKeyboard() {
+        window?.makeFirstResponder(self)
     }
 
     private func removeChat() {
@@ -142,14 +196,25 @@ final class ConsoleChatView: NSView {
         chatPaneID = nil
     }
 
-    private func showEmpty(_ text: String) {
+    private func showEmpty(_ text: String, paneButton: Bool = false) {
         emptyLabel.stringValue = text
         emptyLabel.isHidden = false
+        showPaneButton.isHidden = !paneButton
     }
 
-    /// "proj — Claude Code (Idle)".
-    private static func title(_ agent: DashboardSnapshot.Agent) -> String {
-        "\(agent.workspaceTitle) — \(agent.agent) (\(agent.state.label))"
+    /// "Claude Code (Idle) — proj": the agent first, so a long workspace name cut at the menu's width leaves it. Agents
+    /// of one kind in one workspace numbered in the order of their panes ("Claude Code 2 (Idle) — proj").
+    static func titles(_ agents: [DashboardSnapshot.Agent]) -> [String] {
+        let keys = agents.map { [$0.workspace, $0.agent] }
+        var panes: [[String]: [String]] = [:]
+        for (agent, key) in zip(agents, keys) { panes[key, default: []].append(agent.id) }
+        // Pane ids are "p" and a number given in order of opening.
+        func opened(_ a: String, _ b: String) -> Bool { (a.count, a) < (b.count, b) }
+        return zip(agents, keys).map { agent, key in
+            let same = (panes[key] ?? []).sorted(by: opened)
+            let number = same.count > 1 ? " \((same.firstIndex(of: agent.id) ?? 0) + 1)" : ""
+            return "\(agent.agent)\(number) (\(agent.state.label)) — \(agent.workspaceTitle)"
+        }
     }
 
     private static func dot(_ color: NSColor) -> NSImage {
@@ -165,6 +230,11 @@ final class ConsoleChatView: NSView {
         var state: [String: JSONValue] = [
             "pane": paneID.map(JSONValue.string) ?? .null, "agents": .array(listed.map { .string($0.title) }),
             "chat": .bool(chat != nil), "note": emptyLabel.isHidden ? .null : .string(emptyLabel.stringValue),
+            // The menu's choice (its pane) and title, and whether Show Pane is offered.
+            "selected": (picker.selectedItem?.representedObject as? String).map(JSONValue.string) ?? .null,
+            "selected_title": picker.selectedItem.map { .string($0.title) } ?? .null,
+            "show_pane": .bool(!showPaneButton.isHidden),
+            "holds_keys": .bool(window?.firstResponder === self),
         ]
         if let chat {
             chat.updateComposer()
@@ -173,6 +243,7 @@ final class ConsoleChatView: NSView {
             state["working"] = .bool(chat.composer.state.working)
             state["focused"] = .bool(chat.window?.firstResponder === chat.composer.textView)
             state["path"] = .string(chat.path)
+            state["find_open"] = .bool(chat.find.isOpen)
             if let question = chat.composer.state.question {
                 state["question"] = question.question.map(JSONValue.string) ?? .null
                 state["options"] = .array(question.options.map { .string("\($0.number). \($0.label)") })
@@ -183,6 +254,21 @@ final class ConsoleChatView: NSView {
 
     /// An option of the question shown, as a click on its button does.
     func debugPick(_ number: Int) { chat?.composer.debugPick(number) }
+
+    /// An agent chosen in the menu, as a person's choice (`picked`).
+    func debugChoose(_ paneID: String) -> Bool {
+        guard let item = picker.itemArray.first(where: { $0.representedObject as? String == paneID }) else { return false }
+        picker.select(item)
+        picked(picker)
+        return true
+    }
+
+    /// Show Pane pressed (when it is offered).
+    func debugShowPane() -> Bool {
+        guard !showPaneButton.isHidden else { return false }
+        showPaneButton.performClick(nil)
+        return true
+    }
 
     /// What the view's timer does while its window is on screen (a test instance's is not): the session check and a
     /// read of the transcript.

@@ -164,8 +164,12 @@ workspace and the console side by side), it does not open (a beep). Showing the 
 widens the window the same way, or hides the console when there is no room.
 
 Its **Chat** tab talks to an agent of any workspace without leaving the one you are in. Pick the agent at the top
-(the ones that need you first; a click on an agent in the overview picks it and opens the tab), read its conversation
-and send it an instruction, answer its questions with their buttons or stop its turn, as in a pane's own chat view.
-**Show CLI** goes to the agent's pane, in whichever workspace that is. The tab you chose stays after cmds restarts.
-While the console is hidden or shows its overview, the chat reads nothing.
+(the ones that need you first; two of one kind in one workspace are numbered, Claude 1 and Claude 2), read its
+conversation and send it an instruction, answer its questions with their buttons or stop its turn, as in a pane's own
+chat view. A click on an agent in the overview picks it and opens the tab; an agent whose conversation the chat cannot
+show (another agent CLI, a Claude Code session before its first message) goes to its pane instead, as **Show Pane**
+does when you pick one. **Show CLI** goes to the agent's pane and its terminal, in whichever workspace that is. Esc,
+with nothing to stop or answer, gives the keys back to the pane you were in; ⌘F searches the console's chat while you
+type in it. The tab you chose stays after cmds restarts. While the console is hidden or shows its overview, the chat
+reads nothing.
 
