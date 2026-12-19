@@ -444,6 +444,17 @@ final class AgentPromptOptionsTests: XCTestCase {
         XCTAssertEqual(menu?.details, "rm -rf build")
     }
 
+    func testTheChatAndAPickReadAWrappedCodexQuestionAlike() {
+        // Codex draws no rule: only the terminal's width joins the question, so both readers need it (#1122).
+        let rows = ["  Would you like to run the following", "  command?", "", "  $ rm -rf build", "",
+                    "› 1. Yes, proceed (y)", "  2. No, and tell Codex what to do differently (esc)"]
+        guard case .question(let chat) = ChatSendGate.verdict(rows: rows, agent: .codex, columns: 40) else {
+            return XCTFail("no question")
+        }
+        XCTAssertEqual(chat.question, "Would you like to run the following command?")
+        XCTAssertEqual(AgentPromptOptions.parse(rows.joined(separator: "\n"), columns: 40)?.question, chat.question)
+    }
+
     func testARowInABoxIsMeasuredInsideTheBox() {
         // In a box 32 cells wide on an 80-column terminal, a row wraps before the box's right side.
         let top = "╭" + String(repeating: "─", count: 30) + "╮", bottom = "╰" + String(repeating: "─", count: 30) + "╯"

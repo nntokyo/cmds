@@ -183,8 +183,11 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         // The question shown, read again at another width (a resize): its view stays, and this reading is kept, so a
         // later question at this width is compared with it exactly (`AgentPromptOptions ==`).
         if !force, new == state, let question = new.question, question.columns != state.question?.columns {
+            let redraw = question.details != state.question?.details
             state.question = question
             if keyPicked != nil { keyPicked = question }
+            // What a click approves is what the box shows: the new reading's text, without announcing it again.
+            if redraw { showQuestion(question) }
         }
         guard force || new != state else { return }
         // A note about the question shown goes with it (the "not sent" note stays until the next send).

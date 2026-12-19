@@ -39,7 +39,8 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
     /// One question, one choice, nothing typed yet: the only form a manager agent may answer (`team answer`).
     public var isSimpleChoice: Bool { !severalQuestions && !multipleChoice && !editingOwnAnswer }
 
-    public static func parse(_ screen: String) -> ClaudeQuestionScreen? {
+    /// `columns`: the terminal's width, as the chat reads the question with it (a pick names the question).
+    public static func parse(_ screen: String, columns: Int? = nil) -> ClaudeQuestionScreen? {
         let rows = screen.components(separatedBy: "\n").map { AgentPromptOptions.unframed($0) }
         let width = rows.map(\.count).max() ?? 0
         guard width > 0,
@@ -47,7 +48,9 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
         let block = Array(rows[(rule + 1)...])
         let lines = block.filter { !AgentPromptOptions.isBlank($0) }
         guard let first = lines.first?.trimmingCharacters(in: .whitespaces),
-              let last = lines.last?.trimmingCharacters(in: .whitespaces).lowercased() else { return nil }
+              lines.last != nil else { return nil }
+        // The key hint, also wrapped over the last rows in a narrow pane (matched without spaces).
+        let last = hintText(lines)
         // The heading: `Ask · Color` or `Ask  Fruits   Size   Submit`.
         let heading: String
         let several: Bool
@@ -60,12 +63,12 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
         } else {
             return nil
         }
-        guard !heading.isEmpty, last.contains("esc to cancel"), last.contains("to navigate"),
+        guard !heading.isEmpty, last.contains("esctocancel"), last.contains("tonavigate"),
               let menu = AgentPromptOptions.parse(lines: block) else { return nil }
         // Every word of a permission prompt keeps it out: never take one for a question.
         let lower = block.joined(separator: "\n").lowercased()
         guard !AskDetector.claudePermission.contains(where: lower.contains) else { return nil }
-        let multiple = last.contains("space to toggle")
+        let multiple = last.contains("spacetotoggle")
             || menu.options.contains { $0.label.hasPrefix("[ ]") || $0.label.hasPrefix("[✔]") }
         let own = menu.options.first { option in
             let label = option.label.hasPrefix("[") ? String(option.label.drop { $0 != "]" }.dropFirst()) : option.label
@@ -73,8 +76,8 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
         }
         // The question as the chat reads it from the whole screen (`AgentPromptOptions.parse`): a pick names it.
         return ClaudeQuestionScreen(heading: heading, severalQuestions: several, multipleChoice: multiple,
-                                    editingOwnAnswer: last.contains("enter to submit"),
-                                    question: AgentPromptOptions.parse(screen)?.question ?? menu.question,
+                                    editingOwnAnswer: last.contains("entertosubmit"),
+                                    question: AgentPromptOptions.parse(screen, columns: columns)?.question ?? menu.question,
                                     options: menu.options, ownAnswerNumber: own?.number)
     }
 
@@ -90,7 +93,7 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
     ///
     /// A digit does nothing there; ↑/↓ and Return pick. Recognised only in full: the `Question N/M:` heading right
     /// below the last rule, the options, and the key hint as one of the last two lines (agy's status line follows).
-    public static func parseAntigravity(_ screen: String) -> ClaudeQuestionScreen? {
+    public static func parseAntigravity(_ screen: String, columns: Int? = nil) -> ClaudeQuestionScreen? {
         let rows = screen.components(separatedBy: "\n").map { AgentPromptOptions.unframed($0) }
         let width = rows.map(\.count).max() ?? 0
         guard width > 0,
@@ -114,19 +117,25 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
                                         || menu.options.contains { $0.label.hasPrefix("[ ]") || $0.label.hasPrefix("[x]") },
                                     editingOwnAnswer: lower.contains("submit"),
                                     // As the chat reads it (`AgentPromptOptions`, the whole screen): a pick names it.
-                                    question: AgentPromptOptions.parse(screen)?.question ?? menu.question,
+                                    question: AgentPromptOptions.parse(screen, columns: columns)?.question ?? menu.question,
                                     options: menu.options, ownAnswerNumber: own?.number)
     }
 
     /// agy's option for an answer of one's own.
     static let antigravityOwnAnswerLabel = "Write-in"
 
-    /// The screen's last line is the selector's key hint ("↑/↓ to navigate · … · esc to cancel"), recognised or not:
-    /// a digit must not be typed there (it would become text). Permission prompts end in "Esc to cancel · Tab to amend".
+    /// The screen ends with the selector's key hint ("↑/↓ to navigate · … · esc to cancel", also wrapped over its last
+    /// rows), recognised or not: a digit must not be typed there (it would become text). Permission prompts end in
+    /// "Esc to cancel · Tab to amend".
     public static func hasSelectorHint(_ screen: String) -> Bool {
-        guard let last = screen.components(separatedBy: "\n").last(where: { !AgentPromptOptions.isBlank($0) })?
-            .lowercased() else { return false }
-        return last.contains("to navigate") && last.contains("esc to cancel")
+        let hint = hintText(screen.components(separatedBy: "\n").filter { !AgentPromptOptions.isBlank($0) })
+        return hint.contains("tonavigate") && hint.contains("esctocancel")
+    }
+
+    /// The last rows of a screen (where its key hint is, wrapped over two or three in a narrow pane), lowercased and
+    /// without spaces.
+    static func hintText(_ lines: [String]) -> String {
+        String(lines.suffix(3).joined().lowercased().filter { !$0.isWhitespace })
     }
 
     /// A row of `─` across the screen (the line above Claude Code's input box and its selectors).

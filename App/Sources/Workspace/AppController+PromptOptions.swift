@@ -24,10 +24,13 @@ extension AppController {
         // Claude Code's selector or, with agy in front, agy's (#1018): picked with ↑/↓ and Return; a digit would be
         // text or nothing.
         let antigravity = Self.runsAntigravity(pane, terminal)
-        guard let selector = Self.selector(screen, antigravity: antigravity) else {
+        // Read at the terminal's width, as the chat read the question the person answers (a wrapped one is joined).
+        let columns = terminal.gridSize?.cols
+        guard let selector = Self.selector(screen, antigravity: antigravity, columns: columns) else {
             // A selector the rules do not recognise in full: a digit would become text there.
             if ClaudeQuestionScreen.hasSelectorHint(screen) { return .cannotDrive }
-            if let menu = AgentPromptOptions.parse(screen), !Self.shows(menu.options, menu.question, number, label, question) {
+            if let menu = AgentPromptOptions.parse(screen, columns: columns),
+               !Self.shows(menu.options, menu.question, number, label, question) {
                 return .changed
             }
             terminal.typeText("\(number)")
@@ -40,8 +43,9 @@ extension AppController {
         return .pressing
     }
 
-    private static func selector(_ screen: String, antigravity: Bool) -> ClaudeQuestionScreen? {
-        ClaudeQuestionScreen.parse(screen) ?? (antigravity ? ClaudeQuestionScreen.parseAntigravity(screen) : nil)
+    private static func selector(_ screen: String, antigravity: Bool, columns: Int?) -> ClaudeQuestionScreen? {
+        ClaudeQuestionScreen.parse(screen, columns: columns)
+            ?? (antigravity ? ClaudeQuestionScreen.parseAntigravity(screen, columns: columns) : nil)
     }
 
     /// The interactive Antigravity CLI is in front in the pane (a shell showing the same text is not agy's selector).
@@ -68,7 +72,7 @@ extension AppController {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pickCheckInterval) { [weak self] in
             guard let self, let terminal = self.pane(id: paneID)?.terminal,
                   let screen = terminal.liveScreenText(),
-                  let now = Self.selector(screen, antigravity: antigravity),
+                  let now = Self.selector(screen, antigravity: antigravity, columns: terminal.gridSize?.cols),
                   now.heading == selector.heading, now.question == selector.question,
                   now.options.map(\.label) == selector.options.map(\.label) else { return }
             if now.options.first(where: \.selected)?.number == number {
