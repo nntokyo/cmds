@@ -40,7 +40,13 @@ enum AgentHook {
     static func claudeStatus(_ ctx: Context) {
         guard let pane = ctx.envPane else { return } // not inside cmds
         let input = readStandardInput(deadline: Date().addingTimeInterval(stdinDeadline))
-        guard let usage = ClaudeStatusLine.usage(fromJSON: input) else { return }
+        guard var usage = ClaudeStatusLine.usage(fromJSON: input) else { return }
+        // The last tool calls (#1096), read here from the transcript Claude Code names: the app never reads files a
+        // payload names. Tool and a short target only (`AgentStep`).
+        if let root = try? JSONDecoder().decode(JSONValue.self, from: input),
+           let path = root["transcript_path"]?.stringValue, path.hasSuffix(".jsonl") {
+            usage.steps = AgentStep.fromClaudeTranscript(path: (path as NSString).expandingTildeInPath)
+        }
         var params: [String: JSONValue] = ["pane": .string(pane)]
         params["usage"] = try? JSONValue.from(usage)
         guard params["usage"] != nil else { return }

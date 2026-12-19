@@ -17690,6 +17690,17 @@
         }
       }
     },
+    "Recent steps: %@" : {
+      "comment" : "sidebar agent tooltip (#1096)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近の操作：%@"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {
