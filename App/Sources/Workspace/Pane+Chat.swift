@@ -442,18 +442,22 @@ extension AppController {
         }
         state["format"] = .string(format)
         let composer = view.composer.state
-        let detailsBox: JSONValue = view.composer.debugDetailsBox.map { box in .object(box.mapValues { JSONValue.number($0) }) } ?? .null
-        state["composer"] = .object([
+        // Built in parts: one literal of all of them is too much for the type checker.
+        var composerState: [String: JSONValue] = [
             "blocked": composer.blocked.map(JSONValue.string) ?? .null, "working": .bool(composer.working),
-            "question": composer.question.map { question in .array(question.options.map { .string("\($0.number) \($0.label)") }) } ?? .null,
-            "details": composer.question?.details.map(JSONValue.string) ?? .null,
-            "detailsBox": detailsBox,
             "draft": .string(view.composer.draft), "focused": .bool(view.window?.firstResponder === view.composer.textView),
             "stopShown": .bool(view.composer.stopButtonIfShown != nil),
-            "workingBadge": view.debugWorkingBadge.map(JSONValue.string) ?? .null,
-            "note": view.composer.noteShown.map(JSONValue.string) ?? .null,
-            "commands": .array(view.composer.debugCommands.map { .string($0) }),
-        ])
+        ]
+        let options: JSONValue = composer.question.map { question in
+            .array(question.options.map { .string("\($0.number) \($0.label)") })
+        } ?? .null
+        composerState["question"] = options
+        composerState["details"] = composer.question?.details.map(JSONValue.string) ?? .null
+        composerState["detailsBox"] = view.composer.debugDetailsBox.map { box in .object(box.mapValues { JSONValue.number($0) }) } ?? .null
+        composerState["workingBadge"] = view.debugWorkingBadge.map(JSONValue.string) ?? .null
+        composerState["note"] = view.composer.noteShown.map(JSONValue.string) ?? .null
+        composerState["commands"] = .array(view.composer.debugCommands.map { .string($0) })
+        state["composer"] = .object(composerState)
         if let sent { state["sent"] = .bool(sent) }
         if snapshot {
             // In a window that is never shown, so the copy has a fixed size as in a pane.
