@@ -183,7 +183,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
                 column += width
             }
         }
-        drawCursor(foreground)
+        drawCursor(foreground, at: frame.cursor)
     }
 
     /// libghostty's defaults for `search-background`, `search-selected-background` and their foregrounds.
@@ -219,9 +219,9 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     /// The cursor blended over its cell (outlined while the view is not focused), and the input method's marked
     /// text at the cursor, underlined.
-    private func drawCursor(_ color: NSColor) {
-        // Not drawn while the viewport is scrolled back past it.
-        guard let cursor = session.viewportCursorPosition,
+    private func drawCursor(_ color: NSColor, at cursor: (row: Int, col: Int)?) {
+        // Not drawn while the viewport is scrolled back past it; taken with the rows, so it sits on them.
+        guard let cursor,
               let rect = cellRect(row: cursor.row, column: cursor.col, width: 1) else { return }
         if hasMarkedText() {
             let text = markedText.string

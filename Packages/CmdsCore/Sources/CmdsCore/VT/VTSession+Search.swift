@@ -82,7 +82,7 @@ extension VTSession {
     /// agree (libghostty's renderer takes its frame the same way): the rows shown with their style runs, the
     /// selected cells per row and the search hits per row.
     public func visibleFrame() -> (rows: [StyledRow], selection: [(row: Int, columns: ClosedRange<Int>)],
-                                   hits: [VTSearchRowHighlight]) {
+                                   hits: [VTSearchRowHighlight], cursor: (row: Int, col: Int)?) {
         let search = searchRunner.published
         let frame = withTerminal { terminal in
             let screen = terminal.screen
@@ -91,10 +91,11 @@ extension VTSession {
                     ? (VTSearch.firstRow(of: screen), screen.viewportTop, screen.rows, screen.columns)
                     : nil
             }
-            return (rows: screen.viewportStyledRows(), selection: Self.selectionRows(of: screen), layout: layout)
+            return (rows: screen.viewportStyledRows(), selection: Self.selectionRows(of: screen), layout: layout,
+                    cursor: Self.viewportCursor(of: screen))
         }
-        guard let search, let layout = frame.layout else { return (frame.rows, frame.selection, []) }
-        return (frame.rows, frame.selection, Self.rowHighlights(of: search, layout: layout))
+        guard let search, let layout = frame.layout else { return (frame.rows, frame.selection, [], frame.cursor) }
+        return (frame.rows, frame.selection, Self.rowHighlights(of: search, layout: layout), frame.cursor)
     }
 
     private static func rowHighlights(of search: VTSearch,
@@ -235,6 +236,8 @@ final class VTSearchRunner: @unchecked Sendable {
             guard search.rowsAreValid(in: terminal.screen) else { return false }
             let first = VTSearch.firstRow(of: terminal.screen)
             let start = match.start.row - first, end = match.end.row - first
+            // A hit whose rows are gone (pruned) is not scrolled to.
+            guard end >= 0, start < terminal.screen.screenRowCount else { return false }
             let top = terminal.screen.viewportTop
             if start < top + terminal.screen.rows, end >= top { return false }
             let before = (top, terminal.screen.viewportIsActive)

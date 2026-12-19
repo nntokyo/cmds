@@ -151,6 +151,27 @@ final class VTViewportTests: XCTestCase {
         XCTAssertEqual(t.screen.viewportText, "3\n4\n5")
     }
 
+    func testHistoryChangesOnTheAlternateScreenReachThePrimaryViewport() {
+        // History 1...7, grid 8 9 10; the primary screen shows 5 6 7 while a full-screen program runs.
+        var t = terminal(lines(1...10))
+        t.screen.scrollViewport(.row(4))
+        write(&t, "\u{1B}[?1049h")
+        t.screen.scrollbackLimit = 5  // 1 2 go: 3...7 stay
+        write(&t, "\u{1B}[?1049l")
+        XCTAssertEqual(t.screen.viewportText, "5\n6\n7", "the same rows, not the output")
+
+        t.screen.scrollViewport(.row(0))  // 3 4 5
+        write(&t, "\u{1B}[?1049h")
+        t.screen.scrollbackLimit = 2      // 3 4 5 go: 6 7 stay
+        write(&t, "\u{1B}[?1049l")
+        XCTAssertEqual(t.screen.viewportTop, 0, "a pinned row that went stays at the top")
+        XCTAssertEqual(t.screen.viewportText, "6\n7\n8")
+
+        t.screen.scrollViewport(.row(0))
+        write(&t, "\u{1B}[?1049h\u{1B}[3J\u{1B}[?1049l")
+        XCTAssertTrue(t.screen.viewportIsActive, "no history left: it follows the output")
+    }
+
     func testDeltaPrompt() {
         let prompt = "\u{1B}]133;A\u{7}"
         let output = "\u{1B}]133;C\u{7}"

@@ -12,7 +12,7 @@ public struct VTScrollWheel: Sendable {
 
     public init() {}
 
-    /// Rows (`y`, positive: up, towards older output) and columns (`x`, positive: right) for an event's deltas (as
+    /// Rows (`y`, positive: up, towards older output) and columns (`x`, AppKit's sign: positive scrolls left) for an event's deltas (as
     /// the view passes them to libghostty: AppKit's `scrollingDelta`, precise ones doubled) and the cell's size in
     /// pixels.
     public mutating func deltas(x: Double, y: Double, precise: Bool, cellWidth: Double, cellHeight: Double)
@@ -77,11 +77,16 @@ extension VTSession {
     @discardableResult
     public func sendAlternateScroll(rows: Int) -> Bool {
         guard rows != 0 else { return false }
+        // Sent under the same lock as the modes are checked: the program may have left the alternate screen since
+        // `wheelTarget` was read, and the shell must not get cursor keys.
         let bytes: [UInt8] = withTerminal { terminal in
+            guard terminal.screen.onAlternateScreen, terminal.mouseTracking == nil, terminal.alternateScroll else {
+                return []
+            }
             let key = (terminal.applicationCursorKeys ? "\u{1B}O" : "\u{1B}[") + (rows > 0 ? "A" : "B")
             return Array(String(repeating: key, count: abs(rows)).utf8)
         }
-        return send(bytes)
+        return bytes.isEmpty ? false : send(bytes)
     }
 }
 #endif

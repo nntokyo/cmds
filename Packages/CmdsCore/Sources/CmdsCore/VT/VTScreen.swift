@@ -85,6 +85,7 @@ public struct VTScreen: Sendable {
             scrollback.setLimit(scrollbackLimit)
             // The oldest rows dropped by a smaller limit leave the top of the primary screen's rows.
             if !onAlternateScreen { removedRows += before - scrollback.count }
+            else { shiftInactiveViewport(removed: before - scrollback.count) }
             normalizeViewport()
         }
     }
@@ -628,6 +629,8 @@ public struct VTScreen: Sendable {
             // The history's rows leave the top of the primary screen's rows (the alternate screen has none).
             if !onAlternateScreen { removedRows += scrollback.count }
             scrollback.removeAll()
+            // The primary screen, kept while the alternate one is shown, follows the output again: no history.
+            if onAlternateScreen { inactive.viewportRow = nil }
             normalizeViewport()
         default: break
         }
@@ -786,6 +789,15 @@ public struct VTScreen: Sendable {
         pendingWrap = false
         // In origin mode the cursor must stay inside the screen's own region.
         if originMode { cursorRow = min(max(cursorRow, scrollTop), scrollBottom) }
+    }
+
+    /// The primary screen's viewport kept while the alternate screen is shown, after `removed` of its oldest history
+    /// rows went: it keeps its row, stays at the top when that row went, and follows the output when no history row
+    /// is left above the grid.
+    mutating func shiftInactiveViewport(removed: Int) {
+        guard removed > 0, let row = inactive.viewportRow else { return }
+        let shifted = max(row - removed, 0)
+        inactive.viewportRow = shifted < scrollback.count ? shifted : nil
     }
 
     /// Blanks the shown screen (1047 leaving, 1049 entering), with the current background.

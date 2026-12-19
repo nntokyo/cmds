@@ -20,11 +20,13 @@ extension VTSession {
 
     /// The cursor's cell in the viewport; nil while the viewport is scrolled back so far it is not in it.
     public var viewportCursorPosition: (row: Int, col: Int)? {
-        withTerminal { terminal in
-            let screen = terminal.screen
-            let row = screen.historyRowCount + screen.cursorRow - screen.viewportTop
-            return row >= 0 && row < screen.rows ? (row, screen.cursorColumn) : nil
-        }
+        withTerminal { Self.viewportCursor(of: $0.screen) }
+    }
+
+    /// The cursor's cell in the viewport; nil while it is scrolled out of view.
+    static func viewportCursor(of screen: VTScreen) -> (row: Int, col: Int)? {
+        let row = screen.historyRowCount + screen.cursorRow - screen.viewportTop
+        return row >= 0 && row < screen.rows ? (row, screen.cursorColumn) : nil
     }
 
     /// Moves the viewport (`PageList.scroll`); returns whether its top row changed.
