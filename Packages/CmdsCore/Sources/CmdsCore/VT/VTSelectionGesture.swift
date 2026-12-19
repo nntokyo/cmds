@@ -133,7 +133,7 @@ public struct VTSelectionGesture: Sendable {
     /// `pixelFromFloat`: negative and NaN to 0.
     private static func pixel(_ value: Double) -> Int {
         guard !value.isNaN, value > 0 else { return 0 }
-        return value >= Double(Int32.max) ? Int(Int32.max) : Int(value)
+        return value >= Double(UInt32.max) ? Int(UInt32.max) : Int(value) // pixelFromFloat: a u32
     }
 
     // MARK: Drag selections
@@ -142,7 +142,7 @@ public struct VTSelectionGesture: Sendable {
     /// on; a rectangle compares columns only. Nil when no cell is crossed.
     static func dragSelection(click: VTSelection.Point, drag: VTSelection.Point, clickX: Int, dragX: Int,
                               rectangle: Bool, geometry: Geometry, screen: VTScreen) -> VTSelection? {
-        guard geometry.columns > 0, geometry.cellWidth > 0 else { return nil }
+        guard geometry.columns > 0, geometry.cellWidth > 0, screen.columns > 0 else { return nil }
         let threshold = Int((Double(geometry.cellWidth) * 0.6).rounded())
         let maxX = geometry.columns * geometry.cellWidth - 1
         let dragFraction = min(maxX, max(dragX - geometry.paddingLeft, 0)) % geometry.cellWidth

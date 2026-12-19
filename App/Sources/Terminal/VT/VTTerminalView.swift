@@ -40,9 +40,12 @@ final class VTTerminalView: NSView, NSTextInputClient {
     /// The grid and cell size last sent to the session.
     private var sentSize: (rows: Int, columns: Int, width: Int, height: Int)?
     private var confirmation: NSAlert?
-    /// Clicks and drags selecting text, and the buttons held (for mouse reports).
+    /// Clicks and drags selecting text.
     private var gesture = VTSelectionGesture()
-    private var pressedButtons: Set<VTMouseButton> = []
+    /// Buttons whose press went to the program: their drags and release go there too, whatever Shift or the
+    /// program's mouse mode do meanwhile, so every press it got has its release.
+    private var capturedButtons: Set<VTMouseButton> = []
+    private var trackingArea: NSTrackingArea?
     /// The click only moved the keyboard focus here: its drag and release select nothing.
     private var focusClick = false
 
@@ -121,7 +124,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         dirtyRect.fill()
         let rows = session.visibleStyledRows()
         let selected = Dictionary(session.visibleSelection().map { ($0.row, $0.columns) }) { first, _ in first }
-        let highlight = window?.firstResponder === self
+        let highlight = window?.firstResponder === self && window?.isKeyWindow == true && NSApp.isActive
             ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor
         for (index, row) in rows.enumerated() {
             let y = padding + CGFloat(index) * cell.height
@@ -139,7 +142,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
             if let columns = selected[index] {
                 highlight.setFill()
                 NSRect(x: padding + CGFloat(columns.lowerBound) * cell.width, y: y,
-                       width: CGFloat(columns.count) * cell.width, height: cell.height).fill()
+                       width: CGFloat(columns.count) * cell.width, height: cell.height).fill(using: .sourceOver)
             }
             var column = 0, runIndex = 0
             for character in row.text {
@@ -228,9 +231,13 @@ final class VTTerminalView: NSView, NSTextInputClient {
     // MARK: Mouse
 
     override func updateTrackingAreas() {
-        trackingAreas.forEach { removeTrackingArea($0) }
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .inVisibleRect, .activeAlways],
-                                       owner: self, userInfo: nil))
+        // Only this view's own area (AppKit keeps others for tooltips and cursor rects); moves only while the
+        // window is key, so a program is not told about a pointer passing over a window in the background.
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, .inVisibleRect, .activeInKeyWindow],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        trackingArea = area
         super.updateTrackingAreas()
     }
 
@@ -243,6 +250,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     /// The grid cell under the event, clamped to the grid (libghostty's `posToViewport`).
     private func viewportPoint(_ event: NSEvent) -> VTSelection.Point {
         let point = convert(event.locationInWindow, from: nil), grid = session.gridSize
+        guard cell.width > 0, cell.height > 0 else { return VTSelection.Point(row: 0, column: 0) }
         let column = Int(((point.x - padding) / cell.width).rounded(.down))
         let row = Int(((point.y - padding) / cell.height).rounded(.down))
         return VTSelection.Point(row: min(max(row, 0), max(grid.rows - 1, 0)),
@@ -270,7 +278,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         geometry.paddingBottom = geometry.height > pad + gridHeight ? geometry.height - pad - gridHeight : 0
         let mouseEvent = VTMouseEvent(action: action, button: button, mods: Self.mods(event.modifierFlags),
                                       x: Float(pixel.x), y: Float(pixel.y))
-        session.mouse(mouseEvent, geometry: geometry, anyButtonPressed: !pressedButtons.isEmpty)
+        session.mouse(mouseEvent, geometry: geometry, anyButtonPressed: !capturedButtons.isEmpty)
     }
 
     private func selectionChanged(_ changed: Bool) {
@@ -291,8 +299,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
         focusClick = keyboardRedirect == nil && window.firstResponder !== self && NSApp.isActive && window.isKeyWindow
         window.makeFirstResponder(target)
         guard !focusClick, !closed else { return }
-        pressedButtons.insert(.left)
         if reportsMouse(event) {
+            capturedButtons.insert(.left)
             clearSelection()
             gesture.reset()
             report(.press, .left, event)
@@ -313,8 +321,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     override func mouseDragged(with event: NSEvent) {
         guard !focusClick, !closed else { return }
-        if reportsMouse(event) {
-            report(.motion, .left, event)
+        if capturedButtons.contains(.left) {
+            reportMotion(event)
             return
         }
         // Shift held with a button pressed: no report (kitty's override), the selection goes on.
@@ -322,6 +330,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     }
 
     private func dragSelection(_ event: NSEvent) {
+        guard cell.width > 0, session.gridSize.cols > 0 else { return }
         let geometry = VTSelectionGesture.Geometry(columns: session.gridSize.cols, cellWidth: Int(cell.width * scale),
                                                    paddingLeft: Int(padding * scale))
         selectionChanged(session.selectionDrag(&gesture, viewport: viewportPoint(event), x: pixelPoint(event).x,
@@ -330,25 +339,23 @@ final class VTTerminalView: NSView, NSTextInputClient {
     }
 
     override func mouseUp(with event: NSEvent) {
-        pressedButtons.remove(.left)
         if focusClick {
             focusClick = false
+            return
+        }
+        if capturedButtons.remove(.left) != nil {
+            if !closed { report(.release, .left, event) }
             return
         }
         guard !closed else { return }
         session.selectionRelease(&gesture, viewport: bounds.contains(convert(event.locationInWindow, from: nil))
                                      ? viewportPoint(event) : nil)
-        if reportsMouse(event) {
-            clearSelection()
-            gesture.reset()
-            report(.release, .left, event)
-        }
     }
 
     override func rightMouseDown(with event: NSEvent) {
         guard !closed else { return super.rightMouseDown(with: event) }
-        pressedButtons.insert(.right)
         if reportsMouse(event) {
+            capturedButtons.insert(.right)
             clearSelection()
             gesture.reset()
             report(.press, .right, event)
@@ -360,39 +367,46 @@ final class VTTerminalView: NSView, NSTextInputClient {
     }
 
     override func rightMouseUp(with event: NSEvent) {
-        pressedButtons.remove(.right)
-        if reportsMouse(event) {
-            report(.release, .right, event)
+        if capturedButtons.remove(.right) != nil {
+            if !closed { report(.release, .right, event) }
             return
         }
         super.rightMouseUp(with: event)
     }
 
     override func otherMouseDown(with event: NSEvent) {
-        guard let button = Self.button(event) else { return }
-        pressedButtons.insert(button)
-        if reportsMouse(event) {
-            clearSelection()
-            gesture.reset()
-            report(.press, button, event)
-        }
+        guard let button = Self.button(event), reportsMouse(event) else { return super.otherMouseDown(with: event) }
+        capturedButtons.insert(button)
+        clearSelection()
+        gesture.reset()
+        report(.press, button, event)
     }
 
     override func otherMouseUp(with event: NSEvent) {
-        guard let button = Self.button(event) else { return }
-        pressedButtons.remove(button)
-        if reportsMouse(event) { report(.release, button, event) }
+        guard let button = Self.button(event), capturedButtons.remove(button) != nil else {
+            return super.otherMouseUp(with: event)
+        }
+        if !closed { report(.release, button, event) }
     }
 
     override func rightMouseDragged(with event: NSEvent) { reportMotion(event) }
     override func otherMouseDragged(with event: NSEvent) { reportMotion(event) }
     override func mouseMoved(with event: NSEvent) { reportMotion(event) }
 
-    /// A move reported with the first button held (none: a plain move, for any-event tracking).
+    /// A move reported with the first captured button (none: a plain move, for any-event tracking). Moves without a
+    /// captured button wait for a key window, and Shift held over them leaves them unreported (it selects).
     private func reportMotion(_ event: NSEvent) {
         guard !closed, session.reportsMouse else { return }
-        if event.modifierFlags.contains(.shift), !pressedButtons.isEmpty { return }
-        report(.motion, pressedButtons.min { $0.rawValue < $1.rawValue }, event)
+        if capturedButtons.isEmpty {
+            guard window?.isKeyWindow == true, NSApp.isActive, !event.modifierFlags.contains(.shift) else { return }
+        }
+        report(.motion, capturedButtons.min { $0.rawValue < $1.rawValue }, event)
+    }
+
+    /// Leaving the window, releases will not come here: forget the captured buttons so later moves are plain.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { capturedButtons.removeAll() }
     }
 
     /// The button of an `otherMouse` event, as `GhosttyInput.mouseButton` numbers them.
@@ -590,7 +604,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 extension VTTerminalView: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
-        case #selector(copy(_:)): !closed && session.selection != nil
+        case #selector(copy(_:)): !closed && !(session.selectionText() ?? "").isEmpty
         case #selector(paste(_:)): !closed && NSPasteboard.general.string(forType: .string) != nil
         case #selector(selectAll(_:)): !closed
         default: true
