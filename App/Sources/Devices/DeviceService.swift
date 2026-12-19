@@ -498,10 +498,16 @@ final class DeviceService {
         }
         for id in ids where trackedSince[id] == nil { trackedSince[id] = now }
         guard AppSettings.shared.deviceEnergySaver else { return }
-        let shown = Set(liveDevices.values.map(\.id))
-        for id in ids {
-            guard DeviceInput.idleDevices(started: [id], shown: shown, lastUse: lastUse, since: trackedSince[id] ?? now,
-                                          now: now).isEmpty == false else { continue }
+        // In use without a device command: shown in a live view or being recorded.
+        let shown = Set(liveDevices.values.map(\.id)).union(recording)
+        let idle = ids.filter {
+            !DeviceInput.idleDevices(started: [$0], shown: shown, lastUse: lastUse, since: trackedSince[$0] ?? now,
+                                     now: now).isEmpty
+        }
+        // A `flutter run` / `flutter attach` in a terminal drives a device with no device command: none is stopped
+        // while one runs (which device it aims at is not always known).
+        guard !idle.isEmpty, !flutterRunning else { return }
+        for id in idle {
             // Shut down only once per idle stretch: a failure waits for the next idle period.
             lastUse[id] = now
             deviceLog.notice("energy saver: shutting down idle \(id, privacy: .public)")
@@ -511,6 +517,16 @@ final class DeviceService {
                 }
                 self?.lastUse[id] = nil
                 self?.trackedSince[id] = nil
+            }
+        }
+    }
+
+    /// Whether a local terminal runs `flutter run` or `flutter attach` in front now.
+    private var flutterRunning: Bool {
+        AppController.shared.workspaces.contains { workspace in
+            workspace.orderedPanes.contains { pane in
+                guard pane.ssh == nil, !pane.isClosing, let group = pane.terminal?.foregroundProcessGroupID else { return false }
+                return FlutterRun.parse(PaneProcessProbe.arguments(group, max: 256)) != nil
             }
         }
     }
