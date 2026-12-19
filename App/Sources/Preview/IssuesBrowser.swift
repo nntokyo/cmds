@@ -35,7 +35,23 @@ final class IssuesBrowser {
     /// Reads that finished after a newer one started are dropped.
     private var generation = 0
     /// Draws a page in the pane.
-    var show: ((String) -> Void)?
+    var show: ((String, Scroll) -> Void)?
+    /// The page drawn last (its links: `drawsLink`).
+    private var shownHTML = ""
+
+    /// The list's scroll across an issue opened from it.
+    enum Scroll {
+        /// Leaving the list for an issue: where it is scrolled is kept.
+        case keep
+        /// The list again as it was: scrolled there again.
+        case restore
+        case none
+    }
+
+    private func present(_ html: String, scroll: Scroll = .none) {
+        shownHTML = html
+        show?(html, scroll)
+    }
     /// The page's Refresh: the pane's reload, which looks the folder's repository up again (nil: this browser's own).
     var onRefresh: (() -> Void)?
     #if DEBUG
@@ -74,6 +90,11 @@ final class IssuesBrowser {
         }
     }
 
+    /// The page drawn last has a link to `url` (an address in an `href`, as the page writes it).
+    func drawsLink(to url: URL) -> Bool {
+        shownHTML.contains("href=\"" + PreviewHTML.escape(url.absoluteString) + "\"")
+    }
+
     /// A link of the page shown was clicked; false when it is not one of the page's own.
     func open(_ url: URL) -> Bool {
         guard let action = IssuesHTML.action(of: url, nonce: nonce) else { return false }
@@ -92,13 +113,16 @@ final class IssuesBrowser {
 
     /// The list with the current filter: as read before when that is recent (`read` false), else read now.
     private func showList(read: Bool) {
+        let previous = page
         page = .list
         shownIssue = nil
         guard let repository else { return draw(message: Self.strings.notRepository, filter: nil, back: false) }
         if !read, let list = lists[filter], Date().timeIntervalSince(list.readAt) < Self.listFreshFor {
-            // A read still on its way (another filter) is not shown over it.
-            generation += 1
-            return drawList(list.issues, repository: repository)
+            // A read still on its way (an issue, another filter) is stopped, and not shown over it. Back from an issue,
+            // the list as it was scrolled.
+            let fromIssue = { if case .issue = previous { true } else { false } }()
+            cancel()
+            return drawList(list.issues, repository: repository, scroll: fromIssue ? .restore : .none)
         }
         // A note while it is read, under the list's header (another filter is a click away).
         draw(message: Self.strings.loading, filter: filter)
@@ -106,25 +130,27 @@ final class IssuesBrowser {
     }
 
     private func showIssue(_ number: Int) {
+        let fromList = page == .list
         page = .issue(number)
         shownIssue = nil
         guard let repository else { return draw(message: Self.strings.notRepository, filter: nil, back: false) }
-        draw(message: Self.strings.loading, filter: nil)
+        draw(message: Self.strings.loading, filter: nil, scroll: fromList ? .keep : .none)
         run(.issue(number), repository: repository)
     }
 
-    private func drawList(_ issues: [GitHubIssue], repository: String) {
+    private func drawList(_ issues: [GitHubIssue], repository: String, scroll: Scroll = .none) {
         nonce = Self.newNonce()
-        show?(IssuesHTML.list(issues, repository: repository, filter: filter,
-                              limited: issues.count >= GitHubIssues.listLimit, nonce: nonce, now: Date(), strings: Self.strings))
+        present(IssuesHTML.list(issues, repository: repository, filter: filter,
+                              limited: issues.count >= GitHubIssues.listLimit, nonce: nonce, now: Date(), strings: Self.strings),
+                scroll: scroll)
     }
 
     /// A note in place of the page: with the list's header when `filter` is given (Refresh is a click away), else with
     /// a link back to the list unless there is none to go back to (`back` false: the folder is in no repository).
-    private func draw(message: String, filter: GitHubIssues.Filter?, back: Bool = true) {
+    private func draw(message: String, filter: GitHubIssues.Filter?, back: Bool = true, scroll: Scroll = .none) {
         nonce = Self.newNonce()
-        show?(IssuesHTML.message(message, repository: repository ?? (folder as NSString).lastPathComponent, filter: filter,
-                                 back: back, nonce: nonce, strings: Self.strings))
+        present(IssuesHTML.message(message, repository: repository ?? (folder as NSString).lastPathComponent, filter: filter,
+                                 back: back, nonce: nonce, strings: Self.strings), scroll: scroll)
     }
 
     private static func newNonce() -> String {
@@ -236,12 +262,12 @@ final class IssuesBrowser {
             guard page == .list, self.filter == filter else { return }
             lists[filter] = (issues, Date())
             self.nonce = nonce
-            show?(html)
+            present(html)
         case (.issue(let number), .issue(let issue, let html)):
             guard page == .issue(number) else { return }
             shownIssue = issue
             self.nonce = nonce
-            show?(html)
+            present(html)
         case (.list(let filter), .failed(let message)):
             guard page == .list, self.filter == filter else { return }
             draw(message: message, filter: filter)

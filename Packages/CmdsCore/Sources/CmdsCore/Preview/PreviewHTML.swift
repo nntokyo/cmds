@@ -71,7 +71,7 @@ public enum PreviewHTML {
         """
         <!DOCTYPE html>
         <html><head><meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src \(media) data: blob:; style-src 'unsafe-inline'; media-src \(media)">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src \(escape(media)) data: blob:; style-src 'unsafe-inline'; media-src \(escape(media))">
         <meta name="color-scheme" content="light dark">
         <title>\(escape(title))</title>
         <style>\(css)\(extraCSS)</style>

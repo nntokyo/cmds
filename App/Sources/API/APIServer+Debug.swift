@@ -659,6 +659,9 @@ extension APIServer {
             let workspace = try controller.resolveWorkspace(try params.string("workspace"))
             try controller.setWorkspaceEnvironment(try params.required("text"), workspace: workspace)
             connection.reply(id: id, result: try controller.workspaceEnvironmentInfo(workspaceID: workspace.id))
+        case "debug.phone_workspaces":
+            // Tests only: the workspaces as a paired phone gets them (an issues pane as a page on GitHub, #1119).
+            connection.reply(id: id, result: try .from(SyncServer.issuesAsPages(controller.listWorkspaces())))
         case "debug.pull_requests":
             // Tests only: what the pull request monitor last got per worktree and branch.
             connection.reply(id: id, result: controller.pullRequests.debugState)

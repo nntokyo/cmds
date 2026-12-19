@@ -7,6 +7,12 @@ public enum IssuesHTML {
     public static let scheme = "cmds-issue"
     /// Where an issue's pictures and videos may load from (`IssueImages.sources`).
     static func media(_ repository: String) -> String { IssueImages.sources(repository: repository) }
+
+    /// The page's title as text, and its pictures' sources only for a repository name as GitHub writes it (`OWNER/REPO`):
+    /// a note's title may be a folder's name, which could hold anything.
+    static func media(title repository: String) -> String {
+        IssueImages.sources(repository: GitHubIssues.isRepositoryName(repository) ? repository : nil)
+    }
     /// The most of an issue page drawn: the comments after it are left to GitHub.
     static let maxPageBytes = 8 << 20
 
@@ -83,7 +89,7 @@ public enum IssuesHTML {
             }
             body += "</ul>\n"
         }
-        return PreviewHTML.page(title: repository, bodyClass: "markdown issues-page", body: body, extraCSS: css, media: media(repository))
+        return PreviewHTML.page(title: repository, bodyClass: "markdown issues-page", body: body, extraCSS: css, media: media(title: repository))
     }
 
     /// One issue with its body and comments.
@@ -124,7 +130,7 @@ public enum IssuesHTML {
             body += html
         }
         return PreviewHTML.page(title: "#\(issue.number) \(issue.title)", bodyClass: "markdown issues-page", body: body,
-                                extraCSS: css, media: media(repository))
+                                extraCSS: css, media: media(title: repository))
     }
 
     /// While `gh` answers, or what went wrong (with the list's header, so another filter or Refresh is a click away).
@@ -133,7 +139,7 @@ public enum IssuesHTML {
         var body = filter.map { header(repository: repository, filter: $0, nonce: nonce, strings: strings) }
             ?? (back ? "<p class=\"issues-nav\"><a href=\"\(href(.list, nonce: nonce))\">← " + escape(strings.back) + "</a></p>\n" : "")
         body += "<p class=\"issues-message\">" + escape(text) + "</p>\n"
-        return PreviewHTML.page(title: repository, bodyClass: "markdown issues-page", body: body, extraCSS: css, media: media(repository))
+        return PreviewHTML.page(title: repository, bodyClass: "markdown issues-page", body: body, extraCSS: css, media: media(title: repository))
     }
 
     // MARK: Links
@@ -192,15 +198,13 @@ public enum IssuesHTML {
         }.joined()
     }
 
-    /// Black or white, whichever reads better on the label's colour.
+    /// Black or white on the label's colour, as GitHub draws its labels: by the colour's perceived lightness (its sRGB
+    /// channels weighted 0.2126, 0.7152, 0.0722) against 0.453 (GitHub's `--lightness-threshold`).
     static func textColor(on hex: String) -> String {
         guard hex.count == 6, let value = Int(hex, radix: 16) else { return "#000" }
-        func channel(_ shift: Int) -> Double {
-            let c = Double((value >> shift) & 0xFF) / 255
-            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
-        }
-        let luminance = 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
-        return luminance > 0.4 ? "#000" : "#fff"
+        func channel(_ shift: Int) -> Double { Double((value >> shift) & 0xFF) / 255 }
+        let lightness = 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+        return lightness > 0.453 ? "#000" : "#fff"
     }
 
     private static func comment(author: String, date: Date?, markdown: String, now: Date, strings: Strings,

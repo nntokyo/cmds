@@ -198,6 +198,8 @@ final class PreviewPane: NSView {
     #endif
 
     func tearDown() {
+        // gh stopped now, not when the pane goes.
+        issues?.cancel()
         watcher?.cancel()
         watcher = nil
         quickLook?.close()
@@ -278,7 +280,7 @@ final class PreviewPane: NSView {
         let repository = GitRemote.repository(inFolder: path)
         if issues?.folder != path || issues?.repository != repository {
             let browser = IssuesBrowser(folder: path, repository: repository)
-            browser.show = { [weak self] page in self?.showIssuesPage(page) }
+            browser.show = { [weak self] page, scroll in self?.showIssuesPage(page, scroll: scroll) }
             browser.onRefresh = { [weak self] in self?.reload() }
             issues = browser
         }
@@ -294,13 +296,28 @@ final class PreviewPane: NSView {
         issues?.reload()
     }
 
-    private func showIssuesPage(_ page: String) {
+    /// `scroll`: leaving the list, where it was scrolled is kept; back to it as it was, scrolled there again.
+    private func showIssuesPage(_ page: String, scroll: IssuesBrowser.Scroll) {
         guard format == .issues else { return }
         let view = webView ?? makeWebView()
         if content !== view { setContent(view) }
+        switch scroll {
+        case .keep:
+            // Read before the next page loads (the requests reach the page in order).
+            view.evaluateJavaScript("window.scrollY") { [weak self] value, _ in
+                MainActor.assumeIsolated { self?.issuesListScroll = value as? Double }
+            }
+        case .restore:
+            pendingScroll = issuesListScroll
+        case .none:
+            pendingScroll = nil
+        }
         loadingPath = path
         view.loadHTMLString(page, baseURL: nil)
     }
+
+    /// Where the issues list was scrolled when an issue was opened from it.
+    private var issuesListScroll: Double?
 
     /// Movies play in AVKit's player (#562), with the editing bar under it when the header's scissors are on.
     private func showVideo(_ url: URL) {
@@ -813,9 +830,13 @@ extension PreviewPane: WKNavigationDelegate {
                 return
             }
             if issues.open(url) { return }
-            switch url.scheme?.lowercased() {
-            case "http", "https", "mailto": NSWorkspace.shared.open(url)
-            default: NSSound.beep()
+            // Opened in the browser: a click, or another navigation (the context menu's Open Link) to a link the page
+            // draws; never one the page did not show (a refresh or redirect to an address of its own).
+            let external = ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "")
+            if external, navigationAction.navigationType == .linkActivated || issues.drawsLink(to: url) {
+                NSWorkspace.shared.open(url)
+            } else {
+                NSSound.beep()
             }
             return
         }
@@ -875,11 +896,10 @@ extension PreviewPane: WKNavigationDelegate {
         restoreScroll()
     }
 
-    /// The element of the page whose id is `fragment` scrolled into view (a `#anchor` link). In the preview's own
-    /// script world: the page's JavaScript is off, which stops a script run in the page's world too.
+    /// The element of the page whose id is `fragment` scrolled into view (a `#anchor` link). A script the app runs
+    /// in the page's world runs while the page's own JavaScript is off.
     private func scrollToAnchor(_ fragment: String, in webView: WKWebView) {
-        webView.evaluateJavaScript("document.getElementById(\(Self.jsString(fragment)))?.scrollIntoView()", in: nil,
-                                   in: Self.erWorld) { _ in }
+        webView.evaluateJavaScript("document.getElementById(\(Self.jsString(fragment)))?.scrollIntoView()")
     }
 
     static func jsString(_ value: String) -> String {

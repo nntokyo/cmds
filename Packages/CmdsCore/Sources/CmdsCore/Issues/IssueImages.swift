@@ -12,13 +12,14 @@ enum IssueImages {
         "objects.githubusercontent.com", "avatars.githubusercontent.com",
     ]
 
-    /// Attachment paths on github.com: since 2024 for every repository, before that under the repository's own.
-    static func gitHubPaths(repository: String) -> [String] {
-        ["/user-attachments/", "/\(repository)/assets/"]
+    /// Attachment paths on github.com: since 2024 for every repository, before that under the repository's own (nil:
+    /// no repository, only the shared ones).
+    static func gitHubPaths(repository: String?) -> [String] {
+        ["/user-attachments/"] + (repository.map { ["/\($0)/assets/"] } ?? [])
     }
 
     /// The page's sources for pictures and videos (Content-Security-Policy `img-src`, `media-src`).
-    static func sources(repository: String) -> String {
+    static func sources(repository: String?) -> String {
         (gitHubPaths(repository: repository).map { "https://github.com" + $0 } + storageHosts.map { "https://" + $0 })
             .joined(separator: " ")
     }

@@ -43,6 +43,15 @@ public enum GitHubIssues {
 
     /// Issues a list asks for (GitHub's own pages show 25; a pane scrolls).
     public static let listLimit = 100
+
+    /// `OWNER/REPO` as GitHub writes it: letters, digits, `.`, `_` and `-`, an owner not starting with `-`, neither part
+    /// `.` or `..`.
+    public static func isRepositoryName(_ text: String) -> Bool {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+        let parts = text.split(separator: "/", omittingEmptySubsequences: false)
+        return parts.count == 2 && !parts[0].hasPrefix("-")
+            && parts.allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." && $0.unicodeScalars.allSatisfy(allowed.contains) }
+    }
     /// The most of `gh`'s answer that is read as issues (an issue with thousands of long comments is shown on GitHub).
     public static let maxOutputBytes = 32 << 20
 
@@ -97,14 +106,21 @@ public enum GitHubIssues {
         let text = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = text.lowercased()
         if status == nil { return .timedOut }
-        if lower.contains("gh auth login") || lower.contains("not logged in") || lower.contains("authentication") {
+        // gh's messages that name the repository first (a name such as `acme/authentication-api` says nothing of the
+        // sign-in). An issue that is gone: "Could not resolve to an issue or pull request with the number of 7".
+        if lower.contains("could not resolve to an issue") { return .issueNotFound }
+        if lower.contains("could not resolve to a repository") { return .notFound }
+        if lower.contains("has disabled issues") || lower.contains("issues are disabled") { return .issuesOff }
+        // The rest without what is quoted or an address (where a repository's name could be).
+        let plain = lower.replacingOccurrences(of: #"'[^']*'|https?://\S+"#, with: "", options: .regularExpression)
+        if plain.contains("gh auth login") || plain.contains("not logged in") || plain.contains("authentication")
+            || plain.contains("bad credentials") {
             return .notSignedIn
         }
-        // Before "not found": `gh issue view` of an issue that is gone ("Could not resolve to an issue or pull request").
-        if lower.contains("could not resolve to an issue") { return .issueNotFound }
-        if lower.contains("could not resolve to a repository") || lower.contains("not found") { return .notFound }
-        if lower.contains("has disabled issues") || lower.contains("issues are disabled") { return .issuesOff }
-        if lower.contains("could not resolve host") || lower.contains("network") || lower.contains("timeout") {
+        if plain.contains("not found") { return .notFound }
+        // "error connecting to api.github.com / check your internet connection or https://githubstatus.com".
+        if plain.contains("error connecting to") || plain.contains("internet connection") || plain.contains("could not resolve host")
+            || plain.contains("network") || plain.contains("timeout") {
             return .offline
         }
         return .other(String((text.split(separator: "\n").first.map(String.init) ?? "").prefix(300)))

@@ -11,8 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Issues pane (#1119): File › New Issues Pane (or `cmds issues [folder]`) shows the GitHub issues of the repository the
   focused pane is in: open, closed or all, newest updated first, with labels, author and last update; a click shows an
-  issue with its comments and attached pictures. Read with the GitHub CLI (`gh`), which keeps the sign-in; pictures
-  load only from GitHub's storage of attachments.
+  issue with its comments and attached pictures (a public repository's). Read with the GitHub CLI (`gh`), which keeps
+  the sign-in; pictures load only from GitHub's storage of attachments. The paired iPhone shows the repository's issues
+  on github.com.
 - Chat view (#1028): while Claude Code works on a turn, a badge at the bottom of the conversation says so, with the
   time so far.
 - Chat view (#1028): a permission question shows what Claude Code asks to do above the options, as its dialog does
@@ -31,11 +32,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   to the newest message. Esc while Claude Code asks a question answers it as the terminal does (No) instead of leaving
   the chat; Esc right after sending stays in the chat and stops the turn once it starts. Return no longer beeps for
   the second after a question is answered.
-
-### Fixed
-
-- Preview: a `#heading` link in a Markdown file scrolls to the heading again (it did nothing while the page's own
-  scripts are off).
 
 ## [0.159.0] - 2026-12-19
 

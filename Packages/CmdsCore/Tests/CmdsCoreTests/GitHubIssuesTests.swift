@@ -64,6 +64,14 @@ final class GitHubIssuesTests: XCTestCase {
         XCTAssertEqual(GitHubIssues.failure(stderr: "the 'acme/tool' repository has disabled issues", status: 1), .issuesOff)
         XCTAssertEqual(GitHubIssues.failure(stderr: "", status: nil), .timedOut)
         XCTAssertEqual(GitHubIssues.failure(stderr: "error connecting to api.github.com: could not resolve host", status: 1), .offline)
+        // gh's own words.
+        XCTAssertEqual(GitHubIssues.failure(stderr: "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com", status: 1), .offline)
+        XCTAssertEqual(GitHubIssues.failure(stderr: "To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.", status: 4), .notSignedIn)
+        XCTAssertEqual(GitHubIssues.failure(stderr: "HTTP 401: Bad credentials (https://api.github.com/graphql)\nTry authenticating with:  gh auth login", status: 1), .notSignedIn)
+        // A repository whose name says "authentication" is still not found, or without issues.
+        XCTAssertEqual(GitHubIssues.failure(stderr: "GraphQL: Could not resolve to a Repository with the name 'acme/authentication-api'. (repository)", status: 1), .notFound)
+        XCTAssertEqual(GitHubIssues.failure(stderr: "the 'acme/authentication-api' repository has disabled issues", status: 1), .issuesOff)
+        XCTAssertEqual(GitHubIssues.failure(stderr: "HTTP 404: Not Found (https://api.github.com/repos/acme/authentication-api/issues)", status: 1), .notFound)
         XCTAssertEqual(GitHubIssues.failure(stderr: "something else\nmore", status: 1), .other("something else"))
         XCTAssertEqual(GitHubIssues.failure(stderr: "", status: 1), .other(""))
         // An issue that is gone is not a repository that is.
@@ -112,6 +120,16 @@ final class GitHubIssuesTests: XCTestCase {
         let none = IssuesHTML.message("Not a repository", repository: "notes", filter: nil, back: false, nonce: "abc")
         XCTAssertFalse(none.contains("cmds-issue:"))
         XCTAssertTrue(none.contains("Not a repository"))
+        // A folder's name is the title only: never a source of the page's rules, which it cannot end.
+        let folder = #"x"><meta http-equiv=refresh content="0;url=https:evil.example">"#
+        let note = IssuesHTML.message("Not a repository", repository: folder, filter: nil, back: false, nonce: "abc")
+        XCTAssertFalse(note.lowercased().contains("<meta http-equiv=refresh"), note)
+        XCTAssertFalse(note.contains("/x\""), note)
+        XCTAssertTrue(note.contains("img-src https://github.com/user-attachments/ https://user-images.githubusercontent.com"), note)
+        XCTAssertTrue(GitHubIssues.isRepositoryName("acme/tool.js"))
+        for name in ["notes", "a/b/c", "-x/y", "../y", "x/..", "a b/c", #"x"/y"#, "/y", "x/"] {
+            XCTAssertFalse(GitHubIssues.isRepositoryName(name), name)
+        }
     }
 
     func testTheIssuePage() throws {
@@ -157,6 +175,11 @@ final class GitHubIssuesTests: XCTestCase {
         XCTAssertEqual(IssuesHTML.textColor(on: "0e8a16"), "#fff")
         XCTAssertEqual(IssuesHTML.textColor(on: "fbca04"), "#000")
         XCTAssertEqual(IssuesHTML.textColor(on: "zzzzzz"), "#000")
+        // GitHub's own labels, as it draws them: "question" (a mid tone) black, "bug" and "good first issue" white.
+        XCTAssertEqual(IssuesHTML.textColor(on: "d876e3"), "#000")
+        XCTAssertEqual(IssuesHTML.textColor(on: "a2eeef"), "#000")
+        XCTAssertEqual(IssuesHTML.textColor(on: "d73a4a"), "#fff")
+        XCTAssertEqual(IssuesHTML.textColor(on: "7057ff"), "#fff")
     }
 
     func testTheRepositoryOfAFolder() throws {
