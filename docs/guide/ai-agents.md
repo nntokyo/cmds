@@ -601,6 +601,21 @@ Claude's spend limit; orange from 80 %, red from 95 %, reset times in the toolti
 Data older than 3 minutes is dimmed (idle agent); it disappears when the agent exits. How it is collected:
 [internals/architecture.md](../internals/architecture.md#agent-usage).
 
+## Checkpoints
+
+When you send a prompt to Claude Code in a local pane whose folder is in a git project, cmds saves the project's
+files first: tracked and untracked ones, not ignored ones. They go into the repository as a commit kept under
+`refs/cmds/checkpoints/` (the last 50), built with a separate index, so your commits, branches, staged changes and
+stash are never touched. No checkpoint is saved when nothing changed since the last one, or when the untracked files
+are more than 5,000 or 50 MB (an unignored build or dependency folder).
+
+**Pane › Restore Checkpoint…** lists them by time and prompt, shows the files a restore changes and asks first. The
+files go back to how they were; files added since go to the Trash; ignored files, HEAD and the index stay as they
+are. A checkpoint of the files as they are is saved first, so a restore can be undone the same way. Settings ›
+Agents › Checkpoints turns it off. SSH panes have none.
+
+`git for-each-ref refs/cmds/checkpoints` lists them; `git update-ref -d <ref>` deletes one.
+
 ## Resuming sessions
 
 When cmds restarts (update, crash, reboot) the workspaces and panes come back, but the agents running in them are

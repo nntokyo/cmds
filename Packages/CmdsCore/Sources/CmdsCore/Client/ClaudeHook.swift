@@ -133,7 +133,13 @@ public enum ClaudeHook {
             object["agent_id"] = .string(agent.agentID)
             if let type = agent.agentType { object["agent_type"] = .string(type) }
             if let path = agent.transcriptPath { object["agent_transcript_path"] = .string(path) }
-        case .working, .ended:
+        case .working:
+            // A prompt's first line, for naming the checkpoint taken as the turn starts (#1096); never the rest.
+            if input["hook_event_name"]?.stringValue == "UserPromptSubmit", let prompt = input["prompt"]?.stringValue {
+                let line = TranscriptText.firstLine(prompt, maxLength: 80)
+                if !line.isEmpty { object["prompt"] = .string(line) }
+            }
+        case .ended:
             break
         }
         return .object(object)

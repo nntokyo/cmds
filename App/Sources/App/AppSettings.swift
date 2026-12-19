@@ -114,6 +114,7 @@ final class AppSettings: NSObject {
     static let showInMenuBarKey = "ShowInMenuBar"
     static let browserInspectableKey = "BrowserInspectable"
     static let memoryWarningKey = "MemoryWarning"
+    static let agentCheckpointsKey = "AgentCheckpoints"
     static let browserOpensTabsKey = "BrowserOpensTabs"
     static let workspaceProfilesKey = "BrowserWorkspaceProfiles"
     static let chromeBookmarksKey = "BrowserChromeBookmarks"
@@ -130,7 +131,7 @@ final class AppSettings: NSObject {
     static let scheduleKeepAwakeKey = "ScheduleKeepAwake"
     static let chatZoomKey = "ChatTextZoom"
     private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey,
-                               showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey,
+                               showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey, agentCheckpointsKey,
                                browserOpensTabsKey, chromeBookmarksKey, chromeProfileKey, suspendTabsKey,
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
                                customShortcutsKey, workspaceProfilesKey, treeExcludedKey,
@@ -293,6 +294,13 @@ final class AppSettings: NSObject {
 
     /// A notification when memory pressure stays at warning or worse for a minute (Settings › General, #193).
     /// On by default; only "off" is stored.
+    /// Settings › Agents › Checkpoints (#1096): a checkpoint of a git project at each Claude Code prompt. On unless
+    /// turned off.
+    var agentCheckpoints: Bool {
+        get { defaults.object(forKey: Self.agentCheckpointsKey) as? Bool ?? true }
+        set { set(newValue ? nil : false, forKey: Self.agentCheckpointsKey) }
+    }
+
     var memoryWarning: Bool {
         get { defaults.object(forKey: Self.memoryWarningKey) as? Bool ?? true }
         set { set(newValue ? nil : false, forKey: Self.memoryWarningKey) }
