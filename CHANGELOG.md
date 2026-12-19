@@ -18,6 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   ones in memory. `cmds llm chat <model>` asks one of them and prints the reply as it is written, `cmds llm unload`
   frees its memory. Agents get the same through the MCP tools `local_llm` and `local_llm_chat`. Prompts stay on the
   Mac, or on the computer `OLLAMA_HOST` names. See docs/guide/local-models.md.
+- Console (#1118): View › Toggle Console (⌥⌘0) shows the overview of everything running, now in a sidebar at the right
+  of the main window: agents by state with the ones that need you first, accounts' limits, schedules, team orders and
+  the Mac's load. A click on an agent goes to its pane. It keeps the width you drag it to and stays shown after a
+  restart.
+- Shortcuts: a key you gave a menu item stays yours when a newer cmds gives the same key to a new command (that
+  command then has none); before, your key was dropped at launch.
 
 ### Changed
 

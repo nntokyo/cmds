@@ -118,7 +118,7 @@ extension Pane {
     var chatGateVerdict: ChatSendGate.Verdict? {
         guard let screen = chatScreen else { return nil }
         if screen.scrolled { return .notAtPrompt }
-        return ChatSendGate.verdict(rows: screen.rows, runs: screen.runs, agent: screen.agent)
+        return ChatSendGate.verdict(rows: screen.rows, runs: screen.runs, agent: screen.agent, columns: terminal?.gridSize?.cols)
     }
 
     /// The agent works on a turn now: its state says so and its screen shows "esc to interrupt" (the state alone can

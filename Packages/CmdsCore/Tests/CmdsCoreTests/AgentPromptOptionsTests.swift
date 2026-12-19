@@ -281,13 +281,25 @@ final class AgentPromptOptionsTests: XCTestCase {
         XCTAssertEqual(menu?.details, "…\necho 1\necho 2")
     }
 
-    func testDetailsDifferingOnlyInLineBreaksAreTheSameQuestion() {
+    func testDetailsWrappedAgainAtAnotherWidthAreTheSameQuestion() {
         let options = [AgentPromptOptions.Option(number: 1, label: "Yes", selected: true),
                        AgentPromptOptions.Option(number: 2, label: "No", selected: false)]
-        let wide = AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "Bash command\nrm -rf build && ls")
-        let narrow = AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "Bash command\nrm -rf build &&\n ls")
+        let wide = AgentPromptOptions(question: "Do you want to proceed?", options: options,
+                                      details: "Bash command\nrm -rf build && ls", columns: 120)
+        let narrow = AgentPromptOptions(question: "Do you want to proceed?", options: options,
+                                        details: "Bash command\nrm -rf build &&\n ls", columns: 60)
         XCTAssertEqual(wide, narrow)
-        XCTAssertNotEqual(wide, AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "Bash command\nrm -rf src"))
+        XCTAssertNotEqual(wide, AgentPromptOptions(question: "Do you want to proceed?", options: options,
+                                                   details: "Bash command\nrm -rf src", columns: 60))
+    }
+
+    func testCommandsDifferingInASpaceAreTwoQuestionsAtOneWidth() {
+        // The next permission came before the chat read the screen again: it must not keep showing the first command.
+        let options = [AgentPromptOptions.Option(number: 1, label: "Yes", selected: true),
+                       AgentPromptOptions.Option(number: 2, label: "No", selected: false)]
+        let first = AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "rm -rf foo bar", columns: 80)
+        let second = AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "rm -rf foobar", columns: 80)
+        XCTAssertNotEqual(first, second)
     }
 
     func testAWrappedJapaneseQuestionReadsTheSameForTheSelector() {
@@ -373,8 +385,112 @@ final class AgentPromptOptionsTests: XCTestCase {
     func testAWordWrappedInsideIsTheSameQuestion() {
         let options = [AgentPromptOptions.Option(number: 1, label: "Yes", selected: true),
                        AgentPromptOptions.Option(number: 2, label: "No", selected: false)]
-        let at80 = AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "rm build/cmds-abcdefghijklmnopqrst\nuvwxyz")
-        let at60 = AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "rm build/cmds-\nabcdefghijklmnopqrstuvwxyz")
+        let at80 = AgentPromptOptions(question: "Do you want to proceed?", options: options,
+                                      details: "rm build/cmds-abcdefghijklmnopqrst\nuvwxyz", columns: 80)
+        let at60 = AgentPromptOptions(question: "Do you want to proceed?", options: options,
+                                      details: "rm build/cmds-\nabcdefghijklmnopqrstuvwxyz", columns: 60)
         XCTAssertEqual(at80, at60)
+    }
+
+    func testNothingIsJoinedWithoutTheTerminalsWidth() {
+        // No rule on screen and no width given: a command row above the question is never taken for its start.
+        let menu = parse(["Run git commit -m \"update parser\"", "Do you want to proceed?", "❯ 1. Yes", "  2. No"])
+        XCTAssertEqual(menu?.question, "Do you want to proceed?")
+        // With the width: the row is far from the right edge, so not wrapped there either.
+        let given = AgentPromptOptions.parse(lines: ["Run git commit -m \"update parser\"", "Do you want to proceed?",
+                                                     "❯ 1. Yes", "  2. No"], columns: 80)
+        XCTAssertEqual(given?.question, "Do you want to proceed?")
+        XCTAssertEqual(given?.columns, 80)
+    }
+
+    func testAJapaneseQuestionStartingWithAFileNameKeepsItsHeadingApart() {
+        // Its first word ends at the first wide character, not at the end of the row.
+        let rule = String(repeating: "─", count: 60)
+        let menu = parse([rule, " 変更の確認", " ChatComposerView.swiftを変更してもよろしいですか？", " ❯ 1. はい", "   2. いいえ"])
+        XCTAssertEqual(menu?.question, "ChatComposerView.swiftを変更してもよろしいですか？")
+    }
+
+    func testARowCutAtTheDialogsPaddingIsJoined() {
+        // Claude Code pads its dialog: a row wrapped there ends a cell or two before the terminal's edge. Here 42 cells
+        // + a space + "it?" would just fit 46 columns, but not the dialog's 44.
+        let rule = String(repeating: "─", count: 46)
+        let row = " Do you want to let the tool change all of"
+        XCTAssertEqual(row.count, 42)
+        let menu = parse([rule, " Bash command", "", row, " it?", " ❯ 1. Yes", "   2. No"])
+        XCTAssertEqual(menu?.question, "Do you want to let the tool change all of it?")
+    }
+
+    func testTheSelectorsHintWrappedInANarrowPaneStillMeansNoDetails() {
+        let rule = String(repeating: "─", count: 40)
+        let menu = parse([rule, "  Ask · Tests", "", "  Do you want to add tests as well?", "", "  ❯ 1. Yes", "    2. No",
+                          "", "  ↑/↓ to navigate · enter to select ·", "  esc to cancel"])
+        XCTAssertEqual(menu?.question, "Do you want to add tests as well?")
+        XCTAssertNil(menu?.details)
+    }
+
+    func testTheSelectorsHintCutInsideAWordStillMeansNoDetails() {
+        // Right after a resize, before Claude Code draws it again: the terminal cut the hint where the edge was.
+        let rule = String(repeating: "─", count: 40)
+        let menu = parse([rule, "  Ask · Tests", "", "  Do you want to add tests as well?", "", "  ❯ 1. Yes", "    2. No",
+                          "", "  ↑/↓ to nav", "igate · enter to select · esc to can", "cel"])
+        XCTAssertNil(menu?.details)
+    }
+
+    func testABulletedQuestionWrappedUnderItsTextIsJoined() {
+        // Codex hangs a bulleted row's later rows under its text, past the bullet.
+        let menu = AgentPromptOptions.parse(lines: ["• Allow Codex to run the following", "  command?", "", "  rm -rf build", "",
+                                                    "› 1. Yes", "  2. No"], columns: 40)
+        XCTAssertEqual(menu?.question, "• Allow Codex to run the following command?")
+        XCTAssertEqual(menu?.details, "rm -rf build")
+    }
+
+    func testTheChatAndAPickReadAWrappedCodexQuestionAlike() {
+        // Codex draws no rule: only the terminal's width joins the question, so both readers need it (#1122).
+        let rows = ["  Would you like to run the following", "  command?", "", "  $ rm -rf build", "",
+                    "› 1. Yes, proceed (y)", "  2. No, and tell Codex what to do differently (esc)"]
+        guard case .question(let chat) = ChatSendGate.verdict(rows: rows, agent: .codex, columns: 40) else {
+            return XCTFail("no question")
+        }
+        XCTAssertEqual(chat.question, "Would you like to run the following command?")
+        XCTAssertEqual(AgentPromptOptions.parse(rows.joined(separator: "\n"), columns: 40)?.question, chat.question)
+    }
+
+    func testARowInABoxIsMeasuredInsideTheBox() {
+        // In a box 32 cells wide on an 80-column terminal, a row wraps before the box's right side.
+        let top = "╭" + String(repeating: "─", count: 30) + "╮", bottom = "╰" + String(repeating: "─", count: 30) + "╯"
+        func boxed(_ text: String) -> String { "│ " + text + String(repeating: " ", count: 29 - text.count) + "│" }
+        let rows = [top, boxed("Do you want to change all of"), boxed("it?"), boxed("❯ 1. Yes"), boxed("  2. No"), bottom]
+        XCTAssertEqual(rows[1].count, 32)
+        XCTAssertEqual(AgentPromptOptions.parse(lines: rows, columns: 80)?.question, "Do you want to change all of it?")
+        // A short row in the same box is not cut there.
+        let short = [top, boxed("Edit file"), boxed("Do you want to proceed?"), boxed("❯ 1. Yes"), boxed("  2. No"), bottom]
+        XCTAssertEqual(AgentPromptOptions.parse(lines: short, columns: 80)?.question, "Do you want to proceed?")
+    }
+
+    func testAPaneNotLaidOutYetJoinsNothing() {
+        // No width yet (0 columns): nothing above the question is taken for its start.
+        let menu = AgentPromptOptions.parse(lines: [" npm test", " Do you want to", " proceed?", " ❯ 1. Yes", "   2. No"], columns: 0)
+        XCTAssertEqual(menu?.question, "proceed?")
+    }
+
+    func testAnAllowQuestionHasItsDetailsBelowIt() {
+        let menu = parse(["Allow the files MCP server to run read_file?", "  path: notes/todo.md", "› 1. Allow",
+                          "  2. Deny"])
+        XCTAssertEqual(menu?.question, "Allow the files MCP server to run read_file?")
+        XCTAssertEqual(menu?.details, "path: notes/todo.md")
+    }
+
+    func testAHeavyDividerInsideTheDialogIsNotItsTop() {
+        let rule = String(repeating: "─", count: 50)
+        let dashes = String(repeating: "╌", count: 50)
+        // A divider wider than the rows below it, with no box's bottom between them: only its junctions say it is
+        // not a top edge.
+        let divider = parse([rule, " Write file", dashes, "   ┣━━━━━━━━━━━━━━━━━━━━┫", "   short", dashes, "",
+                             " Do you want to proceed?", " ❯ 1. Yes", "   2. No"])
+        XCTAssertEqual(divider?.details?.components(separatedBy: "\n").first, "Write file")
+        // A whole box inside the dialog, with its own divider.
+        let menu = parse([rule, " Bash command", dashes, "   ┏━━━━━━━━┓", "   ┃ title  ┃", "   ┣━━━━━━━━┫", "   ┃ body   ┃",
+                          "   ┗━━━━━━━━┛", dashes, "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No"])
+        XCTAssertEqual(menu?.details?.components(separatedBy: "\n").first, "Bash command")
     }
 }

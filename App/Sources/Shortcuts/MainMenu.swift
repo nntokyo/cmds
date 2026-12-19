@@ -103,6 +103,7 @@ enum MainMenu {
         menu.addItem(item("Command Palette…", #selector(CommandRouter.showCommandPalette(_:)), "p", [.command, .shift], target: router))
         menu.addItem(.separator())
         menu.addItem(item("Toggle Sidebar", #selector(CommandRouter.toggleSidebar(_:)), "b", target: router))
+        menu.addItem(item("Toggle Console", #selector(CommandRouter.toggleConsole(_:)), "0", [.command, .option], target: router))
         menu.addItem(item("Compact Sidebar", #selector(CommandRouter.toggleCompactSidebar(_:)), "s", [.command, .control], target: router))
         menu.addItem(item("Filter Workspaces", #selector(CommandRouter.filterWorkspaces(_:)), "f", [.command, .option], target: router))
         menu.addItem(item("Group Workspaces by Project", #selector(CommandRouter.toggleGroupByProject(_:)), "", target: router))

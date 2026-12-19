@@ -82,8 +82,9 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func refresh() {
-        let snapshot = DashboardSnapshot.read(AppController.shared)
-        if snapshot != model.snapshot { model.snapshot = snapshot }
+        // It reads every few seconds itself: the team board's timer would sample every pane a second time.
+        let snapshot = DashboardSnapshot.read(AppController.shared, keepsBoardTimer: false)
+        if model.snapshot.map({ !snapshot.showsTheSame(as: $0) }) ?? true { model.snapshot = snapshot }
     }
 
     #if DEBUG

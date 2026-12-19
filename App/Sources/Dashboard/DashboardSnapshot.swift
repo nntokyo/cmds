@@ -94,9 +94,11 @@ private func finite(_ value: Double?) -> Double? { value.flatMap { $0.isFinite ?
 
 @MainActor
 extension DashboardSnapshot {
-    /// The dashboard now.
-    static func read(_ controller: AppController, now: Date = Date()) -> DashboardSnapshot {
-        let members = controller.teamBoard.info(all: false, group: nil, caller: nil, forAgent: false).members
+    /// The dashboard now. `keepsBoardTimer` false: the caller reads again every few seconds itself, so the team
+    /// board's own timer is not started for it (it would sample every pane a second time).
+    static func read(_ controller: AppController, now: Date = Date(), keepsBoardTimer: Bool = true) -> DashboardSnapshot {
+        let members = controller.teamBoard.info(all: false, group: nil, caller: nil, forAgent: false,
+                                                keepsTimer: keepsBoardTimer).members
         // One card per pane (the board lists each pane once; kept unique for the view's identity).
         var seen = Set<String>()
         let agents = members.filter { $0.kind.isAgent && seen.insert($0.pane).inserted }.map { member in
@@ -145,6 +147,16 @@ extension DashboardSnapshot {
                                      })
                                  }.sorted { $0.id < $1.id },
                                  upcoming: upcoming, nextSchedule: ahead.first, failures: Array(failures), orders: Array(orders),
-                                 cpuPercent: finite(stats?.cpuPercent), memoryPercent: memory, memoryPressure: stats?.memoryPressure)
+                                 // Whole percents, as shown: a tenth more is not a change to draw.
+                                 cpuPercent: finite(stats?.cpuPercent)?.rounded(), memoryPercent: memory?.rounded(),
+                                 memoryPressure: stats?.memoryPressure)
+    }
+
+    /// The same to draw as `other`: equal but for the time it was read, unless a minute passed (the timeline's "now"
+    /// moves).
+    func showsTheSame(as other: DashboardSnapshot) -> Bool {
+        var same = self
+        same.at = other.at
+        return same == other && abs(at.timeIntervalSince(other.at)) < 60
     }
 }
