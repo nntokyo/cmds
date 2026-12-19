@@ -90,8 +90,10 @@ public struct AgentStep: Codable, Equatable, Sendable {
     /// The last `limit` tool calls in Claude Code JSONL transcript lines (oldest first).
     public static func fromClaudeTranscript(_ lines: [Data.SubSequence], limit: Int = maxKept) -> [AgentStep] {
         var steps: [AgentStep] = []
+        let marker = Data(#""tool_use""#.utf8)
         for line in lines.reversed() {
-            guard steps.count < limit, let entry = try? JSONDecoder().decode(JSONValue.self, from: Data(line)),
+            // Only lines with a tool call are decoded: the status line runs often.
+            guard steps.count < limit, line.range(of: marker) != nil, let entry = try? JSONDecoder().decode(JSONValue.self, from: Data(line)),
                   entry["type"]?.stringValue == "assistant",
                   let content = entry["message"]?["content"]?.arrayValue else { continue }
             let at = entry["timestamp"]?.stringValue.flatMap(Self.date)
@@ -104,9 +106,9 @@ public struct AgentStep: Codable, Equatable, Sendable {
         return steps.reversed()
     }
 
-    /// The last steps of the transcript at `path` (its last 256 KB).
+    /// The last steps of the transcript at `path` (its last 64 KB: the status line runs often).
     public static func fromClaudeTranscript(path: String, limit: Int = maxKept) -> [AgentStep]? {
-        TranscriptText.tailLines(path: path, tailBytes: 256 * 1024).map { fromClaudeTranscript($0, limit: limit) }
+        TranscriptText.tailLines(path: path, tailBytes: 64 * 1024).map { fromClaudeTranscript($0, limit: limit) }
     }
 
     private static func date(_ text: String) -> Date? {
