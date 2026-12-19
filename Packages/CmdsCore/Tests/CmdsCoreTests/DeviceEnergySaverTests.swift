@@ -5,13 +5,22 @@ import XCTest
 /// Energy saver for devices cmds starts (#1097).
 final class DeviceEnergySaverTests: XCTestCase {
     func testEmulatorArgumentsCapMemoryCoresAudioAndCameras() {
-        let args = DeviceInput.energySaverEmulatorArguments
+        let args = DeviceInput.energySaverEmulatorArguments(avdMemoryMB: 4096)
         XCTAssertEqual(args.firstIndex(of: "-memory").map { args[$0 + 1] }, "2048")
         XCTAssertEqual(args.firstIndex(of: "-cores").map { args[$0 + 1] }, "2")
         XCTAssertTrue(args.contains("-no-audio"))
         XCTAssertEqual(args.firstIndex(of: "-camera-back").map { args[$0 + 1] }, "none")
         XCTAssertEqual(args.firstIndex(of: "-camera-front").map { args[$0 + 1] }, "none")
         XCTAssertLessThan(DeviceInput.memoryNeeded(.android, energySaver: true), DeviceInput.memoryNeeded(.android))
+        let small = DeviceInput.energySaverEmulatorArguments(avdMemoryMB: 1536)
+        XCTAssertEqual(small.firstIndex(of: "-memory").map { small[$0 + 1] }, "1536", "never more than the AVD's own")
+    }
+
+    func testAVDMemoryFromConfig() {
+        XCTAssertEqual(DeviceInput.avdMemoryMB(configINI: "a=1\nhw.ramSize=2048\n"), 2048)
+        XCTAssertEqual(DeviceInput.avdMemoryMB(configINI: "hw.ramSize = 1536M"), 1536)
+        XCTAssertEqual(DeviceInput.avdMemoryMB(configINI: "hw.ramSize=4G"), 4096)
+        XCTAssertNil(DeviceInput.avdMemoryMB(configINI: "hw.cpu.ncore=4"))
     }
 
     func testOnlyUnshownDevicesIdleLongEnoughAreShutDown() {

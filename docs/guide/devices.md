@@ -70,7 +70,10 @@ devices it started; ones you started yourself are left running.
 **Energy saver** (Settings › General, on by default): an Android emulator cmds starts gets 2 GB of memory, two cores
 and no audio or cameras (the AVD itself is not changed), so it needs about 3 GB free instead of 4. A simulator or
 emulator cmds started shuts down after 20 minutes with no device command, no live view showing it, no recording and no `flutter run` in a terminal. Devices you
-started yourself are never stopped. Turn it off for an app that needs more memory, audio or a camera.
+started yourself are never stopped, nor one that was stopped outside cmds and started again. The 20 minutes start
+again when a live view closes, a recording ends, the Mac wakes or the setting is turned on. An AVD set to less than
+2 GB keeps its own memory. Because the emulator runs with other settings than the AVD's saved Quick Boot state, it
+may start cold (slower). Turn the saver off for an app that needs more memory, audio or a camera.
 
 ## Files
 

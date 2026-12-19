@@ -347,9 +347,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "Names the folder tree of files panes leaves out, like hidden files (Show Hidden Files shows them): separated by commas; * and ? are wildcards, e.g. node_modules, _backup*.", comment: "Settings › General › Files"))],
             [Self.header(String(localized: "Memory")), NSGridCell.emptyContentView],
             [NSGridCell.emptyContentView, memoryWarningCheckbox],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "A notification when memory pressure stays at warning or worse for a minute (at most every 30 minutes), with the swap in use and the heaviest process started from a cmds terminal."))],
             [NSGridCell.emptyContentView, deviceEnergySaverCheckbox],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Android emulators cmds starts get 2 GB of memory, two cores and no audio or cameras, and the simulators and emulators cmds started shut down after 20 minutes with no device command and no live view. Devices you started yourself are never touched.", comment: "Settings › General › Memory (#1097)"))],
-            [NSGridCell.emptyContentView, Self.note(String(localized: "A notification when memory pressure stays at warning or worse for a minute (at most every 30 minutes), with the swap in use and the heaviest process started from a cmds terminal."))],
         ]
         // Everything about browser panes in one tab (it had outgrown General): pages, sign-ins, the bookmarks bar.
         let browser: [[NSView]] = [

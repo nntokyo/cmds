@@ -59,12 +59,27 @@ public enum DeviceInput {
     /// Energy saver (#1097): the emulator's memory in MB (`-memory`, in place of the AVD's own, often 4 GB or more).
     public static let energySaverEmulatorMemoryMB = 2048
 
-    /// Energy saver: what the Android emulator is started with besides the AVD: capped memory, two cores, no audio,
-    /// no cameras (the AVD's own settings are left as they are).
-    public static let energySaverEmulatorArguments = [
-        "-memory", String(energySaverEmulatorMemoryMB), "-cores", "2", "-no-audio",
-        "-camera-back", "none", "-camera-front", "none",
-    ]
+    /// Energy saver: what the Android emulator is started with besides the AVD: memory capped at
+    /// `energySaverEmulatorMemoryMB` (never more than the AVD's own `hw.ramSize`), two cores, no audio, no cameras
+    /// (the AVD's files are left as they are).
+    public static func energySaverEmulatorArguments(avdMemoryMB: Int?) -> [String] {
+        let memory = min(energySaverEmulatorMemoryMB, avdMemoryMB.flatMap { $0 > 0 ? $0 : nil } ?? energySaverEmulatorMemoryMB)
+        return ["-memory", String(memory), "-cores", "2", "-no-audio", "-camera-back", "none", "-camera-front", "none"]
+    }
+
+    /// An AVD's memory in MB from its `config.ini` (`hw.ramSize=2048`, `1536M`, `4G`); nil when not set.
+    public static func avdMemoryMB(configINI: String) -> Int? {
+        for line in configINI.split(whereSeparator: \.isNewline) {
+            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2, parts[0] == "hw.ramSize" else { continue }
+            var value = parts[1].uppercased()
+            var scale = 1
+            if value.hasSuffix("MB") || value.hasSuffix("M") { value = String(value.prefix { $0.isNumber }) }
+            else if value.hasSuffix("GB") || value.hasSuffix("G") { value = String(value.prefix { $0.isNumber }); scale = 1024 }
+            return Int(value).map { $0 * scale }
+        }
+        return nil
+    }
 
     /// Energy saver: a device cmds started with no device command and no live view for this long is shut down.
     public static let energySaverIdleShutdown: TimeInterval = 20 * 60

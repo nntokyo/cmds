@@ -67,6 +67,8 @@ final class DeviceService {
     /// Energy saver: when this run first saw each device cmds started (the idle time counts from it at the latest).
     private var trackedSince: [String: Date] = [:]
     private var idleTimer: Timer?
+    /// When the idle timer last fired: a longer gap means the Mac slept.
+    private var lastIdleTick: Date?
     private var children: [String: Process] = [:]
     /// Boots under way (they count towards the limit before they are recorded).
     private var booting = 0
@@ -86,6 +88,8 @@ final class DeviceService {
         if let data = try? Data(contentsOf: startedURL), let saved = try? JSONDecoder().decode(Started.self, from: data) {
             started = saved
         }
+        // Devices a previous run started and left running are watched as well (they get their full idle time).
+        startIdleTimer()
     }
 
     // MARK: Tools
@@ -351,7 +355,8 @@ final class DeviceService {
         process.executableURL = URL(fileURLWithPath: emulator)
         // `-no-snapshot-save`: the AVD's saved state (Quick Boot) is the person's; cmds never writes it on shutdown.
         process.arguments = ["-avd", avd, "-no-window", "-no-boot-anim", "-no-snapshot-save", "-grpc-use-token", "-port", String(port)]
-            + (AppSettings.shared.deviceEnergySaver ? DeviceInput.energySaverEmulatorArguments : [])
+            + (AppSettings.shared.deviceEnergySaver
+                ? DeviceInput.energySaverEmulatorArguments(avdMemoryMB: Self.avdMemoryMB(avd)) : [])
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
@@ -494,31 +499,83 @@ final class DeviceService {
         guard !ids.isEmpty else {
             idleTimer?.invalidate()
             idleTimer = nil
+            lastIdleTick = nil
             return
         }
+        let slept = lastIdleTick.map { now.timeIntervalSince($0) > 3 * 60 } ?? false
+        lastIdleTick = now
         for id in ids where trackedSince[id] == nil { trackedSince[id] = now }
-        guard AppSettings.shared.deviceEnergySaver else { return }
-        // In use without a device command: shown in a live view or being recorded.
-        let shown = Set(liveDevices.values.map(\.id)).union(recording)
-        let idle = ids.filter {
-            !DeviceInput.idleDevices(started: [$0], shown: shown, lastUse: lastUse, since: trackedSince[$0] ?? now,
+        // In use without a device command: shown in a live view or being recorded. Its idle time starts when that
+        // ends. With the saver off, or after the Mac slept, every device's idle time starts again.
+        var inUse = Set(liveDevices.values.map(\.id)).union(recording)
+        if !AppSettings.shared.deviceEnergySaver || slept { inUse.formUnion(ids) }
+        for id in ids where inUse.contains(id) { lastUse[id] = now }
+        var idle = ids.filter {
+            !DeviceInput.idleDevices(started: [$0], shown: inUse, lastUse: lastUse, since: trackedSince[$0] ?? now,
                                      now: now).isEmpty
         }
         // A `flutter run` / `flutter attach` in a terminal drives a device with no device command: none is stopped
         // while one runs (which device it aims at is not always known).
-        guard !idle.isEmpty, !flutterRunning else { return }
+        if !idle.isEmpty, flutterRunning {
+            for id in idle { lastUse[id] = now }
+            idle = []
+        }
         for id in idle {
             // Shut down only once per idle stretch: a failure waits for the next idle period.
             lastUse[id] = now
-            deviceLog.notice("energy saver: shutting down idle \(id, privacy: .public)")
             Task { [weak self] in
-                do { _ = try await self?.shutdown(id) } catch {
-                    deviceLog.error("energy saver: shutdown of \(id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                guard let self else { return }
+                // Still the device cmds started? One stopped outside cmds is forgotten, never stopped later when
+                // the person starts it again.
+                switch await self.stillRunning(id) {
+                case false?:
+                    self.forgetStarted(id)
+                case nil:
+                    return
+                case true?:
+                    deviceLog.notice("energy saver: shutting down idle \(id, privacy: .public)")
+                    do { _ = try await self.shutdown(id) } catch {
+                        deviceLog.error("energy saver: shutdown of \(id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                    }
                 }
-                self?.lastUse[id] = nil
-                self?.trackedSince[id] = nil
+                // A device command since then keeps its own time.
+                if self.lastUse[id] == now { self.lastUse[id] = nil }
+                self.trackedSince[id] = nil
             }
         }
+    }
+
+    /// Whether the device cmds started as `id` still runs: the simulator is booted, the emulator process cmds started
+    /// lives. nil when that cannot be told now.
+    private func stillRunning(_ id: String) async -> Bool? {
+        if id.hasPrefix("avd:") {
+            guard let mine = started.android.first(where: { "avd:" + $0.avd == id }) else { return false }
+            if let child = children[mine.serial] { return child.isRunning }
+            return Self.startSeconds(mine.pid) == mine.startSeconds
+        }
+        guard let booted = await Task.detached(operation: { Self.bootedSimulators() }).value else { return nil }
+        return booted.contains(id)
+    }
+
+    /// Stops watching a device cmds started that stopped outside cmds.
+    private func forgetStarted(_ id: String) {
+        lastUse[id] = nil
+        trackedSince[id] = nil
+        if id.hasPrefix("avd:") {
+            if let mine = started.android.first(where: { "avd:" + $0.avd == id }) { forget(serial: mine.serial) }
+        } else {
+            started.ios.removeAll { $0 == id }
+            save()
+        }
+    }
+
+    /// An AVD's own memory (`hw.ramSize` in its config.ini), for never giving it more with the energy saver.
+    nonisolated static func avdMemoryMB(_ avd: String) -> Int? {
+        let env = ProcessInfo.processInfo.environment
+        let home = env["ANDROID_AVD_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".android/avd")
+        let config = home.appendingPathComponent(avd + ".avd").appendingPathComponent("config.ini")
+        return (try? String(contentsOf: config, encoding: .utf8)).flatMap(DeviceInput.avdMemoryMB(configINI:))
     }
 
     /// Whether a local terminal runs `flutter run` or `flutter attach` in front now.

@@ -292,8 +292,6 @@ final class AppSettings: NSObject {
         set { set(newValue.isEmpty ? nil : Array(Set(newValue)).sorted(), forKey: Self.passwordNeverKey) }
     }
 
-    /// A notification when memory pressure stays at warning or worse for a minute (Settings › General, #193).
-    /// On by default; only "off" is stored.
     /// Devices › Energy saver (#1097): emulators start with less memory and fewer cores, and devices cmds started shut
     /// down when unused for a while. On unless turned off.
     var deviceEnergySaver: Bool {
@@ -301,6 +299,8 @@ final class AppSettings: NSObject {
         set { set(newValue ? nil : false, forKey: Self.deviceEnergySaverKey) }
     }
 
+    /// A notification when memory pressure stays at warning or worse for a minute (Settings › General, #193).
+    /// On by default; only "off" is stored.
     var memoryWarning: Bool {
         get { defaults.object(forKey: Self.memoryWarningKey) as? Bool ?? true }
         set { set(newValue ? nil : false, forKey: Self.memoryWarningKey) }
