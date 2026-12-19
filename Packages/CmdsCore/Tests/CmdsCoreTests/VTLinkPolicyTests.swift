@@ -88,4 +88,41 @@ final class VTLinkPolicyTests: XCTestCase {
         XCTAssertNil(VTLinkPolicy.scheme(of: "/a:b"))
         XCTAssertNil(VTLinkPolicy.scheme(of: ":x"))
     }
+
+    /// Security review: a file that would run when opened (an OSC 8 link's text can show anything) is only revealed.
+    func testRunnableFilesAreOnlyRevealed() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("vt-run-\(UUID().uuidString)")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        func file(_ name: String, executable: Bool = false) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            try Data("echo hi\n".utf8).write(to: url)
+            if executable { try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
+            return url
+        }
+        for name in ["x.command", "x.tool", "x.terminal", "x.workflow", "x.fileloc", "x.scpt", "x.pkg"] {
+            let url = try file(name)
+            XCTAssertEqual(VTLinkPolicy.opening(url), .reveal(url), name)
+        }
+        let script = try file("run", executable: true)
+        XCTAssertEqual(VTLinkPolicy.opening(script), .reveal(script))
+        let app = folder.appendingPathComponent("A.app/Contents/MacOS", isDirectory: true)
+        try fm.createDirectory(at: app, withIntermediateDirectories: true)
+        let bundle = folder.appendingPathComponent("A.app")
+        XCTAssertEqual(VTLinkPolicy.opening(bundle), .reveal(bundle))
+        // A symlink with a harmless name to a script is judged by what it points at.
+        let link = folder.appendingPathComponent("notes.txt")
+        try fm.createSymbolicLink(at: link, withDestinationURL: folder.appendingPathComponent("x.command"))
+        XCTAssertEqual(VTLinkPolicy.opening(link), .reveal(link))
+
+        let text = try file("notes.md")
+        XCTAssertEqual(VTLinkPolicy.opening(text), .open(text))
+        let plainFolder = folder.appendingPathComponent("src", isDirectory: true)
+        try fm.createDirectory(at: plainFolder, withIntermediateDirectories: true)
+        XCTAssertEqual(VTLinkPolicy.opening(plainFolder), .open(plainFolder))
+        XCTAssertNil(VTLinkPolicy.opening(folder.appendingPathComponent("missing.command")))
+        let web = URL(string: "https://example.com/x.command")!
+        XCTAssertEqual(VTLinkPolicy.opening(web), .open(web))
+    }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// What a click on a terminal link may open (#1047 stage 4 step 7): a URL whose scheme is one of libghostty's URL
 /// pattern (`config/url.zig`'s `url_schemes`), or an existing file named by a plain path. The same rule covers OSC 8
@@ -60,6 +61,50 @@ public enum VTLinkPolicy {
             return url.standardizedFileURL
         }
         return nil
+    }
+
+    /// What a click does with a link's file or URL.
+    public enum Opening: Equatable, Sendable {
+        /// Open with the default app.
+        case open(URL)
+        /// Only select it in Finder: it would run something (an app, a script the default app executes).
+        case reveal(URL)
+    }
+
+    /// Extensions of files and bundles that run when opened with their default app: applications and other code
+    /// bundles, Terminal scripts and settings, Automator workflows and actions, installers, and location files that
+    /// can point at any of these.
+    public static let runnableExtensions: Set<String> = [
+        "app", "command", "tool", "terminal", "workflow", "action", "pkg", "mpkg", "prefpane", "saver", "qlgenerator",
+        "bundle", "plugin", "kext", "scpt", "scptd", "applescript", "fileloc", "inetloc", "webloc", "jar", "shortcut",
+    ]
+
+    /// What a click on `url` does: a file URL (from a `file:` link or `fileURL(for:in:)`) that would run something
+    /// (`runnable(_:)`) is only revealed in Finder, so a program cannot make one click run a script (an OSC 8 link's
+    /// text can show anything); other URLs open. Nil for a file URL with nothing there.
+    public static func opening(_ url: URL) -> Opening? {
+        guard url.isFileURL else { return .open(url) }
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return runnable(url) ? .reveal(url) : .open(url)
+    }
+
+    /// Whether opening the file at `url` would run code: a runnable extension (`runnableExtensions`, on the path or
+    /// on what a symlink points at), an executable type (`UTType` application, bundle, executable), or a file (not a
+    /// folder) with an execute permission bit.
+    public static func runnable(_ url: URL) -> Bool {
+        let resolved = url.resolvingSymlinksInPath()
+        if [url, resolved].contains(where: { runnableExtensions.contains($0.pathExtension.lowercased()) }) {
+            return true
+        }
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isExecutableKey, .contentTypeKey]
+        guard let values = try? resolved.resourceValues(forKeys: keys) else { return true }
+        if values.isPackage == true { return true }
+        let types: [UTType] = [.application, .applicationBundle, .executable, .bundle, .pluginBundle]
+        if let type = values.contentType, types.contains(where: type.conforms) {
+            return true
+        }
+        if values.isDirectory != true, values.isExecutable == true { return true }
+        return false
     }
 
     private static let forbidden: Set<Unicode.GeneralCategory> = [
