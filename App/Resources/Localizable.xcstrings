@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "… and %lld more characters.": {
+      "comment": "Own terminal engine (#1047): the clipboard read confirmation's preview was cut short",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "…ほか %lld 文字。"
+          }
+        }
+      }
+    },
     "Let a managing agent answer agents’ questions": {
       "comment": "Settings › Agents › Orchestration (#838)",
       "localizations": {
