@@ -41,6 +41,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the chat; Esc right after sending stays in the chat and stops the turn once it starts. Return no longer beeps for
   the second after a question is answered.
 
+### Fixed
+
+- The sidebar's topic and agent lines and status dots, the compact sidebar's status bar and dots, faint text and
+  coloured backgrounds in chat output, the terminal find bar's marker and the browser's point outline take their
+  colours from the window's appearance: made while macOS was in Light mode, they could keep Light-mode colours (black
+  text and bars) on the always-dark window (#1129).
+
 ## [0.159.0] - 2026-12-19
 
 ### Added
@@ -52,9 +59,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- The sidebar's topic, notification and agent lines, the compact sidebar's status bar, the terminal find bar's marker
-  and the browser's point outline take their colours from the window's appearance: made while macOS was in Light
-  mode, they could keep Light-mode colours (black text) on the always-dark window (#1129).
 - Security: ⌘-click on a terminal link no longer opens an app's own URL scheme (`facetime:`, settings panes, custom
   handlers) from a link a program wrote with other text (OSC 8); such links also may not use `ssh:` or `tel:`, and a
   `file:` link must name a local file by its full path. Finder aliases, Internet shortcuts (`.url`), app extensions,

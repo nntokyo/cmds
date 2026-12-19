@@ -31,14 +31,14 @@ enum ChatOutputText {
         let inverse = style.attributes.contains(.inverse)
         let (foreground, background) = style.colors(
             foreground: defaultColor, background: NSColor.textBackgroundColor, color: color,
-            faint: { $0 == NSColor.secondaryLabelColor ? NSColor.tertiaryLabelColor : $0.withAlphaComponent(0.6) })
+            faint: { $0 == NSColor.secondaryLabelColor ? NSColor.tertiaryLabelColor : $0.dynamicAlpha(0.6) })
         var attributes: [NSAttributedString.Key: Any] = [
             .font: style.attributes.contains(.bold) ? bold : font, .foregroundColor: foreground,
         ]
         // Inverse: the swapped text colour is the background, drawn solid (translucent, the text over it would vanish).
         if let background {
             attributes[.backgroundColor] = inverse ? (background == defaultColor ? NSColor.labelColor : background)
-                : background.withAlphaComponent(backgroundOpacity)
+                : background.dynamicAlpha(backgroundOpacity)
         }
         if style.attributes.contains(.underline) { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         if style.attributes.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }

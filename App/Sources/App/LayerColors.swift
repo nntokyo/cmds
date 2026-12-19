@@ -57,8 +57,10 @@ extension NSColor {
     func dynamicAlpha(_ alpha: CGFloat) -> NSColor {
         NSColor(name: nil) { [self] appearance in
             var resolved: NSColor = self
-            appearance.performAsCurrentDrawingAppearance { resolved = self.usingColorSpace(.sRGB) ?? self }
-            return resolved.withAlphaComponent(alpha)
+            appearance.performAsCurrentDrawingAppearance {
+                resolved = (self.usingColorSpace(.extendedSRGB) ?? self).withAlphaComponent(alpha)
+            }
+            return resolved
         }
     }
 }

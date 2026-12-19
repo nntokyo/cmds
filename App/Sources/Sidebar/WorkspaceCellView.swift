@@ -145,7 +145,7 @@ final class WorkspaceCellView: NSTableCellView {
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
         notificationLabel.font = Self.detailFont
-        notificationLabel.textColor = .labelColor.dynamicAlpha(0.8)
+        notificationLabel.textColor = .labelColor.withAlphaComponent(0.8)
         notificationLabel.maximumNumberOfLines = 2
         notificationLabel.lineBreakMode = .byWordWrapping
         notificationLabel.cell?.truncatesLastVisibleLine = true
@@ -358,9 +358,7 @@ final class WorkspaceCellView: NSTableCellView {
             spinner.stopAnimation(nil)
             let color = AgentActivityStyle.dotColor(for: workspace)
             dot.isHidden = color == nil
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                dot.layer?.backgroundColor = color?.cgColor
-            }
+            if let color { LayerColors.set(dot, background: color) }
         }
         let badge = AgentActivityStyle.badge(for: workspace)
         self.badge = badge
