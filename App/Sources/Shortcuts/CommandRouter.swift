@@ -554,6 +554,7 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     // MARK: View / Help
 
     @objc func toggleSidebar(_ sender: Any?) { windowController?.toggleSidebar() }
+    @objc func toggleConsole(_ sender: Any?) { windowController?.toggleConsole() }
     @objc func toggleCompactSidebar(_ sender: Any?) { windowController?.toggleCompactSidebar() }
     @objc func filterWorkspaces(_ sender: Any?) { windowController?.showSidebarFilter() }
     @objc func toggleWorkspaceUsage(_ sender: Any?) {

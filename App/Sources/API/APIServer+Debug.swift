@@ -476,6 +476,13 @@ extension APIServer {
                 throw RPCError.invalidParams("the assistant needs macOS 26")
             }
             connection.reply(id: id, result: try assistant.debugPerform(params.value))
+        case "debug.console":
+            // Tests only (#1118): shows or hides the console at the right of the main window (`show`; omitted: as it
+            // is) and gives whether it is shown, its width and, with `png`, the console drawn.
+            guard let window = controller.window?.windowController as? MainWindowController else {
+                throw RPCError.notFound("no main window")
+            }
+            connection.reply(id: id, result: .object(window.debugConsole(show: try params.bool("show"), png: try params.bool("png") ?? false)))
         case "debug.sidebar_width":
             // Tests only: the sidebar's width after moving its divider to `width` (omitted: as it is), the
             // narrowest its content allows and its limits.

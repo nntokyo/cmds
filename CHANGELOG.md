@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Console (#1118): View › Toggle Console (⌥⌘0) shows the overview of everything running, now in a sidebar at the right
+  of the main window: agents by state with the ones that need you first, accounts' limits, schedules, team orders and
+  the Mac's load. A click on an agent goes to its pane. It keeps its width and stays shown after a restart.
+
 ### Changed
 
 - Chat view (#1028): Page Up / Page Down in the message box scroll the conversation, Home and End go to its top and

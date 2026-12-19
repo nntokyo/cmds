@@ -10,6 +10,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     let content: WorkspaceContentViewController
     private let splitViewController = NSSplitViewController()
     private let sidebarItem: NSSplitViewItem
+    /// The console at the right (#1118), in its own split with the workspace: the sidebar's split and its saved width
+    /// stay as they were.
+    let console = ConsoleViewController()
+    private let consoleSplit = NSSplitViewController()
+    private let consoleItem: NSSplitViewItem
+    private var consoleObservation: NSKeyValueObservation?
     /// Sidebar width before switching to the compact rail, restored when leaving it.
     private var expandedSidebarWidth: CGFloat = 220
     private var subscription: AnyCancellable?
@@ -27,13 +33,28 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         sidebarItem.minimumThickness = Self.sidebarMinimum
         sidebarItem.maximumThickness = Self.sidebarMaximum
         sidebarItem.canCollapse = true
-        let contentItem = NSSplitViewItem(viewController: content)
+        let workspaceItem = NSSplitViewItem(viewController: content)
+        workspaceItem.minimumThickness = 300
+        consoleItem = NSSplitViewItem(viewController: console)
+        consoleItem.minimumThickness = Self.consoleMinimum
+        consoleItem.maximumThickness = Self.consoleMaximum
+        consoleItem.canCollapse = true
+        // The workspace takes a window resize; the console keeps its width.
+        consoleItem.holdingPriority = .init(rawValue: 260)
+        consoleSplit.splitView.isVertical = true
+        consoleSplit.addSplitViewItem(workspaceItem)
+        consoleSplit.addSplitViewItem(consoleItem)
+        consoleItem.isCollapsed = !Self.storedConsoleShown
+        let contentItem = NSSplitViewItem(viewController: consoleSplit)
         contentItem.minimumThickness = 300
         splitViewController.addSplitViewItem(sidebarItem)
         splitViewController.addSplitViewItem(contentItem)
         // Isolated test instances (CMDS_SUPPORT_DIR) share the defaults domain: keep the user's layout.
         let isolated = CmdsEnv.supportDirectoryOverride() != nil
-        if !isolated { splitViewController.splitView.autosaveName = "cmds.sidebar" }
+        if !isolated {
+            splitViewController.splitView.autosaveName = "cmds.sidebar"
+            consoleSplit.splitView.autosaveName = "cmds.console"
+        }
 
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -63,6 +84,54 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         controller.currentTileShape = { [weak self] in self?.content.tileGridShape ?? [] }
         refresh()
         if Self.storedCompact { setCompactSidebar(true, persist: false) }
+        // Collapsed or expanded by the menu, its divider or AppKit: the console reads only while shown.
+        consoleObservation = consoleItem.observe(\.isCollapsed, options: [.initial, .new]) { [weak self] item, _ in
+            MainActor.assumeIsolated { self?.console.isShown = !item.isCollapsed }
+        }
+    }
+
+    static let consoleMinimum: CGFloat = 300
+    static let consoleMaximum: CGFloat = 640
+    static let consoleShownDefaultsKey = "ConsoleShown"
+
+    /// Isolated test instances share the defaults domain with the app in use: they neither read nor write the setting
+    /// and start with the console only with `CMDS_CONSOLE=1`.
+    private static var storedConsoleShown: Bool {
+        if CmdsEnv.supportDirectoryOverride() != nil {
+            return ProcessInfo.processInfo.environment["CMDS_CONSOLE"] == "1"
+        }
+        return UserDefaults.standard.bool(forKey: consoleShownDefaultsKey)
+    }
+
+    var isConsoleShown: Bool { !consoleItem.isCollapsed }
+
+    /// ⌥⌘0: shows or hides the console (#1118), widening the window first when the workspace would get too narrow.
+    func toggleConsole() {
+        setConsoleShown(consoleItem.isCollapsed)
+    }
+
+    func setConsoleShown(_ shown: Bool) {
+        guard shown != isConsoleShown else { return }
+        if shown { makeRoomForConsole() }
+        consoleItem.animator().isCollapsed = !shown
+        console.isShown = shown
+        if CmdsEnv.supportDirectoryOverride() == nil {
+            UserDefaults.standard.set(shown, forKey: Self.consoleShownDefaultsKey)
+        }
+    }
+
+    /// The window as wide as the sidebar, a workspace of its narrowest and the console need, within the screen.
+    private func makeRoomForConsole() {
+        guard let window, let screen = window.screen ?? NSScreen.main else { return }
+        let sidebarWidth = sidebarItem.isCollapsed ? 0 : sidebar.view.frame.width
+        let needed = sidebarWidth + 300 + Self.consoleMinimum + 2
+        let frame = window.frame
+        guard frame.width < needed else { return }
+        var widened = frame
+        widened.size.width = min(needed, screen.visibleFrame.width)
+        // Grows to the right, else as far left as the screen needs.
+        widened.origin.x = min(frame.origin.x, screen.visibleFrame.maxX - widened.width)
+        window.setFrame(widened, display: true, animate: false)
     }
 
     static let sidebarMinimum: CGFloat = 180
@@ -169,6 +238,28 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     /// Clicking anywhere inside a pane focuses it (covers browser panes and engine views alike).
     #if DEBUG
+    /// For `debug.console`: shows or hides the console as the menu does (nil: as it is) and gives its state; `png`: the
+    /// console drawn (cacheDisplay, no screen capture).
+    func debugConsole(show: Bool?, png: Bool) -> [String: JSONValue] {
+        if let show {
+            setConsoleShown(show)
+            consoleSplit.splitView.layoutSubtreeIfNeeded()
+            console.refresh()
+        }
+        var state: [String: JSONValue] = ["shown": .bool(isConsoleShown), "width": .number(Double(console.view.frame.width))]
+        if png, isConsoleShown {
+            let view = console.view
+            view.layoutSubtreeIfNeeded()
+            if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                if let data = rep.representation(using: .png, properties: [:]) {
+                    state["png_base64"] = .string(data.base64EncodedString())
+                }
+            }
+        }
+        return state
+    }
+
     /// For `debug.sidebar_width`: moves the divider to `width` as a drag would (nil: only reads) and gives the
     /// sidebar's width then, the narrowest its content allows and the item's limits.
     func debugSidebarWidth(set width: Double?) -> [String: Double] {

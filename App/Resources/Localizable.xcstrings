@@ -18151,6 +18151,17 @@
         }
       }
     },
+    "Toggle Console" : {
+      "comment" : "View menu (#1118): shows or hides the console at the right of the main window",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンソールを表示／隠す"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {

@@ -6,6 +6,8 @@ import SwiftUI
 struct DashboardView: View {
     let snapshot: DashboardSnapshot
     let onSelectPane: (String) -> Void
+    /// Narrow, in the main window's console (#1118): less room around, smaller tiles.
+    var compact = false
 
     private var needsYouAgents: [DashboardSnapshot.Agent] {
         snapshot.agents.filter(\.needsYou)
@@ -28,7 +30,7 @@ struct DashboardView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: compact ? 14 : 20) {
                 summarySection
                 if !needsYouAgents.isEmpty {
                     needsYouSection
@@ -40,13 +42,13 @@ struct DashboardView: View {
                     ordersSection
                 }
             }
-            .padding(20)
+            .padding(compact ? 12 : 20)
         }
         .background(.background)
     }
 
     private var summarySection: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 118 : 140), spacing: 10)], spacing: 10) {
             SummaryTile(title: "Agents", value: "\(snapshot.agents.count)", tint: .primary)
             SummaryTile(
                 title: "Needs you",
