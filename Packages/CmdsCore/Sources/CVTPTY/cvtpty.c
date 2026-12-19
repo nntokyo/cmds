@@ -3,7 +3,6 @@
 #include <TargetConditionals.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <libproc.h>
 #include <stdlib.h>
 #include <pthread.h>
 #include <signal.h>
@@ -13,6 +12,9 @@
 #include <unistd.h>
 
 #if TARGET_OS_OSX
+
+// macOS only: iOS has no libproc.h (and no fork for apps).
+#include <libproc.h>
 
 // Only async-signal-safe calls between fork and exec: the app has other threads.
 static void child_fail(int report, int code) {
