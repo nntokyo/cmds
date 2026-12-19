@@ -22,6 +22,8 @@ final class VTTerminalSurface: TerminalSurface {
     private let terminalView: VTTerminalView
     private let waitAfterCommand: Bool
     private var closed = false
+    /// The program has ended (a surface launched with `waitAfterCommand` stays open after it).
+    private var exited = false
     private var commandTimer = VTHostRequests.CommandTimer()
     private(set) var title: String
     private(set) var workingDirectory: String?
@@ -43,11 +45,16 @@ final class VTTerminalSurface: TerminalSurface {
                             size: VTPTYSize(rows: 24, columns: 80))
         session = VTSession(pty: pty, rows: 24, columns: 80)
         waitAfterCommand = config.waitAfterCommand
-        workingDirectory = config.workingDirectory
+        workingDirectory = launch.workingDirectory
         title = launch.title
         terminalView = VTTerminalView(session: session)
         terminalView.owner = self
-        session.onOutput = { [weak self] in MainActor.assumeIsolated { self?.terminalView.needsDisplay = true } }
+        session.onOutput = { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.closed else { return }
+                self.terminalView.needsDisplay = true
+            }
+        }
         session.onEvents = { [weak self] events in MainActor.assumeIsolated { self?.handle(events) } }
         session.onExit = { [weak self] status in MainActor.assumeIsolated { self?.handleExit(status) } }
         session.start()
@@ -147,6 +154,7 @@ final class VTTerminalSurface: TerminalSurface {
     func close() {
         guard !closed else { return }
         closed = true
+        terminalView.closed = true
         session.close()
         delegate?.terminalSurfaceDidClose(self)
     }
@@ -203,20 +211,28 @@ final class VTTerminalSurface: TerminalSurface {
     }
 
     /// OSC 52 read: answered only after a person allows it, as `GhosttyRuntime.confirmReadClipboard` asks
-    /// (`clipboard-read = ask`); denied, or without the standard clipboard, the program gets no answer.
+    /// (`clipboard-read = ask`); denied, or without the standard clipboard, the program gets no answer. The answer
+    /// goes only to the program that asked: not once the foreground process group has changed or the program ended.
     private func confirmClipboardRead(_ clipboard: VTHostRequests.Clipboard) {
-        guard clipboard == .standard, let text = NSPasteboard.general.string(forType: .string) else { return }
+        guard clipboard == .standard, !exited, let text = NSPasteboard.general.string(forType: .string) else { return }
+        let asker = session.foregroundProcessGroupID
+        let shown = 2000
+        let detail = text.count > shown
+            ? String(text.prefix(shown)) + "\n\n" + String(localized: "… and \(text.count - shown) more characters.")
+            : text
         terminalView.presentConfirmation(
             message: String(localized: "A program in this terminal wants to read the clipboard. Allow it?"),
-            detail: text
+            detail: detail
         ) { [weak self] allowed in
-            guard allowed, let self, !self.closed else { return }
+            guard allowed, let self, !self.closed, !self.exited, self.session.foregroundProcessGroupID == asker
+            else { return }
             _ = self.session.send(VTHostRequests.clipboardReply(clipboard, text: text))
         }
     }
 
     private func handleExit(_ status: VTPTY.ExitStatus) {
         guard !closed else { return }
+        exited = true
         if waitAfterCommand {
             delegate?.terminalSurfaceChildDidExit(self)
             return
