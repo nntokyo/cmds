@@ -1,12 +1,14 @@
+import CVTPTY
 import Darwin
 import Dispatch
 #if os(macOS)
-// macOS only: the iOS app runs no local programs (posix_spawn and its chdir action are not available there).
+// macOS only: the iOS app runs no local programs.
 
 // The process side of the own terminal engine (#1047, docs/internals/terminal-engine.md stage 3): a pseudo-terminal
 // with the program on it, set up as libghostty sets it up on macOS (pty.zig, Command.zig, termio/Exec.zig): IUTF8 on,
 // the master kept from the child, a new session with the tty as its controlling terminal, the usual signals back to
-// their defaults, and the shell started through login(1). posix_spawn does it all, so no Swift code runs after a fork.
+// their defaults, and the shell started through login(1). The fork and what the child does before exec are C (CVTPTY),
+// so no Swift code runs after a fork.
 
 /// A size for the pty: cells and pixels.
 public struct VTPTYSize: Sendable, Equatable {
@@ -51,7 +53,7 @@ public final class VTPTY: @unchecked Sendable {
     /// ("NAME=value"); `workingDirectory` nil keeps the caller's.
     public init(executable: String, arguments: [String], environment: [String], workingDirectory: String?,
                 size: VTPTYSize) throws {
-        guard !arguments.isEmpty else { throw Failure(call: "posix_spawn", code: EINVAL) }
+        guard !arguments.isEmpty else { throw Failure(call: "spawn", code: EINVAL) }
         // Both ends are opened close-on-exec and never as our controlling terminal, so no other program this app
         // starts can inherit them; the child opens the tty again by name.
         let master = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC)
@@ -77,34 +79,6 @@ public final class VTPTY: @unchecked Sendable {
         attributes.c_iflag |= tcflag_t(IUTF8)
         guard tcsetattr(slave, TCSANOW, &attributes) == 0 else { throw Failure(call: "tcsetattr", code: errno) }
 
-        func check(_ call: String, _ code: Int32) throws {
-            if code != 0 { throw Failure(call: call, code: code) }
-        }
-        var attr: posix_spawnattr_t?
-        try check("posix_spawnattr_init", posix_spawnattr_init(&attr))
-        defer { posix_spawnattr_destroy(&attr) }
-        // A new session; every descriptor not named below is closed in the child.
-        let flags = Int32(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK)
-        try check("posix_spawnattr_setflags", posix_spawnattr_setflags(&attr, Int16(flags)))
-        // Every signal back to its default (libghostty's childPreExec resets a list of them; all of them also covers
-        // job-control signals the app may ignore), none blocked.
-        var defaults = sigset_t(), empty = sigset_t()
-        sigfillset(&defaults)
-        sigemptyset(&empty)
-        try check("posix_spawnattr_setsigdefault", posix_spawnattr_setsigdefault(&attr, &defaults))
-        try check("posix_spawnattr_setsigmask", posix_spawnattr_setsigmask(&attr, &empty))
-
-        var actions: posix_spawn_file_actions_t?
-        try check("posix_spawn_file_actions_init", posix_spawn_file_actions_init(&actions))
-        defer { posix_spawn_file_actions_destroy(&actions) }
-        if let workingDirectory {
-            try check("addchdir", posix_spawn_file_actions_addchdir_np(&actions, workingDirectory))
-        }
-        // Opened by the new session's leader, the tty becomes its controlling terminal.
-        try check("addopen", posix_spawn_file_actions_addopen(&actions, 0, name, O_RDWR, 0))
-        try check("adddup2", posix_spawn_file_actions_adddup2(&actions, 0, 1))
-        try check("adddup2", posix_spawn_file_actions_adddup2(&actions, 0, 2))
-
         let argv = arguments.map { strdup($0) } + [nil]
         let envp = environment.map { strdup($0) } + [nil]
         defer {
@@ -114,9 +88,11 @@ public final class VTPTY: @unchecked Sendable {
         guard !argv.dropLast().contains(nil), !envp.dropLast().contains(nil) else {
             throw Failure(call: "strdup", code: ENOMEM)
         }
+        // fork, a new session with the tty as its controlling terminal, exec (CVTPTY: posix_spawn cannot make a
+        // controlling terminal on macOS, and without one the program gets no SIGWINCH, no ^C and no job control).
         var child: pid_t = 0
-        let result = posix_spawn(&child, executable, &actions, &attr, argv, envp)
-        guard result == 0 else { throw Failure(call: "posix_spawn", code: result) }
+        let result = cmds_vt_spawn(executable, argv, envp, name, workingDirectory, &child)
+        guard result == 0 else { throw Failure(call: "spawn", code: result) }
         masterFD = master
         pid = child
         ok = true
