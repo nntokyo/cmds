@@ -498,6 +498,15 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     override func keyDown(with event: NSEvent) {
         guard !closed else { return }
+        // Viewport keys (⌘Home/End/Page Up/Page Down, ⌘↑/↓, ⌘J) move the view and are not sent, as libghostty's
+        // default bindings; not while the input method composes.
+        if !hasMarkedText(), let binding = VTScrollKey.binding(key: VTKey(macKeyCode: event.keyCode) ?? .unidentified,
+                                                                mods: Self.mods(event.modifierFlags),
+                                                                character: event.characters?.unicodeScalars.first?.value ?? 0) {
+            let result = session.perform(binding)
+            if result.moved { needsDisplay = true }
+            if result.taken { return }
+        }
         lastKeyDownAt = Date()
         lastKeyWasReturn = (event.keyCode == 0x24 || event.keyCode == 0x4C) && !hasMarkedText()
         owner?.viewDidReceiveKeyInput()
@@ -519,12 +528,17 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     private func keyEvent(_ event: NSEvent, text: [UInt8]) -> VTKeyEvent {
         let mods = Self.mods(event.modifierFlags)
-        // Without any modifier, Shift included (`charactersIgnoringModifiers` keeps Shift: "@" for Shift+2).
-        let unshifted = event.characters(byApplyingModifiers: [])?.unicodeScalars.first?.value ?? 0
+        let unshifted = Self.unshifted(event)
         return VTKeyEvent(action: event.isARepeat ? .repeated : .press,
                           key: VTKey(macKeyCode: event.keyCode) ?? .unidentified, mods: mods,
                           consumedMods: text.isEmpty ? [] : mods.intersection([.shift, .alt]), text: text,
                           unshiftedCodepoint: unshifted)
+    }
+
+    /// The key's character without any modifier, Shift included (`charactersIgnoringModifiers` keeps Shift: "@" for
+    /// Shift+2).
+    private static func unshifted(_ event: NSEvent) -> UInt32 {
+        event.characters(byApplyingModifiers: [])?.unicodeScalars.first?.value ?? 0
     }
 
     private static func mods(_ flags: NSEvent.ModifierFlags) -> VTKeyMods {

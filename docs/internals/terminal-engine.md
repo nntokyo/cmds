@@ -317,7 +317,11 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    `mouse-scroll-multiplier`'s defaults (precise ×1, discrete ×3, macOS ticks at least one). A key that sends
    something, typed or sent text and a paste go back to the output (`scroll-to-bottom = keystroke`; output does
    not). `scroll(toRow:)` moves the viewport, and the engine's search scrolls the selected hit to the top when none
-   of its rows is shown (`TerminalSearch.select` with `if_needed`). Not yet: autoscroll while a drag passes the edge.
+   of its rows is shown (`TerminalSearch.select` with `if_needed`). The viewport keys are libghostty's macOS
+   defaults (`VTScrollKey`): ⌘Home and ⌘End (`scroll_to_top`, `scroll_to_bottom`), ⌘Page Up and ⌘Page Down (a
+   screen's rows), ⌘↑/⌘↓ and ⇧⌘↑/⇧⌘↓ (`jump_to_prompt`) and ⌘J (`scroll_to_selection`, by its character; without a
+   selection the key goes on, as a "performable" binding). They are never sent to the program, and not while the
+   input method composes. Not yet: autoscroll while a drag passes the edge.
 6. **Selection and copy** (CmdsCore model, app gestures): character, word (`selection_codepoints.zig` word
    boundaries) and line selection, rectangular with Option, selection kept while output scrolls it, scrolling while
    a drag passes the edge, copy with soft wraps joined as `screenText` joins them.
