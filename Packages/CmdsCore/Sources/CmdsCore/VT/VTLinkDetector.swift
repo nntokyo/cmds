@@ -137,7 +137,7 @@ public enum VTLinkDetector {
         while last < rows.count - 1, rows[last].wrapped { last += 1 }
         var cells: [(row: Int, column: Int)] = []
         for r in first...last {
-            let spacer = endsInSpacerHead(rows[r], next: r + 1 < rows.count ? rows[r + 1] : nil)
+            let spacer = VTScreen.endsInSpacerHead(rows[r], next: r + 1 < rows.count ? rows[r + 1] : nil)
             for c in rows[r].cells.indices where !(spacer && c == rows[r].cells.count - 1) { cells.append((r, c)) }
         }
         func cell(_ i: Int) -> VTCell { rows[cells[i].row].cells[cells[i].column] }
@@ -189,12 +189,6 @@ public enum VTLinkDetector {
             stop.pointee = true
         }
         return found
-    }
-
-    /// The row ends in the empty cell a wide character left when it did not fit and wrapped to the next row.
-    static func endsInSpacerHead(_ row: VTRow, next: VTRow?) -> Bool {
-        guard row.wrapped, let next, next.cells.first?.width == 2, let last = row.cells.last else { return false }
-        return last.text.isEmpty && !last.isWideTail
     }
 }
 
