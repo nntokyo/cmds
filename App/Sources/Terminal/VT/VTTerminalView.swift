@@ -441,8 +441,47 @@ final class VTTerminalView: NSView, NSTextInputClient {
             return
         }
         guard !closed else { return }
-        session.selectionRelease(&gesture, viewport: bounds.contains(convert(event.locationInWindow, from: nil))
-                                     ? viewportPoint(event) : nil)
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        session.selectionRelease(&gesture, viewport: inside ? viewportPoint(event) : nil)
+        // ⌘-click on a link (Surface.zig: on the release, when the click did not drag).
+        if inside, linkModifiers(event), !gesture.dragged, let link = session.link(atViewport: viewportPoint(event)) {
+            open(link)
+        }
+    }
+
+    // MARK: Links
+
+    /// The modifiers that make a click a link click: exactly ⌘ (`ctrlOrSuper`), Shift left out while the program
+    /// reports the mouse (`mouseModsWithCapture`: Shift is what takes the mouse back from it).
+    private func linkModifiers(_ event: NSEvent) -> Bool {
+        var mods = Self.mods(event.modifierFlags).intersection([.shift, .ctrl, .alt, .command])
+        if session.reportsMouse { mods.remove(.shift) }
+        return mods == [.command]
+    }
+
+    /// Opens a link as the default engine does: the pane first (a file path opens in a preview pane, a server's
+    /// localhost through its forward), else the default app, for allowed schemes and existing files only
+    /// (`VTLinkPolicy`); a file that would run is only selected in Finder.
+    private func open(_ link: VTLinkHit) {
+        guard let target = VTLinkPolicy.target(link.text, osc8: link.osc8) else { return NSSound.beep() }
+        let directory = owner?.workingDirectory
+        // After this event: opening a preview split moves this view in the window.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.closed else { return }
+                if self.owner?.openLink(link.text) == true { return }
+                let url: URL?
+                switch target {
+                case .url(let found): url = found
+                case .path(let path): url = VTLinkPolicy.fileURL(for: path, in: directory)
+                }
+                switch url.flatMap(VTLinkPolicy.opening) {
+                case .reveal(let file): NSWorkspace.shared.activateFileViewerSelecting([file])
+                case .open(let target): NSWorkspace.shared.open(target)
+                case nil: NSSound.beep()
+                }
+            }
+        }
     }
 
     override func rightMouseDown(with event: NSEvent) {
@@ -454,8 +493,14 @@ final class VTTerminalView: NSView, NSTextInputClient {
             report(.press, .right, event)
             return
         }
-        // `right-click-action = context-menu`: the word under the pointer, unless the click is in the selection.
-        selectionChanged(session.selectWordUnlessSelected(viewport: viewportPoint(event)))
+        // `right-click-action = context-menu`: the link under the pointer when the link modifiers are held, else the
+        // word, unless the click is in the selection.
+        let point = viewportPoint(event)
+        if linkModifiers(event), let changed = session.selectLinkUnlessSelected(viewport: point) {
+            selectionChanged(changed)
+        } else {
+            selectionChanged(session.selectWordUnlessSelected(viewport: point))
+        }
         super.rightMouseDown(with: event)
     }
 

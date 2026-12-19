@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Terminal engine (cmds engine, #1047): ⌘-click opens a link (an OSC 8 link, a URL or an existing file path) as the
+  default engine does, and ⌘-right-click selects the whole link.
+
+### Added
+
 - Agent turns (#1096): **Window › Agent Turns** lists every prompt Claude Code answered in any pane, with its
   workspace, pane, account, model, time and cost, searchable, with the total of the turns shown. Prompts are never
   kept.
