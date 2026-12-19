@@ -36,6 +36,13 @@ final class ConsoleChatView: NSView {
     private var closed: (title: String, draft: String)?
     /// Typed for an agent whose pane closed: put into the next message box shown, not sent.
     private var carried: String?
+    /// The agent a Start in the console runs (#1118): its new tab's pane, chosen while it starts, and its name. Until it
+    /// is listed as an agent the chat says it is starting; no other agent is chosen for you.
+    private var awaited: (paneID: String, name: String)?
+    /// That Start ran out of time, or its agent did not run: said instead of the chat until you choose an agent.
+    private var notStartedNote: String?
+    /// The tab of a Start whose agent did not run, which Show Pane goes to (what it printed is there).
+    private var notStartedPane: String?
     /// The menu's first item while `closed`.
     private let choosePlaceholder: NSMenuItem = {
         let item = NSMenuItem(title: String(localized: "Choose an agent", comment: "console chat (#1118): the menu's item after the chosen agent's pane closed"),
@@ -43,6 +50,18 @@ final class ConsoleChatView: NSView {
         item.isEnabled = false
         return item
     }()
+    /// The menu's first item while the agent of a Start is not listed yet ("Starting Claude Code…").
+    private let startingPlaceholder: NSMenuItem = {
+        let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }()
+
+    /// The Start's agent the chat waits for is not in the menu yet.
+    private var awaitingUnlisted: Bool {
+        guard let awaited else { return false }
+        return paneID == awaited.paneID && !listed.contains { $0.id == awaited.paneID }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -94,7 +113,23 @@ final class ConsoleChatView: NSView {
     func update(agents listedAgents: [DashboardSnapshot.Agent]) {
         // Only panes there now (the team board may still list one just closed).
         let agents = listedAgents.filter { AppController.shared.pane(id: $0.id) != nil }
-        if let paneID, !agents.contains(where: { $0.id == paneID }) { chosenPaneClosed(paneID) }
+        if let awaited {
+            if AppController.shared.pane(id: awaited.paneID) == nil {
+                // Its tab closed before the agent ran: waits for your choice, as for an agent that ended.
+                self.awaited = nil
+                if paneID == awaited.paneID {
+                    paneID = nil
+                    if notStartedNote == nil { closed = (awaited.name, "") }
+                }
+            } else if let agent = agents.first(where: { $0.id == awaited.paneID }),
+                      agent.needsYou || AppController.shared.pane(id: awaited.paneID)
+                          .map({ $0.chatSource != nil || !$0.chatComesLater }) ?? true {
+                // It runs (its conversation can show, or never will here), or it asks you something: an agent like
+                // the others from now on.
+                self.awaited = nil
+            }
+        }
+        if let paneID, paneID != awaited?.paneID, !agents.contains(where: { $0.id == paneID }) { chosenPaneClosed(paneID) }
         drafts = drafts.filter { id, _ in AppController.shared.pane(id: id) != nil }
         let items = zip(agents, Self.titles(agents)).map { (id: $0.id, title: $1) }
         if items.map(\.id) != listed.map(\.id) || items.map(\.title) != listed.map(\.title) {
@@ -114,12 +149,62 @@ final class ConsoleChatView: NSView {
         }
         updatePlaceholder()
         selectChosen()
-        picker.isHidden = listed.isEmpty
+        showChat()
+    }
+
+    /// The agent started in `paneID` (a new tab) by the console's Start: chosen now, with a note while it starts.
+    func awaitStart(of paneID: String, name: String) {
+        // What was typed for the agent shown so far stays with it.
+        if let chat, let chatPaneID, !chat.composer.draft.isEmpty { drafts[chatPaneID] = chat.composer.draft }
+        awaited = (paneID, name)
+        notStartedNote = nil
+        notStartedPane = nil
+        // Text typed for an agent that ended goes into the new agent's message box, as when you choose one.
+        if let closed, !closed.draft.isEmpty {
+            carried = [carried, closed.draft].compactMap { $0 }.joined(separator: "\n\n")
+        }
+        closed = nil
+        self.paneID = paneID
+        updatePlaceholder()
+        selectChosen()
+        showChat()
+    }
+
+    /// The Start the chat waits for ran out of time (`ConsoleWorkspaces.startLapsed`): said here; no other agent is
+    /// chosen for you.
+    func startLapsed(paneID: String, name: String) {
+        guard awaited?.paneID == paneID else { return }
+        awaited = nil
+        notStartedNote = String(localized: "\(name) did not start: no terminal was ready in time",
+                                comment: "console workspaces (#1118): a Start dropped after 30 s without a ready shell prompt")
+        notStartedPane = nil
+        closed = (name, "")
+        self.paneID = nil
+        updatePlaceholder()
+        selectChosen()
+        showChat()
+    }
+
+    /// The Start the chat waits for was typed, but its agent does not run in the tab (`ConsoleWorkspaces.startEnded`:
+    /// not installed, it exited at once): said here, with Show Pane to see what it printed; no other agent is chosen.
+    func startGone(paneID: String, name: String) {
+        guard awaited?.paneID == paneID else { return }
+        awaited = nil
+        notStartedNote = String(localized: "\(name) is not running in its tab. Show Pane shows what it printed.",
+                                comment: "console workspaces (#1118): a Start was typed but the agent did not run (not installed, exited at once)")
+        notStartedPane = paneID
+        closed = (name, "")
+        self.paneID = nil
+        updatePlaceholder()
+        selectChosen()
         showChat()
     }
 
     /// Talk to `paneID` (picked in the menu, a click on its card in the overview).
     func choose(_ paneID: String) {
+        if awaited?.paneID != paneID { awaited = nil }
+        notStartedNote = nil
+        notStartedPane = nil
         self.paneID = paneID
         if let closed, !closed.draft.isEmpty {
             carried = [carried, closed.draft].compactMap { $0 }.joined(separator: "\n\n")
@@ -141,24 +226,36 @@ final class ConsoleChatView: NSView {
         paneID = nil
     }
 
-    /// "Choose an agent" first in the menu while the console waits for a choice.
+    /// "Choose an agent" first in the menu while the console waits for a choice; "Starting …" while a Start's agent is
+    /// not listed yet.
     private func updatePlaceholder() {
         guard let menu = picker.menu else { return }
+        if menu.items.contains(where: { $0 === startingPlaceholder }), !awaitingUnlisted {
+            menu.removeItem(startingPlaceholder)
+        }
         let shown = menu.items.first === choosePlaceholder
         if closed != nil, !shown { menu.insertItem(choosePlaceholder, at: 0) }
         if closed == nil, shown { menu.removeItem(choosePlaceholder) }
+        if awaitingUnlisted, let awaited {
+            startingPlaceholder.title = String(localized: "Starting \(awaited.name)…",
+                                               comment: "console workspaces (#1118): a Start waits for a terminal's prompt to type the agent's command")
+            if !menu.items.contains(where: { $0 === startingPlaceholder }) { menu.insertItem(startingPlaceholder, at: 0) }
+        }
+        // The menu shows while it has something to say.
+        picker.isHidden = listed.isEmpty && !awaitingUnlisted
     }
 
     /// The menu shows the chosen pane (found by its id: titles may repeat), or "Choose an agent".
     private func selectChosen() {
         let item = paneID == nil && closed != nil ? choosePlaceholder
+            : awaitingUnlisted ? startingPlaceholder
             : picker.itemArray.first(where: { $0.representedObject as? String == paneID })
         guard let item, picker.selectedItem !== item else { return }
         picker.select(item)
     }
 
     @objc private func showPane() {
-        if let paneID { onShowPane?(paneID) }
+        if let id = paneID ?? notStartedPane { onShowPane?(id) }
     }
 
     /// The keys to the message box. While it shows a note, they stay in the console when they are in it (not handed to
@@ -209,7 +306,9 @@ final class ConsoleChatView: NSView {
                 DispatchQueue.main.async { [weak self] in self?.onStale?() }
             }
             removeChat()
-            if let closed, !listed.isEmpty {
+            if let notStartedNote {
+                showEmpty(notStartedNote, paneButton: notStartedPane.map { AppController.shared.pane(id: $0) != nil } ?? false)
+            } else if let closed, !listed.isEmpty {
                 showEmpty(closed.draft.isEmpty
                     ? String(localized: "“\(closed.title)” is no longer running. Choose another agent from the menu.",
                              comment: "console chat (#1118): the agent typed to ended (its pane closed, or it exited); %@ is its menu title")
@@ -225,6 +324,14 @@ final class ConsoleChatView: NSView {
         }
         guard let source = pane.chatSource else {
             removeChat()
+            if let awaited, awaited.paneID == paneID {
+                // Its tab is starting the agent: the conversation shows here once it runs (its CLI is in the tab).
+                showEmpty(String(localized: "Starting \(awaited.name)… Its conversation shows here once it runs.",
+                                 comment: "console chat (#1118): an agent started from the console's Workspaces tab, not running yet; %@ is its name (Claude Code)"),
+                          paneButton: true)
+                if hadKeyboard { holdKeyboard() }
+                return
+            }
             showEmpty(pane.chatComesLater
                 ? String(localized: "No conversation in this pane yet.", comment: "console chat (#1118): the chosen agent pane has no session file yet")
                 : String(localized: "This agent's conversation cannot be shown here.",
@@ -340,6 +447,8 @@ final class ConsoleChatView: NSView {
             "holds_keys": .bool(window?.firstResponder === self),
             "waits_for_choice": .bool(closed != nil),
             "carried": carried.map(JSONValue.string) ?? .null,
+            // A Start's agent the chat waits for (its tab's pane).
+            "awaiting": awaited.map { .string($0.paneID) } ?? .null,
         ]
         if let chat {
             chat.updateComposer()

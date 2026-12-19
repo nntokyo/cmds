@@ -7,23 +7,28 @@ import SwiftUI
 ///   accounts' limits, the schedules ahead and the failed ones, team orders and the Mac's load (`DashboardView`,
 ///   narrowed). A click on an agent talks to it in the chat.
 /// - Chat: an agent picked from any workspace and its conversation, to send it an instruction (`ConsoleChatView`).
+/// - Workspaces: every workspace with its panes and agents, to go to, rename, group, close, and start or stop an agent
+///   in (`ConsoleWorkspacesView`).
 /// Read every few seconds while it is shown and the window is visible.
 @MainActor
 final class ConsoleViewController: NSViewController {
     static let refreshInterval: TimeInterval = 3
 
     enum Tab: Int, CaseIterable {
-        case overview, chat
+        case overview, chat, workspaces
 
         var title: String {
             switch self {
             case .overview: String(localized: "Overview", comment: "console tab (#1118)")
             case .chat: String(localized: "Chat", comment: "console tab (#1118)")
+            case .workspaces: String(localized: "Workspaces")
             }
         }
     }
 
     private let model = DashboardModel()
+    let workspacesModel = ConsoleWorkspacesModel()
+    private var workspacesView: NSHostingView<ConsoleWorkspacesView>?
     private var timer: Timer?
     private let tabs = NSSegmentedControl()
     private var overview: NSView?
@@ -65,9 +70,16 @@ final class ConsoleViewController: NSViewController {
         root.setAccessibilityRole(.group)
         root.setAccessibilityLabel(String(localized: "Console", comment: "console (#1118): VoiceOver name of the sidebar at the right of the main window"))
         tabs.segmentCount = Tab.allCases.count
-        for tab in Tab.allCases { tabs.setLabel(tab.title, forSegment: tab.rawValue) }
+        for tab in Tab.allCases {
+            tabs.setLabel(tab.title, forSegment: tab.rawValue)
+            // Its whole name where a narrow console shortens the label.
+            tabs.setToolTip(tab.title, forSegment: tab.rawValue)
+        }
         tabs.trackingMode = .selectOne
-        tabs.segmentDistribution = .fillEqually
+        // Each as wide as its label needs, the rest shared out: equal widths would make the console as wide as four of
+        // the longest label (454 pt in Japanese), above its own minimum. Narrower than the labels, they are shortened.
+        tabs.segmentDistribution = .fill
+        tabs.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         tabs.setAccessibilityLabel(String(localized: "Console view", comment: "console (#1118): VoiceOver name of its tabs (Overview, Chat)"))
         tabs.target = self
         tabs.action = #selector(tabClicked(_:))
@@ -78,6 +90,9 @@ final class ConsoleViewController: NSViewController {
         // The split item sets the width, not the content.
         overview.sizingOptions = []
         overview.translatesAutoresizingMaskIntoConstraints = false
+        let workspaces = NSHostingView(rootView: ConsoleWorkspacesView(model: workspacesModel, actions: workspaceActions))
+        workspaces.sizingOptions = []
+        workspaces.translatesAutoresizingMaskIntoConstraints = false
         chat.translatesAutoresizingMaskIntoConstraints = false
         chat.onShowPane = { [weak self] paneID in self?.go(to: paneID) }
         // The chosen agent's pane closed: the agents read again now, so another is chosen at once.
@@ -87,8 +102,11 @@ final class ConsoleViewController: NSViewController {
         }
         // Esc leaves the console's chat for the pane you were in (it does not switch workspaces).
         chat.onEscape = { AppController.shared.focusSelectedPaneView() }
+        // A Start ran out of time: the chat waiting for that agent says so.
+        ConsoleWorkspaces.onStartLapsed = { [weak self] paneID, name in self?.chat.startLapsed(paneID: paneID, name: name) }
+        ConsoleWorkspaces.onStartGone = { [weak self] paneID, name in self?.chat.startGone(paneID: paneID, name: name) }
         root.addSubview(tabs)
-        for content in [overview, chat] as [NSView] {
+        for content in [overview, chat, workspaces] as [NSView] {
             root.addSubview(content)
             NSLayoutConstraint.activate([
                 content.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 6),
@@ -105,6 +123,7 @@ final class ConsoleViewController: NSViewController {
             tabs.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
         ])
         self.overview = overview
+        workspacesView = workspaces
         view = root
         select(Tab(rawValue: AppSettings.shared.defaults.integer(forKey: Self.tabDefaultsKey)) ?? .overview, persist: false)
         // Shown again (unminimized, another Space): current at once, not at the next tick.
@@ -116,10 +135,42 @@ final class ConsoleViewController: NSViewController {
                 self.refresh()
             }
         }
+        // The Workspaces tab follows the sidebar at once (a workspace opened, closed, renamed, moved or chosen), not at
+        // its next read; a burst of changes is read once.
+        stateObserver = NotificationCenter.default.addObserver(forName: .cmdsStateDidChange, object: AppController.shared,
+                                                               queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, self.tab == .workspaces, self.isShown, self.isInView,
+                      let change = note.userInfo?["change"] as? StateChange else { return }
+                switch change {
+                case .workspaces, .workspace: self.refreshSoon()
+                case .pane, .notification: break
+                }
+            }
+        }
     }
 
     deinit {
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
+        if let stateObserver { NotificationCenter.default.removeObserver(stateObserver) }
+    }
+
+    private var stateObserver: NSObjectProtocol?
+    private var refreshPending = false
+
+    /// The Workspaces tab read shortly, once for any number of calls before it; in the default run loop mode, as the
+    /// timer (not while a menu is open or a divider is dragged), and only while it shows in view.
+    private func refreshSoon() {
+        guard !refreshPending else { return }
+        refreshPending = true
+        let timer = Timer(timeInterval: 0.15, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.refreshPending = false
+                if self.isShown, self.isInView, self.tab == .workspaces { self.refresh() }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .default)
     }
 
     /// Shown: a read now (when its window is in view) and every few seconds; hidden: none. While its window is hidden
@@ -147,6 +198,7 @@ final class ConsoleViewController: NSViewController {
         self.tab = tab
         tabs.selectedSegment = tab.rawValue
         overview?.isHidden = tab != .overview
+        workspacesView?.isHidden = tab != .workspaces
         if tab != .chat { chat.giveBackKeyboard() }
         chat.isHidden = tab != .chat
         if persist { AppSettings.shared.defaults.set(tab.rawValue, forKey: Self.tabDefaultsKey) }
@@ -192,11 +244,105 @@ final class ConsoleViewController: NSViewController {
 
     /// The console read again; drawn again only when what it shows changed (a new time alone, once a minute).
     func refresh() {
+        // The Workspaces tab reads only what it shows (its times count on by themselves).
+        if tab == .workspaces {
+            let now = Date()
+            stopsPressed = stopsPressed.filter { now.timeIntervalSince($0.value) < ChatComposerView.stopAgainAfter }
+            let workspaces = ConsoleWorkspaces.read(AppController.shared, stopped: Set(stopsPressed.keys))
+            if workspacesModel.snapshot != workspaces { workspacesModel.snapshot = workspaces }
+            return
+        }
         // Its own reads keep the team board current while it shows: the board's timer (which samples every pane
         // again, for 15 minutes after the last look) is not started for it.
         let snapshot = DashboardSnapshot.read(AppController.shared, keepsBoardTimer: false)
         if model.snapshot.map({ !snapshot.showsTheSame(as: $0) }) ?? true { model.snapshot = snapshot }
         if tab == .chat { chat.update(agents: snapshot.agents) }
+    }
+
+    // MARK: Workspaces tab
+
+    /// What the Workspaces tab's buttons and menus do; the sidebar's own prompts for naming and closing (the same
+    /// questions, on this window).
+    private(set) lazy var workspaceActions = ConsoleWorkspaces.Actions(
+        go: { [weak self] id in self?.act { try AppController.shared.selectWorkspace(id: id) } },
+        rename: { [weak self] id in self?.ifOpen(id) { self?.sidebar?.promptRename(workspaceID: id) } },
+        moveToGroup: { [weak self] id, group in self?.act { try AppController.shared.setGroup(group, for: [id]) } },
+        newGroup: { [weak self] id in self?.ifOpen(id) { self?.sidebar?.promptNewGroup(for: [id]) } },
+        close: { [weak self] id in self?.ifOpen(id) { self?.sidebar?.confirmClose(workspaceID: id) } },
+        start: { [weak self] id, command in
+            guard let self else { return }
+            do { try self.startAgent(command, in: id) } catch {
+                NSSound.beep()
+                if self.isShown { self.refresh() }
+            }
+        },
+        talk: { [weak self] pane in self?.talk(to: pane) },
+        showPane: { [weak self] pane in self?.go(to: pane) },
+        stop: { [weak self] pane in self?.stopTurn(of: pane) })
+
+    #if DEBUG
+    /// Tests: the Workspaces tab drawn from its model now. A window not on screen (a test instance in the background)
+    /// gets no display cycles, where SwiftUI applies a change; its picture would show the model before.
+    func debugRenderWorkspaces() {
+        guard let workspacesView else { return }
+        workspacesView.rootView = ConsoleWorkspacesView(model: workspacesModel, actions: workspaceActions)
+        workspacesView.layoutSubtreeIfNeeded()
+    }
+    #endif
+
+    private var sidebar: SidebarViewController? {
+        (view.window?.windowController as? MainWindowController)?.sidebar
+    }
+
+    /// `ask` (a sheet) for a workspace still open; a beep and the tab read again when it closed meanwhile.
+    private func ifOpen(_ workspaceID: String, _ ask: () -> Void) {
+        guard AppController.shared.workspace(id: workspaceID) != nil else {
+            NSSound.beep()
+            if isShown { refresh() }
+            return
+        }
+        ask()
+    }
+
+    /// A Start (#1118): the agent runs in a background tab of the workspace, and the chat waits for it, so you talk to
+    /// it here, not in a terminal. The tab's pane id.
+    @discardableResult
+    func startAgent(_ command: String, in workspaceID: String) throws -> String {
+        let paneID = try ConsoleWorkspaces.start(command, in: workspaceID, controller: AppController.shared)
+        // The chat shows Claude Code's conversation; another agent (Codex) runs in its tab, which its card goes to.
+        guard ConsoleWorkspaces.chatShows(command) else { return paneID }
+        chat.awaitStart(of: paneID, name: ConsoleWorkspaces.agentName(command))
+        // Not saved as the tab you chose: the next launch opens the one you picked last.
+        select(.chat, persist: false)
+        chat.focusMessageBox()
+        return paneID
+    }
+
+    /// `work`, then the tab read again at once; a beep when it cannot be done (the workspace closed meanwhile).
+    private func act(_ work: () throws -> Void) {
+        do { try work() } catch { NSSound.beep() }
+        if isShown { refresh() }
+    }
+
+    /// When Stop was pressed, by pane: as the chat's Stop, hidden for `ChatComposerView.stopAgainAfter` while the Esc
+    /// takes effect (the screen still says the agent works for a moment; a second Esc would reach it at rest).
+    private var stopsPressed: [String: Date] = [:]
+
+    /// An agent's turn stopped, as the chat's Stop does (Esc in its CLI); a beep when it is not working. Once per
+    /// `ChatComposerView.stopAgainAfter`.
+    private func stopTurn(of paneID: String) {
+        if let at = stopsPressed[paneID], Date().timeIntervalSince(at) < ChatComposerView.stopAgainAfter { return }
+        guard let pane = AppController.shared.pane(id: paneID), pane.chatAgentWorking else { return NSSound.beep() }
+        AppController.shared.chatStop(pane)
+        stopsPressed[paneID] = Date()
+        if isShown { refresh() }
+        // Shown again after the pause when the agent still works (the Esc did not take, or a new turn began).
+        DispatchQueue.main.asyncAfter(deadline: .now() + ChatComposerView.stopAgainAfter + 0.1) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isShown, self.tab == .workspaces else { return }
+                self.refresh()
+            }
+        }
     }
 }
 
