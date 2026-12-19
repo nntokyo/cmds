@@ -18151,6 +18151,17 @@
         }
       }
     },
+    "What the agent asks to do" : {
+      "comment" : "chat view (#1028): the tool and command shown above a permission question (VoiceOver)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントが実行しようとしている内容"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {

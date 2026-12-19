@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Chat view (#1028): a permission question shows what Claude Code asks to do above the options, as its dialog does
+  (the tool with its whole command, or the file with its content), in a box that scrolls and can be copied from;
+  VoiceOver reads it before the question.
+
 ### Changed
 
 - Chat view (#1028): Page Up / Page Down in the message box scroll the conversation, Home and End go to its top and

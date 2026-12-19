@@ -32,10 +32,15 @@ public struct AgentPromptOptions: Equatable, Sendable {
 
     public var question: String?
     public var options: [Option]
+    /// What the menu is about, as drawn above the question inside the agent's dialog (Claude Code's tool and its full
+    /// command, a file and its diff): the lines between the dialog's top border and the question, their common
+    /// indentation removed (#1028). Nil without a border above within `maxDetailLines`, so output never counts.
+    public var details: String?
 
-    public init(question: String?, options: [Option]) {
+    public init(question: String?, options: [Option], details: String? = nil) {
         self.question = question
         self.options = options
+        self.details = details
     }
 
     /// Non-blank lines (other than borders) allowed below the last option.
@@ -46,6 +51,8 @@ public struct AgentPromptOptions: Equatable, Sendable {
     /// Lines of text the question is looked for in above option 1, and the blank lines in a row that may stand between them.
     static let maxQuestionLines = 4
     static let maxBlankLinesAboveOptions = 2
+    /// Lines looked up for the dialog's top border above the question.
+    static let maxDetailLines = 40
 
     /// The menu at the bottom of `text` (a pane's visible screen, rows separated by "\n"); nil when there is none.
     /// The screen asks something only the person answers (#858): a numbered choice (a permission prompt, an agent's
@@ -137,13 +144,45 @@ public struct AgentPromptOptions: Equatable, Sendable {
         guard options.count >= 2, options.count(where: { $0.selected }) == 1,
               let low = numberColumns.min(), let high = numberColumns.max(), high - low <= 1 else { return nil }
 
-        return AgentPromptOptions(question: question(above: optionIndices[0], in: lines), options: options)
+        let asked = question(above: optionIndices[0], in: lines)
+        return AgentPromptOptions(question: asked?.text, options: options,
+                                  details: details(above: asked?.index ?? optionIndices[0], in: lines))
+    }
+
+    /// The dialog's lines between its top edge and line `index`, nil when there is no edge within `maxDetailLines` or
+    /// nothing between. The edge is a border at the left margin (`────`, `╭──╮`): the dashed rules Claude Code draws
+    /// around a command or a diff (`╌╌╌╌`) and boxes indented inside the dialog are part of the details, the rules
+    /// shown as a blank line.
+    static func details(above index: Int, in lines: [String]) -> String? {
+        var top: Int?
+        var i = index - 1
+        while i >= 0, index - i <= maxDetailLines {
+            let line = lines[i]
+            if isBorder(line), !isInnerRule(line), indentation(line) == 0 {
+                top = i
+                break
+            }
+            i -= 1
+        }
+        guard let top, top + 1 < index else { return nil }
+        var block: [String] = []
+        for line in lines[(top + 1)..<index] {
+            let shown = isInnerRule(line) ? "" : line
+            // One blank line for a rule next to a blank one.
+            if isBlank(shown), let last = block.last, isBlank(last) { continue }
+            block.append(shown)
+        }
+        while let first = block.first, isBlank(first) { block.removeFirst() }
+        while let last = block.last, isBlank(last) { block.removeLast() }
+        guard !block.isEmpty else { return nil }
+        let indent = block.filter { !isBlank($0) }.map(indentation).min() ?? 0
+        return block.map { isBlank($0) ? "" : String($0.dropFirst(indent)) }.joined(separator: "\n")
     }
 
     /// The nearest non-blank line above the first option, if it is text; a line ending in "?" a little higher wins
     /// (Codex shows the command between its question and the options).
-    private static func question(above index: Int, in lines: [String]) -> String? {
-        var texts: [String] = []
+    private static func question(above index: Int, in lines: [String]) -> (text: String, index: Int)? {
+        var texts: [(text: String, index: Int)] = []
         var blanks = 0
         var i = index - 1
         while i >= 0, texts.count < maxQuestionLines {
@@ -156,9 +195,9 @@ public struct AgentPromptOptions: Equatable, Sendable {
             }
             if isBorder(line) || optionLine(line) != nil { break }
             blanks = 0
-            texts.append(line.trimmingCharacters(in: .whitespaces))
+            texts.append((line.trimmingCharacters(in: .whitespaces), i + 1))
         }
-        return texts.first { $0.hasSuffix("?") || $0.hasSuffix("？") } ?? texts.first
+        return texts.first { $0.text.hasSuffix("?") || $0.text.hasSuffix("？") } ?? texts.first
     }
 
     // MARK: Lines
@@ -222,6 +261,20 @@ public struct AgentPromptOptions: Equatable, Sendable {
         }
         return drawing
     }
+
+    /// A dashed rule (`╌╌╌╌`, `┄┄┄┄`), possibly with spaces: Claude Code's frame around a command or a diff inside its
+    /// dialog.
+    static func isInnerRule(_ line: String) -> Bool {
+        var drawing = false
+        for scalar in line.unicodeScalars where scalar != " " {
+            guard dashes.contains(scalar.value) else { return false }
+            drawing = true
+        }
+        return drawing
+    }
+
+    /// ┄ ┅ ┈ ┉ ╌ ╍
+    private static let dashes: Set<UInt32> = [0x2504, 0x2505, 0x2508, 0x2509, 0x254C, 0x254D]
 
     private static let sides: Set<Character> = ["│", "┃", "║"]
 

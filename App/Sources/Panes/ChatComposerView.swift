@@ -204,6 +204,14 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private func showQuestion(_ question: AgentPromptOptions?) {
         questionBox.arrangedSubviews.forEach { $0.removeFromSuperview() }
         guard let question else { return }
+        // What is approved, as the agent's dialog shows it (the tool and its whole command, #1028): monospaced,
+        // selectable, at most `maxDetailLines` tall (scrolls beyond).
+        if let details = question.details {
+            let view = detailsView(details)
+            questionBox.addArrangedSubview(view)
+            // Only once it is in the box: a constraint between views without a common ancestor throws.
+            view.widthAnchor.constraint(equalTo: widthAnchor, constant: -32).isActive = true
+        }
         if let text = question.question {
             let label = NSTextField(wrappingLabelWithString: text)
             label.font = .systemFont(ofSize: ChatTranscriptView.scaled(13), weight: .medium)
@@ -222,12 +230,47 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         }
     }
 
+    /// Lines of the question's details shown before they scroll.
+    static let maxDetailLines = 10
+
+    private func detailsView(_ details: String) -> NSView {
+        let font = NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(12), weight: .regular)
+        // A text view set up to wrap at the scroll view's width and grow down.
+        let scroll = NSTextView.scrollableTextView()
+        guard let text = scroll.documentView as? NSTextView else { return scroll }
+        text.isEditable = false
+        text.isSelectable = true
+        text.drawsBackground = false
+        text.isRichText = false
+        text.font = font
+        text.textColor = .labelColor
+        text.string = details
+        text.textContainerInset = NSSize(width: 4, height: 4)
+        text.setAccessibilityLabel(String(localized: "What the agent asks to do", comment: "chat view (#1028): the tool and command shown above a permission question (VoiceOver)"))
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = true
+        scroll.backgroundColor = .textBackgroundColor
+        scroll.borderType = .lineBorder
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        let lines = CGFloat(min(details.components(separatedBy: "\n").count, Self.maxDetailLines))
+        let lineHeight = ceil(NSLayoutManager().defaultLineHeight(for: font))
+        scroll.heightAnchor.constraint(equalToConstant: lines * lineHeight + 10).isActive = true
+        return scroll
+    }
+
     /// The question read out (VoiceOver), with how to answer it from the keyboard.
     static func spoken(_ question: AgentPromptOptions) -> String {
         let numbers = question.options.map(\.number)
         let options = question.options.map { "\($0.number), \($0.label)" }.joined(separator: "; ")
         let keys = answerKeysHint(numbers) ?? ""
-        return [question.question, options, keys].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ". ")
+        // What is approved, before the question (a long command or diff: its start).
+        let details = question.details.map { details in
+            let lines = details.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let said = lines.joined(separator: ". ")
+            return said.count > 300 ? String(said.prefix(300)) + "…" : said
+        }
+        return [details, question.question, options, keys].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ". ")
     }
 
     /// "Type 1–3 to answer" for the options a digit key picks (1 to 9); nil when there are none.

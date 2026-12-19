@@ -32,6 +32,60 @@ final class AgentPromptOptionsTests: XCTestCase {
                                       "No, and tell Claude what to do differently (esc)"])
         XCTAssertEqual(menu?.options.map(\.number), [1, 2, 3])
         XCTAssertEqual(menu?.options.map(\.selected), [true, false, false])
+        // #1028: what is approved, as the dialog shows it above the question.
+        XCTAssertEqual(menu?.details, "Bash command\n\n  rm -rf build\n  Remove the build folder")
+    }
+
+    func testDetailsOfTodaysClaudeCodeDialog() {
+        // Claude Code 2.x: a rule on top, the tool and its description, the command between dashed rules.
+        let dashes = String(repeating: "╌", count: 60)
+        let menu = parse([
+            "⏺ Bash(printf 'a\\nb\\n' > notes.txt && wc -l notes.txt)",
+            String(repeating: "─", count: 60),
+            " Bash command",
+            " Write two lines to notes.txt and count lines",
+            "",
+            dashes,
+            " printf 'a\\nb\\n' > notes.txt && wc -l notes.txt",
+            dashes,
+            "",
+            " Do you want to proceed?",
+            " ❯ 1. Yes",
+            "   2. Yes, and always allow access to proj from this project",
+            "   3. No",
+            "",
+            " tab to amend · esc to cancel",
+        ])
+        XCTAssertEqual(menu?.question, "Do you want to proceed?")
+        XCTAssertEqual(menu?.details, "Bash command\nWrite two lines to notes.txt and count lines\n\n"
+                       + "printf 'a\\nb\\n' > notes.txt && wc -l notes.txt")
+        // A diff box indented inside the dialog is part of it, not its edge.
+        let edit = parse([
+            String(repeating: "─", count: 40),
+            " Edit file",
+            " ╭──────────────╮",
+            " │ 1 -old       │",
+            " │ 1 +new       │",
+            " ╰──────────────╯",
+            " Do you want to make this edit to notes.txt?",
+            " ❯ 1. Yes",
+            "   2. No",
+        ])
+        XCTAssertEqual(edit?.details?.components(separatedBy: "\n").first, "Edit file")
+        XCTAssertEqual(edit?.details?.components(separatedBy: "\n").count, 5)
+    }
+
+    func testDetailsNeedTheDialogsBorder() {
+        // No border above within reach: output above the question is not taken as the dialog's text.
+        let menu = parse(["some output", "more output", "Do you want to proceed?", "❯ 1. Yes", "  2. No"])
+        XCTAssertNotNil(menu)
+        XCTAssertNil(menu?.details)
+        // A border right above the question: nothing between.
+        XCTAssertNil(parse(["────────", "Do you want to proceed?", "❯ 1. Yes", "  2. No"])?.details)
+        // A long command keeps its lines.
+        let long = parse(["────────", " Bash command", ""] + (1...12).map { "   echo line \($0)" }
+                         + ["", " Do you want to proceed?", " ❯ 1. Yes", "   2. No"])
+        XCTAssertEqual(long?.details?.components(separatedBy: "\n").count, 14)
     }
 
     func testClaudeCodePromptWithoutABoxAndWrappedLabel() {
