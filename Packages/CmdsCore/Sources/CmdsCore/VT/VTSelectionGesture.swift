@@ -7,8 +7,8 @@ import Foundation
 /// The view feeds it events through `VTSession.selectionPress` and the like, which apply the selection under the
 /// session's lock. The press's cell is kept in absolute rows (`VTScreen.removedRows`), as libghostty tracks its pin,
 /// so a drag goes on from the same text while output scrolls it; a press on the other screen (primary or alternate)
-/// is no anchor for a drag. Not ported: autoscroll (dragging past the edge scrolls the viewport, which follows the
-/// output until stage 4 step 7) and deep press (Force Touch).
+/// is no anchor for a drag. Not ported: autoscroll (dragging past the edge scrolls the viewport) and deep press
+/// (Force Touch).
 public struct VTSelectionGesture: Sendable {
     /// What a click and the drag after it select (`Behavior`; output selection is not ported).
     public enum Behavior: Sendable { case cell, word, line }
@@ -219,8 +219,8 @@ public struct VTSelectionGesture: Sendable {
 // macOS only, like VTPTY.
 
 /// The mouse gestures applied under the session's lock, so the word or line under the pointer is read and selected
-/// before output can move it. Points here are cells of the shown grid (`viewport`: row 0 is the grid's top row, as
-/// the view draws it until it scrolls the history in stage 4 step 7); each returns whether the selection changed.
+/// before output can move it. Points here are cells of the viewport (`viewport`: row 0 is its top row, wherever it is
+/// scrolled); each returns whether the selection changed.
 extension VTSession {
     /// A press of the left button (`VTSelectionGesture.press`): selects the word or line of a double or triple
     /// click, clears the selection on a single click.
@@ -282,22 +282,23 @@ extension VTSession {
         }
     }
 
-    /// The selected columns of each row of the shown grid that has any, for drawing.
+    /// The selected columns of each viewport row that has any, for drawing.
     public func visibleSelection() -> [(row: Int, columns: ClosedRange<Int>)] {
-        withTerminal { terminal in
-            let screen = terminal.screen
-            guard let selection = screen.selection else { return [] }
-            let top = screen.screenRowCount - screen.rows
-            return (0..<screen.rows).compactMap { row in
-                guard let part = selection.containedRow(top + row, columns: screen.columns) else { return nil }
-                let first = min(part.start.column, part.end.column), last = max(part.start.column, part.end.column)
-                return (row, first...last)
-            }
+        withTerminal { Self.selectionRows(of: $0.screen) }
+    }
+
+    static func selectionRows(of screen: VTScreen) -> [(row: Int, columns: ClosedRange<Int>)] {
+        guard let selection = screen.selection else { return [] }
+        let top = screen.viewportTop
+        return (0..<screen.rows).compactMap { row in
+            guard let part = selection.containedRow(top + row, columns: screen.columns) else { return nil }
+            let first = min(part.start.column, part.end.column), last = max(part.start.column, part.end.column)
+            return (row, first...last)
         }
     }
 
     private static func screenPoint(_ viewport: VTSelection.Point, _ screen: VTScreen) -> VTSelection.Point {
-        VTSelection.Point(row: screen.screenRowCount - screen.rows + viewport.row, column: viewport.column)
+        VTSelection.Point(row: screen.viewportTop + viewport.row, column: viewport.column)
     }
 }
 #endif

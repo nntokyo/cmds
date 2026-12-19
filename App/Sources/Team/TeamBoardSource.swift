@@ -288,7 +288,7 @@ final class TeamBoardSource {
                                    lastWorked: kind.isAgent ? pane.agentSignals.lastWorkedAt : nil)
         let usage = pane.agentUsage
         let limits = usage.flatMap { usage in
-            usage.limits.isEmpty ? controller.activeAgentLimits(now: now).first { $0.agent == usage.agent }?.limits : usage.limits
+            usage.limits.isEmpty ? controller.accountLimits(of: pane, agent: usage.agent, now: now)?.limits : usage.limits
         }
         var member = TeamMember(
             pane: pane.id, tag: pane.scheduleTag, workspace: workspace.id, workspaceTitle: workspace.displayTitle,

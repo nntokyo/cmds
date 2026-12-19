@@ -64,7 +64,7 @@ final class MenuBarDashboardView: NSView {
             // More windows than fit (Antigravity has one per model group) continue on the next rows.
             let stale = now.timeIntervalSince(limits.updatedAt) > 3600
             for start in stride(from: 0, to: gauges.count, by: Self.maxGauges) {
-                rows.append(Row(title: start == 0 ? limits.agent.displayName : "",
+                rows.append(Row(title: start == 0 ? limits.displayName : "",
                                 gauges: Array(gauges[start..<min(start + Self.maxGauges, gauges.count)]), stale: stale))
             }
         }

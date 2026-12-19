@@ -55,6 +55,18 @@ final class VTTerminalSurface: TerminalSurface {
                 self.terminalView.needsDisplay = true
             }
         }
+        session.onSearchUpdate = { [weak self] total, selected in
+            MainActor.assumeIsolated {
+                guard let self, !self.closed else { return }
+                self.delegate?.terminalSurface(self, searchDidUpdate: total, selected: selected)
+            }
+        }
+        session.onSearchHighlightsChange = { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.closed else { return }
+                self.terminalView.needsDisplay = true
+            }
+        }
         session.onEvents = { [weak self] events in MainActor.assumeIsolated { self?.handle(events) } }
         session.onExit = { [weak self] status in MainActor.assumeIsolated { self?.handleExit(status) } }
         session.start()
@@ -93,11 +105,15 @@ final class VTTerminalSurface: TerminalSurface {
 
     func pasteText(_ text: String) {
         guard !closed, !text.isEmpty else { return }
+        // The session scrolls back to the output (libghostty's paste always does).
         session.paste(text)
+        terminalView.needsDisplay = true
     }
 
     private func deliver(_ text: String, typed: Bool) {
         guard !closed else { return }
+        // Text and keys from the app scroll back to the output, as libghostty's text and key input do.
+        if session.scrollViewport(.active) { terminalView.needsDisplay = true }
         for piece in VTTextInput.pieces(text) {
             switch piece {
             case .text(let run):
@@ -125,7 +141,7 @@ final class VTTerminalSurface: TerminalSurface {
     // MARK: Reading
 
     var gridSize: (rows: Int, cols: Int)? { session.gridSize }
-    var cursorPosition: (row: Int, col: Int)? { session.cursorPosition }
+    var cursorPosition: (row: Int, col: Int)? { session.viewportCursorPosition }
     var foregroundProcessGroupID: pid_t? { session.foregroundProcessGroupID }
     var shellPromptState: ShellPromptState? { session.shellPromptState }
     func visibleText() -> String { session.visibleText() }
@@ -145,11 +161,31 @@ final class VTTerminalSurface: TerminalSurface {
         terminalView.cellRect(row: row, column: column, width: width)
     }
 
-    // The viewport always follows the output and search is stage 4 step 7: until then these do nothing.
-    func search(_ needle: String) {}
-    func navigateSearch(next: Bool) {}
-    func endSearch() {}
-    func scroll(toRow row: Int) {}
+    // MARK: Search (CmdsCore's port of libghostty's search, on a queue of its own)
+
+    func search(_ needle: String) {
+        guard !closed else { return }
+        session.search(needle)
+        if needle.isEmpty { terminalView.needsDisplay = true }
+    }
+
+    func navigateSearch(next: Bool) {
+        guard !closed else { return }
+        session.navigateSearch(next: next)
+    }
+
+    func endSearch() {
+        guard !closed else { return }
+        session.endSearch()
+        terminalView.needsDisplay = true
+    }
+
+    /// Screen row `row` at the viewport's top (libghostty's `scroll_to_row`); at or below the grid's top row the
+    /// viewport follows the output. The engine's own search scrolls to its selected hit itself.
+    func scroll(toRow row: Int) {
+        guard !closed else { return }
+        if session.scrollViewport(.row(max(0, row))) { terminalView.needsDisplay = true }
+    }
 
     func close() {
         guard !closed else { return }
