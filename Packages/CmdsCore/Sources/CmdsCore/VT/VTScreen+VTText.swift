@@ -70,8 +70,10 @@ private struct VTTextFormatter {
     }
 
     mutating func row(_ cells: ArraySlice<VTCell>, wrapped: Bool, continuation: Bool, spacerHead: Bool) {
-        // A row with no text is blank, unless it has cells that only carry a background (VT keeps their colour).
-        if !cells.contains(where: { !$0.text.isEmpty }), !cells.contains(where: Self.backgroundOnly) {
+        // A row with no text is blank, unless it has cells that only carry a background (VT keeps their colour);
+        // a spacer head writes nothing, so its background does not count.
+        let content = spacerHead ? cells.dropLast() : cells
+        if !content.contains(where: { !$0.text.isEmpty }), !content.contains(where: Self.backgroundOnly) {
             blankRows += 1
             return
         }
@@ -94,8 +96,8 @@ private struct VTTextFormatter {
                 index += 1
                 continue
             }
-            // Only an empty, unstyled cell is blank in styled output (a space is text).
-            if cell.text.isEmpty, cell.style == VTStyle() {
+            // Only an empty, unstyled, narrow cell is blank in styled output (a space is text).
+            if cell.text.isEmpty, cell.width == 1, cell.style == VTStyle() {
                 blankCells += 1
                 index += 1
                 continue
@@ -126,7 +128,8 @@ private struct VTTextFormatter {
             }
 
             // The hyperlink: opening one replaces the open one, so it is only closed when none follows.
-            let cellLink = hyperlinks[cell.link] != nil ? cell.link : 0
+            // Link ids start at 1 (`VTTerminal.nextLinkID`); 0 is none.
+            let cellLink = cell.link != 0 && hyperlinks[cell.link] != nil ? cell.link : 0
             if cellLink != link {
                 if cellLink == 0 { closeLink() }
                 link = cellLink
