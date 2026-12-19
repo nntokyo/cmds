@@ -20,7 +20,10 @@ extension VTSprite {
         let height = min(max(sprite.isCursorBox ? m.cursorHeight : m.cellHeight, 0), 4096)
         var c = VTSpriteCanvas(width: width, height: height, paddingX: width / 4, paddingY: height / 4)
         // Positions are kept inside the bottom padding, as `@min(position, height + padding - thickness)`.
-        func lowest(_ position: Int, _ thickness: Int) -> Int { min(position, max(height + c.paddingY - thickness, 0)) }
+        // libghostty's positions are unsigned: never above the cell's top.
+        func lowest(_ position: Int, _ thickness: Int) -> Int {
+            min(max(position, 0), max(height + c.paddingY - thickness, 0))
+        }
         switch sprite {
         case .underline:
             c.rect(x: 0, y: lowest(m.underlinePosition, m.underlineThickness), width: width, height: m.underlineThickness)
