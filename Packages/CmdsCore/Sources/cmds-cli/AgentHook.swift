@@ -43,8 +43,8 @@ enum AgentHook {
         guard var usage = ClaudeStatusLine.usage(fromJSON: input) else { return }
         // The last tool calls (#1096), read here from the transcript Claude Code names: the app never reads files a
         // payload names. Tool and a short target only (`AgentStep`).
-        if let root = try? JSONDecoder().decode(JSONValue.self, from: input),
-           let path = root["transcript_path"]?.stringValue, path.hasSuffix(".jsonl") {
+        struct Transcript: Decodable { var transcript_path: String? }
+        if let path = (try? JSONDecoder().decode(Transcript.self, from: input))?.transcript_path, path.hasSuffix(".jsonl") {
             usage.steps = AgentStep.fromClaudeTranscript(path: (path as NSString).expandingTildeInPath)
         }
         var params: [String: JSONValue] = ["pane": .string(pane)]

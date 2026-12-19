@@ -53,7 +53,7 @@ public struct AgentStep: Codable, Equatable, Sendable {
         } else if tool == "Bash", let command = input["command"]?.stringValue {
             text = program(of: command)
         } else if let url = input["url"]?.stringValue {
-            text = URL(string: url)?.host
+            text = host(of: url)
         } else if let type = input["subagent_type"]?.stringValue {
             text = type
         } else {
@@ -63,57 +63,116 @@ public struct AgentStep: Codable, Equatable, Sendable {
         return text
     }
 
-    /// The program a shell command starts: the first word after `cd …;`/`&&` prefixes and `NAME=value` assignments,
-    /// without its folder. Never an argument (it may hold a secret).
+    /// Programs a shell command may be shown by: common developer tools only. Anything else (a script, a word the
+    /// parser took for a program, a secret in an unusual command line) shows as the bare tool name.
+    static let knownPrograms: Set<String> = [
+        "adb", "agy", "awk", "brew", "bun", "bundle", "cargo", "cat", "cd", "chmod", "claude", "cmds", "codex", "cp",
+        "curl", "dart", "deno", "diff", "docker", "du", "echo", "eslint", "file", "find", "flutter", "gh", "git", "go",
+        "gradle", "gradlew", "grep", "head", "java", "jq", "kill", "kubectl", "ls", "make", "mkdir", "mv", "node", "npm",
+        "npx", "open", "perl", "pip", "pip3", "pnpm", "pod", "prettier", "ps", "pytest", "python", "python3", "rg", "rm",
+        "rsync", "ruby", "scp", "sed", "sips", "sleep", "sort", "ssh", "swift", "swiftlint", "tail", "tar", "tee",
+        "test", "touch", "tsc", "uniq", "unzip", "uv", "wc", "which", "xcodebuild", "xcodegen", "xcrun", "yarn", "zip",
+    ]
+
+    /// The program a shell command starts, when it is one of `knownPrograms`: the first word of its first command
+    /// (after `cd …` and `NAME=value` prefixes), without its folder. Never an argument (it may hold a secret).
     static func program(of command: String) -> String? {
-        var rest = Substring(command)
-        while true {
-            rest = rest.drop { $0 == " " || $0 == "\t" || $0 == "\n" }
-            let word = rest.prefix { $0 != " " && $0 != "\t" && $0 != "\n" }
-            guard !word.isEmpty else { return nil }
-            if word == "cd" {
-                // `cd DIR && cmd` / `cd DIR; cmd`: the command after it.
-                guard let separator = rest.range(of: "&&") ?? rest.range(of: ";") else { return "cd" }
-                rest = rest[separator.upperBound...]
-            } else if word.contains("="), let first = word.first, first.isLetter || first == "_" {
-                rest = rest.dropFirst(word.count)  // an environment assignment
-            } else if ["sudo", "env", "time", "nice", "exec"].contains(String(word)) {
-                rest = rest.dropFirst(word.count)
-            } else {
-                let name = (String(word).trimmingCharacters(in: CharacterSet(charactersIn: "'\"();&|")) as NSString)
-                    .lastPathComponent
-                return name.isEmpty ? nil : name
+        // Commands, split at separators; only words of plain characters are looked at.
+        let separators = CharacterSet(charactersIn: ";&|\n\r()")
+        let commands = command.components(separatedBy: separators)
+        for part in commands {
+            let words = part.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+            var index = 0
+            while index < words.count, words[index].contains("="), !words[index].hasPrefix("-") { index += 1 }
+            while index < words.count, ["sudo", "env", "time", "nice", "exec", "command"].contains(words[index]) { index += 1 }
+            guard index < words.count else { continue }
+            let name = (words[index] as NSString).lastPathComponent
+            if name == "cd", commands.count > 1 { continue }  // `cd DIR && cmd`: the command after it
+            return knownPrograms.contains(name) ? name : nil
+        }
+        return nil
+    }
+
+    /// A URL's host when it is a plain host name (letters, digits, dots, hyphens); nil with user info or anything
+    /// else in the authority.
+    static func host(of url: String) -> String? {
+        guard let components = URLComponents(string: url), components.user == nil, components.password == nil,
+              let host = components.host, !host.isEmpty else { return nil }
+        let authority = url.components(separatedBy: "://").dropFirst().first?.split(separator: "/").first ?? ""
+        guard !authority.contains("@"),
+              host.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || $0 == "." || $0 == "-" }),
+              host.contains(".") || host == "localhost" else { return nil }
+        return host
+    }
+
+    /// One line of a transcript, only the fields steps need.
+    private struct Line: Decodable {
+        struct Message: Decodable { var content: [Part]? }
+        struct Part: Decodable {
+            var type: String?
+            var name: String?
+            var input: Input?
+        }
+        struct Input: Decodable {
+            var file_path: String?
+            var notebook_path: String?
+            var command: String?
+            var url: String?
+            var subagent_type: String?
+
+            var json: JSONValue {
+                var object: [String: JSONValue] = [:]
+                for (key, value) in [("file_path", file_path), ("notebook_path", notebook_path), ("command", command),
+                                     ("url", url), ("subagent_type", subagent_type)] {
+                    if let value { object[key] = .string(value) }
+                }
+                return .object(object)
             }
         }
+        var type: String?
+        var timestamp: String?
+        var message: Message?
     }
 
     /// The last `limit` tool calls in Claude Code JSONL transcript lines (oldest first).
     public static func fromClaudeTranscript(_ lines: [Data.SubSequence], limit: Int = maxKept) -> [AgentStep] {
         var steps: [AgentStep] = []
-        let marker = Data(#""tool_use""#.utf8)
+        let marker = Data(#""tool_use""#.utf8), assistant = Data(#""assistant""#.utf8)
+        let decoder = JSONDecoder()
         for line in lines.reversed() {
-            // Only lines with a tool call are decoded: the status line runs often.
-            guard steps.count < limit, line.range(of: marker) != nil, let entry = try? JSONDecoder().decode(JSONValue.self, from: Data(line)),
-                  entry["type"]?.stringValue == "assistant",
-                  let content = entry["message"]?["content"]?.arrayValue else { continue }
-            let at = entry["timestamp"]?.stringValue.flatMap(Self.date)
-            for part in content.reversed() where part["type"]?.stringValue == "tool_use" && steps.count < limit {
-                if let step = fromClaudeToolUse(name: part["name"]?.stringValue, input: part["input"], at: at) {
-                    steps.append(step)
-                }
+            guard steps.count < limit else { break }
+            // Only assistant lines with a tool call are decoded: the status line runs often.
+            guard line.range(of: marker) != nil, line.range(of: assistant) != nil,
+                  let entry = try? decoder.decode(Line.self, from: Data(line)), entry.type == "assistant",
+                  let content = entry.message?.content else { continue }
+            let at = entry.timestamp.flatMap(Self.date)
+            for part in content.reversed() where part.type == "tool_use" {
+                guard steps.count < limit else { break }
+                if let step = fromClaudeToolUse(name: part.name, input: part.input?.json, at: at) { steps.append(step) }
             }
         }
         return steps.reversed()
     }
 
-    /// The last steps of the transcript at `path` (its last 64 KB: the status line runs often).
+    /// The last steps of the transcript at `path`: its last 64 KB (the status line runs often), or 512 KB when a
+    /// large tool result fills those. nil when it has none.
     public static func fromClaudeTranscript(path: String, limit: Int = maxKept) -> [AgentStep]? {
-        TranscriptText.tailLines(path: path, tailBytes: 64 * 1024).map { fromClaudeTranscript($0, limit: limit) }
+        for size in [64 * 1024, 512 * 1024] {
+            guard let lines = TranscriptText.tailLines(path: path, tailBytes: size) else { return nil }
+            let steps = fromClaudeTranscript(lines, limit: limit)
+            if !steps.isEmpty { return steps }
+        }
+        return nil
     }
 
-    private static func date(_ text: String) -> Date? {
+    private static let fractionalFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+        return formatter
+    }()
+    private static let plainFormatter = ISO8601DateFormatter()
+
+    private static func date(_ text: String) -> Date? {
+        fractionalFormatter.date(from: text) ?? plainFormatter.date(from: text)
     }
 }

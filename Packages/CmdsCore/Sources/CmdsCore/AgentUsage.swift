@@ -249,7 +249,7 @@ public struct AgentUsage: Codable, Equatable, Sendable {
         updatedAt = c.lenientDate(.updatedAt) ?? Date()
         stale = c.lenientBool(.stale)
         turnError = try? c.decodeIfPresent(TurnError.self, forKey: .turnError)
-        steps = (try? c.decodeIfPresent([AgentStep].self, forKey: .steps)).flatMap { $0 }
+        steps = (try? c.decodeIfPresent([AgentStep].self, forKey: .steps)).flatMap { $0 }?.filter { !$0.tool.isEmpty }
     }
 
     public func encode(to encoder: Encoder) throws {
