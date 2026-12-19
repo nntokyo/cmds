@@ -7,36 +7,58 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.159.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.159.0</link>
-      <sparkle:version>183</sparkle:version>
-      <sparkle:shortVersionString>0.159.0</sparkle:shortVersionString>
+      <title>cmds 0.160.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.160.0</link>
+      <sparkle:version>184</sparkle:version>
+      <sparkle:shortVersionString>0.160.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 19 Dec 2026 06:46:54 GMT</pubDate>
+      <pubDate>Sat, 19 Dec 2026 19:39:54 GMT</pubDate>
       <description><![CDATA[
-<h3>修正</h3>
-<ul>
-<li>セキュリティ：ターミナルのリンクを ⌘-クリックしたとき、プログラムが別の文字列を表示しているリンク（OSC 8）から、アプリ独自の URL スキーム（facetime:、システム設定、独自のハンドラ）が開かれることはなくなりました。このようなリンクでは ssh: と tel: も使えません。file: リンクは、この Mac のファイルをフルパスで指すものに限ります。Finder のエイリアス、インターネットショートカット（.url など）、アプリ拡張、構成プロファイル、ディスクイメージは、アプリやスクリプトと同じく Finder で表示するだけにしました（#1110）。</li>
-<li>相対パスの main.swift:12 を ⌘-クリックするとプレビューで開くようになりました。フォルダ名にコロンを含むパスも正しく開きます。シェルのフォルダが分からないときの相対パスは開きません（#1110）。</li>
-</ul>
 <h3>新機能</h3>
 <ul>
-<li>開発中のターミナルエンジン（cmds エンジン、#1047、まだ既定では使われません）：⌘-クリックでリンクを開き、⌘-右クリックでリンク全体を選択します。⌘ を押している間は、ポインタの下のリンクに下線が付き、ポインタが手の形になります。</li>
+<li>コンソール（#1118）：表示 › コンソールを表示／隠す（⌥⌘0）で、動いているものすべての概要がメインウインドウ右のサイドバーに出ます。対応が必要なエージェントを先頭に状態別のエージェント、アカウントの利用枠、スケジュール、チームの指示、Mac の負荷を表示します。幅はドラッグで変えられ、再起動後も表示したままです。</li>
+<li>コンソールの「チャット」タブ：どのワークスペースのエージェントでも選んで、会話を読み、指示を送り、質問にボタンで答えられます（ペインのチャット表示と同じ）。</li>
+<li>コンソールの「ワークスペース」タブ：すべてのワークスペースをグループごとに、フォルダとブランチ、ペイン、エージェントの状態、ターミナルで動いているものと一緒に一覧します。メニューから移動、名前の変更、グループへの移動、Claude Code や Codex の起動（前面にターミナルを出さず背景のタブで起動し、Claude Code とはチャットタブで話せます）、閉じるができます。</li>
+<li>コンソールの「タイムライン」タブ：直近 1・6・24 時間の Claude Code の作業（ターン）をワークスペースごとに色分けして表示し、ターン数・作業時間・コストをまとめます。ターンをクリックすると詳細が出ます。</li>
+<li>ファイル › 最後に閉じたワークスペースを開く（⌥⇧⌘T）：最後に閉じたワークスペースを、ペイン、フォルダ、ページ、ファイル、グループ、アカウント、エージェントのセッションごと元どおりに開きます（エージェントは「再開」で提案するだけで、勝手には再開しません）。コンソールのワークスペースタブに、起動後に閉じた最近の 10 件が並びます。</li>
+<li>イシューペイン（#1119）：ファイル › 新規イシューペイン（または <code>cmds issues</code>）で、フォーカス中のペインのリポジトリの GitHub Issue を一覧し、クリックでコメントや添付画像つきで表示します（GitHub CLI のサインインを使います）。</li>
+<li>ローカル LLM（#1121）：<code>cmds llm</code> で Ollama のモデルサーバーを確認し、<code>cmds llm chat</code> で質問、<code>cmds llm unload</code> でメモリを解放できます。エージェントも MCP ツールで使えます。ダッシュボードとコンソールの概要に「ローカルモデル」欄が加わり、メモリ上のモデル（解放ボタンつき）とインストール済みのモデルを表示します。サーバーは設定 › エージェント › ローカルモデルで指定できます。</li>
+<li>チャット表示（#1028）：Claude Code が作業中であることを経過時間つきで表示し、許可の質問ではコマンドやファイルの内容をオプションの上に表示します。</li>
+<li>ショートカット：自分で割り当てたキーは、新しい cmds が同じキーを新機能に使っても保たれます。</li>
 </ul>
-<h3>Fixed</h3>
+<h3>変更</h3>
 <ul>
-<li>Security: ⌘-click on a terminal link no longer opens an app's own URL scheme from a link a program wrote with other text (OSC 8); such links may not use ssh: or tel:, and file: links must name a local file by its full path. Finder aliases, Internet shortcuts, app extensions, configuration profiles and disk images are only shown in Finder (#1110).</li>
-<li>A relative main.swift:12 opens in a preview pane; paths with a colon in a folder name open the right file; a relative path whose folder is unknown no longer opens (#1110).</li>
+<li>チャット表示：入力欄で Page Up / Page Down が会話をスクロールし、Home / End で先頭と最新へ移動します。質問中の Esc はターミナルと同じく「いいえ」で答えます。</li>
+</ul>
+<h3>修正</h3>
+<ul>
+<li>macOS がライトモードのとき、サイドバーの文字や状態の点、コンパクトサイドバーの状態バー、チャット出力の色、検索のマーカーなどがライトモードの色（黒い文字やバー）のまま暗いウインドウに表示され、見にくくなることがありました（#1129）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>cmds terminal engine (in development, not used by default yet): ⌘-click opens links, ⌘-right-click selects them, and with ⌘ held the link under the pointer is underlined with a hand pointer (#1047).</li>
+<li>Console (#1118): View › Toggle Console (⌥⌘0) shows the overview of everything running in a sidebar at the right of the main window: agents by state, accounts' limits, schedules, team orders and the Mac's load.</li>
+<li>Console Chat tab: talk to an agent picked from any workspace, as in a pane's chat view.</li>
+<li>Console Workspaces tab: every workspace by group with its folder, branch, panes, agents and running programs; go to it, rename it, move it to a group, start Claude Code or Codex in a background tab, or close it.</li>
+<li>Console Timeline tab: the Claude Code turns of the last hour, 6 or 24 hours by workspace, with turns, time and cost; a click shows a turn's details.</li>
+<li>File › Reopen Closed Workspace (⌥⇧⌘T): opens the workspace closed last as it was; its agents are offered with Resume, never resumed on their own. The console lists the last 10 closed.</li>
+<li>Issues pane (#1119): the GitHub issues of the focused pane's repository, with comments and pictures (through the GitHub CLI).</li>
+<li>Local models (#1121): <code>cmds llm</code> for Ollama (status, chat, unload) and MCP tools for agents; a Local models section in the dashboard and the console; the server is set in Settings › Agents › Local models.</li>
+<li>Chat view (#1028): a working badge with the time so far; permission questions show the command or file asked about.</li>
+<li>Shortcuts: a key you gave a menu item stays yours when a newer cmds gives that key to a new command.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>Chat view: Page Up / Page Down scroll the conversation, Home / End go to its top and newest message; Esc on a question answers No as in the terminal.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>With macOS in Light mode, sidebar text and status dots, the compact sidebar's status bar, chat output colours and find markers could keep Light-mode colours on the always-dark window (#1129).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.159.0/cmds-0.159.0.dmg" length="24538038" type="application/octet-stream" sparkle:edSignature="64spzt/8Zx2p10Ge6TOgBIPfSSey3Q4zjS+IJCCsoEZL0PLaura4A8zeD9TWQI6l6VNT9R4iYAcPKeoLm9X4Aw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.160.0/cmds-0.160.0.dmg" length="25249372" type="application/octet-stream" sparkle:edSignature="zxRtNTCWJzLKrEFA7URQ22tz8966LOyXEFyl8h9w93UXPa1Lc8rPMczfRUVJUEMALOwK1v9p3xv/i1ISEB2GAQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: /M3z00Rwqr2a3WY6fCx+TLBSwqfxZnIBn4mulKFVwPBvzktO/1BJu0fU6rQoO020Ou0WkxqqZ3P59StMsGmQCw==
-length: 3493
+edSignature: aunTn4ZZ9VJXBHpvaIxb6uQFMLf2FzKyVgp29wjV2kSk6iWQecBDGNGSAYxpnztXcPRCDYAabPGK+Fy+qA1KCA==
+length: 7163
 -->
