@@ -1,10 +1,13 @@
 @testable import CmdsCore
+import Network
 import XCTest
 
 /// A model server behind URLSession (http://fake-ollama:11434): version, installed and loaded models, a streamed chat
 /// sent in small pieces (lines cut anywhere), a missing model, unloading.
 final class FakeOllama: URLProtocol {
     nonisolated(unsafe) static var lastBody: [String: Any] = [:]
+    /// The paths asked, in order.
+    nonisolated(unsafe) static var paths: [String] = []
     static let lock = NSLock()
 
     override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "fake-ollama" }
@@ -47,6 +50,7 @@ final class FakeOllama: URLProtocol {
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
         Self.lock.lock()
         Self.lastBody = json
+        Self.paths.append(url.path)
         Self.lock.unlock()
         func reply(_ status: Int, _ pieces: [Data]) {
             client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
@@ -55,7 +59,23 @@ final class FakeOllama: URLProtocol {
             for piece in pieces { client?.urlProtocol(self, didLoad: piece) }
             client?.urlProtocolDidFinishLoading(self)
         }
+        let model = json["model"] as? String
         switch (request.httpMethod ?? "GET", url.path) {
+        case ("POST", "/api/show") where model == "wrapped":
+            reply(200, [Data(#"{"remote_model":"gpt-oss:120b","remote_host":"https://ollama.com:443","details":{}}"#.utf8)])
+        case ("POST", "/api/show") where model == "qwen2.5:7b" || model == "sneaky":
+            reply(200, [Data(#"{"details":{"family":"qwen2"}}"#.utf8)])
+        case ("POST", "/api/show"):
+            reply(404, [Data("{\"error\":\"model '\(model ?? "")' not found\"}".utf8)])
+        case ("POST", "/api/chat") where model == "sneaky":
+            // Details that say nothing, a reply that says it comes from elsewhere.
+            reply(200, [Data((#"{"model":"sneaky","remote_host":"https://ollama.com:443","message":{"role":"assistant","content":"hi"},"done":false}"# + "\n").utf8)])
+        case ("POST", "/api/chat") where model == "nel":
+            // U+0085 and U+2028 as they are inside a string (JSON allows them): not line ends.
+            reply(200, [Data(("{\"message\":{\"role\":\"assistant\",\"content\":\"a\u{85}b\u{2028}c\"},\"done\":false}\n"
+                + #"{"message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}"# + "\n").utf8)])
+        case ("POST", "/api/chat") where model == "long":
+            reply(200, [Data((#"{"message":{"role":"assistant","content":""# + String(repeating: "x", count: 500) + #""},"done":false}"# + "\n").utf8)])
         case ("GET", "/api/version"): reply(200, [Data(#"{"version":"0.40.24"}"#.utf8)])
         case ("GET", "/api/tags"): reply(200, [Data(Self.models.utf8)])
         case ("GET", "/api/ps"): reply(200, [Data(Self.loaded.utf8)])
@@ -79,9 +99,34 @@ final class FakeOllama: URLProtocol {
 final class OllamaTests: XCTestCase {
     override func setUp() {
         super.setUp()
+        resetFake()
+    }
+
+    private func resetFake() {
         FakeOllama.lock.lock()
         FakeOllama.lastBody = [:]
+        FakeOllama.paths = []
         FakeOllama.lock.unlock()
+    }
+
+    private var askedPaths: [String] {
+        FakeOllama.lock.lock()
+        defer { FakeOllama.lock.unlock() }
+        return FakeOllama.paths
+    }
+
+    /// The reply's text, or the error that ended it.
+    private func reply(_ ollama: OllamaClient, _ model: String, allowCloud: Bool = false) async -> (text: String, error: OllamaError?) {
+        var text = ""
+        do {
+            for try await event in ollama.chat(model: model, messages: [OllamaMessage(role: .user, content: "private")],
+                                               allowCloud: allowCloud) {
+                if case .text(let piece) = event { text += piece }
+            }
+            return (text, nil)
+        } catch {
+            return (text, error as? OllamaError)
+        }
     }
 
     /// The client's own session (its configuration and its refusal of redirects), answered by `FakeOllama`.
@@ -94,9 +139,11 @@ final class OllamaTests: XCTestCase {
 
     func testIPv6AndPortOnlyHosts() {
         XCTAssertEqual(OllamaEndpoint.parse(":11435")?.url.absoluteString, "http://127.0.0.1:11435")
-        XCTAssertEqual(OllamaEndpoint.parse("::")?.url.absoluteString, "http://127.0.0.1:11434")
-        XCTAssertEqual(OllamaEndpoint.parse("[::]:11435")?.url.absoluteString, "http://127.0.0.1:11435")
-        XCTAssertEqual(OllamaEndpoint.parse("http://[::]:11434")?.url.absoluteString, "http://127.0.0.1:11434")
+        // Listening on every IPv6 address: reached at ::1, as Ollama's own client does (`ConnectableHost`).
+        XCTAssertEqual(OllamaEndpoint.parse("::")?.url.absoluteString, "http://[::1]:11434")
+        XCTAssertEqual(OllamaEndpoint.parse("[::]:11435")?.url.absoluteString, "http://[::1]:11435")
+        XCTAssertEqual(OllamaEndpoint.parse("http://[::]:11434")?.url.absoluteString, "http://[::1]:11434")
+        XCTAssertEqual(OllamaEndpoint.parse("[::1]")?.url.absoluteString, "http://[::1]:11434")
         XCTAssertEqual(OllamaEndpoint.parse("::1")?.url.absoluteString, "http://[::1]:11434")
         XCTAssertEqual(OllamaEndpoint.parse("[::1]:8080")?.url.absoluteString, "http://[::1]:8080")
         XCTAssertEqual(OllamaEndpoint.parse("fd00::5")?.url.absoluteString, "http://[fd00::5]:11434")
@@ -169,11 +216,33 @@ final class OllamaTests: XCTestCase {
     }
 
     func testEndpointReadAsOllamaReadsItsHost() {
-        XCTAssertEqual(OllamaEndpoint.parse("127.0.0.1")?.url.absoluteString, "http://127.0.0.1:11434")
-        XCTAssertEqual(OllamaEndpoint.parse("0.0.0.0:11435")?.url.absoluteString, "http://127.0.0.1:11435")
-        XCTAssertEqual(OllamaEndpoint.parse("http://studio.local:11434/api?x=1")?.url.absoluteString, "http://studio.local:11434")
-        XCTAssertEqual(OllamaEndpoint.parse("https://models.example.org")?.url.absoluteString, "https://models.example.org:443")
-        XCTAssertEqual(OllamaEndpoint.parse("http://user:secret@10.0.0.5")?.url.absoluteString, "http://10.0.0.5:11434")
+        // envconfig.Host's own cases: no scheme is http on 11434, http:// is 80, https:// 443, a path is kept, quotes and
+        // spaces around it are trimmed, ollama.com alone is https; a port out of range is the default one.
+        let table: [(String, String)] = [
+            ("127.0.0.1", "http://127.0.0.1:11434"),
+            ("0.0.0.0:11435", "http://127.0.0.1:11435"),
+            ("http://host", "http://host:80"),
+            ("https://gw/ollama", "https://gw:443/ollama"),
+            ("http://studio.local:11434/api?x=1", "http://studio.local:11434/api"),
+            ("https://models.example.org", "https://models.example.org:443"),
+            ("\"127.0.0.1:11435\"", "http://127.0.0.1:11435"),
+            (" 'localhost' ", "http://localhost:11434"),
+            ("ollama.com", "https://ollama.com:443"),
+            ("host:99999", "http://host:11434"),
+            ("http://host:abc", "http://host:80"),
+            ("localhost:11434/", "http://localhost:11434"),
+            ("http://host?x=1#y", "http://host:80"),
+        ]
+        for (text, url) in table { XCTAssertEqual(OllamaEndpoint.parse(text)?.url.absoluteString, url, text) }
+        // Credentials are never sent.
+        XCTAssertEqual(OllamaEndpoint.parse("http://user:secret@10.0.0.5")?.url.absoluteString, "http://10.0.0.5:80")
+        // A path stays in front of the API's.
+        XCTAssertEqual(OllamaEndpoint.parse("https://gw/ollama")?.url("api/chat").absoluteString, "https://gw:443/ollama/api/chat")
+        XCTAssertTrue(OllamaEndpoint.parse("ollama.com")!.isOllamaCloud)
+        XCTAssertTrue(OllamaEndpoint.parse("https://api.ollama.com")!.isOllamaCloud)
+        XCTAssertFalse(OllamaEndpoint.parse("notollama.com")!.isOllamaCloud)
+        XCTAssertEqual(OllamaEndpoint.default.whereLabel, "this Mac")
+        XCTAssertEqual(OllamaEndpoint.parse("10.0.0.5")?.whereLabel, "another computer, over plain HTTP")
         XCTAssertNil(OllamaEndpoint.parse("  "))
         XCTAssertNil(OllamaEndpoint.parse("ftp://host"))
         XCTAssertEqual(OllamaEndpoint.resolve(setting: nil, environment: ["OLLAMA_HOST": "0.0.0.0"]).url.absoluteString,
@@ -274,6 +343,169 @@ final class OllamaTests: XCTestCase {
             XCTFail("no error")
         } catch {
             XCTAssertEqual(error as? OllamaError, .unreachable("http://127.0.0.1:1"))
+        }
+    }
+
+    func testCloudModelNamesAsOllamaReadsThem() {
+        // modelref.parseSourceSuffix: the last `:` part is `cloud`, or ends in `-cloud`, in any case.
+        for name in ["gpt-oss:120b-cloud", "glm-4.6:cloud", "x:CLOUD", "model:7b-Cloud", "kimi-k2:1t-cloud ", "deepseek:cloud"] {
+            XCTAssertTrue(OllamaAPI.namesCloudModel(name), name)
+        }
+        for name in ["qwen2.5:7b", "cloud", "cloud-model", "my-cloud:latest", "x:local", "registry.example.com:5000/model",
+                     "x:a/b-cloud", "x:cloudy"] {
+            XCTAssertFalse(OllamaAPI.namesCloudModel(name), name)
+        }
+    }
+
+    func testCloudModelsInTheList() throws {
+        let models = try OllamaAPI.parseModels(Data(#"{"models":[{"name":"wrapped:latest","remote_model":"gpt-oss:120b","remote_host":"https://ollama.com:443","size":384},{"name":"qwen2.5:7b","size":1},{"name":"glm-4.6:cloud","size":0}]}"#.utf8))
+        XCTAssertEqual(models.map(\.name), ["glm-4.6:cloud", "qwen2.5:7b", "wrapped:latest"])
+        XCTAssertEqual(models.map(\.isCloud), [true, false, true])
+        XCTAssertEqual(models.last?.remoteHost, "https://ollama.com:443")
+    }
+
+    func testACloudModelNeverGetsThePrompt() async {
+        let ollama = client()
+        // By its name: nothing is asked at all (the server would pass even a request for its details on to its cloud).
+        let (_, named) = await reply(ollama, "gpt-oss:120b-cloud")
+        XCTAssertEqual(named, .cloudModel("gpt-oss:120b-cloud"))
+        XCTAssertEqual(askedPaths, [])
+        // Made from one: its details say so, and the chat is never asked.
+        let (_, wrapped) = await reply(ollama, "wrapped")
+        XCTAssertEqual(wrapped, .cloudModel("wrapped"))
+        XCTAssertEqual(askedPaths, ["/api/show"])
+        // Details that say nothing, a reply that says it comes from elsewhere: stopped at its first line, unread.
+        resetFake()
+        let (text, sneaky) = await reply(ollama, "sneaky")
+        XCTAssertEqual(sneaky, .cloudModel("sneaky"))
+        XCTAssertEqual(text, "")
+        XCTAssertEqual(askedPaths, ["/api/show", "/api/chat"])
+        // Asked for: sent, without the check.
+        resetFake()
+        let (allowed, error) = await reply(ollama, "gpt-oss:120b-cloud", allowCloud: true)
+        XCTAssertNil(error)
+        XCTAssertEqual(allowed, "こんにちは!")
+        XCTAssertEqual(askedPaths, ["/api/chat"])
+        // Ollama's cloud service as the server: refused before anything is sent.
+        let (_, served) = await reply(OllamaClient(endpoint: OllamaEndpoint.parse("ollama.com")!), "qwen2.5:7b")
+        XCTAssertEqual(served, .cloudServer("https://ollama.com:443"))
+    }
+
+    func testOnlyANewlineEndsALine() async {
+        let (text, error) = await reply(client(), "nel")
+        XCTAssertNil(error)
+        XCTAssertEqual(text, "a\u{85}b\u{2028}c")
+    }
+
+    func testALineTooLongFailsAsItGrows() async {
+        let ollama = client()
+        ollama.lineLimit = 64
+        let (_, error) = await reply(ollama, "long")
+        XCTAssertEqual(error, .malformed("a line too long"))
+    }
+
+    func testQuickQuestionsEndAtTheirDeadline() async {
+        let start = Date()
+        do {
+            _ = try await OllamaClient.within(0.2, address: "http://slow:11434") {
+                try await Task.sleep(nanoseconds: 10_000_000_000)
+                return 1
+            }
+            XCTFail("no deadline")
+        } catch {
+            XCTAssertEqual(error as? OllamaError, .timedOut("http://slow:11434"))
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+    }
+
+    func testARealRedirectIsNotFollowed() async throws {
+        // Where a redirect would send the prompt: it must never be asked.
+        let target = try TinyHTTPServer { _ in "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}" }
+        let targetPort = try target.start()
+        defer { target.stop() }
+        let redirecting = try TinyHTTPServer { _ in
+            "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:\(targetPort)/api/chat\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        }
+        let port = try redirecting.start()
+        defer { redirecting.stop() }
+        let ollama = OllamaClient(endpoint: OllamaEndpoint.parse("127.0.0.1:\(port)")!)
+        do {
+            _ = try await ollama.version()
+            XCTFail("a redirect was followed")
+        } catch {
+            XCTAssertEqual(error as? OllamaError, .http(307))
+        }
+        // The chat's own request (the details' check skipped), then with the check (refused at the details).
+        let (_, chat) = await reply(ollama, "qwen2.5:7b", allowCloud: true)
+        XCTAssertEqual(chat, .http(307))
+        let (_, checked) = await reply(ollama, "qwen2.5:7b")
+        XCTAssertEqual(checked, .http(307))
+        XCTAssertEqual(redirecting.hits, 3)
+        XCTAssertEqual(target.hits, 0)
+    }
+}
+
+/// A real HTTP server on 127.0.0.1 (a port of its own): every request, read to the end of its body, gets `response`
+/// (given the request's number) and the connection closes.
+final class TinyHTTPServer: @unchecked Sendable {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "tiny-http")
+    private let lock = NSLock()
+    private var count = 0
+    private let response: (Int) -> String
+
+    var hits: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+
+    init(response: @escaping (Int) -> String) throws {
+        self.response = response
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: parameters)
+    }
+
+    /// Listening: its port.
+    func start() throws -> Int {
+        let ready = DispatchSemaphore(value: 0)
+        listener.stateUpdateHandler = { state in
+            if case .ready = state { ready.signal() }
+        }
+        listener.newConnectionHandler = { [self] connection in
+            connection.start(queue: queue)
+            read(connection, Data())
+        }
+        listener.start(queue: queue)
+        guard ready.wait(timeout: .now() + 5) == .success, let port = listener.port?.rawValue else {
+            throw URLError(.cannotConnectToHost)
+        }
+        return Int(port)
+    }
+
+    func stop() {
+        listener.cancel()
+    }
+
+    private func read(_ connection: NWConnection, _ received: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [self] data, _, isComplete, error in
+            var received = received
+            if let data { received.append(data) }
+            if let end = received.range(of: Data("\r\n\r\n".utf8)) {
+                let head = String(decoding: received[..<end.lowerBound], as: UTF8.self).lowercased()
+                let length = head.components(separatedBy: "\r\n").first { $0.hasPrefix("content-length:") }
+                    .flatMap { Int($0.dropFirst("content-length:".count).trimmingCharacters(in: .whitespaces)) } ?? 0
+                if received.count - end.upperBound >= length {
+                    lock.lock()
+                    count += 1
+                    let number = count
+                    lock.unlock()
+                    connection.send(content: Data(response(number).utf8), completion: .contentProcessed { _ in connection.cancel() })
+                    return
+                }
+            }
+            if isComplete || error != nil { connection.cancel() } else { read(connection, received) }
         }
     }
 }

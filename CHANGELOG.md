@@ -17,7 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Local models (#1121): `cmds llm` shows the local model server (Ollama): its version, the models installed and the
   ones in memory. `cmds llm chat <model>` asks one of them and prints the reply as it is written, `cmds llm unload`
   frees its memory. Agents get the same through the MCP tools `local_llm` and `local_llm_chat`. Prompts stay on the
-  Mac, or on the computer `OLLAMA_HOST` names. See docs/guide/local-models.md.
+  Mac, or on the computer `OLLAMA_HOST` names: Ollama's cloud models are marked "cloud" and refused (the command line
+  sends to one only with `--cloud`). See docs/guide/local-models.md.
 - Console (#1118): View › Toggle Console (⌥⌘0) shows the overview of everything running, now in a sidebar at the right
   of the main window: agents by state with the ones that need you first, accounts' limits, schedules, team orders and
   the Mac's load. A click on an agent goes to its pane. It keeps the width you drag it to and stays shown after a

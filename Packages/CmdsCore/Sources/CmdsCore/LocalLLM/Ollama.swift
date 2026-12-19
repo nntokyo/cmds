@@ -4,11 +4,14 @@ import Foundation
 /// network so tests can give recorded answers. `OllamaClient` asks it.
 ///
 /// API: `GET /api/version`, `GET /api/tags` (installed models), `GET /api/ps` (models in memory), `POST /api/chat`
-/// (streamed, one JSON object a line), `POST /api/generate` with `keep_alive: 0` (unload), `POST /api/show` (details).
+/// (streamed, one JSON object a line), `POST /api/generate` with `keep_alive: 0` (unload), `POST /api/show` (a model's
+/// details: whether it runs elsewhere).
+///
+/// Cloud models: Ollama sends the prompts of some models to its cloud service (ollama.com) through the same local API —
+/// any name whose tag is `cloud` or ends in `-cloud`, and models made from one (`remote_host` in their details). cmds
+/// asks a model only after checking it is not one (`OllamaClient.chat`, `allowCloud`).
 
-/// Where the model server listens: `http://127.0.0.1:11434` unless set otherwise, read as Ollama reads `OLLAMA_HOST`
-/// (a host, `host:port`, `:port`, an IPv6 address with or without brackets, or a URL; `0.0.0.0` and `::`, listening
-/// everywhere, are reached at 127.0.0.1).
+/// Where the model server listens: `http://127.0.0.1:11434` unless set otherwise, read as Ollama reads `OLLAMA_HOST`.
 public struct OllamaEndpoint: Equatable, Sendable {
     public var url: URL
 
@@ -19,33 +22,92 @@ public struct OllamaEndpoint: Equatable, Sendable {
         self.url = url
     }
 
-    /// From a setting or `OLLAMA_HOST`; nil for blank or unreadable text.
+    /// From a setting or `OLLAMA_HOST`, read as Ollama reads it (`envconfig.Host`, `ConnectableHost`): spaces and quotes
+    /// around it trimmed; without a scheme it is http on port 11434 (`ollama.com` alone: https on 443), with `http://`
+    /// port 80 and with `https://` 443 unless it gives one; a path is kept (a server behind a proxy at `/ollama`);
+    /// `0.0.0.0` and `::`, listening everywhere, are reached at 127.0.0.1 and ::1; a host without a port may be an IPv6
+    /// address without brackets. A query, fragment or credentials are dropped: not ours to send. nil for blank text,
+    /// another scheme, or a host no URL can hold.
     public static func parse(_ text: String?) -> OllamaEndpoint? {
-        guard var text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-        if !text.contains("://") {
-            if !text.contains("["), text.filter({ $0 == ":" }).count > 1 {
-                // `::1`, `fe80::1`: an IPv6 address without brackets (and so without a port).
-                text = "[" + text + "]"
-            } else if text.hasPrefix(":"), text.count > 1, text.dropFirst().allSatisfy(\.isNumber) {
-                // `:11435`: this Mac at that port.
-                text = "127.0.0.1" + text
+        guard let text else { return nil }
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+        var scheme = "http", hostPort = value, port = defaultPort
+        if let separator = value.range(of: "://") {
+            scheme = value[..<separator.lowerBound].lowercased()
+            hostPort = String(value[separator.upperBound...])
+            switch scheme {
+            case "http": port = 80
+            case "https": port = 443
+            default: return nil
             }
-            text = "http://" + text
+        } else if value == "ollama.com" {
+            scheme = "https"
+            hostPort = "ollama.com:443"
         }
-        guard var components = URLComponents(string: text), let scheme = components.scheme?.lowercased(),
-              ["http", "https"].contains(scheme), let host = components.host, !host.isEmpty else { return nil }
-        components.scheme = scheme
-        // Listening everywhere is reached on this Mac. Any other host is left as written (an IPv6 one keeps its brackets).
-        if ["0.0.0.0", "::", "[::]"].contains(host) { components.host = "127.0.0.1" }
-        if components.port == nil { components.port = scheme == "https" ? 443 : defaultPort }
-        // Only the server's root: a path, query or credentials given with it are not ours to send.
-        components.path = ""
-        components.query = nil
-        components.fragment = nil
-        components.user = nil
-        components.password = nil
-        guard let url = components.url else { return nil }
+        // A query or fragment ends the address; a path follows its first slash.
+        if let end = hostPort.firstIndex(where: { $0 == "?" || $0 == "#" }) { hostPort = String(hostPort[..<end]) }
+        var path = ""
+        if let slash = hostPort.firstIndex(of: "/") {
+            path = String(hostPort[hostPort.index(after: slash)...])
+            hostPort = String(hostPort[..<slash])
+        }
+        if let at = hostPort.lastIndex(of: "@") { hostPort = String(hostPort[hostPort.index(after: at)...]) }
+        var host: String
+        if let split = splitHostPort(hostPort) {
+            host = split.host
+            // As Ollama: a port that is not a number from 0 to 65535 is the default one.
+            if let number = Int(split.port), (0...65535).contains(number) { port = number }
+        } else if let address = ipAddress(hostPort.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))) {
+            host = address
+        } else {
+            host = hostPort
+        }
+        // No host (`:11435`) is this Mac.
+        if host.isEmpty { host = "127.0.0.1" }
+        if let address = ipAddress(host) { host = address == "0.0.0.0" ? "127.0.0.1" : address == "::" ? "::1" : address }
+        // An IPv6 address in brackets (a zone's `%` written `%25`).
+        let urlHost = host.contains(":") ? "[" + host.replacingOccurrences(of: "%", with: "%25") + "]" : host
+        var address = "\(scheme)://\(urlHost):\(port)"
+        if !path.isEmpty {
+            guard let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
+            address += "/" + encoded
+        }
+        guard let url = URL(string: address, encodingInvalidCharacters: false), url.host?.isEmpty == false else { return nil }
         return OllamaEndpoint(url: url)
+    }
+
+    /// Go's `net.SplitHostPort`: `host:port` or `[host]:port` (the port may be empty); nil without a port, for an IPv6
+    /// address without brackets, or with brackets out of place.
+    private static func splitHostPort(_ text: String) -> (host: String, port: String)? {
+        if text.hasPrefix("[") {
+            guard let close = text.firstIndex(of: "]") else { return nil }
+            let after = text[text.index(after: close)...]
+            guard after.hasPrefix(":") else { return nil }
+            let host = String(text[text.index(after: text.startIndex)..<close]), port = String(after.dropFirst())
+            guard !host.contains("["), !port.contains(where: { "[]:".contains($0) }) else { return nil }
+            return (host, port)
+        }
+        guard let colon = text.lastIndex(of: ":") else { return nil }
+        let host = String(text[..<colon]), port = String(text[text.index(after: colon)...])
+        guard !host.contains(where: { "[]:".contains($0) }), !port.contains(where: { "[]".contains($0) }) else { return nil }
+        return (host, port)
+    }
+
+    /// An IPv4 or IPv6 address (without a zone) in its usual form; nil for anything else.
+    private static func ipAddress(_ text: String) -> String? {
+        var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+        var v4 = in_addr()
+        if inet_pton(AF_INET, text, &v4) == 1 {
+            return inet_ntop(AF_INET, &v4, &buffer, socklen_t(buffer.count)).map { String(cString: $0) }
+        }
+        var v6 = in6_addr()
+        if inet_pton(AF_INET6, text, &v6) == 1 {
+            return inet_ntop(AF_INET6, &v6, &buffer, socklen_t(buffer.count)).map { String(cString: $0) }
+        }
+        return nil
     }
 
     /// The endpoint cmds uses: the setting, else `OLLAMA_HOST`, else the default.
@@ -61,6 +123,19 @@ public struct OllamaEndpoint: Equatable, Sendable {
         if host == "localhost" || host == "::1" { return true }
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
         return parts.count == 4 && parts[0] == "127" && parts.allSatisfy { UInt8($0) != nil }
+    }
+
+    /// Ollama's cloud service itself (ollama.com), not a server of yours: prompts sent there leave your computers.
+    public var isOllamaCloud: Bool {
+        guard var host = url.host?.lowercased() else { return false }
+        if host.hasSuffix(".") { host.removeLast() }
+        return host == "ollama.com" || host.hasSuffix(".ollama.com")
+    }
+
+    /// Where prompts go, in a few words: this Mac, another computer, or Ollama's cloud.
+    public var whereLabel: String {
+        isOllamaCloud ? "Ollama's cloud service" : isLocal ? "this Mac"
+            : url.scheme == "https" ? "another computer" : "another computer, over plain HTTP"
     }
 
     func url(_ path: String) -> URL {
@@ -81,16 +156,22 @@ public struct OllamaModel: Equatable, Sendable, Identifiable {
     public var parameterSize: String?
     /// "Q4_K_M".
     public var quantization: String?
+    /// The cloud service a cloud model's prompts go to (`remote_host`); nil for a model that runs on the server.
+    public var remoteHost: String?
 
     public init(name: String, size: Int64, modified: Date? = nil, family: String? = nil, parameterSize: String? = nil,
-                quantization: String? = nil) {
+                quantization: String? = nil, remoteHost: String? = nil) {
         self.name = name
         self.size = size
         self.modified = modified
         self.family = family
         self.parameterSize = parameterSize
         self.quantization = quantization
+        self.remoteHost = remoteHost
     }
+
+    /// Runs in Ollama's cloud, not on the server: its prompts leave the server's computer.
+    public var isCloud: Bool { remoteHost != nil || OllamaAPI.namesCloudModel(name) }
 }
 
 /// A model in memory now (`/api/ps`).
@@ -183,6 +264,10 @@ public enum OllamaError: Error, Equatable, LocalizedError {
     case malformed(String)
     /// Another network failure (a certificate, TLS), as the system words it.
     case network(String)
+    /// The model runs in Ollama's cloud (a `…:cloud` name, a model made from one): the prompt would leave the server.
+    case cloudModel(String)
+    /// The server is Ollama's cloud service itself.
+    case cloudServer(String)
 
     public var errorDescription: String? {
         switch self {
@@ -193,6 +278,9 @@ public enum OllamaError: Error, Equatable, LocalizedError {
         case .http(let status): "The model server answered HTTP \(status)"
         case .malformed(let what): "Unexpected answer from the model server: \(what)"
         case .network(let message): message
+        case .cloudModel(let model):
+            "\(model) is an Ollama cloud model: its prompts go to Ollama's cloud service, not to the model server's computer"
+        case .cloudServer(let address): "\(address) is Ollama's cloud service, not a model server of yours"
         }
     }
 }
@@ -215,7 +303,7 @@ public enum OllamaAPI {
             let details = model["details"] as? [String: Any]
             return OllamaModel(name: name, size: int64(model["size"]) ?? 0, modified: date(model["modified_at"]),
                                family: nonEmpty(details?["family"]), parameterSize: nonEmpty(details?["parameter_size"]),
-                               quantization: nonEmpty(details?["quantization_level"]))
+                               quantization: nonEmpty(details?["quantization_level"]), remoteHost: remoteHost(model))
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
@@ -234,11 +322,33 @@ public enum OllamaAPI {
         }
     }
 
+    /// A name Ollama sends to its cloud (`modelref.parseSourceSuffix`): its last `:` part is `cloud`, or ends in
+    /// `-cloud` (`gpt-oss:120b-cloud`), in any case. `:local` and every other name run on the server.
+    public static func namesCloudModel(_ name: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let colon = name.lastIndex(of: ":") else { return false }
+        let tag = name[name.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
+        if tag.lowercased() == "cloud" { return true }
+        return !tag.contains("/") && tag.lowercased().hasSuffix("-cloud")
+    }
+
+    /// Whether `/api/show` says the model runs elsewhere (`remote_host`, `remote_model`).
+    public static func parseShowRunsElsewhere(_ data: Data) throws -> Bool {
+        guard let object = try json(data) else { throw OllamaError.malformed("no details") }
+        return remoteHost(object) != nil
+    }
+
     /// One line of a streamed reply: what it adds (nothing for an empty line); its `error` thrown.
     public static func parseChatLine(_ line: String) throws -> [OllamaChatEvent] {
-        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
-        guard let object = try json(Data(trimmed.utf8)) else { throw OllamaError.malformed("not an object") }
+        try parseChatLine(Data(line.utf8)).events
+    }
+
+    /// One line of a streamed reply, its bytes up to a newline (only a newline ends a line: a model's text may hold
+    /// U+0085 or U+2028 as they are). `remote`: the server says a model elsewhere wrote it (`remote_host`).
+    static func parseChatLine(_ line: Data) throws -> (events: [OllamaChatEvent], remote: Bool) {
+        // Blank (spaces, the CR of a CRLF): nothing.
+        guard line.contains(where: { ![0x20, 0x09, 0x0D].contains($0) }) else { return ([], false) }
+        guard let object = try json(line) else { throw OllamaError.malformed("not an object") }
         if let error = object["error"] as? String { throw OllamaError.server(error) }
         var events: [OllamaChatEvent] = []
         if let message = object["message"] as? [String: Any] {
@@ -255,7 +365,7 @@ public enum OllamaAPI {
                                                 total: seconds(object["total_duration"]), load: seconds(object["load_duration"]),
                                                 generating: seconds(object["eval_duration"]))))
         }
-        return events
+        return (events, remoteHost(object) != nil)
     }
 
     /// The server's `{"error": "…"}` in a failed answer, if it gave one.
@@ -296,6 +406,11 @@ public enum OllamaAPI {
 
     private static func nonEmpty(_ value: Any?) -> String? {
         (value as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The host a model elsewhere answers from (`remote_host`; "remote" when only `remote_model` says so).
+    private static func remoteHost(_ object: [String: Any]) -> String? {
+        nonEmpty(object["remote_host"]) ?? nonEmpty(object["remote_model"]).map { _ in "remote" }
     }
 
     /// Nanoseconds as seconds.
