@@ -44,6 +44,23 @@ final class ClaudeQuestionScreenTests: XCTestCase {
         "  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel",
     ].joined(separator: "\n")
 
+    func testAHintWrappedInANarrowPaneIsStillTheSelectors() throws {
+        let rule = String(repeating: "─", count: 40)
+        let screen = [rule, "  Ask · 好きな色", "", "  Which colour would you like for your", "  website?", "", "  ❯ 1. Red", "    2. Green",
+                      "    3. Type something else", "", "  ↑/↓ to navigate · enter to select ·", "  esc to cancel"].joined(separator: "\n")
+        XCTAssertTrue(ClaudeQuestionScreen.hasSelectorHint(screen))
+        let parsed = try XCTUnwrap(ClaudeQuestionScreen.parse(screen, columns: 40))
+        XCTAssertEqual(parsed.options.map(\.number), [1, 2, 3])
+        // The question as the chat reads it at the terminal's width (a pick compares the two).
+        XCTAssertEqual(parsed.question, "Which colour would you like for your website?")
+        XCTAssertEqual(parsed.question, AgentPromptOptions.parse(screen, columns: 40)?.question)
+        // Wrapped over four rows in a very narrow pane: still the selector's (a digit would be typed into it as text).
+        XCTAssertTrue(ClaudeQuestionScreen.hasSelectorHint(["  ❯ 1. Red", "    2. Type something else", "", "  ↑/↓ to navigate",
+                                                            "  · enter to", "  select · esc to", "  cancel"].joined(separator: "\n")))
+        // A permission prompt's hint is not the selector's.
+        XCTAssertFalse(ClaudeQuestionScreen.hasSelectorHint("Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel · Tab to amend"))
+    }
+
     func testOneQuestion() throws {
         let screen = try XCTUnwrap(ClaudeQuestionScreen.parse(Self.single))
         XCTAssertEqual(screen.heading, "好きな色")
