@@ -80,9 +80,8 @@ final class CompactWorkspaceCellView: NSTableCellView {
         // green = idle.
         let color = AgentActivityStyle.dotColor(for: workspace)
         dot.isHidden = color == nil
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            dot.layer?.backgroundColor = color?.cgColor
-        }
+        // Resolved again once the cell is in the window: it is filled in before (with the app's appearance, #1129).
+        if let color { LayerColors.set(dot, background: color) }
         let pulsing = AgentActivityStyle.isWorking(workspace)
         if pulsing, dot.layer?.animation(forKey: "pulse") == nil {
             let pulse = CABasicAnimation(keyPath: "opacity")
@@ -121,12 +120,11 @@ final class CompactWorkspaceCellView: NSTableCellView {
             switch level {
             case .critical: color = .systemRed
             case .warning: color = .systemOrange
-            case .normal: color = agent == nil ? nil : NSColor.secondaryLabelColor.withAlphaComponent(agent?.isStale == true ? 0.3 : 0.6)
+            case .normal:
+                color = agent == nil ? nil : NSColor.secondaryLabelColor.dynamicAlpha(agent?.isStale == true ? 0.3 : 0.6)
             }
             statusBar.isHidden = color == nil
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                statusBar.layer?.backgroundColor = color?.cgColor
-            }
+            if let color { LayerColors.set(statusBar, background: color) }
         }
         let text = Self.tooltip(workspace, index: Int(numberLabel.stringValue).map { $0 - 1 } ?? 0)
         if text != tooltipText {

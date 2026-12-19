@@ -266,7 +266,7 @@ final class ElementComposerBar: NSVisualEffectView, NSTextFieldDelegate {
         layer?.cornerRadius = 7
         layer?.masksToBounds = true
         layer?.borderWidth = 1
-        layer?.borderColor = NSColor.systemRed.withAlphaComponent(0.6).cgColor
+        LayerColors.set(self, border: NSColor.systemRed.dynamicAlpha(0.6))
         setAccessibilityIdentifier("cmds.browserPointComposer")
 
         let icon = NSImageView(image: NSImage(systemSymbolName: "scope", accessibilityDescription: nil) ?? NSImage())

@@ -49,3 +49,18 @@ enum LayerColors {
         }
     }
 }
+
+extension NSColor {
+    /// The colour with `alpha`, resolved for the appearance it is drawn in. `withAlphaComponent` on a dynamic colour
+    /// (`labelColor`…) fixes it for the appearance current when it is called: set in `init` or while a row is filled
+    /// in, with macOS in Light mode it stayed black on the always-dark main window (the sidebar's pane titles, #1129).
+    func dynamicAlpha(_ alpha: CGFloat) -> NSColor {
+        NSColor(name: nil) { [self] appearance in
+            var resolved: NSColor = self
+            appearance.performAsCurrentDrawingAppearance {
+                resolved = (self.usingColorSpace(.extendedSRGB) ?? self).withAlphaComponent(alpha)
+            }
+            return resolved
+        }
+    }
+}

@@ -54,7 +54,7 @@ enum AgentActivityStyle {
         switch workspace.agentActivity {
         case .busy: return .controlAccentColor
         case .needsInput: return .systemOrange
-        case .idle: return NSColor.systemGreen.withAlphaComponent(0.7)
+        case .idle: return NSColor.systemGreen.dynamicAlpha(0.7)
         case .none: return nil
         }
     }

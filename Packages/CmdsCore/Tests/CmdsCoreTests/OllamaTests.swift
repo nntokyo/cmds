@@ -120,6 +120,9 @@ final class OllamaTests: XCTestCase {
         FakeOllama.lock.unlock()
     }
 
+    /// What was asked, but `/api/ps`: an earlier test's cancelled call may still check its model then (#1121).
+    private var askedPathsButPS: [String] { askedPaths.filter { $0 != "/api/ps" } }
+
     private var askedPaths: [String] {
         FakeOllama.lock.lock()
         defer { FakeOllama.lock.unlock() }
@@ -331,7 +334,7 @@ final class OllamaTests: XCTestCase {
         // At its details, before the chat (the server's own words).
         let (_, checked) = await reply(client(), "missing")
         XCTAssertEqual(checked, .server("model 'missing' not found"))
-        XCTAssertEqual(askedPaths, ["/api/show"])
+        XCTAssertEqual(askedPathsButPS, ["/api/show"])
         // Asked anyway: the chat's.
         let (_, error) = await reply(client(), "missing", allowCloud: true)
         XCTAssertEqual(error, .server(#"model "missing" not found, try pulling it first"#))
@@ -344,7 +347,7 @@ final class OllamaTests: XCTestCase {
             resetFake()
             let (_, error) = await reply(client(), model)
             XCTAssertEqual(error, .cannotCheck(model: model, reason: reason), model)
-            XCTAssertEqual(askedPaths, ["/api/show"], model)
+            XCTAssertEqual(askedPathsButPS, ["/api/show"], model)
         }
         // Both names in the request: Ollama before 0.3 reads only `name`.
         FakeOllama.lock.lock()
@@ -435,11 +438,11 @@ final class OllamaTests: XCTestCase {
         // By its name: nothing is asked at all (the server would pass even a request for its details on to its cloud).
         let (_, named) = await reply(ollama, "gpt-oss:120b-cloud")
         XCTAssertEqual(named, .cloudModel("gpt-oss:120b-cloud"))
-        XCTAssertEqual(askedPaths, [])
+        XCTAssertEqual(askedPathsButPS, [])
         // Made from one: its details say so, and the chat is never asked.
         let (_, wrapped) = await reply(ollama, "wrapped")
         XCTAssertEqual(wrapped, .cloudModel("wrapped"))
-        XCTAssertEqual(askedPaths, ["/api/show"])
+        XCTAssertEqual(askedPathsButPS, ["/api/show"])
         // Asked for: sent, without the check.
         resetFake()
         let (allowed, error) = await reply(ollama, "gpt-oss:120b-cloud", allowCloud: true)
@@ -457,7 +460,7 @@ final class OllamaTests: XCTestCase {
         let (text, sneaky) = await reply(client(), "sneaky")
         XCTAssertEqual(sneaky, .cloudReply(model: "sneaky", host: "https://ollama.com:443"))
         XCTAssertEqual(text, "")
-        XCTAssertEqual(askedPaths, ["/api/show", "/api/chat"])
+        XCTAssertEqual(askedPathsButPS, ["/api/show", "/api/chat"])
         XCTAssertTrue(sneaky?.localizedDescription.contains("the prompt has left the server's computer") == true)
     }
 

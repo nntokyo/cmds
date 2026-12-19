@@ -190,6 +190,11 @@ final class AttentionRingView: NSView {
         if window != nil { apply() } // layer animations do not survive re-parenting reliably
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if window != nil { apply() }
+    }
+
     private func apply() {
         guard let layer else { return }
         layer.removeAnimation(forKey: Self.pulseKey)
@@ -199,12 +204,17 @@ final class AttentionRingView: NSView {
             layer.shadowOpacity = 0
         case .focused:
             layer.borderWidth = 1
-            layer.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.45).cgColor
+            // Resolved for the view's appearance (the always-dark window), not the app's (#1129).
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                layer.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.45).cgColor
+            }
             layer.shadowOpacity = 0
         case .attention:
             layer.borderWidth = 2.5
-            layer.borderColor = ringColor.cgColor
-            layer.shadowColor = ringColor.cgColor
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                layer.borderColor = ringColor.cgColor
+                layer.shadowColor = ringColor.cgColor
+            }
             layer.shadowRadius = 6
             layer.shadowOffset = .zero
             layer.shadowOpacity = 0.9

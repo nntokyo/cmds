@@ -119,7 +119,7 @@ final class WorkspaceCellView: NSTableCellView {
         closeButton.translatesAutoresizingMaskIntoConstraints = false
 
         topicLabel.font = Self.detailFont
-        topicLabel.textColor = .labelColor.withAlphaComponent(0.85)
+        topicLabel.textColor = .labelColor.dynamicAlpha(0.85)
         topicLabel.lineBreakMode = .byTruncatingMiddle
         topicLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         for label in [hostLabel, branchLabel, directoryLabel, portsLabel] {
@@ -358,9 +358,7 @@ final class WorkspaceCellView: NSTableCellView {
             spinner.stopAnimation(nil)
             let color = AgentActivityStyle.dotColor(for: workspace)
             dot.isHidden = color == nil
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                dot.layer?.backgroundColor = color?.cgColor
-            }
+            if let color { LayerColors.set(dot, background: color) }
         }
         let badge = AgentActivityStyle.badge(for: workspace)
         self.badge = badge
@@ -390,6 +388,9 @@ final class WorkspaceCellView: NSTableCellView {
         didSet {
             applyBadgeColor()
             applyNotificationColor()
+            // A provider colour gets no automatic selected-text swap: set by hand, as for the notification line.
+            topicLabel.textColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor
+                : .labelColor.dynamicAlpha(0.85)
             progressStrip.emphasized = backgroundStyle == .emphasized
         }
     }
@@ -580,7 +581,7 @@ final class WorkspaceCellView: NSTableCellView {
             var font = usageFont
             switch part.style {
             case .name:
-                color = .labelColor.withAlphaComponent(0.85)
+                color = .labelColor.dynamicAlpha(0.85)
                 font = NSFont.monospacedDigitSystemFont(ofSize: SidebarTextSize.size(10.5), weight: .medium)
             case .label, .separator: color = .tertiaryLabelColor
             case .value: color = .secondaryLabelColor
