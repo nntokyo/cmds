@@ -148,6 +148,11 @@ public final class VTSession: @unchecked Sendable {
         try lock.withLock { try body(terminal) }
     }
 
+    /// Changes the terminal under the session's lock (the selection; output and resizing change it themselves).
+    func updateTerminal<T>(_ body: (inout VTTerminal) throws -> T) rethrows -> T {
+        try lock.withLock { try body(&terminal) }
+    }
+
     /// A new size for the terminal and the pty (the program gets SIGWINCH). Both change under the lock, so two
     /// resizes cannot leave them different.
     public func resize(rows: Int, columns: Int, cellWidth: Int = 0, cellHeight: Int = 0) {
