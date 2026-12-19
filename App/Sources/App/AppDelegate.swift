@@ -14,12 +14,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var mcpObserver: NSObjectProtocol?
 
+    /// Follows Settings › General › Appearance.
+    private var appearanceObserver: NSObjectProtocol?
+
+    private func applyAppearance() {
+        let wanted = AppSettings.shared.appearance.nsAppearance
+        if NSApp.appearance?.name != wanted?.name { NSApp.appearance = wanted }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Temporary videos left by renders cmds was stopped under (#586), off the main thread.
         DispatchQueue.global(qos: .utility).async { VideoRenderer.removeStaleTemporaryFiles() }
         // Debug builds and isolated instances are never reopened by macOS at login ("Reopen windows when logging
         // back in", #247): it would start them without the environment they were started with.
         if CmdsEnv.isDevelopmentBuild || CmdsEnv.supportDirectoryOverride() != nil { NSApp.disableRelaunchOnLogin() }
+        // Light or dark for every window as chosen in Settings › General (#1096), before the first window shows.
+        applyAppearance()
+        appearanceObserver = NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: nil,
+                                                                    queue: .main) { [weak self] _ in
+            // Only when it changed: setting it redraws every window.
+            MainActor.assumeIsolated { self?.applyAppearance() }
+        }
         windowController = MainWindowController(controller: controller)
         router = CommandRouter(controller: controller, windowController: windowController)
         NSApp.mainMenu = MainMenu.build(router: router)

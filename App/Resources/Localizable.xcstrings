@@ -17690,6 +17690,39 @@
         }
       }
     },
+    "Appearance:" : {
+      "comment" : "Settings › General",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外観："
+          }
+        }
+      }
+    },
+    "Appearance" : {
+      "comment" : "Settings › General",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外観"
+          }
+        }
+      }
+    },
+    "Every cmds window, light or dark whatever the system uses; the terminal's colours follow." : {
+      "comment" : "Settings › General › Appearance (#1096)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cmds のすべてのウインドウを、システムの設定にかかわらずライトまたはダークにします。端末の色もそれに合わせます。"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {

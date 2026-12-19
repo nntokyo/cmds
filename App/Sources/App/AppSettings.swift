@@ -31,6 +31,29 @@ protocol OnByDefaultOption: RawRepresentable, CaseIterable, Hashable where RawVa
 
 /// Parts of the menu bar item (#95) the user can turn off in Settings › Menu Bar (#105). The orange badge for the
 /// workspaces that need the user is the item's purpose and always shows. Raw values are the defaults keys.
+/// The look of every window (#1096): as the system, or always light or dark (the terminal's colours follow, as
+/// with the system setting).
+enum AppAppearance: String, CaseIterable {
+    case system, light, dark
+
+    var title: String {
+        switch self {
+        case .system: return String(localized: "System")
+        case .light: return String(localized: "Light")
+        case .dark: return String(localized: "Dark")
+        }
+    }
+
+    /// What `NSApp.appearance` is set to (nil: the system's).
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
 enum MenuBarOption: String, OnByDefaultOption {
     /// Icon: the blue badge with how many agents work.
     case workingBadge = "MenuBarWorkingBadge"
@@ -129,12 +152,13 @@ final class AppSettings: NSObject {
     static let passwordNeverKey = "BrowserPasswordNeverSites"
     static let scheduleKeepAwakeKey = "ScheduleKeepAwake"
     static let chatZoomKey = "ChatTextZoom"
+    static let appearanceKey = "AppAppearance"
     private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey,
                                showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey,
                                browserOpensTabsKey, chromeBookmarksKey, chromeProfileKey, suspendTabsKey,
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
                                customShortcutsKey, workspaceProfilesKey, treeExcludedKey,
-                               passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey, chatZoomKey] + MenuBarOption.allCases.map(\.rawValue)
+                               passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey, chatZoomKey, appearanceKey] + MenuBarOption.allCases.map(\.rawValue)
         + SidebarItem.allCases.map(\.rawValue) + assistantKeys + [SkillCatalog.choicesKey]
 
     static let fontSizeRange: ClosedRange<Double> = 6...72
@@ -209,6 +233,11 @@ final class AppSettings: NSObject {
             return min(max(value, Self.fontSizeRange.lowerBound), Self.fontSizeRange.upperBound)
         }
         set { set(newValue, forKey: Self.terminalFontSizeKey) }
+    }
+
+    var appearance: AppAppearance {
+        get { defaults.string(forKey: Self.appearanceKey).flatMap(AppAppearance.init(rawValue:)) ?? .system }
+        set { set(newValue == .system ? nil : newValue.rawValue, forKey: Self.appearanceKey) }
     }
 
     var sidebarTextSize: SidebarTextSize {
