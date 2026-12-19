@@ -14,6 +14,13 @@ public enum GitRemote {
         return issueBase(remote: url)
     }
 
+    /// `OWNER/REPO` of the GitHub repository `folder` is in (its origin), or nil (#1119).
+    public static func repository(inFolder folder: String) -> String? {
+        guard let base = issueBase(forFileAt: (folder as NSString).appendingPathComponent(".")) else { return nil }
+        let parts = base.pathComponents.filter { $0 != "/" }
+        return parts.count >= 2 ? "\(parts[0])/\(parts[1])" : nil
+    }
+
     /// The repository's config text: `.git/config`, or through a `.git` file (`gitdir:`) and a worktree's `commondir`.
     static func configText(forFileAt path: String) -> String? {
         var folder = URL(fileURLWithPath: path).deletingLastPathComponent().standardizedFileURL

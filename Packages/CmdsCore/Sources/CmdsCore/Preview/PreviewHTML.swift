@@ -7,6 +7,8 @@ public enum PreviewFormat: String, Sendable {
     case quickLook
     /// Source code with line numbers (`SourceHTML`): a browser pane's page source.
     case source
+    /// A GitHub repository's issues (`IssuesHTML`, #1119): the pane's path is a folder of the repository.
+    case issues
 
     /// From the file name: `.md`/`.markdown` → markdown, `.diff`/`.patch` → diff, anything else Quick Look.
     public static func forFile(_ path: String) -> PreviewFormat {
@@ -62,11 +64,14 @@ public enum PreviewHTML {
             in: head, with: #"<head><meta name="viewport" content="width=device-width, initial-scale=1">"#)
     }
 
-    public static func page(title: String, bodyClass: String, body: String, extraCSS: String = "") -> String {
+    /// `media`: where pictures and videos may load from (a local document's: anywhere; text from other people, as an
+    /// issue's: only its own site, so an address in it cannot tell anyone the page was read).
+    public static func page(title: String, bodyClass: String, body: String, extraCSS: String = "",
+                            media: String = "*") -> String {
         """
         <!DOCTYPE html>
         <html><head><meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src * data: blob:; style-src 'unsafe-inline'; media-src *">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src \(media) data: blob:; style-src 'unsafe-inline'; media-src \(media)">
         <meta name="color-scheme" content="light dark">
         <title>\(escape(title))</title>
         <style>\(css)\(extraCSS)</style>

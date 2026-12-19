@@ -229,6 +229,23 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
 
     /// ⇧⌘E: a files pane split to the right of the focused pane, in its folder (docs/guide/files.md). From an SSH pane
     /// it lists that pane's remote folder on its host.
+    /// File › New Issues Pane (#1119): the issues of the GitHub repository the focused pane is in, split to its right.
+    /// The pane says when the folder is in none; an SSH pane (the folder is on the server): a beep.
+    @objc func openIssuesPane(_ sender: Any?) {
+        windowController?.showWindow(nil)
+        guard let pane = controller.focusedPane, let folder = controller.issuesFolder(for: pane),
+              let target = try? PreviewTarget.checked(path: folder, format: .issues) else { return NSSound.beep() }
+        if pane.preview?.format == .issues {
+            pane.preview?.open(path: target.path, format: .issues)
+            return
+        }
+        do {
+            try controller.split(paneID: pane.id, direction: .right, kind: .preview, file: target)
+        } catch {
+            NSSound.beep()
+        }
+    }
+
     @objc func openFilesPane(_ sender: Any?) {
         windowController?.showWindow(nil)
         if controller.focusedPane == nil { controller.createWorkspace() }

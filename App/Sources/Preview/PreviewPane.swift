@@ -42,6 +42,8 @@ final class PreviewPane: NSView {
     private var imageView: ZoomingImageView?
     private var watcher: FileWatcher?
     private var reloadScheduled = false
+    /// The issues shown (`PreviewFormat.issues`, #1119); nil while the pane shows a file.
+    private(set) var issues: IssuesBrowser?
     #if DEBUG
     /// Loads since the pane opened (tests: a file that does not change must not reload; `debug.preview_snapshot`).
     private(set) var debugLoadCount = 0
@@ -63,8 +65,15 @@ final class PreviewPane: NSView {
         guard let liveDevice, same(liveDevice.file, path) else { return nil }
         return (liveDevice.name, liveDevice.detail)
     }
-    /// What the header, the sidebar and `cmds ls` call this pane: the device of a live view, else the file's name.
-    var displayName: String { shownDevice?.name ?? fileName }
+    /// What the header, the sidebar and `cmds ls` call this pane: the device of a live view, the repository of an
+    /// issues list, else the file's name.
+    var displayName: String {
+        if format == .issues {
+            return String(localized: "Issues — \(issues?.repository ?? fileName)",
+                          comment: "issues pane (#1119): its name; %@ is OWNER/REPO, or the folder's name")
+        }
+        return shownDevice?.name ?? fileName
+    }
 
     init(path: String, format: PreviewFormat? = nil) {
         self.path = path
@@ -216,6 +225,8 @@ final class PreviewPane: NSView {
         #if DEBUG
         debugLoadCount += 1
         #endif
+        if format == .issues { return loadIssues() }
+        issues = nil
         let url = URL(fileURLWithPath: path)
         var isDirectory: ObjCBool = false
         let existed = fileExists
@@ -249,7 +260,41 @@ final class PreviewPane: NSView {
             showVideo(url)
         case .quickLook:
             showQuickLook(url)
+        case .issues:
+            break // drawn by `loadIssues`
         }
+    }
+
+    /// A repository's issues (#1119): no file to read or watch; `IssuesBrowser` reads them with `gh` and draws its
+    /// pages here. The same folder again (Reload, `cmds issues` on it) reads the page shown again.
+    private func loadIssues() {
+        watcher?.cancel()
+        watcher = nil
+        // A Markdown render still on its way is not drawn over the issues.
+        renderTask?.cancel()
+        renderGeneration += 1
+        fileExists = false
+        if issues?.folder != path {
+            let browser = IssuesBrowser(folder: path)
+            browser.show = { [weak self] page in self?.showIssuesPage(page) }
+            issues = browser
+        }
+        updateHeader()
+        onStateChange?()
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return show(placeholder: String(localized: "Folder not found", comment: "issues pane (#1119): its folder is gone"),
+                        detail: path.abbreviatingHome)
+        }
+        issues?.reload()
+    }
+
+    private func showIssuesPage(_ page: String) {
+        guard format == .issues else { return }
+        let view = webView ?? makeWebView()
+        if content !== view { setContent(view) }
+        loadingPath = path
+        view.loadHTMLString(page, baseURL: nil)
     }
 
     /// Movies play in AVKit's player (#562), with the editing bar under it when the header's scissors are on.
@@ -310,7 +355,7 @@ final class PreviewPane: NSView {
         view.previewItem = url as NSURL
     }
 
-    enum RenderMode { case markdown, diff, text, source, image, video, quickLook }
+    enum RenderMode { case markdown, diff, text, source, image, video, quickLook, issues }
 
     var renderMode: RenderMode {
         // A file that is there but cannot be read (no permission, a folder macOS protects): the text view says why,
@@ -328,6 +373,7 @@ final class PreviewPane: NSView {
         case .markdown: return .markdown
         case .diff: return .diff
         case .source: return .source
+        case .issues: return .issues
         case .quickLook:
             // Quick Look shows only an icon for text without a known type (no extension, `.env`, `Makefile`…).
             let ext = (path as NSString).pathExtension
@@ -676,6 +722,19 @@ final class PreviewPane: NSView {
 
     private func updateHeader() {
         nameLabel.stringValue = displayName
+        if format == .issues {
+            pathButton.title = path.abbreviatingHome
+            pathButton.toolTip = String(localized: "Reveal in Finder — \(path)")
+            iconView.image = NSImage(systemSymbolName: "smallcircle.filled.circle", accessibilityDescription: nil)
+            openButton.toolTip = String(localized: "Open on GitHub", comment: "issues pane (#1119): link to the issue's page")
+            openButton.setAccessibilityLabel(openButton.toolTip)
+            openButton.isEnabled = issues?.webURL != nil
+            editButton.isHidden = true
+            pathButton.isEnabled = true
+            return
+        }
+        openButton.toolTip = String(localized: "Open in Default App")
+        openButton.setAccessibilityLabel(openButton.toolTip)
         let directory = (path as NSString).deletingLastPathComponent.abbreviatingHome
         // A live view: the device's OS in place of cmds' own folder (the button still reveals the file).
         pathButton.title = shownDevice?.detail.flatMap { $0.isEmpty ? nil : $0 } ?? directory
@@ -687,7 +746,9 @@ final class PreviewPane: NSView {
     }
 
     @objc private func revealInFinder() {
-        if fileExists {
+        if issues != nil {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        } else if fileExists {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
         } else {
             // The folder may still exist.
@@ -697,6 +758,12 @@ final class PreviewPane: NSView {
     }
 
     @objc private func openInDefaultApp() {
+        // An issues list: the repository's issues on GitHub, or the issue shown.
+        if let issues {
+            guard let url = issues.webURL else { return NSSound.beep() }
+            NSWorkspace.shared.open(url)
+            return
+        }
         guard fileExists else { return NSSound.beep() }
         NSWorkspace.shared.open(URL(fileURLWithPath: path))
     }
@@ -714,6 +781,16 @@ extension PreviewPane: WKNavigationDelegate {
             return
         }
         decisionHandler(.cancel)
+        if let issues {
+            // An issues page (#1119): its own links, and web or mail addresses; nothing else (a file's address written
+            // in an issue never opens it here).
+            if issues.open(url) { return }
+            switch url.scheme?.lowercased() {
+            case "http", "https", "mailto": NSWorkspace.shared.open(url)
+            default: NSSound.beep()
+            }
+            return
+        }
         if url.scheme?.lowercased() == MapAction.scheme {
             // Only an index into the shown page's own list; a page still loading has no links to click yet.
             let map = shownMap

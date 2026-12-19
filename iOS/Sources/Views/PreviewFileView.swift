@@ -132,7 +132,7 @@ struct FilePreviewContent: View {
     static func isRendered(name: String) -> Bool {
         switch PreviewFormat.forFile(name) {
         case .markdown, .diff: return true
-        case .source, .quickLook: return false
+        case .source, .quickLook, .issues: return false
         }
     }
 
@@ -144,7 +144,7 @@ struct FilePreviewContent: View {
         case .markdown: page = MarkdownHTML.page(text, title: name)
         case .diff: page = DiffHTML.page(text, title: name)
         case .source: page = SourceHTML.page(text, title: name)  // never from a file name; kept exhaustive
-        case .quickLook: return nil
+        case .quickLook, .issues: return nil
         }
         return PreviewHTML.forPhoneScreen(page)
     }

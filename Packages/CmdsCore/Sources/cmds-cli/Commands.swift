@@ -732,6 +732,35 @@ extension CLI {
             ])
             ctx.printResult(result, field: "id")
         },
+        Command(name: "issues", usage: "issues [--pane P] [--down] [--no-focus] [folder]",
+                summary: "Show the issues of the GitHub repository a folder is in (default: the current one) in a pane split to the right.",
+                details: """
+                    The list (open, closed or all), and an issue with its comments when clicked, read with the GitHub CLI
+                    (gh), which must be installed and signed in (`gh auth login`); cmds keeps no token. The repository is
+                    the folder's `origin` on github.com. --pane naming a preview pane shows the issues in that pane
+                    instead of splitting. --down splits below, --no-focus keeps the keyboard in the current pane. Not
+                    available from SSH panes (the folder is on the server). Prints the pane id.
+                    """,
+                options: ["pane"], flags: ["down", "no-focus"]) { ctx in
+            try ctx.args.expectPositionals(0...1, usage: "cmds issues [--pane P] [--down] [--no-focus] [folder]")
+            let argument = ctx.args.positionals.first ?? "."
+            let path = absolutePath(argument)
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
+                throw CLIError.failure("no such folder: \(argument)")
+            }
+            guard GitRemote.repository(inFolder: isDirectory.boolValue ? path : (path as NSString).deletingLastPathComponent) != nil else {
+                throw CLIError.failure("\(argument) is not in a GitHub repository (no origin on github.com)")
+            }
+            let result = try ctx.call("pane.open_file", [
+                "pane": ctx.pane.json,
+                "path": .string(path),
+                "direction": ctx.args.has("down") ? "down" : nil,
+                "focus": ctx.args.has("no-focus") ? false : nil,
+                "format": "issues",
+            ])
+            ctx.printResult(result, field: "id")
+        },
         Command(name: "browser open", usage: "browser open [--pane P] [--no-focus] [--reuse] [--profile NAME] <url>",
                 summary: "Open a page in a new browser tab of the workspace, or a browser split to the right of a pane (default: the current one).",
                 details: """
