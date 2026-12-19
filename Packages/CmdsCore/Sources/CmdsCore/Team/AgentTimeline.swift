@@ -6,7 +6,7 @@ import Foundation
 public struct AgentTimeline: Equatable, Sendable {
     public struct Bar: Equatable, Sendable, Identifiable {
         public var turn: AgentTurn
-        /// Under way: the agent still works on it (its end is now).
+        /// Under way: its pane's agent still works on it (its end is now).
         public var working: Bool
         /// Where it starts and ends across the span, from 0 to 1 (cut at the span's edges).
         public var start: Double
@@ -21,7 +21,6 @@ public struct AgentTimeline: Equatable, Sendable {
         /// The workspace and pane as the latest turn names them.
         public var workspace: String?
         public var pane: String
-        public var agent: AgentKind
         /// In time order.
         public var bars: [Bar]
         /// Time in turns within the span.
@@ -58,9 +57,11 @@ public struct AgentTimeline: Equatable, Sendable {
         for item in within.sorted(by: { $0.turn.startedAt < $1.turn.startedAt }) {
             let turn = item.turn
             let start = max(turn.startedAt, from), end = min(max(turn.endedAt, turn.startedAt), to)
-            let bar = Bar(turn: turn, working: item.working, start: position(start), end: position(end))
-            var lane = lanes[turn.paneID] ?? Lane(id: turn.paneID, workspace: turn.workspace, pane: turn.pane, agent: turn.agent,
-                                                  bars: [], busy: 0, cost: nil, last: turn.endedAt)
+            // One under way is drawn to the span's end (now), whatever time it counts to so far.
+            let bar = Bar(turn: turn, working: item.working, start: position(start),
+                          end: item.working ? 1 : position(end))
+            var lane = lanes[turn.paneID] ?? Lane(id: turn.paneID, workspace: turn.workspace, pane: turn.pane, bars: [],
+                                                  busy: 0, cost: nil, last: turn.endedAt)
             lane.bars.append(bar)
             lane.busy += max(0, end.timeIntervalSince(start))
             if let cost = turn.costUSD { lane.cost = (lane.cost ?? 0) + cost }
@@ -68,7 +69,6 @@ public struct AgentTimeline: Equatable, Sendable {
                 lane.last = turn.endedAt
                 lane.workspace = turn.workspace
                 lane.pane = turn.pane
-                lane.agent = turn.agent
             }
             lanes[turn.paneID] = lane
         }
@@ -101,14 +101,100 @@ extension AgentTimeline {
     }
 }
 
+extension AgentTimeline {
+    /// An open pane, as the turns name theirs (`reassigned`).
+    public struct OpenPane: Equatable, Sendable {
+        public var id: String
+        /// Its workspace's title as kept (`AgentTurn.workspace`), not as shown.
+        public var workspace: String?
+        /// Its title as it is now (with an agent's status glyph, if any).
+        public var pane: String
+        /// The agent known to run (or to have run) there; nil: none known yet (a reopened pane before its agent
+        /// starts).
+        public var agent: AgentKind?
+        /// The agent sessions known to it: the one reporting now, the one saved or offered for resuming, the
+        /// conversation it resumed.
+        public var sessions: Set<String>
+
+        public init(id: String, workspace: String?, pane: String, agent: AgentKind?, sessions: Set<String> = []) {
+            self.id = id
+            self.workspace = workspace
+            self.pane = pane
+            self.agent = agent
+            self.sessions = sessions
+        }
+    }
+
+    /// `turns` with those of panes no longer open moved to the open pane that took their place (#1118): cmds gives
+    /// panes new ids when it starts again or reopens a closed workspace, so a pane's earlier turns would show in a lane
+    /// of their own. A closed pane goes to the one open pane that knows one of its turns' sessions (a resumed
+    /// conversation; any number of closed panes may go to it). Else, by name: the closed pane's latest turn and the
+    /// open pane have the same workspace (one not shared by two open workspaces, `sharedWorkspaces`), the same title
+    /// without an agent's status glyph, and the same agent (an open pane with no agent known yet matches any), and
+    /// each is the other's only match. Otherwise its turns stay where they are.
+    public static func reassigned(_ turns: [AgentTurn], to panes: [OpenPane],
+                                  sharedWorkspaces: Set<String> = []) -> [AgentTurn] {
+        let open = Set(panes.map(\.id))
+        var latest: [String: AgentTurn] = [:]
+        var sessions: [String: Set<String>] = [:]
+        for turn in turns where !open.contains(turn.paneID) {
+            if let session = turn.sessionID { sessions[turn.paneID, default: []].insert(session) }
+            if let seen = latest[turn.paneID], seen.endedAt > turn.endedAt { continue }
+            latest[turn.paneID] = turn
+        }
+        func agentFits(_ pane: OpenPane, _ turn: AgentTurn) -> Bool { pane.agent == nil || pane.agent == turn.agent }
+        var moved: [String: String] = [:]
+        // By session.
+        for (paneID, turn) in latest {
+            guard let known = sessions[paneID] else { continue }
+            let fits = panes.filter { !$0.sessions.isDisjoint(with: known) && agentFits($0, turn) }
+            if fits.count == 1 { moved[paneID] = fits[0].id }
+        }
+        // By name, one to one.
+        var candidates: [String: [String]] = [:]
+        for (paneID, turn) in latest where moved[paneID] == nil {
+            guard let workspace = turn.workspace, !sharedWorkspaces.contains(workspace) else { continue }
+            let name = topic(turn.pane)
+            candidates[paneID] = panes.filter {
+                $0.workspace == workspace && topic($0.pane) == name && agentFits($0, turn)
+            }.map(\.id)
+        }
+        var claims: [String: Int] = [:]
+        for ids in candidates.values { for id in ids { claims[id, default: 0] += 1 } }
+        for (paneID, ids) in candidates where ids.count == 1 && claims[ids[0]] == 1 { moved[paneID] = ids[0] }
+        guard !moved.isEmpty else { return turns }
+        return turns.map { turn in
+            guard let paneID = moved[turn.paneID] else { return turn }
+            var turn = turn
+            turn.paneID = paneID
+            return turn
+        }
+    }
+
+    /// A pane's title without the status glyph an agent puts before it ("✳ Fix login" and "⠐ Fix login" are one).
+    static func topic(_ title: String) -> String {
+        let parsed = AgentTitle.parse(title)
+        guard let glyph = parsed.glyphCharacter else { return title.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.first == glyph ? String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces) : trimmed
+    }
+}
+
 extension AgentTurnTracker {
-    /// The turns under way, not logged yet (#1118, the console's Timeline): each ended at its finish (`Stop`), or at
-    /// `now` while the agent still works on it (`working`).
-    public func openTurns(at now: Date) -> [(turn: AgentTurn, working: Bool)] {
+    /// The turns under way, not logged yet (#1118, the console's Timeline): each ended at its finish (`Stop`); one not
+    /// finished ends at `now` and is `working` while its pane's agent works (`working`: those panes' ids), else at its
+    /// last report. Claude Code sends no `Stop` for a turn interrupted with Esc, so a turn left open is not taken as
+    /// still under way.
+    public func openTurns(at now: Date, working: Set<String>) -> [(turn: AgentTurn, working: Bool)] {
         openRecords.map { record in
             var turn = record.turn
-            turn.endedAt = record.finishedAt ?? max(now, turn.startedAt)
-            return (turn, record.finishedAt == nil)
+            if let finished = record.finishedAt {
+                turn.endedAt = finished
+                return (turn, false)
+            }
+            guard working.contains(turn.paneID) else { return (turn, false) }
+            turn.endedAt = max(now, turn.startedAt)
+            return (turn, true)
         }
     }
 }

@@ -10,6 +10,9 @@ enum ConsoleTimelineSpan: Int, CaseIterable, Identifiable {
 
     var id: Int { rawValue }
     var seconds: TimeInterval { Double(rawValue) * 3600 }
+    /// The span's end is now rounded up to this: about a point of the track or less (a 300-point track takes 12 s a
+    /// point for an hour, 72 s for 6 hours), so a read a few seconds after the last one draws nothing new.
+    var step: TimeInterval { self == .hour ? 5 : 60 }
 
     var label: String {
         switch self {
@@ -24,9 +27,12 @@ enum ConsoleTimelineSpan: Int, CaseIterable, Identifiable {
 final class ConsoleTimelineModel: ObservableObject {
     /// One workspace's lanes, under its name and colour.
     struct Group: Identifiable, Equatable {
-        /// The workspace's id; "closed:" and the name it had for turns of panes no longer open.
+        /// The workspace's id; "closed:" and the name it had (or "closed" with none) for turns of panes no longer open.
         var id: String
+        /// As shown.
         var title: String
+        /// As the turns keep it (`AgentTurn.workspace`).
+        var raw: String?
         /// Its colour (`ConsoleWorkspaceColors`); nil: neutral (closed, or past eight workspaces).
         var slot: Int?
         var lanes: [AgentTimeline.Lane]
@@ -39,9 +45,19 @@ final class ConsoleTimelineModel: ObservableObject {
     @Published var groups: [Group] = []
     /// Each lane's title by pane id (`ConsoleTimelineFormat.titles`).
     @Published var titles: [String: String] = [:]
+    /// Each bar's times by turn id (`ConsoleTimelineFormat.span`), its tooltip and VoiceOver label.
+    @Published var labels: [UUID: String] = [:]
     @Published var span: ConsoleTimelineSpan
-    /// The turn whose details show (a bar clicked).
-    @Published var selected: UUID?
+    /// The turn whose details show (a bar clicked). Unselected in any way but Esc (`clearByEscape`): `onCleared`.
+    @Published var selected: UUID? {
+        didSet {
+            if selected == nil, oldValue != nil, !clearingByEscape { onCleared?() }
+        }
+    }
+    /// The selection was cleared other than by Esc (its bar clicked again, the card's close button, the turn gone):
+    /// the keys go back to the pane when the tab holds them.
+    var onCleared: (() -> Void)?
+    private var clearingByEscape = false
     /// The panes of the timeline still open, with whether the chat can show their conversation.
     @Published var open: [String: Bool] = [:]
 
@@ -50,43 +66,97 @@ final class ConsoleTimelineModel: ObservableObject {
         span = ConsoleTimelineSpan(rawValue: saved) ?? .sixHours
     }
 
-    /// The timeline read again for the span, at `now` (the console's 3-second reads; a click on the span).
+    /// Esc: the details closed, the keys kept (a held Esc must not reach the pane, where it would stop the agent).
+    func clearByEscape() {
+        clearingByEscape = true
+        selected = nil
+        clearingByEscape = false
+    }
+
+    /// The timeline read again for the span, at `now` (the console's 3-second reads; a click on the span). What it
+    /// shows is published only when it changed: the span's end moves by `ConsoleTimelineSpan.step`, so most reads
+    /// draw nothing.
     func read(_ controller: AppController, now: Date = Date()) {
-        let next = AgentTimeline(logged: controller.agentTurns.turns, open: controller.agentTurnTracker.openTurns(at: now),
-                                 from: now.addingTimeInterval(-span.seconds), to: now)
-        var open: [String: Bool] = [:]
+        let step = span.step
+        // The span ends at now rounded up (where a turn under way is drawn to); a turn under way counts its time to
+        // now rounded down, never more than it took (to the second in its first minute, while it shows seconds).
+        let end = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / step).rounded(.up) * step)
+        let counted = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / step).rounded(.down) * step)
+        var panes: [AgentTimeline.OpenPane] = []
+        // A turn is under way while its pane's agent works or asks (Esc ends a turn without a `Stop`).
+        var working: Set<String> = []
         var workspaceOf: [String: String] = [:]
-        for lane in next.lanes {
-            if let pane = controller.pane(id: lane.id) {
-                open[lane.id] = pane.chatSource != nil
-                workspaceOf[lane.id] = pane.workspaceID
+        for workspace in controller.workspaces {
+            for pane in workspace.panes.values where pane.terminal != nil {
+                // The sessions it knows: a closed pane's turns of one of them go to its lane.
+                let sessions = [pane.agentUsage?.sessionID, pane.agentSession?.sessionID, pane.resumeOffer?.sessionID]
+                    .compactMap { $0 } + pane.sessionLineage
+                panes.append(AgentTimeline.OpenPane(id: pane.id, workspace: workspace.title, pane: pane.title,
+                                                    agent: pane.agentUsage?.agent ?? pane.agentSession?.agent,
+                                                    sessions: Set(sessions)))
+                if pane.agentActivity == .busy || pane.agentActivity == .needsInput { working.insert(pane.id) }
+                workspaceOf[pane.id] = workspace.id
             }
+        }
+        // A closed pane's turns go under the open workspace of the name they were taken in (most likely theirs); not
+        // when two open workspaces have that name.
+        var byTitle: [String: String] = [:]
+        var shared: Set<String> = []
+        for workspace in controller.workspaces {
+            if byTitle[workspace.title] == nil {
+                byTitle[workspace.title] = workspace.id
+            } else {
+                shared.insert(workspace.title)
+            }
+        }
+        for title in shared { byTitle[title] = nil }
+        let underWay = controller.agentTurnTracker.openTurns(at: now, working: working).map { item in
+            guard item.working, now.timeIntervalSince(item.turn.startedAt) >= 60 else { return item }
+            var turn = item.turn
+            turn.endedAt = max(counted, turn.startedAt)
+            return (turn: turn, working: true)
+        }
+        // A pane's turns from before cmds started again or its workspace was reopened go to its lane.
+        let logged = AgentTimeline.reassigned(controller.agentTurns.turns, to: panes, sharedWorkspaces: shared)
+        let next = AgentTimeline(logged: logged, open: underWay, from: end.addingTimeInterval(-span.seconds), to: end)
+        var open: [String: Bool] = [:]
+        var labels: [UUID: String] = [:]
+        for lane in next.lanes {
+            if workspaceOf[lane.id] != nil, let pane = controller.pane(id: lane.id) {
+                open[lane.id] = pane.chatSource != nil
+            }
+            for bar in lane.bars { labels[bar.id] = ConsoleTimelineFormat.span(bar) }
         }
         let colors = ConsoleWorkspaceColors.shared
         colors.keep(Set(controller.workspaces.map(\.id)))
-        // A closed pane's turns go under the open workspace of the name they were taken in (most likely theirs).
-        let byTitle = Dictionary(controller.workspaces.map { ($0.displayTitle, $0.id) }, uniquingKeysWith: { first, _ in first })
         let groups = next.grouped { lane -> String in
-            workspaceOf[lane.id] ?? lane.workspace.flatMap { byTitle[$0] } ?? "closed:" + (lane.workspace ?? "")
+            workspaceOf[lane.id] ?? lane.workspace.flatMap { byTitle[$0] }
+                ?? lane.workspace.flatMap { $0.isEmpty ? nil : "closed:" + $0 } ?? "closed"
         }.map { key, lanes -> Group in
+            let raw = lanes.first?.workspace
             if let workspace = controller.workspace(id: key) {
                 // Handed out in this order the first time: the most recently active workspace takes the first colour.
-                return Group(id: key, title: workspace.displayTitle, slot: colors.slot(for: key), lanes: lanes)
+                return Group(id: key, title: workspace.displayTitle, raw: workspace.title, slot: colors.slot(for: key),
+                             lanes: lanes)
             }
-            return Group(id: key, title: lanes.first?.workspace ?? "", slot: nil, lanes: lanes)
+            let title = raw.flatMap { $0.isEmpty ? nil : DefaultTitle.localized($0) }
+                ?? String(localized: "Closed workspace",
+                          comment: "console timeline (#1118): turns whose workspace is not known")
+            return Group(id: key, title: title, raw: raw, slot: nil, lanes: lanes)
         }
         let titles = ConsoleTimelineFormat.titles(groups)
-        timeline = next
+        if timeline != next { timeline = next }
         if self.groups != groups { self.groups = groups }
         if self.titles != titles { self.titles = titles }
+        if self.labels != labels { self.labels = labels }
         if self.open != open { self.open = open }
         // A selection whose turn left the span goes.
-        if let selected, !next.lanes.contains(where: { $0.bars.contains { $0.id == selected } }) { self.selected = nil }
+        if let selected, labels[selected] == nil { self.selected = nil }
     }
 }
 
 /// The console's Timeline tab: the agents' turns over the last hour, 6 hours or day, by workspace (each in its own
-/// colour) and pane, the most recently active first; a click on a turn shows its details.
+/// colour) and pane, the most recently active first; a click on a turn shows its details (Esc closes them).
 @MainActor
 struct ConsoleTimelineView: View {
     @ObservedObject var model: ConsoleTimelineModel
@@ -94,6 +164,8 @@ struct ConsoleTimelineView: View {
     let onSpan: (ConsoleTimelineSpan) -> Void
     let showPane: (String) -> Void
     let talk: (String) -> Void
+    /// A turn was selected: the keys go to the tab, so Esc closes its details.
+    let onSelect: () -> Void
 
     var body: some View {
         ScrollView {
@@ -115,17 +187,19 @@ struct ConsoleTimelineView: View {
                             .padding(.top, 24)
                     } else {
                         Summary(timeline: timeline)
-                        VStack(alignment: .leading, spacing: 14) {
-                            Axis(timeline: timeline)
-                            ForEach(model.groups) { group in
-                                GroupSection(group: group, grid: Self.grid(timeline), model: model)
-                            }
-                        }
+                        // Under the figures, where it shows without scrolling to it.
                         if let found = selection {
-                            TurnDetails(bar: found.bar, workspace: found.group.title, pane: model.titles[found.bar.turn.paneID] ?? "",
+                            TurnDetails(bar: found.bar, label: model.labels[found.bar.id] ?? "",
+                                        workspace: found.group.title, pane: model.titles[found.bar.turn.paneID] ?? "",
                                         color: ConsoleWorkspaceColors.color(found.group.slot),
                                         open: model.open[found.bar.turn.paneID], showPane: showPane, talk: talk) {
                                 model.selected = nil
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 14) {
+                            Axis(timeline: timeline)
+                            ForEach(model.groups) { group in
+                                GroupSection(group: group, grid: Self.grid(timeline), model: model, select: select)
                             }
                         }
                     }
@@ -133,6 +207,12 @@ struct ConsoleTimelineView: View {
             }
             .padding(12)
         }
+    }
+
+    /// A click on a turn: selects it (again: unselects).
+    private func select(_ id: UUID) {
+        model.selected = model.selected == id ? nil : id
+        if model.selected != nil { onSelect() }
     }
 
     /// The selected turn and its workspace.
@@ -226,6 +306,7 @@ private struct GroupSection: View {
     let group: ConsoleTimelineModel.Group
     let grid: [Double]
     @ObservedObject var model: ConsoleTimelineModel
+    let select: (UUID) -> Void
 
     var body: some View {
         let color = ConsoleWorkspaceColors.color(group.slot)
@@ -244,8 +325,8 @@ private struct GroupSection: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             ForEach(group.lanes) { lane in
-                LaneRow(lane: lane, title: model.titles[lane.id] ?? "", color: color, showsBusy: group.lanes.count > 1,
-                        grid: grid, model: model)
+                LaneRow(lane: lane, title: model.titles[lane.id] ?? "", workspace: group.title, color: color,
+                        showsBusy: group.lanes.count > 1, grid: grid, model: model, select: select)
             }
         }
     }
@@ -264,20 +345,29 @@ private struct Swatch: View {
 }
 
 /// A pane's turns: its name (when it differs from its workspace's), whether it works now and its time in turns above,
-/// its turns as bars on a track across the span, with hairlines at the quarters behind them.
+/// its turns as bars on a track across the span, with hairlines at the quarters behind them. A click anywhere on the
+/// track picks the turn nearest the pointer, so turns closer together than a click's width (6 h, 24 h) can each be
+/// picked; VoiceOver reaches each turn on its own.
 @MainActor
 private struct LaneRow: View {
     let lane: AgentTimeline.Lane
     /// Its pane's name (`ConsoleTimelineFormat.titles`); empty: the workspace's own.
     let title: String
+    /// Its workspace's name (VoiceOver's name for the lane when the pane has none of its own).
+    let workspace: String
     let color: Color
     /// Its own time shown (a workspace with more than one lane; else the workspace's is the same).
     let showsBusy: Bool
     let grid: [Double]
     @ObservedObject var model: ConsoleTimelineModel
+    let select: (UUID) -> Void
 
     static let trackHeight: CGFloat = 20
     static let barHeight: CGFloat = 12
+    /// The selected bar's ring, around it.
+    static let ring: CGFloat = 3
+    /// How far beside a turn a click still picks it.
+    static let reach: CGFloat = 6
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -300,25 +390,56 @@ private struct LaneRow: View {
                 }
             }
             GeometryReader { geometry in
+                let width = geometry.size.width
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(Color.primary.opacity(0.035))
+                        .accessibilityHidden(true)
                     ForEach(grid, id: \.self) { position in
                         Rectangle()
                             .fill(ConsoleWorkspaceColors.grid)
                             .frame(width: 1, height: Self.trackHeight)
-                            .offset(x: (CGFloat(position) * geometry.size.width - 0.5).rounded())
+                            .offset(x: (CGFloat(position) * width - 0.5).rounded())
+                            .accessibilityHidden(true)
                     }
                     ForEach(lane.bars) { bar in
-                        BarMark(bar: bar, color: color, width: geometry.size.width, selected: model.selected == bar.id) {
-                            model.selected = model.selected == bar.id ? nil : bar.id
-                        }
+                        BarMark(bar: bar, label: model.labels[bar.id] ?? "", color: color, width: width,
+                                selected: model.selected == bar.id) { select(bar.id) }
                     }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { location in
+                    if let bar = Self.nearest(lane.bars, to: location.x, width: width) { select(bar.id) }
                 }
             }
             .frame(height: Self.trackHeight)
         }
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(title.isEmpty ? workspace : title)
+    }
+
+    /// Where a turn is drawn on a track `width` wide: its centre and width. At least 4 points wide; 1 point kept clear
+    /// at each end, so turns next to each other stay apart; kept inside the track with its ring.
+    static func place(_ bar: AgentTimeline.Bar, width: CGFloat) -> (center: CGFloat, width: CGFloat) {
+        let barWidth = max(CGFloat(bar.end - bar.start) * width - 2, 4)
+        let half = barWidth / 2 + ring
+        let center = CGFloat(bar.start) * width + 1 + barWidth / 2
+        return (min(max(center, half), max(width - half, half)), barWidth)
+    }
+
+    /// The turn a click at `x` picks: the one it is on or nearest to (within `reach`); of turns drawn over each other,
+    /// the one whose middle is nearest.
+    static func nearest(_ bars: [AgentTimeline.Bar], to x: CGFloat, width: CGFloat) -> AgentTimeline.Bar? {
+        var best: (bar: AgentTimeline.Bar, distance: CGFloat, offset: CGFloat)?
+        for bar in bars {
+            let place = Self.place(bar, width: width)
+            let offset = abs(x - place.center)
+            let distance = max(0, offset - place.width / 2)
+            guard distance <= reach else { continue }
+            if let found = best, (found.distance, found.offset) <= (distance, offset) { continue }
+            best = (bar, distance, offset)
+        }
+        return best?.bar
     }
 }
 
@@ -336,50 +457,45 @@ private struct WorkingTag: View {
     }
 }
 
-/// One turn on its lane's track, in its workspace's colour; one under way also hatched. At least 4 points wide; 1 point
-/// kept clear at each end, so turns next to each other stay apart. A click selects it (again: unselects); the selected
-/// one has a ring around it.
+/// One turn on its lane's track, in its workspace's colour (`LaneRow.place`); one under way also hatched; the selected
+/// one has a ring around it. Its lane takes the clicks; to VoiceOver it is a button of its own.
 @MainActor
 private struct BarMark: View {
     let bar: AgentTimeline.Bar
+    /// Its times (`ConsoleTimelineFormat.span`).
+    let label: String
     let color: Color
     let width: CGFloat
     let selected: Bool
     let toggle: () -> Void
 
     var body: some View {
-        let x = CGFloat(bar.start) * width
-        let raw = CGFloat(bar.end - bar.start) * width
-        let barWidth = max(raw - 2, 4)
-        let hit = max(barWidth + 6, 12)
+        let place = LaneRow.place(bar, width: width)
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
-        Button(action: toggle) {
-            shape
-                .fill(color)
-                .overlay {
-                    if bar.working {
-                        Hatch()
-                            .stroke(Color.black.opacity(0.3), lineWidth: 1.5)
-                            .clipShape(shape)
-                    }
+        shape
+            .fill(color)
+            .overlay {
+                if bar.working {
+                    Hatch()
+                        .stroke(Color.black.opacity(0.3), lineWidth: 1.5)
+                        .clipShape(shape)
                 }
-                .frame(width: barWidth, height: LaneRow.barHeight)
-                .padding(3)
-                .overlay {
-                    if selected {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.primary, lineWidth: 2)
-                    }
+            }
+            .frame(width: place.width, height: LaneRow.barHeight)
+            .padding(LaneRow.ring)
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.primary, lineWidth: 2)
                 }
-                .frame(width: hit, height: LaneRow.trackHeight)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // Centred on the turn: a short one gets a wider target than its mark.
-        .position(x: min(max(x + 1 + barWidth / 2, hit / 2), max(width - hit / 2, hit / 2)), y: LaneRow.trackHeight / 2)
-        .help(ConsoleTimelineFormat.span(bar))
-        .accessibilityLabel(ConsoleTimelineFormat.span(bar))
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
+            }
+            // On the turn itself, not on the whole track `position` fills.
+            .help(label)
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : [.isButton])
+            .accessibilityAction { toggle() }
+            .position(x: place.center, y: LaneRow.trackHeight / 2)
     }
 }
 
@@ -397,10 +513,13 @@ private struct Hatch: Shape {
     }
 }
 
-/// The selected turn: where, which model and account, when, how long and what it cost; its pane when still open.
+/// The selected turn: where, which model and account, when, how long and what it cost; its pane when still open. Esc
+/// closes it while the tab holds the keys (`ConsoleViewController`).
 @MainActor
 private struct TurnDetails: View {
     let bar: AgentTimeline.Bar
+    /// Its times (`ConsoleTimelineFormat.span`).
+    let label: String
     /// Its workspace's name, and its pane's (empty: the same).
     let workspace: String
     let pane: String
@@ -436,7 +555,7 @@ private struct TurnDetails: View {
                     .help(String(localized: "Close the turn's details", comment: "console timeline (#1118): closes the details card"))
                     .accessibilityLabel(String(localized: "Close the turn's details", comment: "console timeline (#1118): closes the details card"))
             }
-            Text(verbatim: ConsoleTimelineFormat.span(bar))
+            Text(verbatim: label)
                 .font(.caption)
             let facts = [turn.model, turn.account.map { String(localized: "account \($0)", comment: "console timeline (#1118): the Claude account a turn ran under") },
                          turn.costUSD.map(ConsoleTimelineFormat.cost)].compactMap { $0 }
@@ -468,9 +587,9 @@ private struct TurnDetails: View {
 }
 
 enum ConsoleTimelineFormat {
-    /// Each lane's title by pane id: its pane's name, numbered when two of a workspace share one ("zsh (2)", in the
-    /// order the panes opened: pane ids are "p" and a number given in order, as the chat numbers two agents of one
-    /// kind); empty when it is the workspace's own name (a pane titled by the folder the workspace is named after).
+    /// Each lane's title by pane id: its pane's name, numbered over the workspace's lanes in the span when two share
+    /// one ("zsh (2)", in the order the panes opened: pane ids are "p" and a number given in order); empty when it is
+    /// the workspace's own name (a pane titled by the folder the workspace is named after).
     static func titles(_ groups: [ConsoleTimelineModel.Group]) -> [String: String] {
         var titles: [String: String] = [:]
         for group in groups {
@@ -483,20 +602,30 @@ enum ConsoleTimelineFormat {
                 if ids.count > 1, let number = ids.firstIndex(of: id) {
                     titles[id] = "\(name) (\(number + 1))"
                 } else {
-                    titles[id] = name == group.title ? "" : name
+                    titles[id] = name == group.title || name == group.raw ? "" : name
                 }
             }
         }
         return titles
     }
 
-    /// "1 h 5 min", "12 min", "40 sec".
+    /// "1h 5m", "12m", "40s" (in English).
     static func duration(_ seconds: TimeInterval) -> String {
+        let formatter = seconds >= 3600 ? hoursFormatter : seconds >= 60 ? minutesFormatter : secondsFormatter
+        return formatter.string(from: max(0, seconds.rounded())) ?? ""
+    }
+
+    /// Made once for each set of units (every bar and figure is formatted on each read).
+    private static let hoursFormatter = formatter([.hour, .minute])
+    private static let minutesFormatter = formatter([.minute])
+    private static let secondsFormatter = formatter([.second])
+
+    private static func formatter(_ units: NSCalendar.Unit) -> DateComponentsFormatter {
         let formatter = DateComponentsFormatter()
         formatter.unitsStyle = .abbreviated
-        formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute] : seconds >= 60 ? [.minute] : [.second]
+        formatter.allowedUnits = units
         formatter.maximumUnitCount = 2
-        return formatter.string(from: max(0, seconds.rounded())) ?? ""
+        return formatter
     }
 
     static func cost(_ usd: Double) -> String {
@@ -529,7 +658,7 @@ extension ConsoleTimelineModel {
                          "open": open[lane.id].map(JSONValue.bool) ?? .null,
                          "bars": .array(lane.bars.map { bar in
                              .object(["id": .string(bar.id.uuidString), "start": .number(bar.start), "end": .number(bar.end),
-                                      "working": .bool(bar.working), "label": .string(ConsoleTimelineFormat.span(bar))])
+                                      "working": .bool(bar.working), "label": .string(labels[bar.id] ?? "")])
                          })])
             }),
         ]

@@ -425,14 +425,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let chose = choose.map { console.chat.debugChoose($0) }
         let pressedShowPane = showPane ? console.chat.debugShowPane() : nil
         // `escape`: Esc as typed, through the app's event queue (where the chat's key monitor sees it); to the window
-        // itself while the chat holds the keys on a note (a test window in the background is not the key window, which
-        // the queue gives key events to).
+        // itself while the chat holds the keys on a note or the Timeline tab holds them (a test window in the
+        // background is not the key window, which the queue gives key events to).
         if escape, let window, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                                                             timestamp: ProcessInfo.processInfo.systemUptime,
                                                             windowNumber: window.windowNumber, context: nil,
                                                             characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}",
                                                             isARepeat: false, keyCode: 53) {
-            if window.firstResponder === console.chat { window.sendEvent(event) } else { NSApp.postEvent(event, atStart: false) }
+            if window.firstResponder === console.chat || console.timelineHasKeyboard {
+                window.sendEvent(event)
+            } else {
+                NSApp.postEvent(event, atStart: false)
+            }
             try? await Task.sleep(nanoseconds: 300_000_000)
         }
         var actionState: [String: JSONValue] = [:]
@@ -541,7 +545,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     struct DebugTimeline {
         /// `[{pane, start_ago, end_ago, cost?, model?}]`: turns logged for open panes, seconds before now.
         var add: JSONValue?
-        /// A pane whose agent begins a turn 90 seconds ago (under way).
+        /// A pane whose agent begins a turn 90 seconds ago; shown under way only while the pane's agent works.
         var open: String?
         /// `hour`, `sixHours` or `day`, as the span's control.
         var span: String?
@@ -583,6 +587,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         if let select = request.select {
             console.timelineModel.read(controller)
             console.timelineModel.selected = select == "none" ? nil : UUID(uuidString: select)
+            // As a click: the keys to the tab, so `escape` closes the details.
+            if console.timelineModel.selected != nil { console.timelineTakesKeys() }
         }
     }
 

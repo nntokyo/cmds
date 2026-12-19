@@ -40,7 +40,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   group, starts Claude Code or Codex in it (in a background tab, without a terminal in front of you; Claude Code is
   then talked to in the Chat tab) or closes it.
   Its Timeline tab draws the Claude Code turns of the last hour, 6 or 24 hours by workspace, each in its own colour,
-  with the span's turns, time and cost; a click on a turn shows its details.
+  with the span's turns, time and cost; a click on a turn shows its details. A pane's earlier turns stay in its lane
+  after cmds starts again or its workspace is reopened.
 - File › Reopen Closed Workspace (⌥⇧⌘T, #1118) opens the workspace closed last again as it was: its panes, folders,
   pages, files, group, accounts and agent sessions (offered with Resume, never resumed on their own). The console's
   Workspaces tab lists the last 10 closed since cmds started, each with Reopen.

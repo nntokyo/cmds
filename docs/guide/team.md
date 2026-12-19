@@ -210,10 +210,18 @@ and the time they closed; **Reopen** opens one again as File › Reopen Closed W
 
 The **Timeline** tab draws the Claude Code turns of the last hour, 6 hours or 24 hours (the choice is kept) as bars
 along a time axis that ends now. They are grouped by workspace, each in its own colour with its name beside it, and
-within it by pane, the most recently active first; a turn under way is hatched and its pane is marked **Working**.
+within it by pane, the most recently active first; a turn under way is hatched and its pane is marked **Working**
+while its agent works (a turn stopped with Esc, for which Claude Code reports no finish, ends at its last report).
 Above, three figures sum up the span: the turns, the time in turns and their cost where it is known; hairlines mark
-the quarters of the span. A click on a turn (its tooltip gives its times) shows where it ran, when and for how long,
-the model, the account and the cost, with **Talk in Chat** when the chat can show its conversation and **Show Pane**
-while its pane is open. The turns come from cmds' turn log, which Claude Code's hooks fill; other agents are not
-shown. A workspace keeps its colour while it is open; past eight workspaces, the others are drawn in grey.
+the quarters of the span. A turn's cost shows once it is settled, about a minute after the turn ends (Claude Code
+reports the last cost a moment after it finishes), and the cost counts whole turns, also those only partly within the
+span. A click on a turn (its tooltip gives its times; where turns lie close together, the one nearest the pointer)
+shows its details under the figures: where it ran, when and for how long, the model, the account and the cost, with
+**Talk in Chat** when the chat can show its conversation and **Show Pane** while its pane is open; Esc closes them.
+The turns come from cmds' turn log, which Claude Code's hooks fill; other agents are not shown. A pane's turns from
+before cmds started again or before its workspace was reopened stay in its lane: the open pane that resumed their
+conversation, or else the one pane of that workspace with the same name (its agent's status mark aside) when no other
+closed pane has that name too; else they get a lane of their own, under that workspace when one open workspace has
+its name, or in grey under the name it had. A workspace keeps its colour while it is open; past eight workspaces, the
+others are drawn in grey.
 

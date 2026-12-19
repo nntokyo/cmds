@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Closed workspace" : {
+      "comment" : "console timeline (#1118): turns whose workspace is not known",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じたワークスペース"
+          }
+        }
+      }
+    },
     "Time working" : {
       "comment" : "console timeline (#1118): time in turns over the span (1 h 5 min)",
       "localizations" : {
