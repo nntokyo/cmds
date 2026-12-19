@@ -625,9 +625,15 @@ extension APIServer {
                 view.debugFlagsChanged(flags, at: view.convert(location, from: nil))
             }
             // `png`: the view's own drawing written there (drawn offscreen, nothing on screen changes).
-            if let png = try params.string("png"), let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            if let png = try params.string("png") {
+                guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                    throw RPCError.invalidParams("the view has nothing to draw")
+                }
                 view.cacheDisplay(in: view.bounds, to: bitmap)
-                try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: png))
+                guard let data = bitmap.representation(using: .png, properties: [:]) else {
+                    throw RPCError.invalidParams("no PNG")
+                }
+                try data.write(to: URL(fileURLWithPath: png))
             }
             connection.reply(id: id, result: ["cursor": .string(view.debugCursor), "selection": .string(view.debugSelection)])
         case "debug.key_equivalent":
