@@ -5,28 +5,29 @@ final class VTScrollKeysTests: XCTestCase {
     private let j = UInt32(("j" as Unicode.Scalar).value)
 
     func testBindingsMatchLibghosttysMacDefaults() {
-        XCTAssertEqual(VTScrollKey.binding(key: .home, mods: [.command], unshifted: 0), .top)
-        XCTAssertEqual(VTScrollKey.binding(key: .end, mods: [.command], unshifted: 0), .bottom)
-        XCTAssertEqual(VTScrollKey.binding(key: .pageUp, mods: [.command], unshifted: 0), .page(up: true))
-        XCTAssertEqual(VTScrollKey.binding(key: .pageDown, mods: [.command], unshifted: 0), .page(up: false))
-        XCTAssertEqual(VTScrollKey.binding(key: .arrowUp, mods: [.command], unshifted: 0), .prompt(-1))
-        XCTAssertEqual(VTScrollKey.binding(key: .arrowUp, mods: [.command, .shift], unshifted: 0), .prompt(-1))
-        XCTAssertEqual(VTScrollKey.binding(key: .arrowDown, mods: [.command], unshifted: 0), .prompt(1))
-        XCTAssertEqual(VTScrollKey.binding(key: .arrowDown, mods: [.command, .shift], unshifted: 0), .prompt(1))
-        XCTAssertEqual(VTScrollKey.binding(key: .keyJ, mods: [.command], unshifted: j), .selection)
+        XCTAssertEqual(VTScrollKey.binding(key: .home, mods: [.command], character: 0), .top)
+        XCTAssertEqual(VTScrollKey.binding(key: .end, mods: [.command], character: 0), .bottom)
+        XCTAssertEqual(VTScrollKey.binding(key: .pageUp, mods: [.command], character: 0), .page(up: true))
+        XCTAssertEqual(VTScrollKey.binding(key: .pageDown, mods: [.command], character: 0), .page(up: false))
+        XCTAssertEqual(VTScrollKey.binding(key: .arrowUp, mods: [.command], character: 0), .prompt(-1))
+        XCTAssertEqual(VTScrollKey.binding(key: .arrowUp, mods: [.command, .shift], character: 0), .prompt(-1))
+        XCTAssertEqual(VTScrollKey.binding(key: .arrowDown, mods: [.command], character: 0), .prompt(1))
+        XCTAssertEqual(VTScrollKey.binding(key: .arrowDown, mods: [.command, .shift], character: 0), .prompt(1))
+        XCTAssertEqual(VTScrollKey.binding(key: .keyJ, mods: [.command], character: j), .selection)
         // Lock keys are ignored.
-        XCTAssertEqual(VTScrollKey.binding(key: .home, mods: [.command, .capsLock, .numLock], unshifted: 0), .top)
+        XCTAssertEqual(VTScrollKey.binding(key: .home, mods: [.command, .capsLock, .numLock], character: 0), .top)
     }
 
     func testOtherKeysGoToTheProgram() {
-        XCTAssertNil(VTScrollKey.binding(key: .home, mods: [], unshifted: 0))
-        XCTAssertNil(VTScrollKey.binding(key: .pageUp, mods: [.shift], unshifted: 0), "Shift+Page Up is not bound on a Mac")
-        XCTAssertNil(VTScrollKey.binding(key: .home, mods: [.command, .shift], unshifted: 0))
-        XCTAssertNil(VTScrollKey.binding(key: .arrowUp, mods: [.command, .alt], unshifted: 0))
-        XCTAssertNil(VTScrollKey.binding(key: .arrowUp, mods: [.ctrl, .shift], unshifted: 0), "Linux's binding")
-        XCTAssertNil(VTScrollKey.binding(key: .keyJ, mods: [.command, .shift], unshifted: j))
-        // ⌘J goes by the character: on a layout where the J position types another letter it is not bound.
-        XCTAssertNil(VTScrollKey.binding(key: .keyJ, mods: [.command], unshifted: UInt32(("q" as Unicode.Scalar).value)))
+        XCTAssertNil(VTScrollKey.binding(key: .home, mods: [], character: 0))
+        XCTAssertNil(VTScrollKey.binding(key: .pageUp, mods: [.shift], character: 0), "Shift+Page Up is not bound on a Mac")
+        XCTAssertNil(VTScrollKey.binding(key: .home, mods: [.command, .shift], character: 0))
+        XCTAssertNil(VTScrollKey.binding(key: .arrowUp, mods: [.command, .alt], character: 0))
+        XCTAssertNil(VTScrollKey.binding(key: .arrowUp, mods: [.ctrl, .shift], character: 0), "Linux's binding")
+        XCTAssertNil(VTScrollKey.binding(key: .keyJ, mods: [.command, .shift], character: j))
+        // ⌘J goes by the character typed with ⌘: "Dvorak - QWERTY ⌘" gives "j" for the J key, "c" for the C key.
+        XCTAssertNil(VTScrollKey.binding(key: .keyJ, mods: [.command], character: UInt32(("c" as Unicode.Scalar).value)))
+        XCTAssertEqual(VTScrollKey.binding(key: .keyC, mods: [.command], character: j), .selection)
     }
 }
 

@@ -502,7 +502,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         // default bindings; not while the input method composes.
         if !hasMarkedText(), let binding = VTScrollKey.binding(key: VTKey(macKeyCode: event.keyCode) ?? .unidentified,
                                                                 mods: Self.mods(event.modifierFlags),
-                                                                unshifted: Self.unshifted(event)) {
+                                                                character: event.characters?.unicodeScalars.first?.value ?? 0) {
             let result = session.perform(binding)
             if result.moved { needsDisplay = true }
             if result.taken { return }
