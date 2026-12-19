@@ -94,17 +94,18 @@ final class GitCheckpointTests: XCTestCase {
     }
 
     func testTrackedFilesAddedSinceGoAndIgnoredOnesStay() throws {
+        try write("notes.txt", "untracked at the checkpoint\n")
         let checkpoint = try XCTUnwrap(GitCheckpoint.take(in: repo, title: "before", now: Date(timeIntervalSince1970: 1_000)))
         try write("committed.txt", "added and committed by the agent\n")
         try git(["add", "committed.txt"])
         try git(["commit", "--quiet", "-m", "agent"])
-        // A file of the checkpoint, ignored now and edited: never saved again, so never overwritten.
-        try write(".gitignore", "build/\na.txt\n")
-        try write("a.txt", "local edit\n")
+        // A file of the checkpoint, ignored now and edited: not saved before the restore, so never overwritten.
+        try write(".gitignore", "build/\nnotes.txt\n")
+        try write("notes.txt", "local edit\n")
         let result = try GitCheckpoint.restore(checkpoint, in: repo, now: Date(timeIntervalSince1970: 1_060)) { _ in }
         XCTAssertNil(read("committed.txt"), "a tracked file added since is removed")
-        XCTAssertEqual(read("a.txt"), "local edit\n")
-        XCTAssertTrue(result.skipped.contains("a.txt"))
+        XCTAssertEqual(read("notes.txt"), "local edit\n")
+        XCTAssertTrue(result.skipped.contains("notes.txt"))
         XCTAssertEqual(read(".gitignore"), "build/\n")
     }
 

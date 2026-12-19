@@ -17700,211 +17700,244 @@
         }
       }
     },
-    "Checkpoint the project at each prompt" : {
-      "comment" : "Settings › Agents (#1096)",
+    "Android emulators cmds starts get 2 GB of memory, two cores and no audio or cameras, and the simulators and emulators cmds started shut down after 20 minutes with no device command and no live view. Devices you started yourself are never touched." : {
+      "comment" : "Settings › General › Memory (#1097)",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "プロンプトごとにプロジェクトのチェックポイントを保存"
+            "value" : "cmds が起動する Android エミュレーターをメモリ 2 GB・2 コア・音声とカメラなしで動かし、cmds が起動したシミュレーターとエミュレーターは、操作もライブ表示もないまま 20 分たつと止めます。自分で起動したデバイスには触れません。"
+          }
+        }
+      }
+    },
+    "Energy saver for simulators and emulators" : {
+      "comment" : "Settings › General › Devices (#1097)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シミュレーターとエミュレーターの省エネ"
+          }
+        }
+      }
+    },
+    "Recent steps: %@" : {
+      "comment": "sidebar agent tooltip (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近の操作：%@"
+          }
+        }
+      }
+    },
+    "Checkpoint the project at each prompt" : {
+      "comment": "Settings › Agents (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロンプトごとにプロジェクトのチェックポイントを保存"
           }
         }
       }
     },
     "Checkpoints:" : {
-      "comment" : "Settings › Agents (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "チェックポイント："
+      "comment": "Settings › Agents (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックポイント："
           }
         }
       }
     },
     "When you send a prompt to Claude Code in a git project, cmds saves the project’s files (not ignored ones) in the repository without touching your commits, branches or staged changes. Pane › Restore Checkpoint… brings them back; new files go to the Trash." : {
-      "comment" : "Settings › Agents (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "git のプロジェクトで Claude Code にプロンプトを送ると、cmds はプロジェクトのファイル（無視されているものを除く）をリポジトリに保存します。コミット、ブランチ、ステージした変更には触れません。ペイン › チェックポイントを復元… で戻せます。その後に増えたファイルはゴミ箱に移します。"
+      "comment": "Settings › Agents (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git のプロジェクトで Claude Code にプロンプトを送ると、cmds はプロジェクトのファイル（無視されているものを除く）をリポジトリに保存します。コミット、ブランチ、ステージした変更には触れません。ペイン › チェックポイントを復元… で戻せます。その後に増えたファイルはゴミ箱に移します。"
           }
         }
       }
     },
     "Restore Checkpoint…" : {
-      "comment" : "Pane menu (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "チェックポイントを復元…"
+      "comment": "Pane menu (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックポイントを復元…"
           }
         }
       }
     },
     "No checkpoints yet" : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "チェックポイントはまだありません"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックポイントはまだありません"
           }
         }
       }
     },
     "A checkpoint is saved when you send a prompt to Claude Code in a git project (Settings › Agents › Checkpoints)." : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "git のプロジェクトで Claude Code にプロンプトを送ると保存されます（設定 › エージェント › チェックポイント）。"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git のプロジェクトで Claude Code にプロンプトを送ると保存されます（設定 › エージェント › チェックポイント）。"
           }
         }
       }
     },
     "Restore the project to before…" : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロジェクトを次の時点の前に戻す…"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトを次の時点の前に戻す…"
           }
         }
       }
     },
     "Each checkpoint is the project’s files when that prompt was sent." : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "各チェックポイントは、そのプロンプトを送ったときのプロジェクトのファイルです。"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各チェックポイントは、そのプロンプトを送ったときのプロジェクトのファイルです。"
           }
         }
       }
     },
     "Continue…" : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "続ける…"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "続ける…"
           }
         }
       }
     },
     "Nothing to restore" : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "戻すものはありません"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻すものはありません"
           }
         }
       }
     },
     "The files are the same as at that checkpoint." : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ファイルはそのチェックポイントと同じです。"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルはそのチェックポイントと同じです。"
           }
         }
       }
     },
     "Restore %lld files?" : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 個のファイルを戻しますか？"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個のファイルを戻しますか？"
           }
         }
       }
     },
     "The files go back to how they were before “%@”. Files added since go to the Trash. Your commits, branches and staged changes stay as they are, and a checkpoint of the files as they are now is saved first, so this can be undone.\n\n%@" : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ファイルを「%1$@」の前の状態に戻します。その後に増えたファイルはゴミ箱に移します。コミット、ブランチ、ステージした変更はそのままです。先に今のファイルのチェックポイントを保存するので、元に戻せます。\n\n%2$@"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルを「%1$@」の前の状態に戻します。その後に増えたファイルはゴミ箱に移します。コミット、ブランチ、ステージした変更はそのままです。先に今のファイルのチェックポイントを保存するので、元に戻せます。\n\n%2$@"
           }
         }
       }
     },
     "Restore" : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "戻す"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻す"
           }
         }
       }
     },
     "Restored" : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "戻しました"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻しました"
           }
         }
       }
     },
     "%lld files restored." : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 個のファイルを戻しました。"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個のファイルを戻しました。"
           }
         }
       }
     },
     "%lld files restored; %lld added since are in the Trash." : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld 個のファイルを戻しました。その後に増えた %2$lld 個はゴミ箱にあります。"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 個のファイルを戻しました。その後に増えた %2$lld 個はゴミ箱にあります。"
           }
         }
       }
     },
     "Could not restore" : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "戻せませんでした"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻せませんでした"
           }
         }
       }
     },
     "Left as they are (ignored now, or a folder now): %@" : {
-      "comment" : "Restore Checkpoint (#1096)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "そのままにしたもの（今は無視されているか、今はフォルダー）：%@"
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "そのままにしたもの（今は無視されているか、今はフォルダー）：%@"
           }
         }
       }

@@ -123,7 +123,7 @@ public enum GitCheckpoint {
         if let head = try? git(["rev-parse", "--verify", "--quiet", "HEAD"], in: top), !head.isEmpty {
             arguments += ["-p", head]
         }
-        let date = "\(Int(now.timeIntervalSince1970)) +0000"
+        let date = "@\(Int(now.timeIntervalSince1970)) +0000"
         let commit = try git(arguments, in: top,
                              environment: identity.merging(["GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date]) { $1 })
         var millis = Int(now.timeIntervalSince1970 * 1000)
@@ -184,15 +184,16 @@ public enum GitCheckpoint {
         let newFiles = untracked.filter { !$0.hasSuffix("/") && !inCheckpoint.contains($0.lowercased()) }
         let newSet = Set(newFiles)
 
-        // Paths git writes: not ignored now (an ignored file was never saved, so it could not be undone) and not a
-        // folder now (its ignored contents would go with it). New files are moved away below instead.
-        let ignored = Set(try ignoredPaths(changed, in: top))
+        // Paths git writes: only ones the checkpoint just taken holds or that are not on disk (a file there but not
+        // in it, an ignored one, could not be brought back by undoing), and not a folder now (its ignored contents
+        // would go with it). New files are moved away below instead.
+        let saved = Set(try paths(gitData(["ls-tree", "-r", "--name-only", "-z", before.commit], in: top)))
         var restored: [String] = [], skipped: [String] = []
         for path in changed where !newSet.contains(path) {
             var isFolder: ObjCBool = false
             let exists = FileManager.default.fileExists(atPath: (top as NSString).appendingPathComponent(path),
                                                         isDirectory: &isFolder)
-            if ignored.contains(path) || (exists && isFolder.boolValue) { skipped.append(path) } else { restored.append(path) }
+            if exists && (isFolder.boolValue || !saved.contains(path)) { skipped.append(path) } else { restored.append(path) }
         }
         if !restored.isEmpty {
             let list = FileManager.default.temporaryDirectory.appendingPathComponent("cmds-checkpoint-\(UUID().uuidString)")
@@ -204,20 +205,6 @@ public enum GitCheckpoint {
         // Then the files new since (an untracked nested repository, "name/", is its own project and stays).
         for path in newFiles { try remove(URL(fileURLWithPath: top).appendingPathComponent(path)) }
         return Restore(before: before, restored: restored, removed: newFiles, skipped: skipped)
-    }
-
-    /// Which of `candidates` git ignores now (in batches, as arguments).
-    static func ignoredPaths(_ candidates: [String], in top: String) throws -> [String] {
-        var ignored: [String] = []
-        var start = 0
-        while start < candidates.count {
-            let batch = Array(candidates[start..<min(start + 200, candidates.count)])
-            start += batch.count
-            // Exit 1: none of them ignored.
-            let output = try Git.run(safe + ["check-ignore", "--no-index", "-z", "--"] + batch, in: top)
-            if output.succeeded { ignored += paths(output.stdout) }
-        }
-        return ignored
     }
 
     /// Whether the untracked, not ignored files stay under `maxUntrackedFiles` and `maxUntrackedBytes`, and every
