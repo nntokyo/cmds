@@ -240,4 +240,52 @@ final class VTLinkDetectorTests: XCTestCase {
         XCTAssertEqual(screen.link(atRow: 0, column: 6)?.text, "./a.txt")
         XCTAssertNil(screen.link(atRow: 0, column: 1))
     }
+
+    // MARK: Review of the first version
+
+    /// Nested quantifiers rewritten: trailing dots after a URL, an unclosed IPv6 bracket and a long line of path
+    /// characters all finish quickly (they backtracked exponentially or scanned quadratically).
+    func testLongLinesDoNotBacktrack() {
+        let start = Date()
+        let dots = "https://example.com" + String(repeating: ".", count: 2000)
+        XCTAssertEqual(VTLinkDetector.links(in: dots).map { String(dots[$0]) }, ["https://example.com"])
+        let bracket = "http://[" + String(repeating: "0", count: 2000)
+        _ = VTLinkDetector.links(in: bracket)
+        let commas = "see https://a.b/c" + String(repeating: ",", count: 2000) + " end"
+        XCTAssertEqual(VTLinkDetector.links(in: commas).map { String(commas[$0]) }, ["https://a.b/c"])
+        let grid = rows([String(repeating: "-", count: 3000) + " /tmp/a.txt"], columns: 3020)
+        XCTAssertEqual(VTLinkDetector.link(in: grid, row: 0, column: 3003)?.text, "/tmp/a.txt")
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        XCTAssertEqual(VTLinkDetector.links(in: "http://[::1]:8080/x").count, 1)
+    }
+
+    /// ZWJ and ZWNJ end a link as in Oniguruma (ICU's `\w` counts them).
+    func testJoinControlsEndLinks() {
+        for (text, expected) in [("https://example.com/a\u{200D}b", "https://example.com/a"),
+                                 ("\u{200D}/etc/hosts", "/etc/hosts"), ("a\u{200C}b/c.txt", "b/c.txt")] {
+            XCTAssertEqual(VTLinkDetector.links(in: text).map { String(text[$0]) }, [expected], text)
+        }
+    }
+
+    /// A match that starts inside a cell's cluster covers that cell.
+    func testMatchStartingInsideACell() {
+        var grid = rows([" /foo.txt"])
+        grid[0].cells[0].text = "(\u{0301}"
+        let link = VTLinkDetector.link(in: grid, row: 0, column: 0)
+        XCTAssertEqual(link?.startColumn, 0)
+        XCTAssertEqual(VTLinkDetector.link(in: grid, row: 0, column: 3)?.startColumn, 0)
+    }
+
+    /// The empty cell a wide character leaves when it wraps adds no space to the line and is in no link.
+    func testWrapSpacerAddsNothing() {
+        var grid = rows(["https://example.com/", "あ.txt"], columns: 21, wrapped: [0])
+        XCTAssertTrue(grid[0].cells[20].text.isEmpty)
+        let link = VTLinkDetector.link(in: grid, row: 1, column: 0)
+        XCTAssertEqual(link?.text, "https://example.com/あ.txt")
+        XCTAssertEqual(VTLinkDetector.link(in: grid, row: 0, column: 3)?.endRow, 1)
+        XCTAssertNil(VTLinkDetector.link(in: grid, row: 0, column: 20))
+        grid[1] = rows(["x"], columns: 21)[0]
+        XCTAssertEqual(VTLinkDetector.link(in: grid, row: 0, column: 3)?.text, "https://example.com/",
+                       "without a wide character next, the empty cell is a space")
+    }
 }

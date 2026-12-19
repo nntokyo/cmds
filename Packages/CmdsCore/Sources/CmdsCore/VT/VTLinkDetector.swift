@@ -14,15 +14,20 @@ import Foundation
 /// - ICU lookbehinds need a bounded length: `(?<!\$\d*)(?<!\w)` becomes `(?<!\$)(?<!\w)`, which accepts and rejects
 ///   exactly the same positions (see `bareRelativePathPrefix`).
 /// - `\w` and `\d` are Unicode-aware in both (Oniguruma's default syntax without ASCII_RANGE, ICU's default); ICU's
-///   `\w` also counts Join_Control (ZWJ/ZWNJ) as a word character, which only matters for text that has them.
+///   `\w` also counts Join_Control (ZWJ/ZWNJ) as a word character, so the text searched has them replaced with
+///   U+FFFF (a non-word character in no class here, one UTF-16 unit like them): they end a match as in Oniguruma.
+/// - Two pieces are rewritten to match the same strings without nested quantifiers, since `NSRegularExpression` has
+///   no retry limit (Oniguruma has one) and a long line of dots would otherwise backtrack exponentially: IPv6's
+///   `X+(?:X*)+` is `X+`, and the scheme branch's `(?:ipv6|C+ suffix?)+` is `(?:ipv6|C suffix?)+`.
 public enum VTLinkDetector {
     // MARK: Pattern pieces (url.zig)
 
     static let urlSchemes =
         #"https?://|mailto:|ftp://|file:|ssh:|git://|ssh://|tel:|magnet:|ipfs://|ipns://|gemini://|gopher://|news:"#
 
-    /// ICU: `[\:0-9a-fA-F]` for url.zig's `[:0-9a-fA-F]` (a class opening with `[:` is a POSIX property in ICU).
-    static let ipv6URLPattern = #"(?:\[[\:0-9a-fA-F]+(?:[\:0-9a-fA-F]*)+\](?::[0-9]+)?)"#
+    /// ICU: `[\:0-9a-fA-F]` for url.zig's `[:0-9a-fA-F]` (a class opening with `[:` is a POSIX property in ICU), and
+    /// url.zig's `[…]+(?:[…]*)+` (the same strings) as `[…]+`, without the nested quantifier.
+    static let ipv6URLPattern = #"(?:\[[\:0-9a-fA-F]+\](?::[0-9]+)?)"#
 
     /// ICU: `\$` and `\&` escaped in the class.
     static let schemeURLChars = #"[\w\-.~:/?#@!\$\&*+,;=%]"#
@@ -46,10 +51,13 @@ public enum VTLinkDetector {
     static let anyPathSpaceSegments =
         #"(?:(?<!:) (?!\w+://)(?!\.{0,2}/)(?!~/)"# + pathChars + #"+)*"#
 
-    /// Branch 1: URLs with explicit schemes (http, mailto, ftp, etc.).
+    /// Branch 1: URLs with explicit schemes (http, mailto, ftp, etc.). url.zig repeats `chars+ suffix?`; one character
+    /// per repetition (`chars suffix?`) matches the same strings (a run of characters is that many repetitions, the
+    /// suffix after its last) without splitting a run in exponentially many ways when the match must back off
+    /// trailing dots.
     static let schemeURLBranch =
         "(?:" + urlSchemes + ")" +
-        "(?:" + ipv6URLPattern + "|" + schemeURLChars + "+" + optionalBracketedWordSuffix + ")+" +
+        "(?:" + ipv6URLPattern + "|" + schemeURLChars + optionalBracketedWordSuffix + ")+" +
         noTrailingPunctuation
 
     static let rootedOrRelativePathPrefix =
@@ -89,8 +97,23 @@ public enum VTLinkDetector {
     /// Every link in `text`, left to right, not overlapping (each search starts where the last match ended, as
     /// libghostty's search iterator and `renderCellMap` step through a string).
     public static func links(in text: String) -> [Range<String.Index>] {
-        regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text) }
+        regex.matches(in: searchable(text), range: NSRange(location: 0, length: text.utf16.count))
+            .compactMap { Range($0.range, in: text) }
     }
+
+    /// `text` with ZWJ and ZWNJ as U+FFFF (see the ICU notes above); the same UTF-16 length, so ranges carry over.
+    static func searchable(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: { $0 == "\u{200C}" || $0 == "\u{200D}" }) else { return text }
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            scalars.append(scalar == "\u{200C}" || scalar == "\u{200D}" ? "\u{FFFF}" : scalar)
+        }
+        return String(scalars)
+    }
+
+    /// The longest stretch of a line searched around a click: the patterns' lookaheads scan ahead from every
+    /// position, so a line of thousands of path characters would cost quadratic time. Longer links are not found.
+    static let window = 4096
 
     // MARK: Cells
 
@@ -102,6 +125,8 @@ public enum VTLinkDetector {
     ///
     /// A click on a wide tail counts as a click on its character. Unlike libghostty, a match ending in a wide
     /// character covers its tail column too (libghostty's selection ends at the head cell, so the tail is outside).
+    /// The empty cell a wide character leaves at the end of a row when it wraps (libghostty's spacer head) writes
+    /// nothing and is in no link.
     public static func link(in rows: [VTRow], row: Int, column: Int) -> VTLinkMatch? {
         guard rows.indices.contains(row), rows[row].cells.indices.contains(column) else { return nil }
 
@@ -111,7 +136,10 @@ public enum VTLinkDetector {
         var last = row
         while last < rows.count - 1, rows[last].wrapped { last += 1 }
         var cells: [(row: Int, column: Int)] = []
-        for r in first...last { for c in rows[r].cells.indices { cells.append((r, c)) } }
+        for r in first...last {
+            let spacer = endsInSpacerHead(rows[r], next: r + 1 < rows.count ? rows[r + 1] : nil)
+            for c in rows[r].cells.indices where !(spacer && c == rows[r].cells.count - 1) { cells.append((r, c)) }
+        }
         func cell(_ i: Int) -> VTCell { rows[cells[i].row].cells[cells[i].column] }
 
         // The run of cells with the clicked cell's semantic content.
@@ -122,31 +150,51 @@ public enum VTLinkDetector {
         var upper = clicked
         while upper < cells.count - 1, cell(upper + 1).semantic == semantic { upper += 1 }
         if cell(clicked).isWideTail, clicked > lower { clicked -= 1 }
+        // At most `window` cells on each side.
+        lower = max(lower, clicked - window)
+        upper = min(upper, clicked + window)
 
-        // The text, with the UTF-16 offset each cell's text starts at.
+        // The text, with the UTF-16 span of each cell's text.
         var text = ""
-        var starts: [(offset: Int, cell: Int)] = []
+        var spans: [(start: Int, end: Int, cell: Int)] = []
         var offset = 0
+        var clickedEnd = 0
         for i in lower...upper {
             let c = cell(i)
             if c.isWideTail { continue }
             let piece = c.text.isEmpty ? " " : c.text
-            starts.append((offset, i))
+            let length = piece.utf16.count
+            if i == clicked { clickedEnd = offset + length }
+            spans.append((offset, offset + length, i))
             text += piece
-            offset += piece.utf16.count
+            offset += length
         }
 
-        for match in regex.matches(in: text, range: NSRange(location: 0, length: offset)) {
-            let range = match.range
-            let covered = starts.filter { $0.offset >= range.location && $0.offset < range.upperBound }
-            guard let head = covered.first?.cell, var tail = covered.last?.cell else { continue }
+        var found: VTLinkMatch?
+        regex.enumerateMatches(in: searchable(text), range: NSRange(location: 0, length: offset)) { match, _, stop in
+            guard let range = match?.range else { return }
+            // Matches come left to right: one starting after the clicked cell's text cannot cover it.
+            if range.location >= clickedEnd {
+                stop.pointee = true
+                return
+            }
+            // The cells whose text overlaps the match (a match may start inside a cell's cluster).
+            let covered = spans.filter { $0.end > range.location && $0.start < range.upperBound }
+            guard let head = covered.first?.cell, var tail = covered.last?.cell else { return }
             if tail < upper, cell(tail + 1).isWideTail { tail += 1 }
-            guard (head...tail).contains(clicked) else { continue }
-            return VTLinkMatch(text: (text as NSString).substring(with: range),
-                               startRow: cells[head].row, startColumn: cells[head].column,
-                               endRow: cells[tail].row, endColumn: cells[tail].column)
+            guard (head...tail).contains(clicked) else { return }
+            found = VTLinkMatch(text: (text as NSString).substring(with: range),
+                                startRow: cells[head].row, startColumn: cells[head].column,
+                                endRow: cells[tail].row, endColumn: cells[tail].column)
+            stop.pointee = true
         }
-        return nil
+        return found
+    }
+
+    /// The row ends in the empty cell a wide character left when it did not fit and wrapped to the next row.
+    static func endsInSpacerHead(_ row: VTRow, next: VTRow?) -> Bool {
+        guard row.wrapped, let next, next.cells.first?.width == 2, let last = row.cells.last else { return false }
+        return last.text.isEmpty && !last.isWideTail
     }
 }
 
