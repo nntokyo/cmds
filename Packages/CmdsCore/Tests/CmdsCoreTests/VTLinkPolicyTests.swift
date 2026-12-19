@@ -1,0 +1,91 @@
+@testable import CmdsCore
+import Foundation
+import XCTest
+
+/// Which terminal links a click may open (#1047 stage 4 step 7).
+final class VTLinkPolicyTests: XCTestCase {
+    private func opens(_ link: String) -> Bool { VTLinkPolicy.target(link) != nil }
+
+    func testSchemesOfLibghosttysURLPattern() {
+        for link in ["http://example.com", "https://example.com/a?b=c#d", "HTTPS://EXAMPLE.COM", "mailto:a@example.com",
+                     "ftp://example.com/f", "file:///tmp/a.txt", "ssh://host", "ssh:host", "git://example.com/r.git",
+                     "tel:+81312345678", "magnet:?xt=urn:btih:abc", "ipfs://cid", "ipns://name", "gemini://example.com",
+                     "gopher://example.com", "news:comp.lang"] {
+            guard case .url(let url) = VTLinkPolicy.target(link) else { return XCTFail(link) }
+            XCTAssertEqual(url.absoluteString, link)
+        }
+    }
+
+    func testOtherSchemesDoNotOpen() {
+        for link in ["javascript:alert(1)", "x-apple.systempreferences:com.apple.preference.security",
+                     "vscode://file/a",
+                     "smb://server/share", "data:text/html,<b>x</b>", "itms-services://?action=download-manifest",
+                     "applescript://com.apple.scripteditor?action=new", "Https+evil://x", "evil:12:3:4", "evil:1x"] {
+            XCTAssertFalse(opens(link), link)
+        }
+    }
+
+    func testPathsOpenAsPaths() {
+        for link in ["/usr/local/bin/tool", "~/notes.md", "./a/b.swift", "../c.txt", "Sources/App/main.swift",
+                     "main.swift:12", "Sources/a.c:3:7", "a.c:3:7", "a b.txt"] {
+            XCTAssertEqual(VTLinkPolicy.target(link), .path(link), link)
+        }
+    }
+
+    func testControlCharactersAndEmptyDoNotOpen() {
+        XCTAssertFalse(opens(""))
+        XCTAssertFalse(opens("https://example.com/\nhttps://evil"))
+        XCTAssertFalse(opens("https://example.com/\u{1B}[2J"))
+        XCTAssertFalse(opens("/tmp/a\u{7F}"))
+    }
+
+    /// Review of the first version: a combining mark or joiner after the colon, line separators, bidi overrides,
+    /// spaces at the ends; schemes with a number after them name files, opened only as files.
+    func testSmuggledSchemesDoNotOpen() {
+        for link in ["x-apple.systempreferences:\u{034F}com.apple.preference.security",
+                     "javascript:\u{0301}alert(1)",
+                     "smb:\u{200D}//attacker.example/share", "applescript:\u{FE0E}//x", "https://a\u{2028}b",
+                     "https://a\u{202E}moc.live", " smb://server/share", "smb://server/share ",
+                     "\u{00A0}javascript:1"] {
+            XCTAssertNil(VTLinkPolicy.target(link), link)
+        }
+        XCTAssertEqual(VTLinkPolicy.target("facetime:18005550199"), .path("facetime:18005550199"))
+        XCTAssertNil(VTLinkPolicy.fileURL(for: "facetime:18005550199", in: NSTemporaryDirectory()))
+    }
+
+    func testOSC8LinksAreNeverPaths() {
+        XCTAssertNil(VTLinkPolicy.target("/etc/hosts", osc8: true))
+        XCTAssertNil(VTLinkPolicy.target("facetime:18005550199", osc8: true))
+        XCTAssertNil(VTLinkPolicy.target("main.swift:12", osc8: true))
+        XCTAssertEqual(VTLinkPolicy.target("https://example.com", osc8: true),
+                       .url(URL(string: "https://example.com")!))
+        XCTAssertEqual(VTLinkPolicy.target("file:///etc/hosts", osc8: true), .url(URL(string: "file:///etc/hosts")!))
+    }
+
+    func testFileURLForPaths() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vt-link-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("src"),
+                                                withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("src/main.swift")
+        try Data("x".utf8).write(to: file)
+        let expected = file.standardizedFileURL.resolvingSymlinksInPath().path
+        func resolved(_ path: String) -> String? {
+            VTLinkPolicy.fileURL(for: path, in: folder.path)?.resolvingSymlinksInPath().path
+        }
+        XCTAssertEqual(resolved("src/main.swift"), expected)
+        XCTAssertEqual(resolved("./src/main.swift:12"), expected)
+        XCTAssertEqual(resolved("src/main.swift:12:7"), expected)
+        XCTAssertEqual(resolved(file.path), expected)
+        XCTAssertNil(resolved("src/missing.swift"))
+        XCTAssertTrue(VTLinkPolicy.fileURL(for: "src/main.swift", in: folder.path)?.isFileURL ?? false)
+    }
+
+    func testScheme() {
+        XCTAssertEqual(VTLinkPolicy.scheme(of: "https://a"), "https")
+        XCTAssertEqual(VTLinkPolicy.scheme(of: "x-a.b+c:d"), "x-a.b+c")
+        XCTAssertNil(VTLinkPolicy.scheme(of: "1http://a"), "a scheme starts with a letter")
+        XCTAssertNil(VTLinkPolicy.scheme(of: "/a:b"))
+        XCTAssertNil(VTLinkPolicy.scheme(of: ":x"))
+    }
+}
