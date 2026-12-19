@@ -127,7 +127,8 @@ public enum GitCheckpoint {
         let inCheckpoint = Set(try paths(Git.checkedOutput(["ls-tree", "-r", "--name-only", "-z", checkpoint.commit],
                                                            in: top).stdout))
         let untracked = try paths(Git.checkedOutput(["ls-files", "--others", "--exclude-standard", "-z"], in: top).stdout)
-        let removed = untracked.filter { !inCheckpoint.contains($0) }
+        // An untracked nested repository lists as "name/": it is never moved away (it is its own project).
+        let removed = untracked.filter { !$0.hasSuffix("/") && !inCheckpoint.contains($0) }
         for path in removed { try remove(URL(fileURLWithPath: top).appendingPathComponent(path)) }
         try Git.check(["restore", "--source=\(checkpoint.commit)", "--worktree", "--", "."], in: top, timeout: 60)
         return Restore(before: before, changed: changed, removed: removed)

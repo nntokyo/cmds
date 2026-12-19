@@ -93,6 +93,17 @@ final class GitCheckpointTests: XCTestCase {
         XCTAssertNil(read("keep.txt"))
     }
 
+    func testANestedRepositoryIsNeverMovedAway() throws {
+        let checkpoint = try XCTUnwrap(GitCheckpoint.take(in: repo, title: "before", now: Date(timeIntervalSince1970: 1_000)))
+        try FileManager.default.createDirectory(atPath: repo + "/nested", withIntermediateDirectories: true)
+        try Git.check(["init", "--quiet"], in: repo + "/nested")
+        try write("nested/file.txt", "its own project\n")
+        var moved: [String] = []
+        _ = try GitCheckpoint.restore(checkpoint, in: repo, now: Date(timeIntervalSince1970: 1_060)) { moved.append($0.path) }
+        XCTAssertEqual(moved, [])
+        XCTAssertEqual(read("nested/file.txt"), "its own project\n")
+    }
+
     func testOnlyTheNewestAreKept() throws {
         for index in 0..<(GitCheckpoint.keep + 3) {
             try write("a.txt", "\(index)\n")
