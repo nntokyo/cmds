@@ -146,8 +146,7 @@ final class ChatTranscriptView: NSView {
         itemViews = []
         items = []
         times = []
-        transcriptTurnStart = nil
-        queuedPrompts = []
+        transcriptTurn = TranscriptTurn()
         firstShown = nil
         openTools = []
         expandedTools = []
@@ -257,9 +256,15 @@ final class ChatTranscriptView: NSView {
     private let workingLabel = NSTextField(labelWithString: "")
     /// What the agent was seen doing, kept by the pane (`Pane.chatTurnClock`) so another chat view goes on counting.
     var turnClock = ChatTurnClock()
-    /// The transcript's start of the running turn (`ChatTranscript.turnStart`) and its prompts typed during a turn.
-    private var transcriptTurnStart: Date?
-    private var queuedPrompts = IndexSet()
+    /// The running turn as the transcript tells it (`ChatTranscript.inTurn`, `turnStart`, …), read with the items.
+    private var transcriptTurn = TranscriptTurn()
+
+    struct TranscriptTurn: Equatable {
+        var inTurn = false
+        var start: Date?
+        var marksEnds = false
+        var lastPrompt: Date?
+    }
     /// Items came while the reader was scrolled up.
     private var hasNew = false
     private var jumpState: (shows: Bool, new: Bool)?
@@ -603,15 +608,6 @@ final class ChatTranscriptView: NSView {
         return formatter
     }
 
-    /// The newest prompt's time in the session, the start of the turn it began; prompts typed during a turn (queued)
-    /// are inside it.
-    private var newestPromptTime: Date? {
-        for index in items.indices.reversed() where !queuedPrompts.contains(index) {
-            if case .prompt = items[index] { return times.indices.contains(index) ? times[index] : nil }
-        }
-        return nil
-    }
-
     /// Room kept below the conversation for the badge while it shows, so it never covers the newest line.
     private func keepRoomForBadge(_ shown: Bool) {
         let bottom = Self.stackBottomInset + (shown ? ceil(workingLabel.intrinsicContentSize.height) + 8 + 10 : 0)
@@ -627,22 +623,35 @@ final class ChatTranscriptView: NSView {
         let shown = composerState != nil && window != nil
         let state = composer.state
         let working = shown && state.working
+        let turn = transcriptTurn
         let now = Date()
-        // At rest: not working, no question (a permission question is asked during the turn), and the screen shows it.
-        if shown, !working, state.question == nil, !state.unsure { turnClock.sawRest(at: now) }
-        // While the turn is not yet over (a moment without the working line, the screen scrolled back): its room
-        // stays, so the conversation does not jump; the badge shows again where it was.
-        let turnOn = shown && state.question == nil && turnClock.workingSeenAt != nil
-        guard working || (turnOn && state.unsure) else {
+        if shown, !working {
+            if turn.marksEnds, !turn.inTurn {
+                // The transcript says the turn is over (also one that ended while nobody looked, or while the screen
+                // could not tell): rest at once.
+                turnClock.sawTurnEnded(at: now)
+            } else if state.question == nil, !state.unsure {
+                // At rest on screen: not working, no question (a permission is asked during the turn).
+                turnClock.sawRest(at: now)
+            }
+        }
+        // The screen cannot tell (scrolled back, a dialog): a badge already shown stays while the turn may still run.
+        let stillRunning = turn.marksEnds ? turn.inTurn
+            : turnClock.lastWorkingAt.map { now.timeIntervalSince($0) < 60 } ?? false
+        let badge = working || (shown && state.unsure && !workingBadge.isHidden && stillRunning)
+        guard badge else {
             if !workingBadge.isHidden {
                 workingBadge.isHidden = true
                 workingSpinner.stopAnimation(nil)
             }
-            keepRoomForBadge(turnOn)
+            // Until rest is sure (a moment without the working line): the room stays, so the conversation does not
+            // jump if the badge comes back.
+            keepRoomForBadge(shown && !state.unsure && state.question == nil && turnClock.workingSeenAt != nil)
             return
         }
         if working { turnClock.sawWorking(at: now) }
-        let start = turnClock.start([transcriptTurnStart, newestPromptTime], now: now)
+        let start = turnClock.start(transcript: turn.start, trusted: turn.marksEnds && turn.inTurn,
+                                    prompt: turn.lastPrompt, now: now)
         let seconds = max(0, now.timeIntervalSince(start)).rounded()
         let elapsed = Self.elapsedFormatter.string(from: seconds) ?? ""
         workingLabel.stringValue = String(localized: "\(composer.agentName) is working · \(elapsed)",
@@ -675,9 +684,10 @@ final class ChatTranscriptView: NSView {
             let changed = reader.read()
             let items = changed ? reader.transcript.items : nil
             let times = changed ? reader.transcript.times : nil
-            let queued = changed ? reader.transcript.queuedPrompts : nil
-            // A turn's end adds no item.
-            let turnStart = reader.transcript.turnStart
+            // A turn's end adds no item: read every time.
+            let transcript = reader.transcript
+            let turn = TranscriptTurn(inTurn: transcript.inTurn, start: transcript.turnStart,
+                                      marksEnds: transcript.marksTurnEnds, lastPrompt: transcript.lastPromptTime)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
@@ -687,8 +697,7 @@ final class ChatTranscriptView: NSView {
                         self.readAgain = true
                     } else {
                         if let times { self.times = times }
-                        if let queued { self.queuedPrompts = queued }
-                        self.transcriptTurnStart = turnStart
+                        self.transcriptTurn = turn
                         if let items { self.show(items) } else if !self.loaded { self.show([]) }
                         // The badge's time from what was just read, not from before the first read.
                         self.updateWorkingBadge()
