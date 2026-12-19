@@ -13,6 +13,7 @@ extension CLI {
         Command(name: "llm", usage: "llm [--host URL]",
                 summary: "Show the local model server (Ollama): its version, the models installed and the ones in memory.",
                 details: hostDetails, options: ["host"]) { ctx in
+            try ctx.args.expectPositionals(0...0, usage: "cmds llm [--host URL]")
             let client = try ollama(ctx)
             let status: (version: String, models: [OllamaModel], loaded: [OllamaLoadedModel])
             do {
@@ -46,6 +47,7 @@ extension CLI {
         Command(name: "llm list", usage: "llm list [--host URL]",
                 summary: "List the models installed on the local model server: name, size, parameters, quantization.",
                 details: hostDetails, options: ["host"]) { ctx in
+            try ctx.args.expectPositionals(0...0, usage: "cmds llm list [--host URL]")
             let client = try ollama(ctx)
             let models = try run { try await client.models() }
             if ctx.json { return ctx.printJSON(.array(models.map(json))) }
@@ -55,6 +57,7 @@ extension CLI {
         Command(name: "llm ps", usage: "llm ps [--host URL]",
                 summary: "List the models in the local model server's memory now, with the memory they take.",
                 details: hostDetails, options: ["host"]) { ctx in
+            try ctx.args.expectPositionals(0...0, usage: "cmds llm ps [--host URL]")
             let client = try ollama(ctx)
             let loaded = try run { try await client.loaded() }
             if ctx.json { return ctx.printJSON(.array(loaded.map(json))) }
