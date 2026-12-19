@@ -246,7 +246,11 @@ final class PaneQueueRunner {
         }
         if !lapsed.isEmpty {
             save()
-            for item in lapsed { onLapsed?(item) }
+            // On a turn of its own in the default mode (not inside an `add` that ticked, nor while a menu is open):
+            // what it does (a beep, a tab closed) does not run in the middle of another change.
+            RunLoop.main.perform(inModes: [.default]) { [weak self] in
+                MainActor.assumeIsolated { for item in lapsed { self?.onLapsed?(item) } }
+            }
         }
         // Waiting a day for a pane that is not open: it is not coming back (#919).
         let expired = queue.expired(now: now) { pane(tag: $0) != nil }

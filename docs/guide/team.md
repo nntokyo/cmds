@@ -191,13 +191,14 @@ Its **Workspaces** tab lists every workspace in the sidebar's order, under its g
 
 Its **…** button, or a right click on its card, goes to the workspace, renames it, moves it to a group (a new one, or
 out of its group), starts Claude Code or Codex in it, or closes it, asking first as the sidebar does when something
-still runs there. **Start** types the agent's command at the prompt of one of the workspace's terminals on this Mac
-that is ready for it now (the one you were in first; one whose agent exited counts): its own shell at an empty command
-line, with cmds' shell integration and nothing waiting for it. Else the command goes to a new terminal split off beside
-it in the workspace's folder. The keys stay where they are, and the command is typed only once the shell waits at an
-empty prompt; the card says **Starting…** until then, and one Start at a time goes to a workspace. When the shell is
-not ready within 30 seconds (counted by the clock, also across a quit or while the Mac sleeps), the Start is dropped
-rather than typed later: cmds beeps, the card says the agent did not start, and a terminal opened for it is closed
-again when nothing was typed in it. A Start still waiting when cmds quits is dropped at the next launch. It is offered
-for workspaces with a terminal or their folder on this Mac (an agent is not started over SSH).
+still runs there. **Start** runs the agent without putting a terminal in front of you: in a new terminal opened as a
+background tab beside the workspace's focused pane, in its folder. The layout stays as it is (a zoomed pane stays
+zoomed), and none of your terminals is typed into. The console switches to its Chat tab, which says the agent is
+starting and shows its conversation once it runs; talk to it there (the tab has its CLI, and **Show Pane** goes to
+it). The command is typed only once the new shell waits at an empty prompt; the card says **Starting…** until then,
+and one Start at a time goes to a workspace. When the shell is not ready within 30 seconds (counted by the clock,
+also while the Mac sleeps), the Start is dropped rather than typed later: cmds beeps, the card and the chat say the
+agent did not start (the chat then waits for you to choose an agent), and the tab is closed again when nothing was
+typed or run in it and it is not the workspace's last pane. A Start still waiting when cmds quits is dropped. It is
+offered for workspaces with a terminal or their folder on this Mac (an agent is not started over SSH).
 

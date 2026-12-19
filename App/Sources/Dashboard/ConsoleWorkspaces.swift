@@ -470,10 +470,13 @@ extension ConsoleWorkspaces {
     /// How long a card says a Start was dropped.
     static let notStartedShown: TimeInterval = 20
 
-    /// Terminals split off for a Start, by queue item: closed again when it is dropped and nothing was done in them.
+    /// The tabs opened for a Start, by queue item: closed again when it is dropped and nothing was done in them.
     private static var openedForStart: [String: String] = [:]
     /// Starts dropped lately, by workspace id: the agent's name and when.
     private static var notStarted: [String: (name: String, at: Date)] = [:]
+    /// A Start dropped (`startLapsed`): its tab's pane id and the agent's name, before the tab is closed (the console's
+    /// chat, which waits for that agent, says so).
+    static var onStartLapsed: ((_ paneID: String, _ name: String) -> Void)?
 
     /// The agent each workspace waits to start (a Start in its queue), by workspace id.
     static func startsWaiting(_ controller: AppController) -> [String: String] {
@@ -492,26 +495,15 @@ extension ConsoleWorkspaces {
         return entry.name
     }
 
-    private static func agentName(_ command: String) -> String {
+    static func agentName(_ command: String) -> String {
         startable.first { $0.command == command }?.name ?? command
     }
 
-    /// Ready for a Start now, as the pane queue will check before typing (#841): its own shell in front (not a nested
-    /// one, no agent suspended on it), with shell integration, at a command line the shell reported empty.
-    static func readyForStart(_ pane: Pane, now: Date = Date()) -> Bool {
-        guard let terminal = pane.terminal else { return false }
-        let (foreground, group) = pane.inputForeground(terminal, now: now)
-        guard foreground == .shell, let group, PaneProcessProbe.isOwnShell(group), !PaneProcessProbe.agentOnTerminal(of: group)
-        else { return false }
-        let prompt = terminal.shellPromptState
-        return (pane.lastCommand != nil || prompt?.atPrompt == true) && prompt?.isEmptyCommandLine == true
-    }
-
-    /// Starts `command` (an agent's, "claude") in the workspace, once at a time: typed at the prompt of one of its
-    /// terminals on this Mac that runs nothing and is ready now (the focused one first; one whose agent exited counts)
-    /// with nothing waiting for it, else of a new terminal split off beside it in its folder, which keeps the keyboard
-    /// where it is. The pane queue types it once the shell waits at an empty prompt (#841); not typed within
-    /// `startDeadline`, it is taken out (`startLapsed`). The pane it goes to.
+    /// Starts `command` (an agent's, "claude") in the workspace, once at a time, without putting a terminal in front of
+    /// you: in a new terminal opened as a background tab beside the workspace's focused pane, in its folder (the
+    /// layout, a zoomed pane included, stays as it is; none of your terminals is typed into). Talk to the agent in the
+    /// console's chat; the tab shows its CLI. The pane queue types the command once the new shell waits at an empty
+    /// prompt (#841); not typed within `startDeadline`, it is taken out (`startLapsed`). The new tab's pane id.
     @discardableResult
     static func start(_ command: String, in workspaceID: String, controller: AppController) throws -> String {
         guard let workspace = controller.workspace(id: workspaceID) else {
@@ -520,41 +512,25 @@ extension ConsoleWorkspaces {
         if startsWaiting(controller)[workspaceID] != nil {
             throw RPCError.invalidParams("an agent is already starting in this workspace")
         }
-        let members = controller.teamBoard.info(all: true, group: nil, caller: nil, forAgent: false, keepsTimer: false).members
-        let idle = Set(members.filter { member in
-            member.workspace == workspaceID
-                && ((member.kind == .terminal && member.program == nil) || (member.kind.isAgent && member.state == .stopped))
-        }.map(\.pane))
-        // Read now (the board's sample can be seconds old): nothing waiting for it, and ready as the queue will check.
-        let terminals = workspace.orderedPanes.filter { pane in
-            AppController.isScheduleTarget(pane) && idle.contains(pane.id) && controller.paneQueue.waitingCount(for: pane) == 0
+        guard let folder = workspace.agentStartFolder else {
+            throw RPCError.invalidParams("the workspace has no folder on this Mac to start an agent in")
         }
-        let ready = (terminals.first { $0.id == workspace.focusedPaneID }).map { [$0] + terminals } ?? terminals
-        let paneID: String
-        var opened: String?
-        if let pane = ready.first(where: { readyForStart($0) }) {
-            paneID = pane.id
-        } else {
-            guard let folder = workspace.agentStartFolder else {
-                throw RPCError.invalidParams("the workspace has no folder on this Mac to start an agent in")
-            }
-            // Beside the focused pane when it is on this Mac, else beside a local one; in the folder found, so an SSH
-            // pane next to it does not make the new terminal an SSH one.
-            let local = workspace.orderedPanes.filter { $0.ssh == nil && !$0.isClosing }
-            let beside = local.first { $0.id == workspace.focusedPaneID } ?? local.first ?? workspace.focusedPane
-            paneID = try controller.split(paneID: beside?.id, direction: .right, kind: .terminal, cwd: folder, focus: false).id
-            opened = paneID
+        // Beside the focused pane, whose group has the keys: the tab stays in the background there.
+        let panes = workspace.orderedPanes.filter { !$0.isClosing }
+        guard let beside = panes.first(where: { $0.id == workspace.focusedPaneID }) ?? panes.first else {
+            throw RPCError.notFound("the workspace has no pane")
         }
+        let paneID = try controller.newTab(paneID: beside.id, kind: .terminal, cwd: folder, focus: false, keepsZoom: true).id
         let item: PaneQueue.Item
         do {
             item = try controller.paneQueue.add(text: command, paneID: paneID, from: startSource, shell: true,
                                                 expiresAt: Date().addingTimeInterval(startDeadline)).item
         } catch {
-            // The terminal opened for it is not left behind empty.
-            if let opened { try? controller.closePane(id: opened) }
+            // The tab opened for it is not left behind empty.
+            try? controller.closePane(id: paneID, refocus: false)
             throw error
         }
-        if let opened { openedForStart[item.id] = opened }
+        openedForStart[item.id] = paneID
         notStarted[workspaceID] = nil
         return paneID
     }
@@ -569,19 +545,35 @@ extension ConsoleWorkspaces {
         }
     }
 
-    /// A Start dropped for want of a ready prompt: a beep, the card says so for a while, and a terminal split off for it
-    /// is closed again when nothing was typed or run in it.
+    /// A Start dropped for want of a ready prompt: a beep, the card and the chat say so, and its tab is closed again
+    /// when nothing was typed or run in it.
     static func startLapsed(_ item: PaneQueue.Item, controller: AppController) {
         NSSound.beep()
+        let name = agentName(item.text)
         let pane = controller.workspaces.lazy.flatMap(\.orderedPanes).first { $0.scheduleTag == item.paneTag }
-        if let pane { notStarted[pane.workspaceID] = (agentName(item.text), Date()) }
-        if let opened = openedForStart.removeValue(forKey: item.id), let pane, pane.id == opened, pane.lastCommand == nil,
-           pane.terminal?.lastKeyDownAt == nil, controller.paneQueue.waitingCount(for: pane) == 0 {
-            try? controller.closePane(id: opened)
+        if let pane {
+            notStarted[pane.workspaceID] = (name, Date())
+            onStartLapsed?(pane.id, name)
         }
-        // Starts typed or taken out otherwise need no pane kept for them.
+        if let opened = openedForStart.removeValue(forKey: item.id), let pane, pane.id == opened,
+           closesQuietly(pane, controller: controller) {
+            try? controller.closePane(id: opened, refocus: false)
+        }
+        // Starts typed or taken out otherwise need no tab kept for them.
         let waiting = Set(controller.paneQueue.queue.items.map(\.id))
         openedForStart = openedForStart.filter { waiting.contains($0.key) }
+    }
+
+    /// The tab of a dropped Start can go without a trace: nothing was typed or run in it, only its own shell runs
+    /// there (not a program a script started), nothing waits for it, and it is not its workspace's last pane (closing
+    /// that would close the workspace).
+    private static func closesQuietly(_ pane: Pane, controller: AppController) -> Bool {
+        guard pane.lastCommand == nil, pane.terminal?.lastKeyDownAt == nil, controller.paneQueue.waitingCount(for: pane) == 0,
+              let terminal = pane.terminal, let workspace = controller.workspace(id: pane.workspaceID),
+              workspace.panes.count > 1 else { return false }
+        let (foreground, group) = pane.inputForeground(terminal, now: Date())
+        guard foreground == .shell, let group else { return false }
+        return PaneProcessProbe.isOwnShell(group) && !PaneProcessProbe.agentOnTerminal(of: group)
     }
 }
 

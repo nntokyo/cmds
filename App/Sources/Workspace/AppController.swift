@@ -364,7 +364,7 @@ final class AppController {
                url: String? = nil, cwd: String? = nil, command: String? = nil, focus: Bool = true,
                ssh: SSHLaunch? = nil, file: PreviewTarget? = nil, account: ClaudeAccount? = nil,
                filesHost: String? = nil, recordOpener: Bool = false, asTab: Bool = false,
-               profile: String?? = nil) throws -> PaneInfo {
+               profile: String?? = nil, keepsZoom: Bool = false) throws -> PaneInfo {
         let source = try resolvePane(paneID)
         if account != nil, kind != .terminal || ssh != nil || (source.ssh != nil && cwd == nil && command == nil) {
             throw RPCError.invalidParams("an account is for local terminal panes (its config directory is on this Mac)")
@@ -402,7 +402,8 @@ final class AppController {
                             profile: browserProfile)
         }
         if recordOpener, source.kind == .terminal { pane.openedBy = source.id }
-        workspace.zoomedPaneID = nil
+        // `keepsZoom`: a tab opened in the background for the console's Start leaves the layout as it is.
+        if !keepsZoom { workspace.zoomedPaneID = nil }
         if asTab {
             // Without focus, a group whose tab has the keyboard gets it in the background.
             let keyboardHere = !focus && workspace.focusedPaneID.map(leaf.tabs.contains) == true
@@ -433,8 +434,10 @@ final class AppController {
     }
 
     /// Closes a pane; the split tree collapses. Closing the last pane closes the workspace. With `openedBy`, only a
-    /// pane opened from that terminal pane (`Pane.openedBy`; `cmds mcp` close_pane, #165).
-    func closePane(id: String?, openedBy: String? = nil) throws {
+    /// pane opened from that terminal pane (`Pane.openedBy`; `cmds mcp` close_pane, #165). `refocus` false: the keys
+    /// stay where they are (a pane closed by itself while you type elsewhere, as the console's Start that ran out of
+    /// time; the content area still keeps them when they were in it).
+    func closePane(id: String?, openedBy: String? = nil, refocus: Bool = true) throws {
         let pane = try resolvePane(id)
         if let openedBy, pane.openedBy != openedBy {
             throw RPCError.invalidParams("pane \(pane.id) was not opened from pane \(openedBy)")
@@ -453,7 +456,7 @@ final class AppController {
         }
         if workspace.focusedPaneID == pane.id, let next = next() { applyFocus(next, in: workspace) }
         emit(.workspace(id: workspace.id))
-        if workspace.id == selectedWorkspaceID { refocusSelectedPaneView() }
+        if refocus, workspace.id == selectedWorkspaceID { refocusSelectedPaneView() }
     }
 
     /// With `openedBy` (`cmds mcp` terminal_send, #171): only into a pane opened from that terminal pane.

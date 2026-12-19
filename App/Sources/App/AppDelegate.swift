@@ -134,6 +134,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // A console Start not typed yet is not kept for the next launch (an older cmds would type it there later).
+        controller.paneQueue.cancelWaiting(from: ConsoleWorkspaces.startSource)
         metadataMonitor?.stop()
         apiServer?.stop()
         controller.scheduleRunner.stop()

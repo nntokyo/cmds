@@ -102,6 +102,8 @@ final class ConsoleViewController: NSViewController {
         }
         // Esc leaves the console's chat for the pane you were in (it does not switch workspaces).
         chat.onEscape = { AppController.shared.focusSelectedPaneView() }
+        // A Start ran out of time: the chat waiting for that agent says so.
+        ConsoleWorkspaces.onStartLapsed = { [weak self] paneID, name in self?.chat.startLapsed(paneID: paneID, name: name) }
         root.addSubview(tabs)
         for content in [overview, chat, workspaces] as [NSView] {
             root.addSubview(content)
@@ -137,7 +139,7 @@ final class ConsoleViewController: NSViewController {
         stateObserver = NotificationCenter.default.addObserver(forName: .cmdsStateDidChange, object: AppController.shared,
                                                                queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                guard let self, self.tab == .workspaces, self.isShown,
+                guard let self, self.tab == .workspaces, self.isShown, self.isInView,
                       let change = note.userInfo?["change"] as? StateChange else { return }
                 switch change {
                 case .workspaces, .workspace: self.refreshSoon()
@@ -155,17 +157,19 @@ final class ConsoleViewController: NSViewController {
     private var stateObserver: NSObjectProtocol?
     private var refreshPending = false
 
-    /// A read shortly, once for any number of calls before it.
+    /// The Workspaces tab read shortly, once for any number of calls before it; in the default run loop mode, as the
+    /// timer (not while a menu is open or a divider is dragged), and only while it shows in view.
     private func refreshSoon() {
         guard !refreshPending else { return }
         refreshPending = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+        let timer = Timer(timeInterval: 0.15, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.refreshPending = false
-                if self.isShown { self.refresh() }
+                if self.isShown, self.isInView, self.tab == .workspaces { self.refresh() }
             }
         }
+        RunLoop.main.add(timer, forMode: .default)
     }
 
     /// Shown: a read now (when its window is in view) and every few seconds; hidden: none. While its window is hidden
@@ -265,7 +269,11 @@ final class ConsoleViewController: NSViewController {
         newGroup: { [weak self] id in self?.ifOpen(id) { self?.sidebar?.promptNewGroup(for: [id]) } },
         close: { [weak self] id in self?.ifOpen(id) { self?.sidebar?.confirmClose(workspaceID: id) } },
         start: { [weak self] id, command in
-            self?.act { try ConsoleWorkspaces.start(command, in: id, controller: AppController.shared) }
+            guard let self else { return }
+            do { try self.startAgent(command, in: id) } catch {
+                NSSound.beep()
+                if self.isShown { self.refresh() }
+            }
         },
         talk: { [weak self] pane in self?.talk(to: pane) },
         showPane: { [weak self] pane in self?.go(to: pane) },
@@ -293,6 +301,17 @@ final class ConsoleViewController: NSViewController {
             return
         }
         ask()
+    }
+
+    /// A Start (#1118): the agent runs in a background tab of the workspace, and the chat waits for it, so you talk to
+    /// it here, not in a terminal. The tab's pane id.
+    @discardableResult
+    func startAgent(_ command: String, in workspaceID: String) throws -> String {
+        let paneID = try ConsoleWorkspaces.start(command, in: workspaceID, controller: AppController.shared)
+        chat.awaitStart(of: paneID, name: ConsoleWorkspaces.agentName(command))
+        select(.chat, persist: true)
+        chat.focusMessageBox()
+        return paneID
     }
 
     /// `work`, then the tab read again at once; a beep when it cannot be done (the workspace closed meanwhile).

@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Starting %@… Its conversation shows here once it runs." : {
+      "comment" : "console chat (#1118): an agent started from the console's Workspaces tab, not running yet; %@ is its name (Claude Code)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を起動しています…起動すると、ここに会話が表示されます。"
+          }
+        }
+      }
+    },
     "%@ did not start: no terminal was ready in time" : {
       "comment" : "console workspaces (#1118): a Start dropped after 30 s without a ready shell prompt",
       "localizations" : {

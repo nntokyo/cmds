@@ -502,7 +502,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         case "stop": actions.stop(pane)
         case "start":
             do {
-                let started = try ConsoleWorkspaces.start(request.command ?? "claude", in: id, controller: AppController.shared)
+                // As the menu item does: the chat then waits for the agent.
+                let started = try console.startAgent(request.command ?? "claude", in: id)
                 state["started_in"] = .string(started)
             } catch {
                 state["error"] = .string("\(error)")

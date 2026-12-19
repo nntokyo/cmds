@@ -367,14 +367,16 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   Its Workspaces tab: `tab: "workspaces"` gives `workspaces` (each workspace's group, panes by kind, agents, programs,
   last command), and `ws_do` runs what its menu items and buttons do (docs/reference/api.md). An agent without a real
   CLI: `(exec -a claude sleep 900)` in a test terminal reads as Claude Code (idle). Start with a harmless
-  `ws_command` (`echo ok`): typed at an idle terminal's prompt, or in a new split when every terminal runs a program;
-  `cmds read --pane <started_in>` shows it ran; a second Start while one waits gives `error` ("already starting"), and
-  text left on the prompt line (`cmds send` without `--enter`) makes Start use a new split instead; to keep a Start
-  waiting, give it a terminal that is not ready yet (a split made a moment before), or watch `starting` for the 30
-  seconds after which it is dropped (`not_started` on its workspace, a beep; the queue checks the deadline by the
-  clock). Do not leave a real `claude` waiting: it would start once the prompt is ready. `rename`, `new_group` and a `close` with something running open a sheet
-  (`sheet: true`; `dismiss_sheet: true` cancels it). `png` draws the tab from its model first: a background window
-  gets no display cycles, so a plain picture would show the state before the last change.
+  `ws_command` (`echo ok`): typed in a new background tab beside the focused pane (`pane.list` shows it; the layout
+  and the zoom stay; your terminals are never typed into), and the console's chat waits for it (`chat.awaiting`, its
+  note says it is starting); `cmds read --pane <started_in>` shows it ran; a second Start while one waits gives
+  `error` ("already starting"). To keep a Start waiting, make the new shell slow to get ready (a login shell that
+  sleeps), or watch `starting` for the 30 seconds after which it is dropped (`not_started` on its workspace and in
+  the chat's note, a beep, the tab closed when nothing ran in it; the queue checks the deadline by the clock). Do not
+  leave a real `claude` waiting: it would start once the prompt is ready. `rename`, `new_group` and a `close` with
+  something running open a sheet (`sheet: true`; `dismiss_sheet: true` cancels it). `png` draws the tab from its
+  model first: a background window gets no display cycles, so a plain picture would show the state before the last
+  change.
 - `debug.sidebar_width {width?}` (DEBUG builds) moves the sidebar's edge to `width` (omitted: only reads) and gives
   `{width, fitting, minimum, maximum}`: the width then, the narrowest its content allows and the limits. With a
   schedule whose name is 64 characters long, `fitting` must stay below `minimum` and every width from 180 to 420
