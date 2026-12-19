@@ -305,6 +305,19 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    (1007); drag and drop of files as quoted paths; focus reports. Mouse events go to the program while it reports
    the mouse, and to selection and links while it does not or with Shift held, as in libghostty. The Japanese input
    method is tested by hand on every change of this PR.
+   Scrolling back is in (`VTScreen+Viewport`, `VTScrollWheel`): the viewport follows the output or is pinned to a
+   row kept in absolute rows like the selection, so output keeps the same rows shown and rows pruned away leave it at
+   the top; scrolling to or past the grid's top row, a resize that brings the pinned row into the grid, an erased
+   history (ED 3) and a full reset follow the output again, as `PageList` does; each screen keeps its own viewport
+   and the alternate screen always follows. `scrollViewport` takes `PageList.Scroll`'s active, top, row, delta_row
+   and delta_prompt; the reads (`visibleText`, `visibleStyledRows`, `historyRows`, `scrollbar` with the real offset,
+   `visibleFrame`, the cursor's viewport cell) and the mouse's cells follow it. The wheel goes as
+   `Surface.scrollCallback` sends it: cursor keys on the alternate screen with mode 1007 (on by default) and no mouse
+   reporting, wheel buttons 4–7 to a program that reports the mouse, else the viewport, with
+   `mouse-scroll-multiplier`'s defaults (precise ×1, discrete ×3, macOS ticks at least one). A key that sends
+   something, typed or sent text and a paste go back to the output (`scroll-to-bottom = keystroke`; output does
+   not). `scroll(toRow:)` moves the viewport, and the engine's search scrolls the selected hit to the top when none
+   of its rows is shown (`TerminalSearch.select` with `if_needed`). Not yet: autoscroll while a drag passes the edge.
 6. **Selection and copy** (CmdsCore model, app gestures): character, word (`selection_codepoints.zig` word
    boundaries) and line selection, rectangular with Option, selection kept while output scrolls it, scrolling while
    a drag passes the edge, copy with soft wraps joined as `screenText` joins them.
@@ -348,8 +361,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    rows, which only a needle with line breaks sees); a selected hit that scrolled into the history stays selected
    (libghostty can move it to the newest when the page leaves its active area); a resize, a cleared scrollback, a
    reset or a screen switch search again with nothing selected (libghostty keeps a per-screen search across a
-   switch); a hit ending on a wide character also covers its tail column; scrolling the viewport to the selected hit
-   is the view's job. The find bar drives it through `TerminalSurface.search`/`navigateSearch`/`endSearch`; the view
+   switch); a hit ending on a wide character also covers its tail column. Selecting a hit scrolls the viewport to it
+   when none of its rows is shown, as libghostty does. The find bar drives it through `TerminalSurface.search`/`navigateSearch`/`endSearch`; the view
    draws the hits in libghostty's default `search-background` (#FFE082) and `search-selected-background` (#F2A57E)
    with black text, reading rows, selection and hits under one hold of the lock (`VTSession.visibleFrame`); every
    select is reported again, as libghostty's search thread does.

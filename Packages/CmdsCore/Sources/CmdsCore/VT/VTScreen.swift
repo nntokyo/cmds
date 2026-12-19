@@ -85,6 +85,8 @@ public struct VTScreen: Sendable {
             scrollback.setLimit(scrollbackLimit)
             // The oldest rows dropped by a smaller limit leave the top of the primary screen's rows.
             if !onAlternateScreen { removedRows += before - scrollback.count }
+            else { shiftInactiveViewport(removed: before - scrollback.count) }
+            normalizeViewport()
         }
     }
     /// Rows gone from the top of the shown screen's rows (history then grid) so far: evicted from a full history,
@@ -94,6 +96,9 @@ public struct VTScreen: Sendable {
     public internal(set) var removedRows = 0
     /// The selection in absolute rows (see `removedRows`); read and set through `selection`.
     var selectionAnchor: VTSelection?
+    /// The viewport's top row in absolute rows (see `removedRows`) while it is scrolled back; nil while it follows
+    /// the output (`VTScreen+Viewport`).
+    var viewportPin: Int?
     public internal(set) var cursorRow = 0
     public internal(set) var cursorColumn = 0
     /// The last column was written with autowrap on: the next character wraps first (DEC's pending wrap).
@@ -130,6 +135,9 @@ public struct VTScreen: Sendable {
         var originMode: Bool
         var semantic = VTSemantic.output
         var semanticEndsAtEOL = false
+        /// The primary screen's viewport top as a screen row while the alternate screen is shown (nil: following
+        /// the output).
+        var viewportRow: Int?
     }
     /// OSC 8 link of the text being printed, 0: none.
     var link: Int32 = 0
@@ -621,6 +629,9 @@ public struct VTScreen: Sendable {
             // The history's rows leave the top of the primary screen's rows (the alternate screen has none).
             if !onAlternateScreen { removedRows += scrollback.count }
             scrollback.removeAll()
+            // The primary screen, kept while the alternate one is shown, follows the output again: no history.
+            if onAlternateScreen { inactive.viewportRow = nil }
+            normalizeViewport()
         default: break
         }
     }
@@ -758,8 +769,12 @@ public struct VTScreen: Sendable {
         cluster = nil
         // Each switch clears the selection of the screen shown next, as libghostty's `switchScreen` does.
         selectionAnchor = nil
+        // Each screen keeps its viewport, as each of libghostty's screens has its own: the primary screen's is kept
+        // as a screen row while the alternate screen (which has no history to scroll) is shown.
+        let primaryViewport = alternate ? viewportPin.map { max($0 - removedRows, 0) } : inactive.viewportRow
         let shown = ScreenState(grid: grid, saved: saved, scrollTop: scrollTop, scrollBottom: scrollBottom,
-                                originMode: originMode, semantic: semantic, semanticEndsAtEOL: semanticEndsAtEOL)
+                                originMode: originMode, semantic: semantic, semanticEndsAtEOL: semanticEndsAtEOL,
+                                viewportRow: alternate ? primaryViewport : nil)
         grid = inactive.grid
         saved = inactive.saved
         scrollTop = inactive.scrollTop
@@ -769,9 +784,20 @@ public struct VTScreen: Sendable {
         (semantic, semanticEndsAtEOL) = (inactive.semantic, inactive.semanticEndsAtEOL)
         inactive = shown
         onAlternateScreen = alternate
+        viewportPin = alternate ? nil : primaryViewport.map { removedRows + $0 }
+        normalizeViewport()
         pendingWrap = false
         // In origin mode the cursor must stay inside the screen's own region.
         if originMode { cursorRow = min(max(cursorRow, scrollTop), scrollBottom) }
+    }
+
+    /// The primary screen's viewport kept while the alternate screen is shown, after `removed` of its oldest history
+    /// rows went: it keeps its row, stays at the top when that row went, and follows the output when no history row
+    /// is left above the grid.
+    mutating func shiftInactiveViewport(removed: Int) {
+        guard removed > 0, let row = inactive.viewportRow else { return }
+        let shifted = max(row - removed, 0)
+        inactive.viewportRow = shifted < scrollback.count ? shifted : nil
     }
 
     /// Blanks the shown screen (1047 leaving, 1049 entering), with the current background.

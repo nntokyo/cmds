@@ -189,9 +189,13 @@ public final class VTSession: @unchecked Sendable {
     /// Whether the program reports the mouse at all (else the view selects text).
     public var reportsMouse: Bool { lock.withLock { terminal.mouseTracking != nil } }
 
-    /// Pasted text, framed or with newlines as returns as the terminal's mode asks.
+    /// Pasted text, framed or with newlines as returns as the terminal's mode asks. The viewport goes back to the
+    /// output, as libghostty's paste always scrolls to the bottom.
     public func paste(_ text: String) {
-        lock.withLock { _ = enqueueWrite(terminal.paste(Array(text.utf8))) }
+        lock.withLock {
+            terminal.screen.scrollViewport(.active)
+            _ = enqueueWrite(terminal.paste(Array(text.utf8)))
+        }
     }
 
     /// The view gained or lost focus.
