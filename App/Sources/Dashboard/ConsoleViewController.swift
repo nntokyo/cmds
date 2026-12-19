@@ -37,6 +37,8 @@ final class ConsoleViewController: NSViewController {
     var isShown = false {
         didSet {
             guard isShown != oldValue else { return }
+            // Hidden with the keys in its chat: they go back to the workspace (typing would reach a chat not shown).
+            if !isShown { chat.giveBackKeyboard() }
             updateReading()
         }
     }
@@ -48,6 +50,8 @@ final class ConsoleViewController: NSViewController {
 
     override func loadView() {
         let root = ConsoleBackground()
+        // Its colour is drawn by its layer (`updateLayer`), also in a picture of it taken off screen.
+        root.wantsLayer = true
         root.setAccessibilityElement(true)
         root.setAccessibilityRole(.group)
         root.setAccessibilityLabel(String(localized: "Console", comment: "console (#1118): VoiceOver name of the sidebar at the right of the main window"))
@@ -55,6 +59,7 @@ final class ConsoleViewController: NSViewController {
         for tab in Tab.allCases { tabs.setLabel(tab.title, forSegment: tab.rawValue) }
         tabs.trackingMode = .selectOne
         tabs.segmentDistribution = .fillEqually
+        tabs.setAccessibilityLabel(String(localized: "Console view", comment: "console (#1118): VoiceOver name of its tabs (Overview, Chat)"))
         tabs.target = self
         tabs.action = #selector(tabClicked(_:))
         tabs.translatesAutoresizingMaskIntoConstraints = false
@@ -66,6 +71,11 @@ final class ConsoleViewController: NSViewController {
         overview.translatesAutoresizingMaskIntoConstraints = false
         chat.translatesAutoresizingMaskIntoConstraints = false
         chat.onShowPane = { [weak self] paneID in self?.go(to: paneID) }
+        // The chosen agent's pane closed: the agents read again now, so another is chosen at once.
+        chat.onStale = { [weak self] in
+            guard let self, self.isShown else { return }
+            self.refresh()
+        }
         // Esc leaves the console's chat for the pane you were in (it does not switch workspaces).
         chat.onEscape = { AppController.shared.focusSelectedPaneView() }
         root.addSubview(tabs)
@@ -128,6 +138,7 @@ final class ConsoleViewController: NSViewController {
         self.tab = tab
         tabs.selectedSegment = tab.rawValue
         overview?.isHidden = tab != .overview
+        if tab != .chat { chat.giveBackKeyboard() }
         chat.isHidden = tab != .chat
         if persist { AppSettings.shared.defaults.set(tab.rawValue, forKey: Self.tabDefaultsKey) }
         if isShown { refresh() }

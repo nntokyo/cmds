@@ -222,6 +222,7 @@ extension AppController {
     /// messages. The pane's own chat over its terminal (`showChat`) and the console's (#1118) add what differs.
     func makeChatView(_ pane: Pane, source: ChatSource, path: String?) -> ChatTranscriptView {
         let view = ChatTranscriptView(path: path ?? "", format: source.format)
+        pane.chatViews.add(view)
         if path == nil { view.pendingPath = { [weak pane] in pane?.chatSource?.path } }
         view.sessionKey = source.key
         setChatCommands(view, pane, source)
@@ -314,14 +315,17 @@ extension AppController {
     /// in when not the pane's own (the console's, #1118), which says it too.
     func chatSend(_ pane: Pane, _ text: String, from origin: ChatTranscriptView? = nil, sent: ((Bool) -> Void)? = nil) -> Bool {
         pane.terminal?.noteHumanInput()
-        guard pane.chatComposerState.blocked == nil, let terminal = pane.terminal,
+        // One message at a time: another chat view, the phone or the reply panel waits for this one's Return.
+        guard !pane.chatSendInFlight, pane.chatComposerState.blocked == nil, let terminal = pane.terminal,
               let message = ChatMessageText.pasteable(text) else { return false }
+        pane.chatSendInFlight = true
         terminal.pasteText(message)
         DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [weak pane, weak origin] in
             guard let pane else {
                 sent?(false)
                 return
             }
+            pane.chatSendInFlight = false
             let mayPress = pane.chatMayPressReturn(message)
             if mayPress { pane.terminal?.sendText("\r") }
             for view in Self.chatViews(of: pane, and: origin) { view.updateComposer() }
@@ -331,10 +335,13 @@ extension AppController {
         return true
     }
 
-    /// The pane's own chat view and `other` (the console's), each once.
+    /// Every chat view of the pane (its own, the console's) and `other`, each once.
     private static func chatViews(of pane: Pane, and other: ChatTranscriptView?) -> [ChatTranscriptView] {
-        var views = [pane.chatView, other].compactMap { $0 }
-        if views.count == 2, views[0] === views[1] { views.removeLast() }
+        var views: [ChatTranscriptView] = []
+        for view in pane.chatViews.allObjects + [pane.chatView, other].compactMap({ $0 })
+        where !views.contains(where: { $0 === view }) {
+            views.append(view)
+        }
         return views
     }
 

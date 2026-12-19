@@ -169,7 +169,9 @@ conversation and send it an instruction, answer its questions with their buttons
 chat view. A click on an agent in the overview picks it and opens the tab; an agent whose conversation the chat cannot
 show (another agent CLI, a Claude Code session before its first message) goes to its pane instead, as **Show Pane**
 does when you pick one. **Show CLI** goes to the agent's pane and its terminal, in whichever workspace that is. Esc,
-with nothing to stop or answer, gives the keys back to the pane you were in; ⌘F searches the console's chat while you
-type in it. The tab you chose stays after cmds restarts. While the console is hidden or shows its overview, the chat
-reads nothing.
+with nothing to stop or answer, gives the keys back to the pane you were in, as switching to the overview or hiding
+the console does; ⌘F searches the console's chat while you type in it. A message you typed for one agent and did not
+send is still there when you pick that agent again. One message goes to an agent at a time: sent from the console, its
+pane's chat or the phone while another is still being entered, it stays in its box. The tab you chose stays after cmds
+restarts. While the console is hidden or shows its overview, the chat reads nothing.
 

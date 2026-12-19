@@ -25,6 +25,10 @@ final class ConsoleChatView: NSView {
     var onShowPane: ((String) -> Void)?
     /// Esc in the chat with nothing to stop or answer: the keys back to the workspace.
     var onEscape: (() -> Void)?
+    /// The chosen pane is gone (closed): the agents are to be read again.
+    var onStale: (() -> Void)?
+    /// What was typed for an agent and not sent, kept while another is chosen.
+    private var drafts: [String: String] = [:]
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -71,7 +75,10 @@ final class ConsoleChatView: NSView {
 
     /// The agents to choose from, in the overview's order (the ones that need you first). The chosen one stays while it
     /// is listed; without one, the first that needs you, else the focused pane's agent, else the first.
-    func update(agents: [DashboardSnapshot.Agent]) {
+    func update(agents listedAgents: [DashboardSnapshot.Agent]) {
+        // Only panes there now (the team board may still list one just closed).
+        let agents = listedAgents.filter { AppController.shared.pane(id: $0.id) != nil }
+        drafts = drafts.filter { id, _ in AppController.shared.pane(id: id) != nil }
         let items = zip(agents, Self.titles(agents)).map { (id: $0.id, title: $1) }
         if items.map(\.id) != listed.map(\.id) || items.map(\.title) != listed.map(\.title) {
             picker.removeAllItems()
@@ -111,8 +118,15 @@ final class ConsoleChatView: NSView {
         if let paneID { onShowPane?(paneID) }
     }
 
+    /// The keys to the message box; to the console itself while it shows a note (not left in a terminal).
     func focusMessageBox() {
-        chat?.focusMessageBox()
+        if let chat { chat.focusMessageBox() } else { holdKeyboard() }
+    }
+
+    /// The keys back to the workspace's pane when they are in the console's chat (the chat hidden).
+    func giveBackKeyboard() {
+        guard hasKeyboard(self) else { return }
+        AppController.shared.focusSelectedPaneView()
     }
 
     @objc private func picked(_ sender: NSPopUpButton) {
@@ -124,11 +138,17 @@ final class ConsoleChatView: NSView {
     /// The chosen pane's conversation: a view made for it, following its session; a note when it has none yet. The
     /// keyboard stays in the console when the chat it was in is replaced.
     private func showChat() {
-        let hadKeyboard = chat.map(hasKeyboard) ?? false
+        // The keys in the console (its chat, its menu, itself while it showed a note) stay in it.
+        let hadKeyboard = hasKeyboard(self)
         guard let paneID, let pane = AppController.shared.pane(id: paneID) else {
             removeChat()
             showEmpty(String(localized: "No agent is running.", comment: "console chat (#1118): no agent pane to talk to"))
             if hadKeyboard { holdKeyboard() }
+            if self.paneID != nil {
+                // Its pane closed: another agent now, not at the console's next read.
+                self.paneID = nil
+                DispatchQueue.main.async { [weak self] in self?.onStale?() }
+            }
             return
         }
         guard let source = pane.chatSource else {
@@ -147,6 +167,7 @@ final class ConsoleChatView: NSView {
         }
         removeChat()
         let view = AppController.shared.makeChatView(pane, source: source, path: source.path)
+        if let draft = drafts.removeValue(forKey: paneID) { view.composer.draft = draft }
         // As the pane's own chat: the same view reads the pane's other session; no session any more: the note.
         view.onSessionChanged = { [weak self, weak view] in
             guard let self, let view, self.chat === view else { return }
@@ -191,6 +212,10 @@ final class ConsoleChatView: NSView {
     }
 
     private func removeChat() {
+        if let chat, let chatPaneID {
+            // Typed and not sent: back when this agent is chosen again.
+            drafts[chatPaneID] = chat.composer.draft.isEmpty ? nil : chat.composer.draft
+        }
         chat?.removeFromSuperview()
         chat = nil
         chatPaneID = nil

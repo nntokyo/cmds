@@ -18228,6 +18228,17 @@
         }
       }
     },
+    "Console view" : {
+      "comment" : "console (#1118): VoiceOver name of its tabs (Overview, Chat)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンソールの表示"
+          }
+        }
+      }
+    },
     "Show Pane" : {
       "comment" : "console chat (#1118): button that goes to the chosen agent's pane, which has no conversation to show in the console",
       "localizations" : {

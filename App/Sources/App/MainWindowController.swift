@@ -449,6 +449,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         if let chose { state["chose"] = .bool(chose) }
         if let pressedShowPane { state["pressed_show_pane"] = .bool(pressedShowPane) }
         state["focused_pane"] = AppController.shared.focusedPane.map { .string($0.id) } ?? .null
+        // Where the window's keys are: in the console, or (`keys_in_pane`) in the focused pane's view.
+        let responder = window?.firstResponder as? NSView
+        state["keys_in_console"] = .bool(console.viewIfLoaded.map { responder?.isDescendant(of: $0) == true } ?? false)
+        state["keys_in_pane"] = .bool(AppController.shared.focusedPane.map { responder?.isDescendant(of: $0.container) == true } ?? false)
         state["selected_workspace"] = AppController.shared.selectedWorkspaceID.map(JSONValue.string) ?? .null
         // Read now for the drawing: a test window behind others is not in view, where the console does not read.
         if png, isConsoleShown { console.refresh() }
