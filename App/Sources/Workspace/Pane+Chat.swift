@@ -244,6 +244,12 @@ extension AppController {
             self.chatStop(pane)
         }
         view.composer.onTyping = { [weak pane] in pane?.terminal?.noteHumanInput() }
+        view.composer.liveState = { [weak pane] in pane?.chatComposerState ?? ChatComposerView.State() }
+        view.composer.onScrollTranscript = { [weak view] selector in view?.scrollTranscript(selector) ?? false }
+        view.onCancelQuestion = { [weak pane] in
+            pane?.terminal?.noteHumanInput()
+            pane?.terminal?.typeText("\u{1B}")
+        }
         view.currentSessionKey = { [weak pane] in pane?.chatSource?.key }
         // Another session here now (`/clear`, `/new`, a new `claude`, an account switch, Codex started after Claude
         // Code): its file once it exists; the old one stays until then. No session any more: back to the terminal.
