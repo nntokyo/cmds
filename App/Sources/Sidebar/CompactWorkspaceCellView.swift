@@ -121,7 +121,7 @@ final class CompactWorkspaceCellView: NSTableCellView {
             switch level {
             case .critical: color = .systemRed
             case .warning: color = .systemOrange
-            case .normal: color = agent == nil ? nil : NSColor.secondaryLabelColor.withAlphaComponent(agent?.isStale == true ? 0.3 : 0.6)
+            case .normal: color = agent == nil ? nil : NSColor.secondaryLabelColor.dynamicAlpha(agent?.isStale == true ? 0.3 : 0.6)
             }
             statusBar.isHidden = color == nil
             effectiveAppearance.performAsCurrentDrawingAppearance {

@@ -155,8 +155,7 @@ final class TerminalFindMarker: NSView {
         wantsLayer = true
         layer?.borderWidth = 2
         layer?.cornerRadius = 3
-        layer?.borderColor = NSColor.systemOrange.cgColor
-        layer?.backgroundColor = NSColor.systemOrange.withAlphaComponent(0.25).cgColor
+        LayerColors.set(self, background: NSColor.systemOrange.dynamicAlpha(0.25), border: .systemOrange)
         setAccessibilityIdentifier("terminal-find-marker")
     }
 

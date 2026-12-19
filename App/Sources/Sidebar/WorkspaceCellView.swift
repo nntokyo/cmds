@@ -119,7 +119,7 @@ final class WorkspaceCellView: NSTableCellView {
         closeButton.translatesAutoresizingMaskIntoConstraints = false
 
         topicLabel.font = Self.detailFont
-        topicLabel.textColor = .labelColor.withAlphaComponent(0.85)
+        topicLabel.textColor = .labelColor.dynamicAlpha(0.85)
         topicLabel.lineBreakMode = .byTruncatingMiddle
         topicLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         for label in [hostLabel, branchLabel, directoryLabel, portsLabel] {
@@ -145,7 +145,7 @@ final class WorkspaceCellView: NSTableCellView {
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
         notificationLabel.font = Self.detailFont
-        notificationLabel.textColor = .labelColor.withAlphaComponent(0.8)
+        notificationLabel.textColor = .labelColor.dynamicAlpha(0.8)
         notificationLabel.maximumNumberOfLines = 2
         notificationLabel.lineBreakMode = .byWordWrapping
         notificationLabel.cell?.truncatesLastVisibleLine = true
@@ -580,7 +580,7 @@ final class WorkspaceCellView: NSTableCellView {
             var font = usageFont
             switch part.style {
             case .name:
-                color = .labelColor.withAlphaComponent(0.85)
+                color = .labelColor.dynamicAlpha(0.85)
                 font = NSFont.monospacedDigitSystemFont(ofSize: SidebarTextSize.size(10.5), weight: .medium)
             case .label, .separator: color = .tertiaryLabelColor
             case .value: color = .secondaryLabelColor
