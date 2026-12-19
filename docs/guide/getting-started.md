@@ -19,6 +19,10 @@ build from source as described in the [README](../../README.md#build-from-source
 5. Optional: **cmds › Install Command Line Tool…** links `/usr/local/bin/cmds` to the CLI inside the app (asks for an
    administrator password if needed), so `cmds` also works in other terminals. Terminals inside cmds have it already.
 
+On the first launch cmds asks what you want to start with: **Run AI Agents Here** opens this guide beside the
+terminal, **Watch from My iPhone…** opens the iPhone pairing, **Just a Terminal** closes the question. **Help › Getting
+Started** asks again.
+
 ## Your first workspace
 
 cmds opens with one workspace: a terminal in your home directory, listed as a vertical tab in the sidebar.

@@ -17953,6 +17953,72 @@
         }
       }
     },
+    "Getting Started" : {
+      "comment": "Help menu (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "はじめに"
+          }
+        }
+      }
+    },
+    "Just a Terminal" : {
+      "comment": "First-run chooser (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターミナルだけ使う"
+          }
+        }
+      }
+    },
+    "Watch from My iPhone…" : {
+      "comment": "First-run chooser (#1096): opens the iPhone pairing",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone から見守る…"
+          }
+        }
+      }
+    },
+    "Run AI Agents Here" : {
+      "comment": "First-run chooser (#1096): opens the guide beside the terminal",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここで AI エージェントを使う"
+          }
+        }
+      }
+    },
+    "What would you like to start with? Help › Getting Started shows this again." : {
+      "comment": "First-run chooser (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何から始めますか？ ヘルプ › はじめに で、もう一度表示できます。"
+          }
+        }
+      }
+    },
+    "Welcome to cmds" : {
+      "comment": "First-run chooser (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cmds へようこそ"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {

@@ -401,6 +401,11 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         guard let pane = controller.focusedPane, controller.requestResume(pane) == nil else { return NSSound.beep() }
     }
 
+    /// Help › Getting Started: the first-run chooser again (#1096).
+    @objc func showGettingStarted(_ sender: Any?) {
+        FirstRunChooser.present(in: windowController?.window, controller: controller)
+    }
+
     /// Pane › Restore Checkpoint… (#1096): the focused terminal's project back to before an agent's turn.
     @objc func restoreCheckpoint(_ sender: Any?) {
         guard let pane = focusedTerminalPane else { return NSSound.beep() }

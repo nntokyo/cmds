@@ -63,10 +63,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ])
 
         windowController.showWindow(nil)
+        // Read before loading: a session file of an earlier run means cmds was used before (#1096 first run).
+        let hadSession = FileManager.default.fileExists(atPath: SessionStore.fileURL.path)
         if let session = SessionStore.load(), !session.workspaces.isEmpty {
             controller.restore(session)
         } else {
             controller.createWorkspace()
+            // A new user: what to start with (#1096), once the window is up.
+            if FirstRunChooser.shouldShow(hadSession: hadSession) {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    FirstRunChooser.present(in: self.windowController.window, controller: self.controller)
+                }
+            }
         }
         // Background browser tabs unused for a while are unloaded (#375).
         controller.startTabSuspension()
