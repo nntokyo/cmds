@@ -315,6 +315,33 @@ final class VTSearchTests: XCTestCase {
         XCTAssertEqual(VTSearch.find(Array("abcd\n".utf8), in: screen, rows: first..<first + 1).count, 0)
     }
 
+    func testHitAcrossBlankWrappedRowsIsFoundFromItsLastRow() {
+        // "a" and 19 spaces wrap over five rows of 4 columns; the blanks end the line, so "a\nb" spans six rows
+        // with a three-byte needle.
+        let screen = terminal("a" + String(repeating: " ", count: 19) + "\r\nb", rows: 8, columns: 4).screen
+        let found = search("a\nb", screen)
+        XCTAssertEqual(found.matches.map { points($0, screen) }, [[0, 0, 0, 5]])
+        XCTAssertEqual(found.maxRowSpan, 5)
+#if os(macOS)
+        let first = VTSearch.firstRow(of: screen)
+        XCTAssertEqual(VTSession.highlights(of: found, first: first, screenRows: 4..<6).count, 1,
+                       "rows below the hit's first row still see it")
+#endif
+    }
+
+    func testRevisionChangesOnlyWithTheHits() {
+        var terminal = terminal("foo\r\n", rows: 4, columns: 10)
+        var found = VTSearch(needle: "foo")
+        found.update(terminal.screen)
+        let revision = found.revision
+        feed(&terminal, "bar")
+        found.update(terminal.screen)
+        XCTAssertEqual(found.revision, revision, "output without hits keeps the revision")
+        feed(&terminal, " foo")
+        found.update(terminal.screen)
+        XCTAssertNotEqual(found.revision, revision)
+    }
+
     func testNeedleLongerThanARow() {
         let text = "the quick brown fox jumps over the lazy dog"
         let screen = terminal("> " + text + "!", rows: 10, columns: 8).screen
@@ -430,12 +457,36 @@ final class VTSessionSearchTests: XCTestCase {
         XCTAssertEqual(session.searchHighlights(screenRows: 0..<4).map(\.selected), [true, false])
         XCTAssertEqual(session.searchHighlights(screenRows: 2..<3).map(\.match.start),
                        [VTSearchPoint(row: 2, column: 0)])
+        // The grid shows "Fizz" and "Bang": the newest hit, selected, on its top row.
+        XCTAssertEqual(session.visibleSearchHighlights(),
+                       [VTSearchRowHighlight(row: 0, columns: 0..<4, selected: true)])
+        var redraws = 0
+        session.onSearchHighlightsChange = { lock.withLock { redraws += 1 } }
         session.navigateSearch(next: true)
         waitFor([2, 1])
+        XCTAssertEqual(session.visibleSearchHighlights(),
+                       [VTSearchRowHighlight(row: 0, columns: 0..<4, selected: false)])
+        let deadline2 = Date().addingTimeInterval(5)
+        while Date() < deadline2, lock.withLock({ redraws }) == 0 { usleep(10_000) }
+        XCTAssertGreaterThan(lock.withLock { redraws }, 0, "a new selected hit asks for a redraw")
+        lock.withLock { updates.removeAll() }
         session.search("FIZZ")
+        waitFor([2, 1])
         session.navigateSearch(next: false)
         waitFor([2, 0])
         XCTAssertEqual(session.searchState?.needle, "fizz", "a needle differing in case keeps the search")
+        // One hit: selecting it again reports the same figures again (libghostty's search thread does).
+        session.search("bang")
+        waitFor([1, nil])
+        session.navigateSearch(next: true)
+        waitFor([1, 0])
+        let before = lock.withLock { updates.count }
+        session.navigateSearch(next: true)
+        let deadline3 = Date().addingTimeInterval(5)
+        while Date() < deadline3, lock.withLock({ updates.count }) == before { usleep(10_000) }
+        XCTAssertEqual(lock.withLock { Array(updates.dropFirst(before)) }, [[1, 0]], "every select is reported")
+        session.search("fizz")
+        waitFor([2, nil])
         session.endSearch()
         waitFor([nil, nil])
         XCTAssertNil(session.searchState)

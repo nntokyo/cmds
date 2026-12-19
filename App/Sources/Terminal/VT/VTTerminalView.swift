@@ -122,8 +122,12 @@ final class VTTerminalView: NSView, NSTextInputClient {
         let background = NSColor.textBackgroundColor, foreground = NSColor.textColor
         background.setFill()
         dirtyRect.fill()
-        let rows = session.visibleStyledRows()
-        let selected = Dictionary(session.visibleSelection().map { ($0.row, $0.columns) }) { first, _ in first }
+        // Rows, selection and search hits from one read of the screen, so they agree.
+        let frame = session.visibleFrame()
+        let rows = frame.rows
+        let selected = Dictionary(frame.selection.map { ($0.row, $0.columns) }) { first, _ in first }
+        // The selected hit last, so it stays whole where hits overlap.
+        let hits = Dictionary(grouping: frame.hits.sorted { !$0.selected && $1.selected }, by: \.row)
         let highlight = window?.firstResponder === self && window?.isKeyWindow == true && NSApp.isActive
             ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor
         for (index, row) in rows.enumerated() {
@@ -136,6 +140,22 @@ final class VTTerminalView: NSView, NSTextInputClient {
                     fill.setFill()
                     NSRect(x: padding + CGFloat(run.column) * cell.width, y: y,
                            width: CGFloat(run.length) * cell.width, height: cell.height).fill()
+                }
+            }
+            // Search hits as libghostty draws them by default: their own background, black text.
+            let rowHits = hits[index] ?? []
+            // Which columns are on a hit and not under the selection (those keep the selection's text colour).
+            var onHit: [Bool] = []
+            if !rowHits.isEmpty {
+                onHit = Array(repeating: false, count: rowHits.map(\.columns.upperBound).max() ?? 0)
+                for hit in rowHits {
+                    (hit.selected ? Self.searchSelectedBackground : Self.searchBackground).setFill()
+                    NSRect(x: padding + CGFloat(hit.columns.lowerBound) * cell.width, y: y,
+                           width: CGFloat(hit.columns.count) * cell.width, height: cell.height).fill()
+                    for column in hit.columns { onHit[column] = true }
+                }
+                if let columns = selected[index] {
+                    for column in columns where column < onHit.count { onHit[column] = false }
                 }
             }
             // The selection over the backgrounds, under the text.
@@ -152,14 +172,22 @@ final class VTTerminalView: NSView, NSTextInputClient {
                     ? row.runs[runIndex].style : .plain
                 let lined = !style.attributes.isDisjoint(with: [.underline, .strikethrough])
                 if character != " " || lined {
+                    let hitColor = column < onHit.count && onHit[column]
                     draw(String(character), style: style, at: column, y: y,
-                         color: colors(style, foreground: foreground, background: background).foreground)
+                         color: hitColor ? Self.searchForeground
+                             : colors(style, foreground: foreground, background: background).foreground)
                 }
                 column += width
             }
         }
         drawCursor(foreground)
     }
+
+    /// libghostty's defaults for `search-background`, `search-selected-background` and their foregrounds.
+    private static let searchBackground = NSColor(srgbRed: 0xFF / 255, green: 0xE0 / 255, blue: 0x82 / 255, alpha: 1)
+    private static let searchSelectedBackground = NSColor(srgbRed: 0xF2 / 255, green: 0xA5 / 255, blue: 0x7E / 255,
+                                                          alpha: 1)
+    private static let searchForeground = NSColor.black
 
     /// Text on the row's baseline (whatever font Core Text falls back to for it).
     private func draw(_ text: String, style: TerminalStyle, at column: Int, y: CGFloat, color: NSColor) {

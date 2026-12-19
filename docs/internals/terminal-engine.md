@@ -349,7 +349,10 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    (libghostty can move it to the newest when the page leaves its active area); a resize, a cleared scrollback, a
    reset or a screen switch search again with nothing selected (libghostty keeps a per-screen search across a
    switch); a hit ending on a wide character also covers its tail column; scrolling the viewport to the selected hit
-   is the view's job.
+   is the view's job. The find bar drives it through `TerminalSurface.search`/`navigateSearch`/`endSearch`; the view
+   draws the hits in libghostty's default `search-background` (#FFE082) and `search-selected-background` (#F2A57E)
+   with black text, reading rows, selection and hits under one hold of the lock (`VTSession.visibleFrame`); every
+   select is reported again, as libghostty's search thread does.
 8. **Measurements** before stage 5, each engine in its own isolated instance: CPU-seconds and wall time for fixed
    workloads (`seq 1 2000000`, a fixed `git log`), idle CPU with focus and cursor blink matched (one run with
    blinking, one without), memory per pane as the growth over N panes with an empty and with a full scrollback,

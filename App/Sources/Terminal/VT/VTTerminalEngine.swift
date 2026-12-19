@@ -55,6 +55,18 @@ final class VTTerminalSurface: TerminalSurface {
                 self.terminalView.needsDisplay = true
             }
         }
+        session.onSearchUpdate = { [weak self] total, selected in
+            MainActor.assumeIsolated {
+                guard let self, !self.closed else { return }
+                self.delegate?.terminalSurface(self, searchDidUpdate: total, selected: selected)
+            }
+        }
+        session.onSearchHighlightsChange = { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.closed else { return }
+                self.terminalView.needsDisplay = true
+            }
+        }
         session.onEvents = { [weak self] events in MainActor.assumeIsolated { self?.handle(events) } }
         session.onExit = { [weak self] status in MainActor.assumeIsolated { self?.handleExit(status) } }
         session.start()
@@ -145,10 +157,27 @@ final class VTTerminalSurface: TerminalSurface {
         terminalView.cellRect(row: row, column: column, width: width)
     }
 
-    // The viewport always follows the output and search is stage 4 step 7: until then these do nothing.
-    func search(_ needle: String) {}
-    func navigateSearch(next: Bool) {}
-    func endSearch() {}
+    // MARK: Search (CmdsCore's port of libghostty's search, on a queue of its own)
+
+    func search(_ needle: String) {
+        guard !closed else { return }
+        session.search(needle)
+        if needle.isEmpty { terminalView.needsDisplay = true }
+    }
+
+    func navigateSearch(next: Bool) {
+        guard !closed else { return }
+        session.navigateSearch(next: next)
+    }
+
+    func endSearch() {
+        guard !closed else { return }
+        session.endSearch()
+        terminalView.needsDisplay = true
+    }
+
+    // The viewport always follows the output (scrolling through the history is still to come), so the selected
+    // hit is only shown when it is on the screen.
     func scroll(toRow row: Int) {}
 
     func close() {
