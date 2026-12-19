@@ -153,12 +153,14 @@ final class AppSettings: NSObject {
     static let scheduleKeepAwakeKey = "ScheduleKeepAwake"
     static let chatZoomKey = "ChatTextZoom"
     static let appearanceKey = "AppAppearance"
+    static let deviceEnergySaverKey = "DeviceEnergySaver"
     private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey,
                                showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey,
                                browserOpensTabsKey, chromeBookmarksKey, chromeProfileKey, suspendTabsKey,
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
                                customShortcutsKey, workspaceProfilesKey, treeExcludedKey,
-                               passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey, chatZoomKey, appearanceKey] + MenuBarOption.allCases.map(\.rawValue)
+                               passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey, chatZoomKey, appearanceKey,
+                               deviceEnergySaverKey] + MenuBarOption.allCases.map(\.rawValue)
         + SidebarItem.allCases.map(\.rawValue) + assistantKeys + [SkillCatalog.choicesKey]
 
     static let fontSizeRange: ClosedRange<Double> = 6...72
@@ -318,6 +320,13 @@ final class AppSettings: NSObject {
     var passwordNeverSites: [String] {
         get { defaults.stringArray(forKey: Self.passwordNeverKey) ?? [] }
         set { set(newValue.isEmpty ? nil : Array(Set(newValue)).sorted(), forKey: Self.passwordNeverKey) }
+    }
+
+    /// Devices › Energy saver (#1097): emulators start with less memory and fewer cores, and devices cmds started shut
+    /// down when unused for a while. On unless turned off.
+    var deviceEnergySaver: Bool {
+        get { defaults.object(forKey: Self.deviceEnergySaverKey) as? Bool ?? true }
+        set { set(newValue ? nil : false, forKey: Self.deviceEnergySaverKey) }
     }
 
     /// A notification when memory pressure stays at warning or worse for a minute (Settings › General, #193).
