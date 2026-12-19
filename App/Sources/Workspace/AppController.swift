@@ -301,7 +301,7 @@ final class AppController {
         }
         updateDockBadge()
         emit(.workspaces)
-        focusSelectedPaneView()
+        refocusSelectedPaneView()
     }
 
     func renameWorkspace(id: String?, title: String) throws {
@@ -453,7 +453,7 @@ final class AppController {
         }
         if workspace.focusedPaneID == pane.id, let next = next() { applyFocus(next, in: workspace) }
         emit(.workspace(id: workspace.id))
-        if workspace.id == selectedWorkspaceID { focusSelectedPaneView() }
+        if workspace.id == selectedWorkspaceID { refocusSelectedPaneView() }
     }
 
     /// With `openedBy` (`cmds mcp` terminal_send, #171): only into a pane opened from that terminal pane.
@@ -1270,6 +1270,19 @@ final class AppController {
     /// Makes the selected workspace's focused pane first responder (after the UI has rebuilt).
     func focusSelectedPaneView() {
         focusedPane?.focus()
+    }
+
+    /// The keys are in the console at the right of the window (#1118), where a person types to an agent.
+    var consoleHasKeyboard: Bool {
+        (window?.windowController as? MainWindowController)?.console.hasKeyboard == true
+    }
+
+    /// After a pane or workspace changed by itself or from elsewhere (closed by an agent, `cmds close` or the sidebar,
+    /// moved, its SSH session back or gone, its shell restarted): the selected workspace's pane takes the keys again,
+    /// unless they are in the console. The rest of a message typed to an agent there must not run in a terminal.
+    func refocusSelectedPaneView() {
+        guard !consoleHasKeyboard else { return }
+        focusSelectedPaneView()
     }
 
     func updateDockBadge() {

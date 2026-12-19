@@ -52,6 +52,12 @@ final class Pane {
     var chatDraft: String?
     /// When the agent's turn began, for the chat view's working badge (#1028); kept across chat views. Not saved.
     let chatTurnClock = ChatTurnClock()
+    /// Every chat view of the agent here, its own and the console's (#1118): a send or a pick from one updates the
+    /// others at once. Weak.
+    let chatViews = NSHashTable<ChatTranscriptView>.weakObjects()
+    /// A message is pasted into the agent's prompt and its Return is still to come (`AppController.chatSend`): another
+    /// waits, so two never land in one prompt.
+    var chatSendInFlight = false
     /// Hook events, title glyphs and reports of the agent here; `agentActivity` is derived from them
     /// (`AppController.updateAgentActivity`).
     var agentSignals = AgentSignals()

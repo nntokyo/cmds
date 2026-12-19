@@ -498,6 +498,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             lastSentAt = ProcessInfo.processInfo.systemUptime
             draft = ""
             historyIndex = nil
+        } else {
+            // Not sent (another view's message is on its way, the terminal is gone): the text stays.
+            NSSound.beep()
         }
         apply(state, force: true)
     }
@@ -981,7 +984,10 @@ final class SlashCommandRow: NSView {
         detail.textColor = .secondaryLabelColor
         detail.lineBreakMode = .byTruncatingTail
         detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        name.setContentCompressionResistancePriority(.required, for: .horizontal)
+        // The description gives way first; the name only in a chat too narrow for it (the console's, #1118), below the
+        // console's hold on its width (480).
+        name.lineBreakMode = .byTruncatingTail
+        name.setContentCompressionResistancePriority(.init(470), for: .horizontal)
         for view in [name, detail] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)

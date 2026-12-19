@@ -324,9 +324,19 @@ final class ChatImagesRow: NSView {
             let scale = min(1, 240 / size.width, 180 / size.height)
             let view = ChatImageButton(data: data)
             view.setAccessibilityLabel(String(localized: "Pasted image \(index + 1)", comment: "chat view (#699): an image pasted into a prompt (VoiceOver); %lld is its number"))
+            let width = max(24, (size.width * scale).rounded()), height = max(24, (size.height * scale).rounded())
+            // Smaller in a chat too narrow for it (the console's, #1118), keeping its shape: below the console's hold
+            // on its width (480), so a picture never widens the console.
+            let preferred = view.widthAnchor.constraint(equalToConstant: width)
+            preferred.priority = .init(470)
+            for orientation in [NSLayoutConstraint.Orientation.horizontal, .vertical] {
+                view.setContentCompressionResistancePriority(.init(250), for: orientation)
+            }
             NSLayoutConstraint.activate([
-                view.widthAnchor.constraint(equalToConstant: max(24, (size.width * scale).rounded())),
-                view.heightAnchor.constraint(equalToConstant: max(24, (size.height * scale).rounded())),
+                preferred,
+                view.widthAnchor.constraint(lessThanOrEqualToConstant: width),
+                view.widthAnchor.constraint(greaterThanOrEqualToConstant: min(width, 24)),
+                view.heightAnchor.constraint(equalTo: view.widthAnchor, multiplier: height / width),
             ])
             stack.addArrangedSubview(view)
         }

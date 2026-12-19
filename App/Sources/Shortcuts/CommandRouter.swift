@@ -83,18 +83,29 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         return pane
     }
 
+    /// The chat the keys go to: the one the main window's keyboard is in (the console's, #1118), else the focused pane's.
+    private var keyChat: ChatTranscriptView? {
+        var view = windowController?.window?.firstResponder as? NSView
+        if let editor = view as? NSTextView, editor.isFieldEditor { view = editor.delegate as? NSView }
+        while let current = view {
+            if let chat = current as? ChatTranscriptView { return chat }
+            view = current.superview
+        }
+        return controller.focusedPane?.chatView
+    }
+
     /// ⌘F: the focused terminal's find bar (TerminalFind), or the focused browser pane's (BrowserPane+Find, #338).
     @objc func find(_ sender: Any?) {
-        if let chat = controller.focusedPane?.chatView { chat.find.open() }
+        if let chat = keyChat { chat.find.open() }
         else if let pane = focusedTerminalPane { pane.find.open() } else { focusedBrowser?.openFind() }
     }
     /// ⌘G / ⇧⌘G: next (terminal: up, older output; browser: down the page) / previous hit.
     @objc func findNext(_ sender: Any?) {
-        if let chat = controller.focusedPane?.chatView { chat.find.navigate(next: true) }
+        if let chat = keyChat { chat.find.navigate(next: true) }
         else if let pane = focusedTerminalPane { pane.find.navigate(next: true) } else { focusedBrowser?.findBarNavigate(forward: true) }
     }
     @objc func findPrevious(_ sender: Any?) {
-        if let chat = controller.focusedPane?.chatView { chat.find.navigate(next: false) }
+        if let chat = keyChat { chat.find.navigate(next: false) }
         else if let pane = focusedTerminalPane { pane.find.navigate(next: false) } else { focusedBrowser?.findBarNavigate(forward: false) }
     }
 
@@ -632,13 +643,13 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(find(_:)):
-            return controller.focusedPane?.chatView != nil || focusedTerminalPane != nil || focusedBrowser != nil
+            return keyChat != nil || focusedTerminalPane != nil || focusedBrowser != nil
         case #selector(exportScrollback(_:)):
             return focusedTerminalPane != nil
         case #selector(restoreCheckpoint(_:)):
             return focusedTerminalPane.map { $0.ssh == nil && $0.workingDirectory != nil } ?? false
         case #selector(findNext(_:)), #selector(findPrevious(_:)):
-            if let chat = controller.focusedPane?.chatView { return chat.find.isOpen }
+            if let chat = keyChat { return chat.find.isOpen }
             if let pane = focusedTerminalPane { return pane.find.isOpen }
             return focusedBrowser?.isFindOpen == true
         case #selector(browserReload(_:)):
