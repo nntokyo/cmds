@@ -17898,6 +17898,17 @@
         }
       }
     },
+    "Left as they are (ignored now, or a folder now): %@" : {
+      "comment" : "Restore Checkpoint (#1096)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "そのままにしたもの（今は無視されているか、今はフォルダー）：%@"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {

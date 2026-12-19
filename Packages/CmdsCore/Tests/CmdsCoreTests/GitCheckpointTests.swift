@@ -93,11 +93,44 @@ final class GitCheckpointTests: XCTestCase {
         XCTAssertNil(read("keep.txt"))
     }
 
+    func testTrackedFilesAddedSinceGoAndIgnoredOnesStay() throws {
+        let checkpoint = try XCTUnwrap(GitCheckpoint.take(in: repo, title: "before", now: Date(timeIntervalSince1970: 1_000)))
+        try write("committed.txt", "added and committed by the agent\n")
+        try git(["add", "committed.txt"])
+        try git(["commit", "--quiet", "-m", "agent"])
+        // A file of the checkpoint, ignored now and edited: never saved again, so never overwritten.
+        try write(".gitignore", "build/\na.txt\n")
+        try write("a.txt", "local edit\n")
+        let result = try GitCheckpoint.restore(checkpoint, in: repo, now: Date(timeIntervalSince1970: 1_060)) { _ in }
+        XCTAssertNil(read("committed.txt"), "a tracked file added since is removed")
+        XCTAssertEqual(read("a.txt"), "local edit\n")
+        XCTAssertTrue(result.skipped.contains("a.txt"))
+        XCTAssertEqual(read(".gitignore"), "build/\n")
+    }
+
+    func testEachWorkTreeHasItsOwnCheckpoints() throws {
+        try GitCheckpoint.take(in: repo, title: "main tree", now: Date(timeIntervalSince1970: 1_000))
+        let linked = root + "/linked"
+        try git(["worktree", "add", "--quiet", "-b", "other", linked])
+        XCTAssertTrue(try GitCheckpoint.list(in: linked).isEmpty)
+        XCTAssertEqual(try GitCheckpoint.list(in: repo).count, 1)
+    }
+
+    func testRepositoriesWithFiltersAreLeftOut() throws {
+        try write(".gitattributes", "*.bin filter=lfs diff=lfs merge=lfs -text\n")
+        XCTAssertThrowsError(try GitCheckpoint.take(in: repo, title: "x"))
+    }
+
     func testANestedRepositoryIsNeverMovedAway() throws {
         let checkpoint = try XCTUnwrap(GitCheckpoint.take(in: repo, title: "before", now: Date(timeIntervalSince1970: 1_000)))
         try FileManager.default.createDirectory(atPath: repo + "/nested", withIntermediateDirectories: true)
         try Git.check(["init", "--quiet"], in: repo + "/nested")
         try write("nested/file.txt", "its own project\n")
+        for (key, value) in [("user.name", "t"), ("user.email", "t@example.invalid"), ("commit.gpgsign", "false")] {
+            try Git.check(["config", key, value], in: repo + "/nested")
+        }
+        try Git.check(["add", "-A"], in: repo + "/nested")
+        try Git.check(["commit", "--quiet", "-m", "n"], in: repo + "/nested")
         var moved: [String] = []
         _ = try GitCheckpoint.restore(checkpoint, in: repo, now: Date(timeIntervalSince1970: 1_060)) { moved.append($0.path) }
         XCTAssertEqual(moved, [])

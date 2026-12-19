@@ -10,7 +10,9 @@ extension AppController {
     func takeCheckpoint(_ pane: Pane, title: String) {
         guard AppSettings.shared.agentCheckpoints, pane.ssh == nil, let directory = pane.workingDirectory else { return }
         Self.checkpointQueue.async {
-            do { try GitCheckpoint.take(in: directory, title: title) } catch {
+            do { try GitCheckpoint.take(in: directory, title: title) } catch GitCheckpoint.Failure.unsupported {
+                // A repository left out (LFS, sparse checkout, submodules): nothing to do.
+            } catch {
                 NSLog("cmds checkpoint: %@", String(describing: error))
             }
         }
@@ -22,8 +24,13 @@ extension AppController {
         guard pane.ssh == nil, let directory = pane.workingDirectory else { return NSSound.beep() }
         let window = pane.container.window
         Self.checkpointQueue.async {
-            let list = (try? GitCheckpoint.list(in: directory)) ?? []
+            let listed = Result { try GitCheckpoint.list(in: directory) }
             DispatchQueue.main.async {
+                let list: [GitCheckpoint.Checkpoint]
+                switch listed {
+                case .success(let found): list = found
+                case .failure(let error): return Self.showError(error, in: window)
+                }
                 guard !list.isEmpty else {
                     let alert = NSAlert()
                     alert.messageText = String(localized: "No checkpoints yet", comment: "Restore Checkpoint (#1096)")
@@ -44,8 +51,10 @@ extension AppController {
         let formatter = DateFormatter()
         formatter.dateStyle = .short
         formatter.timeStyle = .short
+        // Items added to the menu itself: `addItem(withTitle:)` drops one whose title is already there.
         for checkpoint in list {
-            popup.addItem(withTitle: "\(formatter.string(from: checkpoint.date))  \(checkpoint.title)")
+            popup.menu?.addItem(NSMenuItem(title: "\(formatter.string(from: checkpoint.date))  \(checkpoint.title)",
+                                           action: nil, keyEquivalent: ""))
         }
         alert.accessoryView = popup
         alert.addButton(withTitle: String(localized: "Continue…", comment: "Restore Checkpoint (#1096)"))
@@ -54,8 +63,13 @@ extension AppController {
             guard response == .alertFirstButtonReturn else { return }
             let checkpoint = list[popup.indexOfSelectedItem]
             Self.checkpointQueue.async {
-                let changes = (try? GitCheckpoint.changes(to: checkpoint, in: directory)) ?? []
-                DispatchQueue.main.async { self.confirmRestore(checkpoint, changes: changes, directory: directory, window: window) }
+                let changes = Result { try GitCheckpoint.changes(to: checkpoint, in: directory) }
+                DispatchQueue.main.async {
+                    switch changes {
+                    case .success(let paths): self.confirmRestore(checkpoint, changes: paths, directory: directory, window: window)
+                    case .failure(let error): Self.showError(error, in: window)
+                    }
+                }
             }
         }
     }
@@ -88,9 +102,13 @@ extension AppController {
                     switch result {
                     case .success(let restore):
                         done.messageText = String(localized: "Restored", comment: "Restore Checkpoint (#1096)")
-                        done.informativeText = restore.removed.isEmpty
-                            ? String(localized: "\(restore.changed.count) files restored.", comment: "Restore Checkpoint (#1096)")
-                            : String(localized: "\(restore.changed.count) files restored; \(restore.removed.count) added since are in the Trash.", comment: "Restore Checkpoint (#1096)")
+                        var text = restore.removed.isEmpty
+                            ? String(localized: "\(restore.restored.count) files restored.", comment: "Restore Checkpoint (#1096)")
+                            : String(localized: "\(restore.restored.count) files restored; \(restore.removed.count) added since are in the Trash.", comment: "Restore Checkpoint (#1096)")
+                        if !restore.skipped.isEmpty {
+                            text += "\n\n" + String(localized: "Left as they are (ignored now, or a folder now): \(restore.skipped.prefix(8).joined(separator: ", "))", comment: "Restore Checkpoint (#1096)")
+                        }
+                        done.informativeText = text
                     case .failure(let error):
                         done.messageText = String(localized: "Could not restore", comment: "Restore Checkpoint (#1096)")
                         done.informativeText = error.localizedDescription
@@ -99,6 +117,13 @@ extension AppController {
                 }
             }
         }
+    }
+
+    private static func showError(_ error: Error, in window: NSWindow?) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Could not restore", comment: "Restore Checkpoint (#1096)")
+        alert.informativeText = error.localizedDescription
+        present(alert, in: window) { _ in }
     }
 
     private static func present(_ alert: NSAlert, in window: NSWindow?, then: @escaping (NSApplication.ModalResponse) -> Void) {

@@ -605,16 +605,19 @@ Data older than 3 minutes is dimmed (idle agent); it disappears when the agent e
 
 When you send a prompt to Claude Code in a local pane whose folder is in a git project, cmds saves the project's
 files first: tracked and untracked ones, not ignored ones. They go into the repository as a commit kept under
-`refs/cmds/checkpoints/` (the last 50), built with a separate index, so your commits, branches, staged changes and
+`refs/worktree/cmds/checkpoints/` (the last 50, per work tree, so a linked worktree lists only its own), built with a separate index, so your commits, branches, staged changes and
 stash are never touched. No checkpoint is saved when nothing changed since the last one, or when the untracked files
 are more than 5,000 or 50 MB (an unignored build or dependency folder).
 
 **Pane › Restore Checkpoint…** lists them by time and prompt, shows the files a restore changes and asks first. The
 files go back to how they were; files added since go to the Trash; ignored files, HEAD and the index stay as they
 are. A checkpoint of the files as they are is saved first, so a restore can be undone the same way. Settings ›
-Agents › Checkpoints turns it off. SSH panes have none.
+Agents › Checkpoints turns it off. SSH panes have none, nor repositories with submodules, a sparse checkout or files
+that go through a filter (Git LFS). A restore never writes a file that is ignored now or a path that is a folder now
+(it lists them instead), and never enters a nested repository; it changes the whole work tree, also where other panes
+work in other folders of it.
 
-`git for-each-ref refs/cmds/checkpoints` lists them; `git update-ref -d <ref>` deletes one.
+`git for-each-ref refs/worktree/cmds/checkpoints` lists them; `git update-ref -d <ref>` deletes one.
 
 ## Resuming sessions
 
