@@ -125,4 +125,70 @@ final class VTLinkPolicyTests: XCTestCase {
         let web = URL(string: "https://example.com/x.command")!
         XCTAssertEqual(VTLinkPolicy.opening(web), .open(web))
     }
+
+    /// #1110: links whose handler acts at once stay off OSC 8; file URLs name a local file by its full path.
+    func testHiddenSchemesAndFileURLs() {
+        XCTAssertNil(VTLinkPolicy.target("ssh://host.example", osc8: true))
+        XCTAssertNil(VTLinkPolicy.target("TEL:+15550100", osc8: true))
+        XCTAssertEqual(VTLinkPolicy.target("ssh://host.example"), .url(URL(string: "ssh://host.example")!))
+        XCTAssertEqual(VTLinkPolicy.target("tel:+15550100"), .url(URL(string: "tel:+15550100")!))
+        XCTAssertNil(VTLinkPolicy.target("file://host.example/etc/hosts", osc8: true))
+        XCTAssertNil(VTLinkPolicy.target("file:relative.txt", osc8: true))
+        XCTAssertNil(VTLinkPolicy.target("file:relative.txt"))
+        // Schemes libghostty takes only with `//`: without it, a file with a line.
+        XCTAssertEqual(VTLinkPolicy.target("git:12"), .path("git:12"))
+        XCTAssertEqual(VTLinkPolicy.target("http:3:4"), .path("http:3:4"))
+        XCTAssertNil(VTLinkPolicy.target("http:x"))
+        XCTAssertEqual(VTLinkPolicy.target("FILE:///etc/hosts"), .url(URL(string: "FILE:///etc/hosts")!))
+        XCTAssertEqual(VTLinkPolicy.target("file://localhost/etc/hosts", osc8: true),
+                       .url(URL(string: "file://localhost/etc/hosts")!))
+    }
+
+    /// #1110: a relative path with no shell directory names nothing; only a trailing `:line[:col]` is dropped.
+    func testRelativePathsAndLineSuffixes() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("vt-sfx-\(UUID().uuidString)")
+        let inner = folder.appendingPathComponent("a:b", isDirectory: true)
+        try fm.createDirectory(at: inner, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        let file = inner.appendingPathComponent("main.swift")
+        try Data("x".utf8).write(to: file)
+        XCTAssertNil(VTLinkPolicy.fileURL(for: "a:b/main.swift", in: nil))
+        // "." exists in every current directory: with no shell directory (or an empty one) it still names nothing.
+        XCTAssertNil(VTLinkPolicy.fileURL(for: ".", in: nil))
+        XCTAssertNil(VTLinkPolicy.fileURL(for: ".", in: ""))
+        // A file whose own name ends in `:digits`, at a line.
+        let clock = inner.appendingPathComponent("log_12:00")
+        try Data("x".utf8).write(to: clock)
+        XCTAssertEqual(VTLinkPolicy.fileURL(for: clock.path + ":42", in: nil)?.resolvingSymlinksInPath().path,
+                       clock.resolvingSymlinksInPath().path)
+        XCTAssertEqual(VTLinkPolicy.fileURL(for: "a:b/main.swift:12", in: folder.path)?.resolvingSymlinksInPath().path,
+                       file.resolvingSymlinksInPath().path)
+        XCTAssertEqual(VTLinkPolicy.fileURL(for: file.path + ":3:7", in: nil)?.resolvingSymlinksInPath().path,
+                       file.resolvingSymlinksInPath().path)
+        XCTAssertEqual(VTLinkPolicy.lineSuffixCandidates("a:b/c.swift:1:2"), ["a:b/c.swift:1", "a:b/c.swift"])
+        XCTAssertEqual(VTLinkPolicy.lineSuffixCandidates("c.swift:12"), ["c.swift"])
+        XCTAssertEqual(VTLinkPolicy.lineSuffixCandidates("a:b/c.swift"), [])
+        XCTAssertEqual(VTLinkPolicy.lineSuffixCandidates("c.swift:"), [])
+        XCTAssertEqual(VTLinkPolicy.lineSuffixCandidates("c.swift:3:7:"), ["c.swift:3", "c.swift"])
+        XCTAssertEqual(VTLinkPolicy.lineSuffixCandidates("a1:"), [])
+    }
+
+    /// #1110: Finder aliases and Internet shortcuts open something else, whatever their own name.
+    func testAliasesAndShortcutsAreOnlyRevealed() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("vt-alias-\(UUID().uuidString)")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        let script = folder.appendingPathComponent("x.command")
+        try Data("echo hi\n".utf8).write(to: script)
+        let alias = folder.appendingPathComponent("readme")
+        try URL.writeBookmarkData(try script.bookmarkData(options: .suitableForBookmarkFile), to: alias)
+        XCTAssertEqual(VTLinkPolicy.opening(alias), .reveal(alias))
+        for name in ["x.url", "x.appex", "x.osax", "x.mobileconfig", "x.term", "x.vncloc", "x.dmg", "x.iso"] {
+            let url = folder.appendingPathComponent(name)
+            try Data("x".utf8).write(to: url)
+            XCTAssertEqual(VTLinkPolicy.opening(url), .reveal(url), name)
+        }
+    }
 }

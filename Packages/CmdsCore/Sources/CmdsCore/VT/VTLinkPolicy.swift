@@ -13,6 +13,14 @@ public enum VTLinkPolicy {
         "news",
     ]
 
+    /// Schemes an OSC 8 link may not have, though a link shown as it is may: their handlers act at once (`ssh:` runs
+    /// `ssh` to the host in a terminal, `tel:` places a call), and an OSC 8 link's text can show anything (#1110).
+    public static let shownOnlySchemes: Set<String> = ["ssh", "tel"]
+
+    /// Schemes libghostty's pattern only takes with `//` after the colon (`https?://`, `ftp://`, …): `git:12` or
+    /// `http:3` is a file with a line, as `main.swift:12` is.
+    static let authoritySchemes: Set<String> = ["http", "https", "ftp", "git", "ipfs", "ipns", "gemini", "gopher"]
+
     public enum Target: Equatable, Sendable {
         /// A URL with an allowed scheme, for the default app.
         case url(URL)
@@ -30,9 +38,16 @@ public enum VTLinkPolicy {
               !link.unicodeScalars.contains(where: { forbidden.contains($0.properties.generalCategory) })
         else { return nil }
         guard let (scheme, rest) = split(link) else { return osc8 ? nil : .path(link) }
-        if schemes.contains(scheme.lowercased()) {
+        let lowered = scheme.lowercased()
+        if schemes.contains(lowered), !authoritySchemes.contains(lowered) || rest.hasPrefix("//") {
+            if osc8, shownOnlySchemes.contains(lowered) { return nil }
             // What `NSWorkspace` will see: Foundation's own reading of the scheme must be the same allowed one.
-            guard let url = URL(string: link), url.scheme?.lowercased() == scheme.lowercased() else { return nil }
+            guard let url = URL(string: link), url.scheme?.lowercased() == lowered else { return nil }
+            // A file URL names a file on this Mac by its full path: no other host, no relative path.
+            if lowered == "file" {
+                guard url.isFileURL, [nil, "", "localhost"].contains(url.host?.lowercased()),
+                      url.path.hasPrefix("/") else { return nil }
+            }
             return .url(url)
         }
         // `main.swift:12` or `a.c:3:7`: a file with a line (and column), not a scheme; opened only as a file
@@ -43,24 +58,43 @@ public enum VTLinkPolicy {
         return (1...2).contains(numbers.count) && numbers.allSatisfy(digits) ? .path(link) : nil
     }
 
-    /// The existing file a `.path` target names: `~` expanded, a `:line[:col]` suffix dropped when the whole does not
-    /// exist, relative paths resolved against `directory` (the shell's). Always a file URL (never parsed as a URL
-    /// string), nil when nothing exists there.
+    /// The existing file a `.path` target names: `~` expanded, a trailing `:line[:col]` suffix dropped when the whole
+    /// does not exist, relative paths resolved against `directory` (the shell's; with none, a relative path names
+    /// nothing, rather than a file in the app's own directory). Always a file URL (never parsed as a URL string), nil
+    /// when nothing exists there.
     public static func fileURL(for path: String, in directory: String?) -> URL? {
-        var candidates = [path]
-        if let colon = path.unicodeScalars.firstIndex(of: ":") { candidates.append(String(path[..<colon])) }
-        for candidate in candidates where !candidate.isEmpty {
+        // A relative or empty directory is no directory: resolving against it would name a file in the app's own.
+        let directory = directory.flatMap { $0.hasPrefix("/") ? $0 : nil }
+        for candidate in [path] + lineSuffixCandidates(path) where !candidate.isEmpty {
             let expanded = (candidate as NSString).expandingTildeInPath
             let url: URL
-            if let directory, !expanded.hasPrefix("/") {
+            if expanded.hasPrefix("/") {
+                url = URL(fileURLWithPath: expanded)
+            } else if let directory {
                 url = URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: directory, isDirectory: true))
             } else {
-                url = URL(fileURLWithPath: expanded)
+                continue
             }
             guard url.isFileURL, FileManager.default.fileExists(atPath: url.path) else { continue }
             return url.standardizedFileURL
         }
         return nil
+    }
+
+    /// `path` without a trailing `:col`, then without `:line:col` (digits only; compiler output's colon after them
+    /// too, as `Pane.existingFile`): each is tried in turn, so `log_12:00:42` can be the file `log_12:00` at line 42.
+    static func lineSuffixCandidates(_ path: String) -> [String] {
+        var rest = Substring(path)
+        if rest.hasSuffix(":"), rest.dropLast().last?.isNumber == true { rest = rest.dropLast() }
+        var out: [String] = []
+        for _ in 0..<2 {
+            guard let colon = rest.lastIndex(of: ":") else { break }
+            let tail = rest[rest.index(after: colon)...]
+            guard !tail.isEmpty, tail.allSatisfy({ $0.isASCII && $0.isNumber }) else { break }
+            rest = rest[..<colon]
+            out.append(String(rest))
+        }
+        return out
     }
 
     /// What a click does with a link's file or URL.
@@ -72,11 +106,16 @@ public enum VTLinkPolicy {
     }
 
     /// Extensions of files and bundles that run when opened with their default app: applications and other code
-    /// bundles, Terminal scripts and settings, Automator workflows and actions, installers, and location files that
-    /// can point at any of these.
+    /// bundles and extensions, Terminal scripts and settings, Automator workflows and actions, installers and
+    /// configuration profiles, location files (Finder's and Windows' Internet shortcuts) that can point at any of
+    /// these, and disk images.
     public static let runnableExtensions: Set<String> = [
-        "app", "command", "tool", "terminal", "workflow", "action", "pkg", "mpkg", "prefpane", "saver", "qlgenerator",
-        "bundle", "plugin", "kext", "scpt", "scptd", "applescript", "fileloc", "inetloc", "webloc", "jar", "shortcut",
+        "app", "command", "tool", "terminal", "term", "workflow", "action", "pkg", "mpkg", "prefpane", "saver",
+        "qlgenerator", "mdimporter", "bundle", "plugin", "appex", "xpc", "osax", "kext", "systemextension", "dext",
+        "scpt", "scptd", "applescript", "fileloc", "inetloc", "webloc", "url", "vncloc", "afploc", "ftploc", "mailloc",
+        "newsloc", "telnetloc", "jar", "shortcut", "mobileconfig", "configprofile",
+        // Disk images: opening one mounts it (and can show its own Finder window with an app to run).
+        "dmg", "iso", "img", "sparseimage", "sparsebundle", "cdr", "toast",
     ]
 
     /// What a click on `url` does: a file URL (from a `file:` link or `fileURL(for:in:)`) that would run something
@@ -89,16 +128,18 @@ public enum VTLinkPolicy {
     }
 
     /// Whether opening the file at `url` would run code: a runnable extension (`runnableExtensions`, on the path or
-    /// on what a symlink points at), an executable type (`UTType` application, bundle, executable), or a file (not a
-    /// folder) with an execute permission bit.
+    /// on what a symlink points at), a Finder alias (opening one opens what it points at, whatever its own name), an
+    /// executable type (`UTType` application, bundle, executable), or a file (not a folder) with an execute
+    /// permission bit.
     public static func runnable(_ url: URL) -> Bool {
         let resolved = url.resolvingSymlinksInPath()
         if [url, resolved].contains(where: { runnableExtensions.contains($0.pathExtension.lowercased()) }) {
             return true
         }
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isExecutableKey, .contentTypeKey]
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isExecutableKey, .contentTypeKey,
+                                         .isAliasFileKey]
         guard let values = try? resolved.resourceValues(forKeys: keys) else { return true }
-        if values.isPackage == true { return true }
+        if values.isPackage == true || values.isAliasFile == true { return true }
         let types: [UTType] = [.application, .applicationBundle, .executable, .bundle, .pluginBundle]
         if let type = values.contentType, types.contains(where: type.conforms) {
             return true

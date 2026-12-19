@@ -596,17 +596,22 @@ extension Pane: TerminalSurfaceDelegate {
         return true
     }
 
-    /// `file://…`, `/abs`, `~/…` or a relative path (against `cwd`); nil for URLs with another scheme.
+    /// `file://…`, `/abs`, `~/…` or a relative path (against `cwd`), `path:line[:col]` included; nil for URLs with
+    /// another scheme and for what `VTLinkPolicy` refuses (a `file:` URL of another host or with a relative path,
+    /// control characters). Read as `VTLinkPolicy.target` reads it, so a scheme in any case (`FILE:`) is the scheme
+    /// and `main.swift:12` is a path (#1110).
     static func localPath(fromLink link: String, relativeTo cwd: String?) -> String? {
-        if link.hasPrefix("file:") {
-            guard let url = URL(string: link), url.isFileURL else { return nil }
-            return url.path
+        switch VTLinkPolicy.target(link) {
+        case .url(let url):
+            return url.isFileURL ? url.path : nil
+        case .path(let path):
+            let expanded = (path as NSString).expandingTildeInPath
+            if expanded.hasPrefix("/") { return (expanded as NSString).standardizingPath }
+            guard let cwd, cwd.hasPrefix("/") else { return nil }
+            return ((cwd as NSString).appendingPathComponent(expanded) as NSString).standardizingPath
+        case nil:
+            return nil
         }
-        if link.range(of: #"^[A-Za-z][A-Za-z0-9+.-]*:"#, options: .regularExpression) != nil { return nil }
-        let expanded = (link as NSString).expandingTildeInPath
-        if expanded.hasPrefix("/") { return (expanded as NSString).standardizingPath }
-        guard let cwd else { return nil }
-        return ((cwd as NSString).appendingPathComponent(expanded) as NSString).standardizingPath
     }
 
     /// The path if it is an existing file, else the path without a `:line[:column]` suffix (compiler output).
