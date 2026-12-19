@@ -32,15 +32,28 @@ public struct AgentPromptOptions: Equatable, Sendable {
 
     public var question: String?
     public var options: [Option]
-    /// What the menu is about, as drawn above the question inside the agent's dialog (Claude Code's tool and its full
-    /// command, a file and its diff): the lines between the dialog's top border and the question, their common
-    /// indentation removed (#1028). Nil without a border above within `maxDetailLines`, so output never counts.
+    /// What a permission asks to do (#1028), their common indentation removed:
+    /// - the lines between the question and option 1 (Codex shows its command there);
+    /// - else Claude Code's permission dialog above the question: the lines between the dialog's top edge and the
+    ///   question (the tool and its whole command, the file and its content). Only for a permission (a dashed rule
+    ///   frames the command or content, or the question starts "Do you want to"), not for another question or picker.
+    /// Nil otherwise, so output above a menu never counts.
     public var details: String?
 
     public init(question: String?, options: [Option], details: String? = nil) {
         self.question = question
         self.options = options
         self.details = details
+    }
+
+    /// Equal also when only the details' line breaks or indentation differ: the terminal wraps them again at another
+    /// width, which is not another question.
+    public static func == (a: AgentPromptOptions, b: AgentPromptOptions) -> Bool {
+        a.question == b.question && a.options == b.options && collapsed(a.details) == collapsed(b.details)
+    }
+
+    private static func collapsed(_ text: String?) -> String? {
+        text.map { $0.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") }
     }
 
     /// Non-blank lines (other than borders) allowed below the last option.
@@ -51,8 +64,10 @@ public struct AgentPromptOptions: Equatable, Sendable {
     /// Lines of text the question is looked for in above option 1, and the blank lines in a row that may stand between them.
     static let maxQuestionLines = 4
     static let maxBlankLinesAboveOptions = 2
-    /// Lines looked up for the dialog's top border above the question.
-    static let maxDetailLines = 40
+    /// Rows looked at above the question for the dialog's top edge (the screen, in practice).
+    static let maxDetailLines = 200
+    /// Rows of a wrapped question joined to it.
+    static let maxQuestionRows = 3
 
     /// The menu at the bottom of `text` (a pane's visible screen, rows separated by "\n"); nil when there is none.
     /// The screen asks something only the person answers (#858): a numbered choice (a permission prompt, an agent's
@@ -145,33 +160,16 @@ public struct AgentPromptOptions: Equatable, Sendable {
               let low = numberColumns.min(), let high = numberColumns.max(), high - low <= 1 else { return nil }
 
         let asked = question(above: optionIndices[0], in: lines)
+        let between = asked.map { dedented(Array(lines[($0.last + 1)..<optionIndices[0]])) } ?? nil
+        let permission = asked?.text.hasPrefix("Do you want to") == true
         return AgentPromptOptions(question: asked?.text, options: options,
-                                  details: details(above: asked?.index ?? optionIndices[0], in: lines))
+                                  details: between ?? details(above: asked?.first ?? optionIndices[0], in: lines,
+                                                              permission: permission))
     }
 
-    /// The dialog's lines between its top edge and line `index`, nil when there is no edge within `maxDetailLines` or
-    /// nothing between. The edge is a border at the left margin (`────`, `╭──╮`): the dashed rules Claude Code draws
-    /// around a command or a diff (`╌╌╌╌`) and boxes indented inside the dialog are part of the details, the rules
-    /// shown as a blank line.
-    static func details(above index: Int, in lines: [String]) -> String? {
-        var top: Int?
-        var i = index - 1
-        while i >= 0, index - i <= maxDetailLines {
-            let line = lines[i]
-            if isBorder(line), !isInnerRule(line), indentation(line) == 0 {
-                top = i
-                break
-            }
-            i -= 1
-        }
-        guard let top, top + 1 < index else { return nil }
-        var block: [String] = []
-        for line in lines[(top + 1)..<index] {
-            let shown = isInnerRule(line) ? "" : line
-            // One blank line for a rule next to a blank one.
-            if isBlank(shown), let last = block.last, isBlank(last) { continue }
-            block.append(shown)
-        }
+    /// `block` without blank lines at either end and without its common indentation; nil when nothing is left.
+    static func dedented(_ block: [String]) -> String? {
+        var block = block
         while let first = block.first, isBlank(first) { block.removeFirst() }
         while let last = block.last, isBlank(last) { block.removeLast() }
         guard !block.isEmpty else { return nil }
@@ -179,9 +177,76 @@ public struct AgentPromptOptions: Equatable, Sendable {
         return block.map { isBlank($0) ? "" : String($0.dropFirst(indent)) }.joined(separator: "\n")
     }
 
+    /// Claude Code's permission dialog above line `index` (its question): the lines between the dialog's top edge and
+    /// `index`. The top edge is a border wide enough for every line below it (`────` across the screen, `╭──╮`), not
+    /// a closing one (`╰──╯`) or a divider: boxes inside the dialog and dashed rules around its command (`╌╌╌`) are
+    /// part of it, a rule shown as one blank line. When the edge is above the screen, the rows from the top, after
+    /// "…". Nil unless it is a permission: a dashed rule in it, or `permission` (the question asks "Do you want to …").
+    static func details(above index: Int, in lines: [String], permission: Bool) -> String? {
+        var top: Int?
+        var widest = 0
+        var framed = false
+        // Boxes inside the dialog passed from below (their bottom seen, not yet their top).
+        var inner = 0
+        var i = index - 1
+        while i >= 0, index - i <= maxDetailLines {
+            let line = lines[i]
+            if isInnerRule(line) {
+                framed = true
+            } else if isBorder(line) {
+                if !opensBox(line) {
+                    if closesBox(line) { inner += 1 }
+                } else if inner > 0 {
+                    if line.contains(where: { "╭┌".contains($0) }) { inner -= 1 }
+                } else if width(line) >= widest {
+                    top = i
+                    break
+                }
+            } else {
+                widest = max(widest, width(line))
+            }
+            i -= 1
+        }
+        guard framed || permission else { return nil }
+        // The edge scrolled away: only a dialog framing a command or content is taken from the screen's top.
+        let from = top.map { $0 + 1 } ?? (framed && i < 0 ? 0 : nil)
+        guard let from, from < index else { return nil }
+        var block: [String] = []
+        for line in lines[from..<index] {
+            let shown = isInnerRule(line) ? "" : line
+            // One blank line for a rule next to a blank one.
+            if isBlank(shown), let last = block.last, isBlank(last) { continue }
+            block.append(shown)
+        }
+        guard let text = dedented(block) else { return nil }
+        return top == nil ? "…\n" + text : text
+    }
+
+    /// Columns a row takes, without trailing spaces.
+    static func width(_ line: String) -> Int {
+        var text = Substring(line)
+        while text.last == " " { text = text.dropLast() }
+        return text.count
+    }
+
+    /// A box's bottom border (`╰──╯`, `└──┘`).
+    static func closesBox(_ line: String) -> Bool {
+        line.contains { "╰└".contains($0) }
+    }
+
+    /// A border that can be a box's top: no closing corner (`╰ ╯ └ ┘`) or divider junction (`├ ┤ ┼ ┴`).
+    static func opensBox(_ line: String) -> Bool {
+        !line.unicodeScalars.contains { closing.contains($0.value) }
+    }
+
+    /// ╰ ╯ └ ┘ ├ ┤ ┼ ┴ ╞ ╡ ╟ ╢ ╠ ╣ ╪ ╫ ╬ ╧ ╨ ╩
+    private static let closing: Set<UInt32> = [0x2570, 0x256F, 0x2514, 0x2518, 0x251C, 0x2524, 0x253C, 0x2534,
+                                               0x255E, 0x2561, 0x255F, 0x2562, 0x2560, 0x2563, 0x256A, 0x256B,
+                                               0x256C, 0x2567, 0x2568, 0x2569]
+
     /// The nearest non-blank line above the first option, if it is text; a line ending in "?" a little higher wins
     /// (Codex shows the command between its question and the options).
-    private static func question(above index: Int, in lines: [String]) -> (text: String, index: Int)? {
+    private static func question(above index: Int, in lines: [String]) -> (text: String, first: Int, last: Int)? {
         var texts: [(text: String, index: Int)] = []
         var blanks = 0
         var i = index - 1
@@ -197,7 +262,20 @@ public struct AgentPromptOptions: Equatable, Sendable {
             blanks = 0
             texts.append((line.trimmingCharacters(in: .whitespaces), i + 1))
         }
-        return texts.first { $0.text.hasSuffix("?") || $0.text.hasSuffix("？") } ?? texts.first
+        guard let asked = texts.first(where: { $0.text.hasSuffix("?") || $0.text.hasSuffix("？") }) ?? texts.first else { return nil }
+        // A question wrapped in a narrow pane: the rows right above it that run near the screen's width and do not end
+        // a sentence are its start (a short heading such as "Edit file" is not).
+        var text = asked.text
+        var first = asked.index
+        let wrapWidth = max(20, (lines.map(width).max() ?? 0) * 6 / 10)
+        while asked.index - first + 1 < maxQuestionRows, first > 0 {
+            let above = lines[first - 1].trimmingCharacters(in: .whitespaces)
+            guard !above.isEmpty, width(lines[first - 1]) >= wrapWidth, !isBorder(lines[first - 1]),
+                  optionLine(lines[first - 1]) == nil, let end = above.last, !".:?!。：？！".contains(end) else { break }
+            text = above + " " + text
+            first -= 1
+        }
+        return (text, first, asked.index)
     }
 
     // MARK: Lines
@@ -253,7 +331,7 @@ public struct AgentPromptOptions: Equatable, Sendable {
     }
 
     /// A line of box drawing (`╭────╮`, `────`), possibly with spaces.
-    static func isBorder(_ line: String) -> Bool {
+    public static func isBorder(_ line: String) -> Bool {
         var drawing = false
         for scalar in line.unicodeScalars where scalar != " " {
             guard (0x2500...0x259F).contains(scalar.value) else { return false }

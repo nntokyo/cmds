@@ -83,7 +83,7 @@ final class AgentPromptOptionsTests: XCTestCase {
         // A border right above the question: nothing between.
         XCTAssertNil(parse(["────────", "Do you want to proceed?", "❯ 1. Yes", "  2. No"])?.details)
         // A long command keeps its lines.
-        let long = parse(["────────", " Bash command", ""] + (1...12).map { "   echo line \($0)" }
+        let long = parse([String(repeating: "─", count: 40), " Bash command", ""] + (1...12).map { "   echo line \($0)" }
                          + ["", " Do you want to proceed?", " ❯ 1. Yes", "   2. No"])
         XCTAssertEqual(long?.details?.components(separatedBy: "\n").count, 14)
     }
@@ -234,5 +234,59 @@ final class AgentPromptOptionsTests: XCTestCase {
         let quoted = ["⏺ The dialog says:", "This session belongs to another account", "❯ Exit Claude Code",
                       String(repeating: "─", count: 40), "❯ ", String(repeating: "─", count: 40)]
         XCTAssertFalse(AgentPromptOptions.asksThePerson(screen: quoted.joined(separator: "\n")), "its words above an input box are output")
+    }
+
+    func testCodexShowsItsCommandBetweenTheQuestionAndTheOptions() {
+        // Codex draws no dialog: its command stands between the question and option 1. Output above never counts,
+        // nor a card's closing border.
+        let menu = parse([
+            "╭──────────────────────────────╮",
+            "│ >_ Codex                     │",
+            "╰──────────────────────────────╯",
+            "› tidy up the build folder",
+            "• I'll list the build folder first.",
+            "Would you like to run the following command?",
+            "  $ rm -rf ~/Source/x",
+            "› 1. Yes, proceed (y)",
+            "  2. No, and tell Codex what to do differently (esc)",
+        ])
+        XCTAssertEqual(menu?.question, "Would you like to run the following command?")
+        XCTAssertEqual(menu?.details, "$ rm -rf ~/Source/x")
+    }
+
+    func testNoDetailsForAQuestionThatIsNotAPermission() {
+        // Claude Code's AskUserQuestion and pickers: a dialog, but nothing to approve.
+        let rule = String(repeating: "─", count: 50)
+        XCTAssertNil(parse([rule, " ☐ Color", "", " Which color do you want?", "", " ❯ 1. Red", "   2. Blue"])?.details)
+        XCTAssertNil(parse([rule, " Select model", " Switch between Claude models.", "", " ❯ 1. Default", "   2. Opus"])?.details)
+    }
+
+    func testAWrappedQuestionStaysOutOfTheDetails() {
+        let rule = String(repeating: "─", count: 40)
+        let dashes = String(repeating: "╌", count: 40)
+        let menu = parse([
+            rule, " Edit file", " AgentPromptOptionsTests.swift", dashes, "  1 -old", "  1 +new", dashes,
+            " Do you want to make this edit to",
+            " AgentPromptOptionsTests.swift?",
+            " ❯ 1. Yes",
+            "   2. No",
+        ])
+        XCTAssertEqual(menu?.question, "Do you want to make this edit to AgentPromptOptionsTests.swift?")
+        XCTAssertEqual(menu?.details, "Edit file\nAgentPromptOptionsTests.swift\n\n 1 -old\n 1 +new")
+    }
+
+    func testADialogTallerThanTheScreenStartsWithAnEllipsis() {
+        let dashes = String(repeating: "╌", count: 40)
+        let menu = parse(["   echo 1", "   echo 2", dashes, "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No"])
+        XCTAssertEqual(menu?.details, "…\necho 1\necho 2")
+    }
+
+    func testDetailsDifferingOnlyInLineBreaksAreTheSameQuestion() {
+        let options = [AgentPromptOptions.Option(number: 1, label: "Yes", selected: true),
+                       AgentPromptOptions.Option(number: 2, label: "No", selected: false)]
+        let wide = AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "Bash command\nrm -rf build && ls")
+        let narrow = AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "Bash command\nrm -rf build &&\n ls")
+        XCTAssertEqual(wide, narrow)
+        XCTAssertNotEqual(wide, AgentPromptOptions(question: "Do you want to proceed?", options: options, details: "Bash command\nrm -rf src"))
     }
 }

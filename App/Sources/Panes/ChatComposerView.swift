@@ -202,15 +202,26 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     private func showQuestion(_ question: AgentPromptOptions?) {
+        // Keys stay in the chat: a focused part of the old question (its details, a button) goes away with it.
+        let hadFocus = (window?.firstResponder as? NSView)?.isDescendant(of: questionBox) == true
+        defer { if hadFocus { window?.makeFirstResponder(textView) } }
         questionBox.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        details = nil
         guard let question else { return }
         // What is approved, as the agent's dialog shows it (the tool and its whole command, #1028): monospaced,
-        // selectable, at most `maxDetailLines` tall (scrolls beyond).
-        if let details = question.details {
-            let view = detailsView(details)
-            questionBox.addArrangedSubview(view)
-            // Only once it is in the box: a constraint between views without a common ancestor throws.
-            view.widthAnchor.constraint(equalTo: widthAnchor, constant: -32).isActive = true
+        // selectable, as tall as its lines laid out up to `maxDetailLines` (scrolls beyond).
+        if let text = question.details {
+            let shown = detailsView(text)
+            questionBox.addArrangedSubview(shown.scroll)
+            // Only once it is in the box: a constraint between views without a common ancestor throws. Below the
+            // required ones, so a pane narrower than the margins logs no conflict.
+            let width = shown.scroll.widthAnchor.constraint(equalTo: widthAnchor, constant: -32)
+            width.priority = .init(999)
+            width.isActive = true
+            details = shown
+            needsLayout = true
+            // From its first line.
+            shown.scroll.contentView.scroll(to: .zero)
         }
         if let text = question.question {
             let label = NSTextField(wrappingLabelWithString: text)
@@ -231,13 +242,22 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     /// Lines of the question's details shown before they scroll.
-    static let maxDetailLines = 10
+    static let maxDetailLines = 16
 
-    private func detailsView(_ details: String) -> NSView {
+    /// The question's details as shown: their scroll view, text view and height.
+    private var details: (scroll: NSScrollView, text: NSTextView, height: NSLayoutConstraint)?
+
+    private func detailsView(_ details: String) -> (scroll: NSScrollView, text: NSTextView, height: NSLayoutConstraint) {
         let font = NSFont.monospacedSystemFont(ofSize: ChatTranscriptView.scaled(12), weight: .regular)
-        // A text view set up to wrap at the scroll view's width and grow down.
-        let scroll = NSTextView.scrollableTextView()
-        guard let text = scroll.documentView as? NSTextView else { return scroll }
+        let scroll = NSScrollView()
+        let text = DetailsTextView(frame: .zero)
+        text.minSize = .zero
+        text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.autoresizingMask = [.width]
+        text.textContainer?.widthTracksTextView = true
+        text.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
         text.isEditable = false
         text.isSelectable = true
         text.drawsBackground = false
@@ -247,16 +267,55 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         text.string = details
         text.textContainerInset = NSSize(width: 4, height: 4)
         text.setAccessibilityLabel(String(localized: "What the agent asks to do", comment: "chat view (#1028): the tool and command shown above a permission question (VoiceOver)"))
+        // Typing in it answers or goes on in the message box; copying and moving the selection stay.
+        text.onKey = { [weak self] event in
+            guard let self, !event.modifierFlags.contains(.command), let typed = event.characters, !typed.isEmpty,
+                  !typed.unicodeScalars.contains(where: { (0xF700...0xF8FF).contains($0.value) }) else { return false }
+            self.window?.makeFirstResponder(self.textView)
+            self.textView.keyDown(with: event)
+            return true
+        }
+        scroll.documentView = text
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = true
         scroll.backgroundColor = .textBackgroundColor
         scroll.borderType = .lineBorder
         scroll.translatesAutoresizingMaskIntoConstraints = false
-        let lines = CGFloat(min(details.components(separatedBy: "\n").count, Self.maxDetailLines))
-        let lineHeight = ceil(NSLayoutManager().defaultLineHeight(for: font))
-        scroll.heightAnchor.constraint(equalToConstant: lines * lineHeight + 10).isActive = true
-        return scroll
+        let height = scroll.heightAnchor.constraint(equalToConstant: detailsLineHeight(font) * 2 + 10)
+        height.isActive = true
+        return (scroll, text, height)
+    }
+
+    private func detailsLineHeight(_ font: NSFont) -> CGFloat {
+        ceil(NSLayoutManager().defaultLineHeight(for: font))
+    }
+
+    override func layout() {
+        super.layout()
+        fitDetails()
+    }
+
+    /// The details box as tall as its text laid out at its width, at most `maxDetailLines` lines and a third of the
+    /// chat's height; a scroller that stays when there is more.
+    private func fitDetails() {
+        guard let details, details.scroll.frame.width > 0 else { return }
+        let font = details.text.font ?? .monospacedSystemFont(ofSize: 12, weight: .regular)
+        let line = detailsLineHeight(font)
+        // Measured at the box's own width now (the text view follows it only in the scroll view's layout, later):
+        // its border, the text's insets and the line padding off.
+        let padding = (details.text.textContainer?.lineFragmentPadding ?? 5) * 2
+        let width = details.scroll.frame.width - 2 - details.text.textContainerInset.width * 2 - padding
+            - (details.scroll.scrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0)
+        let laid = NSAttributedString(string: details.text.string, attributes: [.font: font])
+            .boundingRect(with: NSSize(width: max(width, 1), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin])
+        let needed = ceil(laid.height) + details.text.textContainerInset.height * 2 + 2
+        let room = max(line * 2 + 10, min(line * CGFloat(Self.maxDetailLines) + 10, (superview?.bounds.height ?? 600) / 3))
+        let height = min(needed, room)
+        // More than shows: a scroller that does not hide (an overlay one shows only while scrolling).
+        let style: NSScroller.Style = needed > room + 1 ? .legacy : .overlay
+        if details.scroll.scrollerStyle != style { details.scroll.scrollerStyle = style }
+        if abs(details.height.constant - height) > 0.5 { details.height.constant = height }
     }
 
     /// The question read out (VoiceOver), with how to answer it from the keyboard.
@@ -264,13 +323,16 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         let numbers = question.options.map(\.number)
         let options = question.options.map { "\($0.number), \($0.label)" }.joined(separator: "; ")
         let keys = answerKeysHint(numbers) ?? ""
-        // What is approved, before the question (a long command or diff: its start).
+        // What is approved, after the question (a long command or diff: its start), without box drawing.
         let details = question.details.map { details in
-            let lines = details.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            let said = lines.joined(separator: ". ")
+            let lines = details.components(separatedBy: "\n")
+                .filter { !AgentPromptOptions.isBorder($0) }
+                .map { $0.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "│┃║"))) }
+                .filter { !$0.isEmpty }
+            let said = lines.joined(separator: "; ")
             return said.count > 300 ? String(said.prefix(300)) + "…" : said
         }
-        return [details, question.question, options, keys].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ". ")
+        return [question.question, details, options, keys].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ". ")
     }
 
     /// "Type 1–3 to answer" for the options a digit key picks (1 to 9); nil when there are none.
@@ -857,5 +919,16 @@ final class SlashCommandRow: NSView {
     override func accessibilityPerformPress() -> Bool {
         action()
         return true
+    }
+}
+
+/// The question's details (#1028): selectable for copying, while a key typed in it is handed on (`onKey`).
+private final class DetailsTextView: NSTextView {
+    /// True when the key was handled elsewhere.
+    var onKey: ((NSEvent) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        if onKey?(event) == true { return }
+        super.keyDown(with: event)
     }
 }
