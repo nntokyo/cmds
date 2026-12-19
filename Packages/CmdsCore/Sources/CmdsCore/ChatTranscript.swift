@@ -69,6 +69,22 @@ public struct ChatTranscript: Equatable, Sendable {
     private var earlyResults: [String: (text: String, failed: Bool)] = [:]
     /// The last local command, while its output may still follow (a compact summary may come in between).
     private var openCommand: Int?
+    /// The running turn as the transcript tells it (#1028, the chat view's working badge). A turn begins with the
+    /// first line after the last one ended: a prompt, a command, a notification, or the agent's own line when the
+    /// transcript was read from the middle of a turn. It ends with Claude Code's `turn_duration` line, Codex's
+    /// `task_complete`, an interruption, or the output of the command that began it (`/model`, `! ls`, `/compact`).
+    public private(set) var inTurn = false
+    /// When the running turn began; nil at rest, or when its first line was not read.
+    public private(set) var turnStart: Date?
+    /// The transcript marks the ends of turns (it had a `turn_duration` or `task_complete` line): `turnStart` is then
+    /// the running turn's own, else it may be an earlier turn's that never got its end.
+    public private(set) var marksTurnEnds = false
+    /// The newest prompt the person sent at rest (not one queued while the agent worked), until its turn ends.
+    public private(set) var lastPromptTime: Date?
+    /// The command item that began the turn: its output ends it.
+    private var turnStartCommand: Int?
+    /// While a queued prompt (typed during a turn) is added.
+    private var addingQueued = false
     var seen: Set<String> = []
 
     public init() {}
@@ -85,16 +101,31 @@ public struct ChatTranscript: Equatable, Sendable {
         guard let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let type = entry["type"] as? String,
               entry["isSidechain"] as? Bool != true, entry["isMeta"] as? Bool != true else { return }
+        if type == "system" {
+            // Claude Code's note that a turn ended.
+            if entry["subtype"] as? String == "turn_duration" { endTurn(marked: true) }
+            return
+        }
         let queued = type == "attachment" ? Self.queuedPrompt(entry) : nil
-        guard queued != nil || type == "user" || type == "assistant" else { return }
+        let notification = type == "attachment" && queued == nil
+            && (entry["attachment"] as? [String: Any])?["type"] as? String == "queued_command"
+        guard queued != nil || notification || type == "user" || type == "assistant" else { return }
         lineTime = (entry["timestamp"] as? String).flatMap(Self.time)
         // The same line can be written again: its uuid counts once.
         if let uuid = entry["uuid"] as? String {
             guard seen.insert(uuid).inserted else { return }
         }
+        if notification {
+            // Given to the agent (a background task finished, a message from another session): at rest it begins a
+            // turn; it is not a chat item.
+            sawTurnLine(begins: true)
+            return
+        }
         if let queued {
             // Typed while Claude Code worked: written only as a queued command, never also as a user line (#1028).
+            addingQueued = true
             appendUser(queued)
+            addingQueued = false
             return
         }
         guard let message = entry["message"] as? [String: Any] else { return }
@@ -118,9 +149,44 @@ public struct ChatTranscript: Equatable, Sendable {
         case .compacted, .notice: break
         default: openCommand = nil
         }
+        switch item {
+        case .prompt:
+            sawTurnLine(begins: true)
+            if !addingQueued, lineTime != nil { lastPromptTime = lineTime }
+        case .notice, .images:
+            sawTurnLine(begins: true)
+        case .command:
+            if !inTurn { turnStartCommand = items.count }
+            sawTurnLine(begins: true)
+        case .compacted:
+            // A `/compact` that began the turn is done once its summary is in (a compaction during a turn is not).
+            if turnStartCommand != nil { endTurn() }
+        case .interrupted:
+            endTurn()
+        case .reply, .tool, .thinking:
+            sawTurnLine(begins: false)
+        }
         items.append(item)
         times.append(lineTime)
         revision += 1
+    }
+
+    /// A line of a turn, at `lineTime`. At rest it begins one: from its time when it is a turn's first line (a prompt,
+    /// a command, a notification), with no known start when it is the agent's (read from the middle of a turn).
+    /// Inside a turn it changes nothing (a message queued meanwhile is part of the turn).
+    mutating func sawTurnLine(begins: Bool, at time: Date? = nil) {
+        guard !inTurn else { return }
+        inTurn = true
+        turnStart = begins ? time ?? lineTime : nil
+    }
+
+    /// `marked`: the transcript's own note that the turn ended (`turn_duration`, `task_complete`).
+    mutating func endTurn(marked: Bool = false) {
+        inTurn = false
+        turnStart = nil
+        turnStartCommand = nil
+        lastPromptTime = nil
+        if marked { marksTurnEnds = true }
     }
 
     /// A transcript's ISO 8601 time, with or without fractions of a second.
@@ -182,6 +248,8 @@ public struct ChatTranscript: Equatable, Sendable {
 
     /// Puts a result on its call, or keeps it for a call still to come.
     mutating func setToolResult(id: String, text: String, failed: Bool) {
+        // Esc during a tool call ends the turn there (no `turn_duration` follows).
+        if text.hasPrefix("[Request interrupted by user") { endTurn() }
         guard let index = toolIndex[id], case .tool(var call) = items[index] else {
             earlyResults[id] = (text, failed)
             return
@@ -288,6 +356,8 @@ public struct ChatTranscript: Equatable, Sendable {
             if let index = openCommand, case .command(let name, let previous) = items[index], !output.isEmpty {
                 replace(at: index, with: .command(name: name, output: previous.isEmpty ? output : previous + "\n" + output))
             }
+            // A command that printed its result ran at rest (`/model`, `! ls`, `/compact` once done): no turn.
+            if let index = openCommand, index == turnStartCommand { endTurn() }
             return
         }
         guard !text.isEmpty || images > 0 else { return }
@@ -391,7 +461,8 @@ public final class ChatTranscriptReader: @unchecked Sendable {
 
     /// The Codex events a chat shows (`append(codexLine:)`): everything else, such as request copies, is skipped
     /// unparsed.
-    private static let codexEvents = [Data(#""item_completed""#.utf8), Data(#""turn_aborted""#.utf8)]
+    private static let codexEvents = [Data(#""item_completed""#.utf8), Data(#""turn_aborted""#.utf8),
+                                      Data(#""task_started""#.utf8), Data(#""task_complete""#.utf8)]
 
     static func mayBeCodexChat(_ line: Data) -> Bool {
         codexEvents.contains { line.range(of: $0) != nil }

@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Chat view (#1028): while Claude Code works on a turn, a badge at the bottom of the conversation says so, with the
+  time so far.
+
 ### Changed
 
 - Chat view (#1028): Page Up / Page Down in the message box scroll the conversation, Home and End go to its top and

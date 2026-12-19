@@ -50,6 +50,8 @@ final class Pane {
     var chatPosition: (key: String, position: ChatTranscriptView.Position)?
     /// The message box's text when its CLI was shown, for the next chat view here (#1028).
     var chatDraft: String?
+    /// When the agent's turn began, for the chat view's working badge (#1028); kept across chat views. Not saved.
+    let chatTurnClock = ChatTurnClock()
     /// Hook events, title glyphs and reports of the agent here; `agentActivity` is derived from them
     /// (`AppController.updateAgentActivity`).
     var agentSignals = AgentSignals()
