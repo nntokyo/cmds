@@ -36,9 +36,10 @@ public enum ChatSendGate {
 
     /// - Parameter codexRows: Codex only: how many of the last non-blank rows its input row is looked for in
     ///   (`AgentInputBox.codexRows`; more while it holds a longer message).
+    /// - Parameter columns: the terminal's width (a question wrapped over rows is read whole by it).
     public static func verdict(rows: [String], runs: [[StyleRun]]? = nil, agent: AgentKind = .claude,
-                               codexRows: Int? = nil) -> Verdict {
-        if let question = AgentPromptOptions.parse(lines: rows) { return .question(question) }
+                               codexRows: Int? = nil, columns: Int? = nil) -> Verdict {
+        if let question = AgentPromptOptions.parse(lines: rows, columns: columns) { return .question(question) }
         if agent == .codex {
             // Codex draws no rules around its input; rules on screen mean something else is drawn there.
             guard AgentInputBox.claudeBox(rows) == nil, let row = AgentInputBox.codexRow(rows, window: codexRows ?? AgentInputBox.codexRows) else {

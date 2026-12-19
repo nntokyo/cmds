@@ -11,7 +11,7 @@ extension AgentOverview {
             let panes = workspace.orderedPanes.filter { $0.terminal != nil }.map { pane -> AssistantWorld.Pane in
                 let screen = (try? controller.readText(paneID: pane.id)) ?? ""
                 let lines = screen.components(separatedBy: "\n")
-                let prompt = AgentPromptOptions.parse(lines: lines)
+                let prompt = AgentPromptOptions.parse(lines: lines, columns: pane.terminal?.gridSize?.cols)
                 let agent = pane.agentUsage?.agent.displayName
                 return AssistantWorld.Pane(
                     id: pane.id, title: pane.title, isSSH: pane.ssh != nil, agent: agent,

@@ -37,7 +37,8 @@ extension MenuBarReplyPanel {
         let bottom = min(rows.count - 1, max(lastText, screen.cursor?.row ?? 0))
         if bottom >= 0, bottom < rows.count - 1 { rows.removeSubrange((bottom + 1)...) }
         showMirror(rows, styles: screen.styles)
-        showPrompt(AgentPromptOptions.parse(lines: rows))
+        // At the terminal's width, as a pick reads it again (a wrapped question is joined in both).
+        showPrompt(AgentPromptOptions.parse(lines: rows, columns: workspace.panes[paneID]?.terminal?.gridSize?.cols))
     }
 
     private func updateHeader(_ workspace: Workspace) {
