@@ -86,6 +86,21 @@ final class VTScreenTextVTTests: XCTestCase {
         XCTAssertEqual(vt("^[41mabc^[0m^[10G中".escaped, 0...0), e("^[0m^[48;5;1mabc^[0m      中"))
     }
 
+    /// A spacer head's background writes nothing, so a row with nothing else is blank (review of #1086).
+    func testSpacerHeadAloneIsABlankRow() {
+        var first = VTRow(columns: 4)
+        first.wrapped = true
+        first.cells[3].style.background = .indexed(1)
+        var second = VTRow(columns: 4)
+        second.cells[0] = VTCell(text: "漢", style: VTStyle(), width: 2, link: 0)
+        second.cells[1] = VTCell(text: "", style: VTStyle(), width: 0, link: 0)
+        var before = VTRow(columns: 4)
+        before.cells[0].text = "x"
+        // The blank row is only counted; blanks are reset only on a row that continues none (formatter.zig keeps
+        // `blank_cells` across a skipped row), so the three after "x" come out as spaces before the wide character.
+        XCTAssertEqual(VTScreen.vtText([before, first, second][...]), "x\r\n\r\n   漢")
+    }
+
     func testSoftWrappedRowsJoined() {
         XCTAssertEqual(vt("abcdefghijKLM", 0...1), "abcdefghijKLM")
         XCTAssertEqual(vt("^[1mabcdefghijKL^[0mM".escaped, 0...1), e("^[0m^[1mabcdefghijKL^[0mM"))
