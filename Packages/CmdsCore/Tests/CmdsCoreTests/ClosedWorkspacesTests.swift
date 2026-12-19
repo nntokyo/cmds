@@ -46,4 +46,19 @@ final class ClosedWorkspacesTests: XCTestCase {
         list.forget(workspaceID: "w-none")
         XCTAssertEqual(list.entries.count, 1)
     }
+
+    func testForgetWhereAndRestoreKeepTheOrder() {
+        var list = ClosedWorkspaces<String>()
+        _ = record(&list, "a")
+        _ = record(&list, "b")
+        _ = record(&list, "c")
+        let kept = list.entries.filter { $0.workspaceID == "w-b" }
+        list.forget(where: { $0.state == "state of b" || $0.state == "none" })
+        XCTAssertEqual(list.entries.map(\.title), ["c", "a"])
+        kept.forEach { list.restore($0) }
+        XCTAssertEqual(list.entries.map(\.title), ["c", "b", "a"])
+        kept.forEach { list.restore($0) }  // not twice
+        XCTAssertEqual(list.entries.count, 3)
+        XCTAssertEqual(list.take()?.title, "c")
+    }
 }

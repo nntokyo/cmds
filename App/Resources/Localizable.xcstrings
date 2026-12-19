@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "1 pane" : {
+      "comment" : "Console › Workspaces: a recently closed workspace with one pane",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 ペイン"
+          }
+        }
+      }
+    },
     "closed at %@" : {
       "comment" : "console workspaces (#1118): when a workspace was closed (a time of day)",
       "localizations" : {

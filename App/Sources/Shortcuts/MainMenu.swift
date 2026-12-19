@@ -74,8 +74,8 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(item("Close Pane", #selector(CommandRouter.closePane(_:)), "w", target: router))
         menu.addItem(item("Close Workspace", #selector(CommandRouter.closeWorkspace(_:)), "w", [.command, .shift], target: router))
-        menu.addItem(item("Reopen Closed Workspace", #selector(CommandRouter.reopenClosedWorkspace(_:)), "t", [.command, .shift],
-                          target: router))
+        menu.addItem(item("Reopen Closed Workspace", #selector(CommandRouter.reopenClosedWorkspace(_:)), "t",
+                          [.command, .option, .shift], target: router))
         return menu
     }
 

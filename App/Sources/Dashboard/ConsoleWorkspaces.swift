@@ -491,7 +491,7 @@ private struct ClosedRow: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
-                    Text(String(localized: "\(entry.panes) panes"))
+                    Text(entry.panes == 1 ? String(localized: "1 pane") : String(localized: "\(entry.panes) panes"))
                     Text(String(localized: "closed at \(entry.at.formatted(date: .omitted, time: .shortened))", comment: "console workspaces (#1118): when a workspace was closed (a time of day)"))
                         .monospacedDigit()
                 }

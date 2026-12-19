@@ -39,7 +39,7 @@ cmds shortcuts reset                        # every item back to its default
 | New SSH workspace… | ⇧⌘N | File |
 | New worktree workspace… | ⌥⌘N | File |
 | Close workspace | ⇧⌘W | File |
-| Reopen the workspace closed last (#1118) | ⇧⌘T | File |
+| Reopen the workspace closed last (#1118) | ⌥⇧⌘T | File |
 | Rename workspace… | ⇧⌘R | Workspace |
 | Next / previous workspace | ⇧⌘] / ⇧⌘[, also ⌃Tab / ⌃⇧Tab | Workspace |
 | Move the workspace up / down in the sidebar (#525) | ⌃⌥⌘↑ / ⌃⌥⌘↓ | Workspace |

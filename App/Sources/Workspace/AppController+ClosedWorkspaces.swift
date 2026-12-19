@@ -1,7 +1,7 @@
 import AppKit
 import CmdsCore
 
-/// Closed workspaces opened again (#1118): File › Reopen Closed Workspace (⇧⌘T) and the console's Workspaces tab. A
+/// Closed workspaces opened again (#1118): File › Reopen Closed Workspace (⌥⇧⌘T) and the console's Workspaces tab. A
 /// workspace is kept as the session file keeps it when it closes (with its last pane too), in this run of cmds only.
 extension AppController {
     /// Keeps `workspace` as it was before it closed (`state`: nil when it had no panes, as when its last pane moved to
@@ -14,15 +14,27 @@ extension AppController {
     }
 
     /// Opens the closed workspace `id` again (nil: the last one closed) as it was: its layout and folders, its pages and
-    /// files, its accounts, and its agent sessions offered or resumed as at launch (Settings › Agents). It goes back to
-    /// its group and is selected. Programs that ran in its terminals do not run again.
+    /// files, its accounts, and its agent sessions offered to resume (not with Resume Never). It goes back to its group
+    /// and is selected. Programs that ran in its terminals do not run again.
     @discardableResult
     func reopenClosedWorkspace(_ id: Int? = nil) throws -> Workspace {
         guard let entry = closedWorkspaces.take(id) else {
             throw RPCError.notFound(id.map { "no closed workspace \($0)" } ?? "no closed workspace to open again")
         }
-        let restored = restoreWorkspaces(SessionState(workspaces: [entry.state], selectedIndex: nil),
-                                         resumeMode: AgentResumeSettings.mode)
+        var state = entry.state
+        // A session someone carried on elsewhere since (Agent History, `claude --resume`) is not offered a second time.
+        let live = Set(workspaces.flatMap { $0.panes.values }
+            .flatMap { [$0.agentSession?.sessionID, $0.resumeOffer?.sessionID].compactMap { $0 } })
+        state.agentSessions = state.agentSessions?.filter { !live.contains($0.session.sessionID) }.map {
+            // Closed by a person, not cut off by a restart: nothing to tell it to continue.
+            var saved = $0
+            saved.interrupted = false
+            return saved
+        }
+        // Somebody is there (they asked for it): offered, never resumed on its own, even with Resume Always (an agent
+        // may have been closed to stop it).
+        let mode: AgentResumeMode = AgentResumeSettings.mode == .never ? .never : .ask
+        let restored = restoreWorkspaces(SessionState(workspaces: [state], selectedIndex: nil), resumeMode: mode)
         guard let workspace = restored.first else {
             throw RPCError.notFound("the closed workspace could not be opened again")
         }
@@ -34,6 +46,17 @@ extension AppController {
         emit(.workspaces)
         focusSelectedPaneView()
         return workspace
+    }
+
+    /// Drops the closings that worked in `folder` (a worktree removed): they would open in the home folder instead.
+    func forgetClosedWorkspaces(in folder: String) {
+        let root = (folder as NSString).standardizingPath
+        closedWorkspaces.forget { entry in
+            ([entry.state.worktree, entry.state.workingDirectory].compactMap { $0 }).contains {
+                let path = ($0 as NSString).standardizingPath
+                return path == root || path.hasPrefix(root + "/")
+            }
+        }
     }
 
     /// Where a closed workspace worked, as the console's cards say it: an SSH host, else its folder's name.

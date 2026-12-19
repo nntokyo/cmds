@@ -205,6 +205,6 @@ workspace's last pane. When the command was typed but no agent runs in the tab 1
 exited at once), the chat says so and Show Pane shows what it printed. A Start still waiting when cmds quits is
 dropped. It is offered for workspaces with a terminal or their folder on this Mac (an agent is not started over SSH).
 Below them, **Recently Closed** lists the workspaces closed since cmds started (the last 10), with their group, panes
-and the time they closed; **Reopen** opens one again as File › Reopen Closed Workspace (⇧⌘T) does with the last
+and the time they closed; **Reopen** opens one again as File › Reopen Closed Workspace (⌥⇧⌘T) does with the last
 ([Workspaces and panes](workspaces-and-panes.md)).
 

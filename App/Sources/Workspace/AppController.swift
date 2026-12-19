@@ -284,11 +284,14 @@ final class AppController {
     }
 
     /// `closingState`: the workspace as it was before its last pane closed (`closePane`), to open it again.
-    func closeWorkspace(id: String?, closingState: SessionState.WorkspaceState? = nil) throws {
+    /// `keepsToReopen`: false for a state import that replaces every workspace (they would push out the person's own
+    /// closings).
+    func closeWorkspace(id: String?, closingState: SessionState.WorkspaceState? = nil,
+                        keepsToReopen: Bool = true) throws {
         let workspace = try resolveWorkspace(id)
         guard let index = workspaces.firstIndex(where: { $0 === workspace }) else { return }
         // Kept to open again (File › Reopen Closed Workspace), read before its panes go.
-        noteClosedWorkspace(workspace, state: closingState ?? workspaceState(workspace))
+        if keepsToReopen { noteClosedWorkspace(workspace, state: closingState ?? workspaceState(workspace)) }
         workspace.panes.values.forEach { noteClosed($0); $0.tearDown() }
         workspace.panes.removeAll()
         let tiled = tiledWorkspaceIDs

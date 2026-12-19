@@ -51,6 +51,18 @@ public struct ClosedWorkspaces<State> {
     public mutating func forget(workspaceID: String) {
         entries.removeAll { $0.workspaceID == workspaceID }
     }
+
+    /// Drops the closings `matching` says (their folder is gone).
+    public mutating func forget(where matching: (Entry) -> Bool) {
+        entries.removeAll(where: matching)
+    }
+
+    /// Keeps `entry` again as it was (a closing taken out while its folder was removed, when the removal failed).
+    public mutating func restore(_ entry: Entry) {
+        guard !entries.contains(where: { $0.id == entry.id }) else { return }
+        entries.insert(entry, at: entries.firstIndex { $0.id < entry.id } ?? entries.endIndex)
+        if entries.count > Self.capacity { entries.removeLast(entries.count - Self.capacity) }
+    }
 }
 
 extension ClosedWorkspaces: Sendable where State: Sendable {}

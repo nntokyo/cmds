@@ -78,7 +78,7 @@ extension AppController {
         normalizeGroups()
         var closed = 0
         if mode == .replace {
-            for id in previous where (try? closeWorkspace(id: id)) != nil { closed += 1 }
+            for id in previous where (try? closeWorkspace(id: id, keepsToReopen: false)) != nil { closed += 1 }
             // The replaced session's collapsed groups do not carry over.
             collapsedGroups = []
         }
