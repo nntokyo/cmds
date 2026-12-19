@@ -51,11 +51,11 @@ final class TeamBoardSource {
         // A device stopped outside cmds leaves the board at the next look, not after two hours (#861).
         DeviceService.shared.refreshUsersIfStale(now: now)
         let paneText = !forAgent || Self.paneTextForAgents
-        // The console reads every few seconds itself: a sample the board's timer took less than `interval` ago serves
-        // it, instead of reading every pane again (orchestrating agents keep the timer going).
+        // The console reads every few seconds itself: while the board's timer runs (agents orchestrating), the sample
+        // it took less than `interval` ago serves it, instead of reading every pane again.
         var at = now
         let sampled: [TeamMember]
-        if !keepsTimer, caller == nil, let last = lastSample, now.timeIntervalSince(last.at) >= 0,
+        if !keepsTimer, caller == nil, timer != nil, let last = timerSample, now.timeIntervalSince(last.at) >= 0,
            now.timeIntervalSince(last.at) < Self.interval {
             sampled = last.members
             at = last.at
@@ -98,9 +98,11 @@ final class TeamBoardSource {
         guard let lastRequest, Date().timeIntervalSince(lastRequest) < Self.keepAlive else {
             timer?.invalidate()
             timer = nil
+            timerSample = nil
             return
         }
-        _ = sample(now: Date(), caller: nil)
+        let now = Date()
+        timerSample = (now, sample(now: now, caller: nil))
     }
 
     // MARK: Orders (#846)
@@ -250,12 +252,11 @@ final class TeamBoardSource {
         contextHighPanes.formIntersection(open)
         stability = stability.filter { open.contains($0.key) }
         otherAgentNames = otherAgentNames.filter { open.contains($0.key) }
-        if caller == nil { lastSample = (now, members) }
         return members
     }
 
-    /// The last sample taken for nobody in particular (the timer, the console, the stall notice), and when.
-    private var lastSample: (at: Date, members: [TeamMember])?
+    /// The board timer's last sample, and when.
+    private var timerSample: (at: Date, members: [TeamMember])?
 
     private func member(_ pane: Pane, terminal: TerminalSurface, workspace: Workspace, controller: AppController,
                         watched: Date, caller: String?, now: Date) -> TeamMember {
