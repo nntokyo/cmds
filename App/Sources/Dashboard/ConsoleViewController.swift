@@ -46,6 +46,15 @@ final class ConsoleViewController: NSViewController {
     /// Its timer runs (tests): while it is shown.
     var isReading: Bool { timer != nil }
 
+    /// The window's keys go into the console (its chat's message box, its menu, a note holding them).
+    var hasKeyboard: Bool {
+        guard let view = viewIfLoaded, let responder = view.window?.firstResponder else { return false }
+        if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView {
+            return field.isDescendant(of: view)
+        }
+        return (responder as? NSView)?.isDescendant(of: view) == true
+    }
+
     private var occlusionObserver: NSObjectProtocol?
 
     override func loadView() {

@@ -90,6 +90,12 @@ extension Pane {
 
     var chatView: ChatTranscriptView? { container.overlay as? ChatTranscriptView }
 
+    /// A local Claude Code with no session yet (before its first message): its chat comes once it has one. Other
+    /// agents without a `chatSource` (one over SSH, an agent CLI the chat does not read) never have one here.
+    var chatComesLater: Bool {
+        kind == .terminal && ssh == nil && chatSource == nil && foregroundAgent == .claude
+    }
+
     /// The coding agent in the foreground of this pane's terminal now, if any.
     private var foregroundAgent: AgentKind? {
         guard let terminal else { return nil }
@@ -220,8 +226,11 @@ extension AppController {
 
     /// A chat view of `pane`'s agent session, wired to the pane: sending, answering, stopping, its commands and earlier
     /// messages. The pane's own chat over its terminal (`showChat`) and the console's (#1118) add what differs.
-    func makeChatView(_ pane: Pane, source: ChatSource, path: String?) -> ChatTranscriptView {
+    /// `draft`: text kept from before, put in the message box before it reports typing (showing it is not a person
+    /// typing, which would hold queued text and schedules back, #919).
+    func makeChatView(_ pane: Pane, source: ChatSource, path: String?, draft: String = "") -> ChatTranscriptView {
         let view = ChatTranscriptView(path: path ?? "", format: source.format)
+        if !draft.isEmpty { view.composer.draft = draft }
         pane.chatViews.add(view)
         if path == nil { view.pendingPath = { [weak pane] in pane?.chatSource?.path } }
         view.sessionKey = source.key
@@ -266,8 +275,7 @@ extension AppController {
     private func showChat(_ pane: Pane, source: ChatSource, path: String?) {
         let draft = pane.chatView?.composer.draft ?? pane.chatDraft ?? ""
         pane.chatDraft = nil
-        let view = makeChatView(pane, source: source, path: path)
-        view.composer.draft = draft
+        let view = makeChatView(pane, source: source, path: path, draft: draft)
         // Back from the CLI to the same session: where the reader was (#695).
         if let saved = pane.chatPosition, saved.key == source.key, pane.chatView == nil { view.restoring = saved.position }
         pane.chatPosition = nil
@@ -315,7 +323,8 @@ extension AppController {
     /// in when not the pane's own (the console's, #1118), which says it too.
     func chatSend(_ pane: Pane, _ text: String, from origin: ChatTranscriptView? = nil, sent: ((Bool) -> Void)? = nil) -> Bool {
         pane.terminal?.noteHumanInput()
-        // One message at a time: another chat view, the phone or the reply panel waits for this one's Return.
+        // One message at a time: another chat view, the phone or the menu bar's reply panel (which checks it too)
+        // waits for this one's Return; the box it was typed in beeps and keeps the text.
         guard !pane.chatSendInFlight, pane.chatComposerState.blocked == nil, let terminal = pane.terminal,
               let message = ChatMessageText.pasteable(text) else { return false }
         pane.chatSendInFlight = true

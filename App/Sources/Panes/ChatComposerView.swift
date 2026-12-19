@@ -498,6 +498,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             lastSentAt = ProcessInfo.processInfo.systemUptime
             draft = ""
             historyIndex = nil
+        } else {
+            // Not sent (another view's message is on its way, the terminal is gone): the text stays.
+            NSSound.beep()
         }
         apply(state, force: true)
     }

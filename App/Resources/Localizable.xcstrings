@@ -1,6 +1,61 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@%@ (%@) — %@" : {
+      "comment" : "console chat (#1118): an agent in the menu: the agent and its number among its kind in the workspace (empty for one), its state, its workspace",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@%2$@（%3$@）— %4$@"
+          }
+        }
+      }
+    },
+    "Choose an agent" : {
+      "comment" : "console chat (#1118): the menu's item after the chosen agent's pane closed",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントを選択"
+          }
+        }
+      }
+    },
+    "“%@” is no longer running. Choose another agent from the menu." : {
+      "comment" : "console chat (#1118): the agent typed to ended (its pane closed, or it exited); %@ is its menu title",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」は終了しました。メニューから別のエージェントを選んでください。"
+          }
+        }
+      }
+    },
+    "“%@” is no longer running. Choose another agent from the menu: what you typed goes into its message box." : {
+      "comment" : "console chat (#1118): the agent typed to ended (its pane closed, or it exited) with text not sent; %@ is its menu title",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」は終了しました。メニューから別のエージェントを選んでください。入力した文はそのエージェントのメッセージ欄に入ります。"
+          }
+        }
+      }
+    },
+    "This agent's conversation cannot be shown here." : {
+      "comment" : "console chat (#1118): an agent whose conversation the chat does not read (over SSH, another agent CLI)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このエージェントの会話はここには表示できません。"
+          }
+        }
+      }
+    },
     "Reading the console": {
       "comment": "console (#1118): VoiceOver while its first read is pending",
       "localizations": {

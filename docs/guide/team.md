@@ -167,11 +167,15 @@ Its **Chat** tab talks to an agent of any workspace without leaving the one you 
 (the ones that need you first; two of one kind in one workspace are numbered, Claude 1 and Claude 2), read its
 conversation and send it an instruction, answer its questions with their buttons or stop its turn, as in a pane's own
 chat view. A click on an agent in the overview picks it and opens the tab; an agent whose conversation the chat cannot
-show (another agent CLI, a Claude Code session before its first message) goes to its pane instead, as **Show Pane**
-does when you pick one. **Show CLI** goes to the agent's pane and its terminal, in whichever workspace that is. Esc,
-with nothing to stop or answer, gives the keys back to the pane you were in, as switching to the overview or hiding
-the console does; ⌘F searches the console's chat while you type in it. A message you typed for one agent and did not
-send is still there when you pick that agent again. One message goes to an agent at a time: sent from the console, its
-pane's chat or the phone while another is still being entered, it stays in its box. The tab you chose stays after cmds
-restarts. While the console is hidden or shows its overview, the chat reads nothing.
+show (another agent CLI, an agent over SSH, a Claude Code session before its first message) goes to its pane instead,
+as **Show Pane** does when you pick one, and the tab says which of these it is. **Show CLI** goes to the agent's pane
+and its terminal, in whichever workspace that is. Esc, with nothing to stop or answer, gives the keys back to the pane
+you were in, as switching to the overview or hiding the console does; ⌘F searches the console's chat while you type in
+it. A message you typed for one agent and did not send is still there when you pick that agent again. One message goes
+to an agent at a time: sent from the console, its pane's chat, the menu bar's reply box or the phone while another is
+still being entered, it stays in its box (a beep). While you type in the console, panes closing or exiting in the
+workspace you are in leave the keys with you. When the agent you are typing to ends (its pane closes or it exits)
+while you type, or with something unsent for it, the console does not pick another agent for you: it says so and waits
+for your choice, and what you typed goes into the message box of the agent you pick. The tab you chose stays after cmds restarts. While the
+console is hidden or shows its overview, the chat reads nothing.
 

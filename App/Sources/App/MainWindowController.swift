@@ -423,13 +423,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         // `choose`: an agent picked in the chat's menu; `show_pane`: its Show Pane pressed.
         let chose = choose.map { console.chat.debugChoose($0) }
         let pressedShowPane = showPane ? console.chat.debugShowPane() : nil
-        // `escape`: Esc as typed, through the app's event queue (where the chat's key monitor sees it).
+        // `escape`: Esc as typed, through the app's event queue (where the chat's key monitor sees it); to the window
+        // itself while the chat holds the keys on a note (a test window in the background is not the key window, which
+        // the queue gives key events to).
         if escape, let window, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                                                             timestamp: ProcessInfo.processInfo.systemUptime,
                                                             windowNumber: window.windowNumber, context: nil,
                                                             characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}",
                                                             isARepeat: false, keyCode: 53) {
-            NSApp.postEvent(event, atStart: false)
+            if window.firstResponder === console.chat { window.sendEvent(event) } else { NSApp.postEvent(event, atStart: false) }
             try? await Task.sleep(nanoseconds: 300_000_000)
         }
         console.viewIfLoaded?.layoutSubtreeIfNeeded()
