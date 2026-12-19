@@ -989,8 +989,27 @@ final class SyncServer {
             guard let limit = account.limit, limit.isActive(at: now) else { return nil }
             return .init(name: account.name, resetsAt: limit.resetsAt, estimated: limit.estimated)
         }
-        return ServerMessage.State(workspaces: AppController.shared.listWorkspaces(), system: AppController.shared.systemStats,
+        return ServerMessage.State(workspaces: Self.issuesAsPages(AppController.shared.listWorkspaces()),
+                                   system: AppController.shared.systemStats,
                                    agentLimits: limits.isEmpty ? nil : limits, accountLimits: accounts.isEmpty ? nil : accounts)
+    }
+
+    /// Issues panes (#1119) as the phone shows them: browser panes on the repository's issues on GitHub, which the
+    /// phone loads itself (it has no issues pane, and their folder is no file to send).
+    static func issuesAsPages(_ workspaces: [WorkspaceInfo]) -> [WorkspaceInfo] {
+        workspaces.map { workspace in
+            var workspace = workspace
+            workspace.panes = workspace.panes.map { info in
+                guard info.kind == .preview, let preview = AppController.shared.pane(id: info.id)?.preview,
+                      preview.format == .issues else { return info }
+                var page = info
+                page.kind = .browser
+                page.file = nil
+                page.url = preview.issues?.repository.map { "https://github.com/\($0)/issues" }
+                return page
+            }
+            return workspace
+        }
     }
 
     /// A usage sample changes CPU/memory figures in nearly every `state`; push them at most every

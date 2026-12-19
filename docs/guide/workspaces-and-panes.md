@@ -827,6 +827,34 @@ The header shows the file name and folder (click to reveal in Finder), **Open in
 Preview only reaches files on this Mac, so it is not available from SSH panes. Rendering details:
 [internals/architecture.md](../internals/architecture.md#key-concepts).
 
+### GitHub issues
+
+**File › New Issues Pane** shows the issues of the GitHub repository the focused pane is in (a terminal's folder, a
+files pane's, a preview's file's, else the workspace's), in a pane split to the right (in an issues pane, it reads
+that pane's issues again); `cmds issues [folder]` does the same from a terminal:
+
+```sh
+cmds issues            # the repository of the current folder
+cmds issues --down ~/src/tool
+```
+
+The repository is the folder's `origin` on github.com. The list shows the open issues, newest updated first (up to
+100), with their labels, author, assignees and last update; **Open**, **Closed** and **All** switch the list,
+**Refresh** (or **Reload**, ⌘R) reads it again, and **GitHub** opens the repository's issues in your browser. Click an
+issue to read it with its comments, drawn as Markdown with the pictures attached on GitHub (other HTML written in an
+issue shows as text); **← Issues** goes back to the list where you left it. A very long issue shows its first comments,
+the rest on GitHub. The pictures of a private repository do not show: GitHub gives them only to a signed-in browser,
+and the pane keeps no sign-in. Web links in an issue open in your browser, never in the pane. Pictures load only from GitHub's storage of attachments, not from
+other addresses written in an issue (nor through GitHub's image proxy), so their owners cannot see when the issue is
+read. The header's **Open on GitHub** opens the list, or the issue shown, on GitHub. A file you open from a terminal
+(⌘-click) or a files pane (Space) shows in another preview pane, never in place of the issues.
+
+The issues are read with the GitHub CLI (`gh`), which must be installed (`brew install gh`) and signed in (`gh auth
+login`); cmds keeps no token. When it is missing, not signed in, or GitHub cannot be reached, the pane says so; once
+`gh` is installed, **Refresh** finds it. Issues panes stay open across restarts, like other preview panes. The paired
+iPhone shows one as the repository's issues on github.com, loaded by the phone itself. A workspace exported to a file
+(File › Export Workspaces…) carries an issues pane as a files pane on its folder.
+
 ## Files panes
 
 A files pane lists a local folder (name, size, date modified, kind, Git state) with back/forward, the path, hidden

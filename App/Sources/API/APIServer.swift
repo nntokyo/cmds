@@ -762,7 +762,7 @@ final class APIServer {
             let direction = try splitDirection(params)
             let format = try params.string("format").map { raw -> PreviewFormat in
                 guard let format = PreviewFormat(rawValue: raw == "quicklook" ? "quickLook" : raw) else {
-                    throw RPCError.invalidParams("format must be \"markdown\", \"diff\", \"source\" or \"quicklook\"")
+                    throw RPCError.invalidParams("format must be \"markdown\", \"diff\", \"source\", \"quicklook\" or \"issues\"")
                 }
                 return format
             }
