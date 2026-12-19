@@ -17690,6 +17690,16 @@
         }
       }
     },
+    "No figures yet: Claude Code reports them through its status line while it runs under this account." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ数値がありません。このアカウントで Claude Code が動くと、ステータスラインから届きます。"
+          }
+        }
+      }
+    },
     "Android emulators cmds starts get 2 GB of memory, two cores and no audio or cameras, and the simulators and emulators cmds started shut down after 20 minutes with no device command and no live view. Devices you started yourself are never touched." : {
       "comment" : "Settings › General › Memory (#1097)",
       "localizations" : {

@@ -7,9 +7,30 @@ private let agentLog = Logger(subsystem: "tokyo.n-n.cmds", category: "agents")
 /// Coding agents in terminal panes: usage reports (`agent.report`, `agent.claude_status`), Claude Code hooks,
 /// metadata scans and the agent state derived from them.
 extension AppController {
-    /// Account limits per agent kind, without windows that have reset since.
+    /// Account limits per agent kind, and per account for Claude Code, without windows that have reset since.
+    /// Claude's accounts in the order of Settings › Accounts, then the default folder and SSH hosts.
     func activeAgentLimits(now: Date = Date()) -> [AgentLimits] {
-        agentLimitsByKind.values.compactMap { $0.active(at: now) }.sorted { $0.agent < $1.agent }
+        let order = Dictionary(claudeAccounts.accounts.enumerated().map { ($1.name, $0) }) { first, _ in first }
+        let claude = claudeLimitsByAccount.values.compactMap { $0.active(at: now) }.sorted {
+            let a = $0.account.flatMap { order[$0] } ?? Int.max, b = $1.account.flatMap { order[$0] } ?? Int.max
+            return a != b ? a < b : ($0.account ?? "") < ($1.account ?? "")
+        }
+        let others = agentLimitsByKind.values.filter { $0.agent != .claude }.compactMap { $0.active(at: now) }
+        return (others + claude).sorted { $0.agent < $1.agent }
+    }
+
+    /// The account limits that apply to `pane`'s agent: for Claude Code its own account's (an SSH pane's are its
+    /// host's), for other agents the kind's.
+    func accountLimits(of pane: Pane, agent: AgentKind, now: Date = Date()) -> AgentLimits? {
+        let limits = agent == .claude ? claudeLimitsByAccount[Self.claudeLimitsKey(of: pane)] : agentLimitsByKind[agent]
+        return limits?.active(at: now)
+    }
+
+    /// The account a Claude Code pane's figures are kept under: its cmds Claude account, an SSH pane's host ("@host",
+    /// another machine's sign-in), "" for Claude Code's default folder.
+    static func claudeLimitsKey(of pane: Pane) -> String {
+        if let ssh = pane.ssh { return "@" + ssh.launch.host }
+        return pane.claudeAccount ?? ""
     }
 
     /// Result of the socket method `agent.list`.
@@ -32,8 +53,12 @@ extension AppController {
         var usage = usage
         usage.updatedAt = now
         usage.stale = nil
+        // The account first: the figures belong to the account this report names (#1095).
+        if usage.agent == .claude { noteClaudeConfigDir(pane, configDir: configDir) }
         if !usage.limits.isEmpty {
-            noteAgentLimits(AgentLimits(agent: usage.agent, limits: usage.limits, plan: usage.plan, updatedAt: now))
+            let key = usage.agent == .claude ? Self.claudeLimitsKey(of: pane) : ""
+            noteAgentLimits(AgentLimits(agent: usage.agent, limits: usage.limits, plan: usage.plan, updatedAt: now,
+                                        account: key.isEmpty ? nil : key))
         }
         var process: AgentProcessRef?
         if let pid {
@@ -47,7 +72,6 @@ extension AppController {
         // Only the pane's own agent may move it toward an automatic compaction (#865).
         pane.agentReportIsOwn = peer.map { PaneProcessProbe.runs($0, inTerminalOf: pane) } ?? false
         pane.agentSignals.hasUsage = true
-        if usage.agent == .claude { noteClaudeConfigDir(pane, configDir: configDir) }
         rememberAgentSession(pane, usage: usage)
         noteStatusLineLimits(pane, usage: usage, now: now)
         updateAgentActivity(pane, now: now, emitChange: !appeared)
@@ -221,7 +245,11 @@ extension AppController {
         if AgentLimitsStore.agents.contains(limits.agent), AgentLimitsStore.changed(agentLimitsByKind[limits.agent], limits) {
             saveAgentLimits(limits)
         }
-        agentLimitsByKind[limits.agent] = limits
+        if limits.agent == .claude {
+            claudeLimitsByAccount[limits.account ?? ""] = limits
+        } else {
+            agentLimitsByKind[limits.agent] = limits
+        }
         // Claude Code's limits are per pane (its screen, its status line: `handleLimitHit`). Codex's per account: one
         // limit for all its windows. Not agy: its quota is per model group, so a used-up group says nothing of a pane.
         guard limits.agent == .codex, let reset = limits.exhaustedReset, reset > now,

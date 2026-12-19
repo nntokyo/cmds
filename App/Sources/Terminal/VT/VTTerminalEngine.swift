@@ -105,11 +105,15 @@ final class VTTerminalSurface: TerminalSurface {
 
     func pasteText(_ text: String) {
         guard !closed, !text.isEmpty else { return }
+        // The session scrolls back to the output (libghostty's paste always does).
         session.paste(text)
+        terminalView.needsDisplay = true
     }
 
     private func deliver(_ text: String, typed: Bool) {
         guard !closed else { return }
+        // Text and keys from the app scroll back to the output, as libghostty's text and key input do.
+        if session.scrollViewport(.active) { terminalView.needsDisplay = true }
         for piece in VTTextInput.pieces(text) {
             switch piece {
             case .text(let run):
@@ -137,7 +141,7 @@ final class VTTerminalSurface: TerminalSurface {
     // MARK: Reading
 
     var gridSize: (rows: Int, cols: Int)? { session.gridSize }
-    var cursorPosition: (row: Int, col: Int)? { session.cursorPosition }
+    var cursorPosition: (row: Int, col: Int)? { session.viewportCursorPosition }
     var foregroundProcessGroupID: pid_t? { session.foregroundProcessGroupID }
     var shellPromptState: ShellPromptState? { session.shellPromptState }
     func visibleText() -> String { session.visibleText() }
@@ -176,9 +180,12 @@ final class VTTerminalSurface: TerminalSurface {
         terminalView.needsDisplay = true
     }
 
-    // The viewport always follows the output (scrolling through the history is still to come), so the selected
-    // hit is only shown when it is on the screen.
-    func scroll(toRow row: Int) {}
+    /// Screen row `row` at the viewport's top (libghostty's `scroll_to_row`); at or below the grid's top row the
+    /// viewport follows the output. The engine's own search scrolls to its selected hit itself.
+    func scroll(toRow row: Int) {
+        guard !closed else { return }
+        if session.scrollViewport(.row(max(0, row))) { terminalView.needsDisplay = true }
+    }
 
     func close() {
         guard !closed else { return }

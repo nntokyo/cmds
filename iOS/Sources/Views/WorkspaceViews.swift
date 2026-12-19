@@ -311,7 +311,7 @@ struct WorkspaceRow: View {
                     }
                 }
                 if let agent = workspace.primaryAgent {
-                    AgentSummaryLine(usage: agent.usage, limits: agentLimits.limits(for: agent.usage.agent)?.limits,
+                    AgentSummaryLine(usage: agent.usage, limits: agentLimits.limits(for: agent.usage.agent, account: agent.pane.account)?.limits,
                                      account: agent.pane.account,
                                      accountLimit: accountLimits.first { $0.name == agent.pane.account })
                 }

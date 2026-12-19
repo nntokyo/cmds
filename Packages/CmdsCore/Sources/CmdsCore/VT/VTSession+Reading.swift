@@ -5,17 +5,42 @@ import Foundation
 /// What the app reads from a pane besides drawing it (#1047 stage 4, `TerminalSurface`'s text side), from the own
 /// engine in the forms `GhosttySurface` gives for libghostty: viewport rows with trailing blanks dropped, the history
 /// above them, screen rows counted from the top of the history, soft-wrapped rows joined where libghostty's text
-/// reader joins them. Each call reads one consistent snapshot under the session's lock.
+/// reader joins them. Each call reads one consistent snapshot under the session's lock. The viewport follows the
+/// output unless it was scrolled back (`scrollViewport`, `VTScreen+Viewport`).
 extension VTSession {
     /// Rows and columns of the screen.
     public var gridSize: (rows: Int, cols: Int) {
         withTerminal { ($0.screen.rows, $0.screen.columns) }
     }
 
-    /// The cursor's cell in the viewport (shown or not, as libghostty reports it).
+    /// The cursor's cell in the grid (shown or not), wherever the viewport is.
     public var cursorPosition: (row: Int, col: Int) {
         withTerminal { ($0.screen.cursorRow, $0.screen.cursorColumn) }
     }
+
+    /// The cursor's cell in the viewport; nil while the viewport is scrolled back so far it is not in it.
+    public var viewportCursorPosition: (row: Int, col: Int)? {
+        withTerminal { Self.viewportCursor(of: $0.screen) }
+    }
+
+    /// The cursor's cell in the viewport; nil while it is scrolled out of view.
+    static func viewportCursor(of screen: VTScreen) -> (row: Int, col: Int)? {
+        let row = screen.historyRowCount + screen.cursorRow - screen.viewportTop
+        return row >= 0 && row < screen.rows ? (row, screen.cursorColumn) : nil
+    }
+
+    /// Moves the viewport (`PageList.scroll`); returns whether its top row changed.
+    @discardableResult
+    public func scrollViewport(_ scroll: VTViewportScroll) -> Bool {
+        updateTerminal { terminal in
+            let before = (terminal.screen.viewportTop, terminal.screen.viewportIsActive)
+            terminal.screen.scrollViewport(scroll)
+            return before != (terminal.screen.viewportTop, terminal.screen.viewportIsActive)
+        }
+    }
+
+    /// Whether the viewport follows the output.
+    public var viewportIsActive: Bool { withTerminal { $0.screen.viewportIsActive } }
 
     /// The shell's prompt state at the cursor from its integration's marks (OSC 133), as libghostty reads it.
     public var shellPromptState: ShellPromptState {
@@ -27,41 +52,45 @@ extension VTSession {
 
     /// One line per viewport row, not joined across soft wraps, so line N is row N.
     public func visibleText() -> String {
-        withTerminal { $0.screen.text }
+        withTerminal { $0.screen.viewportText }
     }
 
     /// The viewport's rows with their style runs.
     public func visibleStyledRows() -> [StyledRow] {
-        withTerminal { $0.screen.styledRows() }
+        withTerminal { $0.screen.viewportStyledRows() }
     }
 
-    /// The scrollbar's figures. The own engine's viewport always follows the output (scrolling back is the view's
-    /// job), so the offset is the history's length; the alternate screen has no history.
+    /// The scrollbar's figures: the offset is the viewport's top row (the history's length while it follows the
+    /// output); the alternate screen has no history.
     public func scrollbar() -> TerminalScrollbar {
         withTerminal { terminal in
             let screen = terminal.screen
             // The alternate screen has a history of its own in libghostty, empty, with nothing pruned from it.
             let alternate = screen.onAlternateScreen
             let history = alternate ? 0 : screen.scrollback.count
-            return TerminalScrollbar(total: history + screen.rows, offset: history, rows: screen.rows,
+            return TerminalScrollbar(total: history + screen.rows, offset: screen.viewportTop, rows: screen.rows,
                                      pruned: alternate ? 0 : screen.scrollback.pruned)
         }
     }
 
-    /// The last `maxRows` rows of the history, oldest first.
+    /// The last `maxRows` history rows above the viewport, oldest first.
     public func historyRows(maxRows: Int) -> [String] {
         withTerminal { terminal in
-            guard maxRows > 0, !terminal.screen.onAlternateScreen else { return [] }
-            return terminal.screen.scrollback.suffix(maxRows).map(\.text)
+            Self.rowsAboveViewport(terminal.screen, maxRows: maxRows).map(\.text)
         }
     }
 
     /// `historyRows` with their style runs.
     public func historyStyledRows(maxRows: Int) -> [StyledRow] {
         withTerminal { terminal in
-            guard !terminal.screen.onAlternateScreen else { return [] }
-            return terminal.screen.historyStyledRows(maxRows: maxRows)
+            Self.rowsAboveViewport(terminal.screen, maxRows: maxRows).map(VTScreen.styled)
         }
+    }
+
+    private static func rowsAboveViewport(_ screen: VTScreen, maxRows: Int) -> [VTRow] {
+        guard maxRows > 0, !screen.onAlternateScreen else { return [] }
+        let top = screen.viewportTop
+        return (max(0, top - maxRows)..<top).map { screen.scrollback[$0] }
     }
 
     /// Screen rows (0 = the oldest history row), one line each; nil when the range leaves the screen.

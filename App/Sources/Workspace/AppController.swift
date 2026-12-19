@@ -83,6 +83,9 @@ final class AppController {
     /// Latest account limits per agent kind (from whichever pane reported them last). Written only by
     /// AppController+Agents.
     var agentLimitsByKind: [AgentKind: AgentLimits] = [:]
+    /// Claude Code's limits per account (#1095): key `AgentLimits.account` ("" for Claude Code's default folder), as
+    /// panes signed in to different accounts report different figures. Written only by AppController+Agents.
+    var claudeLimitsByAccount: [String: AgentLimits] = [:]
     /// The reset of the Codex limit last announced (`noteAgentLimits`, #620): a snapshot below 100 % in between does
     /// not make the same limit new again.
     var codexLimitPosted: Date?
