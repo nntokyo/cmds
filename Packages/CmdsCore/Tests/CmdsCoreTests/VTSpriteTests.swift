@@ -12,8 +12,9 @@ final class VTSpriteTests: XCTestCase {
     static let sizes = [(18, 30, 6, 4), (12, 20, 4, 3), (11, 19, 2, 2), (9, 15, 2, 1)]
 
     /// Drawn with antialiasing (z2d there, Core Graphics here): compared with a tolerance.
-    static let antialiased: Set<UInt32> = [0x256D, 0x256E, 0x256F, 0x2570, 0x2571, 0x2572, 0x2573,
-                                           0x25E2, 0x25E3, 0x25E4, 0x25E5, 0x25F8, 0x25F9, 0x25FA, 0x25FF]
+    static let antialiased = Set<UInt32>([0x256D, 0x256E, 0x256F, 0x2570, 0x2571, 0x2572, 0x2573,
+                                          0x25E2, 0x25E3, 0x25E4, 0x25E5, 0x25F8, 0x25F9, 0x25FA, 0x25FF])
+        .union(VTSpritePowerline.codepoints)
     static let antialiasedMaxDiff = 24
 
     static func metrics(_ width: Int, _ ascent: Int, _ descent: Int, _ thickness: Int) -> VTFontMetrics {
@@ -42,7 +43,7 @@ final class VTSpriteTests: XCTestCase {
             let m = Self.metrics(width, ascent, descent, thickness)
             let height = ascent + descent
             XCTAssertEqual([m.cellWidth, m.cellHeight, m.boxThickness], [width, height, thickness])
-            for base in [UInt32(0x2500), 0x2800] {
+            for base in [UInt32(0x2500), 0x2800, 0xE000] {
                 try compare(base: base, m, width, height, thickness)
             }
         }
@@ -70,7 +71,12 @@ final class VTSpriteTests: XCTestCase {
                 }
             }
             let label = String(format: "U+%04X at %dx%d+%d", cp, width, height, thickness)
-            if Self.antialiased.contains(cp) {
+            if VTSpritePowerline.codepoints.contains(cp) {
+                // Long shallow edges across the whole cell, where the two rasterisers' coverage differs most:
+                // measured at most 38 of 255 on a pixel, 8.2% of the glyph's ink.
+                XCTAssertLessThanOrEqual(maxDiff, 40, label)
+                XCTAssertLessThanOrEqual(Double(total), 0.1 * Double(max(ink, 1)), label)
+            } else if Self.antialiased.contains(cp) {
                 // Measured: at most 19 of 255 on a pixel, under 7% of the glyph's ink.
                 XCTAssertLessThanOrEqual(maxDiff, Self.antialiasedMaxDiff, label)
                 XCTAssertLessThanOrEqual(Double(total), 0.08 * Double(max(ink, 1)), label)
