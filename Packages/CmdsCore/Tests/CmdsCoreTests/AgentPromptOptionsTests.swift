@@ -428,6 +428,40 @@ final class AgentPromptOptionsTests: XCTestCase {
         XCTAssertNil(menu?.details)
     }
 
+    func testTheSelectorsHintCutInsideAWordStillMeansNoDetails() {
+        // Right after a resize, before Claude Code draws it again: the terminal cut the hint where the edge was.
+        let rule = String(repeating: "─", count: 40)
+        let menu = parse([rule, "  Ask · Tests", "", "  Do you want to add tests as well?", "", "  ❯ 1. Yes", "    2. No",
+                          "", "  ↑/↓ to nav", "igate · enter to select · esc to can", "cel"])
+        XCTAssertNil(menu?.details)
+    }
+
+    func testABulletedQuestionWrappedUnderItsTextIsJoined() {
+        // Codex hangs a bulleted row's later rows under its text, past the bullet.
+        let menu = AgentPromptOptions.parse(lines: ["• Allow Codex to run the following", "  command?", "", "  rm -rf build", "",
+                                                    "› 1. Yes", "  2. No"], columns: 40)
+        XCTAssertEqual(menu?.question, "• Allow Codex to run the following command?")
+        XCTAssertEqual(menu?.details, "rm -rf build")
+    }
+
+    func testARowInABoxIsMeasuredInsideTheBox() {
+        // In a box 32 cells wide on an 80-column terminal, a row wraps before the box's right side.
+        let top = "╭" + String(repeating: "─", count: 30) + "╮", bottom = "╰" + String(repeating: "─", count: 30) + "╯"
+        func boxed(_ text: String) -> String { "│ " + text + String(repeating: " ", count: 29 - text.count) + "│" }
+        let rows = [top, boxed("Do you want to change all of"), boxed("it?"), boxed("❯ 1. Yes"), boxed("  2. No"), bottom]
+        XCTAssertEqual(rows[1].count, 32)
+        XCTAssertEqual(AgentPromptOptions.parse(lines: rows, columns: 80)?.question, "Do you want to change all of it?")
+        // A short row in the same box is not cut there.
+        let short = [top, boxed("Edit file"), boxed("Do you want to proceed?"), boxed("❯ 1. Yes"), boxed("  2. No"), bottom]
+        XCTAssertEqual(AgentPromptOptions.parse(lines: short, columns: 80)?.question, "Do you want to proceed?")
+    }
+
+    func testAPaneNotLaidOutYetJoinsNothing() {
+        // No width yet (0 columns): nothing above the question is taken for its start.
+        let menu = AgentPromptOptions.parse(lines: [" npm test", " Do you want to", " proceed?", " ❯ 1. Yes", "   2. No"], columns: 0)
+        XCTAssertEqual(menu?.question, "proceed?")
+    }
+
     func testAnAllowQuestionHasItsDetailsBelowIt() {
         let menu = parse(["Allow the files MCP server to run read_file?", "  path: notes/todo.md", "› 1. Allow",
                           "  2. Deny"])

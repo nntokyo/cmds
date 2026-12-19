@@ -180,6 +180,12 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     /// Shows what the pane allows now: the question's buttons, why Send is off, Stop while the agent works.
     func apply(_ new: State, force: Bool = false) {
+        // The question shown, read again at another width (a resize): its view stays, and this reading is kept, so a
+        // later question at this width is compared with it exactly (`AgentPromptOptions ==`).
+        if !force, new == state, let question = new.question, question.columns != state.question?.columns {
+            state.question = question
+            if keyPicked != nil { keyPicked = question }
+        }
         guard force || new != state else { return }
         // A note about the question shown goes with it (the "not sent" note stays until the next send).
         if new.question != state.question {
@@ -287,8 +293,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             guard !keyText.isEmpty,
                   !keyText.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F || (0xF700...0xF8FF).contains($0.value) })
             else { return false }
-            if typed == " ", self.textView.string.isEmpty {
-                text?.scrollPageDown(nil)
+            // Space pages down while the message box is empty, Shift-Space up (as in a web page).
+            if typed == " ", self.textView.string.isEmpty, flags.isDisjoint(with: .option) {
+                if flags.contains(.shift) { text?.scrollPageUp(nil) } else { text?.scrollPageDown(nil) }
                 return true
             }
             self.window?.makeFirstResponder(self.textView)
@@ -316,7 +323,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         ceil(NSLayoutManager().defaultLineHeight(for: font))
     }
 
-    /// The details box fitted before the stack lays it out (its height constant is used in this same pass).
+    /// The details box fitted before the stack lays it out. When that changes the composer's own height, AppKit lays
+    /// the window out again before it draws (the constant is set only when it changes, so this settles at once).
     override func layout() {
         fitDetails()
         super.layout()
@@ -324,6 +332,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     /// The chat beside it taller or shorter: the details box's room changes with it.
     private var chatFrameObserver: NSObjectProtocol?
+    /// The chat's height the details box was last fitted for.
+    private var fittedChatHeight: CGFloat = 0
 
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
@@ -331,10 +341,12 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         chatFrameObserver = nil
         guard let chat = superview else { return }
         chat.postsFrameChangedNotifications = true
+        // At once, in the same layout pass (frame changes are posted on the main thread), and only for a new height.
         chatFrameObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: chat,
-                                                                   queue: .main) { [weak self] _ in
+                                                                   queue: nil) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.details != nil else { return }
+                guard let self, self.details != nil, let height = self.superview?.bounds.height,
+                      abs(height - self.fittedChatHeight) > 0.5 else { return }
                 self.needsLayout = true
             }
         }
@@ -362,6 +374,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             return ceil(laid.height) + details.text.textContainerInset.height * 2 + 2
         }
         let chatHeight = superview?.bounds.height ?? 0
+        fittedChatHeight = chatHeight
         let third = chatHeight > 0 ? chatHeight / 3 : .greatestFiniteMagnitude
         let cap = max(line + 10, min(line * CGFloat(Self.maxDetailLines) + 10, third))
         let plain = needed(width)

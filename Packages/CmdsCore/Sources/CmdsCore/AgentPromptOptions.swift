@@ -166,14 +166,15 @@ public struct AgentPromptOptions: Equatable, Sendable {
         guard options.count >= 2, options.count(where: { $0.selected }) == 1,
               let low = numberColumns.min(), let high = numberColumns.max(), high - low <= 1 else { return nil }
 
-        // The terminal's width: given, else its widest rule (Claude Code's and agy's rules span it); unknown without.
-        let columns = given ?? lines.filter(isBorder).map(width).max()
-        let asked = question(above: optionIndices[0], in: lines, columns: columns)
+        // The terminal's width: given (not a pane not laid out yet), else its widest rule (Claude Code's and agy's
+        // rules span it); unknown without.
+        let columns = given.flatMap { $0 >= minColumns ? $0 : nil } ?? lines.filter(isBorder).map(width).max()
+        let asked = question(above: optionIndices[0], in: lines, raw: rawLines, columns: columns)
         // Claude Code's question selector (AskUserQuestion) has no details, whatever its question says: its key hint
-        // below the options, also wrapped over two rows in a narrow pane.
-        let hint = lines[(lastIndex + 1)...].filter { !isBlank($0) && !isBorder($0) }
-            .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ").lowercased()
-        guard !(hint.contains("to navigate") && hint.contains("esc to cancel")) else {
+        // below the options, also wrapped over rows in a narrow pane (between words, or inside one until the agent
+        // draws it again after a resize).
+        let hint = (squeezed(lines[(lastIndex + 1)...].filter { !isBlank($0) && !isBorder($0) }.joined()) ?? "").lowercased()
+        guard !(hint.contains("tonavigate") && hint.contains("esctocancel")) else {
             return AgentPromptOptions(question: asked?.text, options: options, columns: columns)
         }
         let wording = asked.map { unmarked($0.text) } ?? ""
@@ -189,11 +190,17 @@ public struct AgentPromptOptions: Equatable, Sendable {
 
     /// A question without a leading bullet or prompt mark ("• ", "› ", "> ", "? ").
     private static func unmarked(_ text: String) -> String {
-        for mark in ["• ", "› ", "> ", "? ", "❯ "] where text.hasPrefix(mark) {
-            return String(text.dropFirst(mark.count)).trimmingCharacters(in: .whitespaces)
-        }
-        return text
+        guard let mark = mark(text) else { return text }
+        return String(text.dropFirst(mark.count)).trimmingCharacters(in: .whitespaces)
     }
+
+    /// The bullet or prompt mark `text` starts with.
+    private static func mark(_ text: String) -> String? {
+        ["• ", "› ", "> ", "? ", "❯ "].first { text.hasPrefix($0) }
+    }
+
+    /// Fewer columns than this given for the terminal: not its width (a pane not laid out yet).
+    static let minColumns = 10
 
     /// `block` without blank lines at either end and without its common indentation; nil when nothing is left.
     static func dedented(_ block: [String]) -> String? {
@@ -283,7 +290,8 @@ public struct AgentPromptOptions: Equatable, Sendable {
 
     /// The nearest non-blank line above the first option, if it is text; a line ending in "?" a little higher wins
     /// (Codex shows the command between its question and the options).
-    private static func question(above index: Int, in lines: [String], columns: Int?) -> (text: String, first: Int, last: Int)? {
+    private static func question(above index: Int, in lines: [String], raw: [String],
+                                 columns: Int?) -> (text: String, first: Int, last: Int)? {
         var texts: [(text: String, index: Int)] = []
         var blanks = 0
         var i = index - 1
@@ -301,20 +309,24 @@ public struct AgentPromptOptions: Equatable, Sendable {
         }
         guard let asked = texts.first(where: { $0.text.hasSuffix("?") || $0.text.hasSuffix("？") }) ?? texts.first else { return nil }
         // A question wrapped in a narrow pane: a row right above it is its start when it was wrapped there, the same
-        // indentation, not the end of a sentence, and too full for the question row's first word at the terminal's
-        // width (less a margin of `wrapSlack` cells at the right, where agents pad their dialogs). A short heading such
-        // as "Edit file", a command or output above the question are not. Without the width, nothing is joined.
+        // indentation (or hanging under a bulleted row's text), not the end of a sentence, and too full for the
+        // question row's first word: at the terminal's width less a margin of `wrapSlack` cells at the right, where
+        // agents pad their dialogs, or before a box's right side and its padding. A short heading such as "Edit file",
+        // a command or output above the question are not. Without the width, nothing is joined.
         var text = asked.text
         var first = asked.index
-        while let columns, asked.index - first + 1 < maxQuestionRows, first > 0 {
+        while let columns, columns >= minColumns, asked.index - first + 1 < maxQuestionRows, first > 0 {
             let row = lines[first - 1], current = lines[first]
             let above = row.trimmingCharacters(in: .whitespaces)
             let next = current.trimmingCharacters(in: .whitespaces)
-            guard !above.isEmpty, !isBorder(row), optionLine(row) == nil, indentation(row) == indentation(current),
+            let hanging = mark(above).map { indentation(row) + TerminalCells.width(of: $0) }
+            guard !above.isEmpty, !isBorder(row), optionLine(row) == nil,
+                  indentation(current) == indentation(row) || indentation(current) == hanging,
                   let end = above.last, let start = next.first, !".:?!。：？！".contains(end) else { break }
             // Wide characters wrap anywhere: no space where they were cut.
             let spaced = TerminalCells.width(of: end) == 1 && TerminalCells.width(of: start) == 1
-            guard width(row) + (spaced ? 1 : 0) + firstWordWidth(current) > columns - wrapSlack else { break }
+            let room = room(raw[first - 1], columns: columns)
+            guard room.end + (spaced ? 1 : 0) + firstWordWidth(current) > room.limit else { break }
             text = above + (spaced ? " " : "") + text
             first -= 1
         }
@@ -323,6 +335,18 @@ public struct AgentPromptOptions: Equatable, Sendable {
 
     /// Cells at the right of a wrapped row that may stay empty: an agent's dialog padding.
     static let wrapSlack = 2
+
+    /// Where a screen row's text ends and where it may end, in cells from the left: in a box, before its right side
+    /// and the padding cell inside it; else at the terminal's width less `wrapSlack`.
+    private static func room(_ row: String, columns: Int) -> (end: Int, limit: Int) {
+        var text = Substring(row)
+        while let last = text.last, last == " " || last == "\u{00A0}" { text = text.dropLast() }
+        guard let last = text.last, sides.contains(last) else { return (TerminalCells.width(of: String(text)), columns - wrapSlack) }
+        var inner = text.dropLast()
+        let side = TerminalCells.width(of: String(inner))
+        while let last = inner.last, last == " " || last == "\u{00A0}" { inner = inner.dropLast() }
+        return (TerminalCells.width(of: String(inner)), side - 1)
+    }
 
     /// Cells of a row's first word: up to a space or a wide character (text with wide characters wraps anywhere).
     private static func firstWordWidth(_ row: String) -> Int {
