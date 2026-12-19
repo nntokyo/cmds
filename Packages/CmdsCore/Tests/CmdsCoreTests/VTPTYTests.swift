@@ -103,8 +103,25 @@ final class VTPTYTests: XCTestCase {
     func testFailuresAreThrown() {
         XCTAssertThrowsError(try VTPTY(executable: "/nonexistent/program", arguments: ["x"], environment: [],
                                        workingDirectory: nil, size: VTPTYSize(rows: 2, columns: 2))) { error in
-            XCTAssertEqual((error as? VTPTY.Failure)?.call, "spawn")
+            XCTAssertEqual((error as? VTPTY.Failure)?.code, ENOENT)
         }
+        // A folder that is not there: reported, the child reaped.
+        XCTAssertThrowsError(try shell("true", workingDirectory: "/nonexistent/folder")) { error in
+            XCTAssertEqual((error as? VTPTY.Failure)?.call, "spawn")
+            XCTAssertEqual((error as? VTPTY.Failure)?.code, ENOENT)
+        }
+    }
+
+    func testOnlyTheTerminalIsInherited() throws {
+        // A descriptor of this process without close-on-exec does not reach the program.
+        let open = Darwin.open("/dev/null", O_RDONLY)
+        XCTAssertGreaterThan(open, 2)
+        defer { close(open) }
+        let pty = try shell("/usr/sbin/lsof -a -p $$ -d 0-99 -F fn | tr '\\n' ' '; echo END")
+        let output = read(pty, until: "END")
+        XCTAssertTrue(output.contains("f0 ") && output.contains("f2 "), output)
+        XCTAssertFalse(output.contains(" f3 ") || output.contains(" f\(open) "), "nothing past 2: \(output)")
+        XCTAssertEqual(exit(pty), .exited(0))
     }
 
     func testWaitStatusDecoding() {
