@@ -7,8 +7,9 @@ import Foundation
 /// The view feeds it events through `VTSession.selectionPress` and the like, which apply the selection under the
 /// session's lock. The press's cell is kept in absolute rows (`VTScreen.removedRows`), as libghostty tracks its pin,
 /// so a drag goes on from the same text while output scrolls it; a press on the other screen (primary or alternate)
-/// is no anchor for a drag. Not ported: autoscroll (dragging past the edge scrolls the viewport) and deep press
-/// (Force Touch).
+/// is no anchor for a drag. A drag at or past the view's top or bottom edge sets `autoscroll`, and the view then calls
+/// `VTSession.selectionAutoscrollTick` on a timer while it lasts (`left_drag_autoscroll`, `autoscrollTick`). Not
+/// ported: deep press (Force Touch).
 public struct VTSelectionGesture: Sendable {
     /// What a click and the drag after it select (`Behavior`; output selection is not ported).
     public enum Behavior: Sendable { case cell, word, line }
@@ -18,12 +19,24 @@ public struct VTSelectionGesture: Sendable {
         public var columns: Int
         public var cellWidth: Int
         public var paddingLeft: Int
-        public init(columns: Int, cellWidth: Int, paddingLeft: Int) {
+        /// The view's height in pixels (`screen_height`), for autoscroll; 0: no autoscroll.
+        public var screenHeight: Int
+        public init(columns: Int, cellWidth: Int, paddingLeft: Int, screenHeight: Int = 0) {
             self.columns = columns
             self.cellWidth = cellWidth
             self.paddingLeft = paddingLeft
+            self.screenHeight = screenHeight
         }
     }
+
+    /// Which way a drag past an edge scrolls the viewport (`Autoscroll`).
+    public enum Autoscroll: Sendable, Equatable { case none, up, down }
+
+    /// A drag within this many pixels of the top or bottom edge (or past it) scrolls (`autoscroll_buffer`).
+    static let autoscrollBuffer = 1.0
+    /// How often the view calls `selectionAutoscrollTick` while `autoscroll` is set (libghostty's
+    /// `selection_scroll_ms`).
+    public static let autoscrollInterval: TimeInterval = 0.015
 
     /// Clicks in the current sequence (0: none; at most 3).
     public private(set) var clickCount = 0
@@ -33,6 +46,9 @@ public struct VTSelectionGesture: Sendable {
     public private(set) var behavior = Behavior.cell
     /// The gesture has left the cell it was pressed on (or crossed the threshold within it).
     public private(set) var dragged = false
+    /// The last drag was at or past an edge: the viewport scrolls that way on each tick until a drag moves away, the
+    /// button goes up or the gesture resets.
+    public private(set) var autoscroll = Autoscroll.none
     /// The pressed cell in absolute rows, and the screen it is on.
     private var anchor: VTSelection.Point?
     private var anchorOnAlternate = false
@@ -48,6 +64,7 @@ public struct VTSelectionGesture: Sendable {
         behavior = .cell
         dragged = false
         anchor = nil
+        autoscroll = .none
     }
 
     /// Whether a Shift-click now extends the selection rather than counting as a click: the last press is longer
@@ -92,10 +109,17 @@ public struct VTSelectionGesture: Sendable {
     /// A move with the left button held at `point` (`x` in pixels; `rectangle` with Option): nil when nothing
     /// changes (no press, or it was on the other screen), else the selection to set (an inner nil clears it: the
     /// drag has not crossed a cell's threshold).
-    mutating func drag(_ screen: VTScreen, at point: VTSelection.Point, x: Double, rectangle: Bool,
+    mutating func drag(_ screen: VTScreen, at point: VTSelection.Point, x: Double, y: Double? = nil, rectangle: Bool,
                        geometry: Geometry, boundaries: Set<Unicode.Scalar>) -> VTSelection?? {
         guard clickCount > 0, let click = anchorPoint(screen) else { return nil }
         if point != click { dragged = true }
+        // Above the top scrolls up, below the bottom down (`y` in pixels from the view's top).
+        if let y, geometry.screenHeight > 0 {
+            autoscroll = y <= Self.autoscrollBuffer ? .up
+                : y > Double(geometry.screenHeight) - Self.autoscrollBuffer ? .down : .none
+        } else {
+            autoscroll = .none
+        }
         let selection: VTSelection?
         switch behavior {
         case .cell:
@@ -113,12 +137,16 @@ public struct VTSelectionGesture: Sendable {
     /// The left button went up at `point` (nil: off the grid): keeps the count for the next click.
     mutating func release(_ screen: VTScreen, at point: VTSelection.Point?) {
         guard clickCount > 0 else { return }
+        autoscroll = .none
         if let point, let click = anchorPoint(screen) {
             if point != click { dragged = true }
         } else {
             dragged = true
         }
     }
+
+    /// Whether the press is still an anchor on `screen` (`validatedLeftClickPin`).
+    func hasAnchor(on screen: VTScreen) -> Bool { anchorPoint(screen) != nil }
 
     /// The pressed cell as a screen point; nil without a press or when it was on the other screen. A row gone from
     /// the top reads as the top left cell, as the selection's points do.
@@ -247,16 +275,44 @@ extension VTSession {
     /// A move with the left button held (`VTSelectionGesture.drag`), also a Shift-click that extends the selection.
     @discardableResult
     public func selectionDrag(_ gesture: inout VTSelectionGesture, viewport: VTSelection.Point, x: Double,
-                              rectangle: Bool, geometry: VTSelectionGesture.Geometry,
+                              y: Double? = nil, rectangle: Bool, geometry: VTSelectionGesture.Geometry,
                               boundaries: Set<Unicode.Scalar> = VTSelection.defaultWordBoundaries) -> Bool {
         updateTerminal { terminal in
             let point = Self.screenPoint(viewport, terminal.screen)
-            guard case .some(let selection) = gesture.drag(terminal.screen, at: point, x: x, rectangle: rectangle,
-                                                           geometry: geometry, boundaries: boundaries)
+            guard case .some(let selection) = gesture.drag(terminal.screen, at: point, x: x, y: y,
+                                                           rectangle: rectangle, geometry: geometry,
+                                                           boundaries: boundaries)
             else { return false }
             let old = terminal.screen.selection
             terminal.screen.selection = selection
             return terminal.screen.selection != old
+        }
+    }
+
+    /// An autoscroll tick (`SelectionGesture.autoscrollTick`): while the gesture's `autoscroll` is set, the viewport
+    /// moves a row that way and the selection is dragged to the pointer's cell again (`viewport`, `x`, `y` where the
+    /// pointer is now). A press whose screen is gone (the other screen is shown) ends the gesture and leaves the
+    /// selection. Returns whether the viewport or the selection changed.
+    public func selectionAutoscrollTick(_ gesture: inout VTSelectionGesture, viewport: VTSelection.Point, x: Double,
+                                        y: Double, rectangle: Bool, geometry: VTSelectionGesture.Geometry,
+                                        boundaries: Set<Unicode.Scalar> = VTSelection.defaultWordBoundaries) -> Bool {
+        updateTerminal { terminal in
+            guard gesture.clickCount > 0, gesture.autoscroll != .none else { return false }
+            guard gesture.hasAnchor(on: terminal.screen) else {
+                gesture.reset()
+                return false
+            }
+            let before = (terminal.screen.viewportTop, terminal.screen.viewportIsActive)
+            terminal.screen.scrollViewport(.deltaRow(gesture.autoscroll == .up ? -1 : 1))
+            let scrolled = before != (terminal.screen.viewportTop, terminal.screen.viewportIsActive)
+            let point = Self.screenPoint(viewport, terminal.screen)
+            guard case .some(let selection) = gesture.drag(terminal.screen, at: point, x: x, y: y,
+                                                           rectangle: rectangle, geometry: geometry,
+                                                           boundaries: boundaries)
+            else { return scrolled }
+            let old = terminal.screen.selection
+            terminal.screen.selection = selection
+            return scrolled || terminal.screen.selection != old
         }
     }
 

@@ -19,7 +19,12 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private(set) var lastKeyWasReturn = false
     /// Set by the surface when it closes: the view then sends nothing more to the session.
     var closed = false {
-        didSet { if closed { dismissConfirmation() } }
+        didSet {
+            if closed {
+                dismissConfirmation()
+                stopAutoscroll()
+            }
+        }
     }
 
     private let session: VTSession
@@ -51,6 +56,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private var trackingArea: NSTrackingArea?
     /// The click only moved the keyboard focus here: its drag and release select nothing.
     private var focusClick = false
+    /// Ticks while a selection drag is at or past the top or bottom edge (`gesture.autoscroll`).
+    private var autoscrollTimer: Timer?
 
     init(session: VTSession) {
         self.session = session
@@ -275,13 +282,20 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     /// The event's point in pixels from the view's top left (the view is flipped).
     private func pixelPoint(_ event: NSEvent) -> (x: Double, y: Double) {
-        let point = convert(event.locationInWindow, from: nil)
-        return (Double(point.x * scale), Double(point.y * scale))
+        pixelPoint(convert(event.locationInWindow, from: nil))
+    }
+
+    private func pixelPoint(_ point: NSPoint) -> (x: Double, y: Double) {
+        (Double(point.x * scale), Double(point.y * scale))
     }
 
     /// The grid cell under the event, clamped to the grid (libghostty's `posToViewport`).
     private func viewportPoint(_ event: NSEvent) -> VTSelection.Point {
-        let point = convert(event.locationInWindow, from: nil), grid = session.gridSize
+        viewportPoint(convert(event.locationInWindow, from: nil))
+    }
+
+    private func viewportPoint(_ point: NSPoint) -> VTSelection.Point {
+        let grid = session.gridSize
         guard cell.width > 0, cell.height > 0 else { return VTSelection.Point(row: 0, column: 0) }
         let column = Int(((point.x - padding) / cell.width).rounded(.down))
         let row = Int(((point.y - padding) / cell.height).rounded(.down))
@@ -363,11 +377,57 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     private func dragSelection(_ event: NSEvent) {
         guard cell.width > 0, session.gridSize.cols > 0 else { return }
-        let geometry = VTSelectionGesture.Geometry(columns: session.gridSize.cols, cellWidth: Int(cell.width * scale),
-                                                   paddingLeft: Int(padding * scale))
-        selectionChanged(session.selectionDrag(&gesture, viewport: viewportPoint(event), x: pixelPoint(event).x,
+        let pixel = pixelPoint(event)
+        selectionChanged(session.selectionDrag(&gesture, viewport: viewportPoint(event), x: pixel.x, y: pixel.y,
                                                rectangle: event.modifierFlags.contains(.option),
-                                               geometry: geometry))
+                                               geometry: selectionGeometry))
+        updateAutoscroll()
+    }
+
+    private var selectionGeometry: VTSelectionGesture.Geometry {
+        VTSelectionGesture.Geometry(columns: session.gridSize.cols, cellWidth: Int(cell.width * scale),
+                                    paddingLeft: Int(padding * scale), screenHeight: Int(bounds.height * scale))
+    }
+
+    // MARK: Autoscroll
+
+    /// A drag at or past the top or bottom edge scrolls on a timer while the pointer stays there (Surface.zig's
+    /// `selection_scroll`, every `autoscrollInterval`), so a selection can grow past what is shown.
+    private func updateAutoscroll() {
+        if gesture.autoscroll == .none || closed {
+            stopAutoscroll()
+        } else if autoscrollTimer == nil {
+            let timer = Timer(timeInterval: VTSelectionGesture.autoscrollInterval, repeats: true) { [weak self] timer in
+                MainActor.assumeIsolated {
+                    guard let self else { return timer.invalidate() }
+                    self.autoscrollTick()
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            autoscrollTimer = timer
+        }
+    }
+
+    private func stopAutoscroll() {
+        autoscrollTimer?.invalidate()
+        autoscrollTimer = nil
+    }
+
+    private func autoscrollTick() {
+        guard let window, !closed, NSEvent.pressedMouseButtons & 1 != 0 else {
+            // The button went up where no release reaches this view: the drag is over.
+            stopAutoscroll()
+            if !closed { session.selectionRelease(&gesture, viewport: nil) }
+            return
+        }
+        guard cell.width > 0, session.gridSize.cols > 0 else { return }
+        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        let pixel = pixelPoint(point)
+        selectionChanged(session.selectionAutoscrollTick(&gesture, viewport: viewportPoint(point), x: pixel.x,
+                                                         y: pixel.y,
+                                                         rectangle: NSEvent.modifierFlags.contains(.option),
+                                                         geometry: selectionGeometry))
+        if gesture.autoscroll == .none { stopAutoscroll() }
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -375,6 +435,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
             focusClick = false
             return
         }
+        stopAutoscroll()
         if capturedButtons.remove(.left) != nil {
             if !closed { report(.release, .left, event) }
             return

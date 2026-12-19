@@ -213,3 +213,85 @@ final class VTSelectionGestureTests: XCTestCase {
         XCTAssertEqual(selection, .some(VTSelection(start: pt(0, 1), end: pt(3, 3))))
     }
 }
+
+/// Autoscroll (`left_drag_autoscroll`, `autoscrollTick`).
+final class VTSelectionAutoscrollTests: XCTestCase {
+    private let spaceOnly: Set<Unicode.Scalar> = [" "]
+    private func pt(_ column: Int, _ row: Int) -> VTSelection.Point { VTSelection.Point(row: row, column: column) }
+
+    func testDragAtAnEdgeSetsAutoscroll() {
+        var terminal = VTTerminal(rows: 4, columns: 10, scrollbackLimit: 100)
+        _ = terminal.feed(Array("a\r\nb\r\nc".utf8))
+        let geometry = VTSelectionGesture.Geometry(columns: 10, cellWidth: 10, paddingLeft: 0, screenHeight: 80)
+        var gesture = VTSelectionGesture()
+        _ = gesture.press(terminal.screen, at: pt(0, 1), time: 0, x: 0, y: 30, maxDistance: 1, repeatInterval: 0,
+                          boundaries: spaceOnly)
+        _ = gesture.drag(terminal.screen, at: pt(0, 0), x: 0, y: 1, rectangle: false, geometry: geometry,
+                         boundaries: spaceOnly)
+        XCTAssertEqual(gesture.autoscroll, .up, "within a pixel of the top")
+        _ = gesture.drag(terminal.screen, at: pt(0, 0), x: 0, y: -40, rectangle: false, geometry: geometry,
+                         boundaries: spaceOnly)
+        XCTAssertEqual(gesture.autoscroll, .up, "above the view")
+        _ = gesture.drag(terminal.screen, at: pt(0, 2), x: 0, y: 40, rectangle: false, geometry: geometry,
+                         boundaries: spaceOnly)
+        XCTAssertEqual(gesture.autoscroll, .none)
+        _ = gesture.drag(terminal.screen, at: pt(0, 3), x: 0, y: 79.5, rectangle: false, geometry: geometry,
+                         boundaries: spaceOnly)
+        XCTAssertEqual(gesture.autoscroll, .down)
+        gesture.release(terminal.screen, at: nil)
+        XCTAssertEqual(gesture.autoscroll, .none, "the button went up")
+        // Without the view's height (or `y`) there is no autoscroll.
+        _ = gesture.press(terminal.screen, at: pt(0, 1), time: 5, x: 0, y: 30, maxDistance: 1, repeatInterval: 0,
+                          boundaries: spaceOnly)
+        _ = gesture.drag(terminal.screen, at: pt(0, 0), x: 0, y: -40, rectangle: false,
+                         geometry: VTSelectionGesture.Geometry(columns: 10, cellWidth: 10, paddingLeft: 0),
+                         boundaries: spaceOnly)
+        XCTAssertEqual(gesture.autoscroll, .none)
+        _ = gesture.drag(terminal.screen, at: pt(0, 0), x: 0, y: -40, rectangle: false, geometry: geometry,
+                         boundaries: spaceOnly)
+        gesture.reset()
+        XCTAssertEqual(gesture.autoscroll, .none)
+    }
+}
+
+#if os(macOS)
+final class VTSessionAutoscrollTests: XCTestCase {
+    func testTickScrollsAndExtendsTheSelection() throws {
+        let output = (1...10).map { "line \($0)" }.joined(separator: "\r\n")
+        let pty = try VTPTY(executable: "/bin/sh", arguments: ["sh", "-c", "printf '%s' \"$1\"; sleep 2", "sh", output],
+                            environment: ["PATH=/usr/bin:/bin"], workingDirectory: nil,
+                            size: VTPTYSize(rows: 4, columns: 10))
+        let session = VTSession(pty: pty, rows: 4, columns: 10, delegateQueue: DispatchQueue(label: "test.autoscroll"))
+        session.start()
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline, !session.visibleText().contains("line 10") { usleep(20_000) }
+        defer { session.close() }
+        let geometry = VTSelectionGesture.Geometry(columns: 10, cellWidth: 10, paddingLeft: 0, screenHeight: 80)
+        var gesture = VTSelectionGesture()
+
+        // Viewport rows: line 7 … line 10. Press on "line 8", drag above the top.
+        _ = session.selectionPress(&gesture, viewport: VTSelection.Point(row: 1, column: 0), time: 0, x: 0, y: 30,
+                                   maxDistance: 1, repeatInterval: 0)
+        _ = session.selectionDrag(&gesture, viewport: VTSelection.Point(row: 0, column: 0), x: 0, y: -5,
+                                  rectangle: false, geometry: geometry)
+        XCTAssertEqual(gesture.autoscroll, .up)
+        // Backward from the left edge of the pressed cell: that cell is not selected (the threshold).
+        XCTAssertEqual(session.selectionText(), "line 7")
+
+        XCTAssertTrue(session.selectionAutoscrollTick(&gesture, viewport: VTSelection.Point(row: 0, column: 0), x: 0,
+                                                      y: -5, rectangle: false, geometry: geometry))
+        XCTAssertEqual(session.visibleText().components(separatedBy: "\n").first, "line 6")
+        XCTAssertEqual(session.selectionText(), "line 6\nline 7", "the selection grows with the scroll")
+        XCTAssertFalse(session.viewportIsActive)
+
+        // The pointer back inside: the tick drags there and autoscroll stops.
+        _ = session.selectionAutoscrollTick(&gesture, viewport: VTSelection.Point(row: 2, column: 0), x: 0, y: 40,
+                                            rectangle: false, geometry: geometry)
+        XCTAssertEqual(gesture.autoscroll, .none)
+        let top = session.visibleText()
+        XCTAssertFalse(session.selectionAutoscrollTick(&gesture, viewport: VTSelection.Point(row: 2, column: 0), x: 0,
+                                                       y: 40, rectangle: false, geometry: geometry))
+        XCTAssertEqual(session.visibleText(), top, "no tick without autoscroll")
+    }
+}
+#endif

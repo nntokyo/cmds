@@ -321,7 +321,10 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    defaults (`VTScrollKey`): ⌘Home and ⌘End (`scroll_to_top`, `scroll_to_bottom`), ⌘Page Up and ⌘Page Down (a
    screen's rows), ⌘↑/⌘↓ and ⇧⌘↑/⇧⌘↓ (`jump_to_prompt`) and ⌘J (`scroll_to_selection`, by its character; without a
    selection the key goes on, as a "performable" binding). They are never sent to the program, and not while the
-   input method composes. Not yet: autoscroll while a drag passes the edge.
+   input method composes. A selection drag at or past the top or bottom edge (within a pixel, `autoscroll_buffer`)
+   scrolls a row every 15 ms (`selection_scroll_ms`) and drags the selection to the pointer's cell again
+   (`SelectionGesture.autoscrollTick`) until the pointer moves back in, the button goes up or the press's screen is
+   gone.
 6. **Selection and copy** (CmdsCore model, app gestures): character, word (`selection_codepoints.zig` word
    boundaries) and line selection, rectangular with Option, selection kept while output scrolls it, scrolling while
    a drag passes the edge, copy with soft wraps joined as `screenText` joins them.
