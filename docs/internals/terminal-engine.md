@@ -138,7 +138,10 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
      outline (curves flattened within its 0.1 px tolerance); their long shallow edges differ most between the two
      rasterisers, within 38/255 per pixel and 8.2% of their ink. Branch drawing (U+F5D0–F60D, the git graph
      symbols, `draw/branch.zig`): lines and fading lines match exactly, the arcs as box drawing's, the nodes'
-     circles within 30/255 and 8.4%. Not yet: the legacy computing symbols, and the cursor and underline sprites.
+     circles within 30/255 and 8.4%. The decorations and cursors (`VTSpecialSprite`, `draw/special.zig`):
+     underline in five styles, strikethrough, overline, and the block, hollow, bar and underline cursors, the block
+     ones `cursorHeight` tall; libghostty has no reference images for them, so the tests check the rows and columns
+     computed from `Metrics.calc` by hand. Not yet: the legacy computing symbols.
    - **Font metrics** (`VTFontMetrics`): the face read as `font/face/coretext.zig` reads it (`hhea`, `OS/2` with
      its typo metrics when the font asks, `post`; the widest printable ASCII advance; "水" for the ideograph width)
      and the cell computed as `font/Metrics.zig` does (rounded width and height, the line gap split, the baseline
