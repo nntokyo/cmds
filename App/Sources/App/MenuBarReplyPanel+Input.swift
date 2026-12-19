@@ -72,15 +72,29 @@ extension MenuBarReplyPanel {
 
     /// The text as a paste (bracketed when the program asks for it), Return after `ScheduleRunTiming.enterDelay` (as
     /// a schedule's prompt: Return in the same burst would land in the paste); no text: Return only.
-    func reply(_ text: String) {
-        guard let paneID else { return }
+    /// False when it was not sent (the text stays in the field).
+    @discardableResult
+    func reply(_ text: String) -> Bool {
+        guard let paneID else { return false }
         controller.noteHumanInput(paneID: paneID) // a person's reply (#919)
-        if text.isEmpty { return type("\r") }
+        if text.isEmpty {
+            type("\r")
+            return true
+        }
+        // One message at a time (#1118): not pasted into one a chat view is still sending (its Return would send both).
+        let pane = controller.pane(id: paneID)
+        if pane?.chatSendInFlight == true {
+            NSSound.beep()
+            return false
+        }
+        pane?.chatSendInFlight = true
         try? controller.pastePrompt(paneID: paneID, text: text)
-        DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [controller] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [controller, weak pane] in
+            pane?.chatSendInFlight = false
             try? controller.typeText(paneID: paneID, text: "\r")
         }
         refreshSoon()
+        return true
     }
 
     private func type(_ text: String) {
@@ -126,8 +140,7 @@ extension MenuBarReplyPanel: NSTextFieldDelegate {
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
-            reply(field.stringValue)
-            field.stringValue = ""
+            if reply(field.stringValue) { field.stringValue = "" }
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             close()

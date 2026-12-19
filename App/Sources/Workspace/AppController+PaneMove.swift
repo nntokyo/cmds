@@ -147,7 +147,7 @@ extension AppController {
                 if let replacement { applyFocus(replacement, in: first) }
             }
             emit(.workspace(id: first.id))
-            if first.id == selectedWorkspaceID { focusSelectedPaneView() }
+            if first.id == selectedWorkspaceID { refocusSelectedPaneView() }
             return
         }
         let keyboard = focusedPane
@@ -213,7 +213,7 @@ extension AppController {
         }
         emit(.workspace(id: first.id))
         emit(.workspace(id: second.id))
-        if first.id == selectedWorkspaceID || second.id == selectedWorkspaceID { focusSelectedPaneView() }
+        if first.id == selectedWorkspaceID || second.id == selectedWorkspaceID { refocusSelectedPaneView() }
     }
 
     /// Takes `pane` out of `source`'s tree; a source that keeps panes focuses the one that followed it in reading order.
@@ -269,7 +269,7 @@ extension AppController {
         if focus {
             pane.focus()
         } else if sourceWasSelected {
-            focusSelectedPaneView()
+            refocusSelectedPaneView()
         }
     }
 }
