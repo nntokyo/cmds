@@ -477,6 +477,15 @@ extension ConsoleWorkspaces {
     /// A Start dropped (`startLapsed`): its tab's pane id and the agent's name, before the tab is closed (the console's
     /// chat, which waits for that agent, says so).
     static var onStartLapsed: ((_ paneID: String, _ name: String) -> Void)?
+    /// A Start typed, but no agent runs in its tab `startCheckDelay` later (not installed, it exited at once, or the
+    /// typing failed): its tab's pane id and the agent's name (the chat stops waiting and says so).
+    static var onStartGone: ((_ paneID: String, _ name: String) -> Void)?
+    /// How long after a Start is typed its agent must run in the tab (Claude Code and Codex take a few seconds).
+    static let startCheckDelay: TimeInterval = 15
+
+    /// The console's chat waits for the agent `command` starts: not for Codex, whose conversation it cannot show (it
+    /// runs in its tab). Tests start other commands, waited for as Claude Code is.
+    static func chatShows(_ command: String) -> Bool { command != "codex" }
 
     /// The agent each workspace waits to start (a Start in its queue), by workspace id.
     static func startsWaiting(_ controller: AppController) -> [String: String] {
@@ -520,7 +529,12 @@ extension ConsoleWorkspaces {
         guard let beside = panes.first(where: { $0.id == workspace.focusedPaneID }) ?? panes.first else {
             throw RPCError.notFound("the workspace has no pane")
         }
-        let paneID = try controller.newTab(paneID: beside.id, kind: .terminal, cwd: folder, focus: false, keepsZoom: true).id
+        // The workspace's Claude account (#438), as its terminals have it: the agent runs signed in as they are.
+        let terminals = panes.filter { $0.kind == .terminal && $0.ssh == nil }
+        let account = (terminals.first { $0.id == workspace.focusedPaneID } ?? terminals.first { $0.claudeAccount != nil })?
+            .claudeAccount.flatMap { controller.claudeAccounts.account(named: $0) }
+        let paneID = try controller.newTab(paneID: beside.id, kind: .terminal, cwd: folder, focus: false, keepsZoom: true,
+                                           account: account).id
         let item: PaneQueue.Item
         do {
             item = try controller.paneQueue.add(text: command, paneID: paneID, from: startSource, shell: true,
@@ -530,6 +544,9 @@ extension ConsoleWorkspaces {
             try? controller.closePane(id: paneID, refocus: false)
             throw error
         }
+        // Starts typed or taken out otherwise need no tab kept for them.
+        let waiting = Set(controller.paneQueue.queue.items.map(\.id))
+        openedForStart = openedForStart.filter { waiting.contains($0.key) }
         openedForStart[item.id] = paneID
         notStarted[workspaceID] = nil
         return paneID
@@ -543,6 +560,32 @@ extension ConsoleWorkspaces {
             guard let controller, item.from == startSource else { return }
             startLapsed(item, controller: controller)
         }
+        controller.paneQueue.onEnded = { [weak controller] item, outcome in
+            guard let controller, item.from == startSource else { return }
+            startEnded(item, outcome, controller: controller)
+        }
+    }
+
+    /// A Start's typing ended: when it failed, or no agent runs in the tab a moment after it was typed, the chat that
+    /// waits for the agent stops waiting and says so.
+    static func startEnded(_ item: PaneQueue.Item, _ outcome: PaneQueue.Outcome, controller: AppController) {
+        openedForStart[item.id] = nil
+        guard outcome != .cancelled,
+              let pane = controller.workspaces.lazy.flatMap(\.orderedPanes).first(where: { $0.scheduleTag == item.paneTag })
+        else { return }
+        let name = agentName(item.text)
+        let paneID = pane.id
+        let check = { [weak controller] in
+            guard let controller, let pane = controller.pane(id: paneID), let terminal = pane.terminal else { return }
+            let (foreground, group) = pane.inputForeground(terminal, now: Date())
+            let runs = foreground != .shell || group.map { PaneProcessProbe.agentOnTerminal(of: $0) } ?? false
+            if !runs { onStartGone?(paneID, name) }
+        }
+        if outcome == .failed {
+            onStartGone?(paneID, name)
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + startCheckDelay) { MainActor.assumeIsolated { check() } }
+        }
     }
 
     /// A Start dropped for want of a ready prompt: a beep, the card and the chat say so, and its tab is closed again
@@ -555,13 +598,11 @@ extension ConsoleWorkspaces {
             notStarted[pane.workspaceID] = (name, Date())
             onStartLapsed?(pane.id, name)
         }
+        // Entries are pruned at the next Start, not here: another Start may lapse in the same tick.
         if let opened = openedForStart.removeValue(forKey: item.id), let pane, pane.id == opened,
            closesQuietly(pane, controller: controller) {
             try? controller.closePane(id: opened, refocus: false)
         }
-        // Starts typed or taken out otherwise need no tab kept for them.
-        let waiting = Set(controller.paneQueue.queue.items.map(\.id))
-        openedForStart = openedForStart.filter { waiting.contains($0.key) }
     }
 
     /// The tab of a dropped Start can go without a trace: nothing was typed or run in it, only its own shell runs
@@ -570,7 +611,9 @@ extension ConsoleWorkspaces {
     private static func closesQuietly(_ pane: Pane, controller: AppController) -> Bool {
         guard pane.lastCommand == nil, pane.terminal?.lastKeyDownAt == nil, controller.paneQueue.waitingCount(for: pane) == 0,
               let terminal = pane.terminal, let workspace = controller.workspace(id: pane.workspaceID),
-              workspace.panes.count > 1 else { return false }
+              workspace.panes.count > 1,
+              // Text on its prompt line that came without keys (dropped there) is not thrown away with it.
+              terminal.shellPromptState?.isEmptyCommandLine != false else { return false }
         let (foreground, group) = pane.inputForeground(terminal, now: Date())
         guard foreground == .shell, let group else { return false }
         return PaneProcessProbe.isOwnShell(group) && !PaneProcessProbe.agentOnTerminal(of: group)

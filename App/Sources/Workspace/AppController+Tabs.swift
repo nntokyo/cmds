@@ -214,7 +214,8 @@ extension AppController {
     /// a browser, else a terminal in the pane's directory. Returns the new pane.
     @discardableResult
     func newTab(paneID: String? = nil, kind: PaneKind? = nil, url: String? = nil, cwd: String? = nil,
-                focus: Bool = true, recordOpener: Bool = false, keepsZoom: Bool = false) throws -> PaneInfo {
+                focus: Bool = true, recordOpener: Bool = false, keepsZoom: Bool = false,
+                account: ClaudeAccount? = nil) throws -> PaneInfo {
         let source = try resolvePane(paneID)
         let kind = kind ?? (source.kind == .browser ? .browser : .terminal)
         if kind == .browser, let url, !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -225,8 +226,8 @@ extension AppController {
             throw RPCError.invalidParams("a new tab is a terminal or a browser")
         }
         let info = try split(paneID: source.id, direction: .right, kind: kind, url: kind == .browser ? (url ?? "") : nil,
-                             cwd: kind == .terminal ? cwd : nil, focus: focus, recordOpener: recordOpener, asTab: true,
-                             keepsZoom: keepsZoom)
+                             cwd: kind == .terminal ? cwd : nil, focus: focus, account: kind == .terminal ? account : nil,
+                             recordOpener: recordOpener, asTab: true, keepsZoom: keepsZoom)
         if focus, kind == .browser, url?.isEmpty != false { pane(id: info.id)?.browser?.focusAddressBar() }
         return info
     }

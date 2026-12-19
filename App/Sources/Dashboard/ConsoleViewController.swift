@@ -104,6 +104,7 @@ final class ConsoleViewController: NSViewController {
         chat.onEscape = { AppController.shared.focusSelectedPaneView() }
         // A Start ran out of time: the chat waiting for that agent says so.
         ConsoleWorkspaces.onStartLapsed = { [weak self] paneID, name in self?.chat.startLapsed(paneID: paneID, name: name) }
+        ConsoleWorkspaces.onStartGone = { [weak self] paneID, name in self?.chat.startGone(paneID: paneID, name: name) }
         root.addSubview(tabs)
         for content in [overview, chat, workspaces] as [NSView] {
             root.addSubview(content)
@@ -308,8 +309,11 @@ final class ConsoleViewController: NSViewController {
     @discardableResult
     func startAgent(_ command: String, in workspaceID: String) throws -> String {
         let paneID = try ConsoleWorkspaces.start(command, in: workspaceID, controller: AppController.shared)
+        // The chat shows Claude Code's conversation; another agent (Codex) runs in its tab, which its card goes to.
+        guard ConsoleWorkspaces.chatShows(command) else { return paneID }
         chat.awaitStart(of: paneID, name: ConsoleWorkspaces.agentName(command))
-        select(.chat, persist: true)
+        // Not saved as the tab you chose: the next launch opens the one you picked last.
+        select(.chat, persist: false)
         chat.focusMessageBox()
         return paneID
     }

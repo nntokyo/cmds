@@ -367,9 +367,11 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   Its Workspaces tab: `tab: "workspaces"` gives `workspaces` (each workspace's group, panes by kind, agents, programs,
   last command), and `ws_do` runs what its menu items and buttons do (docs/reference/api.md). An agent without a real
   CLI: `(exec -a claude sleep 900)` in a test terminal reads as Claude Code (idle). Start with a harmless
-  `ws_command` (`echo ok`): typed in a new background tab beside the focused pane (`pane.list` shows it; the layout
-  and the zoom stay; your terminals are never typed into), and the console's chat waits for it (`chat.awaiting`, its
-  note says it is starting); `cmds read --pane <started_in>` shows it ran; a second Start while one waits gives
+  `ws_command` (`echo ok`): typed in a new background tab beside the focused pane (`pane.list` shows it; the zoom
+  stays; your terminals are never typed into), and the console's chat waits for it (`chat.awaiting`, its note says it
+  is starting; not for `codex`, whose conversation the chat cannot show); 15 seconds after it is typed
+  with no agent in the tab (`echo ok` ends at once), the chat stops waiting and says the agent is not running, with
+  Show Pane; `cmds read --pane <started_in>` shows it ran; a second Start while one waits gives
   `error` ("already starting"). To keep a Start waiting, make the new shell slow to get ready (a login shell that
   sleeps), or watch `starting` for the 30 seconds after which it is dropped (`not_started` on its workspace and in
   the chat's note, a beep, the tab closed when nothing ran in it; the queue checks the deadline by the clock). Do not

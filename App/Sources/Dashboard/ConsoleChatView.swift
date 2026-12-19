@@ -39,8 +39,10 @@ final class ConsoleChatView: NSView {
     /// The agent a Start in the console runs (#1118): its new tab's pane, chosen while it starts, and its name. Until it
     /// is listed as an agent the chat says it is starting; no other agent is chosen for you.
     private var awaited: (paneID: String, name: String)?
-    /// That Start ran out of time: said instead of the chat until you choose an agent.
+    /// That Start ran out of time, or its agent did not run: said instead of the chat until you choose an agent.
     private var notStartedNote: String?
+    /// The tab of a Start whose agent did not run, which Show Pane goes to (what it printed is there).
+    private var notStartedPane: String?
     /// The menu's first item while `closed`.
     private let choosePlaceholder: NSMenuItem = {
         let item = NSMenuItem(title: String(localized: "Choose an agent", comment: "console chat (#1118): the menu's item after the chosen agent's pane closed"),
@@ -156,6 +158,11 @@ final class ConsoleChatView: NSView {
         if let chat, let chatPaneID, !chat.composer.draft.isEmpty { drafts[chatPaneID] = chat.composer.draft }
         awaited = (paneID, name)
         notStartedNote = nil
+        notStartedPane = nil
+        // Text typed for an agent that ended goes into the new agent's message box, as when you choose one.
+        if let closed, !closed.draft.isEmpty {
+            carried = [carried, closed.draft].compactMap { $0 }.joined(separator: "\n\n")
+        }
         closed = nil
         self.paneID = paneID
         updatePlaceholder()
@@ -170,6 +177,22 @@ final class ConsoleChatView: NSView {
         awaited = nil
         notStartedNote = String(localized: "\(name) did not start: no terminal was ready in time",
                                 comment: "console workspaces (#1118): a Start dropped after 30 s without a ready shell prompt")
+        notStartedPane = nil
+        closed = (name, "")
+        self.paneID = nil
+        updatePlaceholder()
+        selectChosen()
+        showChat()
+    }
+
+    /// The Start the chat waits for was typed, but its agent does not run in the tab (`ConsoleWorkspaces.startEnded`:
+    /// not installed, it exited at once): said here, with Show Pane to see what it printed; no other agent is chosen.
+    func startGone(paneID: String, name: String) {
+        guard awaited?.paneID == paneID else { return }
+        awaited = nil
+        notStartedNote = String(localized: "\(name) is not running in its tab. Show Pane shows what it printed.",
+                                comment: "console workspaces (#1118): a Start was typed but the agent did not run (not installed, exited at once)")
+        notStartedPane = paneID
         closed = (name, "")
         self.paneID = nil
         updatePlaceholder()
@@ -181,6 +204,7 @@ final class ConsoleChatView: NSView {
     func choose(_ paneID: String) {
         if awaited?.paneID != paneID { awaited = nil }
         notStartedNote = nil
+        notStartedPane = nil
         self.paneID = paneID
         if let closed, !closed.draft.isEmpty {
             carried = [carried, closed.draft].compactMap { $0 }.joined(separator: "\n\n")
@@ -231,7 +255,7 @@ final class ConsoleChatView: NSView {
     }
 
     @objc private func showPane() {
-        if let paneID { onShowPane?(paneID) }
+        if let id = paneID ?? notStartedPane { onShowPane?(id) }
     }
 
     /// The keys to the message box. While it shows a note, they stay in the console when they are in it (not handed to
@@ -283,7 +307,7 @@ final class ConsoleChatView: NSView {
             }
             removeChat()
             if let notStartedNote {
-                showEmpty(notStartedNote)
+                showEmpty(notStartedNote, paneButton: notStartedPane.map { AppController.shared.pane(id: $0) != nil } ?? false)
             } else if let closed, !listed.isEmpty {
                 showEmpty(closed.draft.isEmpty
                     ? String(localized: "“\(closed.title)” is no longer running. Choose another agent from the menu.",

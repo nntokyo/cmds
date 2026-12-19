@@ -227,6 +227,8 @@ final class PaneQueueRunner {
 
     /// An instruction taken out because its `expiresAt` came before it could be typed.
     var onLapsed: ((PaneQueue.Item) -> Void)?
+    /// An instruction whose typing ended (typed, or not, `PaneQueue.Outcome`), on a run-loop turn of its own.
+    var onEnded: ((PaneQueue.Item, PaneQueue.Outcome) -> Void)?
 
     private func tick() {
         let now = Date()
@@ -348,6 +350,11 @@ final class PaneQueueRunner {
         holds[item.paneTag] = nil
         save()
         scheduleLog.info("pane queue: \(item.id, privacy: .public) \(outcome.rawValue, privacy: .public)")
+        if onEnded != nil {
+            RunLoop.main.perform(inModes: [.default]) { [weak self] in
+                MainActor.assumeIsolated { self?.onEnded?(item, outcome) }
+            }
+        }
     }
 
     private func save() {

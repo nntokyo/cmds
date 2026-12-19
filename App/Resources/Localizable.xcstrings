@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ is not running in its tab. Show Pane shows what it printed." : {
+      "comment" : "console workspaces (#1118): a Start was typed but the agent did not run (not installed, exited at once)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ はタブで動いていません。「ペインを表示」で出力を確認できます。"
+          }
+        }
+      }
+    },
     "Starting %@… Its conversation shows here once it runs." : {
       "comment" : "console chat (#1118): an agent started from the console's Workspaces tab, not running yet; %@ is its name (Claude Code)",
       "localizations" : {
