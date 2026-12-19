@@ -202,7 +202,7 @@ final class ChatFind {
             let text = NSMutableAttributedString(attributedString: original)
             for mark in entry.marks where mark.range.upperBound <= text.length {
                 text.addAttribute(.backgroundColor, value: mark.selected ? NSColor.findHighlightColor
-                                                                        : NSColor.systemYellow.withAlphaComponent(0.3), range: mark.range)
+                                                                        : NSColor.systemYellow.dynamicAlpha(0.3), range: mark.range)
                 if mark.selected { text.addAttribute(.foregroundColor, value: NSColor.black, range: mark.range) }
             }
             field.attributedStringValue = text
