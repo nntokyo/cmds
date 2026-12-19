@@ -47,6 +47,19 @@ struct ConsoleWorkspaces: Equatable {
     /// The sidebar's groups, in order (Move to Group).
     var groups: [String]
 
+    /// A workspace closed in this run of cmds, to open again (`AppController.closedWorkspaces`), newest first.
+    struct Closed: Identifiable, Equatable {
+        var id: Int
+        var title: String
+        var place: String?
+        var group: String?
+        var panes: Int
+        var agents: Int
+        var at: Date
+    }
+
+    var closed: [Closed] = []
+
     /// A run of workspaces of one group (or of none) as the sidebar keeps them together.
     struct Section: Identifiable {
         var id: String
@@ -74,6 +87,8 @@ struct ConsoleWorkspaces: Equatable {
         var talk: (String) -> Void
         var showPane: (String) -> Void
         var stop: (String) -> Void
+        /// A closed workspace opened again, by its `Closed.id`.
+        var reopen: (Int) -> Void
     }
 
     /// The agent commands the tab offers to start, with their names.
@@ -135,7 +150,11 @@ extension ConsoleWorkspaces {
             }
             return workspace
         }
-        return ConsoleWorkspaces(workspaces: workspaces, groups: groups)
+        let closed = controller.closedWorkspaces.entries.map { entry in
+            Closed(id: entry.id, title: entry.title, place: entry.place, group: entry.group, panes: entry.panes,
+                   agents: entry.agents, at: entry.at)
+        }
+        return ConsoleWorkspaces(workspaces: workspaces, groups: groups, closed: closed)
     }
 }
 
@@ -152,7 +171,7 @@ struct ConsoleWorkspacesView: View {
 
     var body: some View {
         if let snapshot = model.snapshot {
-            if snapshot.workspaces.isEmpty {
+            if snapshot.workspaces.isEmpty && snapshot.closed.isEmpty {
                 Text("No workspaces")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -167,6 +186,10 @@ struct ConsoleWorkspacesView: View {
                             ForEach(section.workspaces) { workspace in
                                 WorkspaceCard(workspace: workspace, groups: snapshot.groups, actions: actions)
                             }
+                        }
+                        if !snapshot.closed.isEmpty {
+                            ClosedList(closed: snapshot.closed, actions: actions)
+                                .padding(.top, snapshot.workspaces.isEmpty ? 0 : 10)
                         }
                     }
                     .padding(12)
@@ -424,6 +447,71 @@ private struct AgentLine: View {
     }
 }
 
+/// Workspaces closed in this run of cmds, newest first, each with Reopen (File › Reopen Closed Workspace opens the
+/// newest).
+@MainActor
+private struct ClosedList: View {
+    let closed: [ConsoleWorkspaces.Closed]
+    let actions: ConsoleWorkspaces.Actions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(String(localized: "Recently Closed", comment: "console workspaces (#1118): the header of the workspaces closed in this run of cmds"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            ForEach(closed) { entry in
+                ClosedRow(entry: entry, actions: actions)
+            }
+        }
+    }
+}
+
+@MainActor
+private struct ClosedRow: View {
+    let entry: ConsoleWorkspaces.Closed
+    let actions: ConsoleWorkspaces.Actions
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: entry.title)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    let details = [entry.place == entry.title ? nil : entry.place, entry.group].compactMap { $0 }
+                    if !details.isEmpty {
+                        Text(verbatim: details.joined(separator: " · "))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Text(entry.panes == 1 ? String(localized: "1 pane") : String(localized: "\(entry.panes) panes"))
+                    Text(String(localized: "closed at \(entry.at.formatted(date: .omitted, time: .shortened))", comment: "console workspaces (#1118): when a workspace was closed (a time of day)"))
+                        .monospacedDigit()
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            Button(String(localized: "Reopen", comment: "console workspaces (#1118): opens a closed workspace again")) {
+                actions.reopen(entry.id)
+            }
+            .controlSize(.small)
+            .help(String(localized: "Open this workspace again as it was: its panes, folders and agent sessions", comment: "console workspaces (#1118): tooltip of Reopen"))
+            .accessibilityLabel(String(localized: "Reopen \(entry.title)", comment: "console workspaces (#1118): VoiceOver for Reopen with the closed workspace's name"))
+        }
+        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+    }
+}
+
 /// A workspace without agents: what runs in its terminals, or when a command last finished there.
 @MainActor
 private struct ShellLine: View {
@@ -635,6 +723,15 @@ extension Workspace {
 
 #if DEBUG
 extension ConsoleWorkspaces {
+    /// What `debug.console` gives of the Workspaces tab's closed workspaces (tests only).
+    var debugClosedJSON: JSONValue {
+        .array(closed.map { entry in
+            .object(["id": .number(Double(entry.id)), "title": .string(entry.title), "place": entry.place.map(JSONValue.string) ?? .null,
+                     "group": entry.group.map(JSONValue.string) ?? .null, "panes": .number(Double(entry.panes)),
+                     "agents": .number(Double(entry.agents))])
+        })
+    }
+
     /// What `debug.console` gives of the Workspaces tab (tests only).
     var debugJSON: JSONValue {
         .array(workspaces.map { workspace in
