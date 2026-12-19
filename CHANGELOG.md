@@ -12,9 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Security: ⌘-click on a terminal link no longer opens an app's own URL scheme (`facetime:`, settings panes, custom
   handlers) from a link a program wrote with other text (OSC 8); such links also may not use `ssh:` or `tel:`, and a
   `file:` link must name a local file by its full path. Finder aliases, Internet shortcuts (`.url`), app extensions,
-  scripting additions and configuration profiles are only shown in Finder, like apps and scripts. A path with a
-  colon in a folder name and a `:line` suffix now opens the right file, and a relative path whose folder is unknown
-  no longer resolves against cmds' own folder (#1110).
+  scripting additions, configuration profiles, other location files and disk images are only shown in Finder, like
+  apps and scripts. `FILE:` in capitals is read as `file:` (it skipped the SSH pane check). A path with a colon in a
+  folder name and a `:line` suffix now opens the right file, a relative `main.swift:12` opens in a preview pane
+  (it was taken for a URL scheme), and a relative path whose folder is unknown no longer resolves against cmds' own
+  folder (#1110).
 
 ## [0.158.0] - 2026-12-19
 

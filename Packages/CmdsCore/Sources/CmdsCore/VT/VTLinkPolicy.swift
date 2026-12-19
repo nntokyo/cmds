@@ -17,6 +17,10 @@ public enum VTLinkPolicy {
     /// `ssh` to the host in a terminal, `tel:` places a call), and an OSC 8 link's text can show anything (#1110).
     public static let shownOnlySchemes: Set<String> = ["ssh", "tel"]
 
+    /// Schemes libghostty's pattern only takes with `//` after the colon (`https?://`, `ftp://`, …): `git:12` or
+    /// `http:3` is a file with a line, as `main.swift:12` is.
+    static let authoritySchemes: Set<String> = ["http", "https", "ftp", "git", "ipfs", "ipns", "gemini", "gopher"]
+
     public enum Target: Equatable, Sendable {
         /// A URL with an allowed scheme, for the default app.
         case url(URL)
@@ -35,7 +39,7 @@ public enum VTLinkPolicy {
         else { return nil }
         guard let (scheme, rest) = split(link) else { return osc8 ? nil : .path(link) }
         let lowered = scheme.lowercased()
-        if schemes.contains(lowered) {
+        if schemes.contains(lowered), !authoritySchemes.contains(lowered) || rest.hasPrefix("//") {
             if osc8, shownOnlySchemes.contains(lowered) { return nil }
             // What `NSWorkspace` will see: Foundation's own reading of the scheme must be the same allowed one.
             guard let url = URL(string: link), url.scheme?.lowercased() == lowered else { return nil }
@@ -59,9 +63,9 @@ public enum VTLinkPolicy {
     /// nothing, rather than a file in the app's own directory). Always a file URL (never parsed as a URL string), nil
     /// when nothing exists there.
     public static func fileURL(for path: String, in directory: String?) -> URL? {
-        var candidates = [path]
-        if let bare = withoutLineSuffix(path) { candidates.append(bare) }
-        for candidate in candidates where !candidate.isEmpty {
+        // A relative or empty directory is no directory: resolving against it would name a file in the app's own.
+        let directory = directory.flatMap { $0.hasPrefix("/") ? $0 : nil }
+        for candidate in [path] + lineSuffixCandidates(path) where !candidate.isEmpty {
             let expanded = (candidate as NSString).expandingTildeInPath
             let url: URL
             if expanded.hasPrefix("/") {
@@ -77,19 +81,20 @@ public enum VTLinkPolicy {
         return nil
     }
 
-    /// `path` without a trailing `:line` or `:line:col` (digits only; compiler output's colon after it too, as
-    /// `Pane.existingFile`), nil when it has none.
-    static func withoutLineSuffix(_ path: String) -> String? {
+    /// `path` without a trailing `:col`, then without `:line:col` (digits only; compiler output's colon after them
+    /// too, as `Pane.existingFile`): each is tried in turn, so `log_12:00:42` can be the file `log_12:00` at line 42.
+    static func lineSuffixCandidates(_ path: String) -> [String] {
         var rest = Substring(path)
         if rest.hasSuffix(":"), rest.dropLast().last?.isNumber == true { rest = rest.dropLast() }
-        let bare = rest.count
+        var out: [String] = []
         for _ in 0..<2 {
             guard let colon = rest.lastIndex(of: ":") else { break }
             let tail = rest[rest.index(after: colon)...]
             guard !tail.isEmpty, tail.allSatisfy({ $0.isASCII && $0.isNumber }) else { break }
             rest = rest[..<colon]
+            out.append(String(rest))
         }
-        return rest.count < bare ? String(rest) : nil
+        return out
     }
 
     /// What a click does with a link's file or URL.
@@ -102,13 +107,15 @@ public enum VTLinkPolicy {
 
     /// Extensions of files and bundles that run when opened with their default app: applications and other code
     /// bundles and extensions, Terminal scripts and settings, Automator workflows and actions, installers and
-    /// configuration profiles, and location files (Finder's and Windows' Internet shortcuts) that can point at any of
-    /// these.
+    /// configuration profiles, location files (Finder's and Windows' Internet shortcuts) that can point at any of
+    /// these, and disk images.
     public static let runnableExtensions: Set<String> = [
         "app", "command", "tool", "terminal", "term", "workflow", "action", "pkg", "mpkg", "prefpane", "saver",
         "qlgenerator", "mdimporter", "bundle", "plugin", "appex", "xpc", "osax", "kext", "systemextension", "dext",
-        "scpt", "scptd", "applescript", "fileloc", "inetloc", "webloc", "url", "jar", "shortcut", "mobileconfig",
-        "configprofile",
+        "scpt", "scptd", "applescript", "fileloc", "inetloc", "webloc", "url", "vncloc", "afploc", "ftploc", "mailloc",
+        "newsloc", "telnetloc", "jar", "shortcut", "mobileconfig", "configprofile",
+        // Disk images: opening one mounts it (and can show its own Finder window with an app to run).
+        "dmg", "iso", "img", "sparseimage", "sparsebundle", "cdr", "toast",
     ]
 
     /// What a click on `url` does: a file URL (from a `file:` link or `fileURL(for:in:)`) that would run something

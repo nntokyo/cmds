@@ -135,6 +135,11 @@ final class VTLinkPolicyTests: XCTestCase {
         XCTAssertNil(VTLinkPolicy.target("file://host.example/etc/hosts", osc8: true))
         XCTAssertNil(VTLinkPolicy.target("file:relative.txt", osc8: true))
         XCTAssertNil(VTLinkPolicy.target("file:relative.txt"))
+        // Schemes libghostty takes only with `//`: without it, a file with a line.
+        XCTAssertEqual(VTLinkPolicy.target("git:12"), .path("git:12"))
+        XCTAssertEqual(VTLinkPolicy.target("http:3:4"), .path("http:3:4"))
+        XCTAssertNil(VTLinkPolicy.target("http:x"))
+        XCTAssertEqual(VTLinkPolicy.target("FILE:///etc/hosts"), .url(URL(string: "FILE:///etc/hosts")!))
         XCTAssertEqual(VTLinkPolicy.target("file://localhost/etc/hosts", osc8: true),
                        .url(URL(string: "file://localhost/etc/hosts")!))
     }
@@ -149,16 +154,24 @@ final class VTLinkPolicyTests: XCTestCase {
         let file = inner.appendingPathComponent("main.swift")
         try Data("x".utf8).write(to: file)
         XCTAssertNil(VTLinkPolicy.fileURL(for: "a:b/main.swift", in: nil))
+        // "." exists in every current directory: with no shell directory (or an empty one) it still names nothing.
+        XCTAssertNil(VTLinkPolicy.fileURL(for: ".", in: nil))
+        XCTAssertNil(VTLinkPolicy.fileURL(for: ".", in: ""))
+        // A file whose own name ends in `:digits`, at a line.
+        let clock = inner.appendingPathComponent("log_12:00")
+        try Data("x".utf8).write(to: clock)
+        XCTAssertEqual(VTLinkPolicy.fileURL(for: clock.path + ":42", in: nil)?.resolvingSymlinksInPath().path,
+                       clock.resolvingSymlinksInPath().path)
         XCTAssertEqual(VTLinkPolicy.fileURL(for: "a:b/main.swift:12", in: folder.path)?.resolvingSymlinksInPath().path,
                        file.resolvingSymlinksInPath().path)
         XCTAssertEqual(VTLinkPolicy.fileURL(for: file.path + ":3:7", in: nil)?.resolvingSymlinksInPath().path,
                        file.resolvingSymlinksInPath().path)
-        XCTAssertEqual(VTLinkPolicy.withoutLineSuffix("a:b/c.swift:1:2"), "a:b/c.swift")
-        XCTAssertEqual(VTLinkPolicy.withoutLineSuffix("c.swift:12"), "c.swift")
-        XCTAssertNil(VTLinkPolicy.withoutLineSuffix("a:b/c.swift"))
-        XCTAssertNil(VTLinkPolicy.withoutLineSuffix("c.swift:"))
-        XCTAssertEqual(VTLinkPolicy.withoutLineSuffix("c.swift:3:7:"), "c.swift")
-        XCTAssertNil(VTLinkPolicy.withoutLineSuffix("a1:"))
+        XCTAssertEqual(VTLinkPolicy.lineSuffixCandidates("a:b/c.swift:1:2"), ["a:b/c.swift:1", "a:b/c.swift"])
+        XCTAssertEqual(VTLinkPolicy.lineSuffixCandidates("c.swift:12"), ["c.swift"])
+        XCTAssertEqual(VTLinkPolicy.lineSuffixCandidates("a:b/c.swift"), [])
+        XCTAssertEqual(VTLinkPolicy.lineSuffixCandidates("c.swift:"), [])
+        XCTAssertEqual(VTLinkPolicy.lineSuffixCandidates("c.swift:3:7:"), ["c.swift:3", "c.swift"])
+        XCTAssertEqual(VTLinkPolicy.lineSuffixCandidates("a1:"), [])
     }
 
     /// #1110: Finder aliases and Internet shortcuts open something else, whatever their own name.
@@ -172,7 +185,7 @@ final class VTLinkPolicyTests: XCTestCase {
         let alias = folder.appendingPathComponent("readme")
         try URL.writeBookmarkData(try script.bookmarkData(options: .suitableForBookmarkFile), to: alias)
         XCTAssertEqual(VTLinkPolicy.opening(alias), .reveal(alias))
-        for name in ["x.url", "x.appex", "x.osax", "x.mobileconfig", "x.term"] {
+        for name in ["x.url", "x.appex", "x.osax", "x.mobileconfig", "x.term", "x.vncloc", "x.dmg", "x.iso"] {
             let url = folder.appendingPathComponent(name)
             try Data("x".utf8).write(to: url)
             XCTAssertEqual(VTLinkPolicy.opening(url), .reveal(url), name)
