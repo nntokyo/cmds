@@ -37,7 +37,12 @@ final class TerminalFindBar: NSVisualEffectView, NSTextFieldDelegate {
         field.delegate = self
         field.onFocus = { [weak self] in self?.onFocus?() }
         field.setAccessibilityIdentifier("terminal-find-field")
-        field.widthAnchor.constraint(equalToConstant: 180).isActive = true
+        // 180 wide where there is room; narrower (down to 80) in a narrow pane or the console's chat (#1118), which holds
+        // its width at 480: the bar never widens what it is in.
+        let width = field.widthAnchor.constraint(equalToConstant: 180)
+        width.priority = .init(470)
+        width.isActive = true
+        field.widthAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true
 
         countLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         countLabel.textColor = .secondaryLabelColor

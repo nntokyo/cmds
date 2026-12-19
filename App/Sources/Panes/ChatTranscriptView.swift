@@ -382,6 +382,9 @@ final class ChatTranscriptView: NSView {
         stack.alignment = .leading
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: Self.stackBottomInset, right: 16)
+        // Anything wider than the chat is cut at its edge rather than widening it: below the console's hold on its
+        // width (480, #1118). A pane's chat is as wide as its pane anyway.
+        stack.setClippingResistancePriority(.init(470), for: .horizontal)
         stack.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(stack)
         scroll.documentView = document
@@ -434,10 +437,18 @@ final class ChatTranscriptView: NSView {
 
     override func cancelOperation(_ sender: Any?) { escape() }
 
-    /// Esc: stops the agent while it works (#692), else back to the CLI.
+    /// Esc: stops the agent while it works (#692), else back to the CLI (`onEscape` instead when set).
     private func escape() {
         if composer.stopIfWorking() { return }
-        onShowCLI?()
+        leave()
+    }
+
+    /// Esc with nothing to stop or answer: `onEscape` (the console's chat gives the keys back to the workspace,
+    /// #1118), else back to the CLI.
+    var onEscape: (() -> Void)?
+
+    private func leave() {
+        if let onEscape { onEscape() } else { onShowCLI?() }
     }
 
     /// Whether the keys go to this view or to one of its text fields (selected text: the field editor).
@@ -525,14 +536,16 @@ final class ChatTranscriptView: NSView {
             }
             // Typed text is left alone; else back to the CLI.
             if self.window?.firstResponder === self.composer.textView, !self.composer.textView.string.isEmpty { return event }
-            self.onShowCLI?()
+            self.leave()
             return nil
         }
     }
 
     private func tick() {
-        // Not drawn (another Space, a hidden window): nothing to keep current; looked at again when it shows.
+        // Not drawn (another Space, a hidden window; the console hidden or on its overview, #1118): nothing to keep
+        // current; looked at again when it shows.
         if let window, !window.occlusionState.contains(.visible) { return }
+        if isHiddenOrHasHiddenAncestor { return }
         if let currentSessionKey, currentSessionKey() != sessionKey {
             onSessionChanged?()
             return
@@ -543,6 +556,19 @@ final class ChatTranscriptView: NSView {
         }
         updateComposer()
         refresh()
+    }
+
+    /// Shown again (the console's chat, #1118): current soon, not at the next tick. After AppKit's unhiding pass: a
+    /// tick may replace this view (another session).
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        guard timer != nil else { return }
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.timer != nil, !self.isHiddenOrHasHiddenAncestor else { return }
+                self.tick()
+            }
+        }
     }
 
     func updateComposer() {

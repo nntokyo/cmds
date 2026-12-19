@@ -350,8 +350,20 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   while the window is in view), `visible` (the window is in view: a test window behind others is not, so it does not
   read), `saved_shown` and `saved_width` (kept in the instance's own defaults suite, so a relaunch of the same test
   folder shows it again; only the menu and a drag of the edge save them) and, with `png`, the console drawn (read
-  first). Delete the isolated suite
-  afterwards (`defaults delete tokyo.n-n.cmds.isolated.<hash>`).
+  first). Its chat (#1118): `tab` (`overview`/`chat`), `pane` (a click on an agent in the overview), `choose` (an agent
+  picked in the chat's menu), `show_pane` (its Show Pane), `escape` (Esc through the event queue, where the chat's key
+  monitor sees it; to the window itself while the console holds the keys on a note, as the background test window is
+  not the key window), `type`, `send` (Return in its message box), `pick` (an option's button) and, in `chat`, what it
+  shows: `agents` (the menu), `selected` (the menu's choice), `items`/`kinds` (the conversation as read),
+  `question`/`options`, `draft`, `working`, `focused` (its message box has the keys), `holds_keys` (the console keeps
+  them while it shows a note), `waits_for_choice` (the chosen agent ended while you typed to it: no other is picked for
+  you) and `carried` (what was typed for it, put into the next message box shown), `find_open`; with
+  `focused_pane`, `selected_workspace`, `keys_in_console` and `keys_in_pane` (where the window's keys are) beside.
+  Close a pane with `pane.close` while `keys_in_console` is true: the keys must stay in the console (a pane of the
+  selected workspace, the selected workspace itself, an agent's pane exiting). The test window is not in view, so the
+  console's timer does not read: `tab: "chat"` reads the agents again, as a tick would. To see a chat that
+  cannot be shown, report a `sleep` in a terminal as Codex (`agent.report` with its pid and `{"agent":"codex"}`). `dark: false` draws `png` in the Light appearance. Its own timer reads only in view, so the call reads
+  the transcript first. Delete the isolated suite afterwards (`defaults delete tokyo.n-n.cmds.isolated.<hash>`).
 - `debug.sidebar_width {width?}` (DEBUG builds) moves the sidebar's edge to `width` (omitted: only reads) and gives
   `{width, fitting, minimum, maximum}`: the width then, the narrowest its content allows and the limits. With a
   schedule whose name is 64 characters long, `fitting` must stay below `minimum` and every width from 180 to 420

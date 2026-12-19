@@ -44,7 +44,7 @@ extension AppController {
         }
         offerResumeAfterDisconnect(pane)
         updateAgentActivity(pane, now: now, emitChange: false)
-        if workspace.focusedPaneID == pane.id, workspace.id == selectedWorkspaceID {
+        if workspace.focusedPaneID == pane.id, workspace.id == selectedWorkspaceID, !consoleHasKeyboard {
             pane.focus()
         }
         emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id))

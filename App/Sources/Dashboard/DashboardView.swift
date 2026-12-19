@@ -621,7 +621,7 @@ private func usageColor(percent: Double?, pressure: Int? = nil) -> Color {
     return percent == nil ? .secondary : .green
 }
 
-private extension MemberState {
+extension MemberState {
     static let dashboardOrder: [MemberState] = [
         .asks, .error, .working, .background, .switching, .idle, .stopped,
     ]

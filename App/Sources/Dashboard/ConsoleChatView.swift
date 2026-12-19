@@ -1,0 +1,398 @@
+import AppKit
+import CmdsCore
+import SwiftUI
+
+/// The console's chat (#1118): an agent pane picked from any workspace, and its conversation with the message box as
+/// the pane's own chat view has them (`AppController.makeChatView`), so an instruction goes to that agent without
+/// leaving the workspace you are in. "Show CLI" in it goes to the pane.
+@MainActor
+final class ConsoleChatView: NSView {
+    private let picker = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let emptyLabel = NSTextField(wrappingLabelWithString: "")
+    /// Under the note of an agent without a conversation here (another agent CLI, a Claude Code session before its
+    /// first message): its pane.
+    private let showPaneButton = NSButton(title: String(localized: "Show Pane", comment: "console chat (#1118): button that goes to the chosen agent's pane, which has no conversation to show in the console"),
+                                          target: nil, action: nil)
+    private let chatArea = NSView()
+    private var chat: ChatTranscriptView?
+    /// The pane `chat` was made for.
+    private var chatPaneID: String?
+    /// The pane the chat shows, kept while it exists.
+    private(set) var paneID: String?
+    /// The menu as built: pane ids and titles.
+    private var listed: [(id: String, title: String)] = []
+    /// Show CLI: the agent's pane in its workspace (the console goes there).
+    var onShowPane: ((String) -> Void)?
+    /// Esc in the chat with nothing to stop or answer: the keys back to the workspace.
+    var onEscape: (() -> Void)?
+    /// The chosen pane is gone (closed): the agents are to be read again.
+    var onStale: (() -> Void)?
+    /// What was typed for an agent and not sent, kept while another is chosen.
+    private var drafts: [String: String] = [:]
+    /// The chosen agent ended (its pane closed, or it exited) while you typed to it, or with text not sent: its menu
+    /// title and that text.
+    /// No other agent is chosen for you meanwhile (the rest of the message would go to it): the console keeps the keys
+    /// and waits for your choice, whose message box gets the text (`carried`).
+    private var closed: (title: String, draft: String)?
+    /// Typed for an agent whose pane closed: put into the next message box shown, not sent.
+    private var carried: String?
+    /// The menu's first item while `closed`.
+    private let choosePlaceholder: NSMenuItem = {
+        let item = NSMenuItem(title: String(localized: "Choose an agent", comment: "console chat (#1118): the menu's item after the chosen agent's pane closed"),
+                              action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        picker.target = self
+        picker.action = #selector(picked(_:))
+        // Its placeholder stays disabled.
+        picker.autoenablesItems = false
+        picker.translatesAutoresizingMaskIntoConstraints = false
+        picker.setAccessibilityLabel(String(localized: "Agent to talk to", comment: "console (#1118): the menu of agent panes the console's chat talks to"))
+        // As wide as the console, its title cut: a long workspace name never widens the console (it holds its width at
+        // 480; a menu resists at 750 by default).
+        picker.setContentCompressionResistancePriority(.init(250), for: .horizontal)
+        (picker.cell as? NSPopUpButtonCell)?.lineBreakMode = .byTruncatingTail
+        showPaneButton.target = self
+        showPaneButton.action = #selector(showPane)
+        showPaneButton.bezelStyle = .rounded
+        showPaneButton.translatesAutoresizingMaskIntoConstraints = false
+        showPaneButton.isHidden = true
+        emptyLabel.alignment = .center
+        emptyLabel.textColor = .secondaryLabelColor
+        emptyLabel.translatesAutoresizingMaskIntoConstraints = false
+        chatArea.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(picker)
+        addSubview(chatArea)
+        addSubview(emptyLabel)
+        addSubview(showPaneButton)
+        NSLayoutConstraint.activate([
+            picker.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+            picker.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            picker.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            chatArea.topAnchor.constraint(equalTo: picker.bottomAnchor, constant: 6),
+            chatArea.leadingAnchor.constraint(equalTo: leadingAnchor),
+            chatArea.trailingAnchor.constraint(equalTo: trailingAnchor),
+            chatArea.bottomAnchor.constraint(equalTo: bottomAnchor),
+            emptyLabel.centerYAnchor.constraint(equalTo: chatArea.centerYAnchor),
+            emptyLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 24),
+            emptyLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -24),
+            showPaneButton.topAnchor.constraint(equalTo: emptyLabel.bottomAnchor, constant: 10),
+            showPaneButton.centerXAnchor.constraint(equalTo: centerXAnchor),
+        ])
+        showEmpty(String(localized: "No agent is running.", comment: "console chat (#1118): no agent pane to talk to"))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The agents to choose from, in the overview's order (the ones that need you first). The chosen one stays while it
+    /// is listed; without one, the first that needs you, else the focused pane's agent, else the first.
+    func update(agents listedAgents: [DashboardSnapshot.Agent]) {
+        // Only panes there now (the team board may still list one just closed).
+        let agents = listedAgents.filter { AppController.shared.pane(id: $0.id) != nil }
+        if let paneID, !agents.contains(where: { $0.id == paneID }) { chosenPaneClosed(paneID) }
+        drafts = drafts.filter { id, _ in AppController.shared.pane(id: id) != nil }
+        let items = zip(agents, Self.titles(agents)).map { (id: $0.id, title: $1) }
+        if items.map(\.id) != listed.map(\.id) || items.map(\.title) != listed.map(\.title) {
+            picker.removeAllItems()
+            for (agent, item) in zip(agents, items) {
+                // Not `addItem(withTitle:)`: it drops an item with the same title as one already there.
+                let menuItem = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
+                menuItem.representedObject = agent.id
+                menuItem.image = Self.dot(NSColor(agent.state.color))
+                picker.menu?.addItem(menuItem)
+            }
+            listed = items
+        }
+        if paneID == nil, closed == nil {
+            let focused = AppController.shared.focusedPane?.id
+            paneID = agents.first(where: \.needsYou)?.id ?? agents.first(where: { $0.id == focused })?.id ?? agents.first?.id
+        }
+        updatePlaceholder()
+        selectChosen()
+        picker.isHidden = listed.isEmpty
+        showChat()
+    }
+
+    /// Talk to `paneID` (picked in the menu, a click on its card in the overview).
+    func choose(_ paneID: String) {
+        self.paneID = paneID
+        if let closed, !closed.draft.isEmpty {
+            carried = [carried, closed.draft].compactMap { $0 }.joined(separator: "\n\n")
+        }
+        closed = nil
+        updatePlaceholder()
+        selectChosen()
+        showChat()
+    }
+
+    /// The chosen agent is gone (its pane closed, or it is no longer listed as an agent). While you type in the
+    /// console, or with text not sent, it waits for your choice (`closed`); otherwise the next read chooses another
+    /// agent.
+    private func chosenPaneClosed(_ id: String) {
+        let draft = chatPaneID == id ? (chat?.composer.draft ?? "") : (drafts[id] ?? "")
+        if hasKeyboard(self) || !draft.isEmpty {
+            closed = (listed.first { $0.id == id }?.title ?? "", draft)
+        }
+        paneID = nil
+    }
+
+    /// "Choose an agent" first in the menu while the console waits for a choice.
+    private func updatePlaceholder() {
+        guard let menu = picker.menu else { return }
+        let shown = menu.items.first === choosePlaceholder
+        if closed != nil, !shown { menu.insertItem(choosePlaceholder, at: 0) }
+        if closed == nil, shown { menu.removeItem(choosePlaceholder) }
+    }
+
+    /// The menu shows the chosen pane (found by its id: titles may repeat), or "Choose an agent".
+    private func selectChosen() {
+        let item = paneID == nil && closed != nil ? choosePlaceholder
+            : picker.itemArray.first(where: { $0.representedObject as? String == paneID })
+        guard let item, picker.selectedItem !== item else { return }
+        picker.select(item)
+    }
+
+    @objc private func showPane() {
+        if let paneID { onShowPane?(paneID) }
+    }
+
+    /// The keys to the message box. While it shows a note, they stay in the console when they are in it (not handed to
+    /// a terminal), and are not taken from a pane (typing would only beep).
+    func focusMessageBox() {
+        if let chat {
+            chat.focusMessageBox()
+        } else if hasKeyboard(self) {
+            holdKeyboard()
+        }
+    }
+
+    /// Esc while it holds the keys on a note: the keys back to the workspace's pane (also ⌘. through
+    /// `cancelOperation`). Other keys beep, as before.
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty {
+            onEscape?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        onEscape?()
+    }
+
+    /// The keys back to the workspace's pane when they are in the console's chat (the chat hidden).
+    func giveBackKeyboard() {
+        guard hasKeyboard(self) else { return }
+        AppController.shared.focusSelectedPaneView()
+    }
+
+    @objc private func picked(_ sender: NSPopUpButton) {
+        guard let id = sender.selectedItem?.representedObject as? String else { return }
+        choose(id)
+        focusMessageBox()
+    }
+
+    /// The chosen pane's conversation: a view made for it, following its session; a note when it has none yet. The
+    /// keyboard stays in the console when the chat it was in is replaced.
+    private func showChat() {
+        // The keys in the console (its chat, its menu, itself while it showed a note) stay in it.
+        let hadKeyboard = hasKeyboard(self)
+        guard let paneID, let pane = AppController.shared.pane(id: paneID) else {
+            if let paneID {
+                // Its pane closed between reads: the agents are read now (another chosen, or a choice waited for).
+                chosenPaneClosed(paneID)
+                DispatchQueue.main.async { [weak self] in self?.onStale?() }
+            }
+            removeChat()
+            if let closed, !listed.isEmpty {
+                showEmpty(closed.draft.isEmpty
+                    ? String(localized: "“\(closed.title)” is no longer running. Choose another agent from the menu.",
+                             comment: "console chat (#1118): the agent typed to ended (its pane closed, or it exited); %@ is its menu title")
+                    : String(localized: "“\(closed.title)” is no longer running. Choose another agent from the menu: what you typed goes into its message box.",
+                             comment: "console chat (#1118): the agent typed to ended (its pane closed, or it exited) with text not sent; %@ is its menu title"))
+            } else {
+                showEmpty(String(localized: "No agent is running.", comment: "console chat (#1118): no agent pane to talk to"))
+            }
+            updatePlaceholder()
+            selectChosen()
+            if hadKeyboard { holdKeyboard() }
+            return
+        }
+        guard let source = pane.chatSource else {
+            removeChat()
+            showEmpty(pane.chatComesLater
+                ? String(localized: "No conversation in this pane yet.", comment: "console chat (#1118): the chosen agent pane has no session file yet")
+                : String(localized: "This agent's conversation cannot be shown here.",
+                         comment: "console chat (#1118): an agent whose conversation the chat does not read (over SSH, another agent CLI)"),
+                      paneButton: true)
+            if hadKeyboard { holdKeyboard() }
+            return
+        }
+        if let chat, chatPaneID == paneID {
+            // Another session in the pane, or the file of a new one now there.
+            if chat.sessionKey != source.key || chat.pendingPath?() != nil {
+                AppController.shared.followSession(chat, of: pane, source: source)
+            }
+            return
+        }
+        removeChat()
+        // Its own text kept from before, and what was typed for an agent whose pane closed.
+        let draft = [drafts.removeValue(forKey: paneID), carried].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+        carried = nil
+        let view = AppController.shared.makeChatView(pane, source: source, path: source.path, draft: draft)
+        // As the pane's own chat: the same view reads the pane's other session; no session any more: the note.
+        view.onSessionChanged = { [weak self, weak view] in
+            guard let self, let view, self.chat === view else { return }
+            guard let pane = AppController.shared.pane(id: paneID), let source = pane.chatSource else {
+                self.showChat()
+                return
+            }
+            AppController.shared.followSession(view, of: pane, source: source)
+        }
+        view.onShowCLI = { [weak self] in self?.onShowPane?(paneID) }
+        view.onEscape = { [weak self] in self?.onEscape?() }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        chatArea.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: chatArea.topAnchor),
+            view.leadingAnchor.constraint(equalTo: chatArea.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: chatArea.trailingAnchor),
+            view.bottomAnchor.constraint(equalTo: chatArea.bottomAnchor),
+        ])
+        chat = view
+        chatPaneID = paneID
+        emptyLabel.isHidden = true
+        showPaneButton.isHidden = true
+        if hadKeyboard { view.focusMessageBox() }
+    }
+
+    /// Whether the keys go into `view` (its message box, its find bar, the transcript).
+    private func hasKeyboard(_ view: NSView) -> Bool {
+        guard let responder = window?.firstResponder else { return false }
+        if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView {
+            return field.isDescendant(of: view)
+        }
+        return (responder as? NSView)?.isDescendant(of: view) == true
+    }
+
+    /// Takes the keys while it shows a note: not handed to the window, whose next workspace rebuild would give them
+    /// to a terminal (typing meant for an agent would land there).
+    override var acceptsFirstResponder: Bool { chat == nil }
+
+    private func holdKeyboard() {
+        window?.makeFirstResponder(self)
+    }
+
+    private func removeChat() {
+        if let chat, let chatPaneID {
+            // Typed and not sent: back when this agent is chosen again.
+            drafts[chatPaneID] = chat.composer.draft.isEmpty ? nil : chat.composer.draft
+        }
+        chat?.removeFromSuperview()
+        chat = nil
+        chatPaneID = nil
+    }
+
+    private func showEmpty(_ text: String, paneButton: Bool = false) {
+        emptyLabel.stringValue = text
+        emptyLabel.isHidden = false
+        showPaneButton.isHidden = !paneButton
+    }
+
+    /// "Claude Code (Idle) — proj": the agent first, so a long workspace name cut at the menu's width leaves it. Agents
+    /// of one kind in one workspace numbered in the order of their panes ("Claude Code 2 (Idle) — proj").
+    static func titles(_ agents: [DashboardSnapshot.Agent]) -> [String] {
+        let keys = agents.map { [$0.workspace, $0.agent] }
+        var panes: [[String]: [String]] = [:]
+        for (agent, key) in zip(agents, keys) { panes[key, default: []].append(agent.id) }
+        // Pane ids are "p" and a number given in order of opening.
+        func opened(_ a: String, _ b: String) -> Bool { (a.count, a) < (b.count, b) }
+        return zip(agents, keys).map { agent, key in
+            let same = (panes[key] ?? []).sorted(by: opened)
+            let number = same.count > 1 ? " \((same.firstIndex(of: agent.id) ?? 0) + 1)" : ""
+            return String(localized: "\(agent.agent)\(number) (\(agent.state.label)) — \(agent.workspaceTitle)",
+                          comment: "console chat (#1118): an agent in the menu: the agent and its number among its kind in the workspace (empty for one), its state, its workspace")
+        }
+    }
+
+    private static func dot(_ color: NSColor) -> NSImage {
+        NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
+            color.setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            return true
+        }
+    }
+
+    #if DEBUG
+    var debugState: [String: JSONValue] {
+        var state: [String: JSONValue] = [
+            "pane": paneID.map(JSONValue.string) ?? .null, "agents": .array(listed.map { .string($0.title) }),
+            "chat": .bool(chat != nil), "note": emptyLabel.isHidden ? .null : .string(emptyLabel.stringValue),
+            // The menu's choice (its pane) and title, and whether Show Pane is offered.
+            "selected": (picker.selectedItem?.representedObject as? String).map(JSONValue.string) ?? .null,
+            "selected_title": picker.selectedItem.map { .string($0.title) } ?? .null,
+            "show_pane": .bool(!showPaneButton.isHidden),
+            "holds_keys": .bool(window?.firstResponder === self),
+            "waits_for_choice": .bool(closed != nil),
+            "carried": carried.map(JSONValue.string) ?? .null,
+        ]
+        if let chat {
+            chat.updateComposer()
+            if case .object(let shown) = chat.debugState() { state["items"] = shown["items"] ?? .null; state["kinds"] = shown["kinds"] ?? .null }
+            state["draft"] = .string(chat.composer.draft)
+            state["working"] = .bool(chat.composer.state.working)
+            state["focused"] = .bool(chat.window?.firstResponder === chat.composer.textView)
+            state["path"] = .string(chat.path)
+            state["find_open"] = .bool(chat.find.isOpen)
+            if let question = chat.composer.state.question {
+                state["question"] = question.question.map(JSONValue.string) ?? .null
+                state["options"] = .array(question.options.map { .string("\($0.number). \($0.label)") })
+            }
+        }
+        return state
+    }
+
+    /// An option of the question shown, as a click on its button does.
+    func debugPick(_ number: Int) { chat?.composer.debugPick(number) }
+
+    /// An agent chosen in the menu, as a person's choice (`picked`).
+    func debugChoose(_ paneID: String) -> Bool {
+        guard let item = picker.itemArray.first(where: { $0.representedObject as? String == paneID }) else { return false }
+        picker.select(item)
+        picked(picker)
+        return true
+    }
+
+    /// Show Pane pressed (when it is offered).
+    func debugShowPane() -> Bool {
+        guard !showPaneButton.isHidden else { return false }
+        showPaneButton.performClick(nil)
+        return true
+    }
+
+    /// What the view's timer does while its window is on screen (a test instance's is not): the session check and a
+    /// read of the transcript.
+    func debugSync() async {
+        guard let chat else { return }
+        if let current = chat.currentSessionKey, current() != chat.sessionKey || chat.pendingPath?() != nil {
+            chat.onSessionChanged?()
+        }
+        await withCheckedContinuation { continuation in chat.refresh { continuation.resume() } }
+    }
+
+    /// Text as typed into the message box, then Return in it (the person's path); whether the box emptied (sent).
+    func debugType(_ text: String?, send: Bool) -> Bool? {
+        guard let chat else { return nil }
+        if let text { chat.composer.draft = text }
+        guard send else { return nil }
+        let before = chat.composer.draft
+        chat.composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        return chat.composer.draft.isEmpty && !before.isEmpty
+    }
+    #endif
+}
