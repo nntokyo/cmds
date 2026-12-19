@@ -1,6 +1,204 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "this Mac" : {
+      "comment" : "dashboard › Local models (#1121): where the model server runs",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この Mac"
+          }
+        }
+      }
+    },
+    "Local models" : {
+      "comment" : "dashboard › Local models (#1121): the section's title",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルモデル"
+          }
+        }
+      }
+    },
+    "Ollama %@ on %@" : {
+      "comment" : "dashboard › Local models (#1121): the server's version and where it runs",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ollama %1$@（%2$@）"
+          }
+        }
+      }
+    },
+    "No model in memory" : {
+      "comment" : "dashboard › Local models (#1121): none loaded",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモリにあるモデルはありません"
+          }
+        }
+      }
+    },
+    "macOS does not let cmds read %@ over plain HTTP: use https:// or its IP address" : {
+      "comment" : "dashboard › Local models (#1121): App Transport Security refused a server by host name over http",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS が %@ への暗号化されていない HTTP 接続を許可しません。https:// か IP アドレスを指定してください"
+          }
+        }
+      }
+    },
+    "%@ does not answer as an Ollama server" : {
+      "comment" : "dashboard › Local models (#1121): something else answers at the address",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ は Ollama サーバーとして応答しません"
+          }
+        }
+      }
+    },
+    "The model server on %@ does not answer" : {
+      "comment" : "dashboard › Local models (#1121): Ollama not running or not reachable",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のモデルサーバーが応答しません"
+          }
+        }
+      }
+    },
+    "Unload" : {
+      "comment" : "dashboard › Local models (#1121): frees the memory a model takes",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解放"
+          }
+        }
+      }
+    },
+    "Free the memory this model takes; Ollama loads it again when it is used" : {
+      "comment" : "dashboard › Local models (#1121): Unload's tooltip",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このモデルが使っているメモリを解放します。使うときに Ollama がまた読み込みます"
+          }
+        }
+      }
+    },
+    "Unload %@" : {
+      "comment" : "dashboard › Local models (#1121): VoiceOver of Unload",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を解放"
+          }
+        }
+      }
+    },
+    "%@ in memory" : {
+      "comment" : "dashboard › Local models (#1121): the memory a loaded model takes",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモリ %@"
+          }
+        }
+      }
+    },
+    "%lld%% GPU" : {
+      "comment" : "dashboard › Local models (#1121): the share of a loaded model on the GPU",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GPU %lld%%"
+          }
+        }
+      }
+    },
+    "unloads %@" : {
+      "comment" : "dashboard › Local models (#1121): when Ollama frees a loaded model (in 4 min)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@に解放"
+          }
+        }
+      }
+    },
+    "cloud" : {
+      "comment" : "dashboard › Local models (#1121): a model that runs on Ollama's cloud service",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クラウド"
+          }
+        }
+      }
+    },
+    "%lld installed" : {
+      "comment" : "dashboard › Local models (#1121): how many models the server has",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストール済み %lld"
+          }
+        }
+      }
+    },
+    "Local model server" : {
+      "comment" : "Settings › Agents › Local models (#1121): VoiceOver of the server field",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルモデルのサーバー"
+          }
+        }
+      }
+    },
+    "Local models:" : {
+      "comment" : "Settings › Agents › Local models (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルモデル："
+          }
+        }
+      }
+    },
+    "The Ollama server the dashboard shows: its version, the models in memory (with Unload) and the installed ones. A host, host:port or URL; empty: OLLAMA_HOST, else this Mac. cmds only reads its lists and frees a model when you press Unload." : {
+      "comment" : "Settings › Agents › Local models (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダッシュボードに表示する Ollama サーバーです。バージョン、メモリにあるモデル（解放ボタン付き）、インストール済みのモデルを表示します。ホスト、ホスト:ポート、または URL を指定します。空欄のときは OLLAMA_HOST、それもなければこの Mac です。cmds が行うのは一覧の読み取りと、解放を押したときのモデルの解放だけです。"
+          }
+        }
+      }
+    },
     "%@%@ (%@) — %@" : {
       "comment" : "console chat (#1118): an agent in the menu: the agent and its number among its kind in the workspace (empty for one), its state, its workspace",
       "localizations" : {
