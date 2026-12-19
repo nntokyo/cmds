@@ -16,7 +16,8 @@ public enum GitRemote {
 
     /// `OWNER/REPO` of the GitHub repository `folder` is in (its origin), or nil (#1119).
     public static func repository(inFolder folder: String) -> String? {
-        guard let base = issueBase(forFileAt: (folder as NSString).appendingPathComponent(".")) else { return nil }
+        // A name inside the folder (its search starts at the folder holding the file); not ".", which URL may not drop.
+        guard let base = issueBase(forFileAt: (folder as NSString).appendingPathComponent("x")) else { return nil }
         let parts = base.pathComponents.filter { $0 != "/" }
         return parts.count >= 2 ? "\(parts[0])/\(parts[1])" : nil
     }

@@ -841,13 +841,18 @@ cmds issues --down ~/src/tool
 The repository is the folder's `origin` on github.com. The list shows the open issues, newest updated first (up to
 100), with their labels, author, assignees and last update; **Open**, **Closed** and **All** switch the list,
 **Refresh** (or **Reload**, ⌘R) reads it again, and **GitHub** opens the repository's issues in your browser. Click an
-issue to read it with its comments (Markdown, as GitHub shows it); **← Issues** goes back. Web links in an issue open
-in your browser; pictures load only from GitHub's own sites, so an address someone wrote in an issue cannot learn that
-you read it. The header's **Open on GitHub** opens the list, or the issue shown, on GitHub.
+issue to read it with its comments, drawn as Markdown with the pictures attached on GitHub (other HTML written in an
+issue shows as text); **← Issues** goes back. A very long issue shows its first comments, the rest on GitHub. Web links
+in an issue open in your browser, never in the pane. Pictures load only from GitHub's storage of attachments, not from
+other addresses written in an issue (nor through GitHub's image proxy), so their owners cannot see when the issue is
+read. The header's **Open on GitHub** opens the list, or the issue shown, on GitHub. A file you open from a terminal
+(⌘-click) or a files pane (Space) shows in another preview pane, never in place of the issues.
 
 The issues are read with the GitHub CLI (`gh`), which must be installed (`brew install gh`) and signed in (`gh auth
-login`); cmds keeps no token. When it is missing, not signed in, or GitHub cannot be reached, the pane says so. Issues
-panes stay open across restarts, like other preview panes; the paired iPhone does not show them.
+login`); cmds keeps no token. When it is missing, not signed in, or GitHub cannot be reached, the pane says so; once
+`gh` is installed, **Refresh** finds it. Issues panes stay open across restarts, like other preview panes; the paired
+iPhone does not show them, and a workspace exported to a file (File › Export Workspaces…) carries an issues pane as a
+files pane on its folder.
 
 ## Files panes
 

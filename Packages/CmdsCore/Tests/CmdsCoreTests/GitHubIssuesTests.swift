@@ -23,7 +23,8 @@ final class GitHubIssuesTests: XCTestCase {
 
     func testArguments() {
         XCTAssertEqual(GitHubIssues.listArguments(repository: "acme/tool", filter: .open),
-                       ["issue", "list", "--repo", "acme/tool", "--state", "open", "--limit", "100", "--json",
+                       ["issue", "list", "--repo", "acme/tool", "--state", "open", "--search", "sort:updated-desc",
+                        "--limit", "100", "--json",
                         "number,title,state,stateReason,author,labels,assignees,createdAt,updatedAt,url"])
         XCTAssertEqual(GitHubIssues.viewArguments(repository: "acme/tool", number: 12).prefix(5),
                        ["issue", "view", "12", "--repo", "acme/tool"])
@@ -83,8 +84,11 @@ final class GitHubIssuesTests: XCTestCase {
         XCTAssertTrue(html.contains("opened by alice · updated 3 h ago · bob"))
         XCTAssertTrue(html.contains("2 issues"))
         // Pictures only from GitHub's own hosts: an address in an issue cannot learn who read it.
-        XCTAssertTrue(html.contains("img-src https://github.com https://*.githubusercontent.com data: blob:"))
+        XCTAssertTrue(html.contains("img-src https://github.com https://user-images.githubusercontent.com "))
         XCTAssertFalse(html.contains("img-src *"))
+        // Not GitHub's image proxy, which fetches anyone's address on each view.
+        XCTAssertFalse(html.contains("camo"))
+        XCTAssertFalse(html.contains("*.githubusercontent.com"))
         let none = IssuesHTML.list([], repository: "acme/tool", filter: .open, limited: false, nonce: "abc", now: now)
         XCTAssertTrue(none.contains("0 open issues"))
         XCTAssertTrue(none.contains("No issues."))
@@ -159,5 +163,41 @@ final class GitHubIssuesTests: XCTestCase {
         try "[remote \"origin\"]\n\turl = https://gitlab.com/acme/tool.git\n".write(to: folder.appendingPathComponent(".git/config"),
                                                                                     atomically: true, encoding: .utf8)
         XCTAssertNil(GitRemote.repository(inFolder: folder.path))
+        // A repository inside another (a submodule, a checkout in a checkout): its own, from its root.
+        let inner = folder.appendingPathComponent("vendor/lib")
+        try FileManager.default.createDirectory(at: inner.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        try "[remote \"origin\"]\n\turl = https://github.com/acme/lib\n".write(to: inner.appendingPathComponent(".git/config"),
+                                                                           atomically: true, encoding: .utf8)
+        XCTAssertEqual(GitRemote.repository(inFolder: inner.path), "acme/lib")
+        XCTAssertEqual(GitRemote.repository(inFolder: inner.path + "/"), "acme/lib")
+    }
+
+    func testGitHubPicturesShow() {
+        let tag = #"<img width="640" alt="Screenshot [1]" src="https://github.com/user-attachments/assets/0d9e-a1">"#
+        XCTAssertEqual(IssuesHTML.imagesAsMarkdown("Look:\n" + tag + " here"),
+                       "Look:\n![Screenshot 1](https://github.com/user-attachments/assets/0d9e-a1) here")
+        // Anyone else's address stays a tag (shown as text), also GitHub's image proxy.
+        let other = #"<img src="https://tracker.example/p.gif">"#
+        XCTAssertEqual(IssuesHTML.imagesAsMarkdown(other), other)
+        let proxied = #"<img src="https://camo.githubusercontent.com/abc/def">"#
+        XCTAssertEqual(IssuesHTML.imagesAsMarkdown(proxied), proxied)
+        // In fenced code: as written.
+        let code = "```html\n" + tag + "\n```"
+        XCTAssertEqual(IssuesHTML.imagesAsMarkdown(code), code)
+        // Drawn as a picture on the page.
+        let issue = GitHubIssue(number: 1, title: "t", state: .open, stateReason: nil, author: "a", labels: [], assignees: [],
+                                createdAt: nil, updatedAt: nil, url: nil, body: tag, comments: [])
+        XCTAssertTrue(IssuesHTML.issue(issue, repository: "acme/tool", nonce: "abc", now: now)
+            .contains(#"<img src="https://github.com/user-attachments/assets/0d9e-a1" alt="Screenshot 1">"#))
+    }
+
+    func testAVeryLongIssueIsCut() {
+        let long = String(repeating: "word ", count: 200_000) // 1 MB a comment
+        let comments = (0..<20).map { _ in GitHubIssue.Comment(author: "a", body: long, createdAt: nil) }
+        let issue = GitHubIssue(number: 1, title: "t", state: .open, stateReason: nil, author: "a", labels: [], assignees: [],
+                                createdAt: nil, updatedAt: nil, url: nil, body: "first", comments: comments)
+        let html = IssuesHTML.issue(issue, repository: "acme/tool", nonce: "abc", now: now)
+        XCTAssertLessThan(html.utf8.count, 9 << 20)
+        XCTAssertTrue(html.contains("The rest is too long to show here"))
     }
 }

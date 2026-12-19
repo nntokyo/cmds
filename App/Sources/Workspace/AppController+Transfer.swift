@@ -32,9 +32,12 @@ extension AppController {
                                                   emulation: emulation, responsive: responsive, profile: profiles[next]))
             case .preview(let path, let format):
                 defer { next += 1 }
-                // `source` and `issues` are newer than bundle version 1: older cmds would refuse the bundle.
-                let newer = [PreviewFormat.source.rawValue, PreviewFormat.issues.rawValue]
-                return .pane(WorkspaceBundle.Pane(kind: .preview, path: path, format: format.flatMap { newer.contains($0) ? nil : $0 }))
+                // An issues pane (#1119) as a files pane on its folder: a preview of a folder would show only that it
+                // is one, and the `issues` format is newer than bundle version 1 (older cmds would refuse the bundle).
+                if format == PreviewFormat.issues.rawValue { return .pane(WorkspaceBundle.Pane(kind: .files, path: path)) }
+                // `source` is newer than bundle version 1 too: shown as the file's own format.
+                return .pane(WorkspaceBundle.Pane(kind: .preview, path: path,
+                                                  format: format == PreviewFormat.source.rawValue ? nil : format))
             case .files(let path, _, _, let host, _):
                 defer { next += 1 }
                 return .pane(WorkspaceBundle.Pane(kind: .files, host: host, path: path))

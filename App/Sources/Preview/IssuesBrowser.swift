@@ -2,9 +2,9 @@ import AppKit
 import CmdsCore
 
 /// What a preview pane showing a GitHub repository's issues does (#1119, `PreviewFormat.issues`): the list (open,
-/// closed or all), one issue with its comments, Refresh. Read with the GitHub CLI off the main thread (`gh` signs in;
-/// cmds keeps no token). The pages are `IssuesHTML`'s, with a new random part in their links for each page drawn, so
-/// only the links of the page shown act.
+/// closed or all), one issue with its comments, Refresh. Read with the GitHub CLI, and drawn, off the main thread (`gh`
+/// signs in; cmds keeps no token; an issue's Markdown and diagrams may be large). The pages are `IssuesHTML`'s, with a
+/// new random part in their links for each page drawn, so only the links of the page shown act.
 @MainActor
 final class IssuesBrowser {
     enum Page: Equatable {
@@ -117,19 +117,47 @@ final class IssuesBrowser {
 
     // MARK: gh
 
-    private enum Request: Equatable {
+    private enum Request: Equatable, Sendable {
         case list(GitHubIssues.Filter)
         case issue(Int)
     }
 
-    /// Runs `gh` in the folder, off the main thread. Only the newest run's answer is taken (`finish`).
+    /// A read's result, made off the main thread: the page drawn with its issues, or why there is none.
+    private enum Outcome: Sendable {
+        case list([GitHubIssue], page: String)
+        case issue(GitHubIssue, page: String)
+        case failed(String)
+    }
+
+    /// Runs `gh` off the main thread and draws its answer there too. Only the newest run's page is shown (`finish`).
     private func run(_ request: Request, repository: String) {
         generation += 1
         let generation = generation
         #if DEBUG
         debugReads += 1
         #endif
-        guard let gh = PullRequestMonitor.ghPath else { return finish(request, repository: repository, output: nil, failure: nil) }
+        let strings = Self.strings
+        let nonce = Self.newNonce()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome = Self.read(request, repository: repository, nonce: nonce, strings: strings)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, generation == self.generation else { return }
+                    self.finish(request, outcome: outcome, nonce: nonce)
+                }
+            }
+        }
+    }
+
+    /// Where `gh` is now (looked up for each read: installed after the pane said it was missing, it is found).
+    nonisolated static func ghPath() -> String? {
+        ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"].first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    /// `gh` run (no working folder: `--repo` names the repository) and its answer drawn as a page.
+    nonisolated private static func read(_ request: Request, repository: String, nonce: String,
+                                         strings: IssuesHTML.Strings) -> Outcome {
+        guard let gh = ghPath() else { return .failed(text(nil)) }
         let arguments = switch request {
         case .list(let filter): GitHubIssues.listArguments(repository: repository, filter: filter)
         case .issue(let number): GitHubIssues.viewArguments(repository: repository, number: number)
@@ -138,46 +166,56 @@ final class IssuesBrowser {
         environment["GH_PROMPT_DISABLED"] = "1"
         environment["NO_COLOR"] = "1"
         environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (environment["PATH"] ?? "/usr/bin:/bin")
-        let folder = folder
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let completion = CommandOutput.complete(gh, arguments, environment: environment, directory: folder,
-                                                    timeout: Self.timeout)
-            let output = completion?.status == 0 ? completion?.stdout : nil
-            let failure = output != nil ? nil
-                : GitHubIssues.failure(stderr: completion.map { String(decoding: $0.stderr, as: UTF8.self) } ?? "",
-                                       status: completion?.status)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self, generation == self.generation else { return }
-                    self.finish(request, repository: repository, output: output, failure: failure)
-                }
-            }
+        let started = Date()
+        guard let completion = CommandOutput.complete(gh, arguments, environment: environment, timeout: timeout) else {
+            // Stopped at the limit, or (well before it) not started at all.
+            return .failed(text(Date().timeIntervalSince(started) < timeout - 1 ? .notStarted : .timedOut))
+        }
+        guard completion.status == 0 else {
+            return .failed(text(GitHubIssues.failure(stderr: String(decoding: completion.stderr, as: UTF8.self),
+                                                     status: completion.status)))
+        }
+        guard completion.stdout.count <= GitHubIssues.maxOutputBytes else { return .failed(strings.tooLarge) }
+        switch request {
+        case .list(let filter):
+            guard let issues = try? GitHubIssues.parseList(completion.stdout) else { return .failed(strings.unreadable) }
+            return .list(issues, page: IssuesHTML.list(issues, repository: repository, filter: filter,
+                                                       limited: issues.count >= GitHubIssues.listLimit, nonce: nonce,
+                                                       now: Date(), strings: strings))
+        case .issue:
+            guard let issue = try? GitHubIssues.parseIssue(completion.stdout) else { return .failed(strings.unreadable) }
+            return .issue(issue, page: IssuesHTML.issue(issue, repository: repository, nonce: nonce, now: Date(), strings: strings))
         }
     }
 
-    /// `gh`'s answer drawn, while the pane still asks for it. `failure` nil without output: `gh` is not installed.
-    private func finish(_ request: Request, repository: String, output: Data?, failure: GitHubIssues.Failure?) {
-        switch request {
-        case .list(let filter):
+    /// A read's page shown, while the pane still asks for it.
+    private func finish(_ request: Request, outcome: Outcome, nonce: String) {
+        switch (request, outcome) {
+        case (.list(let filter), .list(let issues, let html)):
             guard page == .list, self.filter == filter else { return }
-            guard let output else { return draw(message: Self.text(failure), filter: filter) }
-            guard let issues = try? GitHubIssues.parseList(output) else { return draw(message: Self.strings.unreadable, filter: filter) }
             lists[filter] = (issues, Date())
-            drawList(issues, repository: repository)
-        case .issue(let number):
+            self.nonce = nonce
+            show?(html)
+        case (.issue(let number), .issue(let issue, let html)):
             guard page == .issue(number) else { return }
-            guard let output else { return draw(message: Self.text(failure), filter: nil) }
-            guard let issue = try? GitHubIssues.parseIssue(output) else { return draw(message: Self.strings.unreadable, filter: nil) }
             shownIssue = issue
-            nonce = Self.newNonce()
-            show?(IssuesHTML.issue(issue, repository: repository, nonce: nonce, now: Date(), strings: Self.strings))
+            self.nonce = nonce
+            show?(html)
+        case (.list(let filter), .failed(let message)):
+            guard page == .list, self.filter == filter else { return }
+            draw(message: message, filter: filter)
+        case (.issue(let number), .failed(let message)):
+            guard page == .issue(number) else { return }
+            draw(message: message, filter: nil)
+        default:
+            break
         }
     }
 
     // MARK: Words
 
     /// Why there is no page; nil: `gh` is not installed.
-    static func text(_ failure: GitHubIssues.Failure?) -> String {
+    nonisolated static func text(_ failure: GitHubIssues.Failure?) -> String {
         switch failure {
         case nil:
             String(localized: "The GitHub CLI (gh) is not installed. Install it (brew install gh), then sign in with gh auth login in a terminal.",
@@ -189,6 +227,7 @@ final class IssuesBrowser {
             String(localized: "GitHub does not show this repository to the signed-in account.", comment: "issues pane (#1119)")
         case .issuesOff?: String(localized: "Issues are turned off for this repository.", comment: "issues pane (#1119)")
         case .offline?: String(localized: "GitHub could not be reached.", comment: "issues pane (#1119)")
+        case .notStarted?: String(localized: "The GitHub CLI could not be started.", comment: "issues pane (#1119)")
         case .other(let line)?:
             line.isEmpty ? String(localized: "The GitHub CLI failed.", comment: "issues pane (#1119)") : line
         }
@@ -209,6 +248,8 @@ final class IssuesBrowser {
         strings.none = String(localized: "No issues.", comment: "issues pane (#1119): an empty list")
         strings.assignees = String(localized: "Assignees", comment: "issues pane (#1119)")
         strings.notPlanned = String(localized: "Closed as not planned", comment: "issues pane (#1119): a closed issue's state")
+        strings.truncated = String(localized: "The rest is too long to show here: open the issue on GitHub.",
+                                   comment: "issues pane (#1119): after the comments shown when the others would make the page too large")
         strings.count = { count, _, limited in
             limited ? String(localized: "Issues: the newest \(count)", comment: "issues pane (#1119): the list's size when GitHub has more")
                 : String(localized: "Issues: \(count)", comment: "issues pane (#1119): the list's size")
@@ -235,5 +276,10 @@ extension IssuesHTML.Strings {
     /// `gh` answered with something that is not issues.
     var unreadable: String {
         String(localized: "The GitHub CLI's answer could not be read.", comment: "issues pane (#1119)")
+    }
+
+    /// `gh`'s answer is larger than the pane reads (`GitHubIssues.maxOutputBytes`).
+    var tooLarge: String {
+        String(localized: "This is too large to show here: open it on GitHub.", comment: "issues pane (#1119): gh's answer is too large")
     }
 }

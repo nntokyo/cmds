@@ -23710,6 +23710,39 @@
         }
       }
     },
+    "The GitHub CLI could not be started." : {
+      "comment" : "issues pane (#1119)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub CLI を起動できませんでした。"
+          }
+        }
+      }
+    },
+    "The rest is too long to show here: open the issue on GitHub." : {
+      "comment" : "issues pane (#1119): after the comments shown when the others would make the page too large",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "残りは長すぎるため、ここには表示できません。GitHub でイシューを開いてください。"
+          }
+        }
+      }
+    },
+    "This is too large to show here: open it on GitHub." : {
+      "comment" : "issues pane (#1119): gh's answer is too large",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大きすぎるため、ここには表示できません。GitHub で開いてください。"
+          }
+        }
+      }
+    },
     "The GitHub CLI failed." : {
       "comment" : "issues pane (#1119)",
       "localizations" : {

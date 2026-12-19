@@ -736,7 +736,9 @@ final class AppController {
                   format: PreviewFormat? = nil, recordOpener: Bool = false) throws -> PaneInfo {
         let target = try PreviewTarget.checked(path: path, format: format)
         let source = try resolvePane(paneID)
-        if let preview = source.preview {
+        // A file replaces a file and issues replace issues (#1119); a file opened from an issues pane, or issues from a
+        // file's preview, get a pane of their own.
+        if let preview = source.preview, (preview.format == .issues) == (target.format == .issues) {
             preview.open(path: target.path, format: target.format)
             if focus { try focusPane(id: source.id) }
             return try paneInfo(id: source.id)
@@ -752,8 +754,10 @@ final class AppController {
         // A preview on screen, else one in the background of another place (brought to the front); never a tab of
         // the terminal's own group, which would hide the terminal.
         let ownGroup = workspace.root?.leaf(for: pane.id)?.tabs ?? [pane.id]
-        let existing = workspace.visiblePanes.first { $0.kind == .preview }
-            ?? workspace.orderedPanes.first { $0.kind == .preview && !ownGroup.contains($0.id) }
+        // Not an issues pane (#1119): a file never replaces a repository's issues.
+        func showsFiles(_ pane: Pane) -> Bool { pane.kind == .preview && pane.preview?.format != .issues }
+        let existing = workspace.visiblePanes.first(where: showsFiles)
+            ?? workspace.orderedPanes.first { showsFiles($0) && !ownGroup.contains($0.id) }
         do {
             try openFile(paneID: existing?.id ?? pane.id, path: path, focus: false)
             if let existing, workspace.root?.leaf(for: existing.id)?.selectTab(existing.id) == true {

@@ -43,13 +43,17 @@ public enum GitHubIssues {
 
     /// Issues a list asks for (GitHub's own pages show 25; a pane scrolls).
     public static let listLimit = 100
+    /// The most of `gh`'s answer that is read as issues (an issue with thousands of long comments is shown on GitHub).
+    public static let maxOutputBytes = 32 << 20
 
     static let listFields = "number,title,state,stateReason,author,labels,assignees,createdAt,updatedAt,url"
     static let viewFields = listFields + ",body,comments"
 
     /// `gh` arguments for `repository`'s issues: `filter`, newest updated first.
     public static func listArguments(repository: String, filter: Filter, limit: Int = listLimit) -> [String] {
-        ["issue", "list", "--repo", repository, "--state", filter.rawValue, "--limit", String(limit), "--json", listFields]
+        // By last update: gh's own order is by creation, so an old issue commented on today would miss the newest 100.
+        ["issue", "list", "--repo", repository, "--state", filter.rawValue, "--search", "sort:updated-desc",
+         "--limit", String(limit), "--json", listFields]
     }
 
     /// `gh` arguments for one issue with its body and comments.
@@ -80,6 +84,8 @@ public enum GitHubIssues {
     /// Why `gh` gave no issues, as a person reads it (the app words it in its language).
     public enum Failure: Equatable, Sendable {
         case timedOut, notSignedIn, notFound, issuesOff, offline
+        /// `gh` could not be started.
+        case notStarted
         /// `gh`'s own first line (at most 300 characters); empty when it said nothing.
         case other(String)
 
@@ -90,6 +96,7 @@ public enum GitHubIssues {
             case .notFound: "GitHub does not show this repository to the signed-in account."
             case .issuesOff: "Issues are turned off for this repository."
             case .offline: "GitHub could not be reached."
+            case .notStarted: "The GitHub CLI could not be started."
             case .other(let line): line.isEmpty ? "The GitHub CLI failed." : line
             }
         }

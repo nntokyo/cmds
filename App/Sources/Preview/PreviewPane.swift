@@ -776,14 +776,17 @@ final class PreviewPane: NSView {
 extension PreviewPane: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-        guard navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url else {
-            decisionHandler(.allow)
-            return
-        }
-        decisionHandler(.cancel)
         if let issues {
-            // An issues page (#1119): its own links, and web or mail addresses; nothing else (a file's address written
-            // in an issue never opens it here).
+            // An issues page (#1119) loads only what the pane draws (about:blank, `loadHTMLString`). Any other
+            // navigation, a click or the context menu's Open Link, is one of its own links or a web or mail address
+            // opened in the browser; nothing else (a file's address written in an issue never opens here), and no
+            // outside page ever loads in the pane, where the page's rules would not hold.
+            guard let url = navigationAction.request.url, url.absoluteString != "about:blank" else {
+                decisionHandler(.allow)
+                return
+            }
+            decisionHandler(.cancel)
+            guard navigationAction.targetFrame?.isMainFrame != false else { return }
             if issues.open(url) { return }
             switch url.scheme?.lowercased() {
             case "http", "https", "mailto": NSWorkspace.shared.open(url)
@@ -791,6 +794,11 @@ extension PreviewPane: WKNavigationDelegate {
             }
             return
         }
+        guard navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url else {
+            decisionHandler(.allow)
+            return
+        }
+        decisionHandler(.cancel)
         if url.scheme?.lowercased() == MapAction.scheme {
             // Only an index into the shown page's own list; a page still loading has no links to click yet.
             let map = shownMap
