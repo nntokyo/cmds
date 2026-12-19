@@ -250,7 +250,7 @@ final class ChatTranscriptView: NSView {
     private let jumpButton = RoundButton()
     /// "Claude Code is working · 12 s" at the bottom of the conversation while a turn runs (#1028): Claude Code writes
     /// whole messages, so without it a long turn looks the same as one that hangs.
-    private let workingBadge = NSVisualEffectView()
+    private let workingBadge = BadgeBackground()
     private let workingSpinner = NSProgressIndicator()
     private let workingLabel = NSTextField(labelWithString: "")
     /// When the shown turn began to work (system uptime), nil while it does not.
@@ -539,11 +539,6 @@ final class ChatTranscriptView: NSView {
     }
 
     private func buildWorkingBadge() {
-        workingBadge.material = .popover
-        workingBadge.blendingMode = .withinWindow
-        workingBadge.state = .active
-        workingBadge.wantsLayer = true
-        workingBadge.layer?.cornerRadius = 11
         workingBadge.isHidden = true
         workingBadge.translatesAutoresizingMaskIntoConstraints = false
         workingSpinner.style = .spinning
@@ -1367,6 +1362,18 @@ extension ChatTranscriptView: TextSizeActions {
     @objc private func textChanged(_ note: Notification) {
         guard find.isOpen, let changed = note.object as? NSView, changed.isDescendant(of: self) else { return }
         find.search(keepPosition: true)
+    }
+}
+
+/// The working badge's background: the control background with a hairline border, drawn in the view's own appearance.
+private final class BadgeBackground: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10.5, yRadius: 10.5)
+        NSColor.controlBackgroundColor.setFill()
+        path.fill()
+        NSColor.separatorColor.setStroke()
+        path.lineWidth = 1
+        path.stroke()
     }
 }
 
