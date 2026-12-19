@@ -39,6 +39,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let savedPasswordsButton = NSButton(title: String(localized: "Saved Passwords…"), target: nil, action: nil)
     private let loginProfilesButton = NSButton(title: String(localized: "Login Profiles…", comment: "Settings › Browser › Sign-ins: opens the profile manager"), target: nil, action: nil)
     private let confirmCloseCheckbox = NSButton(checkboxWithTitle: String(localized: "Ask before closing panes that are still running something", comment: "Settings › General › Terminal (#919)"), target: nil, action: nil)
+    private let deviceEnergySaverCheckbox = NSButton(checkboxWithTitle: String(localized: "Energy saver for simulators and emulators", comment: "Settings › General › Devices (#1097)"), target: nil, action: nil)
     private let memoryWarningCheckbox = NSButton(checkboxWithTitle: String(localized: "Warn when memory is short"), target: nil, action: nil)
     private let browserTabsCheckbox = NSButton(checkboxWithTitle: String(localized: "Open new pages in tabs", comment: "Settings › Browser"), target: nil, action: nil)
     private let workspaceProfilesCheckbox = NSButton(checkboxWithTitle: String(localized: "Separate sign-ins per workspace", comment: "Settings › Browser: each workspace's own login profile"), target: nil, action: nil)
@@ -250,6 +251,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         teamTextCheckbox.target = self
         teamTextCheckbox.action = #selector(teamTextToggled)
         memoryWarningCheckbox.target = self
+        deviceEnergySaverCheckbox.target = self
+        deviceEnergySaverCheckbox.action = #selector(deviceEnergySaverToggled)
         confirmCloseCheckbox.target = self
         confirmCloseCheckbox.action = #selector(confirmCloseToggled)
         memoryWarningCheckbox.action = #selector(memoryWarningToggled)
@@ -344,6 +347,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "Names the folder tree of files panes leaves out, like hidden files (Show Hidden Files shows them): separated by commas; * and ? are wildcards, e.g. node_modules, _backup*.", comment: "Settings › General › Files"))],
             [Self.header(String(localized: "Memory")), NSGridCell.emptyContentView],
             [NSGridCell.emptyContentView, memoryWarningCheckbox],
+            [NSGridCell.emptyContentView, deviceEnergySaverCheckbox],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "Android emulators cmds starts get 2 GB of memory, two cores and no audio or cameras, and the simulators and emulators cmds started shut down after 20 minutes with no device command and no live view. Devices you started yourself are never touched.", comment: "Settings › General › Memory (#1097)"))],
             [NSGridCell.emptyContentView, Self.note(String(localized: "A notification when memory pressure stays at warning or worse for a minute (at most every 30 minutes), with the swap in use and the heaviest process started from a cmds terminal."))],
         ]
         // Everything about browser panes in one tab (it had outgrown General): pages, sign-ins, the bookmarks bar.
@@ -815,6 +820,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         menuBarCheckbox.state = settings.showInMenuBar ? .on : .off
         inspectableCheckbox.state = settings.browserInspectable ? .on : .off
         memoryWarningCheckbox.state = settings.memoryWarning ? .on : .off
+        deviceEnergySaverCheckbox.state = settings.deviceEnergySaver ? .on : .off
         confirmCloseCheckbox.state = AppController.confirmsClosingBusyPanes ? .on : .off
         offerPasswordsCheckbox.state = settings.offerToSavePasswords ? .on : .off
         scheduleAwakeCheckbox.state = settings.scheduleKeepAwake ? .on : .off
@@ -989,6 +995,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func confirmCloseToggled() {
         UserDefaults.standard.set(confirmCloseCheckbox.state == .on, forKey: AppController.confirmClosingBusyPanesKey)
+    }
+
+    @objc private func deviceEnergySaverToggled() {
+        settings.deviceEnergySaver = deviceEnergySaverCheckbox.state == .on
     }
 
     @objc private func memoryWarningToggled() {

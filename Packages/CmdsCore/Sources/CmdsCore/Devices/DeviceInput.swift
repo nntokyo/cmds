@@ -49,10 +49,32 @@ public enum DeviceInput {
     }
 
     /// Free memory a device needs before it is started (bytes): Android emulators take more.
-    public static func memoryNeeded(_ platform: DeviceInfo.Platform) -> UInt64 {
-        platform == .ios ? 3 << 30 : 4 << 30
+    public static func memoryNeeded(_ platform: DeviceInfo.Platform, energySaver: Bool = false) -> UInt64 {
+        platform == .ios ? 3 << 30 : energySaver ? 3 << 30 : 4 << 30
     }
 
     /// Devices cmds started that may run at once.
     public static let maxStartedByCmds = 2
+
+    /// Energy saver (#1097): the emulator's memory in MB (`-memory`, in place of the AVD's own, often 4 GB or more).
+    public static let energySaverEmulatorMemoryMB = 2048
+
+    /// Energy saver: what the Android emulator is started with besides the AVD: capped memory, two cores, no audio,
+    /// no cameras (the AVD's own settings are left as they are).
+    public static let energySaverEmulatorArguments = [
+        "-memory", String(energySaverEmulatorMemoryMB), "-cores", "2", "-no-audio",
+        "-camera-back", "none", "-camera-front", "none",
+    ]
+
+    /// Energy saver: a device cmds started with no device command and no live view for this long is shut down.
+    public static let energySaverIdleShutdown: TimeInterval = 20 * 60
+
+    /// Energy saver: the devices to shut down now, from those cmds started (`started`), the ones a live view shows
+    /// (`shown`) and when each was last used (`lastUse`, else `since`, when it was started or the app noticed it).
+    public static func idleDevices(started: [String], shown: Set<String>, lastUse: [String: Date], since: Date,
+                                   now: Date) -> [String] {
+        started.filter { id in
+            !shown.contains(id) && now.timeIntervalSince(lastUse[id] ?? since) >= energySaverIdleShutdown
+        }
+    }
 }

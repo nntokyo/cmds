@@ -62,6 +62,11 @@ final class DeviceService {
     }
 
     private var started = Started()
+    /// Energy saver (#1097): when each device was last used by a device command (by device id).
+    private var lastUse: [String: Date] = [:]
+    /// Energy saver: when this run first saw each device cmds started (the idle time counts from it at the latest).
+    private var trackedSince: [String: Date] = [:]
+    private var idleTimer: Timer?
     private var children: [String: Process] = [:]
     /// Boots under way (they count towards the limit before they are recorded).
     private var booting = 0
@@ -292,6 +297,7 @@ final class DeviceService {
     func resolve(_ query: String) async throws -> DeviceInfo {
         switch DeviceList.resolve(query, in: await list()) {
         case .one(let device):
+            noteUse(device.id)
             if resolved.count >= 64 { resolved.removeAll() }
             resolved[query] = device
             return device
@@ -309,7 +315,7 @@ final class DeviceService {
             // Boots under way count: two agents asking at once must not get three devices.
             let mine = started.ios.count + started.android.count + booting
             if mine >= DeviceInput.maxStartedByCmds { throw Failure.tooMany(mine) }
-            let needed = DeviceInput.memoryNeeded(device.platform)
+            let needed = DeviceInput.memoryNeeded(device.platform, energySaver: AppSettings.shared.deviceEnergySaver)
             if let available = await Self.availableMemory(), available < needed {
                 throw Failure.memoryLow(needed: needed, available: available)
             }
@@ -329,6 +335,7 @@ final class DeviceService {
             device = try await bootAndroid(device)
         }
         deviceLog.notice("booted \(device.id, privacy: .public)")
+        noteUse(device.id)
         return device
     }
 
@@ -344,6 +351,7 @@ final class DeviceService {
         process.executableURL = URL(fileURLWithPath: emulator)
         // `-no-snapshot-save`: the AVD's saved state (Quick Boot) is the person's; cmds never writes it on shutdown.
         process.arguments = ["-avd", avd, "-no-window", "-no-boot-anim", "-no-snapshot-save", "-grpc-use-token", "-port", String(port)]
+            + (AppSettings.shared.deviceEnergySaver ? DeviceInput.energySaverEmulatorArguments : [])
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
@@ -455,6 +463,56 @@ final class DeviceService {
         guard !process.isRunning else { process.terminate(); return nil }
         let (data, _) = reader.result(wait: 1)
         return Set(DeviceList.parseSimctl(json: data).filter { $0.state == .booted }.map(\.id))
+    }
+
+    // MARK: Energy saver (#1097)
+
+    /// A device command used `id`: its idle time starts again.
+    private func noteUse(_ id: String) {
+        lastUse[id] = Date()
+        startIdleTimer()
+    }
+
+    /// The ids of the devices cmds started (iOS by UDID, Android as `avd:<name>`).
+    private var startedIDs: [String] {
+        started.ios + started.android.map { "avd:" + $0.avd }
+    }
+
+    private func startIdleTimer() {
+        guard idleTimer == nil, !startedIDs.isEmpty else { return }
+        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.idleTick() }
+        }
+        timer.tolerance = 10
+        RunLoop.main.add(timer, forMode: .common)
+        idleTimer = timer
+    }
+
+    /// Every minute while cmds has a device running: with the energy saver on, shuts down those idle too long.
+    private func idleTick(now: Date = Date()) {
+        let ids = startedIDs
+        guard !ids.isEmpty else {
+            idleTimer?.invalidate()
+            idleTimer = nil
+            return
+        }
+        for id in ids where trackedSince[id] == nil { trackedSince[id] = now }
+        guard AppSettings.shared.deviceEnergySaver else { return }
+        let shown = Set(liveDevices.values.map(\.id))
+        for id in ids {
+            guard DeviceInput.idleDevices(started: [id], shown: shown, lastUse: lastUse, since: trackedSince[id] ?? now,
+                                          now: now).isEmpty == false else { continue }
+            // Shut down only once per idle stretch: a failure waits for the next idle period.
+            lastUse[id] = now
+            deviceLog.notice("energy saver: shutting down idle \(id, privacy: .public)")
+            Task { [weak self] in
+                do { _ = try await self?.shutdown(id) } catch {
+                    deviceLog.error("energy saver: shutdown of \(id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                }
+                self?.lastUse[id] = nil
+                self?.trackedSince[id] = nil
+            }
+        }
     }
 
     private func remember(ios udid: String) {
