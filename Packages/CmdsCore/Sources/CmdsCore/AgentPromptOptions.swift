@@ -40,17 +40,22 @@ public struct AgentPromptOptions: Equatable, Sendable {
     ///   Claude Code's question selector (AskUserQuestion: its key hint "to navigate · … esc to cancel").
     /// Nil otherwise, so output above a menu never counts.
     public var details: String?
+    /// The terminal's width it was read at (given, or its widest rule): nil when unknown.
+    public var columns: Int?
 
-    public init(question: String?, options: [Option], details: String? = nil) {
+    public init(question: String?, options: [Option], details: String? = nil, columns: Int? = nil) {
         self.question = question
         self.options = options
         self.details = details
+        self.columns = columns
     }
 
-    /// Equal also when only the details' white space differs: the terminal wraps them again at another width (also
-    /// inside a long word), which is not another question.
+    /// At one width, equal only with the same details (two commands that differ in a space are two questions). Read at
+    /// another width (the pane was resized), equal also when only the details' white space differs: the terminal
+    /// wrapped them again, also inside a long word.
     public static func == (a: AgentPromptOptions, b: AgentPromptOptions) -> Bool {
-        a.question == b.question && a.options == b.options && squeezed(a.details) == squeezed(b.details)
+        guard a.question == b.question, a.options == b.options else { return false }
+        return a.columns == b.columns ? a.details == b.details : squeezed(a.details) == squeezed(b.details)
     }
 
     private static func squeezed(_ text: String?) -> String? {
@@ -81,11 +86,12 @@ public struct AgentPromptOptions: Equatable, Sendable {
             && AgentInputBox.state(rows: screen.components(separatedBy: "\n")) == .missing
     }
 
-    public static func parse(_ text: String) -> AgentPromptOptions? {
-        parse(lines: text.components(separatedBy: "\n"))
+    /// `columns`: the terminal's width (a wrapped question is joined by it); else its widest rule's.
+    public static func parse(_ text: String, columns: Int? = nil) -> AgentPromptOptions? {
+        parse(lines: text.components(separatedBy: "\n"), columns: columns)
     }
 
-    public static func parse(lines rawLines: [String]) -> AgentPromptOptions? {
+    public static func parse(lines rawLines: [String], columns given: Int? = nil) -> AgentPromptOptions? {
         let lines = rawLines.map(unframed)
         // The last option, near the bottom.
         var trailing = 0
@@ -160,20 +166,33 @@ public struct AgentPromptOptions: Equatable, Sendable {
         guard options.count >= 2, options.count(where: { $0.selected }) == 1,
               let low = numberColumns.min(), let high = numberColumns.max(), high - low <= 1 else { return nil }
 
-        let asked = question(above: optionIndices[0], in: lines)
-        // Claude Code's question selector (AskUserQuestion) has no details, whatever its question says.
-        let selector = lines.last(where: { !isBlank($0) }).map { last in
-            let lower = last.lowercased()
-            return lower.contains("to navigate") && lower.contains("esc to cancel")
-        } ?? false
-        guard !selector else { return AgentPromptOptions(question: asked?.text, options: options) }
-        let permission = asked?.text.hasPrefix("Do you want to") == true
-        // Codex: "Would you like to run the following command?" with the command below it.
-        let codex = asked?.text.hasPrefix("Would you like to") == true
-        let between = codex ? asked.map { dedented(Array(lines[($0.last + 1)..<optionIndices[0]])) } ?? nil : nil
+        // The terminal's width: given, else its widest rule (Claude Code's and agy's rules span it); unknown without.
+        let columns = given ?? lines.filter(isBorder).map(width).max()
+        let asked = question(above: optionIndices[0], in: lines, columns: columns)
+        // Claude Code's question selector (AskUserQuestion) has no details, whatever its question says: its key hint
+        // below the options, also wrapped over two rows in a narrow pane.
+        let hint = lines[(lastIndex + 1)...].filter { !isBlank($0) && !isBorder($0) }
+            .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ").lowercased()
+        guard !(hint.contains("to navigate") && hint.contains("esc to cancel")) else {
+            return AgentPromptOptions(question: asked?.text, options: options, columns: columns)
+        }
+        let wording = asked.map { unmarked($0.text) } ?? ""
+        let permission = wording.hasPrefix("Do you want to")
+        // Codex: "Would you like to run the following command?" (or "Allow …?") with the command below it.
+        let below = wording.hasPrefix("Would you like to") || wording.hasPrefix("Allow ")
+        let between = below ? asked.map { dedented(Array(lines[($0.last + 1)..<optionIndices[0]])) } ?? nil : nil
         return AgentPromptOptions(question: asked?.text, options: options,
                                   details: between ?? details(above: asked?.first ?? optionIndices[0], in: lines,
-                                                              permission: permission))
+                                                              permission: permission),
+                                  columns: columns)
+    }
+
+    /// A question without a leading bullet or prompt mark ("• ", "› ", "> ", "? ").
+    private static func unmarked(_ text: String) -> String {
+        for mark in ["• ", "› ", "> ", "? ", "❯ "] where text.hasPrefix(mark) {
+            return String(text.dropFirst(mark.count)).trimmingCharacters(in: .whitespaces)
+        }
+        return text
     }
 
     /// `block` without blank lines at either end and without its common indentation; nil when nothing is left.
@@ -248,16 +267,23 @@ public struct AgentPromptOptions: Equatable, Sendable {
         !line.unicodeScalars.contains { closing.contains($0.value) }
     }
 
-    /// ╰ ╯ └ ┘ ├ ┤ ┼ ┴ ╞ ╡ ╟ ╢ ╠ ╣ ╪ ╫ ╬ ╧ ╨ ╩, and the double and heavy bottoms ╚ ╝ ┗ ┛ ╘ ╛ ╙ ╜ ┕ ┙ ┖ ┚
-    private static let closing: Set<UInt32> = [0x2570, 0x256F, 0x2514, 0x2518, 0x251C, 0x2524, 0x253C, 0x2534,
-                                               0x255E, 0x2561, 0x255F, 0x2562, 0x2560, 0x2563, 0x256A, 0x256B,
-                                               0x256C, 0x2567, 0x2568, 0x2569,
-                                               0x255A, 0x255D, 0x2517, 0x251B, 0x2558, 0x255B, 0x2559, 0x255C,
-                                               0x2515, 0x2519, 0x2516, 0x251A]
+    /// ╰ ╯ └ ┘ ├ ┤ ┼ ┴ ╞ ╡ ╟ ╢ ╠ ╣ ╪ ╫ ╬ ╧ ╨ ╩, the double and heavy bottoms ╚ ╝ ┗ ┛ ╘ ╛ ╙ ╜ ┕ ┙ ┖ ┚, and the heavy and
+    /// mixed dividers ┝…┣ ┥…┫ ┵…┻ ┽…╋.
+    private static let closing: Set<UInt32> = {
+        var set: Set<UInt32> = [0x2570, 0x256F, 0x2514, 0x2518, 0x251C, 0x2524, 0x253C, 0x2534,
+                                0x255E, 0x2561, 0x255F, 0x2562, 0x2560, 0x2563, 0x256A, 0x256B,
+                                0x256C, 0x2567, 0x2568, 0x2569,
+                                0x255A, 0x255D, 0x2517, 0x251B, 0x2558, 0x255B, 0x2559, 0x255C,
+                                0x2515, 0x2519, 0x2516, 0x251A]
+        for range: ClosedRange<UInt32> in [0x251D...0x2523, 0x2525...0x252B, 0x2535...0x253B, 0x253D...0x254B] {
+            set.formUnion(range)
+        }
+        return set
+    }()
 
     /// The nearest non-blank line above the first option, if it is text; a line ending in "?" a little higher wins
     /// (Codex shows the command between its question and the options).
-    private static func question(above index: Int, in lines: [String]) -> (text: String, first: Int, last: Int)? {
+    private static func question(above index: Int, in lines: [String], columns: Int?) -> (text: String, first: Int, last: Int)? {
         var texts: [(text: String, index: Int)] = []
         var blanks = 0
         var i = index - 1
@@ -275,31 +301,35 @@ public struct AgentPromptOptions: Equatable, Sendable {
         }
         guard let asked = texts.first(where: { $0.text.hasSuffix("?") || $0.text.hasSuffix("？") }) ?? texts.first else { return nil }
         // A question wrapped in a narrow pane: a row right above it is its start when it was wrapped there, the same
-        // indentation, not the end of a sentence, and too full for the question row's first word (a short heading
-        // such as "Edit file", a command or output above the question are not). The screen's width is its widest row.
+        // indentation, not the end of a sentence, and too full for the question row's first word at the terminal's
+        // width (less a margin of `wrapSlack` cells at the right, where agents pad their dialogs). A short heading such
+        // as "Edit file", a command or output above the question are not. Without the width, nothing is joined.
         var text = asked.text
         var first = asked.index
-        let columns = lines.map(width).max() ?? 0
-        while asked.index - first + 1 < maxQuestionRows, first > 0 {
+        while let columns, asked.index - first + 1 < maxQuestionRows, first > 0 {
             let row = lines[first - 1], current = lines[first]
             let above = row.trimmingCharacters(in: .whitespaces)
+            let next = current.trimmingCharacters(in: .whitespaces)
             guard !above.isEmpty, !isBorder(row), optionLine(row) == nil, indentation(row) == indentation(current),
-                  let end = above.last, !".:?!。：？！".contains(end),
-                  width(row) + 1 + firstWordWidth(current) > columns else { break }
+                  let end = above.last, let start = next.first, !".:?!。：？！".contains(end) else { break }
             // Wide characters wrap anywhere: no space where they were cut.
-            let joint = TerminalCells.width(of: end) > 1 ? "" : " "
-            text = above + joint + text
+            let spaced = TerminalCells.width(of: end) == 1 && TerminalCells.width(of: start) == 1
+            guard width(row) + (spaced ? 1 : 0) + firstWordWidth(current) > columns - wrapSlack else { break }
+            text = above + (spaced ? " " : "") + text
             first -= 1
         }
         return (text, first, asked.index)
     }
 
-    /// Cells of a row's first word (its first character when that is wide: such text wraps anywhere).
+    /// Cells at the right of a wrapped row that may stay empty: an agent's dialog padding.
+    static let wrapSlack = 2
+
+    /// Cells of a row's first word: up to a space or a wide character (text with wide characters wraps anywhere).
     private static func firstWordWidth(_ row: String) -> Int {
         let text = row.drop { $0 == " " || $0 == "\u{00A0}" }
         guard let first = text.first else { return 0 }
         if TerminalCells.width(of: first) > 1 { return TerminalCells.width(of: first) }
-        return TerminalCells.width(of: String(text.prefix { $0 != " " }))
+        return TerminalCells.width(of: String(text.prefix { $0 != " " && $0 != "\u{00A0}" && TerminalCells.width(of: $0) <= 1 }))
     }
 
     // MARK: Lines

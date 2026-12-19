@@ -220,12 +220,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             let width = shown.scroll.widthAnchor.constraint(equalTo: widthAnchor, constant: -Self.detailsMargins)
             width.priority = .init(999)
             width.isActive = true
-            // At most a third of the chat's height, whatever its own text needs (`fitDetails` sets that below this).
-            if let chat = superview {
-                shown.scroll.heightAnchor.constraint(lessThanOrEqualTo: chat.heightAnchor, multiplier: 1.0 / 3).isActive = true
-            }
             details = shown
-            needsUpdateConstraints = true
+            needsLayout = true
             // From its first line.
             shown.scroll.contentView.scroll(to: .zero)
         }
@@ -274,18 +270,27 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         text.string = details
         text.textContainerInset = NSSize(width: 4, height: 4)
         text.setAccessibilityLabel(String(localized: "What the agent asks to do", comment: "chat view (#1028): the tool and command shown above a permission question (VoiceOver)"))
-        // Typing text in it answers or goes on in the message box; Tab moves on to the options; copying, moving the
-        // selection, Return and Delete stay (nothing to do in read-only text).
-        text.onKey = { [weak self] event in
+        // Typing text in it answers or goes on in the message box (a dead key too, which composes there); Tab moves on
+        // to the options; Space pages down while the box is empty; copying, moving the selection, Return and Delete
+        // stay (nothing to do in read-only text).
+        text.onKey = { [weak self, weak text] event in
             guard let self else { return false }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            if event.keyCode == 48, flags.isSubset(of: [.shift]) {  // Tab, Shift-Tab
+            if event.keyCode == 48, flags.isDisjoint(with: [.command, .control, .option]) {  // Tab, Shift-Tab (Caps Lock on or not)
                 if flags.contains(.shift) { self.window?.selectPreviousKeyView(nil) } else { self.window?.selectNextKeyView(nil) }
                 return true
             }
-            guard flags.isDisjoint(with: [.command, .control]), let typed = event.characters, !typed.isEmpty,
-                  !typed.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F || (0xF700...0xF8FF).contains($0.value) })
+            guard flags.isDisjoint(with: [.command, .control]) else { return false }
+            let typed = event.characters ?? ""
+            // A dead key brings no characters (it composes with the next one): its key's own character says it types.
+            let keyText = typed.isEmpty ? event.charactersIgnoringModifiers ?? "" : typed
+            guard !keyText.isEmpty,
+                  !keyText.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F || (0xF700...0xF8FF).contains($0.value) })
             else { return false }
+            if typed == " ", self.textView.string.isEmpty {
+                text?.scrollPageDown(nil)
+                return true
+            }
             self.window?.makeFirstResponder(self.textView)
             self.textView.keyDown(with: event)
             return true
@@ -297,13 +302,10 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         scroll.backgroundColor = .textBackgroundColor
         scroll.borderType = .lineBorder
         scroll.translatesAutoresizingMaskIntoConstraints = false
-        // As tall as its text (`fitDetails`), below the third of the chat's height and two lines at least.
+        // As tall as its text, within a third of the chat's height (`fitDetails`).
         let height = scroll.heightAnchor.constraint(equalToConstant: detailsLineHeight(font) * 2 + 10)
         height.priority = .defaultHigh
         height.isActive = true
-        let least = scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: detailsLineHeight(font) * 2 + 10)
-        least.priority = .init(760)
-        least.isActive = true
         return (scroll, text, height)
     }
 
@@ -314,20 +316,36 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         ceil(NSLayoutManager().defaultLineHeight(for: font))
     }
 
-    /// Another width lays the details' text out again.
-    override func setFrameSize(_ newSize: NSSize) {
-        let widthChanged = newSize.width != frame.width
-        super.setFrameSize(newSize)
-        if widthChanged, details != nil { needsUpdateConstraints = true }
+    /// The details box fitted before the stack lays it out (its height constant is used in this same pass).
+    override func layout() {
+        fitDetails()
+        super.layout()
     }
 
-    override func updateConstraints() {
-        fitDetails()
-        super.updateConstraints()
+    /// The chat beside it taller or shorter: the details box's room changes with it.
+    private var chatFrameObserver: NSObjectProtocol?
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        if let chatFrameObserver { NotificationCenter.default.removeObserver(chatFrameObserver) }
+        chatFrameObserver = nil
+        guard let chat = superview else { return }
+        chat.postsFrameChangedNotifications = true
+        chatFrameObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: chat,
+                                                                   queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.details != nil else { return }
+                self.needsLayout = true
+            }
+        }
+    }
+
+    deinit {
+        if let chatFrameObserver { NotificationCenter.default.removeObserver(chatFrameObserver) }
     }
 
     /// The details box as tall as its text laid out at the composer's width now, at most `maxDetailLines` lines and a
-    /// third of the chat's height (also a constraint). All of it shown: an overlay scroller, which takes no room from
+    /// third of the chat's height (one line at least). All of it shown: an overlay scroller, which takes no room from
     /// the text; more than shows: one that stays (an overlay one shows only while scrolling).
     private func fitDetails() {
         guard let details, bounds.width > Self.detailsMargins else { return }
@@ -343,8 +361,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
                                            options: [.usesLineFragmentOrigin])
             return ceil(laid.height) + details.text.textContainerInset.height * 2 + 2
         }
-        let cap = max(line * 2 + 10, min(line * CGFloat(Self.maxDetailLines) + 10,
-                                         (superview?.bounds.height ?? .greatestFiniteMagnitude) / 3))
+        let chatHeight = superview?.bounds.height ?? 0
+        let third = chatHeight > 0 ? chatHeight / 3 : .greatestFiniteMagnitude
+        let cap = max(line + 10, min(line * CGFloat(Self.maxDetailLines) + 10, third))
         let plain = needed(width)
         let overflows = plain > cap + 0.5
         let style: NSScroller.Style = overflows ? .legacy : .overlay
@@ -586,7 +605,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         blockedLabel.font = .systemFont(ofSize: ChatTranscriptView.scaled(NSFont.smallSystemFontSize))
         if let details {
             details.text.font = .monospacedSystemFont(ofSize: ChatTranscriptView.scaled(12), weight: .regular)
-            needsUpdateConstraints = true
+            needsLayout = true
         }
         textDidChange(Notification(name: NSText.didChangeNotification, object: textView))
     }
