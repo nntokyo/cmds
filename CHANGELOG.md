@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Terminal engine (cmds engine, #1047): dragging a selection past the top or bottom of the pane scrolls through the
+  history, so a selection can be longer than the pane.
+
 ## [0.157.0] - 2026-12-19
 
 ### Added
