@@ -478,7 +478,7 @@ final class GhosttyTerminalSurface: TerminalSurface {
 
 /// Shown only if libghostty cannot be initialized: a read-only text view with the error.
 @MainActor
-private final class FallbackSurface: TerminalSurface {
+final class FallbackSurface: TerminalSurface {
     weak var delegate: TerminalSurfaceDelegate?
     var lastKeyDownAt: Date? { nil }
     var lastKeyWasReturn: Bool { false }
