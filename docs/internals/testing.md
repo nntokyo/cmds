@@ -369,9 +369,10 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   CLI: `(exec -a claude sleep 900)` in a test terminal reads as Claude Code (idle). Start with a harmless
   `ws_command` (`echo ok`): typed at an idle terminal's prompt, or in a new split when every terminal runs a program;
   `cmds read --pane <started_in>` shows it ran; a second Start while one waits gives `error` ("already starting"), and
-  text left on the prompt line (`cmds send` without `--enter`) keeps a Start waiting (`starting` on its workspace) until
-  it is dropped after 30 seconds, never typed later (do not keep a real `claude` waiting: it would start when the line
-  is cleared). `rename`, `new_group` and a `close` with something running open a sheet
+  text left on the prompt line (`cmds send` without `--enter`) makes Start use a new split instead; to keep a Start
+  waiting, give it a terminal that is not ready yet (a split made a moment before), or watch `starting` for the 30
+  seconds after which it is dropped (`not_started` on its workspace, a beep; the queue checks the deadline by the
+  clock). Do not leave a real `claude` waiting: it would start once the prompt is ready. `rename`, `new_group` and a `close` with something running open a sheet
   (`sheet: true`; `dismiss_sheet: true` cancels it). `png` draws the tab from its model first: a background window
   gets no display cycles, so a plain picture would show the state before the last change.
 - `debug.sidebar_width {width?}` (DEBUG builds) moves the sidebar's edge to `width` (omitted: only reads) and gives

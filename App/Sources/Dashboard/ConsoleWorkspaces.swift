@@ -39,6 +39,8 @@ struct ConsoleWorkspaces: Equatable {
         var canStart = true
         /// The agent a Start waits to type in it ("Claude Code"), until the shell is ready.
         var starting: String?
+        /// The agent a Start was dropped for lately: no terminal got ready in time.
+        var notStarted: String?
     }
 
     var workspaces: [Workspace]
@@ -80,7 +82,8 @@ struct ConsoleWorkspaces: Equatable {
 
 @MainActor
 extension ConsoleWorkspaces {
-    static func read(_ controller: AppController) -> ConsoleWorkspaces {
+    /// `stopped`: panes whose Stop was pressed a moment ago (no second Stop while the Esc takes effect).
+    static func read(_ controller: AppController, stopped: Set<String> = []) -> ConsoleWorkspaces {
         // Every pane the board knows, shells too (`all`); the console reads every few seconds itself. The rest from the
         // workspaces themselves (not `listWorkspaces`, which probes every pane's processes again).
         let members = controller.teamBoard.info(all: true, group: nil, caller: nil, forAgent: false, keepsTimer: false).members
@@ -92,9 +95,11 @@ extension ConsoleWorkspaces {
             let own = byWorkspace[source.id] ?? []
             var seen = Set<String>()
             var agents = own.filter { $0.kind.isAgent && seen.insert($0.pane).inserted }.map { member in
-                // Read now, as the chat's Stop is: only a turn cmds sees under way can be stopped (not Codex, whose
-                // screen the chat does not read, nor a subagent's run after the turn).
-                let canStop = member.state == .working && controller.pane(id: member.pane)?.chatAgentWorking == true
+                // The agents whose turn the chat's Stop can end (Esc once their screen says they work; checked again on
+                // the click): Claude Code and Antigravity on this Mac. Not Codex, whose screen the chat does not read,
+                // nor a subagent's run after the turn (`background`).
+                let canStop = member.state == .working && (member.kind == .claude || member.kind == .antigravity)
+                    && controller.pane(id: member.pane)?.ssh == nil && !stopped.contains(member.pane)
                 return Agent(id: member.pane, name: member.agent ?? member.program ?? member.kind.rawValue,
                              state: member.state, since: member.since,
                              detail: member.question?.heading ?? member.error?.label ?? member.last, canStop: canStop)
@@ -119,6 +124,7 @@ extension ConsoleWorkspaces {
                                       lastCommandAt: last?.finishedAt, lastExit: last?.exitCode)
             workspace.canStart = source.agentStartFolder != nil
             workspace.starting = starting[source.id]
+            workspace.notStarted = starting[source.id] == nil ? notStartedLately(in: source.id) : nil
             for pane in source.orderedPanes {
                 switch pane.kind {
                 case .terminal: workspace.terminals += 1
@@ -191,7 +197,8 @@ private struct GroupTitle: View {
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "\(name), \(count) workspaces", comment: "console workspaces (#1118): VoiceOver for a group's title: its name and how many workspaces it has"))
         .accessibilityAddTraits(.isHeader)
     }
 }
@@ -248,7 +255,7 @@ private struct WorkspaceCard: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help(String(localized: "Workspace actions", comment: "console workspaces (#1118): tooltip and VoiceOver of a workspace's menu button"))
-                .accessibilityLabel(String(localized: "Workspace actions", comment: "console workspaces (#1118): tooltip and VoiceOver of a workspace's menu button"))
+                .accessibilityLabel(String(localized: "Actions for \(workspace.title)", comment: "console workspaces (#1118): VoiceOver of a workspace's menu button"))
             }
             // The folder unless the title is its name already (a workspace named after its folder, `~`).
             let place = workspace.place == workspace.title ? nil : workspace.place
@@ -265,6 +272,14 @@ private struct WorkspaceCard: View {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
                     Text(String(localized: "Starting \(starting)…", comment: "console workspaces (#1118): a Start waits for a terminal's prompt to type the agent's command"))
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            } else if let name = workspace.notStarted {
+                Label {
+                    Text(String(localized: "\(name) did not start: no terminal was ready in time", comment: "console workspaces (#1118): a Start dropped after 30 s without a ready shell prompt"))
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -387,7 +402,7 @@ private struct AgentLine: View {
             .buttonStyle(.plain)
             .help(String(localized: "Talk to this agent in the chat", comment: "console workspaces (#1118): tooltip of an agent"))
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(String(localized: "\(agent.name), \(agent.state.label)", comment: "console workspaces (#1118): VoiceOver for an agent: its name and state"))
+            .accessibilityLabel(String(localized: "\(agent.name), \(agent.state.label), \(ConsoleWorkspaces.spoken(since: agent.since))", comment: "console workspaces (#1118): VoiceOver for an agent: its name, state and for how long (5 minutes)"))
             .accessibilityValue(agent.detail ?? "")
             if agent.canStop {
                 Button { actions.stop(agent.id) } label: {
@@ -395,7 +410,7 @@ private struct AgentLine: View {
                 }
                 .buttonStyle(.borderless)
                 .help(String(localized: "Stop the agent's turn (Esc in the CLI)", comment: "chat view (#593): Stop button"))
-                .accessibilityLabel(String(localized: "Stop", comment: "chat view (#593): stop the agent's turn"))
+                .accessibilityLabel(String(localized: "Stop \(agent.name)", comment: "console workspaces (#1118): VoiceOver of an agent's Stop button"))
             }
         }
         .contextMenu {
@@ -438,11 +453,27 @@ private struct ShellLine: View {
 
 @MainActor
 extension ConsoleWorkspaces {
+    /// "5 minutes": how long since `date`, for VoiceOver.
+    static func spoken(since date: Date, now: Date = Date()) -> String {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        formatter.maximumUnitCount = 1
+        formatter.allowedUnits = [.day, .hour, .minute, .second]
+        return formatter.string(from: max(0, now.timeIntervalSince(date)).rounded()) ?? ""
+    }
+
     /// What a Start keeps in the pane queue (`PaneQueue.Item.from`).
     static let startSource = "console.start"
-    /// A Start not typed by then is taken out: the shell never got ready (another program, a nested shell, no shell
-    /// integration), and an agent must not start minutes later by itself.
+    /// A Start not typed by then is taken out (the queue checks it by the clock, also across a sleep): the shell never
+    /// got ready, and an agent must not start minutes later by itself.
     static let startDeadline: TimeInterval = 30
+    /// How long a card says a Start was dropped.
+    static let notStartedShown: TimeInterval = 20
+
+    /// Terminals split off for a Start, by queue item: closed again when it is dropped and nothing was done in them.
+    private static var openedForStart: [String: String] = [:]
+    /// Starts dropped lately, by workspace id: the agent's name and when.
+    private static var notStarted: [String: (name: String, at: Date)] = [:]
 
     /// The agent each workspace waits to start (a Start in its queue), by workspace id.
     static func startsWaiting(_ controller: AppController) -> [String: String] {
@@ -450,16 +481,37 @@ extension ConsoleWorkspaces {
         for item in controller.paneQueue.queue.items where item.from == startSource {
             guard let pane = controller.workspaces.lazy.flatMap(\.orderedPanes).first(where: { $0.scheduleTag == item.paneTag })
             else { continue }
-            waiting[pane.workspaceID] = startable.first { $0.command == item.text }?.name ?? item.text
+            waiting[pane.workspaceID] = agentName(item.text)
         }
         return waiting
     }
 
+    /// The agent a Start was dropped for lately in the workspace (the card says so for `notStartedShown`).
+    static func notStartedLately(in workspaceID: String, now: Date = Date()) -> String? {
+        guard let entry = notStarted[workspaceID], now.timeIntervalSince(entry.at) < notStartedShown else { return nil }
+        return entry.name
+    }
+
+    private static func agentName(_ command: String) -> String {
+        startable.first { $0.command == command }?.name ?? command
+    }
+
+    /// Ready for a Start now, as the pane queue will check before typing (#841): its own shell in front (not a nested
+    /// one, no agent suspended on it), with shell integration, at a command line the shell reported empty.
+    static func readyForStart(_ pane: Pane, now: Date = Date()) -> Bool {
+        guard let terminal = pane.terminal else { return false }
+        let (foreground, group) = pane.inputForeground(terminal, now: now)
+        guard foreground == .shell, let group, PaneProcessProbe.isOwnShell(group), !PaneProcessProbe.agentOnTerminal(of: group)
+        else { return false }
+        let prompt = terminal.shellPromptState
+        return (pane.lastCommand != nil || prompt?.atPrompt == true) && prompt?.isEmptyCommandLine == true
+    }
+
     /// Starts `command` (an agent's, "claude") in the workspace, once at a time: typed at the prompt of one of its
-    /// terminals on this Mac that runs nothing (the focused one first; one whose agent exited counts) and has nothing
-    /// waiting, else of a new terminal split off beside it in its folder, which keeps the keyboard where it is. The pane
-    /// queue types it only once the shell waits at an empty prompt (#841); not typed within `startDeadline`, it is
-    /// taken out. The pane it goes to.
+    /// terminals on this Mac that runs nothing and is ready now (the focused one first; one whose agent exited counts)
+    /// with nothing waiting for it, else of a new terminal split off beside it in its folder, which keeps the keyboard
+    /// where it is. The pane queue types it once the shell waits at an empty prompt (#841); not typed within
+    /// `startDeadline`, it is taken out (`startLapsed`). The pane it goes to.
     @discardableResult
     static func start(_ command: String, in workspaceID: String, controller: AppController) throws -> String {
         guard let workspace = controller.workspace(id: workspaceID) else {
@@ -473,14 +525,14 @@ extension ConsoleWorkspaces {
             member.workspace == workspaceID
                 && ((member.kind == .terminal && member.program == nil) || (member.kind.isAgent && member.state == .stopped))
         }.map(\.pane))
-        // Read now (the board's sample can be seconds old): nothing waiting for it, and a prompt cmds can tell is ready.
+        // Read now (the board's sample can be seconds old): nothing waiting for it, and ready as the queue will check.
         let terminals = workspace.orderedPanes.filter { pane in
             AppController.isScheduleTarget(pane) && idle.contains(pane.id) && controller.paneQueue.waitingCount(for: pane) == 0
-                && (pane.lastCommand != nil || pane.terminal?.shellPromptState?.atPrompt == true)
         }
+        let ready = (terminals.first { $0.id == workspace.focusedPaneID }).map { [$0] + terminals } ?? terminals
         let paneID: String
         var opened: String?
-        if let pane = terminals.first(where: { $0.id == workspace.focusedPaneID }) ?? terminals.first {
+        if let pane = ready.first(where: { readyForStart($0) }) {
             paneID = pane.id
         } else {
             guard let folder = workspace.agentStartFolder else {
@@ -495,22 +547,41 @@ extension ConsoleWorkspaces {
         }
         let item: PaneQueue.Item
         do {
-            item = try controller.paneQueue.add(text: command, paneID: paneID, from: startSource, shell: true).item
+            item = try controller.paneQueue.add(text: command, paneID: paneID, from: startSource, shell: true,
+                                                expiresAt: Date().addingTimeInterval(startDeadline)).item
         } catch {
             // The terminal opened for it is not left behind empty.
             if let opened { try? controller.closePane(id: opened) }
             throw error
         }
-        let id = item.id
-        DispatchQueue.main.asyncAfter(deadline: .now() + startDeadline) { [weak controller] in
-            MainActor.assumeIsolated { try? controller?.paneQueue.cancel(id: id) }
-        }
+        if let opened { openedForStart[item.id] = opened }
+        notStarted[workspaceID] = nil
         return paneID
     }
 
-    /// A Start left in the queue by a cmds that quit before it was typed: taken out at launch, not typed later.
-    static func dropLeftoverStarts(_ controller: AppController) {
+    /// At launch, once the pane queue is read: a Start left by a cmds that quit before it was typed is taken out (not
+    /// typed later by itself), and a Start that runs out of time is reported.
+    static func installStartHandling(_ controller: AppController) {
         controller.paneQueue.cancelWaiting(from: startSource)
+        controller.paneQueue.onLapsed = { [weak controller] item in
+            guard let controller, item.from == startSource else { return }
+            startLapsed(item, controller: controller)
+        }
+    }
+
+    /// A Start dropped for want of a ready prompt: a beep, the card says so for a while, and a terminal split off for it
+    /// is closed again when nothing was typed or run in it.
+    static func startLapsed(_ item: PaneQueue.Item, controller: AppController) {
+        NSSound.beep()
+        let pane = controller.workspaces.lazy.flatMap(\.orderedPanes).first { $0.scheduleTag == item.paneTag }
+        if let pane { notStarted[pane.workspaceID] = (agentName(item.text), Date()) }
+        if let opened = openedForStart.removeValue(forKey: item.id), let pane, pane.id == opened, pane.lastCommand == nil,
+           pane.terminal?.lastKeyDownAt == nil, controller.paneQueue.waitingCount(for: pane) == 0 {
+            try? controller.closePane(id: opened)
+        }
+        // Starts typed or taken out otherwise need no pane kept for them.
+        let waiting = Set(controller.paneQueue.queue.items.map(\.id))
+        openedForStart = openedForStart.filter { waiting.contains($0.key) }
     }
 }
 
@@ -549,6 +620,7 @@ extension ConsoleWorkspaces {
             object["last_exit"] = workspace.lastExit.map { .number(Double($0)) } ?? .null
             object["last_command_at"] = workspace.lastCommandAt.map { .number($0.timeIntervalSince1970) } ?? .null
             object["starting"] = workspace.starting.map(JSONValue.string) ?? .null
+            object["not_started"] = workspace.notStarted.map(JSONValue.string) ?? .null
             return .object(object)
         })
     }

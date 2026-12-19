@@ -1,6 +1,79 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ did not start: no terminal was ready in time" : {
+      "comment" : "console workspaces (#1118): a Start dropped after 30 s without a ready shell prompt",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を起動できませんでした（時間内に準備のできたターミナルがありませんでした）"
+          }
+        }
+      }
+    },
+    "%@, %@, %@" : {
+      "comment" : "console workspaces (#1118): VoiceOver for an agent: its name, state and for how long (5 minutes)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@、%2$@、%3$@"
+          }
+        }
+      }
+    },
+    "%@, %lld workspaces" : {
+      "comment" : "console workspaces (#1118): VoiceOver for a group's title: its name and how many workspaces it has",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%@, %lld workspace"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%@, %lld workspaces"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@、ワークスペース %2$lld 個"
+          }
+        }
+      }
+    },
+    "Actions for %@" : {
+      "comment" : "console workspaces (#1118): VoiceOver of a workspace's menu button",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の操作"
+          }
+        }
+      }
+    },
+    "Stop %@" : {
+      "comment" : "console workspaces (#1118): VoiceOver of an agent's Stop button",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を停止"
+          }
+        }
+      }
+    },
     "%@, has a notification" : {
       "comment" : "console workspaces (#1118): VoiceOver for a workspace with a notification",
       "localizations" : {
@@ -19,17 +92,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ を起動しています…"
-          }
-        }
-      }
-    },
-    "%@, %@" : {
-      "comment" : "console workspaces (#1118): VoiceOver for an agent: its name and state",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@、%2$@"
           }
         }
       }

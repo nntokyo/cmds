@@ -55,8 +55,10 @@ final class PaneQueueRunner {
 
     /// Keeps `text` for the pane (`paneID` nil: the focused one). The pane gets a tag, so it is found after a restart.
     /// `workspaceTitle` instead: the only terminal pane of the workspace with that title.
-    /// `shell`: a one-line shell command for the pane's shell, typed only at its empty prompt (#841).
-    func add(text: String, paneID: String?, workspaceTitle: String? = nil, from: String?, shell: Bool = false) throws
+    /// `shell`: a one-line shell command for the pane's shell, typed only at its empty prompt (#841). `expiresAt`: taken
+    /// out when not typed by then (`onLapsed`).
+    func add(text: String, paneID: String?, workspaceTitle: String? = nil, from: String?, shell: Bool = false,
+             expiresAt: Date? = nil) throws
         -> (item: PaneQueue.Item, pane: Pane, position: Int) {
         let pane: Pane
         if let workspaceTitle {
@@ -82,7 +84,8 @@ final class PaneQueueRunner {
         }
         let item: PaneQueue.Item
         do {
-            item = try queue.add(text: text, paneTag: controller.scheduleTag(for: pane), from: from, shell: shell, now: Date())
+            item = try queue.add(text: text, paneTag: controller.scheduleTag(for: pane), from: from, shell: shell,
+                                 expiresAt: expiresAt, now: Date())
         } catch let problem as PaneQueue.Problem {
             throw RPCError.invalidParams(problem.message)
         }
@@ -222,8 +225,29 @@ final class PaneQueueRunner {
         self.timer = timer
     }
 
+    /// An instruction taken out because its `expiresAt` came before it could be typed.
+    var onLapsed: ((PaneQueue.Item) -> Void)?
+
     private func tick() {
         let now = Date()
+        // Past its deadline before it could be typed (checked by the clock, before anything is typed this tick, so also
+        // after a sleep): taken out. Not one being typed.
+        var lapsed: [PaneQueue.Item] = []
+        for item in queue.lapsed(now: now) {
+            if let delivery = deliveries[item.paneTag], delivery.itemID == item.id, delivery.phase != .waiting { continue }
+            let first = queue.head(of: item.paneTag)?.id == item.id
+            queue.end(id: item.id, .cancelled, now: now)
+            controller.teamBoard.queueItemEnded(id: item.id, .cancelled, at: now)
+            if first {
+                deliveries[item.paneTag] = nil
+                holds[item.paneTag] = nil
+            }
+            lapsed.append(item)
+        }
+        if !lapsed.isEmpty {
+            save()
+            for item in lapsed { onLapsed?(item) }
+        }
         // Waiting a day for a pane that is not open: it is not coming back (#919).
         let expired = queue.expired(now: now) { pane(tag: $0) != nil }
         if !expired.isEmpty {
