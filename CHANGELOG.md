@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Issues pane (#1119): File › New Issues Pane (or `cmds issues [folder]`) shows the GitHub issues of the repository the
+  focused pane is in: open, closed or all, newest updated first, with labels, author and last update; a click shows an
+  issue with its comments and attached pictures (a public repository's). Read with the GitHub CLI (`gh`), which keeps
+  the sign-in; pictures load only from GitHub's storage of attachments. The paired iPhone shows the repository's issues
+  on github.com.
 - Chat view (#1028): while Claude Code works on a turn, a badge at the bottom of the conversation says so, with the
   time so far.
 - Chat view (#1028): a permission question shows what Claude Code asks to do above the options, as its dialog does

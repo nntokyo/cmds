@@ -42,6 +42,8 @@ final class PreviewPane: NSView {
     private var imageView: ZoomingImageView?
     private var watcher: FileWatcher?
     private var reloadScheduled = false
+    /// The issues shown (`PreviewFormat.issues`, #1119); nil while the pane shows a file.
+    private(set) var issues: IssuesBrowser?
     #if DEBUG
     /// Loads since the pane opened (tests: a file that does not change must not reload; `debug.preview_snapshot`).
     private(set) var debugLoadCount = 0
@@ -63,8 +65,15 @@ final class PreviewPane: NSView {
         guard let liveDevice, same(liveDevice.file, path) else { return nil }
         return (liveDevice.name, liveDevice.detail)
     }
-    /// What the header, the sidebar and `cmds ls` call this pane: the device of a live view, else the file's name.
-    var displayName: String { shownDevice?.name ?? fileName }
+    /// What the header, the sidebar and `cmds ls` call this pane: the device of a live view, the repository of an
+    /// issues list, else the file's name.
+    var displayName: String {
+        if format == .issues {
+            return String(localized: "Issues — \(issues?.repository ?? fileName)",
+                          comment: "issues pane (#1119): its name; %@ is OWNER/REPO, or the folder's name")
+        }
+        return shownDevice?.name ?? fileName
+    }
 
     init(path: String, format: PreviewFormat? = nil) {
         self.path = path
@@ -189,6 +198,8 @@ final class PreviewPane: NSView {
     #endif
 
     func tearDown() {
+        // gh stopped now, not when the pane goes.
+        issues?.cancel()
         watcher?.cancel()
         watcher = nil
         quickLook?.close()
@@ -216,6 +227,8 @@ final class PreviewPane: NSView {
         #if DEBUG
         debugLoadCount += 1
         #endif
+        if format == .issues { return loadIssues() }
+        issues = nil
         let url = URL(fileURLWithPath: path)
         var isDirectory: ObjCBool = false
         let existed = fileExists
@@ -249,8 +262,62 @@ final class PreviewPane: NSView {
             showVideo(url)
         case .quickLook:
             showQuickLook(url)
+        case .issues:
+            break // drawn by `loadIssues`
         }
     }
+
+    /// A repository's issues (#1119): no file to read or watch; `IssuesBrowser` reads them with `gh` and draws its
+    /// pages here. The same folder again (Reload, `cmds issues` on it) reads the page shown again.
+    private func loadIssues() {
+        watcher?.cancel()
+        watcher = nil
+        // A Markdown render still on its way is not drawn over the issues.
+        renderTask?.cancel()
+        renderGeneration += 1
+        fileExists = false
+        // Looked up again on each load: an origin added (or changed) since, then Reload, shows its issues.
+        let repository = GitRemote.repository(inFolder: path)
+        if issues?.folder != path || issues?.repository != repository {
+            let browser = IssuesBrowser(folder: path, repository: repository)
+            browser.show = { [weak self] page, scroll in self?.showIssuesPage(page, scroll: scroll) }
+            browser.onRefresh = { [weak self] in self?.reload() }
+            issues = browser
+        }
+        updateHeader()
+        onStateChange?()
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            // A read still on its way is not drawn over this.
+            issues?.cancel()
+            return show(placeholder: String(localized: "Folder not found", comment: "issues pane (#1119): its folder is gone"),
+                        detail: path.abbreviatingHome)
+        }
+        issues?.reload()
+    }
+
+    /// `scroll`: leaving the list, where it was scrolled is kept; back to it as it was, scrolled there again.
+    private func showIssuesPage(_ page: String, scroll: IssuesBrowser.Scroll) {
+        guard format == .issues else { return }
+        let view = webView ?? makeWebView()
+        if content !== view { setContent(view) }
+        switch scroll {
+        case .keep:
+            // Read before the next page loads (the requests reach the page in order).
+            view.evaluateJavaScript("window.scrollY") { [weak self] value, _ in
+                MainActor.assumeIsolated { self?.issuesListScroll = value as? Double }
+            }
+        case .restore:
+            pendingScroll = issuesListScroll
+        case .none:
+            pendingScroll = nil
+        }
+        loadingPath = path
+        view.loadHTMLString(page, baseURL: nil)
+    }
+
+    /// Where the issues list was scrolled when an issue was opened from it.
+    private var issuesListScroll: Double?
 
     /// Movies play in AVKit's player (#562), with the editing bar under it when the header's scissors are on.
     private func showVideo(_ url: URL) {
@@ -310,7 +377,7 @@ final class PreviewPane: NSView {
         view.previewItem = url as NSURL
     }
 
-    enum RenderMode { case markdown, diff, text, source, image, video, quickLook }
+    enum RenderMode { case markdown, diff, text, source, image, video, quickLook, issues }
 
     var renderMode: RenderMode {
         // A file that is there but cannot be read (no permission, a folder macOS protects): the text view says why,
@@ -328,6 +395,7 @@ final class PreviewPane: NSView {
         case .markdown: return .markdown
         case .diff: return .diff
         case .source: return .source
+        case .issues: return .issues
         case .quickLook:
             // Quick Look shows only an icon for text without a known type (no extension, `.env`, `Makefile`…).
             let ext = (path as NSString).pathExtension
@@ -676,6 +744,19 @@ final class PreviewPane: NSView {
 
     private func updateHeader() {
         nameLabel.stringValue = displayName
+        if format == .issues {
+            pathButton.title = path.abbreviatingHome
+            pathButton.toolTip = String(localized: "Reveal in Finder — \(path)")
+            iconView.image = NSImage(systemSymbolName: "smallcircle.filled.circle", accessibilityDescription: nil)
+            openButton.toolTip = String(localized: "Open on GitHub", comment: "issues pane (#1119): link to the issue's page")
+            openButton.setAccessibilityLabel(openButton.toolTip)
+            openButton.isEnabled = issues?.webURL != nil
+            editButton.isHidden = true
+            pathButton.isEnabled = true
+            return
+        }
+        openButton.toolTip = String(localized: "Open in Default App")
+        openButton.setAccessibilityLabel(openButton.toolTip)
         let directory = (path as NSString).deletingLastPathComponent.abbreviatingHome
         // A live view: the device's OS in place of cmds' own folder (the button still reveals the file).
         pathButton.title = shownDevice?.detail.flatMap { $0.isEmpty ? nil : $0 } ?? directory
@@ -687,7 +768,9 @@ final class PreviewPane: NSView {
     }
 
     @objc private func revealInFinder() {
-        if fileExists {
+        if issues != nil, FileManager.default.fileExists(atPath: path) {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        } else if issues == nil, fileExists {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
         } else {
             // The folder may still exist.
@@ -697,6 +780,12 @@ final class PreviewPane: NSView {
     }
 
     @objc private func openInDefaultApp() {
+        // An issues list: the repository's issues on GitHub, or the issue shown.
+        if let issues {
+            guard let url = issues.webURL else { return NSSound.beep() }
+            NSWorkspace.shared.open(url)
+            return
+        }
         guard fileExists else { return NSSound.beep() }
         NSWorkspace.shared.open(URL(fileURLWithPath: path))
     }
@@ -709,6 +798,48 @@ final class PreviewPane: NSView {
 extension PreviewPane: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        if let issues {
+            // An issues page (#1119) loads only what the pane draws (`loadHTMLString`: about:blank). Any other
+            // navigation, a click or the context menu's Open Link, is one of its own links or a web or mail address
+            // opened in the browser; nothing else (a file's address written in an issue never opens here), and no
+            // outside page ever loads in the pane, where the page's rules would not hold. A page of the history
+            // (its links' random part is an old one) never comes back; reload reads the issues again.
+            guard let url = navigationAction.request.url else { return decisionHandler(.cancel) }
+            switch navigationAction.navigationType {
+            case .reload:
+                // As the pane's Reload: the folder's repository looked up again, its issues read again.
+                decisionHandler(.cancel)
+                reload()
+                return
+            case .backForward:
+                return decisionHandler(.cancel)
+            default:
+                break
+            }
+            if url.absoluteString == "about:blank" {
+                // The pane's own load; a link to the blank page does nothing.
+                return decisionHandler(navigationAction.navigationType == .other ? .allow : .cancel)
+            }
+            decisionHandler(.cancel)
+            guard navigationAction.targetFrame?.isMainFrame != false else { return }
+            // `[text](#heading)`: the heading on the page (a heading's id is its text, as GitHub's).
+            // Read from the text: WebKit's `about:blank#x` gives no `fragment` (an address with no path to it).
+            if url.scheme?.lowercased() == "about", let fragment = URLComponents(string: url.absoluteString)?.fragment,
+               !fragment.isEmpty {
+                scrollToAnchor(fragment, in: webView)
+                return
+            }
+            if issues.open(url) { return }
+            // Opened in the browser: a click, or another navigation (the context menu's Open Link) to a link the page
+            // draws; never one the page did not show (a refresh or redirect to an address of its own).
+            let external = ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "")
+            if external, navigationAction.navigationType == .linkActivated || issues.drawsLink(to: url) {
+                NSWorkspace.shared.open(url)
+            } else {
+                NSSound.beep()
+            }
+            return
+        }
         guard navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url else {
             decisionHandler(.allow)
             return
@@ -740,7 +871,7 @@ extension PreviewPane: WKNavigationDelegate {
             let sameDocument = target == path
                 || withoutFragment?.url?.absoluteString == PreviewSchemeHandler.baseURL(forDocumentAt: path)?.absoluteString
             if let fragment = url.fragment, sameDocument {
-                webView.evaluateJavaScript("document.getElementById(\(Self.jsString(fragment)))?.scrollIntoView()")
+                scrollToAnchor(fragment, in: webView)
                 return
             }
             var isDirectory: ObjCBool = false
@@ -763,6 +894,12 @@ extension PreviewPane: WKNavigationDelegate {
         pendingMaps.removeAll()
         restoreERState()
         restoreScroll()
+    }
+
+    /// The element of the page whose id is `fragment` scrolled into view (a `#anchor` link). A script the app runs
+    /// in the page's world runs while the page's own JavaScript is off.
+    private func scrollToAnchor(_ fragment: String, in webView: WKWebView) {
+        webView.evaluateJavaScript("document.getElementById(\(Self.jsString(fragment)))?.scrollIntoView()")
     }
 
     static func jsString(_ value: String) -> String {

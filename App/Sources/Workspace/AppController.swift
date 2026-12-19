@@ -736,7 +736,9 @@ final class AppController {
                   format: PreviewFormat? = nil, recordOpener: Bool = false) throws -> PaneInfo {
         let target = try PreviewTarget.checked(path: path, format: format)
         let source = try resolvePane(paneID)
-        if let preview = source.preview {
+        // A file replaces a file and issues replace issues (#1119); a file opened from an issues pane, or issues from a
+        // file's preview, get a pane of their own.
+        if let preview = source.preview, (preview.format == .issues) == (target.format == .issues) {
             preview.open(path: target.path, format: target.format)
             if focus { try focusPane(id: source.id) }
             return try paneInfo(id: source.id)
@@ -752,8 +754,10 @@ final class AppController {
         // A preview on screen, else one in the background of another place (brought to the front); never a tab of
         // the terminal's own group, which would hide the terminal.
         let ownGroup = workspace.root?.leaf(for: pane.id)?.tabs ?? [pane.id]
-        let existing = workspace.visiblePanes.first { $0.kind == .preview }
-            ?? workspace.orderedPanes.first { $0.kind == .preview && !ownGroup.contains($0.id) }
+        // Not an issues pane (#1119): a file never replaces a repository's issues.
+        func showsFiles(_ pane: Pane) -> Bool { pane.kind == .preview && pane.preview?.format != .issues }
+        let existing = workspace.visiblePanes.first(where: showsFiles)
+            ?? workspace.orderedPanes.first { showsFiles($0) && !ownGroup.contains($0.id) }
         do {
             try openFile(paneID: existing?.id ?? pane.id, path: path, focus: false)
             if let existing, workspace.root?.leaf(for: existing.id)?.selectTab(existing.id) == true {
@@ -764,10 +768,25 @@ final class AppController {
         }
     }
 
+    /// The folder whose repository's issues File › New Issues Pane shows for `pane` (#1119): a terminal's working
+    /// directory, a files pane's folder, a preview's file's folder (an issues list's own), else the workspace's folder.
+    /// Nil on an SSH host.
+    func issuesFolder(for pane: Pane) -> String? {
+        if let preview = pane.preview {
+            return preview.format == .issues ? preview.path : (preview.path as NSString).deletingLastPathComponent
+        }
+        if let files = pane.files { return files.host == nil ? files.folder : nil }
+        // The folder is on the server (the workspace's own folder would be another one).
+        if pane.ssh != nil { return nil }
+        if let directory = pane.workingDirectory { return directory }
+        return workspace(id: pane.workspaceID)?.localWorkingDirectory
+    }
+
     /// The file shown in a preview pane (for the phone's `requestFile`; never a path from the request).
     func previewFile(paneID: String) throws -> String {
         let pane = try resolvePane(paneID)
         guard let preview = pane.preview else { throw RPCError.invalidParams("pane \(pane.id) is not a preview pane") }
+        guard preview.format != .issues else { throw RPCError.invalidParams("pane \(pane.id) shows a repository's issues, not a file") }
         guard preview.fileExists else { throw RPCError.notFound("file not found: \(preview.fileName)") }
         return preview.path
     }
@@ -1368,13 +1387,17 @@ struct PreviewTarget {
     var path: String
     var format: PreviewFormat?
 
-    /// Validates a path from the API: absolute, an existing file (not a folder).
+    /// Validates a path from the API: absolute, an existing file (not a folder). Issues (#1119): a folder of the
+    /// repository (a file stands for its folder).
     static func checked(path raw: String, format: PreviewFormat?) throws -> PreviewTarget {
         guard raw.hasPrefix("/") else { throw RPCError.invalidParams("path must be absolute: \(raw)") }
         let path = (raw as NSString).standardizingPath
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
             throw RPCError.notFound("no such file: \(path)")
+        }
+        if format == .issues {
+            return PreviewTarget(path: isDirectory.boolValue ? path : (path as NSString).deletingLastPathComponent, format: format)
         }
         guard !isDirectory.boolValue else { throw RPCError.invalidParams("\(path) is a folder, not a file") }
         return PreviewTarget(path: path, format: format)

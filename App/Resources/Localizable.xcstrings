@@ -23527,6 +23527,353 @@
           }
         }
       }
+    },
+    "New Issues Pane" : {
+      "comment" : "File menu (#1119): opens the issues of the focused pane's GitHub repository",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新規イシューペイン"
+          }
+        }
+      }
+    },
+    "Issues — %@" : {
+      "comment" : "issues pane (#1119): its name; %@ is OWNER/REPO, or the folder's name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イシュー — %@"
+          }
+        }
+      }
+    },
+    "Folder not found" : {
+      "comment" : "issues pane (#1119): its folder is gone",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダが見つかりません"
+          }
+        }
+      }
+    },
+    "Open on GitHub" : {
+      "comment" : "issues pane (#1119): link to the issue's page",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub で開く"
+          }
+        }
+      }
+    },
+    "issues.filter.open" : {
+      "comment" : "issues pane (#1119): open issues (filter and state)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オープン"
+          }
+        }
+      }
+    },
+    "Closed" : {
+      "comment" : "issues pane (#1119): closed issues (filter and state)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クローズ"
+          }
+        }
+      }
+    },
+    "All" : {
+      "comment" : "issues pane (#1119): all issues (filter)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて"
+          }
+        }
+      }
+    },
+    "Refresh" : {
+      "comment" : "issues pane (#1119): reads the issues again",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再読み込み"
+          }
+        }
+      }
+    },
+    "Issues" : {
+      "comment" : "issues pane (#1119): back to the list",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イシュー"
+          }
+        }
+      }
+    },
+    "Reading the issues with the GitHub CLI…" : {
+      "comment" : "issues pane (#1119)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub CLI でイシューを読み込んでいます…"
+          }
+        }
+      }
+    },
+    "No issues." : {
+      "comment" : "issues pane (#1119): an empty list",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イシューはありません。"
+          }
+        }
+      }
+    },
+    "Assignees" : {
+      "comment" : "issues pane (#1119)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "担当者"
+          }
+        }
+      }
+    },
+    "Closed as not planned" : {
+      "comment" : "issues pane (#1119): a closed issue's state",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "対応しないとしてクローズ"
+          }
+        }
+      }
+    },
+    "Issues: the newest %lld" : {
+      "comment" : "issues pane (#1119): the list's size when GitHub has more",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イシュー: 新しい順に %lld 件"
+          }
+        }
+      }
+    },
+    "Issues: %lld" : {
+      "comment" : "issues pane (#1119): the list's size",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イシュー: %lld 件"
+          }
+        }
+      }
+    },
+    "opened by %@" : {
+      "comment" : "issues pane (#1119): %@ is a GitHub user",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ が作成"
+          }
+        }
+      }
+    },
+    "updated %@" : {
+      "comment" : "issues pane (#1119): %@ is a time such as 3 hours ago",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@に更新"
+          }
+        }
+      }
+    },
+    "Comments: %lld" : {
+      "comment" : "issues pane (#1119): number of comments",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コメント %lld 件"
+          }
+        }
+      }
+    },
+    "This folder is not in a GitHub repository (its origin is not on github.com)." : {
+      "comment" : "issues pane (#1119)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このフォルダは GitHub のリポジトリにありません（origin が github.com ではありません）。"
+          }
+        }
+      }
+    },
+    "The GitHub CLI's answer could not be read." : {
+      "comment" : "issues pane (#1119)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub CLI の応答を読み取れませんでした。"
+          }
+        }
+      }
+    },
+    "The GitHub CLI (gh) is not installed. Install it (brew install gh), then sign in with gh auth login in a terminal." : {
+      "comment" : "issues pane (#1119): gh missing",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub CLI（gh）がインストールされていません。インストール（brew install gh）してから、ターミナルで gh auth login を実行してサインインしてください。"
+          }
+        }
+      }
+    },
+    "The GitHub CLI did not answer in time." : {
+      "comment" : "issues pane (#1119)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub CLI が時間内に応答しませんでした。"
+          }
+        }
+      }
+    },
+    "The GitHub CLI is not signed in. Run gh auth login in a terminal." : {
+      "comment" : "issues pane (#1119)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub CLI にサインインしていません。ターミナルで gh auth login を実行してください。"
+          }
+        }
+      }
+    },
+    "GitHub does not show this repository to the signed-in account." : {
+      "comment" : "issues pane (#1119)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインイン中のアカウントでは、GitHub でこのリポジトリを表示できません。"
+          }
+        }
+      }
+    },
+    "Issues are turned off for this repository." : {
+      "comment" : "issues pane (#1119)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリポジトリではイシューが無効になっています。"
+          }
+        }
+      }
+    },
+    "GitHub could not be reached." : {
+      "comment" : "issues pane (#1119)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub に接続できませんでした。"
+          }
+        }
+      }
+    },
+    "The GitHub CLI could not be started." : {
+      "comment" : "issues pane (#1119)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub CLI を起動できませんでした。"
+          }
+        }
+      }
+    },
+    "The rest is too long to show here: open the issue on GitHub." : {
+      "comment" : "issues pane (#1119): after the comments shown when the others would make the page too large",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "残りは長すぎるため、ここには表示できません。GitHub でイシューを開いてください。"
+          }
+        }
+      }
+    },
+    "This is too large to show here: open it on GitHub." : {
+      "comment" : "issues pane (#1119): gh's answer is too large",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大きすぎるため、ここには表示できません。GitHub で開いてください。"
+          }
+        }
+      }
+    },
+    "This issue is not on GitHub any more (deleted, or moved to another repository)." : {
+      "comment" : "issues pane (#1119): gh found the repository but not the issue",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このイシューは GitHub にありません（削除されたか、別のリポジトリに移動されました）。"
+          }
+        }
+      }
+    },
+    "The GitHub CLI failed." : {
+      "comment" : "issues pane (#1119)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub CLI がエラーになりました。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
