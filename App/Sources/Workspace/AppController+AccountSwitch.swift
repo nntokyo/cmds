@@ -217,7 +217,15 @@ extension AppController {
         let target: ClaudeAccount?
         if let name {
             target = try account(named: name)
-            if target?.name == from, from != nil { throw RPCError.invalidParams("pane \(pane.id) already uses \(name)") }
+            if target?.name == from, from != nil {
+                // Staying on the account it uses: a switch that still waits for Claude Code to be idle is dropped,
+                // as the banner's Cancel does (asking for the current account used to keep it waiting).
+                if let change = pane.accountSwitch, case .waitingForIdle = change.phase {
+                    dismissAccountSwitch(pane)
+                    return from ?? name
+                }
+                throw RPCError.invalidParams("pane \(pane.id) already uses \(name)")
+            }
         } else {
             target = nextAccount(after: from)
         }
