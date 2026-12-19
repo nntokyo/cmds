@@ -13,6 +13,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   workspace, pane, account, model, time and cost, searchable, with the total of the turns shown. Prompts are never
   kept.
 
+## [0.157.0] - 2026-12-19
+
+### Added
+
+- Checkpoints (#1096): each prompt sent to Claude Code in a local pane whose folder is a git project saves the
+  project's files (untracked included, ignored left out) as a commit under `refs/worktree/cmds/checkpoints/`, without
+  touching your commits, branches, staged changes or stash. **Pane › Restore Checkpoint…** shows the files that change
+  and brings them back; files added since go to the Trash, and the files as they were are saved first so a restore can
+  be undone. Repositories with submodules, a sparse checkout or Git LFS are left out. Settings › Agents › Checkpoints.
+- Recent steps (#1096): the sidebar tooltip of a Claude Code pane shows its last steps ("Read a.swift → Bash swift →
+  Edit b.swift") and the iPhone shows the last three under the agent. Only the tool and a short target are shown: a
+  file's name, a URL's host, or a command's program when it is a common developer tool.
+- First run (#1096): a new user is asked what to start with (agents with the guide beside the terminal, the iPhone, or
+  just a terminal); **Help › Getting Started** asks again.
+- Devices: energy saver (#1097), on by default (Settings › General › Memory). Android emulators cmds starts get 2 GB
+  of memory (never more than the AVD's own), two cores and no audio or cameras; simulators and emulators cmds started
+  shut down after 20 minutes with no device command, live view, recording or `flutter run`. Devices you started
+  yourself are never stopped.
+- Claude Accounts window: a Usage column with each account's 5-hour and 7-day figures (#1095).
+- Terminal engine (cmds engine, #1047): the wheel, find and keys scroll through the history; the alternate screen
+  sends the wheel to the program (mouse reporting or cursor keys, mode 1007).
+
+### Fixed
+
+- Claude limits with two accounts (#1095): the 5-hour and 7-day figures were kept once for Claude, so each account's
+  report overwrote the other's in the sidebar, menu bar, widget, `cmds agents`, the team board and on the phone. They
+  are now kept per account, and a pane shows its own account's.
+- Asking a pane whose account switch still waits for Claude Code to be idle to switch to the account it already uses
+  now drops the waiting switch (#1095).
+
 ### Security
 
 - ⌘-clicking a terminal link to something that would run when opened (an app, a `.command`, `.tool` or `.terminal`
