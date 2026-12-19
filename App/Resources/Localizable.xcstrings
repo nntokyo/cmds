@@ -23743,6 +23743,17 @@
         }
       }
     },
+    "This issue is not on GitHub any more (deleted, or moved to another repository)." : {
+      "comment" : "issues pane (#1119): gh found the repository but not the issue",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このイシューは GitHub にありません（削除されたか、別のリポジトリに移動されました）。"
+          }
+        }
+      }
+    },
     "The GitHub CLI failed." : {
       "comment" : "issues pane (#1119)",
       "localizations" : {

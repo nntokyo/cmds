@@ -32,6 +32,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the chat; Esc right after sending stays in the chat and stops the turn once it starts. Return no longer beeps for
   the second after a question is answered.
 
+### Fixed
+
+- Preview: a `#heading` link in a Markdown file scrolls to the heading again (it did nothing while the page's own
+  scripts are off).
+
 ## [0.159.0] - 2026-12-19
 
 ### Added

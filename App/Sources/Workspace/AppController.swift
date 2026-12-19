@@ -776,7 +776,9 @@ final class AppController {
             return preview.format == .issues ? preview.path : (preview.path as NSString).deletingLastPathComponent
         }
         if let files = pane.files { return files.host == nil ? files.folder : nil }
-        if pane.ssh == nil, let directory = pane.workingDirectory { return directory }
+        // The folder is on the server (the workspace's own folder would be another one).
+        if pane.ssh != nil { return nil }
+        if let directory = pane.workingDirectory { return directory }
         return workspace(id: pane.workspaceID)?.localWorkingDirectory
     }
 

@@ -274,15 +274,20 @@ final class PreviewPane: NSView {
         renderTask?.cancel()
         renderGeneration += 1
         fileExists = false
-        if issues?.folder != path {
-            let browser = IssuesBrowser(folder: path)
+        // Looked up again on each load: an origin added (or changed) since, then Reload, shows its issues.
+        let repository = GitRemote.repository(inFolder: path)
+        if issues?.folder != path || issues?.repository != repository {
+            let browser = IssuesBrowser(folder: path, repository: repository)
             browser.show = { [weak self] page in self?.showIssuesPage(page) }
+            browser.onRefresh = { [weak self] in self?.reload() }
             issues = browser
         }
         updateHeader()
         onStateChange?()
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            // A read still on its way is not drawn over this.
+            issues?.cancel()
             return show(placeholder: String(localized: "Folder not found", comment: "issues pane (#1119): its folder is gone"),
                         detail: path.abbreviatingHome)
         }
@@ -746,9 +751,9 @@ final class PreviewPane: NSView {
     }
 
     @objc private func revealInFinder() {
-        if issues != nil {
+        if issues != nil, FileManager.default.fileExists(atPath: path) {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-        } else if fileExists {
+        } else if issues == nil, fileExists {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
         } else {
             // The folder may still exist.
@@ -777,16 +782,36 @@ extension PreviewPane: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         if let issues {
-            // An issues page (#1119) loads only what the pane draws (about:blank, `loadHTMLString`). Any other
+            // An issues page (#1119) loads only what the pane draws (`loadHTMLString`: about:blank). Any other
             // navigation, a click or the context menu's Open Link, is one of its own links or a web or mail address
             // opened in the browser; nothing else (a file's address written in an issue never opens here), and no
-            // outside page ever loads in the pane, where the page's rules would not hold.
-            guard let url = navigationAction.request.url, url.absoluteString != "about:blank" else {
-                decisionHandler(.allow)
+            // outside page ever loads in the pane, where the page's rules would not hold. A page of the history
+            // (its links' random part is an old one) never comes back; reload reads the issues again.
+            guard let url = navigationAction.request.url else { return decisionHandler(.cancel) }
+            switch navigationAction.navigationType {
+            case .reload:
+                // As the pane's Reload: the folder's repository looked up again, its issues read again.
+                decisionHandler(.cancel)
+                reload()
                 return
+            case .backForward:
+                return decisionHandler(.cancel)
+            default:
+                break
+            }
+            if url.absoluteString == "about:blank" {
+                // The pane's own load; a link to the blank page does nothing.
+                return decisionHandler(navigationAction.navigationType == .other ? .allow : .cancel)
             }
             decisionHandler(.cancel)
             guard navigationAction.targetFrame?.isMainFrame != false else { return }
+            // `[text](#heading)`: the heading on the page (a heading's id is its text, as GitHub's).
+            // Read from the text: WebKit's `about:blank#x` gives no `fragment` (an address with no path to it).
+            if url.scheme?.lowercased() == "about", let fragment = URLComponents(string: url.absoluteString)?.fragment,
+               !fragment.isEmpty {
+                scrollToAnchor(fragment, in: webView)
+                return
+            }
             if issues.open(url) { return }
             switch url.scheme?.lowercased() {
             case "http", "https", "mailto": NSWorkspace.shared.open(url)
@@ -825,7 +850,7 @@ extension PreviewPane: WKNavigationDelegate {
             let sameDocument = target == path
                 || withoutFragment?.url?.absoluteString == PreviewSchemeHandler.baseURL(forDocumentAt: path)?.absoluteString
             if let fragment = url.fragment, sameDocument {
-                webView.evaluateJavaScript("document.getElementById(\(Self.jsString(fragment)))?.scrollIntoView()")
+                scrollToAnchor(fragment, in: webView)
                 return
             }
             var isDirectory: ObjCBool = false
@@ -848,6 +873,13 @@ extension PreviewPane: WKNavigationDelegate {
         pendingMaps.removeAll()
         restoreERState()
         restoreScroll()
+    }
+
+    /// The element of the page whose id is `fragment` scrolled into view (a `#anchor` link). In the preview's own
+    /// script world: the page's JavaScript is off, which stops a script run in the page's world too.
+    private func scrollToAnchor(_ fragment: String, in webView: WKWebView) {
+        webView.evaluateJavaScript("document.getElementById(\(Self.jsString(fragment)))?.scrollIntoView()", in: nil,
+                                   in: Self.erWorld) { _ in }
     }
 
     static func jsString(_ value: String) -> String {

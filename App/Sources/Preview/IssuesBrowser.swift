@@ -19,8 +19,11 @@ final class IssuesBrowser {
 
     /// The folder the pane was opened on (its path).
     let folder: String
-    /// `OWNER/REPO` of its GitHub origin; nil when it has none.
+    /// `OWNER/REPO` of its GitHub origin when the browser was made; nil when it had none (the pane makes another
+    /// browser when a reload finds it changed).
     let repository: String?
+    /// Stops the `gh` run still going when a newer read starts, the pane stops showing issues, or it closes.
+    private var running: CommandOutput.Cancellation?
     private(set) var filter: GitHubIssues.Filter = .open
     private(set) var page: Page = .list
     /// The random part of the links of the page drawn last.
@@ -33,19 +36,32 @@ final class IssuesBrowser {
     private var generation = 0
     /// Draws a page in the pane.
     var show: ((String) -> Void)?
+    /// The page's Refresh: the pane's reload, which looks the folder's repository up again (nil: this browser's own).
+    var onRefresh: (() -> Void)?
     #if DEBUG
     /// `gh` runs started (tests).
     private(set) var debugReads = 0
     #endif
 
-    init(folder: String) {
+    init(folder: String, repository: String?) {
         self.folder = folder
-        repository = GitRemote.repository(inFolder: folder)
+        self.repository = repository
+    }
+
+    deinit {
+        running?.cancel()
+    }
+
+    /// No read in flight is shown any more, and its `gh` stops (the folder is gone, the pane shows something else).
+    func cancel() {
+        generation += 1
+        running?.cancel()
+        running = nil
     }
 
     /// The repository's issues on GitHub, or the issue shown.
     var webURL: URL? {
-        if case .issue = page, let url = shownIssue?.url.flatMap(URL.init(string:)), url.scheme == "https" { return url }
+        if case .issue = page, let url = shownIssue?.url.flatMap(IssuesHTML.gitHubURL).flatMap(URL.init(string:)) { return url }
         guard let repository, let base = URL(string: "https://github.com/" + repository + "/issues") else { return nil }
         return base
     }
@@ -67,7 +83,7 @@ final class IssuesBrowser {
         case .filter(let filter):
             self.filter = filter
             showList(read: false)
-        case .refresh: reload()
+        case .refresh: if let onRefresh { onRefresh() } else { reload() }
         }
         return true
     }
@@ -138,8 +154,12 @@ final class IssuesBrowser {
         #endif
         let strings = Self.strings
         let nonce = Self.newNonce()
+        // The run before it is no longer wanted: it stops (its network use and its thread).
+        running?.cancel()
+        let cancellation = CommandOutput.Cancellation()
+        running = cancellation
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let outcome = Self.read(request, repository: repository, nonce: nonce, strings: strings)
+            let outcome = Self.read(request, repository: repository, nonce: nonce, strings: strings, cancellation: cancellation)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, generation == self.generation else { return }
@@ -149,14 +169,29 @@ final class IssuesBrowser {
         }
     }
 
-    /// Where `gh` is now (looked up for each read: installed after the pane said it was missing, it is found).
+    /// Where `gh` is now (looked up for each read: installed after the pane said it was missing, it is found):
+    /// Homebrew's, MacPorts', the system's, a user's own (`~/.local/bin`, Nix, mise and asdf), else on the app's PATH.
     nonisolated static func ghPath() -> String? {
-        ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"].first { FileManager.default.isExecutableFile(atPath: $0) }
+        let home = NSHomeDirectory()
+        let folders = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin", home + "/.local/bin",
+                       home + "/.nix-profile/bin", "/run/current-system/sw/bin", "/etc/profiles/per-user/\(NSUserName())/bin",
+                       home + "/.local/share/mise/shims", home + "/.asdf/shims"]
+            + (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
+        for folder in folders {
+            let path = (folder as NSString).appendingPathComponent("gh")
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue,
+               FileManager.default.isExecutableFile(atPath: path) {
+                return path
+            }
+        }
+        return nil
     }
 
-    /// `gh` run (no working folder: `--repo` names the repository) and its answer drawn as a page.
+    /// `gh` run (no working folder: `--repo` names the repository, on github.com whatever `GH_HOST` says) and its
+    /// answer drawn as a page; stopped at `GitHubIssues.maxOutputBytes`, after `timeout`, or when `cancellation` says.
     nonisolated private static func read(_ request: Request, repository: String, nonce: String,
-                                         strings: IssuesHTML.Strings) -> Outcome {
+                                         strings: IssuesHTML.Strings, cancellation: CommandOutput.Cancellation) -> Outcome {
         guard let gh = ghPath() else { return .failed(text(nil)) }
         let arguments = switch request {
         case .list(let filter): GitHubIssues.listArguments(repository: repository, filter: filter)
@@ -166,16 +201,22 @@ final class IssuesBrowser {
         environment["GH_PROMPT_DISABLED"] = "1"
         environment["NO_COLOR"] = "1"
         environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (environment["PATH"] ?? "/usr/bin:/bin")
-        let started = Date()
-        guard let completion = CommandOutput.complete(gh, arguments, environment: environment, timeout: timeout) else {
-            // Stopped at the limit, or (well before it) not started at all.
-            return .failed(text(Date().timeIntervalSince(started) < timeout - 1 ? .notStarted : .timedOut))
+        // The repository is on github.com (`GitRemote` reads no other host): an enterprise host set for gh is not asked.
+        environment["GH_HOST"] = "github.com"
+        let completion: CommandOutput.Completion
+        switch CommandOutput.outcome(gh, arguments, environment: environment, timeout: timeout,
+                                     maxOutputBytes: GitHubIssues.maxOutputBytes, cancellation: cancellation) {
+        case .finished(let finished): completion = finished
+        case .notStarted: return .failed(text(.notStarted))
+        case .timedOut: return .failed(text(.timedOut))
+        case .tooLarge: return .failed(strings.tooLarge)
+        // A newer read replaced it (its page is never shown).
+        case .cancelled: return .failed("")
         }
         guard completion.status == 0 else {
             return .failed(text(GitHubIssues.failure(stderr: String(decoding: completion.stderr, as: UTF8.self),
                                                      status: completion.status)))
         }
-        guard completion.stdout.count <= GitHubIssues.maxOutputBytes else { return .failed(strings.tooLarge) }
         switch request {
         case .list(let filter):
             guard let issues = try? GitHubIssues.parseList(completion.stdout) else { return .failed(strings.unreadable) }
@@ -227,6 +268,9 @@ final class IssuesBrowser {
             String(localized: "GitHub does not show this repository to the signed-in account.", comment: "issues pane (#1119)")
         case .issuesOff?: String(localized: "Issues are turned off for this repository.", comment: "issues pane (#1119)")
         case .offline?: String(localized: "GitHub could not be reached.", comment: "issues pane (#1119)")
+        case .issueNotFound?:
+            String(localized: "This issue is not on GitHub any more (deleted, or moved to another repository).",
+                   comment: "issues pane (#1119): gh found the repository but not the issue")
         case .notStarted?: String(localized: "The GitHub CLI could not be started.", comment: "issues pane (#1119)")
         case .other(let line)?:
             line.isEmpty ? String(localized: "The GitHub CLI failed.", comment: "issues pane (#1119)") : line
@@ -260,6 +304,8 @@ final class IssuesBrowser {
         strings.relative = { date, now in
             let formatter = RelativeDateTimeFormatter()
             formatter.unitsStyle = .short
+            // "now", not "in 0 seconds" (a time this second, or a clock slightly ahead).
+            formatter.dateTimeStyle = .named
             return formatter.localizedString(for: min(date, now), relativeTo: now)
         }
         return strings

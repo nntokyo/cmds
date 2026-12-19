@@ -65,7 +65,10 @@ final class GitHubIssuesTests: XCTestCase {
         XCTAssertEqual(GitHubIssues.failure(stderr: "", status: nil), .timedOut)
         XCTAssertEqual(GitHubIssues.failure(stderr: "error connecting to api.github.com: could not resolve host", status: 1), .offline)
         XCTAssertEqual(GitHubIssues.failure(stderr: "something else\nmore", status: 1), .other("something else"))
-        XCTAssertEqual(GitHubIssues.failure(stderr: "", status: 1).text, "The GitHub CLI failed.")
+        XCTAssertEqual(GitHubIssues.failure(stderr: "", status: 1), .other(""))
+        // An issue that is gone is not a repository that is.
+        XCTAssertEqual(GitHubIssues.failure(stderr: "GraphQL: Could not resolve to an issue or pull request with the number of 99. (repository.issue)",
+                                            status: 1), .issueNotFound)
     }
 
     func testTheListPage() throws {
@@ -84,7 +87,10 @@ final class GitHubIssuesTests: XCTestCase {
         XCTAssertTrue(html.contains("opened by alice · updated 3 h ago · bob"))
         XCTAssertTrue(html.contains("2 issues"))
         // Pictures only from GitHub's own hosts: an address in an issue cannot learn who read it.
-        XCTAssertTrue(html.contains("img-src https://github.com https://user-images.githubusercontent.com "))
+        // On github.com only the attachment paths (a release download there is counted where anyone sees it).
+        XCTAssertTrue(html.contains("img-src https://github.com/user-attachments/ https://github.com/acme/tool/assets/ "
+                                    + "https://user-images.githubusercontent.com "))
+        XCTAssertFalse(html.contains("https://github.com "))
         XCTAssertFalse(html.contains("img-src *"))
         // Not GitHub's image proxy, which fetches anyone's address on each view.
         XCTAssertFalse(html.contains("camo"))
@@ -122,8 +128,11 @@ final class GitHubIssuesTests: XCTestCase {
         XCTAssertTrue(html.contains("1 comment"))
         // Another host's or a non-https address: no "Open on GitHub".
         var other = issue
-        other.url = "javascript:alert(1)"
-        XCTAssertFalse(IssuesHTML.issue(other, repository: "acme/tool", nonce: "abc", now: now).contains("Open on GitHub"))
+        for url in ["javascript:alert(1)", "https://evil.example/acme/tool/issues/12", "http://github.com/acme/tool/issues/12",
+                    "https://github.com.evil.example/acme/tool/issues/12", "https://user@github.com/acme/tool/issues/12"] {
+            other.url = url
+            XCTAssertFalse(IssuesHTML.issue(other, repository: "acme/tool", nonce: "abc", now: now).contains("Open on GitHub"), url)
+        }
         var closed = issue
         closed.state = .closed
         closed.stateReason = "NOT_PLANNED"
@@ -163,32 +172,78 @@ final class GitHubIssuesTests: XCTestCase {
         try "[remote \"origin\"]\n\turl = https://gitlab.com/acme/tool.git\n".write(to: folder.appendingPathComponent(".git/config"),
                                                                                     atomically: true, encoding: .utf8)
         XCTAssertNil(GitRemote.repository(inFolder: folder.path))
-        // A repository inside another (a submodule, a checkout in a checkout): its own, from its root.
+        try "[remote \"origin\"]\n\turl = git@github.com:acme/tool.git\n".write(to: folder.appendingPathComponent(".git/config"),
+                                                                              atomically: true, encoding: .utf8)
+        func write(_ text: String, _ path: String) throws {
+            let url = folder.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+        // A submodule: its `.git` is a file naming its folder in the outer repository's, with its own origin.
+        try write("gitdir: ../../.git/modules/vendor/lib\n", "vendor/lib/.git")
+        try write("ref: refs/heads/main\n", ".git/modules/vendor/lib/HEAD")
+        try write("[remote \"origin\"]\n\turl = https://github.com/acme/lib\n", ".git/modules/vendor/lib/config")
         let inner = folder.appendingPathComponent("vendor/lib")
-        try FileManager.default.createDirectory(at: inner.appendingPathComponent(".git"), withIntermediateDirectories: true)
-        try "[remote \"origin\"]\n\turl = https://github.com/acme/lib\n".write(to: inner.appendingPathComponent(".git/config"),
-                                                                           atomically: true, encoding: .utf8)
         XCTAssertEqual(GitRemote.repository(inFolder: inner.path), "acme/lib")
         XCTAssertEqual(GitRemote.repository(inFolder: inner.path + "/"), "acme/lib")
+        // A worktree elsewhere: its `.git` file names its folder in the main repository's, which names the common one.
+        let worktree = FileManager.default.temporaryDirectory.appendingPathComponent("issues-wt-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: worktree) }
+        try FileManager.default.createDirectory(at: worktree, withIntermediateDirectories: true)
+        try "gitdir: \(folder.path)/.git/worktrees/wt\n".write(to: worktree.appendingPathComponent(".git"), atomically: true, encoding: .utf8)
+        try write("ref: refs/heads/feature\n", ".git/worktrees/wt/HEAD")
+        try write("../..\n", ".git/worktrees/wt/commondir")
+        XCTAssertEqual(GitRemote.repository(inFolder: worktree.path), "acme/tool")
+        // A link to a folder inside the repository, from outside it: the repository it points into.
+        let link = FileManager.default.temporaryDirectory.appendingPathComponent("issues-link-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: link) }
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: sub)
+        XCTAssertEqual(GitRemote.repository(inFolder: link.path), "acme/tool")
+        // An account written with a leading "-": none.
+        try "[remote \"origin\"]\n\turl = https://github.com/-acme/tool\n".write(to: folder.appendingPathComponent(".git/config"),
+                                                                            atomically: true, encoding: .utf8)
+        XCTAssertNil(GitRemote.repository(inFolder: folder.path))
     }
 
     func testGitHubPicturesShow() {
+        func markdown(_ text: String) -> String { IssueImages.asMarkdown(text, repository: "acme/tool") }
         let tag = #"<img width="640" alt="Screenshot [1]" src="https://github.com/user-attachments/assets/0d9e-a1">"#
-        XCTAssertEqual(IssuesHTML.imagesAsMarkdown("Look:\n" + tag + " here"),
+        XCTAssertEqual(markdown("Look:\n" + tag + " here"),
                        "Look:\n![Screenshot 1](https://github.com/user-attachments/assets/0d9e-a1) here")
-        // Anyone else's address stays a tag (shown as text), also GitHub's image proxy.
-        let other = #"<img src="https://tracker.example/p.gif">"#
-        XCTAssertEqual(IssuesHTML.imagesAsMarkdown(other), other)
-        let proxied = #"<img src="https://camo.githubusercontent.com/abc/def">"#
-        XCTAssertEqual(IssuesHTML.imagesAsMarkdown(proxied), proxied)
-        // In fenced code: as written.
-        let code = "```html\n" + tag + "\n```"
-        XCTAssertEqual(IssuesHTML.imagesAsMarkdown(code), code)
+        // The repository's own older attachments; a tag over several lines, a ">" inside a quoted value, a bare value.
+        XCTAssertEqual(markdown("<img\n  alt=\"a -> b\"\n  src=https://github.com/acme/tool/assets/1/2>"),
+                       "![a -> b](https://github.com/acme/tool/assets/1/2)")
+        // Anyone else's address stays a tag (shown as text): GitHub's image proxy, another repository's or a release
+        // download on github.com, a src only inside another attribute's value, a data-src.
+        for other in [#"<img src="https://tracker.example/p.gif">"#, #"<img src="https://camo.githubusercontent.com/abc/def">"#,
+                      #"<img src="https://github.com/attacker/t/releases/download/v1/p.png">"#,
+                      #"<img src="https://github.com/attacker/t/assets/1/2">"#,
+                      #"<img alt="src='https://github.com/user-attachments/assets/1'" src="https://tracker.example/p.gif">"#,
+                      #"<img data-src="https://github.com/user-attachments/assets/1">"#,
+                      #"<img src="http://github.com/user-attachments/assets/1">"#] {
+            XCTAssertEqual(markdown(other), other)
+        }
+        // Code as written: fenced (also a longer fence holding a shorter one), and code spans.
+        let fenced = "````md\n```html\n" + tag + "\n```\n" + tag + "\n````"
+        XCTAssertEqual(markdown(fenced), fenced)
+        let span = "Write `" + tag + "` for a picture."
+        XCTAssertEqual(markdown(span), span)
+        // After a fence closes: a picture again.
+        XCTAssertEqual(markdown("~~~\ncode\n~~~\n" + tag), "~~~\ncode\n~~~\n![Screenshot 1](https://github.com/user-attachments/assets/0d9e-a1)")
+        // Characters that would end the label or the address early.
+        XCTAssertEqual(markdown(#"<img alt="x\" src="https://github.com/user-attachments/assets/a(b)">"#),
+                       "![x](https://github.com/user-attachments/assets/a%28b%29)")
         // Drawn as a picture on the page.
         let issue = GitHubIssue(number: 1, title: "t", state: .open, stateReason: nil, author: "a", labels: [], assignees: [],
                                 createdAt: nil, updatedAt: nil, url: nil, body: tag, comments: [])
         XCTAssertTrue(IssuesHTML.issue(issue, repository: "acme/tool", nonce: "abc", now: now)
             .contains(#"<img src="https://github.com/user-attachments/assets/0d9e-a1" alt="Screenshot 1">"#))
+    }
+
+    func testLabelColoursAreSixHexDigits() throws {
+        let json = #"[{"number":1,"title":"t","state":"OPEN","labels":[{"name":"a","color":"d73a4a\n"},{"name":"b","color":"ＡＢＣ123"},{"name":"c","color":"0E8A16"}]}]"#
+        let labels = try GitHubIssues.parseList(Data(json.utf8)).first?.labels
+        XCTAssertEqual(labels?.map(\.color), [nil, nil, "0e8a16"])
     }
 
     func testAVeryLongIssueIsCut() {

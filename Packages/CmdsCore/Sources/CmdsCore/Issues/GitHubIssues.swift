@@ -81,25 +81,15 @@ public enum GitHubIssues {
         return issue
     }
 
-    /// Why `gh` gave no issues, as a person reads it (the app words it in its language).
+    /// Why `gh` gave no issues (the app words it in its language).
     public enum Failure: Equatable, Sendable {
         case timedOut, notSignedIn, notFound, issuesOff, offline
+        /// The repository is there, the issue is not (deleted, or moved to another repository).
+        case issueNotFound
         /// `gh` could not be started.
         case notStarted
         /// `gh`'s own first line (at most 300 characters); empty when it said nothing.
         case other(String)
-
-        public var text: String {
-            switch self {
-            case .timedOut: "The GitHub CLI did not answer in time."
-            case .notSignedIn: "The GitHub CLI is not signed in. Run `gh auth login` in a terminal."
-            case .notFound: "GitHub does not show this repository to the signed-in account."
-            case .issuesOff: "Issues are turned off for this repository."
-            case .offline: "GitHub could not be reached."
-            case .notStarted: "The GitHub CLI could not be started."
-            case .other(let line): line.isEmpty ? "The GitHub CLI failed." : line
-            }
-        }
     }
 
     /// What `gh` said when it failed: not signed in, not found, no network. `status` nil: it did not end in time.
@@ -110,6 +100,8 @@ public enum GitHubIssues {
         if lower.contains("gh auth login") || lower.contains("not logged in") || lower.contains("authentication") {
             return .notSignedIn
         }
+        // Before "not found": `gh issue view` of an issue that is gone ("Could not resolve to an issue or pull request").
+        if lower.contains("could not resolve to an issue") { return .issueNotFound }
         if lower.contains("could not resolve to a repository") || lower.contains("not found") { return .notFound }
         if lower.contains("has disabled issues") || lower.contains("issues are disabled") { return .issuesOff }
         if lower.contains("could not resolve host") || lower.contains("network") || lower.contains("timeout") {
@@ -123,7 +115,9 @@ public enum GitHubIssues {
         let state: GitHubIssue.State = (object["state"] as? String)?.uppercased() == "CLOSED" ? .closed : .open
         let labels = (object["labels"] as? [[String: Any]] ?? []).compactMap { label -> GitHubIssue.Label? in
             guard let name = label["name"] as? String else { return nil }
-            let color = (label["color"] as? String).flatMap { $0.range(of: #"^[0-9A-Fa-f]{6}$"#, options: .regularExpression) != nil ? $0.lowercased() : nil }
+            // Six ASCII hex digits and nothing else (it goes into a style attribute).
+            let hex = Set("0123456789abcdefABCDEF".unicodeScalars)
+            let color = (label["color"] as? String).flatMap { $0.unicodeScalars.count == 6 && $0.unicodeScalars.allSatisfy(hex.contains) ? $0.lowercased() : nil }
             return GitHubIssue.Label(name: name, color: color)
         }
         let assignees = (object["assignees"] as? [[String: Any]] ?? []).compactMap { $0["login"] as? String }

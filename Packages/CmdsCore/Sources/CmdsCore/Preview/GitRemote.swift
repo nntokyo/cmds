@@ -16,10 +16,14 @@ public enum GitRemote {
 
     /// `OWNER/REPO` of the GitHub repository `folder` is in (its origin), or nil (#1119).
     public static func repository(inFolder folder: String) -> String? {
-        // A name inside the folder (its search starts at the folder holding the file); not ".", which URL may not drop.
-        guard let base = issueBase(forFileAt: (folder as NSString).appendingPathComponent("x")) else { return nil }
+        // The folder a link points to (a link to a folder inside a repository is in that repository), and a name inside
+        // it: the search starts at the folder holding the file; not ".", which URL may not drop.
+        let real = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
+        guard let base = issueBase(forFileAt: (real as NSString).appendingPathComponent("x")) else { return nil }
         let parts = base.pathComponents.filter { $0 != "/" }
-        return parts.count >= 2 ? "\(parts[0])/\(parts[1])" : nil
+        // A GitHub account never starts with "-" (nor would it be read as one of gh's options).
+        guard parts.count >= 2, !parts[0].hasPrefix("-") else { return nil }
+        return "\(parts[0])/\(parts[1])"
     }
 
     /// The repository's config text: `.git/config`, or through a `.git` file (`gitdir:`) and a worktree's `commondir`.

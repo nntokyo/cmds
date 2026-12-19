@@ -65,14 +65,147 @@ public enum CommandOutput {
         return Completion(status: process.terminationStatus, stdout: stdout.data, stderr: stderr?.data ?? Data())
     }
 
-    /// One output pipe, read in chunks on the file handle's queue and collected for the caller.
+    /// How a run of `outcome(_:_:environment:timeout:maxOutputBytes:cancellation:drainTimeout:)` ended.
+    public enum Outcome: Sendable {
+        /// It exited (with any status) in time.
+        case finished(Completion)
+        /// It could not be started (no such file, not executable).
+        case notStarted
+        /// Still running at the time limit: terminated.
+        case timedOut
+        /// It wrote more than its limit to stdout: terminated.
+        case tooLarge
+        /// `Cancellation.cancel()` was called while it ran: terminated.
+        case cancelled
+    }
+
+    /// Stops a run of `outcome(…)` from another thread (a newer read replaces it; what asked for it is gone).
+    public final class Cancellation: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+        private var wake: DispatchSemaphore?
+
+        public init() {}
+
+        public var isCancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancelled
+        }
+
+        public func cancel() {
+            lock.lock()
+            cancelled = true
+            let wake = wake
+            lock.unlock()
+            wake?.signal()
+        }
+
+        /// The run's semaphore, signalled on a cancel; false when cancelled already.
+        fileprivate func attach(_ semaphore: DispatchSemaphore) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            wake = semaphore
+            return !cancelled
+        }
+    }
+
+    /// The most of stderr kept by `outcome(…)` (what a failing command says is in its first lines).
+    static let maxStderrBytes = 1 << 20
+
+    /// Runs a command with stdout, stderr and its exit status, like `complete`, and says how it ended otherwise: not
+    /// started, too slow, more than `maxOutputBytes` on stdout (nil: no limit), or cancelled. In the last three it is
+    /// terminated at once (so a command whose answer is no longer wanted stops using the network and a thread). stdin
+    /// is /dev/null; stderr is kept up to `maxStderrBytes`.
+    public static func outcome(_ executable: String, _ arguments: [String], environment: [String: String]? = nil,
+                               timeout: TimeInterval, maxOutputBytes: Int? = nil, cancellation: Cancellation? = nil,
+                               drainTimeout: TimeInterval = 2) -> Outcome {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        if let environment { process.environment = environment }
+        process.standardInput = FileHandle.nullDevice
+        // Woken by the exit, by stdout passing its limit, or by a cancel.
+        let wake = DispatchSemaphore(value: 0)
+        let exited = Flag()
+        process.terminationHandler = { _ in
+            exited.set()
+            wake.signal()
+        }
+        let stdout = Stream(limit: maxOutputBytes) { wake.signal() }
+        let stderr = Stream(limit: maxStderrBytes)
+        process.standardOutput = stdout.pipe
+        process.standardError = stderr.pipe
+        defer {
+            stdout.stop()
+            stderr.stop()
+        }
+        guard cancellation?.attach(wake) ?? true else { return .cancelled }
+        do {
+            try process.run()
+        } catch {
+            return .notStarted
+        }
+        func stop() {
+            process.terminate()
+            let until = DispatchTime.now() + 1
+            while !exited.isSet, wake.wait(timeout: until) == .success {}
+        }
+        let deadline = DispatchTime.now() + timeout
+        while !exited.isSet {
+            if wake.wait(timeout: deadline) == .timedOut {
+                stop()
+                return .timedOut
+            }
+            if stdout.overflowed {
+                stop()
+                return .tooLarge
+            }
+            if cancellation?.isCancelled == true {
+                stop()
+                return .cancelled
+            }
+        }
+        let drained = DispatchTime.now() + drainTimeout
+        _ = stdout.endOfFile.wait(timeout: drained)
+        _ = stderr.endOfFile.wait(timeout: drained)
+        // The last chunks may pass the limit after the exit.
+        if stdout.overflowed { return .tooLarge }
+        return .finished(Completion(status: process.terminationStatus, stdout: stdout.data, stderr: stderr.data))
+    }
+
+    /// Set once, read from any thread.
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+
+        func set() {
+            lock.lock()
+            value = true
+            lock.unlock()
+        }
+
+        var isSet: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return value
+        }
+    }
+
+    /// One output pipe, read in chunks on the file handle's queue and collected for the caller. With a `limit`, what
+    /// comes after it is read and dropped (the pipe never fills) and `onOverflow` is called once.
     private final class Stream: @unchecked Sendable {
         let pipe = Pipe()
         let endOfFile = DispatchSemaphore(value: 0)
         private let lock = NSLock()
         private var collected = Data()
+        private let limit: Int?
+        private let onOverflow: (@Sendable () -> Void)?
+        private var passedLimit = false
 
-        init() {
+        init(limit: Int? = nil, onOverflow: (@Sendable () -> Void)? = nil) {
+            self.limit = limit
+            self.onOverflow = onOverflow
             pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
                 let chunk = handle.availableData
                 if chunk.isEmpty {
@@ -89,8 +222,23 @@ public enum CommandOutput {
 
         private func append(_ chunk: Data) {
             lock.lock()
+            guard !passedLimit else { return lock.unlock() }
+            if let limit, collected.count + chunk.count > limit {
+                passedLimit = true
+                collected.append(chunk.prefix(limit - collected.count))
+                lock.unlock()
+                onOverflow?()
+                return
+            }
             collected.append(chunk)
             lock.unlock()
+        }
+
+        /// More than `limit` came.
+        var overflowed: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return passedLimit
         }
 
         var data: Data {

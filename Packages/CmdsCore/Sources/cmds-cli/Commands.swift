@@ -705,8 +705,9 @@ extension CLI {
                     Images, PDF, video, Office documents and text/code use Quick Look; Markdown (.md) is rendered; unified
                     diffs (.diff/.patch, or any file with --diff) are coloured. The pane reloads when the file changes.
                     Relative paths are resolved against the current directory. `-` reads stdin into a temporary file
-                    (e.g. `git diff | cmds open --diff -`). --pane naming a preview pane shows the file in that pane
-                    instead of splitting. --down splits below, --no-focus keeps the keyboard in the current pane.
+                    (e.g. `git diff | cmds open --diff -`). --pane naming a file's preview pane shows the file in that
+                    pane instead of splitting (from an issues pane it splits). --down splits below, --no-focus keeps
+                    the keyboard in the current pane.
                     Not available from SSH panes (the file is on the server). Prints the preview pane id.
                     """,
                 options: ["pane"], flags: ["down", "no-focus", "diff"]) { ctx in
@@ -737,9 +738,9 @@ extension CLI {
                 details: """
                     The list (open, closed or all), and an issue with its comments when clicked, read with the GitHub CLI
                     (gh), which must be installed and signed in (`gh auth login`); cmds keeps no token. The repository is
-                    the folder's `origin` on github.com. --pane naming a preview pane shows the issues in that pane
-                    instead of splitting. --down splits below, --no-focus keeps the keyboard in the current pane. Not
-                    available from SSH panes (the folder is on the server). Prints the pane id.
+                    the folder's `origin` on github.com. --pane naming an issues pane shows them in that pane instead
+                    of splitting (from any other pane it splits). --down splits below, --no-focus keeps the keyboard in
+                    the current pane. Not available from SSH panes (the folder is on the server). Prints the pane id.
                     """,
                 options: ["pane"], flags: ["down", "no-focus"]) { ctx in
             try ctx.args.expectPositionals(0...1, usage: "cmds issues [--pane P] [--down] [--no-focus] [folder]")
