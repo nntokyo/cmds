@@ -41,9 +41,10 @@ public enum Git {
 
     /// Runs `git -C directory arguments…`. Throws `WorktreeError.gitMissing` without git and `.gitFailed` when it
     /// cannot start or takes longer than `timeout`; a non-zero exit is returned, not thrown.
-    public static func run(_ arguments: [String], in directory: String, timeout: TimeInterval = timeout) throws -> Output {
+    public static func run(_ arguments: [String], in directory: String, timeout: TimeInterval = timeout,
+                           environment extra: [String: String] = [:]) throws -> Output {
         guard let executable else { throw WorktreeError.gitMissing }
-        var environment = ProcessInfo.processInfo.environment
+        var environment = ProcessInfo.processInfo.environment.merging(extra) { _, new in new }
         environment["GIT_OPTIONAL_LOCKS"] = "0"
         environment["GIT_TERMINAL_PROMPT"] = "0"
         // Messages are parsed and shown as they are: keep them in English whatever the user's locale.
@@ -58,13 +59,15 @@ public enum Git {
 
     /// stdout of a command that must succeed; throws `.gitFailed` with git's message otherwise.
     @discardableResult
-    public static func check(_ arguments: [String], in directory: String, timeout: TimeInterval = timeout) throws -> String {
-        try checkedOutput(arguments, in: directory, timeout: timeout).text
+    public static func check(_ arguments: [String], in directory: String, timeout: TimeInterval = timeout,
+                             environment: [String: String] = [:]) throws -> String {
+        try checkedOutput(arguments, in: directory, timeout: timeout, environment: environment).text
     }
 
     /// The output of a command that must succeed (for its raw stdout); throws `.gitFailed` with git's message otherwise.
-    public static func checkedOutput(_ arguments: [String], in directory: String, timeout: TimeInterval = timeout) throws -> Output {
-        let output = try run(arguments, in: directory, timeout: timeout)
+    public static func checkedOutput(_ arguments: [String], in directory: String, timeout: TimeInterval = timeout,
+                                     environment: [String: String] = [:]) throws -> Output {
+        let output = try run(arguments, in: directory, timeout: timeout, environment: environment)
         guard output.succeeded else { throw failure(arguments, output.message) }
         return output
     }

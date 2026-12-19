@@ -508,7 +508,11 @@ final class WorkspaceCellView: NSTableCellView {
         var blocks = workspace.agentPanes.compactMap { pane -> String? in
             guard let usage = pane.agentUsage else { return nil }
             let account = pane.claudeAccount.map { [String(localized: "Account: \($0)")] } ?? []
-            return (AgentFormat.detailLines(usage, now: now, strings: .localized) + account + [pane.id == primary.pane.id ? String(localized: "Pane \(pane.id) (shown)") : String(localized: "Pane \(pane.id)")])
+            // The last few tool calls (#1096): what the agent is doing, at a glance.
+            let recent = usage.isStale ? [] : (usage.steps ?? []).suffix(4).map(\.summary)
+            let steps = recent.isEmpty ? [] : [String(localized: "Recent steps: \(recent.joined(separator: " → "))",
+                                                      comment: "sidebar agent tooltip (#1096)")]
+            return (AgentFormat.detailLines(usage, now: now, strings: .localized) + steps + account + [pane.id == primary.pane.id ? String(localized: "Pane \(pane.id) (shown)") : String(localized: "Pane \(pane.id)")])
                 .joined(separator: "\n")
         }
         if let limits = AppController.shared.accountLimits(of: primary.pane, agent: usage.agent, now: now) {
