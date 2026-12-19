@@ -166,6 +166,7 @@ extension Pane {
             state.blocked = String(localized: "Claude Code's input is in another mode (such as ! for shell commands). Show CLI to leave it.",
                                    comment: "chat view (#593): why the message box cannot send")
         case .notAtPrompt:
+            state.unsure = !state.working
             state.blocked = String(localized: "\(name) is not at its prompt. Show CLI to see what it shows.",
                                    comment: "chat view (#593): why the message box cannot send (a dialog, a menu, starting up); %@ is the agent (Claude Code, Codex)")
         }
@@ -231,6 +232,7 @@ extension AppController {
         // Up / Down in the message box: this session's earlier messages (#693).
         view.composer.history = { [weak view] in view?.promptHistory ?? [] }
         view.composerState = { [weak pane] in pane?.chatComposerState ?? ChatComposerView.State() }
+        view.turnClock = pane.chatTurnClock
         view.composer.onSend = { [weak self, weak pane] text in
             guard let self, let pane else { return false }
             return self.chatSend(pane, text)
@@ -440,19 +442,28 @@ extension AppController {
         }
         state["format"] = .string(format)
         let composer = view.composer.state
-        state["composer"] = .object([
+        // Built in parts: one literal of all of them is too much for the type checker.
+        var composerState: [String: JSONValue] = [
             "blocked": composer.blocked.map(JSONValue.string) ?? .null, "working": .bool(composer.working),
-            "question": composer.question.map { question in .array(question.options.map { .string("\($0.number) \($0.label)") }) } ?? .null,
             "draft": .string(view.composer.draft), "focused": .bool(view.window?.firstResponder === view.composer.textView),
             "stopShown": .bool(view.composer.stopButtonIfShown != nil),
-            "note": view.composer.noteShown.map(JSONValue.string) ?? .null,
-            "commands": .array(view.composer.debugCommands.map { .string($0) }),
-        ])
+        ]
+        let options: JSONValue = composer.question.map { question in
+            .array(question.options.map { .string("\($0.number) \($0.label)") })
+        } ?? .null
+        composerState["question"] = options
+        composerState["details"] = composer.question?.details.map(JSONValue.string) ?? .null
+        composerState["detailsBox"] = view.composer.debugDetailsBox.map { box in .object(box.mapValues { JSONValue.number($0) }) } ?? .null
+        composerState["workingBadge"] = view.debugWorkingBadge.map(JSONValue.string) ?? .null
+        composerState["note"] = view.composer.noteShown.map(JSONValue.string) ?? .null
+        composerState["commands"] = .array(view.composer.debugCommands.map { .string($0) })
+        state["composer"] = .object(composerState)
         if let sent { state["sent"] = .bool(sent) }
         if snapshot {
             // In a window that is never shown, so the copy has a fixed size as in a pane.
             let copy = ChatTranscriptView(path: view.path, format: view.format)
             copy.composerState = view.composerState
+            copy.turnClock = view.turnClock
             copy.openTools = view.openTools
             copy.composer.commands = view.composer.commands
             copy.composer.draft = view.composer.draft

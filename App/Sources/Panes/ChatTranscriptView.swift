@@ -146,6 +146,7 @@ final class ChatTranscriptView: NSView {
         itemViews = []
         items = []
         times = []
+        transcriptTurn = TranscriptTurn()
         firstShown = nil
         openTools = []
         expandedTools = []
@@ -248,6 +249,22 @@ final class ChatTranscriptView: NSView {
     // MARK: Jump to the newest (#698)
 
     private let jumpButton = RoundButton()
+    /// "Claude Code is working · 12 s" at the bottom of the conversation while a turn runs (#1028): Claude Code writes
+    /// whole messages, so without it a long turn looks the same as one that hangs.
+    private let workingBadge = BadgeBackground()
+    private let workingSpinner = NSProgressIndicator()
+    private let workingLabel = NSTextField(labelWithString: "")
+    /// What the agent was seen doing, kept by the pane (`Pane.chatTurnClock`) so another chat view goes on counting.
+    var turnClock = ChatTurnClock()
+    /// The running turn as the transcript tells it (`ChatTranscript.inTurn`, `turnStart`, …), read with the items.
+    private var transcriptTurn = TranscriptTurn()
+
+    struct TranscriptTurn: Equatable {
+        var inTurn = false
+        var start: Date?
+        var marksEnds = false
+        var lastPrompt: Date?
+    }
     /// Items came while the reader was scrolled up.
     private var hasNew = false
     private var jumpState: (shows: Bool, new: Bool)?
@@ -262,6 +279,7 @@ final class ChatTranscriptView: NSView {
         jumpButton.isHidden = true
         jumpButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(jumpButton, positioned: .above, relativeTo: scroll)
+        buildWorkingBadge()
         NSLayoutConstraint.activate([
             jumpButton.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -10),
             jumpButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
@@ -363,7 +381,7 @@ final class ChatTranscriptView: NSView {
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 16, right: 16)
+        stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: Self.stackBottomInset, right: 16)
         stack.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(stack)
         scroll.documentView = document
@@ -457,6 +475,8 @@ final class ChatTranscriptView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // The pane's state first: the badge reads it (a view's own default would look like rest).
+        if window != nil { updateComposer() } else { updateWorkingBadge() }
         timer?.invalidate()
         timer = nil
         if let escMonitor { NSEvent.removeMonitor(escMonitor) }
@@ -527,7 +547,129 @@ final class ChatTranscriptView: NSView {
 
     func updateComposer() {
         if let composerState { composer.apply(composerState()) }
+        updateWorkingBadge()
     }
+
+    private func buildWorkingBadge() {
+        workingBadge.isHidden = true
+        workingBadge.translatesAutoresizingMaskIntoConstraints = false
+        workingSpinner.style = .spinning
+        workingSpinner.controlSize = .mini
+        workingSpinner.isIndeterminate = true
+        workingSpinner.translatesAutoresizingMaskIntoConstraints = false
+        // Digits of one width: the badge does not jiggle as the seconds change.
+        workingLabel.font = .monospacedDigitSystemFont(ofSize: Self.scaled(NSFont.smallSystemFontSize), weight: .regular)
+        workingLabel.textColor = .secondaryLabelColor
+        workingLabel.translatesAutoresizingMaskIntoConstraints = false
+        // Narrow: the time at the end stays.
+        workingLabel.lineBreakMode = .byTruncatingMiddle
+        workingLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // One element for VoiceOver: the badge, not its spinner and label as well.
+        workingSpinner.setAccessibilityElement(false)
+        workingLabel.setAccessibilityElement(false)
+        workingBadge.addSubview(workingSpinner)
+        workingBadge.addSubview(workingLabel)
+        workingBadge.setAccessibilityElement(true)
+        workingBadge.setAccessibilityRole(.staticText)
+        addSubview(workingBadge, positioned: .above, relativeTo: scroll)
+        NSLayoutConstraint.activate([
+            workingBadge.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            workingBadge.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -10),
+            // Clear of the jump button on the right, however narrow the pane.
+            workingBadge.trailingAnchor.constraint(lessThanOrEqualTo: jumpButton.leadingAnchor, constant: -8),
+            workingBadge.heightAnchor.constraint(equalTo: workingLabel.heightAnchor, constant: 8),
+            workingSpinner.leadingAnchor.constraint(equalTo: workingBadge.leadingAnchor, constant: 8),
+            workingSpinner.centerYAnchor.constraint(equalTo: workingBadge.centerYAnchor),
+
+            workingLabel.leadingAnchor.constraint(equalTo: workingSpinner.trailingAnchor, constant: 6),
+            workingLabel.trailingAnchor.constraint(equalTo: workingBadge.trailingAnchor, constant: -10),
+            workingLabel.centerYAnchor.constraint(equalTo: workingBadge.centerYAnchor),
+        ])
+    }
+
+    /// The conversation's room below its last item, without the working badge.
+    private static let stackBottomInset: CGFloat = 16
+
+    /// "12s", "2m 5s" (in the app's language).
+    private static let elapsedFormatter = durationFormatter(.abbreviated)
+    /// "2 minutes, 5 seconds", for VoiceOver.
+    private static let spokenElapsedFormatter = durationFormatter(.full)
+
+    private static func durationFormatter(_ style: DateComponentsFormatter.UnitsStyle) -> DateComponentsFormatter {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.hour, .minute, .second]
+        formatter.unitsStyle = style
+        // "2m 0s", not "2m": the same units for the whole minute.
+        formatter.zeroFormattingBehavior = .dropLeading
+        // In the language the app shows, not the system's (the sentence around it is the app's).
+        var calendar = Calendar.current
+        calendar.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+        formatter.calendar = calendar
+        return formatter
+    }
+
+    /// Room kept below the conversation for the badge while it shows, so it never covers the newest line.
+    private func keepRoomForBadge(_ shown: Bool) {
+        let bottom = Self.stackBottomInset + (shown ? ceil(workingLabel.intrinsicContentSize.height) + 8 + 10 : 0)
+        guard stack.edgeInsets.bottom != bottom else { return }
+        let atBottom = isScrolledToBottom
+        stack.edgeInsets.bottom = bottom
+        if atBottom { scrollToBottom() }
+    }
+
+    /// Shows the working badge while the composer says the agent works, with the time since the turn began
+    /// (`ChatTurnClock`). Hidden out of a window.
+    private func updateWorkingBadge() {
+        let shown = composerState != nil && window != nil
+        let state = composer.state
+        let working = shown && state.working
+        let turn = transcriptTurn
+        let now = Date()
+        if shown, !working {
+            if turn.marksEnds, !turn.inTurn {
+                // The transcript says the turn is over (also one that ended while nobody looked, or while the screen
+                // could not tell): rest at once.
+                turnClock.sawTurnEnded(at: now)
+            } else if state.question == nil, !state.unsure {
+                // At rest on screen: not working, no question (a permission is asked during the turn).
+                turnClock.sawRest(at: now)
+            }
+        }
+        // The screen cannot tell (scrolled back, a dialog): a badge already shown stays while the turn may still run.
+        let stillRunning = turn.marksEnds ? turn.inTurn
+            : turnClock.lastWorkingAt.map { now.timeIntervalSince($0) < 60 } ?? false
+        let badge = working || (shown && state.unsure && !workingBadge.isHidden && stillRunning)
+        guard badge else {
+            if !workingBadge.isHidden {
+                workingBadge.isHidden = true
+                workingSpinner.stopAnimation(nil)
+            }
+            // Until rest is sure (a moment without the working line): the room stays, so the conversation does not
+            // jump if the badge comes back.
+            keepRoomForBadge(shown && !state.unsure && state.question == nil && turnClock.workingSeenAt != nil)
+            return
+        }
+        if working { turnClock.sawWorking(at: now) }
+        let start = turnClock.start(transcript: turn.start, trusted: turn.marksEnds && turn.inTurn,
+                                    prompt: turn.lastPrompt, now: now)
+        let seconds = max(0, now.timeIntervalSince(start)).rounded()
+        let elapsed = Self.elapsedFormatter.string(from: seconds) ?? ""
+        workingLabel.stringValue = String(localized: "\(composer.agentName) is working · \(elapsed)",
+                                          comment: "chat view (#1028): badge while the agent works; %1$@ is the agent, %2$@ the time so far (12s, 2m 5s)")
+        let spoken = Self.spokenElapsedFormatter.string(from: seconds) ?? ""
+        workingBadge.setAccessibilityValue(String(localized: "\(composer.agentName) is working · \(spoken)",
+                                                  comment: "chat view (#1028): badge while the agent works; %1$@ is the agent, %2$@ the time so far (12s, 2m 5s)"))
+        if workingBadge.isHidden {
+            workingBadge.isHidden = false
+            workingSpinner.startAnimation(nil)
+        }
+        keepRoomForBadge(true)
+    }
+
+    #if DEBUG
+    /// `debug.chat`: the working badge as shown, nil while hidden.
+    var debugWorkingBadge: String? { workingBadge.isHidden ? nil : workingLabel.stringValue }
+    #endif
 
     /// Reads what the transcript gained (off the main thread) and shows it.
     func refresh(completion: (() -> Void)? = nil) {
@@ -542,6 +684,10 @@ final class ChatTranscriptView: NSView {
             let changed = reader.read()
             let items = changed ? reader.transcript.items : nil
             let times = changed ? reader.transcript.times : nil
+            // A turn's end adds no item: read every time.
+            let transcript = reader.transcript
+            let turn = TranscriptTurn(inTurn: transcript.inTurn, start: transcript.turnStart,
+                                      marksEnds: transcript.marksTurnEnds, lastPrompt: transcript.lastPromptTime)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
@@ -551,7 +697,10 @@ final class ChatTranscriptView: NSView {
                         self.readAgain = true
                     } else {
                         if let times { self.times = times }
+                        self.transcriptTurn = turn
                         if let items { self.show(items) } else if !self.loaded { self.show([]) }
+                        // The badge's time from what was just read, not from before the first read.
+                        self.updateWorkingBadge()
                     }
                     if self.readAgain {
                         self.readAgain = false
@@ -1271,6 +1420,7 @@ extension ChatTranscriptView: TextSizeActions {
     /// Every shown item drawn again at the new size; a chat at its bottom stays there, else the item at the top of
     /// the view stays at the top (at the same share of its height).
     @objc func zoomChanged() {
+        workingLabel.font = .monospacedDigitSystemFont(ofSize: Self.scaled(NSFont.smallSystemFontSize), weight: .regular)
         // Not read yet (a session just switched to): the first read draws at the new size.
         guard loaded else { return composer.applyTextSize() }
         let anchor = isScrolledToBottom ? nil : topAnchor()
@@ -1287,6 +1437,22 @@ extension ChatTranscriptView: TextSizeActions {
     @objc private func textChanged(_ note: Notification) {
         guard find.isOpen, let changed = note.object as? NSView, changed.isDescendant(of: self) else { return }
         find.search(keepPosition: true)
+    }
+}
+
+/// The working badge's background: the control background with a hairline border, drawn in the view's own appearance.
+private final class BadgeBackground: NSView {
+    /// Only shows: clicks and scrolling go to the conversation under it.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let radius = bounds.height / 2 - 0.5
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
+        NSColor.controlBackgroundColor.setFill()
+        path.fill()
+        NSColor.separatorColor.setStroke()
+        path.lineWidth = 1
+        path.stroke()
     }
 }
 

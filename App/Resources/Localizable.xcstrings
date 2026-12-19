@@ -18173,6 +18173,28 @@
         }
       }
     },
+    "What the agent asks to do" : {
+      "comment" : "chat view (#1028): the tool and command shown above a permission question (VoiceOver)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントが実行しようとしている内容"
+          }
+        }
+      }
+    },
+    "%@ is working · %@" : {
+      "comment" : "chat view (#1028): badge while the agent works; %1$@ is the agent, %2$@ the time so far (12s, 2m 5s)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ が作業中 · %2$@"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {

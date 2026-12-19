@@ -71,8 +71,10 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
             let label = option.label.hasPrefix("[") ? String(option.label.drop { $0 != "]" }.dropFirst()) : option.label
             return label.trimmingCharacters(in: .whitespaces).hasPrefix(ownAnswerLabel)
         }
+        // The question as the chat reads it from the whole screen (`AgentPromptOptions.parse`): a pick names it.
         return ClaudeQuestionScreen(heading: heading, severalQuestions: several, multipleChoice: multiple,
-                                    editingOwnAnswer: last.contains("enter to submit"), question: menu.question,
+                                    editingOwnAnswer: last.contains("enter to submit"),
+                                    question: AgentPromptOptions.parse(screen)?.question ?? menu.question,
                                     options: menu.options, ownAnswerNumber: own?.number)
     }
 
@@ -111,8 +113,8 @@ public struct ClaudeQuestionScreen: Equatable, Sendable {
                                     multipleChoice: lower.contains("toggle")
                                         || menu.options.contains { $0.label.hasPrefix("[ ]") || $0.label.hasPrefix("[x]") },
                                     editingOwnAnswer: lower.contains("submit"),
-                                    // As the chat reads it (`AgentPromptOptions`): a pick names this question.
-                                    question: menu.question,
+                                    // As the chat reads it (`AgentPromptOptions`, the whole screen): a pick names it.
+                                    question: AgentPromptOptions.parse(screen)?.question ?? menu.question,
                                     options: menu.options, ownAnswerNumber: own?.number)
     }
 

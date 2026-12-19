@@ -29,6 +29,11 @@ extension ChatTranscript {
                 guard seen.insert("codex-abort:" + turn).inserted else { return }
             }
             add(.interrupted)
+        case "task_started":
+            // A turn begins (before its prompt's item), at the line's time (#1028, the working badge).
+            sawTurnLine(begins: true, at: (entry["timestamp"] as? String).flatMap(Self.time))
+        case "task_complete":
+            endTurn(marked: true)
         default:
             return
         }

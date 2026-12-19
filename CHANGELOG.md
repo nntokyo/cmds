@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Chat view (#1028): while Claude Code works on a turn, a badge at the bottom of the conversation says so, with the
+  time so far.
+- Chat view (#1028): a permission question shows what Claude Code asks to do above the options, as its dialog does
+  (the tool with its command, or the file with its content, as far as the screen shows them; Codex's command too), in
+  a box that scrolls and can be copied from; VoiceOver reads it after the question.
 - Console (#1118): View › Toggle Console (⌥⌘0) shows the overview of everything running, now in a sidebar at the right
   of the main window: agents by state with the ones that need you first, accounts' limits, schedules, team orders and
   the Mac's load. A click on an agent goes to its pane. It keeps its width and stays shown after a restart.

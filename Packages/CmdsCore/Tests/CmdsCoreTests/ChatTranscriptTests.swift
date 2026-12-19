@@ -30,6 +30,91 @@ final class ChatTranscriptTests: XCTestCase {
         ])
     }
 
+    /// The running turn (#1028, the working badge): begun by the first prompt, notification or command after the last
+    /// turn ended (`turn_duration`, an interruption, the command's own output); a message queued meanwhile is part of it.
+    func testTurnStart() {
+        func time(_ second: Int) -> String { String(format: "2026-12-19T10:%02d:%02d.000Z", second / 60, second % 60) }
+        func at(_ second: Int) -> Date { ChatTranscript.time(time(second))! }
+        func stamped(_ line: String, _ second: Int) -> String {
+            line.replacingOccurrences(of: #"{"type":"#, with: #"{"timestamp":"\#(time(second))","type":"#)
+        }
+        func queued(_ prompt: String, kind: String, uuid: String = UUID().uuidString) -> String {
+            #"{"type":"attachment","uuid":"\#(uuid)","attachment":{"type":"queued_command","prompt":"\#(prompt)","commandMode":"prompt","origin":{"kind":"\#(kind)"}}}"#
+        }
+        let ended = #"{"type":"system","subtype":"turn_duration","durationMs":1000,"uuid":"\#(UUID().uuidString)"}"#
+        var transcript = ChatTranscript()
+        func add(_ line: String, _ second: Int) { transcript.append(line: Data(stamped(line, second).utf8)) }
+
+        add(user(#""start""#), 0)
+        add(assistant(#"{"type":"text","text":"Working."}"#), 5)
+        XCTAssertEqual(transcript.turnStart, at(0))
+        XCTAssertFalse(transcript.marksTurnEnds)
+        // Typed during the turn: a prompt in the chat, not the turn's start nor the newest prompt sent at rest.
+        add(queued("also check the docs", kind: "human"), 300)
+        XCTAssertEqual(transcript.turnStart, at(0))
+        XCTAssertEqual(transcript.lastPromptTime, at(0))
+        XCTAssertEqual(transcript.items.count, 3)
+        // A mid-turn user line (a follow-up) does not move it either.
+        add(user(#""and the tests""#), 320)
+        XCTAssertEqual(transcript.turnStart, at(0))
+        add(ended, 400)
+        XCTAssertFalse(transcript.inTurn)
+        XCTAssertNil(transcript.turnStart)
+        XCTAssertNil(transcript.lastPromptTime)
+        XCTAssertTrue(transcript.marksTurnEnds)
+        // A background task's notification begins the next turn (no chat item); written again, it counts once.
+        let note = queued("<task-notification>done</task-notification>", kind: "task-notification", uuid: "n1")
+        add(note, 900)
+        XCTAssertEqual(transcript.turnStart, at(900))
+        add(ended, 960)
+        add(note, 970)
+        XCTAssertNil(transcript.turnStart)
+        // A command that prints its result ran at rest.
+        add(user(#""<command-name>/model</command-name>""#), 1000)
+        XCTAssertEqual(transcript.turnStart, at(1000))
+        add(user(#""<local-command-stdout>Set model to Opus</local-command-stdout>""#), 1001)
+        XCTAssertFalse(transcript.inTurn)
+        // `/compact` is done once its summary is in.
+        add(user(#""<command-name>/compact</command-name>""#), 1100)
+        XCTAssertEqual(transcript.turnStart, at(1100))
+        add(user(#""Summary of the conversation""#, extra: #","isCompactSummary":true"#), 1150)
+        XCTAssertFalse(transcript.inTurn)
+        // An interruption ends the turn even without `turn_duration`; so does Esc during a tool call.
+        add(user(#""next""#), 1200)
+        XCTAssertEqual(transcript.turnStart, at(1200))
+        add(user(#""[Request interrupted by user]""#), 1250)
+        XCTAssertNil(transcript.turnStart)
+        add(user(#""again""#), 1300)
+        add(assistant(#"{"type":"tool_use","id":"t9","name":"Bash","input":{"command":"sleep 100"}}"#), 1301)
+        XCTAssertEqual(transcript.turnStart, at(1300))
+        add(user(#"[{"type":"tool_result","tool_use_id":"t9","content":"[Request interrupted by user for tool use]","is_error":true}]"#), 1310)
+        XCTAssertFalse(transcript.inTurn)
+    }
+
+    /// Read from the middle of a turn (the agent's line first): in a turn with no known start; a message queued then
+    /// does not become its start.
+    func testTurnReadFromItsMiddle() {
+        var transcript = ChatTranscript()
+        let reply = #"{"timestamp":"2026-12-19T10:03:20.000Z","type":"assistant","uuid":"a1","message":{"role":"assistant","content":[{"type":"text","text":"Still going."}]}}"#
+        let queued = #"{"timestamp":"2026-12-19T10:05:00.000Z","type":"attachment","uuid":"q1","attachment":{"type":"queued_command","prompt":"and this","commandMode":"prompt","origin":{"kind":"human"}}}"#
+        transcript.append(line: Data(reply.utf8))
+        XCTAssertTrue(transcript.inTurn)
+        XCTAssertNil(transcript.turnStart)
+        transcript.append(line: Data(queued.utf8))
+        XCTAssertNil(transcript.turnStart)
+        XCTAssertNil(transcript.lastPromptTime)
+    }
+
+    /// Codex: `task_started` begins a turn at its time, `task_complete` ends it.
+    func testCodexTurn() {
+        var transcript = ChatTranscript()
+        transcript.append(codexLine: Data(#"{"timestamp":"2026-12-19T09:32:03.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}"#.utf8))
+        XCTAssertEqual(transcript.turnStart, ChatTranscript.time("2026-12-19T09:32:03.000Z"))
+        transcript.append(codexLine: Data(#"{"timestamp":"2026-12-19T09:32:15.000Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"t1"}}"#.utf8))
+        XCTAssertFalse(transcript.inTurn)
+        XCTAssertTrue(transcript.marksTurnEnds)
+    }
+
     /// A message typed while Claude Code works is written as a queued command, not a user line: shown as a prompt;
     /// task notifications and messages from other sessions are not (#1028).
     func testQueuedPrompts() {
