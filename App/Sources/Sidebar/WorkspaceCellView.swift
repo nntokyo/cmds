@@ -388,6 +388,9 @@ final class WorkspaceCellView: NSTableCellView {
         didSet {
             applyBadgeColor()
             applyNotificationColor()
+            // A provider colour gets no automatic selected-text swap: set by hand, as for the notification line.
+            topicLabel.textColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor
+                : .labelColor.dynamicAlpha(0.85)
             progressStrip.emphasized = backgroundStyle == .emphasized
         }
     }
