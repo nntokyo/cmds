@@ -397,8 +397,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
         if gesture.autoscroll == .none || closed {
             stopAutoscroll()
         } else if autoscrollTimer == nil {
-            let timer = Timer(timeInterval: VTSelectionGesture.autoscrollInterval, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.autoscrollTick() }
+            let timer = Timer(timeInterval: VTSelectionGesture.autoscrollInterval, repeats: true) { [weak self] timer in
+                MainActor.assumeIsolated {
+                    guard let self else { return timer.invalidate() }
+                    self.autoscrollTick()
+                }
             }
             RunLoop.main.add(timer, forMode: .common)
             autoscrollTimer = timer
@@ -414,8 +417,10 @@ final class VTTerminalView: NSView, NSTextInputClient {
         guard let window, !closed, NSEvent.pressedMouseButtons & 1 != 0 else {
             // The button went up where no release reaches this view: the drag is over.
             stopAutoscroll()
+            if !closed { session.selectionRelease(&gesture, viewport: nil) }
             return
         }
+        guard cell.width > 0, session.gridSize.cols > 0 else { return }
         let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
         let pixel = pixelPoint(point)
         selectionChanged(session.selectionAutoscrollTick(&gesture, viewport: viewportPoint(point), x: pixel.x,
@@ -430,11 +435,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
             focusClick = false
             return
         }
+        stopAutoscroll()
         if capturedButtons.remove(.left) != nil {
             if !closed { report(.release, .left, event) }
             return
         }
-        stopAutoscroll()
         guard !closed else { return }
         session.selectionRelease(&gesture, viewport: bounds.contains(convert(event.locationInWindow, from: nil))
                                      ? viewportPoint(event) : nil)
