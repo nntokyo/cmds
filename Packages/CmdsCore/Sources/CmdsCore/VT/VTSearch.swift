@@ -67,6 +67,11 @@ public struct VTSearch: Sendable {
     private var layout: Layout?
     /// The absolute row of the screen's first grid row at the last update: rows above it are history and searched.
     private var searchedTop = 0
+    /// Changes whenever `matches` or the rows they are in change meaning (a new layout), so a reader can tell
+    /// without comparing every hit.
+    public private(set) var revision = 0
+    /// How many rows below its first row a hit reaches at most (an upper bound over the hits kept).
+    public private(set) var maxRowSpan = 0
 
     private struct Layout: Equatable {
         var rows: Int
@@ -89,8 +94,14 @@ public struct VTSearch: Sendable {
     /// How many hits there are.
     public var total: Int { matches.count }
 
-    /// How many rows a hit can reach below its first row at most: every row it crosses adds at least one byte.
-    var rowSpanLimit: Int { pattern.count }
+    /// Whether `other`'s absolute rows mean the same rows as this search's (both updated with the same layout).
+    public func hasSameLayout(as other: VTSearch) -> Bool {
+        layout == other.layout
+    }
+
+    private static func maxRowSpan(of matches: [VTSearchMatch]) -> Int {
+        matches.reduce(0) { max($0, $1.end.row - $1.start.row) }
+    }
 
     /// The selected hit, if any.
     public var selectedMatch: VTSearchMatch? {
@@ -119,9 +130,11 @@ public struct VTSearch: Sendable {
         guard layout == newLayout else {
             layout = newLayout
             matches = pattern.isEmpty ? [] : Self.find(pattern, in: screen, rows: first..<first + count).reversed()
+            maxRowSpan = Self.maxRowSpan(of: matches)
             selectedIndex = nil
             selection = nil
             searchedTop = gridTop
+            revision += 1
             return
         }
         guard !pattern.isEmpty else { return }
@@ -134,8 +147,14 @@ public struct VTSearch: Sendable {
             start = Self.lineStart(start - 1, in: screen, first: first)
         }
         let kept = matches.filter { $0.start.row >= first && $0.start.row < start }
-        let fresh = Self.find(pattern, in: screen, rows: start..<first + count)
-        matches = fresh.reversed() + kept
+        let fresh = Array(Self.find(pattern, in: screen, rows: start..<first + count).reversed())
+        // Newest first, so the hits searched again were a prefix: compare only those and the count kept.
+        let searchedAgain = matches.prefix { $0.start.row >= start }
+        if kept.count != matches.count - searchedAgain.count || !searchedAgain.elementsEqual(fresh) {
+            revision += 1
+        }
+        matches = fresh + kept
+        maxRowSpan = max(maxRowSpan, Self.maxRowSpan(of: fresh))
         searchedTop = gridTop
 
         guard let selected = selection else { return }

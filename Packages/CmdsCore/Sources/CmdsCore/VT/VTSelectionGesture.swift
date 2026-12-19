@@ -284,15 +284,16 @@ extension VTSession {
 
     /// The selected columns of each row of the shown grid that has any, for drawing.
     public func visibleSelection() -> [(row: Int, columns: ClosedRange<Int>)] {
-        withTerminal { terminal in
-            let screen = terminal.screen
-            guard let selection = screen.selection else { return [] }
-            let top = screen.screenRowCount - screen.rows
-            return (0..<screen.rows).compactMap { row in
-                guard let part = selection.containedRow(top + row, columns: screen.columns) else { return nil }
-                let first = min(part.start.column, part.end.column), last = max(part.start.column, part.end.column)
-                return (row, first...last)
-            }
+        withTerminal { Self.selectionRows(of: $0.screen) }
+    }
+
+    static func selectionRows(of screen: VTScreen) -> [(row: Int, columns: ClosedRange<Int>)] {
+        guard let selection = screen.selection else { return [] }
+        let top = screen.screenRowCount - screen.rows
+        return (0..<screen.rows).compactMap { row in
+            guard let part = selection.containedRow(top + row, columns: screen.columns) else { return nil }
+            let first = min(part.start.column, part.end.column), last = max(part.start.column, part.end.column)
+            return (row, first...last)
         }
     }
 
