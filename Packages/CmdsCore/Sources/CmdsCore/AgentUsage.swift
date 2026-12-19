@@ -167,6 +167,9 @@ public struct AgentUsage: Codable, Equatable, Sendable {
     /// Codex: its last turn ended in an error (from its session file, `CodexRollout.Snapshot.turnError`); nil once
     /// a new turn starts (#919). Claude Code's are read from its screen (`AgentTurnError`).
     public var turnError: TurnError?
+    /// Claude Code: its last tool calls, oldest first (`AgentStep`, #1096), read from its transcript by the status-line
+    /// hook. Nil when not reported.
+    public var steps: [AgentStep]?
 
     public init(agent: AgentKind, model: String? = nil, effort: String? = nil, sessionID: String? = nil,
                 contextUsedPercent: Double? = nil, contextTokens: Int? = nil, contextWindow: Int? = nil,
@@ -215,7 +218,7 @@ public struct AgentUsage: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case agent, model, effort, sessionID, contextUsedPercent, contextTokens, contextWindow, contextOver200k
         case costUSD, sessionDurationMs, apiDurationMs, linesAdded, linesRemoved, cacheHitRatio, cacheWarm
-        case inputTokens, cachedInputTokens, outputTokens, reasoningTokens, limits, plan, updatedAt, stale, turnError
+        case inputTokens, cachedInputTokens, outputTokens, reasoningTokens, limits, plan, updatedAt, stale, turnError, steps
     }
 
     /// Lenient: a field of the wrong type is dropped instead of failing the whole record; a missing
@@ -246,6 +249,7 @@ public struct AgentUsage: Codable, Equatable, Sendable {
         updatedAt = c.lenientDate(.updatedAt) ?? Date()
         stale = c.lenientBool(.stale)
         turnError = try? c.decodeIfPresent(TurnError.self, forKey: .turnError)
+        steps = (try? c.decodeIfPresent([AgentStep].self, forKey: .steps)).flatMap { $0 }?.filter { !$0.tool.isEmpty }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -274,6 +278,7 @@ public struct AgentUsage: Codable, Equatable, Sendable {
         try c.encode(updatedAt.timeIntervalSince1970, forKey: .updatedAt)
         if stale == true { try c.encode(true, forKey: .stale) }
         try c.encodeIfPresent(turnError, forKey: .turnError)
+        try c.encodeIfPresent(steps, forKey: .steps)
     }
 }
 

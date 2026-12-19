@@ -5055,6 +5055,17 @@
         }
       }
     },
+    "last step %@" : {
+      "comment" : "iPhone: agent summary for VoiceOver (#1096)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後の操作 %@"
+          }
+        }
+      }
+    },
     "The request from Siri or Shortcuts was not sent: the Mac could not be reached in time." : {
       "comment" : "Assistant screen: a shortcut's request expired",
       "localizations" : {

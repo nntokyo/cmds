@@ -75,6 +75,11 @@ struct AgentSummaryLine: View {
             if let accountLimit, accountLimit.resetsAt > Date() {
                 Text(Self.resetText(accountLimit)).foregroundStyle(.orange).lineLimit(1)
             }
+            // What the agent did last (#1096): its latest tool calls, newest last.
+            if let steps = usage.steps, !steps.isEmpty, !usage.isStale {
+                Text(verbatim: steps.suffix(3).map(\.summary).joined(separator: " → "))
+                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+            }
         }
         .font(.caption2.monospacedDigit())
         .opacity(usage.isStale ? 0.6 : 1)
@@ -86,6 +91,7 @@ struct AgentSummaryLine: View {
         var text = AgentFormat.summary(usage, limits: limits, strings: .localized)
         if let account { text += ", " + String(localized: "account \(account)") }
         if let accountLimit, accountLimit.resetsAt > Date() { text += ", " + Self.resetText(accountLimit) }
+        if let step = usage.steps?.last, !usage.isStale { text += ", " + String(localized: "last step \(step.summary)") }
         return usage.isStale ? String(localized: "\(text), idle") : text
     }
 
