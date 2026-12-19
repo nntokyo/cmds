@@ -315,6 +315,14 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    (screen row plus `removedRows`, the rows gone from the top), so it stays on its text as rows scroll into the
    history; points on evicted rows read as the top left cell (libghostty moves pruned pins there, per page rather
    than per row), a resize maps them through the reflow, and switching screens clears it, as in libghostty.
+   The app's gestures are wired (`VTSelectionGesture`, `SelectionGesture.zig` with its tests, in `VTTerminalView`):
+   single, double and triple clicks (cell, word, line) and their drags with the 60% cell threshold, Option for a
+   rectangle, Shift-click extending after the double-click interval, the selection drawn under the text, cleared
+   by a key or input method composition that sends something; a right click selects the word for the menu; ⌘C
+   copies `selectionText`, Select All selects history and screen. While the program reports the mouse, presses,
+   releases and moves go to it (`VTSession.mouse`) and Shift selects instead. Not yet: scrolling while a drag
+   passes the edge (needs step 7's scrolling; the view shows the grid only), wheel reports, Force Touch word
+   selection, double-click on a link, click-to-move the cursor at a prompt and copy-on-select (off on macOS).
 7. **Search and links** (CmdsCore model; app highlights, hover and clicks): the find bar's search over history and
    screen off the main thread (plain text, ASCII case-insensitive, hits counted and selected from the bottom and
    updated as output arrives, as libghostty reports them through `searchDidUpdate`), OSC 8 links and detected URLs
