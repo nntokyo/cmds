@@ -123,6 +123,11 @@ final class AppController {
     /// directory; written with the session when `agentHistoryDirty`.
     var agentHistory = AppController.loadAgentHistory()
     var agentHistoryDirty = false
+    /// Agent turns with their cost (AppController+AgentTurns, #1096), from `agent-turns.json`; written with the session.
+    var agentTurns = AppController.loadAgentTurns()
+    var agentTurnsDirty = false
+    var agentTurnTracker = AgentTurnTracker()
+    var agentTurnTimer: Timer?
     /// `TagHandover` records (saved in `session.json`, #919).
     var tagSessions: [TagHandover.Record] = []
     /// The pull request of each workspace's branch (#174 G16).
@@ -1092,6 +1097,7 @@ final class AppController {
         saveWorkItem = nil
         PerfProbe.measure("session.save") { SessionStore.save(sessionState()) }
         PerfProbe.measure("session.agentHistory") { saveAgentHistoryIfNeeded() }
+        saveAgentTurnsIfNeeded()
     }
 
     // MARK: - Internals
