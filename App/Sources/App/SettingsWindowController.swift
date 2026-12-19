@@ -29,6 +29,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let contextPopup = NSPopUpButton()
     private let autoCompactCheckbox = NSButton(checkboxWithTitle: String(localized: "Compact automatically", comment: "Settings › Agents › Orchestration (#865)"), target: nil, action: nil)
     private let teamAnswerCheckbox = NSButton(checkboxWithTitle: String(localized: "Let a managing agent answer agents’ questions", comment: "Settings › Agents › Orchestration (#838)"), target: nil, action: nil)
+    /// Settings › Agents: checkpoints at each Claude Code prompt (#1096).
+    private let checkpointsCheckbox = NSButton(checkboxWithTitle: String(localized: "Checkpoint the project at each prompt", comment: "Settings › Agents (#1096)"), target: nil, action: nil)
     private let recoveryCheckbox = NSButton(checkboxWithTitle: String(localized: "Carry on after API and network errors", comment: "Settings › Agents › Orchestration (#904)"), target: nil, action: nil)
     private let menuBarCheckbox = NSButton(checkboxWithTitle: String(localized: "Show in menu bar"), target: nil, action: nil)
     private let inspectableCheckbox = NSButton(checkboxWithTitle: String(localized: "Allow Safari's Web Inspector"), target: nil, action: nil)
@@ -248,6 +250,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         teamAnswerCheckbox.action = #selector(teamAnswerToggled)
         recoveryCheckbox.target = self
         recoveryCheckbox.action = #selector(recoveryToggled)
+        checkpointsCheckbox.target = self
+        checkpointsCheckbox.action = #selector(checkpointsToggled)
         teamTextCheckbox.target = self
         teamTextCheckbox.action = #selector(teamTextToggled)
         memoryWarningCheckbox.target = self
@@ -397,6 +401,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "A Claude Code agent stopped on an API or network error for 3 minutes gets “Please carry on from where you stopped.” typed in, once per error and at most 3 times an hour: only at an empty input box, never over a prompt or while you type. Sign-in errors and limits are left to you and to account switching.", comment: "Settings › Agents › Orchestration (#904)"))],
             [NSGridCell.emptyContentView, teamAnswerCheckbox],
             [NSGridCell.emptyContentView, Self.note(String(localized: "An agent in a cmds pane may answer a Claude Code question shown in another pane with `cmds team answer`: one question with one choice, checked on screen again before Return. Permission prompts are never answered. Off: only you answer questions. It applies to every cmds pane, and agents often ask a question to confirm an action with you: turn it on only when you trust every agent in your panes to answer for you.", comment: "Settings › Agents › Orchestration (#838)"))],
+            [Self.label(String(localized: "Checkpoints:", comment: "Settings › Agents (#1096)")), checkpointsCheckbox],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "When you send a prompt to Claude Code in a git project, cmds saves the project’s files (not ignored ones) in the repository without touching your commits, branches or staged changes. Pane › Restore Checkpoint… brings them back; new files go to the Trash.", comment: "Settings › Agents (#1096)"))],
             [Self.label(String(localized: "Claude accounts:")), accountsButton],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Several of your own Claude Code accounts: when one hits its limit, continue the session with the next."))],
             [Self.label(String(localized: "Antigravity limits:", comment: "Settings › Agents")), agySetupButton],
@@ -851,6 +857,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         contextPopup.selectItem(withTag: Int((Double(TeamBoardSource.contextThreshold) / 5).rounded()) * 5)
         autoCompactCheckbox.state = ContextWatchRunner.enabled ? .on : .off
         recoveryCheckbox.state = RecoveryRunner.enabled ? .on : .off
+        checkpointsCheckbox.state = AppSettings.shared.agentCheckpoints ? .on : .off
         teamAnswerCheckbox.state = AppController.teamAnswerEnabled ? .on : .off
         for (item, checkbox) in sidebarItemCheckboxes { checkbox.state = settings.sidebar(item) ? .on : .off }
         for (option, checkbox) in menuBarOptionCheckboxes {
@@ -951,6 +958,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func teamAnswerToggled() {
         AppSettings.shared.defaults.set(teamAnswerCheckbox.state == .on, forKey: AppController.teamAnswerKey)
+    }
+
+    @objc private func checkpointsToggled() {
+        AppSettings.shared.agentCheckpoints = checkpointsCheckbox.state == .on
     }
 
     @objc private func recoveryToggled() {

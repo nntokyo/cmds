@@ -105,7 +105,13 @@ extension AppController {
         // The idle notice (`atPrompt`) leaves the pane idle, as `Stop` did: `ClaudeHook.Event.hookState`.
         let state = event.hookState
         switch event {
-        case .needsInput, .atPrompt, .finished, .working: break
+        case .needsInput, .atPrompt, .finished: break
+        case .working:
+            // A checkpoint as the turn starts (#1096). Named by the pane, never by the prompt: prompts never leave
+            // Claude Code (`ClaudeHook.forwardedInput`).
+            if input["hook_event_name"]?.stringValue == "UserPromptSubmit" {
+                takeCheckpoint(pane, title: String(localized: "Before a prompt in \(pane.title)", comment: "Checkpoint name (#1096): pane title"))
+            }
         case .ended:
             pane.agentSignals.endedAt = now
             // Claude Code exited: its status-line usage goes with it (like a watched process exiting).

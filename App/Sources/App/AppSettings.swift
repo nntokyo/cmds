@@ -114,6 +114,7 @@ final class AppSettings: NSObject {
     static let showInMenuBarKey = "ShowInMenuBar"
     static let browserInspectableKey = "BrowserInspectable"
     static let memoryWarningKey = "MemoryWarning"
+    static let agentCheckpointsKey = "AgentCheckpoints"
     static let browserOpensTabsKey = "BrowserOpensTabs"
     static let workspaceProfilesKey = "BrowserWorkspaceProfiles"
     static let chromeBookmarksKey = "BrowserChromeBookmarks"
@@ -131,7 +132,7 @@ final class AppSettings: NSObject {
     static let chatZoomKey = "ChatTextZoom"
     static let deviceEnergySaverKey = "DeviceEnergySaver"
     private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey,
-                               showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey,
+                               showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey, agentCheckpointsKey,
                                browserOpensTabsKey, chromeBookmarksKey, chromeProfileKey, suspendTabsKey,
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
                                customShortcutsKey, workspaceProfilesKey, treeExcludedKey,
@@ -290,6 +291,13 @@ final class AppSettings: NSObject {
     var passwordNeverSites: [String] {
         get { defaults.stringArray(forKey: Self.passwordNeverKey) ?? [] }
         set { set(newValue.isEmpty ? nil : Array(Set(newValue)).sorted(), forKey: Self.passwordNeverKey) }
+    }
+
+    /// Settings › Agents › Checkpoints (#1096): a checkpoint of a git project at each Claude Code prompt. On unless
+    /// turned off.
+    var agentCheckpoints: Bool {
+        get { defaults.object(forKey: Self.agentCheckpointsKey) as? Bool ?? true }
+        set { set(newValue ? nil : false, forKey: Self.agentCheckpointsKey) }
     }
 
     /// Devices › Energy saver (#1097): emulators start with less memory and fewer cores, and devices cmds started shut

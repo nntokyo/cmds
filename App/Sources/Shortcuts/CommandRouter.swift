@@ -401,6 +401,12 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         guard let pane = controller.focusedPane, controller.requestResume(pane) == nil else { return NSSound.beep() }
     }
 
+    /// Pane › Restore Checkpoint… (#1096): the focused terminal's project back to before an agent's turn.
+    @objc func restoreCheckpoint(_ sender: Any?) {
+        guard let pane = focusedTerminalPane else { return NSSound.beep() }
+        controller.chooseCheckpoint(for: pane)
+    }
+
     @objc func resumeAllAgentSessions(_ sender: Any?) {
         _ = try? controller.resumeAgentSessions(paneID: nil, all: true)
     }
@@ -606,6 +612,8 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
             return controller.focusedPane?.chatView != nil || focusedTerminalPane != nil || focusedBrowser != nil
         case #selector(exportScrollback(_:)):
             return focusedTerminalPane != nil
+        case #selector(restoreCheckpoint(_:)):
+            return focusedTerminalPane.map { $0.ssh == nil && $0.workingDirectory != nil } ?? false
         case #selector(findNext(_:)), #selector(findPrevious(_:)):
             if let chat = controller.focusedPane?.chatView { return chat.find.isOpen }
             if let pane = focusedTerminalPane { return pane.find.isOpen }

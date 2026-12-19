@@ -17733,6 +17733,226 @@
         }
       }
     },
+    "Checkpoint the project at each prompt" : {
+      "comment": "Settings › Agents (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロンプトごとにプロジェクトのチェックポイントを保存"
+          }
+        }
+      }
+    },
+    "Checkpoints:" : {
+      "comment": "Settings › Agents (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックポイント："
+          }
+        }
+      }
+    },
+    "When you send a prompt to Claude Code in a git project, cmds saves the project’s files (not ignored ones) in the repository without touching your commits, branches or staged changes. Pane › Restore Checkpoint… brings them back; new files go to the Trash." : {
+      "comment": "Settings › Agents (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git のプロジェクトで Claude Code にプロンプトを送ると、cmds はプロジェクトのファイル（無視されているものを除く）をリポジトリに保存します。コミット、ブランチ、ステージした変更には触れません。ペイン › チェックポイントを復元… で戻せます。その後に増えたファイルはゴミ箱に移します。"
+          }
+        }
+      }
+    },
+    "Restore Checkpoint…" : {
+      "comment": "Pane menu (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックポイントを復元…"
+          }
+        }
+      }
+    },
+    "No checkpoints yet" : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックポイントはまだありません"
+          }
+        }
+      }
+    },
+    "A checkpoint is saved when you send a prompt to Claude Code in a git project (Settings › Agents › Checkpoints)." : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git のプロジェクトで Claude Code にプロンプトを送ると保存されます（設定 › エージェント › チェックポイント）。"
+          }
+        }
+      }
+    },
+    "Restore the project to before…" : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトを次の時点の前に戻す…"
+          }
+        }
+      }
+    },
+    "Each checkpoint is the project’s files when that prompt was sent." : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各チェックポイントは、そのプロンプトを送ったときのプロジェクトのファイルです。"
+          }
+        }
+      }
+    },
+    "Continue…" : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "続ける…"
+          }
+        }
+      }
+    },
+    "Nothing to restore" : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻すものはありません"
+          }
+        }
+      }
+    },
+    "The files are the same as at that checkpoint." : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルはそのチェックポイントと同じです。"
+          }
+        }
+      }
+    },
+    "Restore %lld files?" : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個のファイルを戻しますか？"
+          }
+        }
+      }
+    },
+    "The files go back to how they were before “%@”. Files added since go to the Trash. Your commits, branches and staged changes stay as they are, and a checkpoint of the files as they are now is saved first, so this can be undone.\n\n%@" : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルを「%1$@」の前の状態に戻します。その後に増えたファイルはゴミ箱に移します。コミット、ブランチ、ステージした変更はそのままです。先に今のファイルのチェックポイントを保存するので、元に戻せます。\n\n%2$@"
+          }
+        }
+      }
+    },
+    "Restore" : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻す"
+          }
+        }
+      }
+    },
+    "Restored" : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻しました"
+          }
+        }
+      }
+    },
+    "%lld files restored." : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個のファイルを戻しました。"
+          }
+        }
+      }
+    },
+    "%lld files restored; %lld added since are in the Trash." : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 個のファイルを戻しました。その後に増えた %2$lld 個はゴミ箱にあります。"
+          }
+        }
+      }
+    },
+    "Could not restore" : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻せませんでした"
+          }
+        }
+      }
+    },
+    "Left as they are (ignored now, or a folder now): %@" : {
+      "comment": "Restore Checkpoint (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "そのままにしたもの（今は無視されているか、今はフォルダー）：%@"
+          }
+        }
+      }
+    },
+    "Before a prompt in %@" : {
+      "comment" : "Checkpoint name (#1096): pane title",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ でプロンプトを送る前"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {
