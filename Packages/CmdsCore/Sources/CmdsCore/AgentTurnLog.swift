@@ -86,10 +86,15 @@ public struct AgentTurnLog: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey { case version, turns }
 
+    /// A file of a newer version, or without `turns`, is not read (it is moved aside rather than overwritten).
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let decoded = try c.decodeIfPresent([AgentTurn].self, forKey: .turns) ?? []
-        self.init(turns: decoded)
+        let fileVersion = try c.decode(Int.self, forKey: .version)
+        guard fileVersion <= Self.currentVersion else {
+            throw DecodingError.dataCorruptedError(forKey: .version, in: c,
+                                                   debugDescription: "agent-turns.json version \(fileVersion) is newer")
+        }
+        self.init(turns: try c.decode([AgentTurn].self, forKey: .turns))
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -123,9 +128,13 @@ public struct AgentTurnTracker: Sendable {
 
     struct Open: Sendable {
         var turn: AgentTurn
-        /// The session total when the turn started (nil: unknown, the turn's own reports start from 0).
+        /// The pane's last session total when the prompt was sent, of `turn.sessionID` (nil: none known).
+        var baseline: Double?
+        /// The total the turn's cost counts from, set by its first report.
         var startCost: Double?
         var lastCost: Double?
+        /// A report arrived during the turn: without one the cost is unknown, not 0.
+        var reported = false
         var finishedAt: Date?
     }
 
@@ -135,43 +144,57 @@ public struct AgentTurnTracker: Sendable {
 
     public var openPaneIDs: [String] { Array(open.keys) }
 
-    /// A prompt was sent in `paneID`. Returns the pane's previous turn, now complete.
+    /// A prompt was sent in `paneID`. `usage`: the pane's last report of this agent, if any. Returns the pane's
+    /// previous turn, now complete.
     public mutating func begin(paneID: String, at now: Date, usage: AgentUsage?, agent: AgentKind,
                                context: Context) -> AgentTurn? {
         let previous = close(paneID: paneID, at: now)
-        let turn = AgentTurn(agent: usage?.agent ?? agent, startedAt: now, endedAt: now, workspace: context.workspace,
+        let usage = usage?.agent == agent ? usage : nil
+        let turn = AgentTurn(agent: agent, startedAt: now, endedAt: now, workspace: context.workspace,
                              pane: context.pane, paneID: paneID, account: context.account, model: usage?.model,
                              sessionID: usage?.sessionID)
-        open[paneID] = Open(turn: turn, startCost: usage?.costUSD, lastCost: usage?.costUSD)
+        open[paneID] = Open(turn: turn, baseline: usage?.costUSD)
         return previous
     }
 
     /// A status-line report of the pane's agent. Returns a turn it completes: the turn was finished longer than
-    /// `settle` ago, or the report is from another session (the old one's turn ends there).
+    /// `settle` ago, or the report is from another session than the turn's earlier reports (the turn ends there).
     public mutating func report(paneID: String, usage: AgentUsage, at now: Date) -> AgentTurn? {
-        guard var current = open[paneID] else { return nil }
+        guard var current = open[paneID], usage.agent == current.turn.agent else { return nil }
         if let finished = current.finishedAt, now.timeIntervalSince(finished) > Self.settle {
             return close(paneID: paneID, at: now)
         }
         if let session = current.turn.sessionID, let reported = usage.sessionID, session != reported {
-            // A new session (`/clear`, a resume): its totals start again, so the turn's cost so far is all it gets.
-            return close(paneID: paneID, at: now)
+            // Not yet reported: the prompt went to a new session (`/clear`, a resume) and the pane's last figures
+            // were the old one's. Otherwise the session changed during the turn: what it reported so far is all.
+            guard !current.reported else { return close(paneID: paneID, at: now) }
+            current.turn.sessionID = reported
+            current.baseline = nil
         }
         current.turn.sessionID = current.turn.sessionID ?? usage.sessionID
         current.turn.model = usage.model ?? current.turn.model
         if let cost = usage.costUSD {
-            if current.startCost == nil, current.lastCost == nil {
-                // No total when the prompt was sent: a session that began with this turn counts from 0; an older one
-                // (cmds started meanwhile) from this first report, so its earlier turns are not counted here.
-                let sessionAge = usage.sessionDurationMs.map { TimeInterval($0) / 1000 }
-                let elapsed = now.timeIntervalSince(current.turn.startedAt)
-                current.startCost = sessionAge.map { $0 <= elapsed + Self.newSessionSlack } == true ? 0 : cost
+            if !current.reported {
+                current.startCost = current.baseline ?? (Self.beganWithTurn(usage, turnStart: current.turn.startedAt,
+                                                                              now: now) ? 0 : cost)
+                current.reported = true
             }
             current.lastCost = cost
         }
         if current.finishedAt == nil { current.turn.endedAt = max(current.turn.endedAt, now) }
         open[paneID] = current
         return nil
+    }
+
+    /// With no total from before the prompt: whether the session began with this turn (count from 0) or is older,
+    /// e.g. cmds started meanwhile (count from this report, so earlier turns are not counted here). The session's
+    /// time waiting for the API is at most the turn's for a new session, however long it sat at its first prompt;
+    /// without it, the session's age.
+    static func beganWithTurn(_ usage: AgentUsage, turnStart: Date, now: Date) -> Bool {
+        let elapsed = now.timeIntervalSince(turnStart) + newSessionSlack
+        if let api = usage.apiDurationMs { return TimeInterval(api) / 1000 <= elapsed }
+        if let age = usage.sessionDurationMs { return TimeInterval(age) / 1000 <= elapsed }
+        return false
     }
 
     /// The agent finished the turn (`Stop`). The turn stays open for the reports that follow (`settle`).
@@ -187,7 +210,7 @@ public struct AgentTurnTracker: Sendable {
     public mutating func close(paneID: String, at now: Date) -> AgentTurn? {
         guard let current = open.removeValue(forKey: paneID) else { return nil }
         var turn = current.turn
-        if let last = current.lastCost {
+        if current.reported, let last = current.lastCost {
             let start = current.startCost ?? 0
             // A total lower than at the start: the agent restarted its count; what it reports is all this turn's.
             turn.costUSD = last >= start ? last - start : last
@@ -218,7 +241,7 @@ public enum AgentTurnLogStore {
     }
 
     public static func load(from url: URL, now: Date = Date()) -> Loaded {
-        switch StoredFile.load(AgentTurnLog.self, from: url, decoder: decoder, now: now) {
+        switch StoredFile.load(AgentTurnLog.self, from: url, now: now) {
         case .missing: return Loaded(log: AgentTurnLog())
         case .loaded(let log): return Loaded(log: log)
         case .unreadable(let error, .success(let moved)): return Loaded(log: AgentTurnLog(), error: error, movedAside: moved)
@@ -229,16 +252,23 @@ public enum AgentTurnLogStore {
     public static func save(_ log: AgentTurnLog, to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        encoder.dateEncodingStrategy = .iso8601
         let fm = FileManager.default
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try encoder.encode(log).write(to: url, options: [.atomic])
-        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-    }
-
-    static var decoder: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
+        let data = try encoder.encode(log)
+        // Written private from the start (an atomic write would leave the file readable by others until a chmod),
+        // then moved over the old one.
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(fileName).\(UUID().uuidString)")
+        let fd = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: data)
+            try handle.synchronize()
+            try handle.close()
+            guard rename(temporary.path, url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        } catch {
+            try? fm.removeItem(at: temporary)
+            throw error
+        }
     }
 }

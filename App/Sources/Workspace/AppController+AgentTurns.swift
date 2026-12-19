@@ -28,6 +28,7 @@ extension AppController {
         do {
             try AgentTurnLogStore.save(agentTurns, to: AgentTurnLogStore.url())
         } catch {
+            agentTurnsDirty = true // tried again with the next save
             NSLog("cmds: failed to save the agent turn log: \(error)")
         }
     }
