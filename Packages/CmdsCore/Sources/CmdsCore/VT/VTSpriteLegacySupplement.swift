@@ -82,7 +82,7 @@ enum VTSpriteLegacySupplement {
         case 0x1CE51...0x1CE8F: separatedSextants(cp, &c)
         // One sixteenth blocks, four by four from the upper left.
         case 0x1CE90...0x1CE9F:
-            let n = Int(cp - 0x1CE90), x = n % 4, y = n / 4
+            let n = Int(cp) - 0x1CE90, x = n % 4, y = n / 4
             sixteenth(x, x + 1, y, y + 1)
         case 0x1CEA0: sixteenth(2, 4, 3, 4)
         case 0x1CEA1: sixteenth(1, 4, 3, 4)
@@ -105,7 +105,7 @@ enum VTSpriteLegacySupplement {
     }
 
     /// Zig's `@divFloor`.
-    static func floorDiv(_ a: Int, _ b: Int) -> Int {
+    private static func floorDiv(_ a: Int, _ b: Int) -> Int {
         let q = a / b
         return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q
     }
@@ -132,7 +132,7 @@ enum VTSpriteLegacySupplement {
 
     /// The cell in two columns of four rows.
     static func octant(_ cp: UInt32, _ m: VTFontMetrics, _ c: inout VTSpriteCanvas) {
-        let index = Int(cp - 0x1CD00)
+        let index = Int(cp) - 0x1CD00
         guard octants.indices.contains(index) else { return }
         let bits = octants[index]
         for row in 0..<4 {
@@ -145,7 +145,7 @@ enum VTSpriteLegacySupplement {
     /// Four blocks with a gap of a twelfth of the width (at least a pixel) around and twice that between them;
     /// the codepoint's low four bits are the upper left, upper right, lower left and lower right.
     static func separatedQuadrants(_ cp: UInt32, _ c: inout VTSpriteCanvas) {
-        let quad = Int(cp - 0x1CC20) & 0xF
+        let quad = (Int(cp) - 0x1CC20) & 0xF
         let width = c.width, height = c.height
         let gap = max(1, width / 12)
         let midGapX = gap * 2 + width % 2, midGapY = gap * 2 + height % 2
@@ -161,7 +161,7 @@ enum VTSpriteLegacySupplement {
     /// Six blocks in two columns of three rows, separated as the quadrants, the leftover height in the middle row;
     /// the codepoint's low six bits are the blocks from the upper left, row by row.
     static func separatedSextants(_ cp: UInt32, _ c: inout VTSpriteCanvas) {
-        let sex = Int(cp - 0x1CE50) & 0x3F
+        let sex = (Int(cp) - 0x1CE50) & 0x3F
         let width = c.width, height = c.height
         let gap = max(1, width / 12)
         let midGapX = gap * 2 + width % 2
