@@ -8,7 +8,7 @@ public struct VTSearchHighlight: Equatable, Sendable {
     public var selected: Bool
 }
 
-/// The cells of a hit on one row shown (0 = the top grid row) and whether it is the selected hit.
+/// The cells of a hit on one row shown (0 = the viewport's top row) and whether it is the selected hit.
 public struct VTSearchRowHighlight: Equatable, Sendable {
     public var row: Int
     public var columns: Range<Int>
@@ -31,7 +31,7 @@ extension VTSession {
     }
 
     /// Called on the callback queue when the hits or the selected hit to draw changed (also when the figures
-    /// `onSearchUpdate` reports did not), so the view redraws them.
+    /// `onSearchUpdate` reports did not), or the viewport scrolled to the selected hit, so the view redraws.
     public var onSearchHighlightsChange: (() -> Void)? {
         get { searchRunner.onHighlightsChange }
         set { searchRunner.onHighlightsChange = newValue }
@@ -44,7 +44,8 @@ extension VTSession {
     }
 
     /// Selects the next (older, up) or previous (newer, down) hit, wrapping around; the first `next` selects the
-    /// newest hit, the first previous the oldest.
+    /// newest hit, the first previous the oldest. A hit with no cell in the viewport is scrolled to the viewport's top
+    /// (or as close as it goes), as libghostty's `TerminalSearch.select` scrolls with `if_needed`.
     public func navigateSearch(next: Bool) {
         searchRunner.select(next ? .next : .previous, in: self)
     }
@@ -71,8 +72,8 @@ extension VTSession {
         return Self.highlights(of: search, first: first, screenRows: rows)
     }
 
-    /// The hits on the rows shown (the grid: the view follows the output), as cell ranges per grid row, for the
-    /// view to draw (libghostty's `search-background` and `search-selected-background`).
+    /// The hits on the rows shown (the viewport), as cell ranges per viewport row, for the view to draw
+    /// (libghostty's `search-background` and `search-selected-background`).
     public func visibleSearchHighlights() -> [VTSearchRowHighlight] {
         visibleFrame().hits
     }
@@ -85,24 +86,23 @@ extension VTSession {
         let search = searchRunner.published
         let frame = withTerminal { terminal in
             let screen = terminal.screen
-            let layout: (first: Int, gridTop: Int, rows: Int, columns: Int)? = search.flatMap {
+            let layout: (first: Int, viewportTop: Int, rows: Int, columns: Int)? = search.flatMap {
                 $0.rowsAreValid(in: screen)
-                    ? (VTSearch.firstRow(of: screen), VTSearch.rowCount(of: screen) - screen.rows, screen.rows,
-                       screen.columns)
+                    ? (VTSearch.firstRow(of: screen), screen.viewportTop, screen.rows, screen.columns)
                     : nil
             }
-            return (rows: screen.styledRows(), selection: Self.selectionRows(of: screen), layout: layout)
+            return (rows: screen.viewportStyledRows(), selection: Self.selectionRows(of: screen), layout: layout)
         }
         guard let search, let layout = frame.layout else { return (frame.rows, frame.selection, []) }
         return (frame.rows, frame.selection, Self.rowHighlights(of: search, layout: layout))
     }
 
     private static func rowHighlights(of search: VTSearch,
-                                      layout: (first: Int, gridTop: Int, rows: Int, columns: Int))
+                                      layout: (first: Int, viewportTop: Int, rows: Int, columns: Int))
         -> [VTSearchRowHighlight] {
         guard layout.rows > 0, layout.columns > 0 else { return [] }
         var out: [VTSearchRowHighlight] = []
-        let rows = layout.gridTop..<layout.gridTop + layout.rows
+        let rows = layout.viewportTop..<layout.viewportTop + layout.rows
         for hit in Self.highlights(of: search, first: layout.first, screenRows: rows) {
             let top = max(hit.match.start.row, rows.lowerBound), bottom = min(hit.match.end.row, rows.upperBound - 1)
             guard top <= bottom else { continue }
@@ -111,7 +111,7 @@ extension VTSession {
                 let to = row == hit.match.end.row ? hit.match.end.column : layout.columns - 1
                 let lower = min(max(from, 0), layout.columns), upper = min(max(to + 1, lower), layout.columns)
                 guard lower < upper else { continue }
-                out.append(VTSearchRowHighlight(row: row - layout.gridTop, columns: lower..<upper,
+                out.append(VTSearchRowHighlight(row: row - layout.viewportTop, columns: lower..<upper,
                                                 selected: hit.selected))
             }
         }
@@ -220,7 +220,26 @@ final class VTSearchRunner: @unchecked Sendable {
             // Reported even when the same hit stays selected, as libghostty's search thread forgets the selection
             // it reported after a select (Thread.zig), so the find bar shows it again.
             if current?.select(direction, in: Self.screen(of: session)) == true { notifyAlways = true }
+            let scrolled = current.map { Self.scrollToSelected($0, in: session) } ?? false
             publish(to: session)
+            if scrolled { session.deliver { [weak self] in self?.onHighlightsChange?() } }
+        }
+    }
+
+    /// Scrolls the viewport so the selected hit's first row is its top (or as close as it goes) unless a cell of the
+    /// hit is in it already (`TerminalSearch.select` with `if_needed`); returns whether it moved. Nothing moves when
+    /// the screen's rows no longer mean what the hits' rows meant (the next update follows).
+    private static func scrollToSelected(_ search: VTSearch, in session: VTSession) -> Bool {
+        guard let match = search.selectedMatch else { return false }
+        return session.updateTerminal { terminal in
+            guard search.rowsAreValid(in: terminal.screen) else { return false }
+            let first = VTSearch.firstRow(of: terminal.screen)
+            let start = match.start.row - first, end = match.end.row - first
+            let top = terminal.screen.viewportTop
+            if start < top + terminal.screen.rows, end >= top { return false }
+            let before = (top, terminal.screen.viewportIsActive)
+            terminal.screen.scrollViewport(.row(start))
+            return before != (terminal.screen.viewportTop, terminal.screen.viewportIsActive)
         }
     }
 

@@ -464,8 +464,12 @@ final class VTSessionSearchTests: XCTestCase {
         session.onSearchHighlightsChange = { lock.withLock { redraws += 1 } }
         session.navigateSearch(next: true)
         waitFor([2, 1])
+        // The older hit is in the history: the viewport scrolls so it is the top row (TerminalSearch.select).
+        XCTAssertEqual(session.scrollbar().offset, 0)
+        XCTAssertFalse(session.viewportIsActive)
+        XCTAssertEqual(session.visibleText(), "Fizz\nBuzz")
         XCTAssertEqual(session.visibleSearchHighlights(),
-                       [VTSearchRowHighlight(row: 0, columns: 0..<4, selected: false)])
+                       [VTSearchRowHighlight(row: 0, columns: 0..<4, selected: true)])
         let deadline2 = Date().addingTimeInterval(5)
         while Date() < deadline2, lock.withLock({ redraws }) == 0 { usleep(10_000) }
         XCTAssertGreaterThan(lock.withLock { redraws }, 0, "a new selected hit asks for a redraw")
@@ -475,6 +479,7 @@ final class VTSessionSearchTests: XCTestCase {
         session.navigateSearch(next: false)
         waitFor([2, 0])
         XCTAssertEqual(session.searchState?.needle, "fizz", "a needle differing in case keeps the search")
+        XCTAssertTrue(session.viewportIsActive, "a hit on the grid's top row scrolls back to the output")
         // One hit: selecting it again reports the same figures again (libghostty's search thread does).
         session.search("bang")
         waitFor([1, nil])

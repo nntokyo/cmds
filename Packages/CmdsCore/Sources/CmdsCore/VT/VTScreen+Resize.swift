@@ -23,6 +23,9 @@ extension VTScreen {
         // The selection's points as screen rows (the shown screen's history, then its grid).
         let selected = selectionPoints ?? []
         var movedSelection: [Position?] = []
+        // The primary screen's viewport top moves with its row's text too (libghostty's viewport pin is tracked).
+        let viewport: Position? = onAlternateScreen ? inactive.viewportRow.map { ($0, 0) } : viewportScreenRow.map { ($0, 0) }
+        var movedViewport: Position?
 
         if onAlternateScreen {
             // Shown: the alternate screen with the cursor. Kept aside: the primary screen, anchored on its last
@@ -36,13 +39,15 @@ extension VTScreen {
             let lastText = inactive.grid.lastIndex { !Self.isBlank($0) } ?? 0
             let anchor: Mark = if let s = inactive.saved, s.row >= lastText { (s.row, s.column, s.wrap) } else { (lastText, 0, false) }
             let primary = reflow(grid: inactive.grid, cursor: anchor, saved: inactive.saved, rows: newRows,
-                                 columns: newColumns)
+                                 columns: newColumns, extra: viewport.map { [$0] } ?? [])
             inactive.grid = primary.grid
             inactive.saved = primary.saved
+            movedViewport = primary.extra.first ?? nil
         } else {
             let primary = reflow(grid: grid, cursor: cursor, saved: saved, rows: newRows, columns: newColumns,
-                                 extra: selected)
-            movedSelection = primary.extra
+                                 extra: selected + (viewport.map { [$0] } ?? []))
+            movedSelection = Array(primary.extra.prefix(selected.count))
+            movedViewport = viewport == nil ? nil : primary.extra.last ?? nil
             grid = primary.grid
             (cursorRow, cursorColumn, pendingWrap) = primary.cursor
             saved = primary.saved
@@ -67,6 +72,7 @@ extension VTScreen {
         cursorColumn = min(max(cursorColumn, 0), newColumns - 1)
         if !autowrap || cursorColumn != newColumns - 1 { pendingWrap = false }
         restoreSelection(movedSelection)
+        if viewport != nil { restoreViewport(movedViewport) }
     }
 
     /// A cursor in the grid with its pending wrap.
