@@ -131,12 +131,14 @@ final class AppSettings: NSObject {
     static let scheduleKeepAwakeKey = "ScheduleKeepAwake"
     static let chatZoomKey = "ChatTextZoom"
     static let deviceEnergySaverKey = "DeviceEnergySaver"
+    static let localModelServerKey = "LocalModelServer"
     private static let keys = [terminalFontFamilyKey, terminalFontSizeKey, sidebarTextSizeKey, browserZoomKey, previewZoomKey,
                                showSubagentsKey, showInMenuBarKey, browserInspectableKey, memoryWarningKey, agentCheckpointsKey,
                                browserOpensTabsKey, chromeBookmarksKey, chromeProfileKey, suspendTabsKey,
                                bookmarkSourceKey, longCommandKey, confirmedProjectFilesKey,
                                customShortcutsKey, workspaceProfilesKey, treeExcludedKey,
-                               passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey, chatZoomKey, deviceEnergySaverKey] + MenuBarOption.allCases.map(\.rawValue)
+                               passwordOfferKey, passwordAuthKey, passwordNeverKey, scheduleKeepAwakeKey, chatZoomKey, deviceEnergySaverKey,
+                               localModelServerKey] + MenuBarOption.allCases.map(\.rawValue)
         + SidebarItem.allCases.map(\.rawValue) + assistantKeys + [SkillCatalog.choicesKey]
 
     static let fontSizeRange: ClosedRange<Double> = 6...72
@@ -268,6 +270,16 @@ final class AppSettings: NSObject {
         set { set(newValue == Self.defaultTreeExcluded ? nil : newValue, forKey: Self.treeExcludedKey) }
     }
     var treeExcluded: [String] { FolderTree.excludedPatterns(treeExcludedText) }
+
+    /// The Ollama server the dashboard and the console read (#1121, Settings › Agents): a host, host:port or URL as
+    /// typed. Empty (the default): `OLLAMA_HOST`, else this Mac (`OllamaEndpoint.resolve`).
+    var localModelServer: String {
+        get { defaults.string(forKey: Self.localModelServerKey) ?? "" }
+        set {
+            let text = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            set(text.isEmpty ? nil : text, forKey: Self.localModelServerKey)
+        }
+    }
 
     /// Browser panes offer to save a password the user submits (#503, Settings › Browser › Passwords). On by default.
     var offerToSavePasswords: Bool {

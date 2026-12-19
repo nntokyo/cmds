@@ -36,6 +36,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let inspectableCheckbox = NSButton(checkboxWithTitle: String(localized: "Allow Safari's Web Inspector"), target: nil, action: nil)
     private let mcpCheckbox = NSButton(checkboxWithTitle: String(localized: "Register cmds’ MCP server with your agents", comment: "Settings › Agents"), target: nil, action: nil)
     private let treeExcludedField = NSTextField()
+    /// Settings › Agents: the Ollama server the dashboard reads (#1121).
+    private let localModelServerField = NSTextField()
     private let offerPasswordsCheckbox = NSButton(checkboxWithTitle: String(localized: "Offer to save passwords", comment: "Settings › Browser › Passwords"), target: nil, action: nil)
     private let passwordAuthCheckbox = NSButton(checkboxWithTitle: String(localized: "Ask for Touch ID or your password before filling", comment: "Settings › Browser › Passwords"), target: nil, action: nil)
     private let savedPasswordsButton = NSButton(title: String(localized: "Saved Passwords…"), target: nil, action: nil)
@@ -270,6 +272,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         loginProfilesButton.bezelStyle = .rounded
         loginProfilesButton.target = self
         loginProfilesButton.action = #selector(showLoginProfiles)
+        localModelServerField.placeholderString = Self.modelServerPlaceholder
+        localModelServerField.target = self
+        localModelServerField.action = #selector(localModelServerChanged)
+        (localModelServerField.cell as? NSTextFieldCell)?.sendsActionOnEndEditing = true
+        localModelServerField.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        localModelServerField.setAccessibilityLabel(String(localized: "Local model server", comment: "Settings › Agents › Local models (#1121): VoiceOver of the server field"))
         treeExcludedField.placeholderString = "node_modules, _backup*, *.log"
         treeExcludedField.target = self
         treeExcludedField.action = #selector(treeExcludedChanged)
@@ -403,6 +411,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             [NSGridCell.emptyContentView, Self.note(String(localized: "An agent in a cmds pane may answer a Claude Code question shown in another pane with `cmds team answer`: one question with one choice, checked on screen again before Return. Permission prompts are never answered. Off: only you answer questions. It applies to every cmds pane, and agents often ask a question to confirm an action with you: turn it on only when you trust every agent in your panes to answer for you.", comment: "Settings › Agents › Orchestration (#838)"))],
             [Self.label(String(localized: "Checkpoints:", comment: "Settings › Agents (#1096)")), checkpointsCheckbox],
             [NSGridCell.emptyContentView, Self.note(String(localized: "When you send a prompt to Claude Code in a git project, cmds saves the project’s files (not ignored ones) in the repository without touching your commits, branches or staged changes. Pane › Restore Checkpoint… brings them back; new files go to the Trash.", comment: "Settings › Agents (#1096)"))],
+            [Self.label(String(localized: "Local models:", comment: "Settings › Agents › Local models (#1121)")), localModelServerField],
+            [NSGridCell.emptyContentView, Self.note(String(localized: "The Ollama server the dashboard shows: its version, the models in memory (with Unload) and the installed ones. A host, host:port or URL; empty: OLLAMA_HOST, else this Mac. cmds only reads its lists and frees a model when you press Unload.", comment: "Settings › Agents › Local models (#1121)"))],
             [Self.label(String(localized: "Claude accounts:")), accountsButton],
             [NSGridCell.emptyContentView, Self.note(String(localized: "Several of your own Claude Code accounts: when one hits its limit, continue the session with the next."))],
             [Self.label(String(localized: "Antigravity limits:", comment: "Settings › Agents")), agySetupButton],
@@ -833,6 +843,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         passwordAuthCheckbox.state = settings.passwordFillNeedsAuthentication ? .on : .off
         // Not while it is being typed in (another setting's change refreshes the window too).
         if treeExcludedField.currentEditor() == nil { treeExcludedField.stringValue = settings.treeExcludedText }
+        if localModelServerField.currentEditor() == nil { localModelServerField.stringValue = settings.localModelServer }
         browserTabsCheckbox.state = settings.browserOpensTabs ? .on : .off
         workspaceProfilesCheckbox.state = settings.workspaceProfiles ? .on : .off
         // A value set with `defaults` that is not a choice: shown as itself, not as "Never".
@@ -998,6 +1009,23 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
     @objc private func showSavedPasswords() { BrowserPasswordsWindowController.shared.show() }
     @objc private func showLoginProfiles() { BrowserProfilesWindowController.shared.show() }
+
+    /// What an empty field means: `OLLAMA_HOST` as cmds was started with, else this Mac's server.
+    private static var modelServerPlaceholder: String {
+        let text = OllamaEndpoint.resolve(setting: nil).url.absoluteString
+        return text.hasPrefix("http://") ? String(text.dropFirst("http://".count)) : text
+    }
+
+    @objc private func localModelServerChanged() {
+        let text = localModelServerField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Not a server address: said at once, and the setting kept as it was.
+        if !text.isEmpty, OllamaEndpoint.parse(text) == nil {
+            NSSound.beep()
+            localModelServerField.stringValue = settings.localModelServer
+            return
+        }
+        if text != settings.localModelServer { settings.localModelServer = text }
+    }
 
     @objc private func treeExcludedChanged() {
         let text = treeExcludedField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)

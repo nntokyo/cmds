@@ -1,0 +1,139 @@
+import AppKit
+import CmdsCore
+import Foundation
+
+/// The local model server as the dashboard and the console show it (#1121): Ollama's version, the models in memory and
+/// the installed ones. Read in the background when they read, at most every `interval`, so nothing is asked while
+/// neither shows. Only these reads go to the server, and an unload when the person asks for one (`unload`).
+@MainActor
+final class LocalModelsMonitor {
+    static let shared = LocalModelsMonitor()
+
+    /// What the server answered.
+    struct Status: Equatable, Sendable {
+        /// "this Mac", or the host (and port) it is on.
+        var place: String
+        var version: String
+        /// In memory now, the latest used first as the server lists them.
+        var loaded: [OllamaLoadedModel]
+        /// By name.
+        var installed: [OllamaModel]
+    }
+
+    /// The last answer; nil before the first, or when the server did not answer the last read.
+    private(set) var status: Status?
+    /// Why the last read got no answer, as the dashboard says it. Said only when the server was chosen (Settings or
+    /// `OLLAMA_HOST`) or answered before in this run, so a Mac without Ollama shows nothing.
+    private(set) var problem: String?
+
+    nonisolated static let interval: TimeInterval = 5
+    /// A read gives up after this (a server on the network that does not answer).
+    nonisolated static let readLimit: TimeInterval = 4
+
+    private var lastRead: Date?
+    private var reading = false
+    private var answered = false
+    private var endpoint: OllamaEndpoint?
+
+    /// The server cmds reads: Settings › Agents › Local models, else `OLLAMA_HOST`, else this Mac.
+    static func currentEndpoint() -> OllamaEndpoint {
+        OllamaEndpoint.resolve(setting: AppSettings.shared.localModelServer, environment: ProcessInfo.processInfo.environment)
+    }
+
+    /// The server was chosen, not taken by default.
+    private static var isChosen: Bool {
+        !AppSettings.shared.localModelServer.isEmpty || ProcessInfo.processInfo.environment["OLLAMA_HOST"] != nil
+    }
+
+    /// Sizes as Ollama and `cmds llm` give them: decimal gigabytes, one decimal ("5.6 GB").
+    nonisolated static func gigabytes(_ bytes: Int64) -> String {
+        (Double(bytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(1))) + " GB"
+    }
+
+    /// The installed models' list starts open: tests draw it (`CMDS_DEBUG_EXPAND_MODELS=1`, DEBUG builds only).
+    nonisolated static var listsExpanded: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["CMDS_DEBUG_EXPAND_MODELS"] == "1"
+        #else
+        false
+        #endif
+    }
+
+    static func place(of endpoint: OllamaEndpoint) -> String {
+        if endpoint.isLocal { return String(localized: "this Mac", comment: "dashboard › Local models (#1121): where the model server runs") }
+        guard let host = endpoint.url.host else { return endpoint.url.absoluteString }
+        return endpoint.url.port.map { "\(host):\($0)" } ?? host
+    }
+
+    /// Called when the dashboard or the console reads: the server read again in the background when the last read is
+    /// `interval` old (at once when the server setting changed). Its answer shows at their next read.
+    func touch(now: Date = Date()) {
+        let endpoint = Self.currentEndpoint()
+        if endpoint != self.endpoint {
+            self.endpoint = endpoint
+            status = nil
+            problem = nil
+            answered = false
+            lastRead = nil
+        }
+        guard !reading, lastRead.map({ now.timeIntervalSince($0) >= Self.interval }) ?? true else { return }
+        reading = true
+        lastRead = now
+        let place = Self.place(of: endpoint)
+        Task.detached(priority: .utility) { [weak self] in
+            let client = OllamaClient(endpoint: endpoint)
+            let result: Result<Status, any Error>
+            do {
+                result = .success(try await OllamaClient.within(Self.readLimit, address: place) {
+                    async let version = client.version()
+                    async let loaded = client.loaded()
+                    async let installed = client.models()
+                    return Status(place: place, version: try await version, loaded: try await loaded,
+                                  installed: try await installed.sorted { $0.name < $1.name })
+                })
+            } catch {
+                result = .failure(error)
+            }
+            await self?.finish(result, endpoint: endpoint)
+        }
+    }
+
+    private func finish(_ result: Result<Status, any Error>, endpoint: OllamaEndpoint) {
+        reading = false
+        // The setting changed while it read: that answer is not this server's.
+        guard endpoint == self.endpoint else { return }
+        switch result {
+        case .success(let status):
+            self.status = status
+            answered = true
+            problem = nil
+        case .failure(let error):
+            status = nil
+            problem = Self.problem(error, place: Self.place(of: endpoint), worthSaying: answered || Self.isChosen)
+        }
+    }
+
+    /// What the dashboard says about a read that failed (nil: nothing).
+    static func problem(_ error: any Error, place: String, worthSaying: Bool) -> String? {
+        switch error as? OllamaError {
+        case .insecureHTTP?:
+            // Only a chosen address can be one: always said, or the section would be missing without a reason.
+            return String(localized: "macOS does not let cmds read \(place) over plain HTTP: use https:// or its IP address",
+                          comment: "dashboard › Local models (#1121): App Transport Security refused a server by host name over http")
+        case .http?, .malformed?, .server?:
+            return worthSaying ? String(localized: "\(place) does not answer as an Ollama server",
+                                        comment: "dashboard › Local models (#1121): something else answers at the address") : nil
+        default:
+            return worthSaying ? String(localized: "The model server on \(place) does not answer",
+                                        comment: "dashboard › Local models (#1121): Ollama not running or not reachable") : nil
+        }
+    }
+
+    /// Frees the memory `model` takes (Ollama loads it again when it is used); the server read again after.
+    func unload(_ model: String) async throws {
+        let endpoint = Self.currentEndpoint()
+        try await OllamaClient(endpoint: endpoint).unload(model)
+        lastRead = nil
+        touch()
+    }
+}
