@@ -89,6 +89,9 @@ public struct VTSearch: Sendable {
     /// How many hits there are.
     public var total: Int { matches.count }
 
+    /// How many rows a hit can reach below its first row at most: every row it crosses adds at least one byte.
+    var rowSpanLimit: Int { pattern.count }
+
     /// The selected hit, if any.
     public var selectedMatch: VTSearchMatch? {
         selectedIndex.map { matches[$0] }
@@ -223,6 +226,9 @@ public struct VTSearch: Sendable {
         cellColumn.reserveCapacity(capacity)
         // Blank cells not written yet: written as spaces once text follows on the line, dropped at its end.
         var blanks: [(row: Int32, column: Int32)] = []
+        // The line's first row and its last cell written, for its line break.
+        var lineFirst: Int32 = 0
+        var lineLast: (row: Int32, column: Int32)?
         var next = row(rows.lowerBound, in: screen)
         for absolute in rows {
             let current = next
@@ -253,13 +259,22 @@ public struct VTSearch: Sendable {
                     cellRow.append(rowIndex)
                     cellColumn.append(Int32(column))
                 }
+                lineLast = (rowIndex, Int32(column))
             }
-            if !current.wrapped || !hasNext {
+            if !current.wrapped {
                 blanks.removeAll(keepingCapacity: true)
-                // The line break belongs to the line's last cell, as in libghostty's point map.
+                // The line break belongs to the line's last cell, or to the first cell of a blank line, as in
+                // libghostty's point map (formatter.zig: the first deferred newline keeps the last point, the
+                // others name their blank rows).
+                let owner = lineLast ?? (lineFirst, 0)
                 text.append(0x0A)
-                cellRow.append(cellRow.last ?? rowIndex)
-                cellColumn.append(cellColumn.last ?? 0)
+                cellRow.append(owner.row)
+                cellColumn.append(owner.column)
+                lineFirst = rowIndex + 1
+                lineLast = nil
+            } else if !hasNext {
+                // A soft-wrapped last row ends without a line break (sliding_window.zig `last_row_wrapped`).
+                blanks.removeAll(keepingCapacity: true)
             }
         }
 
@@ -281,7 +296,7 @@ public struct VTSearch: Sendable {
                     found.append(VTSearchMatch(
                         start: VTSearchPoint(row: rows.lowerBound + Int(cellRow[offset]),
                                              column: Int(cellColumn[offset])),
-                        end: VTSearchPoint(row: endRow, column: min(endColumn, endCells.count - 1))))
+                        end: VTSearchPoint(row: endRow, column: max(0, min(endColumn, endCells.count - 1)))))
                 }
             }
         }

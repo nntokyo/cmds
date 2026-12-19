@@ -296,6 +296,25 @@ final class VTSearchTests: XCTestCase {
         XCTAssertEqual(search("ab\n\ncd", screen).total, 1, "a blank row is an empty line")
     }
 
+    func testBlankLinesOwnTheirLineBreaks() {
+        // formatter.zig's point map: the break after a line with text belongs to its last cell, the break of a
+        // blank line to that line's first cell.
+        let screen = terminal("foo\r\n\r\nbar", rows: 4, columns: 10).screen
+        XCTAssertEqual(search("\nbar", screen).matches.map { points($0, screen) }, [[0, 1, 2, 2]])
+        XCTAssertEqual(search("o\n", screen).matches.map { points($0, screen) }, [[2, 0, 2, 0]])
+        let blanks = terminal("\r\n\r\n\r\nx", rows: 4, columns: 10).screen
+        let breaks = search("\n", blanks).matches
+        XCTAssertEqual(breaks.map { points($0, blanks) }, [[0, 3, 0, 3], [0, 2, 0, 2], [0, 1, 0, 1], [0, 0, 0, 0]])
+    }
+
+    func testSoftWrappedLastRowHasNoLineBreak() {
+        // sliding_window.zig writes no break after a soft-wrapped last row.
+        let screen = terminal("abcdefgh", rows: 2, columns: 4).screen
+        let first = VTSearch.firstRow(of: screen)
+        XCTAssertEqual(VTSearch.find(Array("abcd".utf8), in: screen, rows: first..<first + 1).count, 1)
+        XCTAssertEqual(VTSearch.find(Array("abcd\n".utf8), in: screen, rows: first..<first + 1).count, 0)
+    }
+
     func testNeedleLongerThanARow() {
         let text = "the quick brown fox jumps over the lazy dog"
         let screen = terminal("> " + text + "!", rows: 10, columns: 8).screen

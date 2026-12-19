@@ -48,22 +48,35 @@ extension VTSession {
     /// while the screen's rows no longer mean what they meant then (a resize, a cleared scrollback): the next update
     /// follows at once.
     public func searchHighlights(screenRows rows: Range<Int>) -> [VTSearchHighlight] {
-        guard let search = searchRunner.published else { return [] }
-        return withTerminal { terminal in
-            let screen = terminal.screen
-            guard search.rowsAreValid(in: screen) else { return [] }
-            let first = VTSearch.firstRow(of: screen)
-            var out: [VTSearchHighlight] = []
-            for (index, match) in search.matches.enumerated() {
-                let start = match.start.row - first, end = match.end.row - first
-                guard start >= 0, start < rows.upperBound, end >= rows.lowerBound else { continue }
+        guard let search = searchRunner.published, !rows.isEmpty else { return [] }
+        // Only the layout is read under the terminal's lock; the hits are the search's own.
+        let first: Int? = withTerminal { terminal in
+            search.rowsAreValid(in: terminal.screen) ? VTSearch.firstRow(of: terminal.screen) : nil
+        }
+        guard let first else { return [] }
+        // Hits are newest first, ordered by their first row: skip those starting below the rows, stop once they
+        // start too far above to reach them.
+        let matches = search.matches
+        let upper = first + rows.upperBound, lowest = first + rows.lowerBound - search.rowSpanLimit
+        var low = 0, high = matches.count
+        while low < high {
+            let mid = (low + high) / 2
+            if matches[mid].start.row >= upper { low = mid + 1 } else { high = mid }
+        }
+        var out: [VTSearchHighlight] = []
+        var index = low
+        while index < matches.count, matches[index].start.row >= lowest {
+            let match = matches[index]
+            let start = match.start.row - first, end = match.end.row - first
+            if start >= 0, end >= rows.lowerBound {
                 var moved = match
                 moved.start.row = start
                 moved.end.row = end
                 out.append(VTSearchHighlight(match: moved, selected: index == search.selectedIndex))
             }
-            return out
+            index += 1
         }
+        return out
     }
 }
 
@@ -80,7 +93,7 @@ final class VTSearchRunner: @unchecked Sendable {
     private var _onUpdate: ((Int?, Int?) -> Void)?
     // On `queue` only:
     private var current: VTSearch?
-    private var notified: (total: Int?, selected: Int?) = (nil, nil)
+    private var notified: (total: Int?, selected: Int?, match: VTSearchMatch?) = (nil, nil, nil)
     /// The next figures are reported even when they equal the last ones (a new needle).
     private var notifyAlways = false
 
@@ -98,11 +111,15 @@ final class VTSearchRunner: @unchecked Sendable {
                 return false
             }
             needle = newNeedle
+            // Ending hides the hits at once, not after a search still running.
+            if newNeedle.isEmpty { _published = nil }
             return true
         }
         guard changed else { return }
         queue.async { [weak self, weak session] in
             guard let self, let session else { return }
+            // A needle typed since is searched by its own block: skip this one.
+            guard lock.withLock({ self.needle == newNeedle }) else { return }
             if newNeedle.isEmpty {
                 current = nil
             } else {
@@ -148,15 +165,18 @@ final class VTSearchRunner: @unchecked Sendable {
     /// Makes the search readable and reports changed figures (on `queue`).
     private func publish(to session: VTSession) {
         let search = current
-        let figures: (total: Int?, selected: Int?) = (search?.total, search?.selectedIndex)
-        let callback: ((Int?, Int?) -> Void)? = lock.withLock {
-            _published = search
-            return _onUpdate
-        }
-        guard notifyAlways || figures != notified else { return }
+        let figures = (total: search?.total, selected: search?.selectedIndex, match: search?.selectedMatch)
+        lock.withLock { _published = search }
+        // As libghostty's notify: a new count, or another selected hit (index or cells).
+        guard notifyAlways || figures.total != notified.total || figures.selected != notified.selected
+            || figures.match != notified.match else { return }
         notifyAlways = false
         notified = figures
-        session.deliver { callback?(figures.total, figures.selected) }
+        // The callback set when it runs, not when it was queued.
+        session.deliver { [weak self] in
+            guard let callback = self?.onUpdate else { return }
+            callback(figures.total, figures.selected)
+        }
     }
 }
 #endif
