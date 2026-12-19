@@ -231,6 +231,7 @@ extension AppController {
         // Up / Down in the message box: this session's earlier messages (#693).
         view.composer.history = { [weak view] in view?.promptHistory ?? [] }
         view.composerState = { [weak pane] in pane?.chatComposerState ?? ChatComposerView.State() }
+        view.turnClock = pane.chatTurnClock
         view.composer.onSend = { [weak self, weak pane] text in
             guard let self, let pane else { return false }
             return self.chatSend(pane, text)
@@ -454,6 +455,7 @@ extension AppController {
             // In a window that is never shown, so the copy has a fixed size as in a pane.
             let copy = ChatTranscriptView(path: view.path, format: view.format)
             copy.composerState = view.composerState
+            copy.turnClock = view.turnClock
             copy.openTools = view.openTools
             copy.composer.commands = view.composer.commands
             copy.composer.draft = view.composer.draft

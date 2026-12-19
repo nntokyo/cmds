@@ -254,7 +254,8 @@ final class ChatTranscriptView: NSView {
     private let workingSpinner = NSProgressIndicator()
     private let workingLabel = NSTextField(labelWithString: "")
     /// When the shown turn began to work (system uptime), nil while it does not.
-    private var workingSince: TimeInterval?
+    /// When the turn began, kept by the pane (`Pane.chatTurnClock`) so another chat view goes on counting.
+    var turnClock = ChatTurnClock()
     /// Items came while the reader was scrolled up.
     private var hasNew = false
     private var jumpState: (shows: Bool, new: Bool)?
@@ -371,7 +372,7 @@ final class ChatTranscriptView: NSView {
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 16, right: 16)
+        stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: Self.stackBottomInset, right: 16)
         stack.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(stack)
         scroll.documentView = document
@@ -465,7 +466,8 @@ final class ChatTranscriptView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        updateWorkingBadge()
+        // The pane's state first: the badge reads it (a view's own default would look like rest).
+        if window != nil { updateComposer() } else { updateWorkingBadge() }
         timer?.invalidate()
         timer = nil
         if let escMonitor { NSEvent.removeMonitor(escMonitor) }
@@ -546,10 +548,12 @@ final class ChatTranscriptView: NSView {
         workingSpinner.controlSize = .mini
         workingSpinner.isIndeterminate = true
         workingSpinner.translatesAutoresizingMaskIntoConstraints = false
-        workingLabel.font = .systemFont(ofSize: Self.scaled(NSFont.smallSystemFontSize))
+        // Digits of one width: the badge does not change width every second.
+        workingLabel.font = .monospacedDigitSystemFont(ofSize: Self.scaled(NSFont.smallSystemFontSize), weight: .regular)
         workingLabel.textColor = .secondaryLabelColor
         workingLabel.translatesAutoresizingMaskIntoConstraints = false
-        workingLabel.lineBreakMode = .byTruncatingTail
+        // Narrow: the time at the end stays.
+        workingLabel.lineBreakMode = .byTruncatingMiddle
         workingLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         // One element for VoiceOver: the badge, not its spinner and label as well.
         workingSpinner.setAccessibilityElement(false)
@@ -574,41 +578,72 @@ final class ChatTranscriptView: NSView {
         ])
     }
 
-    /// "12s", "2m 5s" (in the user's language).
-    private static let elapsedFormatter: DateComponentsFormatter = {
+    /// The conversation's room below its last item, without the working badge.
+    private static let stackBottomInset: CGFloat = 16
+
+    /// "12s", "2m 5s" (in the app's language).
+    private static let elapsedFormatter = durationFormatter(.abbreviated)
+    /// "2 minutes, 5 seconds", for VoiceOver.
+    private static let spokenElapsedFormatter = durationFormatter(.full)
+
+    private static func durationFormatter(_ style: DateComponentsFormatter.UnitsStyle) -> DateComponentsFormatter {
         let formatter = DateComponentsFormatter()
         formatter.allowedUnits = [.hour, .minute, .second]
-        formatter.unitsStyle = .abbreviated
+        formatter.unitsStyle = style
         formatter.zeroFormattingBehavior = .dropAll
         // In the language the app shows, not the system's (the sentence around it is the app's).
         var calendar = Calendar.current
         calendar.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
         formatter.calendar = calendar
         return formatter
-    }()
+    }
 
-    /// Shows the working badge while the composer says the agent works, with the time since it began (since this view
-    /// first saw it working: a chat opened during a turn counts from then). Hidden out of a window.
+    /// The newest prompt's time in the session, the start of the turn it began.
+    private var newestPromptTime: Date? {
+        for index in items.indices.reversed() {
+            if case .prompt = items[index] { return times.indices.contains(index) ? times[index] : nil }
+        }
+        return nil
+    }
+
+    /// Room kept below the conversation for the badge while it shows, so it never covers the newest line.
+    private func keepRoomForBadge(_ shown: Bool) {
+        let bottom = Self.stackBottomInset + (shown ? ceil(workingLabel.intrinsicContentSize.height) + 8 + 10 : 0)
+        guard stack.edgeInsets.bottom != bottom else { return }
+        let atBottom = isScrolledToBottom
+        stack.edgeInsets.bottom = bottom
+        if atBottom { scrollToBottom() }
+    }
+
+    /// Shows the working badge while the composer says the agent works, with the time since the turn began
+    /// (`ChatTurnClock`). Hidden out of a window.
     private func updateWorkingBadge() {
-        let working = composerState != nil && window != nil && composer.state.working
-        if working, workingSince == nil { workingSince = ProcessInfo.processInfo.systemUptime }
-        if !working { workingSince = nil }
-        guard let since = workingSince else {
+        let shown = composerState != nil && window != nil
+        let working = shown && composer.state.working
+        let now = Date()
+        // At rest: not working and no question (a permission question is asked during the turn).
+        if shown, !working, composer.state.question == nil { turnClock.sawRest(at: now) }
+        guard working else {
             if !workingBadge.isHidden {
                 workingBadge.isHidden = true
                 workingSpinner.stopAnimation(nil)
+                keepRoomForBadge(false)
             }
             return
         }
-        let elapsed = Self.elapsedFormatter.string(from: ProcessInfo.processInfo.systemUptime - since) ?? ""
-        let text = String(localized: "\(composer.agentName) is working · \(elapsed)",
-                          comment: "chat view (#1028): badge while the agent works; %1$@ is the agent, %2$@ the time so far (12s, 2m 5s)")
-        workingLabel.stringValue = text
-        workingBadge.setAccessibilityValue(text)
+        turnClock.sawWorking(at: now)
+        let seconds = max(0, now.timeIntervalSince(turnClock.start(newestPrompt: newestPromptTime, now: now))).rounded()
+        let elapsed = Self.elapsedFormatter.string(from: seconds) ?? ""
+        workingLabel.stringValue = String(localized: "\(composer.agentName) is working · \(elapsed)",
+                                          comment: "chat view (#1028): badge while the agent works; %1$@ is the agent, %2$@ the time so far (12s, 2m 5s)")
+        let spoken = Self.spokenElapsedFormatter.string(from: seconds) ?? ""
+        workingBadge.setAccessibilityValue(String(localized: "\(composer.agentName) is working · \(spoken)",
+                                                  comment: "chat view (#1028): badge while the agent works; %1$@ is the agent, %2$@ the time so far (12s, 2m 5s)"))
         if workingBadge.isHidden {
             workingBadge.isHidden = false
             workingSpinner.startAnimation(nil)
         }
+        keepRoomForBadge(true)
     }
 
     #if DEBUG
@@ -1358,7 +1393,7 @@ extension ChatTranscriptView: TextSizeActions {
     /// Every shown item drawn again at the new size; a chat at its bottom stays there, else the item at the top of
     /// the view stays at the top (at the same share of its height).
     @objc func zoomChanged() {
-        workingLabel.font = .systemFont(ofSize: Self.scaled(NSFont.smallSystemFontSize))
+        workingLabel.font = .monospacedDigitSystemFont(ofSize: Self.scaled(NSFont.smallSystemFontSize), weight: .regular)
         // Not read yet (a session just switched to): the first read draws at the new size.
         guard loaded else { return composer.applyTextSize() }
         let anchor = isScrolledToBottom ? nil : topAnchor()
