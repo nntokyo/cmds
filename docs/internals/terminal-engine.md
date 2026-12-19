@@ -308,6 +308,13 @@ libghostty in an isolated DEBUG instance where it does not (the view).
 6. **Selection and copy** (CmdsCore model, app gestures): character, word (`selection_codepoints.zig` word
    boundaries) and line selection, rectangular with Option, selection kept while output scrolls it, scrolling while
    a drag passes the edge, copy with soft wraps joined as `screenText` joins them.
+   The CmdsCore model is in (`VTSelection`, `VTScreen+Selection`, `VTSession+Selection`): `Selection.zig`'s order,
+   corners, `contains`, `containedRow` and `adjust`, and `Screen.zig`'s `selectWord`, `selectWordBetween`,
+   `selectLine` (whitespace and semantic prompt boundaries), `selectAll` and `selectionString` (the plain formatter
+   with soft wraps unwrapped and trailing spaces trimmed), with their tests. The selection is kept in absolute rows
+   (screen row plus `removedRows`, the rows gone from the top), so it stays on its text as rows scroll into the
+   history; points on evicted rows read as the top left cell (libghostty moves pruned pins there, per page rather
+   than per row), a resize maps them through the reflow, and switching screens clears it, as in libghostty.
 7. **Search and links** (CmdsCore model; app highlights, hover and clicks): the find bar's search over history and
    screen off the main thread (plain text, ASCII case-insensitive, hits counted and selected from the bottom and
    updated as output arrives, as libghostty reports them through `searchDidUpdate`), OSC 8 links and detected URLs
