@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@, has a notification" : {
+      "comment" : "console workspaces (#1118): VoiceOver for a workspace with a notification",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@、通知あり"
+          }
+        }
+      }
+    },
+    "Starting %@…" : {
+      "comment" : "console workspaces (#1118): a Start waits for a terminal's prompt to type the agent's command",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を起動しています…"
+          }
+        }
+      }
+    },
     "%@, %@" : {
       "comment" : "console workspaces (#1118): VoiceOver for an agent: its name and state",
       "localizations" : {
@@ -26,6 +48,24 @@
     "%lld terminal panes" : {
       "comment" : "console workspaces (#1118): VoiceOver",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld terminal pane"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld terminal panes"
+                }
+              }
+            }
+          }
+        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37,6 +77,24 @@
     "%lld browser panes" : {
       "comment" : "console workspaces (#1118): VoiceOver",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld browser pane"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld browser panes"
+                }
+              }
+            }
+          }
+        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48,6 +106,24 @@
     "%lld preview panes" : {
       "comment" : "console workspaces (#1118): VoiceOver",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld preview pane"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld preview panes"
+                }
+              }
+            }
+          }
+        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
@@ -59,6 +135,24 @@
     "%lld files panes" : {
       "comment" : "console workspaces (#1118): VoiceOver",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files pane"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files panes"
+                }
+              }
+            }
+          }
+        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85,17 +179,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ワークスペースに移動"
-          }
-        }
-      }
-    },
-    "Has a notification" : {
-      "comment" : "console workspaces (#1118): VoiceOver for a workspace's bell",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通知あり"
           }
         }
       }

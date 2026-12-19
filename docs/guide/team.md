@@ -184,14 +184,18 @@ Its **Workspaces** tab lists every workspace in the sidebar's order, under its g
 - its name (a click goes to it; the one you are in is marked), its folder and branch, or its SSH host;
 - how many terminal, browser, preview and files panes it has;
 - its agents, the ones that need you first, with their state and for how long. A click talks to one in the Chat tab
-  (or goes to its pane, as above); **Stop** ends a working agent's turn;
+  (or goes to its pane, as above); **Stop** ends the turn of an agent whose screen cmds reads as working (Claude Code,
+  Antigravity), as the chat's Stop does;
 - without agents: what runs in its terminals, or how long ago a command last finished there (with its exit code when
   it failed).
 
 Its **…** button, or a right click on its card, goes to the workspace, renames it, moves it to a group (a new one, or
 out of its group), starts Claude Code or Codex in it, or closes it, asking first as the sidebar does when something
-still runs there. **Start** types the agent's command at the prompt of one of the workspace's terminals that runs
-nothing (the one you were in first), else in a new terminal split off beside it. The keys stay where they are, and
-the command is typed only once the shell waits at an empty prompt. It is offered for workspaces with a pane on this
-Mac (an agent is not started over SSH).
+still runs there. **Start** types the agent's command at the prompt of one of the workspace's terminals on this Mac
+that runs nothing (the one you were in first; one whose agent exited counts), else in a new terminal split off beside
+it in the workspace's folder. The keys stay where they are, and the command is typed only once the shell waits at an
+empty prompt; the card says **Starting…** until then, and one Start at a time goes to a workspace. When the shell is
+not ready within 30 seconds (another program, a nested shell, a shell without cmds' shell integration), the Start is
+dropped rather than typed later. It is offered for workspaces with a terminal or their folder on this Mac (an agent is
+not started over SSH).
 

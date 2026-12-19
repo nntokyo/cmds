@@ -63,6 +63,8 @@ final class ConsoleViewController: NSViewController {
     private var occlusionObserver: NSObjectProtocol?
 
     override func loadView() {
+        // A Start of an agent left waiting by the cmds that quit is not typed now (ConsoleWorkspaces.start).
+        ConsoleWorkspaces.dropLeftoverStarts(AppController.shared)
         let root = ConsoleBackground()
         // Its colour is drawn by its layer (`updateLayer`), also in a picture of it taken off screen.
         root.wantsLayer = true

@@ -14,9 +14,8 @@ struct ConsoleWorkspaces: Equatable {
         var since: Date
         /// The question's heading, the error's label, or the last line shown.
         var detail: String?
-
-        /// Its turn can be stopped (Esc, as the chat's Stop).
-        var isWorking: Bool { state == .working || state == .background }
+        /// Its turn can be stopped now, as the chat's Stop does (Esc): an agent whose screen cmds reads says it works.
+        var canStop = false
     }
 
     struct Workspace: Identifiable, Equatable {
@@ -36,8 +35,10 @@ struct ConsoleWorkspaces: Equatable {
         /// When a command last finished in one of its terminals, and its exit code.
         var lastCommandAt: Date?
         var lastExit: Int?
-        /// An agent can be started in it: it has a pane on this Mac (the queue types only into local terminals).
+        /// An agent can be started in it: a terminal on this Mac, or its folder on this Mac for a new one.
         var canStart = true
+        /// The agent a Start waits to type in it ("Claude Code"), until the shell is ready.
+        var starting: String?
     }
 
     var workspaces: [Workspace]
@@ -80,18 +81,23 @@ struct ConsoleWorkspaces: Equatable {
 @MainActor
 extension ConsoleWorkspaces {
     static func read(_ controller: AppController) -> ConsoleWorkspaces {
-        // Every pane the board knows, shells too (`all`); the console reads every few seconds itself.
+        // Every pane the board knows, shells too (`all`); the console reads every few seconds itself. The rest from the
+        // workspaces themselves (not `listWorkspaces`, which probes every pane's processes again).
         let members = controller.teamBoard.info(all: true, group: nil, caller: nil, forAgent: false, keepsTimer: false).members
         let byWorkspace = Dictionary(grouping: members, by: \.workspace)
+        let starting = startsWaiting(controller)
         var groups: [String] = []
-        let workspaces = controller.listWorkspaces().map { info -> Workspace in
-            if let group = info.group, !groups.contains(group) { groups.append(group) }
-            let own = byWorkspace[info.id] ?? []
+        let workspaces = controller.workspaces.map { source -> Workspace in
+            if let group = source.group, !groups.contains(group) { groups.append(group) }
+            let own = byWorkspace[source.id] ?? []
             var seen = Set<String>()
             var agents = own.filter { $0.kind.isAgent && seen.insert($0.pane).inserted }.map { member in
-                Agent(id: member.pane, name: member.agent ?? member.program ?? member.kind.rawValue,
-                      state: member.state, since: member.since,
-                      detail: member.question?.heading ?? member.error?.label ?? member.last)
+                // Read now, as the chat's Stop is: only a turn cmds sees under way can be stopped (not Codex, whose
+                // screen the chat does not read, nor a subagent's run after the turn).
+                let canStop = member.state == .working && controller.pane(id: member.pane)?.chatAgentWorking == true
+                return Agent(id: member.pane, name: member.agent ?? member.program ?? member.kind.rawValue,
+                             state: member.state, since: member.since,
+                             detail: member.question?.heading ?? member.error?.label ?? member.last, canStop: canStop)
             }
             // Two of one kind numbered in the order their panes opened, as the chat's menu names them ("Claude 2").
             // Pane ids are "p" and a number given in order of opening.
@@ -104,16 +110,16 @@ extension ConsoleWorkspaces {
             }
             let shells = own.filter { !$0.kind.isAgent }
             let last = shells.compactMap(\.lastCommand).max { $0.finishedAt < $1.finishedAt }
-            // As the sidebar names it ("Workspace 2" in the person's language).
-            let title = controller.workspace(id: info.id)?.displayTitle ?? info.title
-            var workspace = Workspace(id: info.id, title: title, group: info.group, selected: info.selected,
-                                      place: info.remoteHost ?? info.workingDirectory.map { ConsoleWorkspaceOrder.folderName($0) },
-                                      branch: info.gitBranch, attention: info.attention || info.notificationText != nil,
+            var workspace = Workspace(id: source.id, title: source.displayTitle, group: source.group,
+                                      selected: source.id == controller.selectedWorkspaceID,
+                                      place: source.remoteHost ?? source.workingDirectory.map { ConsoleWorkspaceOrder.folderName($0) },
+                                      branch: source.gitBranch, attention: source.attention || source.notificationText != nil,
                                       agents: ConsoleWorkspaceOrder.agents(agents, state: \.state, since: \.since),
                                       programs: Array(Set(shells.compactMap(\.program))).sorted(),
                                       lastCommandAt: last?.finishedAt, lastExit: last?.exitCode)
-            workspace.canStart = controller.workspace(id: info.id)?.orderedPanes.contains { $0.ssh == nil && !$0.isClosing } ?? false
-            for pane in info.panes {
+            workspace.canStart = source.agentStartFolder != nil
+            workspace.starting = starting[source.id]
+            for pane in source.orderedPanes {
                 switch pane.kind {
                 case .terminal: workspace.terminals += 1
                 case .browser: workspace.browsers += 1
@@ -196,6 +202,18 @@ private struct WorkspaceCard: View {
     let groups: [String]
     let actions: ConsoleWorkspaces.Actions
 
+    /// Its name for VoiceOver, with what the marks beside it show (the button's label replaces theirs).
+    private var accessibilityTitle: String {
+        var title = workspace.title
+        if workspace.selected {
+            title = String(localized: "\(title), shown", comment: "console workspaces (#1118): VoiceOver for the workspace shown now")
+        }
+        if workspace.attention {
+            title = String(localized: "\(title), has a notification", comment: "console workspaces (#1118): VoiceOver for a workspace with a notification")
+        }
+        return title
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -212,7 +230,7 @@ private struct WorkspaceCard: View {
                             Image(systemName: "bell.fill")
                                 .font(.caption2)
                                 .foregroundStyle(.orange)
-                                .accessibilityLabel(String(localized: "Has a notification", comment: "console workspaces (#1118): VoiceOver for a workspace's bell"))
+                                .accessibilityHidden(true)  // said in the button's label
                         }
                         Spacer(minLength: 0)
                     }
@@ -220,9 +238,7 @@ private struct WorkspaceCard: View {
                 }
                 .buttonStyle(.plain)
                 .help(String(localized: "Go to this workspace", comment: "console workspaces (#1118): tooltip of a workspace's name"))
-                .accessibilityLabel(workspace.selected
-                    ? String(localized: "\(workspace.title), shown", comment: "console workspaces (#1118): VoiceOver for the workspace shown now")
-                    : workspace.title)
+                .accessibilityLabel(accessibilityTitle)
                 Menu {
                     WorkspaceMenu(workspace: workspace, groups: groups, actions: actions)
                 } label: {
@@ -245,6 +261,14 @@ private struct WorkspaceCard: View {
                     .truncationMode(.middle)
             }
             PaneCounts(workspace: workspace)
+            if let starting = workspace.starting {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text(String(localized: "Starting \(starting)…", comment: "console workspaces (#1118): a Start waits for a terminal's prompt to type the agent's command"))
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            }
             ForEach(workspace.agents) { agent in
                 AgentLine(agent: agent, actions: actions)
             }
@@ -292,6 +316,7 @@ private struct WorkspaceMenu: View {
                 Button(String(localized: "Start \(agent.name)", comment: "console workspaces (#1118): menu item; types the agent's command at a terminal's prompt in the workspace")) {
                     actions.start(workspace.id, agent.command)
                 }
+                .disabled(workspace.starting != nil)
             }
         }
         Divider()
@@ -364,7 +389,7 @@ private struct AgentLine: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(String(localized: "\(agent.name), \(agent.state.label)", comment: "console workspaces (#1118): VoiceOver for an agent: its name and state"))
             .accessibilityValue(agent.detail ?? "")
-            if agent.isWorking {
+            if agent.canStop {
                 Button { actions.stop(agent.id) } label: {
                     Image(systemName: "stop.circle")
                 }
@@ -376,7 +401,7 @@ private struct AgentLine: View {
         .contextMenu {
             Button(String(localized: "Talk in Chat", comment: "console workspaces (#1118): an agent's context menu")) { actions.talk(agent.id) }
             Button(String(localized: "Show Pane")) { actions.showPane(agent.id) }
-            if agent.isWorking {
+            if agent.canStop {
                 Divider()
                 Button(String(localized: "Stop", comment: "chat view (#593): stop the agent's turn")) { actions.stop(agent.id) }
             }
@@ -413,31 +438,92 @@ private struct ShellLine: View {
 
 @MainActor
 extension ConsoleWorkspaces {
-    /// Starts `command` (an agent's, "claude") in the workspace: typed at the prompt of one of its terminals on this Mac
-    /// that runs nothing (the focused one first), else of a new terminal split off a pane on this Mac (the focused one
-    /// first), which keeps the keyboard where it is. Typed by the pane queue only once the shell waits at an empty
-    /// prompt (#841). The pane it goes to.
+    /// What a Start keeps in the pane queue (`PaneQueue.Item.from`).
+    static let startSource = "console.start"
+    /// A Start not typed by then is taken out: the shell never got ready (another program, a nested shell, no shell
+    /// integration), and an agent must not start minutes later by itself.
+    static let startDeadline: TimeInterval = 30
+
+    /// The agent each workspace waits to start (a Start in its queue), by workspace id.
+    static func startsWaiting(_ controller: AppController) -> [String: String] {
+        var waiting: [String: String] = [:]
+        for item in controller.paneQueue.queue.items where item.from == startSource {
+            guard let pane = controller.workspaces.lazy.flatMap(\.orderedPanes).first(where: { $0.scheduleTag == item.paneTag })
+            else { continue }
+            waiting[pane.workspaceID] = startable.first { $0.command == item.text }?.name ?? item.text
+        }
+        return waiting
+    }
+
+    /// Starts `command` (an agent's, "claude") in the workspace, once at a time: typed at the prompt of one of its
+    /// terminals on this Mac that runs nothing (the focused one first; one whose agent exited counts) and has nothing
+    /// waiting, else of a new terminal split off beside it in its folder, which keeps the keyboard where it is. The pane
+    /// queue types it only once the shell waits at an empty prompt (#841); not typed within `startDeadline`, it is
+    /// taken out. The pane it goes to.
     @discardableResult
     static func start(_ command: String, in workspaceID: String, controller: AppController) throws -> String {
         guard let workspace = controller.workspace(id: workspaceID) else {
             throw RPCError.notFound("workspace not found: \(workspaceID)")
         }
-        let idle = Set(controller.teamBoard.info(all: true, group: nil, caller: nil, forAgent: false, keepsTimer: false).members
-            .filter { $0.workspace == workspaceID && $0.kind == .terminal && $0.program == nil }.map(\.pane))
-        let terminals = workspace.orderedPanes.filter { AppController.isScheduleTarget($0) && idle.contains($0.id) }
+        if startsWaiting(controller)[workspaceID] != nil {
+            throw RPCError.invalidParams("an agent is already starting in this workspace")
+        }
+        let members = controller.teamBoard.info(all: true, group: nil, caller: nil, forAgent: false, keepsTimer: false).members
+        let idle = Set(members.filter { member in
+            member.workspace == workspaceID
+                && ((member.kind == .terminal && member.program == nil) || (member.kind.isAgent && member.state == .stopped))
+        }.map(\.pane))
+        // Read now (the board's sample can be seconds old): nothing waiting for it, and a prompt cmds can tell is ready.
+        let terminals = workspace.orderedPanes.filter { pane in
+            AppController.isScheduleTarget(pane) && idle.contains(pane.id) && controller.paneQueue.waitingCount(for: pane) == 0
+                && (pane.lastCommand != nil || pane.terminal?.shellPromptState?.atPrompt == true)
+        }
         let paneID: String
+        var opened: String?
         if let pane = terminals.first(where: { $0.id == workspace.focusedPaneID }) ?? terminals.first {
             paneID = pane.id
         } else {
-            // Off a pane on this Mac: one over SSH would open the new terminal on its host, where the queue does not type.
-            let local = workspace.orderedPanes.filter { $0.ssh == nil && !$0.isClosing }
-            guard let source = local.first(where: { $0.id == workspace.focusedPaneID }) ?? local.first else {
-                throw RPCError.invalidParams("the workspace has no pane on this Mac to start an agent beside")
+            guard let folder = workspace.agentStartFolder else {
+                throw RPCError.invalidParams("the workspace has no folder on this Mac to start an agent in")
             }
-            paneID = try controller.split(paneID: source.id, direction: .right, kind: .terminal, focus: false).id
+            // Beside the focused pane when it is on this Mac, else beside a local one; in the folder found, so an SSH
+            // pane next to it does not make the new terminal an SSH one.
+            let local = workspace.orderedPanes.filter { $0.ssh == nil && !$0.isClosing }
+            let beside = local.first { $0.id == workspace.focusedPaneID } ?? local.first ?? workspace.focusedPane
+            paneID = try controller.split(paneID: beside?.id, direction: .right, kind: .terminal, cwd: folder, focus: false).id
+            opened = paneID
         }
-        try controller.paneQueue.add(text: command, paneID: paneID, from: nil, shell: true)
+        let item: PaneQueue.Item
+        do {
+            item = try controller.paneQueue.add(text: command, paneID: paneID, from: startSource, shell: true).item
+        } catch {
+            // The terminal opened for it is not left behind empty.
+            if let opened { try? controller.closePane(id: opened) }
+            throw error
+        }
+        let id = item.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + startDeadline) { [weak controller] in
+            MainActor.assumeIsolated { try? controller?.paneQueue.cancel(id: id) }
+        }
         return paneID
+    }
+
+    /// A Start left in the queue by a cmds that quit before it was typed: taken out at launch, not typed later.
+    static func dropLeftoverStarts(_ controller: AppController) {
+        controller.paneQueue.cancelWaiting(from: startSource)
+    }
+}
+
+extension Workspace {
+    /// Where a new terminal for an agent would work (the console's Start, #1118): the folder of a terminal on this Mac
+    /// (the focused one first), else the workspace's own folder when it is on this Mac; nil when it has neither (an SSH
+    /// workspace: the pane queue does not type into SSH panes).
+    var agentStartFolder: String? {
+        let terminals = orderedPanes.filter { $0.kind == .terminal && $0.ssh == nil && !$0.isClosing }
+        if let pane = terminals.first(where: { $0.id == focusedPaneID }) ?? terminals.first, let folder = pane.workingDirectory {
+            return folder
+        }
+        return isRemote ? nil : workingDirectory
     }
 }
 
@@ -454,7 +540,7 @@ extension ConsoleWorkspaces {
                 "attention": .bool(workspace.attention),
                 "agents": .array(workspace.agents.map { agent in
                     .object(["pane": .string(agent.id), "name": .string(agent.name), "state": .string(agent.state.rawValue),
-                             "detail": agent.detail.map(JSONValue.string) ?? .null])
+                             "detail": agent.detail.map(JSONValue.string) ?? .null, "can_stop": .bool(agent.canStop)])
                 }),
             ]
             object["group"] = workspace.group.map(JSONValue.string) ?? .null
@@ -462,6 +548,7 @@ extension ConsoleWorkspaces {
             object["branch"] = workspace.branch.map(JSONValue.string) ?? .null
             object["last_exit"] = workspace.lastExit.map { .number(Double($0)) } ?? .null
             object["last_command_at"] = workspace.lastCommandAt.map { .number($0.timeIntervalSince1970) } ?? .null
+            object["starting"] = workspace.starting.map(JSONValue.string) ?? .null
             return .object(object)
         })
     }
