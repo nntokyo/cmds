@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Terminal engine (cmds engine, #1047): ⌘Home and ⌘End go to the top and bottom of the history, ⌘Page Up and ⌘Page
+  Down scroll a screen, ⌘↑ and ⌘↓ jump between shell prompts and ⌘J scrolls to the selection, as in the default
+  engine.
+
 ## [0.157.0] - 2026-12-19
 
 ### Added
