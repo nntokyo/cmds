@@ -129,7 +129,9 @@ and the project's (`.claude/commands`,
 `.claude/skills`); Up / Down pick one, Tab or Return puts it in the box, Esc closes the list. The message goes to Claude Code in the
 terminal below as if you had typed it there, so it works the same: while the agent works, Claude Code queues it. When
 Claude Code asks a numbered question (a permission, a choice), the options show as buttons above the box and sending
-waits for the answer. **Stop** (or Esc) ends its turn as Esc does in the CLI; it shows only while Claude Code's screen says
+waits for the answer. For a permission, what it asks to do comes first, as its dialog shows it (the tool with its
+command, or the file with its content, as far as the screen shows them; "…" when the dialog is taller than the screen),
+in a box you can scroll and copy from; Tab moves on to the options. **Stop** (or Esc) ends its turn as Esc does in the CLI; it shows only while Claude Code's screen says
 it is working ("esc to interrupt"), since Esc at rest would open its rewind menu. While it works, a badge at the
 bottom left of the conversation says so, with the time since the turn began: from your message, or from the
 notification or command that started it; a message you send while it works is part of the same turn (Claude Code writes
