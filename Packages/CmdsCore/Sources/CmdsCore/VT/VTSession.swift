@@ -49,6 +49,8 @@ public final class VTSession: @unchecked Sendable {
     /// The pty reported its end (only read on `readQueue`).
     private var outputEnded = false
     private var exited = false
+    /// The find bar's search (`VTSession+Search.swift`), run on a queue of its own.
+    let searchRunner = VTSearchRunner()
 
     /// A session for `pty` with a terminal of the pty's size; nothing is read until `start`.
     public init(pty: VTPTY, rows: Int, columns: Int, scrollbackLimit: Int = 10_000, delegateQueue: DispatchQueue = .main) {
@@ -109,6 +111,7 @@ public final class VTSession: @unchecked Sendable {
             }
             return others
         }
+        searchRunner.screenChanged(self)
         delegateQueue.async { [weak self] in
             guard let self else { return }
             let (onEvents, onOutput) = lock.withLock { (self._onEvents, self._onOutput) }
@@ -159,6 +162,12 @@ public final class VTSession: @unchecked Sendable {
             terminal.resize(rows: rows, columns: columns)
             try? pty.resize(size)
         }
+        searchRunner.screenChanged(self)
+    }
+
+    /// Runs `body` on the queue the callbacks run on.
+    func deliver(_ body: @escaping () -> Void) {
+        delegateQueue.async(execute: body)
     }
 
     // MARK: Input
