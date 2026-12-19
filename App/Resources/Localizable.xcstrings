@@ -18195,6 +18195,39 @@
         }
       }
     },
+    "Agent to talk to" : {
+      "comment" : "console (#1118): the menu of agent panes the console's chat talks to",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "話しかけるエージェント"
+          }
+        }
+      }
+    },
+    "No agent is running." : {
+      "comment" : "console chat (#1118): no agent pane to talk to",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行中のエージェントはありません。"
+          }
+        }
+      }
+    },
+    "No conversation in this pane yet." : {
+      "comment" : "console chat (#1118): the chosen agent pane has no session file yet",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このペインにはまだ会話がありません。"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {

@@ -350,8 +350,10 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   while the window is in view), `visible` (the window is in view: a test window behind others is not, so it does not
   read), `saved_shown` and `saved_width` (kept in the instance's own defaults suite, so a relaunch of the same test
   folder shows it again; only the menu and a drag of the edge save them) and, with `png`, the console drawn (read
-  first). Delete the isolated suite
-  afterwards (`defaults delete tokyo.n-n.cmds.isolated.<hash>`).
+  first). Its chat (#1118): `tab` (`overview`/`chat`), `pane` (the agent it talks to), `type`, `send` (Return in its
+  message box), `pick` (an option's button) and, in `chat`, what it shows: `agents` (the menu), `items`/`kinds` (the
+  conversation as read), `question`/`options`, `draft`, `working`. `dark: false` draws `png` in the Light appearance. Its own timer reads only in view, so the call reads
+  the transcript first. Delete the isolated suite afterwards (`defaults delete tokyo.n-n.cmds.isolated.<hash>`).
 - `debug.sidebar_width {width?}` (DEBUG builds) moves the sidebar's edge to `width` (omitted: only reads) and gives
   `{width, fitting, minimum, maximum}`: the width then, the narrowest its content allows and the limits. With a
   schedule whose name is 64 characters long, `fitting` must stay below `minimum` and every width from 180 to 420

@@ -218,28 +218,24 @@ extension AppController {
         try? setChatShown(pane, true)
     }
 
-    private func showChat(_ pane: Pane, source: ChatSource, path: String?) {
-        let draft = pane.chatView?.composer.draft ?? pane.chatDraft ?? ""
-        pane.chatDraft = nil
+    /// A chat view of `pane`'s agent session, wired to the pane: sending, answering, stopping, its commands and earlier
+    /// messages. The pane's own chat over its terminal (`showChat`) and the console's (#1118) add what differs.
+    func makeChatView(_ pane: Pane, source: ChatSource, path: String?) -> ChatTranscriptView {
         let view = ChatTranscriptView(path: path ?? "", format: source.format)
         if path == nil { view.pendingPath = { [weak pane] in pane?.chatSource?.path } }
-        view.composer.draft = draft
         view.sessionKey = source.key
-        // Back from the CLI to the same session: where the reader was (#695).
-        if let saved = pane.chatPosition, saved.key == source.key, pane.chatView == nil { view.restoring = saved.position }
-        pane.chatPosition = nil
         setChatCommands(view, pane, source)
         // Up / Down in the message box: this session's earlier messages (#693).
         view.composer.history = { [weak view] in view?.promptHistory ?? [] }
         view.composerState = { [weak pane] in pane?.chatComposerState ?? ChatComposerView.State() }
         view.turnClock = pane.chatTurnClock
-        view.composer.onSend = { [weak self, weak pane] text in
+        view.composer.onSend = { [weak self, weak pane, weak view] text in
             guard let self, let pane else { return false }
-            return self.chatSend(pane, text)
+            return self.chatSend(pane, text, from: view)
         }
-        view.composer.onPick = { [weak self, weak pane] question, number in
+        view.composer.onPick = { [weak self, weak pane, weak view] question, number in
             guard let self, let pane else { return }
-            self.chatPick(pane, question, number)
+            self.chatPick(pane, question, number, from: view)
         }
         view.composer.onStop = { [weak self, weak pane] in
             guard let self, let pane else { return }
@@ -253,6 +249,27 @@ extension AppController {
             pane?.terminal?.typeText("\u{1B}")
         }
         view.currentSessionKey = { [weak pane] in pane?.chatSource?.key }
+        return view
+    }
+
+    /// The same view reads `pane`'s other session (#1028): the message box keeps its text, undo and an input method's
+    /// composition, and the find bar stays open. No file yet (after `/clear`): empty until it exists.
+    func followSession(_ view: ChatTranscriptView, of pane: Pane, source: ChatSource) {
+        let path = source.path
+        view.pendingPath = path == nil ? { [weak pane] in pane?.chatSource?.path } : nil
+        view.sessionKey = source.key
+        setChatCommands(view, pane, source)
+        view.switchSession(path: path ?? "", format: source.format)
+    }
+
+    private func showChat(_ pane: Pane, source: ChatSource, path: String?) {
+        let draft = pane.chatView?.composer.draft ?? pane.chatDraft ?? ""
+        pane.chatDraft = nil
+        let view = makeChatView(pane, source: source, path: path)
+        view.composer.draft = draft
+        // Back from the CLI to the same session: where the reader was (#695).
+        if let saved = pane.chatPosition, saved.key == source.key, pane.chatView == nil { view.restoring = saved.position }
+        pane.chatPosition = nil
         // Another session here now (`/clear`, `/new`, a new `claude`, an account switch, Codex started after Claude
         // Code): its file once it exists; the old one stays until then. No session any more: back to the terminal.
         view.onSessionChanged = { [weak self, weak pane] in
@@ -261,14 +278,8 @@ extension AppController {
                 try? self.setChatShown(pane, false)
                 return
             }
-            // The same view reads the other session (#1028): the message box keeps its text, undo and an input
-            // method's composition, and the find bar stays open. No file yet (after `/clear`): empty until it exists.
             guard let view = pane.chatView else { return }
-            let path = source.path
-            view.pendingPath = path == nil ? { [weak pane] in pane?.chatSource?.path } : nil
-            view.sessionKey = source.key
-            self.setChatCommands(view, pane, source)
-            view.switchSession(path: path ?? "", format: source.format)
+            self.followSession(view, of: pane, source: source)
         }
         view.onShowCLI = { [weak self, weak pane] in
             guard let self, let pane else { return }
@@ -299,44 +310,49 @@ extension AppController {
     /// (`chatComposerState`); Return only if the box then holds the text, still in its normal mode with no question
     /// (a permission dialog that came up meanwhile would take Return as Yes; `ChatSendGate.mayPressReturn`).
     /// Otherwise the text stays in the agent's input, unsent, and the chat says so.
-    /// `sent`: after the paste, whether Return was pressed (the phone's chat, #593).
-    func chatSend(_ pane: Pane, _ text: String, sent: ((Bool) -> Void)? = nil) -> Bool {
+    /// `sent`: after the paste, whether Return was pressed (the phone's chat, #593). `from`: the chat view it was typed
+    /// in when not the pane's own (the console's, #1118), which says it too.
+    func chatSend(_ pane: Pane, _ text: String, from origin: ChatTranscriptView? = nil, sent: ((Bool) -> Void)? = nil) -> Bool {
         pane.terminal?.noteHumanInput()
         guard pane.chatComposerState.blocked == nil, let terminal = pane.terminal,
               let message = ChatMessageText.pasteable(text) else { return false }
         terminal.pasteText(message)
-        DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [weak pane] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + ScheduleRunTiming.enterDelay) { [weak pane, weak origin] in
             guard let pane else {
                 sent?(false)
                 return
             }
             let mayPress = pane.chatMayPressReturn(message)
-            if mayPress {
-                pane.terminal?.sendText("\r")
-                pane.chatView?.updateComposer()
-            } else {
-                pane.chatView?.updateComposer()
-                pane.chatView?.composer.showUnsent(message)
-            }
+            if mayPress { pane.terminal?.sendText("\r") }
+            for view in Self.chatViews(of: pane, and: origin) { view.updateComposer() }
+            if !mayPress { (origin ?? pane.chatView)?.composer.showUnsent(message) }
             sent?(mayPress)
         }
         return true
     }
 
+    /// The pane's own chat view and `other` (the console's), each once.
+    private static func chatViews(of pane: Pane, and other: ChatTranscriptView?) -> [ChatTranscriptView] {
+        var views = [pane.chatView, other].compactMap { $0 }
+        if views.count == 2, views[0] === views[1] { views.removeLast() }
+        return views
+    }
+
     /// An option of the agent's question, picked as the menu bar's reply panel does (`pickPromptOption`), only while
     /// the question on screen is still the one whose button was clicked.
-    func chatPick(_ pane: Pane, _ question: AgentPromptOptions, _ number: Int) {
+    func chatPick(_ pane: Pane, _ question: AgentPromptOptions, _ number: Int, from origin: ChatTranscriptView? = nil) {
+        let views = Self.chatViews(of: pane, and: origin)
         guard case .question(let current)? = pane.chatGateVerdict, current == question,
               current.options.contains(where: { $0.number == number }) else {
-            pane.chatView?.updateComposer()
+            for view in views { view.updateComposer() }
             return
         }
         pane.terminal?.noteHumanInput() // a person's click (#919)
         let outcome = pickPromptOption(paneID: pane.id, number: number,
                                        label: current.options.first { $0.number == number }?.label, question: current.question)
         // Nothing pressed and nothing will be: say so instead of a click that does nothing (#1028).
-        if outcome == .cannotDrive { pane.chatView?.composer.showCannotPick() }
-        pane.chatView?.updateComposer()
+        if outcome == .cannotDrive { (origin ?? pane.chatView)?.composer.showCannotPick() }
+        for view in views { view.updateComposer() }
     }
 
     /// Stop: Esc, which ends the agent's turn, only while it works (Esc twice at rest opens Claude Code's rewind menu

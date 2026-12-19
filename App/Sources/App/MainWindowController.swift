@@ -41,8 +41,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         consoleItem.minimumThickness = Self.consoleMinimum
         consoleItem.maximumThickness = Self.consoleMaximum
         consoleItem.canCollapse = true
-        // The workspace takes a window resize; the console keeps its width.
-        consoleItem.holdingPriority = .init(rawValue: 260)
+        // The workspace takes a window resize; the console keeps its width. Above the chat's wish to fit a message's
+        // bubble to its text (450): a long message wraps in the console instead of widening it to its widest; below a
+        // drag of its edge (490), which it would otherwise hold against.
+        consoleItem.holdingPriority = .init(rawValue: 480)
         let consoleSplitView = ConsoleSplitView()
         // A split view made here is thick (9 points); the controller's own is thin, like the sidebar's.
         consoleSplitView.dividerStyle = .thin
@@ -392,7 +394,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     #if DEBUG
     /// For `debug.console`: shows or hides the console as the menu does (nil: as it is) and gives its state; `png`: the
     /// console drawn (cacheDisplay, no screen capture).
-    func debugConsole(show: Bool?, png: Bool, windowWidth: Double? = nil, consoleWidth: Double? = nil) -> [String: JSONValue] {
+    func debugConsole(show: Bool?, png: Bool, windowWidth: Double? = nil, consoleWidth: Double? = nil, tab: String? = nil,
+                      pane: String? = nil, type: String? = nil, send: Bool = false, pick: Int? = nil,
+                      dark: Bool = true) async -> [String: JSONValue] {
         // The window as a person would size it, before showing (the room the console needs): within its smallest
         // size and the screen.
         if let windowWidth, let window {
@@ -411,6 +415,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             consoleSplit.splitView.layoutSubtreeIfNeeded()
             consoleEdgeMoved(ConsoleSplitView.Change(moved: true, collapsed: false, doubleClick: false))
         }
+        if let tab, let chosen = ConsoleViewController.Tab.allCases.first(where: { "\($0)" == tab }) {
+            console.select(chosen, persist: false)
+        }
+        if let pane { console.talk(to: pane) }
+        console.viewIfLoaded?.layoutSubtreeIfNeeded()
+        let sent = console.chat.debugType(type, send: send)
+        if let pick { console.chat.debugPick(pick) }
+        await console.chat.debugSync()
         var state: [String: JSONValue] = ["shown": .bool(isConsoleShown), "width": .number(Double(console.viewIfLoaded?.frame.width ?? 0)),
                                           "content_minimum": .number(Double(contentItem.minimumThickness)),
                                           "window_width": .number(Double(window?.frame.width ?? 0)),
@@ -418,11 +430,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                                           "saved_shown": .bool(AppSettings.shared.defaults.bool(forKey: Self.consoleShownKey)),
                                           "saved_width": .number(AppSettings.shared.defaults.double(forKey: Self.consoleWidthKey)),
                                           "reading": .bool(console.isReading),
-                                          "visible": .bool(window?.occlusionState.contains(.visible) == true)]
+                                          "visible": .bool(window?.occlusionState.contains(.visible) == true),
+                                          "tab": .string("\(console.tab)"), "chat": .object(console.chat.debugState)]
+        if let sent { state["sent"] = .bool(sent) }
         // Read now for the drawing: a test window behind others is not in view, where the console does not read.
         if png, isConsoleShown { console.refresh() }
-        if png, isConsoleShown, let data = OffscreenSnapshot.png(of: console.view, dark: true) {
-            // On the window's dark grey: the console draws on the window's background, which a bitmap does not have.
+        if png, isConsoleShown, let data = OffscreenSnapshot.png(of: console.view, dark: dark) {
+            // On the window's grey: the console draws on the window's background, which a bitmap does not have.
             state["png_base64"] = .string(data.base64EncodedString())
         }
         return state

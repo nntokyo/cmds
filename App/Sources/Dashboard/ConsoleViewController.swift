@@ -2,16 +2,35 @@ import AppKit
 import CmdsCore
 import SwiftUI
 
-/// The console at the right of the main window (#1118): the whole of cmds at a glance, in a sidebar beside the
-/// workspace — the agents and what they do (the ones that need you first), the accounts' limits, the schedules ahead
-/// and the failed ones, team orders and the Mac's load (`DashboardView`, narrowed). View › Toggle Console (⌥⌘0).
-/// Read every few seconds while it is shown and the window is visible; a click on an agent goes to its pane.
+/// The console at the right of the main window (#1118), beside the workspace. View › Toggle Console (⌥⌘0).
+/// - Overview: the whole of cmds at a glance — the agents and what they do (the ones that need you first), the
+///   accounts' limits, the schedules ahead and the failed ones, team orders and the Mac's load (`DashboardView`,
+///   narrowed). A click on an agent talks to it in the chat.
+/// - Chat: an agent picked from any workspace and its conversation, to send it an instruction (`ConsoleChatView`).
+/// Read every few seconds while it is shown and the window is visible.
 @MainActor
 final class ConsoleViewController: NSViewController {
     static let refreshInterval: TimeInterval = 3
 
+    enum Tab: Int, CaseIterable {
+        case overview, chat
+
+        var title: String {
+            switch self {
+            case .overview: String(localized: "Overview", comment: "console tab (#1118)")
+            case .chat: String(localized: "Chat", comment: "console tab (#1118)")
+            }
+        }
+    }
+
     private let model = DashboardModel()
     private var timer: Timer?
+    private let tabs = NSSegmentedControl()
+    private var overview: NSView?
+    let chat = ConsoleChatView()
+    static let tabDefaultsKey = "ConsoleTab"
+
+    private(set) var tab: Tab = .overview
 
     /// Shown (its split item expanded): reads now and every few seconds while its window is visible; hidden, it stops
     /// (what it drew stays for the collapse, and is read again when it shows).
@@ -28,26 +47,45 @@ final class ConsoleViewController: NSViewController {
     private var occlusionObserver: NSObjectProtocol?
 
     override func loadView() {
-        let host = NSHostingView(rootView: ConsoleView(model: model) { [weak self] paneID in
-            self?.go(to: paneID)
-        })
-        // The split item sets the width, not the content.
-        host.sizingOptions = []
-        host.translatesAutoresizingMaskIntoConstraints = false
-        // Below the title bar, as the workspace beside it (the window's content runs under its transparent title bar,
-        // where the pane buttons are).
-        let root = NSView()
-        root.addSubview(host)
-        NSLayoutConstraint.activate([
-            host.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
-            host.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            host.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            host.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-        ])
+        let root = ConsoleBackground()
         root.setAccessibilityElement(true)
         root.setAccessibilityRole(.group)
         root.setAccessibilityLabel(String(localized: "Console", comment: "console (#1118): VoiceOver name of the sidebar at the right of the main window"))
+        tabs.segmentCount = Tab.allCases.count
+        for tab in Tab.allCases { tabs.setLabel(tab.title, forSegment: tab.rawValue) }
+        tabs.trackingMode = .selectOne
+        tabs.segmentDistribution = .fillEqually
+        tabs.target = self
+        tabs.action = #selector(tabClicked(_:))
+        tabs.translatesAutoresizingMaskIntoConstraints = false
+        let overview = NSHostingView(rootView: ConsoleView(model: model) { [weak self] paneID in
+            self?.talk(to: paneID)
+        })
+        // The split item sets the width, not the content.
+        overview.sizingOptions = []
+        overview.translatesAutoresizingMaskIntoConstraints = false
+        chat.translatesAutoresizingMaskIntoConstraints = false
+        chat.onShowPane = { [weak self] paneID in self?.go(to: paneID) }
+        root.addSubview(tabs)
+        for content in [overview, chat] as [NSView] {
+            root.addSubview(content)
+            NSLayoutConstraint.activate([
+                content.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 6),
+                content.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+                content.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+                content.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            ])
+        }
+        NSLayoutConstraint.activate([
+            // Below the title bar, as the workspace beside it (the window's content runs under its transparent title
+            // bar, where the pane buttons are).
+            tabs.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 6),
+            tabs.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
+            tabs.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
+        ])
+        self.overview = overview
         view = root
+        select(Tab(rawValue: AppSettings.shared.defaults.integer(forKey: Self.tabDefaultsKey)) ?? .overview, persist: false)
         // Shown again (unminimized, another Space): current at once, not at the next tick.
         occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
                                                                    object: nil, queue: .main) { [weak self] note in
@@ -78,8 +116,31 @@ final class ConsoleViewController: NSViewController {
 
     private var isInView: Bool { viewIfLoaded?.window?.occlusionState.contains(.visible) == true }
 
-    /// A click on an agent: its pane (in whichever workspace). A pane closed meanwhile: a beep, and its card goes.
-    private func go(to paneID: String) {
+    @objc private func tabClicked(_ sender: NSSegmentedControl) {
+        select(Tab(rawValue: sender.selectedSegment) ?? .overview, persist: true)
+        if tab == .chat { chat.focusMessageBox() }
+    }
+
+    /// `persist`: the user's choice, kept for the next launch (in the instance's own settings).
+    func select(_ tab: Tab, persist: Bool) {
+        self.tab = tab
+        tabs.selectedSegment = tab.rawValue
+        overview?.isHidden = tab != .overview
+        chat.isHidden = tab != .chat
+        if persist { AppSettings.shared.defaults.set(tab.rawValue, forKey: Self.tabDefaultsKey) }
+        if isShown { refresh() }
+    }
+
+    /// A click on an agent in the overview: the chat with it.
+    func talk(to paneID: String) {
+        chat.choose(paneID)
+        select(.chat, persist: true)
+        chat.focusMessageBox()
+    }
+
+    /// The chat's Show CLI: the agent's pane (in whichever workspace). A pane closed meanwhile: a beep, and it goes
+    /// from the lists.
+    func go(to paneID: String) {
         do {
             try AppController.shared.focusPane(id: paneID)
         } catch {
@@ -108,10 +169,11 @@ final class ConsoleViewController: NSViewController {
         // again, for 15 minutes after the last look) is not started for it.
         let snapshot = DashboardSnapshot.read(AppController.shared, keepsBoardTimer: false)
         if model.snapshot.map({ !snapshot.showsTheSame(as: $0) }) ?? true { model.snapshot = snapshot }
+        if tab == .chat { chat.update(agents: snapshot.agents) }
     }
 }
 
-/// The console's content: the overview for now (#1118 adds sending to an agent, the workspaces and the work timeline).
+/// The console's overview (#1118).
 @MainActor
 struct ConsoleView: View {
     @ObservedObject var model: DashboardModel
@@ -124,5 +186,14 @@ struct ConsoleView: View {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel(String(localized: "Reading the console", comment: "console (#1118): VoiceOver while its first read is pending"))
         }
+    }
+}
+
+/// The window's background colour under the console's tabs and agent menu, following the appearance.
+private final class ConsoleBackground: NSView {
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
     }
 }

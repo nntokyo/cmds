@@ -16,8 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   a box that scrolls and can be copied from; VoiceOver reads it after the question.
 - Console (#1118): View › Toggle Console (⌥⌘0) shows the overview of everything running, now in a sidebar at the right
   of the main window: agents by state with the ones that need you first, accounts' limits, schedules, team orders and
-  the Mac's load. A click on an agent goes to its pane. It keeps the width you drag it to and stays shown after a
-  restart.
+  the Mac's load. It keeps the width you drag it to and stays shown after a restart. Its Chat tab talks to an agent
+  picked from any workspace: its conversation, a message box to send it an instruction and buttons for its questions,
+  as in a pane's chat view (a click on an agent in the overview opens it there; Show CLI goes to its pane).
 - Shortcuts: a key you gave a menu item stays yours when a newer cmds gives the same key to a new command (that
   command then has none); before, your key was dropped at launch.
 

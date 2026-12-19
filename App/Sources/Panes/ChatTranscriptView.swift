@@ -531,8 +531,10 @@ final class ChatTranscriptView: NSView {
     }
 
     private func tick() {
-        // Not drawn (another Space, a hidden window): nothing to keep current; looked at again when it shows.
+        // Not drawn (another Space, a hidden window; the console hidden or on its overview, #1118): nothing to keep
+        // current; looked at again when it shows.
         if let window, !window.occlusionState.contains(.visible) { return }
+        if isHiddenOrHasHiddenAncestor { return }
         if let currentSessionKey, currentSessionKey() != sessionKey {
             onSessionChanged?()
             return
@@ -543,6 +545,12 @@ final class ChatTranscriptView: NSView {
         }
         updateComposer()
         refresh()
+    }
+
+    /// Shown again (the console's chat, #1118): current at once, not at the next tick.
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        if timer != nil { tick() }
     }
 
     func updateComposer() {

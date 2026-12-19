@@ -161,6 +161,11 @@ it) and is read every 3 seconds while it is shown and the window is in view. Dra
 narrower when the window has less room; if even its narrowest would leave the workspace under 300 points, the window
 grows first, within the screen. When the window cannot grow (full screen, a screen too small for the sidebar, a
 workspace and the console side by side), it does not open (a beep). Showing the sidebar while the console is open
-widens the window the same way, or hides the console when there is no room. A click on an agent goes to its pane, in
-whichever workspace that is.
+widens the window the same way, or hides the console when there is no room.
+
+Its **Chat** tab talks to an agent of any workspace without leaving the one you are in. Pick the agent at the top
+(the ones that need you first; a click on an agent in the overview picks it and opens the tab), read its conversation
+and send it an instruction, answer its questions with their buttons or stop its turn, as in a pane's own chat view.
+**Show CLI** goes to the agent's pane, in whichever workspace that is. The tab you chose stays after cmds restarts.
+While the console is hidden or shows its overview, the chat reads nothing.
 

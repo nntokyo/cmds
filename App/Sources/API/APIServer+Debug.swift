@@ -478,14 +478,23 @@ extension APIServer {
             connection.reply(id: id, result: try assistant.debugPerform(params.value))
         case "debug.console":
             // Tests only (#1118): shows or hides the console at the right of the main window (`show`; omitted: as it
-            // is) and gives whether it is shown, its width and, with `png`, the console drawn.
+            // is) and gives whether it is shown, its width and, with `png`, the console drawn. `tab`: "overview" or
+            // "chat"; `pane`: the agent pane the chat talks to; `type`/`send`: text into its message box and Return;
+            // `pick`: an option of the question it shows, as its button; `dark`: false draws `png` in the Light appearance.
             guard let window = controller.window?.windowController as? MainWindowController else {
                 throw RPCError.notFound("no main window")
             }
             // `window_width`: the main window's width first; `console_width`: its edge dragged to that width after.
-            connection.reply(id: id, result: .object(window.debugConsole(show: try params.bool("show"), png: try params.bool("png") ?? false,
-                                                                         windowWidth: try params.double("window_width"),
-                                                                         consoleWidth: try params.double("console_width"))))
+            let show = try params.bool("show"), png = try params.bool("png") ?? false, tab = try params.string("tab")
+            let pane = try params.string("pane"), type = try params.string("type"), send = try params.bool("send") ?? false
+            let windowWidth = try params.double("window_width"), consoleWidth = try params.double("console_width")
+            let pick = try params.int("pick"), dark = try params.bool("dark") ?? true
+            Task { @MainActor in
+                await respond(id, to: connection) {
+                    .object(await window.debugConsole(show: show, png: png, windowWidth: windowWidth, consoleWidth: consoleWidth,
+                                                      tab: tab, pane: pane, type: type, send: send, pick: pick, dark: dark))
+                }
+            }
         case "debug.sidebar_width":
             // Tests only: the sidebar's width after moving its divider to `width` (omitted: as it is), the
             // narrowest its content allows and its limits.
