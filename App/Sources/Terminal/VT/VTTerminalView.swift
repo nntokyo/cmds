@@ -444,7 +444,9 @@ final class VTTerminalView: NSView, NSTextInputClient {
         let inside = bounds.contains(convert(event.locationInWindow, from: nil))
         session.selectionRelease(&gesture, viewport: inside ? viewportPoint(event) : nil)
         // ⌘-click on a link (Surface.zig: on the release, when the click did not drag).
-        if inside, linkModifiers(event), !gesture.dragged, let link = session.link(atViewport: viewportPoint(event)) {
+        // A single click only: the second release of a double click would open it again.
+        if inside, linkModifiers(event), !gesture.dragged, gesture.clickCount == 1,
+           let link = session.link(atViewport: viewportPoint(event)) {
             open(link)
         }
     }

@@ -356,8 +356,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    change). The ICU pattern escapes `[:`, `$` and `&` in classes and writes the unbounded `(?<!\$\d*)` as the
    equivalent `(?<!\$)`; a link ending in a wide character also covers its tail column.
    Clicks are wired (`VTLinkHit`, `VTTerminal.link(at:)`, as `Surface.linkAtPos`): the cell's OSC 8 URI first (the
-   hit is that one cell), else the detected link on its logical line (history included, at most 64 rows each way).
-   ⌘-click opens it on the release when the click did not drag; the modifiers must be exactly ⌘, Shift left out
+   hit covers the run of cells with that link; libghostty's is the one cell), else the detected link on its logical line (history included, at most 64 rows each way).
+   ⌘-click opens it on the release of a single click that did not drag; the modifiers must be exactly ⌘, Shift left out
    while the program reports the mouse (`mouseModsWithCapture`), so ⇧⌘-click opens links in such programs, whose
    presses otherwise go to them (libghostty also checks links on a reported release; here every reported press
    keeps its release). The pane opens it first (a path in a preview pane, a server's localhost through its forward,
