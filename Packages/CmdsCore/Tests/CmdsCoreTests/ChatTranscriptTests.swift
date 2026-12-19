@@ -30,6 +30,48 @@ final class ChatTranscriptTests: XCTestCase {
         ])
     }
 
+    /// When the running turn began (#1028): the first prompt, notification or command after the last turn ended
+    /// (`turn_duration`, an interruption, a command's output); a message queued during the turn does not move it.
+    func testTurnStart() {
+        func time(_ second: Int) -> String { String(format: "2026-12-19T10:%02d:%02d.000Z", second / 60, second % 60) }
+        func at(_ second: Int) -> Date { ChatTranscript.time(time(second))! }
+        func stamped(_ line: String, _ second: Int) -> String {
+            line.replacingOccurrences(of: #"{"type":"#, with: #"{"timestamp":"\#(time(second))","type":"#)
+        }
+        func queued(_ prompt: String, kind: String) -> String {
+            #"{"type":"attachment","uuid":"\#(UUID().uuidString)","attachment":{"type":"queued_command","prompt":"\#(prompt)","commandMode":"prompt","origin":{"kind":"\#(kind)"}}}"#
+        }
+        let ended = #"{"type":"system","subtype":"turn_duration","durationMs":1000,"uuid":"\#(UUID().uuidString)"}"#
+        var transcript = ChatTranscript()
+        func add(_ line: String, _ second: Int) { transcript.append(line: Data(stamped(line, second).utf8)) }
+
+        add(user(#""start""#), 0)
+        add(assistant(#"{"type":"text","text":"Working."}"#), 5)
+        XCTAssertEqual(transcript.turnStart, at(0))
+        // Typed during the turn: a prompt in the chat, not the turn's start.
+        add(queued("also check the docs", kind: "human"), 300)
+        XCTAssertEqual(transcript.turnStart, at(0))
+        XCTAssertEqual(transcript.queuedPrompts, IndexSet(integer: 2))
+        add(ended, 400)
+        XCTAssertNil(transcript.turnStart)
+        // A background task's notification begins the next turn (no chat item).
+        add(queued("<task-notification>done</task-notification>", kind: "task-notification"), 900)
+        XCTAssertEqual(transcript.turnStart, at(900))
+        add(ended, 960)
+        // A command that prints its result ran at rest.
+        add(user(#""<command-name>/model</command-name>""#), 1000)
+        XCTAssertEqual(transcript.turnStart, at(1000))
+        add(user(#""<local-command-stdout>Set model to Opus</local-command-stdout>""#), 1001)
+        XCTAssertNil(transcript.turnStart)
+        // An interruption ends the turn even without `turn_duration`.
+        add(user(#""next""#), 1200)
+        XCTAssertEqual(transcript.turnStart, at(1200))
+        add(user(#""[Request interrupted by user]""#), 1250)
+        XCTAssertNil(transcript.turnStart)
+        add(user(#""again""#), 1300)
+        XCTAssertEqual(transcript.turnStart, at(1300))
+    }
+
     /// A message typed while Claude Code works is written as a queued command, not a user line: shown as a prompt;
     /// task notifications and messages from other sessions are not (#1028).
     func testQueuedPrompts() {

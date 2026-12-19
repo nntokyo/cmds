@@ -166,6 +166,7 @@ extension Pane {
             state.blocked = String(localized: "Claude Code's input is in another mode (such as ! for shell commands). Show CLI to leave it.",
                                    comment: "chat view (#593): why the message box cannot send")
         case .notAtPrompt:
+            state.unsure = !state.working
             state.blocked = String(localized: "\(name) is not at its prompt. Show CLI to see what it shows.",
                                    comment: "chat view (#593): why the message box cannot send (a dialog, a menu, starting up); %@ is the agent (Claude Code, Codex)")
         }

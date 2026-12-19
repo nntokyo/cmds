@@ -146,6 +146,8 @@ final class ChatTranscriptView: NSView {
         itemViews = []
         items = []
         times = []
+        transcriptTurnStart = nil
+        queuedPrompts = []
         firstShown = nil
         openTools = []
         expandedTools = []
@@ -253,9 +255,11 @@ final class ChatTranscriptView: NSView {
     private let workingBadge = BadgeBackground()
     private let workingSpinner = NSProgressIndicator()
     private let workingLabel = NSTextField(labelWithString: "")
-    /// When the shown turn began to work (system uptime), nil while it does not.
-    /// When the turn began, kept by the pane (`Pane.chatTurnClock`) so another chat view goes on counting.
+    /// What the agent was seen doing, kept by the pane (`Pane.chatTurnClock`) so another chat view goes on counting.
     var turnClock = ChatTurnClock()
+    /// The transcript's start of the running turn (`ChatTranscript.turnStart`) and its prompts typed during a turn.
+    private var transcriptTurnStart: Date?
+    private var queuedPrompts = IndexSet()
     /// Items came while the reader was scrolled up.
     private var hasNew = false
     private var jumpState: (shows: Bool, new: Bool)?
@@ -548,7 +552,7 @@ final class ChatTranscriptView: NSView {
         workingSpinner.controlSize = .mini
         workingSpinner.isIndeterminate = true
         workingSpinner.translatesAutoresizingMaskIntoConstraints = false
-        // Digits of one width: the badge does not change width every second.
+        // Digits of one width: the badge does not jiggle as the seconds change.
         workingLabel.font = .monospacedDigitSystemFont(ofSize: Self.scaled(NSFont.smallSystemFontSize), weight: .regular)
         workingLabel.textColor = .secondaryLabelColor
         workingLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -590,7 +594,8 @@ final class ChatTranscriptView: NSView {
         let formatter = DateComponentsFormatter()
         formatter.allowedUnits = [.hour, .minute, .second]
         formatter.unitsStyle = style
-        formatter.zeroFormattingBehavior = .dropAll
+        // "2m 0s", not "2m": the same units for the whole minute.
+        formatter.zeroFormattingBehavior = .dropLeading
         // In the language the app shows, not the system's (the sentence around it is the app's).
         var calendar = Calendar.current
         calendar.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
@@ -598,9 +603,10 @@ final class ChatTranscriptView: NSView {
         return formatter
     }
 
-    /// The newest prompt's time in the session, the start of the turn it began.
+    /// The newest prompt's time in the session, the start of the turn it began; prompts typed during a turn (queued)
+    /// are inside it.
     private var newestPromptTime: Date? {
-        for index in items.indices.reversed() {
+        for index in items.indices.reversed() where !queuedPrompts.contains(index) {
             if case .prompt = items[index] { return times.indices.contains(index) ? times[index] : nil }
         }
         return nil
@@ -619,20 +625,25 @@ final class ChatTranscriptView: NSView {
     /// (`ChatTurnClock`). Hidden out of a window.
     private func updateWorkingBadge() {
         let shown = composerState != nil && window != nil
-        let working = shown && composer.state.working
+        let state = composer.state
+        let working = shown && state.working
         let now = Date()
-        // At rest: not working and no question (a permission question is asked during the turn).
-        if shown, !working, composer.state.question == nil { turnClock.sawRest(at: now) }
-        guard working else {
+        // At rest: not working, no question (a permission question is asked during the turn), and the screen shows it.
+        if shown, !working, state.question == nil, !state.unsure { turnClock.sawRest(at: now) }
+        // While the turn is not yet over (a moment without the working line, the screen scrolled back): its room
+        // stays, so the conversation does not jump; the badge shows again where it was.
+        let turnOn = shown && state.question == nil && turnClock.workingSeenAt != nil
+        guard working || (turnOn && state.unsure) else {
             if !workingBadge.isHidden {
                 workingBadge.isHidden = true
                 workingSpinner.stopAnimation(nil)
-                keepRoomForBadge(false)
             }
+            keepRoomForBadge(turnOn)
             return
         }
-        turnClock.sawWorking(at: now)
-        let seconds = max(0, now.timeIntervalSince(turnClock.start(newestPrompt: newestPromptTime, now: now))).rounded()
+        if working { turnClock.sawWorking(at: now) }
+        let start = turnClock.start([transcriptTurnStart, newestPromptTime], now: now)
+        let seconds = max(0, now.timeIntervalSince(start)).rounded()
         let elapsed = Self.elapsedFormatter.string(from: seconds) ?? ""
         workingLabel.stringValue = String(localized: "\(composer.agentName) is working · \(elapsed)",
                                           comment: "chat view (#1028): badge while the agent works; %1$@ is the agent, %2$@ the time so far (12s, 2m 5s)")
@@ -664,6 +675,9 @@ final class ChatTranscriptView: NSView {
             let changed = reader.read()
             let items = changed ? reader.transcript.items : nil
             let times = changed ? reader.transcript.times : nil
+            let queued = changed ? reader.transcript.queuedPrompts : nil
+            // A turn's end adds no item.
+            let turnStart = reader.transcript.turnStart
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
@@ -673,7 +687,11 @@ final class ChatTranscriptView: NSView {
                         self.readAgain = true
                     } else {
                         if let times { self.times = times }
+                        if let queued { self.queuedPrompts = queued }
+                        self.transcriptTurnStart = turnStart
                         if let items { self.show(items) } else if !self.loaded { self.show([]) }
+                        // The badge's time from what was just read, not from before the first read.
+                        self.updateWorkingBadge()
                     }
                     if self.readAgain {
                         self.readAgain = false

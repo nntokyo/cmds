@@ -69,6 +69,16 @@ public struct ChatTranscript: Equatable, Sendable {
     private var earlyResults: [String: (text: String, failed: Bool)] = [:]
     /// The last local command, while its output may still follow (a compact summary may come in between).
     private var openCommand: Int?
+    /// When the turn running now began (#1028, the chat view's working badge): the first prompt, command or
+    /// notification after the agent last finished one. Claude Code writes a `turn_duration` line when a turn ends; an
+    /// interruption ends one too, and a command's output (`/model`, `! ls`) says it ran at rest. nil at rest, and
+    /// for Codex (not read).
+    public private(set) var turnStart: Date?
+    /// The command item that set `turnStart`: its output ends that "turn".
+    private var turnStartCommand: Int?
+    /// Indexes of the prompts the person typed while the agent worked (Claude Code's queued commands): inside a
+    /// turn, never its start.
+    public private(set) var queuedPrompts = IndexSet()
     var seen: Set<String> = []
 
     public init() {}
@@ -85,7 +95,19 @@ public struct ChatTranscript: Equatable, Sendable {
         guard let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let type = entry["type"] as? String,
               entry["isSidechain"] as? Bool != true, entry["isMeta"] as? Bool != true else { return }
+        if type == "system" {
+            // Claude Code's note that a turn ended.
+            if entry["subtype"] as? String == "turn_duration" { endTurn() }
+            return
+        }
         let queued = type == "attachment" ? Self.queuedPrompt(entry) : nil
+        if type == "attachment", queued == nil {
+            // A notification given to the agent (a background task finished): it begins a turn at rest.
+            if (entry["attachment"] as? [String: Any])?["type"] as? String == "queued_command" {
+                beginTurn(at: (entry["timestamp"] as? String).flatMap(Self.time))
+            }
+            return
+        }
         guard queued != nil || type == "user" || type == "assistant" else { return }
         lineTime = (entry["timestamp"] as? String).flatMap(Self.time)
         // The same line can be written again: its uuid counts once.
@@ -94,7 +116,12 @@ public struct ChatTranscript: Equatable, Sendable {
         }
         if let queued {
             // Typed while Claude Code worked: written only as a queued command, never also as a user line (#1028).
+            beginTurn(at: lineTime)
+            let first = items.count
             appendUser(queued)
+            for index in first..<items.count {
+                if case .prompt = items[index] { queuedPrompts.insert(index) }
+            }
             return
         }
         guard let message = entry["message"] as? [String: Any] else { return }
@@ -118,9 +145,31 @@ public struct ChatTranscript: Equatable, Sendable {
         case .compacted, .notice: break
         default: openCommand = nil
         }
+        switch item {
+        case .prompt, .notice:
+            beginTurn(at: lineTime)
+        case .command:
+            if turnStart == nil, lineTime != nil { turnStartCommand = items.count }
+            beginTurn(at: lineTime)
+        case .interrupted:
+            endTurn()
+        default:
+            break
+        }
         items.append(item)
         times.append(lineTime)
         revision += 1
+    }
+
+    /// A line that begins a turn when the agent is at rest; inside a turn it changes nothing.
+    private mutating func beginTurn(at time: Date?) {
+        guard turnStart == nil, let time else { return }
+        turnStart = time
+    }
+
+    private mutating func endTurn() {
+        turnStart = nil
+        turnStartCommand = nil
     }
 
     /// A transcript's ISO 8601 time, with or without fractions of a second.
@@ -288,6 +337,8 @@ public struct ChatTranscript: Equatable, Sendable {
             if let index = openCommand, case .command(let name, let previous) = items[index], !output.isEmpty {
                 replace(at: index, with: .command(name: name, output: previous.isEmpty ? output : previous + "\n" + output))
             }
+            // A command that printed its result ran at rest (`/model`, `! ls`, `/compact` once done): no turn.
+            if let index = openCommand, index == turnStartCommand { endTurn() }
             return
         }
         guard !text.isEmpty || images > 0 else { return }
