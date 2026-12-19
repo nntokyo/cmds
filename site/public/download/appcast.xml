@@ -7,28 +7,36 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.158.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.158.0</link>
-      <sparkle:version>182</sparkle:version>
-      <sparkle:shortVersionString>0.158.0</sparkle:shortVersionString>
+      <title>cmds 0.159.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.159.0</link>
+      <sparkle:version>183</sparkle:version>
+      <sparkle:shortVersionString>0.159.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 19 Dec 2026 06:01:42 GMT</pubDate>
+      <pubDate>Sat, 19 Dec 2026 06:46:54 GMT</pubDate>
       <description><![CDATA[
+<h3>修正</h3>
+<ul>
+<li>セキュリティ：ターミナルのリンクを ⌘-クリックしたとき、プログラムが別の文字列を表示しているリンク（OSC 8）から、アプリ独自の URL スキーム（facetime:、システム設定、独自のハンドラ）が開かれることはなくなりました。このようなリンクでは ssh: と tel: も使えません。file: リンクは、この Mac のファイルをフルパスで指すものに限ります。Finder のエイリアス、インターネットショートカット（.url など）、アプリ拡張、構成プロファイル、ディスクイメージは、アプリやスクリプトと同じく Finder で表示するだけにしました（#1110）。</li>
+<li>相対パスの main.swift:12 を ⌘-クリックするとプレビューで開くようになりました。フォルダ名にコロンを含むパスも正しく開きます。シェルのフォルダが分からないときの相対パスは開きません（#1110）。</li>
+</ul>
 <h3>新機能</h3>
 <ul>
-<li>エージェントのターン：「ウインドウ › エージェントのターン」に、どのペインでも Claude Code が答えたプロンプトを新しい順に一覧します。ワークスペース、ペイン、アカウント、モデル、かかった時間、コストを表示し、検索と、表示中のターンの合計コストも出します。プロンプトの内容は保存しません（#1096）。</li>
-<li>開発中のターミナルエンジン（cmds エンジン、#1047、まだ既定では使われません）：⌘Home／⌘End で履歴の先頭と末尾へ、⌘Page Up／⌘Page Down で 1 画面ずつ、⌘↑／⌘↓ でシェルのプロンプト間を移動し、⌘J で選択範囲までスクロールします。選択をペインの上下の端より外へドラッグすると履歴がスクロールし、ペインより長い範囲を選べます。</li>
+<li>開発中のターミナルエンジン（cmds エンジン、#1047、まだ既定では使われません）：⌘-クリックでリンクを開き、⌘-右クリックでリンク全体を選択します。⌘ を押している間は、ポインタの下のリンクに下線が付き、ポインタが手の形になります。</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Security: ⌘-click on a terminal link no longer opens an app's own URL scheme from a link a program wrote with other text (OSC 8); such links may not use ssh: or tel:, and file: links must name a local file by its full path. Finder aliases, Internet shortcuts, app extensions, configuration profiles and disk images are only shown in Finder (#1110).</li>
+<li>A relative main.swift:12 opens in a preview pane; paths with a colon in a folder name open the right file; a relative path whose folder is unknown no longer opens (#1110).</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Agent turns: Window › Agent Turns lists every prompt Claude Code answered in any pane with its workspace, pane, account, model, time and cost, searchable, with the total of the turns shown. Prompts are never kept (#1096).</li>
-<li>cmds terminal engine (in development, not used by default yet): ⌘Home/⌘End, ⌘Page Up/Down, ⌘↑/↓ prompt jumps and ⌘J to the selection; dragging a selection past the edge scrolls the history (#1047).</li>
+<li>cmds terminal engine (in development, not used by default yet): ⌘-click opens links, ⌘-right-click selects them, and with ⌘ held the link under the pointer is underlined with a hand pointer (#1047).</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.158.0/cmds-0.158.0.dmg" length="24547043" type="application/octet-stream" sparkle:edSignature="vcyTT999MpvVHR+wY99ifaIQzNtKdkEquoMWMMxC1UMD8bPSmCMJZ1qaPE6F0OrmlnlRvzYQ+wPW6J8aV4yuBw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.159.0/cmds-0.159.0.dmg" length="24538038" type="application/octet-stream" sparkle:edSignature="64spzt/8Zx2p10Ge6TOgBIPfSSey3Q4zjS+IJCCsoEZL0PLaura4A8zeD9TWQI6l6VNT9R4iYAcPKeoLm9X4Aw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Prr5k2E9GSX6nEqtXh1nsbRIcZOgvl+eVqbbZSatHtNqyutQ3MwdyDUmRB5iAAxFwTlunCuYCI0Xqdq0XrXQCQ==
-length: 2687
+edSignature: /M3z00Rwqr2a3WY6fCx+TLBSwqfxZnIBn4mulKFVwPBvzktO/1BJu0fU6rQoO020Ou0WkxqqZ3P59StMsGmQCw==
+length: 3493
 -->
