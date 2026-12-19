@@ -18019,6 +18019,138 @@
         }
       }
     },
+    "Agent Turns": {
+      "comment": "Window menu and window title (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントのターン"
+          }
+        }
+      }
+    },
+    "Account": {
+      "comment": "Agent Turns column (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウント"
+          }
+        }
+      }
+    },
+    "Model": {
+      "comment": "Agent Turns column (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデル"
+          }
+        }
+      }
+    },
+    "Time": {
+      "comment": "Agent Turns column (#1096): how long the turn took",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時間"
+          }
+        }
+      }
+    },
+    "Cost": {
+      "comment": "Agent Turns column (#1096)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コスト"
+          }
+        }
+      }
+    },
+    "Clear…": {
+      "comment": "Agent Turns (#1096): clear the log",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消去…"
+          }
+        }
+      }
+    },
+    "Clear": {
+      "comment": "Agent Turns (#1096): clear button",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消去"
+          }
+        }
+      }
+    },
+    "Clear the turn log?": {
+      "comment": "Agent Turns (#1096): clear confirmation",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターンの記録を消去しますか？"
+          }
+        }
+      }
+    },
+    "Every turn in the list is removed. Agents and their sessions are not affected.": {
+      "comment": "Agent Turns (#1096): clear confirmation detail",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一覧のターンをすべて削除します。エージェントとそのセッションには影響しません。"
+          }
+        }
+      }
+    },
+    "Workspace, pane, account or model": {
+      "comment": "Agent Turns (#1096): search prompt",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワークスペース、ペイン、アカウント、モデル"
+          }
+        }
+      }
+    },
+    "Turns of Claude Code panes appear here with their cost.": {
+      "comment": "Agent Turns (#1096): empty list",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code のペインのターンがコストとともにここに表示されます。"
+          }
+        }
+      }
+    },
+    "%lld turns · %@": {
+      "comment": "Agent Turns (#1096): count and total cost of the turns shown",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ターン · %@"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {

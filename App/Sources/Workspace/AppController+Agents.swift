@@ -69,6 +69,7 @@ extension AppController {
         if let previous = pane.agentUsage, Self.reportShowsWork(previous, usage) { pane.agentSignals.reportChangedAt = now }
         pane.agentUsage = usage
         pane.agentSource = .report(process: process)
+        agentTurnReported(pane, usage: usage, now: now)
         // Only the pane's own agent may move it toward an automatic compaction (#865).
         pane.agentReportIsOwn = peer.map { PaneProcessProbe.runs($0, inTerminalOf: pane) } ?? false
         pane.agentSignals.hasUsage = true
@@ -105,15 +106,19 @@ extension AppController {
         // The idle notice (`atPrompt`) leaves the pane idle, as `Stop` did: `ClaudeHook.Event.hookState`.
         let state = event.hookState
         switch event {
-        case .needsInput, .atPrompt, .finished: break
+        case .needsInput, .atPrompt: break
+        case .finished:
+            agentTurnFinished(pane, now: now)
         case .working:
             // A checkpoint as the turn starts (#1096). Named by the pane, never by the prompt: prompts never leave
             // Claude Code (`ClaudeHook.forwardedInput`).
             if input["hook_event_name"]?.stringValue == "UserPromptSubmit" {
+                agentTurnBegan(pane, agent: .claude, now: now)
                 takeCheckpoint(pane, title: String(localized: "Before a prompt in \(pane.title)", comment: "Checkpoint name (#1096): pane title"))
             }
         case .ended:
             pane.agentSignals.endedAt = now
+            agentTurnEnded(pane, now: now)
             // Claude Code exited: its status-line usage goes with it (like a watched process exiting).
             if pane.agentUsage?.agent == .claude {
                 pane.agentUsage = nil

@@ -601,6 +601,18 @@ Claude's spend limit; orange from 80 %, red from 95 %, reset times in the toolti
 Data older than 3 minutes is dimmed (idle agent); it disappears when the agent exits. How it is collected:
 [internals/architecture.md](../internals/architecture.md#agent-usage).
 
+## Turn log
+
+**Window › Agent Turns** lists every prompt Claude Code answered in any pane, newest first: when it started, the
+workspace, pane, account and model, how long it took and what it cost. The cost is how much the session total
+(Claude Code's status line, so `cmds hook claude-status` must be set up) grew from the prompt until a minute after
+Claude Code finished; a turn without status-line reports has no cost. The search field matches the workspace, pane,
+account and model, and the total below is of the turns shown. A double-click goes to the turn's pane when it is
+still open. The prompt itself is never kept: turns are named by pane and time.
+
+The last 2,000 turns are kept in `agent-turns.json` in the support folder (only this Mac; it is not synced).
+**Clear…** empties it.
+
 ## Checkpoints
 
 When you send a prompt to Claude Code in a local pane whose folder is in a git project, cmds saves the project's
