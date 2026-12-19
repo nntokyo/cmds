@@ -332,6 +332,10 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    pattern (`config/url.zig`: http, https, file, mailto, ftp, ssh, git, tel, magnet, ipfs, ipns, gemini, gopher,
    news) and plain file paths. The same list applies to OSC 8 links, which libghostty opens with any scheme: a
    program cannot make a click run a custom URL handler.
+   Detection is ported: `VTLinkDetector` is url.zig's pattern in ICU (passing url.zig's whole test table) and finds
+   the link under a cell on its logical line, as `linkAtPin` does (soft wraps joined, cut at a semantic-content
+   change). The ICU pattern escapes `[:`, `$` and `&` in classes and writes the unbounded `(?<!\$\d*)` as the
+   equivalent `(?<!\$)`; a link ending in a wide character also covers its tail column.
 8. **Measurements** before stage 5, each engine in its own isolated instance: CPU-seconds and wall time for fixed
    workloads (`seq 1 2000000`, a fixed `git log`), idle CPU with focus and cursor blink matched (one run with
    blinking, one without), memory per pane as the growth over N panes with an empty and with a full scrollback,

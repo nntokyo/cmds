@@ -73,6 +73,12 @@ extension VTScreen {
                           column: min(max(p.column, 0), columns - 1))
     }
 
+    /// `p` moved onto the screen (rows of history and grid, columns of a row).
+    func clamped(_ p: VTSelection.Point) -> VTSelection.Point {
+        VTSelection.Point(row: min(max(p.row, 0), max(screenRowCount - 1, 0)),
+                          column: min(max(p.column, 0), columns - 1))
+    }
+
     private func screenPoint(_ p: VTSelection.Point) -> VTSelection.Point {
         let row = p.row - removedRows
         guard row >= 0 else { return VTSelection.Point(row: 0, column: 0) }
@@ -284,7 +290,9 @@ extension VTScreen {
     /// with text, up and down a row (down to the next row with text), a page of rows, the top left, the last row
     /// with text, or the start or end of the row.
     public func adjusted(_ selection: VTSelection, _ adjustment: VTSelection.Adjustment) -> VTSelection {
-        var selection = selection
+        // A selection kept by a caller across a resize or a cleared history can be off the screen: clamped first.
+        var selection = VTSelection(start: clamped(selection.start), end: clamped(selection.end),
+                                    rectangle: selection.rectangle)
         var end = selection.end
         let last = columns - 1
         func rowHasText(_ row: Int) -> Bool { screenRow(row).cells.contains { !$0.text.isEmpty } }

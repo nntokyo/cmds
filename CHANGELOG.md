@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- ⌘-clicking a terminal link to something that would run when opened (an app, a `.command`, `.tool` or `.terminal`
+  script, an Automator workflow, an installer, an executable file) now selects it in Finder instead of opening it:
+  a program could give an OSC 8 link harmless-looking text and a script as its target (#1089).
+
 ## [0.156.0] - 2026-12-19
 
 ### Fixed
