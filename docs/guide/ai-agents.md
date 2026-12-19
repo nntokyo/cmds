@@ -609,7 +609,7 @@ files first: tracked and untracked ones, not ignored ones. They go into the repo
 stash are never touched. No checkpoint is saved when nothing changed since the last one, or when the untracked files
 are more than 5,000 or 50 MB (an unignored build or dependency folder).
 
-**Pane › Restore Checkpoint…** lists them by time and prompt, shows the files a restore changes and asks first. The
+**Pane › Restore Checkpoint…** lists them by time and pane (the prompt itself is never read), shows the files a restore changes and asks first. The
 files go back to how they were; files added since go to the Trash; ignored files, HEAD and the index stay as they
 are. A checkpoint of the files as they are is saved first, so a restore can be undone the same way. Settings ›
 Agents › Checkpoints turns it off. SSH panes have none, nor repositories with submodules, a sparse checkout or files

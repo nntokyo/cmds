@@ -17942,6 +17942,17 @@
         }
       }
     },
+    "Before a prompt in %@" : {
+      "comment" : "Checkpoint name (#1096): pane title",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ でプロンプトを送る前"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {

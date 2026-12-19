@@ -107,8 +107,10 @@ extension AppController {
         switch event {
         case .needsInput, .atPrompt, .finished: break
         case .working:
+            // A checkpoint as the turn starts (#1096). Named by the pane, never by the prompt: prompts never leave
+            // Claude Code (`ClaudeHook.forwardedInput`).
             if input["hook_event_name"]?.stringValue == "UserPromptSubmit" {
-                takeCheckpoint(pane, title: input["prompt"]?.stringValue ?? "")
+                takeCheckpoint(pane, title: String(localized: "Before a prompt in \(pane.title)", comment: "Checkpoint name (#1096): pane title"))
             }
         case .ended:
             pane.agentSignals.endedAt = now
