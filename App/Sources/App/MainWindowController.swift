@@ -397,7 +397,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func debugConsole(show: Bool?, png: Bool, windowWidth: Double? = nil, consoleWidth: Double? = nil, tab: String? = nil,
                       pane: String? = nil, type: String? = nil, send: Bool = false, pick: Int? = nil,
                       dark: Bool = true, choose: String? = nil, showPane: Bool = false,
-                      escape: Bool = false, workspaceAction: DebugWorkspaceAction? = nil) async throws -> [String: JSONValue] {
+                      escape: Bool = false, workspaceAction: DebugWorkspaceAction? = nil,
+                      timeline: DebugTimeline? = nil) async throws -> [String: JSONValue] {
         // The window as a person would size it, before showing (the room the console needs): within its smallest
         // size and the screen.
         if let windowWidth, let window {
@@ -424,20 +425,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let chose = choose.map { console.chat.debugChoose($0) }
         let pressedShowPane = showPane ? console.chat.debugShowPane() : nil
         // `escape`: Esc as typed, through the app's event queue (where the chat's key monitor sees it); to the window
-        // itself while the chat holds the keys on a note (a test window in the background is not the key window, which
-        // the queue gives key events to).
+        // itself while the chat holds the keys on a note or the Timeline tab holds them (a test window in the
+        // background is not the key window, which the queue gives key events to).
         if escape, let window, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                                                             timestamp: ProcessInfo.processInfo.systemUptime,
                                                             windowNumber: window.windowNumber, context: nil,
                                                             characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}",
                                                             isARepeat: false, keyCode: 53) {
-            if window.firstResponder === console.chat { window.sendEvent(event) } else { NSApp.postEvent(event, atStart: false) }
+            if window.firstResponder === console.chat || console.timelineHasKeyboard {
+                window.sendEvent(event)
+            } else {
+                NSApp.postEvent(event, atStart: false)
+            }
             try? await Task.sleep(nanoseconds: 300_000_000)
         }
         var actionState: [String: JSONValue] = [:]
         if let workspaceAction, workspaceAction.action != nil {
             actionState = try await debugWorkspaceAction(workspaceAction)
         }
+        if let timeline { try debugTimeline(timeline) }
         console.viewIfLoaded?.layoutSubtreeIfNeeded()
         let sent = console.chat.debugType(type, send: send)
         if let pick { console.chat.debugPick(pick) }
@@ -462,8 +468,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         state["selected_workspace"] = AppController.shared.selectedWorkspaceID.map(JSONValue.string) ?? .null
         state.merge(actionState) { _, new in new }
         // Read now for the drawing: a test window behind others is not in view, where the console does not read.
-        if png || console.tab == .workspaces, isConsoleShown { console.refresh() }
+        if png || console.tab == .workspaces || console.tab == .timeline, isConsoleShown { console.refresh() }
         if png, console.tab == .workspaces { console.debugRenderWorkspaces() }
+        if console.tab == .timeline, isConsoleShown {
+            state["timeline"] = console.timelineModel.debugJSON
+            if png { console.debugRenderTimeline() }
+        }
         if console.tab == .workspaces, let snapshot = console.workspacesModel.snapshot {
             state["workspaces"] = snapshot.debugJSON
             state["closed"] = snapshot.debugClosedJSON
@@ -529,6 +539,57 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
         return state
+    }
+
+    /// `debug.console`'s Timeline tab requests (tests only).
+    struct DebugTimeline {
+        /// `[{pane, start_ago, end_ago, cost?, model?}]`: turns logged for open panes, seconds before now.
+        var add: JSONValue?
+        /// A pane whose agent begins a turn 90 seconds ago; shown under way only while the pane's agent works.
+        var open: String?
+        /// `hour`, `sixHours` or `day`, as the span's control.
+        var span: String?
+        /// A turn's id as a click on its bar (`none`: unselected).
+        var select: String?
+    }
+
+    private func debugTimeline(_ request: DebugTimeline) throws {
+        let controller = AppController.shared
+        let now = Date()
+        if case .array(let items)? = request.add {
+            for item in items {
+                guard case .object(let fields) = item, case .string(let paneID)? = fields["pane"],
+                      case .number(let startAgo)? = fields["start_ago"], case .number(let endAgo)? = fields["end_ago"],
+                      let pane = controller.pane(id: paneID) else {
+                    throw RPCError.invalidParams("tl_add: {pane, start_ago, end_ago} of an open pane")
+                }
+                var cost: Double?
+                if case .number(let value)? = fields["cost"] { cost = value }
+                var model: String?
+                if case .string(let value)? = fields["model"] { model = value }
+                controller.logAgentTurn(AgentTurn(agent: .claude, startedAt: now.addingTimeInterval(-startAgo),
+                                                       endedAt: now.addingTimeInterval(-endAgo),
+                                                       workspace: controller.workspace(id: pane.workspaceID)?.title,
+                                                       pane: pane.title, paneID: pane.id, model: model, costUSD: cost))
+            }
+        }
+        if let paneID = request.open {
+            guard let pane = controller.pane(id: paneID) else { throw RPCError.notFound("tl_open: no pane \(paneID)") }
+            // As a real prompt starts one: a turn already open is logged, and the sweep settles this one.
+            controller.agentTurnBegan(pane, agent: .claude, now: now.addingTimeInterval(-90))
+        }
+        if let name = request.span {
+            guard let span = ConsoleTimelineSpan.allCases.first(where: { "\($0)" == name }) else {
+                throw RPCError.invalidParams("tl_span: hour, sixHours or day")
+            }
+            console.setTimelineSpan(span)
+        }
+        if let select = request.select {
+            console.timelineModel.read(controller)
+            console.timelineModel.selected = select == "none" ? nil : UUID(uuidString: select)
+            // As a click: the keys to the tab, so `escape` closes the details.
+            if console.timelineModel.selected != nil { console.timelineTakesKeys() }
+        }
     }
 
     /// The main menu's item for `action`, validated as when its menu opens and chosen when enabled; whether it was.

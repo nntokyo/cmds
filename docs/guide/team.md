@@ -166,18 +166,18 @@ widens the window the same way, or hides the console when there is no room.
 Its **Chat** tab talks to an agent of any workspace without leaving the one you are in. Pick the agent at the top
 (the ones that need you first; two of one kind in one workspace are numbered, Claude 1 and Claude 2), read its
 conversation and send it an instruction, answer its questions with their buttons or stop its turn, as in a pane's own
-chat view. A click on an agent in the overview picks it and opens the tab; an agent whose conversation the chat cannot
-show (another agent CLI, an agent over SSH, a Claude Code session before its first message) goes to its pane instead,
-as **Show Pane** does when you pick one, and the tab says which of these it is. **Show CLI** goes to the agent's pane
-and its terminal, in whichever workspace that is. Esc, with nothing to stop or answer, gives the keys back to the pane
-you were in, as switching to the overview or hiding the console does; ⌘F searches the console's chat while you type in
-it. A message you typed for one agent and did not send is still there when you pick that agent again. One message goes
-to an agent at a time: sent from the console, its pane's chat, the menu bar's reply box or the phone while another is
-still being entered, it stays in its box (a beep). While you type in the console, panes closing or exiting in the
-workspace you are in leave the keys with you. When the agent you are typing to ends (its pane closes or it exits)
-while you type, or with something unsent for it, the console does not pick another agent for you: it says so and waits
-for your choice, and what you typed goes into the message box of the agent you pick. The tab you chose stays after cmds restarts. While the
-console is hidden or shows another tab, the chat reads nothing.
+chat view. A click on an agent in the overview picks it and opens the tab; an agent whose conversation the chat
+cannot show (another agent CLI, an agent over SSH, a Claude Code session before its first message) goes to its pane
+instead, as **Show Pane** does when you pick one, and the tab says which of these it is. **Show CLI** goes to the
+agent's pane and its terminal, in whichever workspace that is. Esc, with nothing to stop or answer, gives the keys
+back to the pane you were in, as switching to the overview or hiding the console does; ⌘F searches the console's chat
+while you type in it. A message you typed for one agent and did not send is still there when you pick that agent
+again. One message goes to an agent at a time: sent from the console, its pane's chat, the menu bar's reply box or
+the phone while another is still being entered, it stays in its box (a beep). While you type in the console, panes
+closing or exiting in the workspace you are in leave the keys with you. When the agent you are typing to ends (its
+pane closes or it exits) while you type, or with something unsent for it, the console does not pick another agent for
+you: it says so and waits for your choice, and what you typed goes into the message box of the agent you pick. The
+tab you chose stays after cmds restarts. While the console is hidden or shows another tab, the chat reads nothing.
 
 Its **Workspaces** tab lists every workspace in the sidebar's order, under its group:
 
@@ -207,4 +207,21 @@ dropped. It is offered for workspaces with a terminal or their folder on this Ma
 Below them, **Recently Closed** lists the workspaces closed since cmds started (the last 10), with their group, panes
 and the time they closed; **Reopen** opens one again as File › Reopen Closed Workspace (⌥⇧⌘T) does with the last
 ([Workspaces and panes](workspaces-and-panes.md)).
+
+The **Timeline** tab draws the Claude Code turns of the last hour, 6 hours or 24 hours (the choice is kept) as bars
+along a time axis that ends now. They are grouped by workspace, each in its own colour with its name beside it, and
+within it by pane, the most recently active first; a turn under way is hatched and its pane is marked **Working**
+while its agent works (a turn stopped with Esc, for which Claude Code reports no finish, ends at its last report).
+Above, three figures sum up the span: the turns, the time in turns and their cost where it is known; hairlines mark
+the quarters of the span. A turn's cost shows once it is settled, about a minute after the turn ends (Claude Code
+reports the last cost a moment after it finishes), and the cost counts whole turns, also those only partly within the
+span. A click on a turn (its tooltip gives its times; where turns lie close together, the one nearest the pointer)
+shows its details under the figures: where it ran, when and for how long, the model, the account and the cost, with
+**Talk in Chat** when the chat can show its conversation and **Show Pane** while its pane is open; Esc closes them.
+The turns come from cmds' turn log, which Claude Code's hooks fill; other agents are not shown. A pane's turns from
+before cmds started again or before its workspace was reopened stay in its lane: the open pane that resumed their
+conversation, or else the one pane of that workspace with the same name (its agent's status mark aside) when no other
+closed pane has that name too; else they get a lane of their own, under that workspace when one open workspace has
+its name, or in grey under the name it had. A workspace keeps its colour while it is open; past eight workspaces, the
+others are drawn in grey.
 

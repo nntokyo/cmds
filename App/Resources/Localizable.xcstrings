@@ -1,6 +1,182 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Closed workspace" : {
+      "comment" : "console timeline (#1118): turns whose workspace is not known",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じたワークスペース"
+          }
+        }
+      }
+    },
+    "Time working" : {
+      "comment" : "console timeline (#1118): time in turns over the span (1 h 5 min)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作業時間"
+          }
+        }
+      }
+    },
+    "Turns" : {
+      "comment" : "console timeline (#1118): how many turns the span shows",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ターン数"
+          }
+        }
+      }
+    },
+    "1 h" : {
+      "comment" : "console timeline (#1118): the last hour",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1時間"
+          }
+        }
+      }
+    },
+    "6 h" : {
+      "comment" : "console timeline (#1118): the last 6 hours",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "6時間"
+          }
+        }
+      }
+    },
+    "24 h" : {
+      "comment" : "console timeline (#1118): the last 24 hours",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24時間"
+          }
+        }
+      }
+    },
+    "Time span" : {
+      "comment" : "console timeline (#1118): VoiceOver name of the 1 h / 6 h / 24 h choice",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "期間"
+          }
+        }
+      }
+    },
+    "No Claude Code turns in this time" : {
+      "comment" : "console timeline (#1118): nothing to show for the span",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この期間の Claude Code のターンはありません"
+          }
+        }
+      }
+    },
+    "now" : {
+      "comment" : "console timeline (#1118): the right end of the time axis",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在"
+          }
+        }
+      }
+    },
+    "From %@ to now" : {
+      "comment" : "console timeline (#1118): VoiceOver for the time axis",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ から現在まで"
+          }
+        }
+      }
+    },
+    "Close the turn's details" : {
+      "comment" : "console timeline (#1118): closes the details card",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ターンの詳細を閉じる"
+          }
+        }
+      }
+    },
+    "account %@" : {
+      "comment" : "console timeline (#1118): the Claude account a turn ran under",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウント %@"
+          }
+        }
+      }
+    },
+    "Its pane is closed." : {
+      "comment" : "console timeline (#1118): a turn of a pane that is no longer open",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このターンのペインは閉じられています。"
+          }
+        }
+      }
+    },
+    "%@– (working, %@)" : {
+      "comment" : "console timeline (#1118): a turn under way: its start and time so far",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@–（作業中、%2$@）"
+          }
+        }
+      }
+    },
+    "%@–%@ (%@)" : {
+      "comment" : "console timeline (#1118): a turn: its start, end and length",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@–%2$@（%3$@）"
+          }
+        }
+      }
+    },
+    "Timeline" : {
+      "comment" : "console tab (#1118): the agents' turns over time",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タイムライン"
+          }
+        }
+      }
+    },
     "1 pane" : {
       "comment" : "Console › Workspaces: a recently closed workspace with one pane",
       "localizations" : {
