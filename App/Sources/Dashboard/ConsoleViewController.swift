@@ -9,19 +9,22 @@ import SwiftUI
 /// - Chat: an agent picked from any workspace and its conversation, to send it an instruction (`ConsoleChatView`).
 /// - Workspaces: every workspace with its panes and agents, to go to, rename, group, close, and start or stop an agent
 ///   in (`ConsoleWorkspacesView`).
+/// - Timeline: the agents' turns over the last hour, 6 hours or day, one lane per pane; a click shows a turn's details
+///   (`ConsoleTimelineView`).
 /// Read every few seconds while it is shown and the window is visible.
 @MainActor
 final class ConsoleViewController: NSViewController {
     static let refreshInterval: TimeInterval = 3
 
     enum Tab: Int, CaseIterable {
-        case overview, chat, workspaces
+        case overview, chat, workspaces, timeline
 
         var title: String {
             switch self {
             case .overview: String(localized: "Overview", comment: "console tab (#1118)")
             case .chat: String(localized: "Chat", comment: "console tab (#1118)")
             case .workspaces: String(localized: "Workspaces")
+            case .timeline: String(localized: "Timeline", comment: "console tab (#1118): the agents' turns over time")
             }
         }
     }
@@ -29,6 +32,8 @@ final class ConsoleViewController: NSViewController {
     private let model = DashboardModel()
     let workspacesModel = ConsoleWorkspacesModel()
     private var workspacesView: NSHostingView<ConsoleWorkspacesView>?
+    let timelineModel = ConsoleTimelineModel()
+    private var timelineView: NSHostingView<ConsoleTimelineView>?
     private var timer: Timer?
     private let tabs = NSSegmentedControl()
     private var overview: NSView?
@@ -93,6 +98,9 @@ final class ConsoleViewController: NSViewController {
         let workspaces = NSHostingView(rootView: ConsoleWorkspacesView(model: workspacesModel, actions: workspaceActions))
         workspaces.sizingOptions = []
         workspaces.translatesAutoresizingMaskIntoConstraints = false
+        let timeline = NSHostingView(rootView: makeTimelineView())
+        timeline.sizingOptions = []
+        timeline.translatesAutoresizingMaskIntoConstraints = false
         chat.translatesAutoresizingMaskIntoConstraints = false
         chat.onShowPane = { [weak self] paneID in self?.go(to: paneID) }
         // The chosen agent's pane closed: the agents read again now, so another is chosen at once.
@@ -106,7 +114,7 @@ final class ConsoleViewController: NSViewController {
         ConsoleWorkspaces.onStartLapsed = { [weak self] paneID, name in self?.chat.startLapsed(paneID: paneID, name: name) }
         ConsoleWorkspaces.onStartGone = { [weak self] paneID, name in self?.chat.startGone(paneID: paneID, name: name) }
         root.addSubview(tabs)
-        for content in [overview, chat, workspaces] as [NSView] {
+        for content in [overview, chat, workspaces, timeline] as [NSView] {
             root.addSubview(content)
             NSLayoutConstraint.activate([
                 content.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 6),
@@ -124,6 +132,7 @@ final class ConsoleViewController: NSViewController {
         ])
         self.overview = overview
         workspacesView = workspaces
+        timelineView = timeline
         view = root
         select(Tab(rawValue: AppSettings.shared.defaults.integer(forKey: Self.tabDefaultsKey)) ?? .overview, persist: false)
         // Shown again (unminimized, another Space): current at once, not at the next tick.
@@ -199,6 +208,7 @@ final class ConsoleViewController: NSViewController {
         tabs.selectedSegment = tab.rawValue
         overview?.isHidden = tab != .overview
         workspacesView?.isHidden = tab != .workspaces
+        timelineView?.isHidden = tab != .timeline
         if tab != .chat { chat.giveBackKeyboard() }
         chat.isHidden = tab != .chat
         if persist { AppSettings.shared.defaults.set(tab.rawValue, forKey: Self.tabDefaultsKey) }
@@ -244,7 +254,11 @@ final class ConsoleViewController: NSViewController {
 
     /// The console read again; drawn again only when what it shows changed (a new time alone, once a minute).
     func refresh() {
-        // The Workspaces tab reads only what it shows (its times count on by themselves).
+        // The Workspaces and Timeline tabs read only what they show (their times count on by themselves).
+        if tab == .timeline {
+            timelineModel.read(AppController.shared)
+            return
+        }
         if tab == .workspaces {
             let now = Date()
             stopsPressed = stopsPressed.filter { now.timeIntervalSince($0.value) < ChatComposerView.stopAgainAfter }
@@ -288,6 +302,27 @@ final class ConsoleViewController: NSViewController {
         guard let workspacesView else { return }
         workspacesView.rootView = ConsoleWorkspacesView(model: workspacesModel, actions: workspaceActions)
         workspacesView.layoutSubtreeIfNeeded()
+    }
+    #endif
+
+    private func makeTimelineView() -> ConsoleTimelineView {
+        ConsoleTimelineView(model: timelineModel, onSpan: { [weak self] span in self?.setTimelineSpan(span) },
+                            showPane: { [weak self] pane in self?.go(to: pane) }, talk: { [weak self] pane in self?.talk(to: pane) })
+    }
+
+    /// The Timeline tab's span chosen: kept for the next launch (in the instance's own settings) and read again.
+    func setTimelineSpan(_ span: ConsoleTimelineSpan) {
+        timelineModel.span = span
+        AppSettings.shared.defaults.set(span.rawValue, forKey: ConsoleTimelineSpan.defaultsKey)
+        timelineModel.read(AppController.shared)
+    }
+
+    #if DEBUG
+    /// Tests: the Timeline tab drawn from its model now (see `debugRenderWorkspaces`).
+    func debugRenderTimeline() {
+        guard let timelineView else { return }
+        timelineView.rootView = makeTimelineView()
+        timelineView.layoutSubtreeIfNeeded()
     }
     #endif
 
