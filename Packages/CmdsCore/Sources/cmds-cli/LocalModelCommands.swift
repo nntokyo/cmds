@@ -22,6 +22,8 @@ extension CLI {
                     return (version, try await client.models(), try await client.loaded())
                 }
             } catch let error as OllamaError {
+                // Only nothing listening means it is not running; a slow or failing server is an error of its own.
+                guard case .unreachable = error else { throw CLIError.failure(error.localizedDescription) }
                 if ctx.json {
                     ctx.printJSON(.object(["endpoint": .string(client.endpoint.url.absoluteString), "running": .bool(false),
                                            "error": .string(error.localizedDescription)]))
@@ -92,6 +94,8 @@ extension CLI {
             let client = try ollama(ctx)
             let keepAlive = ctx.args[option: "keep-alive"]
             let json = ctx.json
+            // Reasoning dimmed only on a terminal (escape codes would end up in a file).
+            let dim = isatty(FileHandle.standardError.fileDescriptor) != 0
             let conversation = messages
             let (reply, stats) = try run {
                 var reply = ""
@@ -100,9 +104,11 @@ extension CLI {
                     switch event {
                     case .text(let text):
                         reply += text
-                        if !json { FileHandle.standardOutput.write(Data(text.utf8)) }
+                        if !json { try FileHandle.standardOutput.write(contentsOf: Data(text.utf8)) }
                     case .thinking(let text):
-                        if !json { FileHandle.standardError.write(Data(("\u{1B}[2m" + text + "\u{1B}[0m").utf8)) }
+                        if !json {
+                            try FileHandle.standardError.write(contentsOf: Data((dim ? "\u{1B}[2m" + text + "\u{1B}[0m" : text).utf8))
+                        }
                     case .done(let figures):
                         stats = figures
                     }
@@ -152,6 +158,9 @@ extension CLI {
             throw CLIError(message: "No model server answers at \(address). Start it with `ollama serve` (or open Ollama).",
                            code: .unavailable)
         } catch let error as OllamaError {
+            throw CLIError.failure(error.localizedDescription)
+        } catch let error as CocoaError {
+            // stdout or stderr closed (a pipe whose reader quit).
             throw CLIError.failure(error.localizedDescription)
         }
     }

@@ -8,8 +8,9 @@ service.
 
 cmds talks to Ollama's server, at `http://127.0.0.1:11434` unless you set another address:
 
-- `--host` on the command line (a host, `host:port` or a URL);
-- else `OLLAMA_HOST`, as Ollama itself reads it (`0.0.0.0`, Ollama listening on every address, is reached at
+- `--host` on the command line (a host, `host:port`, `:port`, an IPv6 address such as `::1` or `[::1]:11434`, or a
+  URL);
+- else `OLLAMA_HOST`, as Ollama itself reads it (`0.0.0.0` or `::`, Ollama listening on every address, is reached at
   `127.0.0.1`).
 
 Start the server with `ollama serve`, or open the Ollama app. Install a model with `ollama pull <model>`. A model you
@@ -32,22 +33,28 @@ network you trust.
 `cmds llm chat` options:
 - `--system TEXT` replaces the model's own instructions for this question.
 - `--keep-alive` sets how long the model stays in memory after it: `5m`, `1h`, or `0` to unload it at once.
-- `--think` or `--no-think` asks a thinking model to reason first, or not. Its reasoning is printed dimmed on stderr.
+- `--think` or `--no-think` asks a thinking model to reason first, or not. Its reasoning is printed on stderr, dimmed
+  in a terminal.
 - `--json` prints the reply and its figures (tokens, seconds, tokens per second) as one object once it is complete.
 
 ## For agents
 
 Agents in cmds terminals get two MCP tools:
 - `local_llm` lists the server's models, installed and in memory. Its `unload` argument frees a model's memory first.
-- `local_llm_chat` asks a model one question and returns its whole reply, with its token count and speed.
+- `local_llm_chat` asks a model one question and returns its whole reply, with its token count and speed. A thinking
+  model's reasoning comes before the reply unless `think` is false. A reply longer than 400,000 characters is
+  stopped there.
 
 An agent can hand a model on your Mac the work you want kept local (private notes, logs with personal data), or ask it
-for a second opinion. The prompt never leaves the Mac, or the computer `OLLAMA_HOST` names.
+for a second opinion. The prompt never leaves the Mac, or the computer `OLLAMA_HOST` names: a redirect to another
+address is refused, and no proxy is used.
 
 ## Notes
 
 These commands talk to the server directly, so cmds itself need not run. When nothing answers at the address, they end
-with exit code 3 and say how to start the server.
+with exit code 3 and say how to start the server. A server that is there but does not answer in time, or whose
+connection ends before the reply does, is an error of its own (exit code 1), not "not running"; a request ends after
+30 minutes at most.
 
 A model in memory holds as much of your Mac's memory as `cmds llm ps` shows. Unload the ones you are done with before
 starting a large build.

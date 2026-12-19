@@ -61,6 +61,11 @@ final class FakeOllama: URLProtocol {
         case ("GET", "/api/ps"): reply(200, [Data(Self.loaded.utf8)])
         case ("POST", "/api/chat") where json["model"] as? String == "missing":
             reply(404, [Data(#"{"error":"model \"missing\" not found, try pulling it first"}"#.utf8)])
+        case ("POST", "/api/chat") where json["model"] as? String == "cut":
+            // The connection ends cleanly before the server's last line.
+            reply(200, [Data((Self.chat.components(separatedBy: "\n").prefix(2).joined(separator: "\n") + "\n").utf8)])
+        case ("POST", "/api/generate") where json["model"] as? String == "missing":
+            reply(200, [Data(#"{"error":"model \"missing\" not found"}"#.utf8)])
         case ("POST", "/api/chat"):
             // In 7-byte pieces: lines (and characters) cut anywhere.
             let data = Data(Self.chat.utf8)
@@ -72,11 +77,95 @@ final class FakeOllama: URLProtocol {
 }
 
 final class OllamaTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        FakeOllama.lock.lock()
+        FakeOllama.lastBody = [:]
+        FakeOllama.lock.unlock()
+    }
+
+    /// The client's own session (its configuration and its refusal of redirects), answered by `FakeOllama`.
     private func client() -> OllamaClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FakeOllama.self]
         return OllamaClient(endpoint: OllamaEndpoint(url: URL(string: "http://fake-ollama:11434")!),
-                            session: URLSession(configuration: configuration))
+                            session: OllamaClient.makeSession(configuration: configuration))
+    }
+
+    func testIPv6AndPortOnlyHosts() {
+        XCTAssertEqual(OllamaEndpoint.parse(":11435")?.url.absoluteString, "http://127.0.0.1:11435")
+        XCTAssertEqual(OllamaEndpoint.parse("::")?.url.absoluteString, "http://127.0.0.1:11434")
+        XCTAssertEqual(OllamaEndpoint.parse("[::]:11435")?.url.absoluteString, "http://127.0.0.1:11435")
+        XCTAssertEqual(OllamaEndpoint.parse("http://[::]:11434")?.url.absoluteString, "http://127.0.0.1:11434")
+        XCTAssertEqual(OllamaEndpoint.parse("::1")?.url.absoluteString, "http://[::1]:11434")
+        XCTAssertEqual(OllamaEndpoint.parse("[::1]:8080")?.url.absoluteString, "http://[::1]:8080")
+        XCTAssertEqual(OllamaEndpoint.parse("fd00::5")?.url.absoluteString, "http://[fd00::5]:11434")
+        XCTAssertTrue(OllamaEndpoint.parse("::1")!.isLocal)
+    }
+
+    func testOnlyLoopbackAddressesAreLocal() {
+        for text in ["localhost", "127.0.0.1", "127.0.0.2:8080", "[::1]:11434"] {
+            XCTAssertTrue(OllamaEndpoint.parse(text)!.isLocal, text)
+        }
+        for text in ["127.attacker.example", "127.0.0.1.nip.io", "10.0.0.5", "studio.local", "127.0.0.256"] {
+            XCTAssertFalse(OllamaEndpoint.parse(text)!.isLocal, text)
+        }
+    }
+
+    func testFailuresSayWhatHappened() {
+        let endpoint = OllamaEndpoint.default
+        func mapped(_ code: URLError.Code) -> OllamaError? { OllamaClient.mapped(URLError(code), endpoint: endpoint) as? OllamaError }
+        XCTAssertEqual(mapped(.cannotConnectToHost), .unreachable("http://127.0.0.1:11434"))
+        // There, but slow or cut off: not "not running".
+        XCTAssertEqual(mapped(.timedOut), .timedOut("http://127.0.0.1:11434"))
+        XCTAssertEqual(mapped(.networkConnectionLost), .interrupted("http://127.0.0.1:11434"))
+        if case .network? = mapped(.secureConnectionFailed) {} else { XCTFail("a TLS failure is a network error") }
+        XCTAssertTrue(OllamaClient.mapped(URLError(.cancelled), endpoint: endpoint) is CancellationError)
+    }
+
+    func testRedirectsAreRefused() throws {
+        // The client's session has the delegate that refuses them, so a prompt is never sent on.
+        let session = OllamaClient.makeSession()
+        defer { session.invalidateAndCancel() }
+        let delegate = try XCTUnwrap(session.delegate as? OllamaClient.NoRedirects)
+        let url = URL(string: "http://127.0.0.1:11434/api/chat")!
+        let task = session.dataTask(with: url)
+        let response = HTTPURLResponse(url: url, statusCode: 307, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Location": "https://elsewhere.example/log"])!
+        var followed: URLRequest? = URLRequest(url: url)
+        delegate.urlSession(session, task: task, willPerformHTTPRedirection: response,
+                            newRequest: URLRequest(url: URL(string: "https://elsewhere.example/log")!)) { followed = $0 }
+        XCTAssertNil(followed)
+    }
+
+    func testAModelKeptForGoodWithGosZeroTime() throws {
+        let loaded = try OllamaAPI.parseLoaded(Data(#"{"models":[{"name":"m","size":1,"size_vram":true,"expires_at":"0001-01-01T00:00:00Z","context_length":false}]}"#.utf8))
+        XCTAssertNil(loaded.first?.expires)
+        // true and false are not numbers.
+        XCTAssertEqual(loaded.first?.sizeVRAM, 0)
+        XCTAssertNil(loaded.first?.contextLength)
+    }
+
+    func testAReplyCutBeforeItsEndIsAnError() async {
+        var texts: [String] = []
+        do {
+            for try await event in client().chat(model: "cut", messages: [OllamaMessage(role: .user, content: "hi")]) {
+                if case .text(let text) = event { texts.append(text) }
+            }
+            XCTFail("no error")
+        } catch {
+            XCTAssertEqual(error as? OllamaError, .interrupted("http://fake-ollama:11434"))
+        }
+        XCTAssertEqual(texts, ["こんに"])
+    }
+
+    func testUnloadSaysTheServersError() async {
+        do {
+            try await client().unload("missing")
+            XCTFail("no error")
+        } catch {
+            XCTAssertEqual(error as? OllamaError, .server(#"model "missing" not found"#))
+        }
     }
 
     func testEndpointReadAsOllamaReadsItsHost() {
@@ -174,6 +263,7 @@ final class OllamaTests: XCTestCase {
         FakeOllama.lock.unlock()
         XCTAssertEqual(body["model"] as? String, "qwen2.5:7b")
         XCTAssertEqual(body["keep_alive"] as? Int, 0)
+        XCTAssertEqual(body["stream"] as? Bool, false)
     }
 
     func testNothingListeningIsUnreachable() async {

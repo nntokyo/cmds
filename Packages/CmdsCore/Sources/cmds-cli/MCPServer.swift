@@ -136,9 +136,11 @@ final class MCPServer {
 
     /// The local model server's client (tests); else one for OLLAMA_HOST, else this Mac (#1121).
     private let localModels: OllamaClient?
+    /// The one client of this server's tool calls (one connection pool, not one per call).
+    private lazy var ownLocalModels = OllamaClient(endpoint: OllamaEndpoint.resolve(setting: nil, environment: environment))
 
     func localModelClient() -> OllamaClient {
-        localModels ?? OllamaClient(endpoint: OllamaEndpoint.resolve(setting: nil, environment: environment))
+        localModels ?? ownLocalModels
     }
 
     /// Runs gh and git for `track_issue` (tests replace it).

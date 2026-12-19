@@ -43,7 +43,8 @@ final class FakeModelServer: URLProtocol {
             ].joined(separator: "\n")
         default: reply = "404 page not found"
         }
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: url.path == "/nope" ? 404 : 200,
+        let known = ["/api/version", "/api/tags", "/api/ps", "/api/generate", "/api/chat"].contains(url.path)
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: known ? 200 : 404,
                                                               httpVersion: "HTTP/1.1", headerFields: nil)!,
                             cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(reply.utf8))
@@ -96,7 +97,8 @@ final class LocalModelToolsTests: XCTestCase {
         let (text, isError) = call(server(), "local_llm_chat",
                                    #"{"model":"qwen2.5:7b","prompt":"2+3?","system":"Answer with a number.","keep_alive":"0"}"#)
         XCTAssertFalse(isError, text)
-        XCTAssertEqual(text, "5\n\n(qwen2.5:7b · 2 tokens · 1.1 s · 50.0 tokens/s)")
+        // A thinking model's reasoning comes first unless `think` is false.
+        XCTAssertEqual(text, "Reasoning:\nTwo and three.\n\nReply:\n5\n\n(qwen2.5:7b · 2 tokens · 1.1 s · 50.0 tokens/s)")
         FakeModelServer.lock.lock()
         let body = FakeModelServer.requests.last?.body ?? [:]
         FakeModelServer.lock.unlock()
@@ -109,6 +111,8 @@ final class LocalModelToolsTests: XCTestCase {
     func testThinkingReturnsTheReasoningFirst() {
         let (text, _) = call(server(), "local_llm_chat", #"{"model":"qwen2.5:7b","prompt":"2+3?","think":true}"#)
         XCTAssertTrue(text.hasPrefix("Reasoning:\nTwo and three.\n\nReply:\n5\n"), text)
+        let (plain, _) = call(server(), "local_llm_chat", #"{"model":"qwen2.5:7b","prompt":"2+3?","think":false}"#)
+        XCTAssertEqual(plain, "5\n\n(qwen2.5:7b · 2 tokens · 1.1 s · 50.0 tokens/s)")
     }
 
     func testAMissingArgumentOrATooLongPromptSendsNothing() {

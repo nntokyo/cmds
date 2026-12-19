@@ -5,6 +5,8 @@ import Foundation
 extension MCPServer {
     /// Characters of a prompt (and of a system text) a tool call may send.
     static let maxLocalPromptChars = 200_000
+    /// Characters of a reply (and of its reasoning) a tool call returns: a model writing in a loop is stopped there.
+    static let maxLocalReplyChars = 400_000
 
     static let localModelTools: [Tool] = [
         Tool(name: "local_llm",
@@ -53,21 +55,26 @@ extension MCPServer {
             let keepAlive = nonEmpty(arguments["keep_alive"]?.stringValue)
             let think = arguments["think"]?.boolValue
             let client = localModelClient()
-            let (reply, reasoning, stats) = try localModelWork {
+            let limit = Self.maxLocalReplyChars
+            let (reply, reasoning, stats, cut) = try localModelWork {
                 var reply = "", reasoning = ""
                 var stats: OllamaChatStats?
+                // Leaving the loop ends the stream, which stops the request.
                 for try await event in client.chat(model: model, messages: messages, keepAlive: keepAlive, think: think) {
                     switch event {
                     case .text(let text): reply += text
                     case .thinking(let text): reasoning += text
                     case .done(let figures): stats = figures
                     }
+                    if reply.count + reasoning.count > limit { return (reply, reasoning, stats, true) }
                 }
-                return (reply, reasoning, stats)
+                return (reply, reasoning, stats, false)
             }
             var text = ""
-            if think == true, !reasoning.isEmpty { text += "Reasoning:\n\(reasoning)\n\nReply:\n" }
+            // A thinking model's reasoning unless it was turned off.
+            if think != false, !reasoning.isEmpty { text += "Reasoning:\n\(reasoning)\n\nReply:\n" }
             text += reply.isEmpty ? "(no reply)" : reply
+            if cut { text += "\n\n(stopped at \(limit) characters)" }
             text += "\n\n(" + Self.localFigures(model: model, stats) + ")"
             return [Self.text(text)]
         default:

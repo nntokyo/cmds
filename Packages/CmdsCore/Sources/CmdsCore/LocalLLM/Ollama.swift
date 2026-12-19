@@ -7,7 +7,8 @@ import Foundation
 /// (streamed, one JSON object a line), `POST /api/generate` with `keep_alive: 0` (unload), `POST /api/show` (details).
 
 /// Where the model server listens: `http://127.0.0.1:11434` unless set otherwise, read as Ollama reads `OLLAMA_HOST`
-/// (a host, `host:port`, or a URL; `0.0.0.0`, listening everywhere, is reached at 127.0.0.1).
+/// (a host, `host:port`, `:port`, an IPv6 address with or without brackets, or a URL; `0.0.0.0` and `::`, listening
+/// everywhere, are reached at 127.0.0.1).
 public struct OllamaEndpoint: Equatable, Sendable {
     public var url: URL
 
@@ -21,12 +22,21 @@ public struct OllamaEndpoint: Equatable, Sendable {
     /// From a setting or `OLLAMA_HOST`; nil for blank or unreadable text.
     public static func parse(_ text: String?) -> OllamaEndpoint? {
         guard var text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-        if !text.contains("://") { text = "http://" + text }
+        if !text.contains("://") {
+            if !text.contains("["), text.filter({ $0 == ":" }).count > 1 {
+                // `::1`, `fe80::1`: an IPv6 address without brackets (and so without a port).
+                text = "[" + text + "]"
+            } else if text.hasPrefix(":"), text.count > 1, text.dropFirst().allSatisfy(\.isNumber) {
+                // `:11435`: this Mac at that port.
+                text = "127.0.0.1" + text
+            }
+            text = "http://" + text
+        }
         guard var components = URLComponents(string: text), let scheme = components.scheme?.lowercased(),
-              ["http", "https"].contains(scheme), var host = components.host, !host.isEmpty else { return nil }
-        if host == "0.0.0.0" || host == "::" { host = "127.0.0.1" }
+              ["http", "https"].contains(scheme), let host = components.host, !host.isEmpty else { return nil }
         components.scheme = scheme
-        components.host = host
+        // Listening everywhere is reached on this Mac. Any other host is left as written (an IPv6 one keeps its brackets).
+        if ["0.0.0.0", "::", "[::]"].contains(host) { components.host = "127.0.0.1" }
         if components.port == nil { components.port = scheme == "https" ? 443 : defaultPort }
         // Only the server's root: a path, query or credentials given with it are not ours to send.
         components.path = ""
@@ -43,10 +53,14 @@ public struct OllamaEndpoint: Equatable, Sendable {
         parse(setting) ?? parse(environment["OLLAMA_HOST"]) ?? .default
     }
 
-    /// On this Mac (prompts and replies never leave it).
+    /// On this Mac (prompts and replies never leave it): localhost, an IPv4 loopback address (127.x.y.z, four numbers;
+    /// `127.example.com` is a name like any other), or ::1.
     public var isLocal: Bool {
-        guard let host = url.host?.lowercased() else { return false }
-        return host == "localhost" || host == "127.0.0.1" || host == "::1" || host.hasPrefix("127.")
+        guard var host = url.host?.lowercased() else { return false }
+        if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+        if host == "localhost" || host == "::1" { return true }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 4 && parts[0] == "127" && parts.allSatisfy { UInt8($0) != nil }
     }
 
     func url(_ path: String) -> URL {
@@ -159,17 +173,26 @@ public struct OllamaChatStats: Equatable, Sendable {
 public enum OllamaError: Error, Equatable, LocalizedError {
     /// Nothing answers at the endpoint (the server is not running, or another address).
     case unreachable(String)
+    /// The server is there but did not answer in time (a large model loading, a hung server).
+    case timedOut(String)
+    /// The connection ended before the answer did (the server stopped, ran out of memory, or a proxy cut it).
+    case interrupted(String)
     /// The server's own error ("model 'x' not found").
     case server(String)
     case http(Int)
     case malformed(String)
+    /// Another network failure (a certificate, TLS), as the system words it.
+    case network(String)
 
     public var errorDescription: String? {
         switch self {
         case .unreachable(let address): "No model server answers at \(address)"
+        case .timedOut(let address): "The model server at \(address) did not answer in time"
+        case .interrupted(let address): "The connection to the model server at \(address) ended before its answer did"
         case .server(let message): message
         case .http(let status): "The model server answered HTTP \(status)"
         case .malformed(let what): "Unexpected answer from the model server: \(what)"
+        case .network(let message): message
         }
     }
 }
@@ -202,8 +225,10 @@ public enum OllamaAPI {
         }
         return models.compactMap { model in
             guard let name = (model["name"] as? String) ?? (model["model"] as? String), !name.isEmpty else { return nil }
-            // A model kept loaded for good reports a time centuries ahead.
-            let expires = date(model["expires_at"]).flatMap { $0.timeIntervalSinceNow < 100 * 365 * 86400 ? $0 : nil }
+            // A model kept loaded for good reports a time centuries ahead, or none (year 1, Go's zero time).
+            let expires = date(model["expires_at"]).flatMap {
+                $0.timeIntervalSince1970 > 0 && $0.timeIntervalSinceNow < 100 * 365 * 86400 ? $0 : nil
+            }
             return OllamaLoadedModel(name: name, size: int64(model["size"]) ?? 0, sizeVRAM: int64(model["size_vram"]) ?? 0,
                                      expires: expires, contextLength: int64(model["context_length"]).map(Int.init))
         }
@@ -262,7 +287,8 @@ public enum OllamaAPI {
 
     private static func int64(_ value: Any?) -> Int64? {
         switch value {
-        case let number as NSNumber: number.int64Value
+        // Not `true`/`false`, which come as numbers too.
+        case let number as NSNumber where CFGetTypeID(number) != CFBooleanGetTypeID(): number.int64Value
         case let text as String: Int64(text)
         default: nil
         }
