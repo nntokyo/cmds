@@ -109,6 +109,11 @@ pane: Needs Input, then Working, Idle, Stopped. Plain shells get no state.
   Mac asks only about agents); **Don't ask again** turns that off, and
   **Settings › General › Ask before closing panes that are still running something** turns it back on. Agents and
   scripts that close panes (`cmds close`, `close_pane`) are never asked.
+- **File › Reopen Closed Workspace** (⇧⌘T) opens the workspace closed last again as it was: its panes and their
+  layout, folders, pages and files, its group, accounts and agent sessions (offered or resumed as at launch, Settings ›
+  Agents). Programs that ran in its terminals do not run again. A workspace closed with its last pane counts too; one
+  whose worktree was removed on closing does not. The last 10 closed are kept until cmds quits; the console's
+  **Workspaces** tab lists them under **Recently Closed**, each with **Reopen**.
 
 ### Buttons in the title bar
 

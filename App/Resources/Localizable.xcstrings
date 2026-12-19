@@ -1,6 +1,72 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "closed at %@" : {
+      "comment" : "console workspaces (#1118): when a workspace was closed (a time of day)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ に閉じました"
+          }
+        }
+      }
+    },
+    "Reopen Closed Workspace" : {
+      "comment" : "File menu (#1118): opens the workspace closed last again (⇧⌘T)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後に閉じたワークスペースを開く"
+          }
+        }
+      }
+    },
+    "Recently Closed" : {
+      "comment" : "console workspaces (#1118): the header of the workspaces closed in this run of cmds",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近閉じたワークスペース"
+          }
+        }
+      }
+    },
+    "Reopen" : {
+      "comment" : "console workspaces (#1118): opens a closed workspace again",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開き直す"
+          }
+        }
+      }
+    },
+    "Open this workspace again as it was: its panes, folders and agent sessions" : {
+      "comment" : "console workspaces (#1118): tooltip of Reopen",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じたときのまま開き直します（ペイン、フォルダ、エージェントのセッション）"
+          }
+        }
+      }
+    },
+    "Reopen %@" : {
+      "comment" : "console workspaces (#1118): VoiceOver for Reopen with the closed workspace's name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を開き直す"
+          }
+        }
+      }
+    },
     "%@ is not running in its tab. Show Pane shows what it printed." : {
       "comment" : "console workspaces (#1118): a Start was typed but the agent did not run (not installed, exited at once)",
       "localizations" : {
