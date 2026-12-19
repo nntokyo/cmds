@@ -310,6 +310,7 @@ enum MainMenu {
 
     private static func helpMenu(_ router: CommandRouter) -> NSMenu {
         let menu = NSMenu(title: String(localized: "Help"))
+        menu.addItem(item("Getting Started", #selector(CommandRouter.showGettingStarted(_:)), "", target: router))
         menu.addItem(item("Keyboard Shortcuts", #selector(CommandRouter.showShortcuts(_:)), "?", target: router))
         return menu
     }

@@ -65,8 +65,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController.showWindow(nil)
         if let session = SessionStore.load(), !session.workspaces.isEmpty {
             controller.restore(session)
+            FirstRunChooser.markShown()
         } else {
             controller.createWorkspace()
+            // A new user: what to start with (#1096), once the window is up.
+            if FirstRunChooser.shouldShow {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    FirstRunChooser.present(in: self.windowController.window, controller: self.controller)
+                }
+            }
         }
         // Background browser tabs unused for a while are unloaded (#375).
         controller.startTabSuspension()

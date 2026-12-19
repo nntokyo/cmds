@@ -401,6 +401,11 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         guard let pane = controller.focusedPane, controller.requestResume(pane) == nil else { return NSSound.beep() }
     }
 
+    /// Help › Getting Started: the first-run chooser again (#1096).
+    @objc func showGettingStarted(_ sender: Any?) {
+        FirstRunChooser.present(in: windowController?.window, controller: controller)
+    }
+
     @objc func resumeAllAgentSessions(_ sender: Any?) {
         _ = try? controller.resumeAgentSessions(paneID: nil, all: true)
     }
