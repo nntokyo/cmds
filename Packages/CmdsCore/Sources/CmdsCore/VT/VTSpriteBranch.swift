@@ -69,18 +69,18 @@ enum VTSpriteBranch {
         let hTop = max(m.cellHeight - thickPx, 0) / 2, hBottom = hTop + thickPx
         let vLeft = max(m.cellWidth - thickPx, 0) / 2, vRight = vLeft + thickPx
         let cx = Double(vLeft) + t / 2, cy = Double(hTop) + t / 2
-        let r = min(min(cx, cy), min(w - cx, h - cy))
+        let r = max(min(min(cx, cy), min(w - cx, h - cy)), 0)
         if node.up { c.box(vLeft, 0, vRight, Int((cy - r + t / 2).rounded(.up))) }
         if node.right { c.box(Int((cx + r - t / 2).rounded(.down)), hTop, m.cellWidth, hBottom) }
         if node.down { c.box(vLeft, Int((cy + r - t / 2).rounded(.down)), vRight, m.cellHeight) }
         if node.left { c.box(0, hTop, Int((cx - r + t / 2).rounded(.up)), hBottom) }
-        if node.filled {
+        if node.filled, r > 0 {
             c.fill { path in
                 path.addArc(center: CGPoint(x: cx, y: cy), radius: r, startAngle: 0, endAngle: 2 * .pi,
                             clockwise: false)
                 path.closeSubpath()
             }
-        } else {
+        } else if !node.filled {
             c.stroke(width: t) { path in
                 path.addArc(center: CGPoint(x: cx, y: cy), radius: max(r - t / 2, 0), startAngle: 0,
                             endAngle: 2 * .pi, clockwise: false)
@@ -89,8 +89,7 @@ enum VTSpriteBranch {
         }
     }
 
-    /// A light line from full at one edge to nothing at the other (`to` is the edge where it is full… as
-    /// libghostty names it: the line fades toward the opposite side).
+    /// A light line from full at one edge to nothing at the edge `to` (it fades toward `to`).
     static func fadingLine(_ m: VTFontMetrics, _ c: inout VTSpriteCanvas, _ to: Edge) {
         let thickPx = VTSpriteThickness.light.pixels(m.boxThickness)
         let hTop = max(m.cellHeight - thickPx, 0) / 2, hBottom = hTop + thickPx

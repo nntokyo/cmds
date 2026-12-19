@@ -140,3 +140,33 @@ final class VTSpriteTests: XCTestCase {
         }
     }
 }
+
+/// z2d's path helpers as ported for the powerline outlines.
+final class VTSpritePathTests: XCTestCase {
+    func testOffsetSquare() {
+        // A clockwise square (y down) moved 1 inward, with a closing point equal to the first.
+        let square = [CGPoint(x: 0, y: 0), CGPoint(x: 10, y: 0), CGPoint(x: 10, y: 10), CGPoint(x: 0, y: 10),
+                      CGPoint(x: 0, y: 0)]
+        let inset = VTSpritePath.offset(square, by: -1, closed: true)
+        XCTAssertEqual(inset.count, 4)
+        XCTAssertTrue(inset.allSatisfy { $0.x.isFinite && $0.y.isFinite })
+        XCTAssertEqual(Set(inset.map { "\(Int($0.x.rounded())),\(Int($0.y.rounded()))" }), ["1,1", "9,1", "9,9", "1,9"])
+    }
+
+    func testOffsetTinyCorner() {
+        // A right angle of 1e-7: still a corner, not parallel segments.
+        let corner = VTSpritePath.offset([CGPoint(x: 0, y: 0), CGPoint(x: 1e-7, y: 0), CGPoint(x: 1e-7, y: 1e-7)],
+                                         by: -1, closed: false)
+        XCTAssertEqual(corner.count, 3)
+        XCTAssertEqual(corner[1].y, 1, accuracy: 1e-6)
+    }
+
+    func testFlattenQuadratic() {
+        let path = CGMutablePath()
+        path.move(to: .zero)
+        path.addQuadCurve(to: CGPoint(x: 10, y: 0), control: CGPoint(x: 5, y: 10))
+        let points = VTSpritePath.flatten(path)
+        XCTAssertGreaterThan(points.count, 3)
+        XCTAssertEqual(points.map(\.y).max() ?? 0, 5, accuracy: 0.1, "the curve's top, half way to its control")
+    }
+}

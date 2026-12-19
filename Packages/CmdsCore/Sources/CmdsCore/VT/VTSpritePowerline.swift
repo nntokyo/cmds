@@ -118,34 +118,53 @@ enum VTSpritePath {
             case .moveToPoint, .addLineToPoint:
                 points.append(e.points[0])
             case .addCurveToPoint:
-                let p0 = points.last ?? .zero, p1 = e.points[0], p2 = e.points[1], p3 = e.points[2]
-                // The second differences bound how far the curve leaves its chords.
-                let dd = max(hypot(p0.x - 2 * p1.x + p2.x, p0.y - 2 * p1.y + p2.y),
-                             hypot(p1.x - 2 * p2.x + p3.x, p1.y - 2 * p2.y + p3.y))
-                let n = max(1, Int((Double(dd) * 0.75 / tolerance).squareRoot().rounded(.up)))
-                for i in 1...n {
-                    let t = CGFloat(i) / CGFloat(n), u = 1 - t
-                    let a = u * u * u, b = 3 * u * u * t, cc = 3 * u * t * t, d = t * t * t
-                    points.append(CGPoint(x: a * p0.x + b * p1.x + cc * p2.x + d * p3.x,
-                                          y: a * p0.y + b * p1.y + cc * p2.y + d * p3.y))
-                }
+                appendCubic(&points, points.last ?? .zero, e.points[0], e.points[1], e.points[2])
             case .addQuadCurveToPoint:
-                points.append(e.points[1])
+                // As a cubic with the same shape, flattened the same way.
+                let p0 = points.last ?? .zero, q = e.points[0], p3 = e.points[1]
+                let p1 = CGPoint(x: p0.x + 2 / 3 * (q.x - p0.x), y: p0.y + 2 / 3 * (q.y - p0.y))
+                let p2 = CGPoint(x: p3.x + 2 / 3 * (q.x - p3.x), y: p3.y + 2 / 3 * (q.y - p3.y))
+                appendCubic(&points, p0, p1, p2, p3)
             case .closeSubpath:
                 break
             @unknown default:
                 break
             }
         }
-        // Drop repeated points (a segment of length 0 has no direction).
+        // Drop repeated points (a segment of length 0 has no direction), the closing one too.
         var result: [CGPoint] = []
         for p in points where result.last.map({ hypot($0.x - p.x, $0.y - p.y) > 1e-9 }) ?? true { result.append(p) }
+        if result.count > 2, let first = result.first, let last = result.last,
+           hypot(first.x - last.x, first.y - last.y) <= 1e-9 {
+            result.removeLast()
+        }
         return result
     }
 
+    /// A cubic curve as lines, enough of them to stay within the tolerance (the second differences bound how far
+    /// the curve leaves its chords).
+    static func appendCubic(_ points: inout [CGPoint], _ p0: CGPoint, _ p1: CGPoint, _ p2: CGPoint, _ p3: CGPoint) {
+        let dd = max(hypot(p0.x - 2 * p1.x + p2.x, p0.y - 2 * p1.y + p2.y),
+                     hypot(p1.x - 2 * p2.x + p3.x, p1.y - 2 * p2.y + p3.y))
+        let n = min(max(1, Int((Double(dd) * 0.75 / tolerance).squareRoot().rounded(.up))), 4096)
+        for i in 1...n {
+            let t = CGFloat(i) / CGFloat(n), u = 1 - t
+            let a = u * u * u, b = 3 * u * u * t, cc = 3 * u * t * t, d = t * t * t
+            points.append(CGPoint(x: a * p0.x + b * p1.x + cc * p2.x + d * p3.x,
+                                  y: a * p0.y + b * p1.y + cc * p2.y + d * p3.y))
+        }
+    }
+
     /// The polyline moved `value` to the side: negative toward the side it turns to (inside), as z2d's offset.
-    static func offset(_ points: [CGPoint], by value: Double, closed: Bool) -> [CGPoint] {
-        guard points.count >= 2 else { return points }
+    static func offset(_ input: [CGPoint], by value: Double, closed: Bool) -> [CGPoint] {
+        // Without segments of length 0 (no direction), and without a closing point equal to the first.
+        var points: [CGPoint] = []
+        for p in input where points.last.map({ hypot($0.x - p.x, $0.y - p.y) > 1e-9 }) ?? true { points.append(p) }
+        if closed, points.count > 2, hypot(points[0].x - points[points.count - 1].x,
+                                           points[0].y - points[points.count - 1].y) <= 1e-9 {
+            points.removeLast()
+        }
+        guard points.count >= 2, value.isFinite else { return points }
         // Which way the path turns overall (y down): the sign of its area.
         var area = 0.0
         for i in 0..<points.count {
@@ -170,7 +189,8 @@ enum VTSpritePath {
         func meet(_ i: Int, _ j: Int) -> CGPoint {
             let (p, r) = moved[i], (q, s) = moved[j]
             let cross = r.dx * s.dy - r.dy * s.dx
-            if abs(cross) < 1e-12 { return q }
+            // Parallel (relative to the segments' lengths): the moved segments join where they touch.
+            if abs(cross) <= 1e-9 * hypot(r.dx, r.dy) * hypot(s.dx, s.dy) { return q }
             let t = ((q.x - p.x) * s.dy - (q.y - p.y) * s.dx) / cross
             return CGPoint(x: p.x + t * r.dx, y: p.y + t * r.dy)
         }
