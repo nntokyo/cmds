@@ -18162,6 +18162,17 @@
         }
       }
     },
+    "%@ is working · %@" : {
+      "comment" : "chat view (#1028): badge while the agent works; %1$@ is the agent, %2$@ the time so far (12s, 2m 5s)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ が作業中 · %2$@"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "ja": {

@@ -14,6 +14,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         var question: AgentPromptOptions?
         /// The agent works on a turn (Stop is offered).
         var working = false
+        /// The screen does not show whether it works or rests (scrolled back, a dialog or a menu, starting up).
+        var unsure = false
     }
 
     /// The message to send; true when it was sent (the box is cleared).
