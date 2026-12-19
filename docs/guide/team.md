@@ -155,10 +155,12 @@ It is read every 3 seconds while the window is visible.
 ### Console
 
 **View › Toggle Console** (⌥⌘0) shows the same overview in a sidebar at the right of the main window, beside the
-workspace you are in, so it stays in view while you work. It is narrower, one column, and is read every 3 seconds
-while it is shown and the window is in view. Drag its edge to make it wider (300 to 640 points); it stays shown or
-hidden, at its width, after cmds restarts. It opens at that width, narrower when the window has less room; if even its
-narrowest would leave the workspace under 300 points, the window grows first. In full screen, or on a screen too small
-for the sidebar, a workspace and the console side by side, it does not open (a beep). A click on an agent goes to its
-pane, in whichever workspace that is.
+workspace you are in, so it stays in view while you work. It is narrower (one column of cards, two when you widen
+it) and is read every 3 seconds while it is shown and the window is in view. Drag its edge to make it wider (300 to
+640 points); it stays shown or hidden, at the width you dragged it to, after cmds restarts. It opens at that width,
+narrower when the window has less room; if even its narrowest would leave the workspace under 300 points, the window
+grows first, within the screen. When the window cannot grow (full screen, a screen too small for the sidebar, a
+workspace and the console side by side), it does not open (a beep). Showing the sidebar while the console is open
+widens the window the same way, or hides the console when there is no room. A click on an agent goes to its pane, in
+whichever workspace that is.
 

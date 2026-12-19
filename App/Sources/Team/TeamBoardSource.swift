@@ -51,10 +51,21 @@ final class TeamBoardSource {
         // A device stopped outside cmds leaves the board at the next look, not after two hours (#861).
         DeviceService.shared.refreshUsersIfStale(now: now)
         let paneText = !forAgent || Self.paneTextForAgents
-        let members = sample(now: now, caller: caller).filter { member in
+        // The console reads every few seconds itself: a sample the board's timer took less than `interval` ago serves
+        // it, instead of reading every pane again (orchestrating agents keep the timer going).
+        var at = now
+        let sampled: [TeamMember]
+        if !keepsTimer, caller == nil, let last = lastSample, now.timeIntervalSince(last.at) >= 0,
+           now.timeIntervalSince(last.at) < Self.interval {
+            sampled = last.members
+            at = last.at
+        } else {
+            sampled = sample(now: now, caller: caller)
+        }
+        let members = sampled.filter { member in
             (all || member.kind.isAgent) && (group == nil || member.group == group)
         }
-        return TeamBoardInfo(members: paneText ? members : members.map(\.withoutPaneText), at: now, paneText: paneText)
+        return TeamBoardInfo(members: paneText ? members : members.map(\.withoutPaneText), at: at, paneText: paneText)
     }
 
     /// What the stall notice needs from one sample of the board (once a minute): the agents read as `error` now
@@ -239,8 +250,12 @@ final class TeamBoardSource {
         contextHighPanes.formIntersection(open)
         stability = stability.filter { open.contains($0.key) }
         otherAgentNames = otherAgentNames.filter { open.contains($0.key) }
+        if caller == nil { lastSample = (now, members) }
         return members
     }
+
+    /// The last sample taken for nobody in particular (the timer, the console, the stall notice), and when.
+    private var lastSample: (at: Date, members: [TeamMember])?
 
     private func member(_ pane: Pane, terminal: TerminalSurface, workspace: Workspace, controller: AppController,
                         watched: Date, caller: String?, now: Date) -> TeamMember {

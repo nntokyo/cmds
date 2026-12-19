@@ -26,6 +26,8 @@ cmds shortcuts reset                        # every item back to its default
   it would otherwise be taken from what you type.
 - A key another item has is refused, naming that item: free it first (`cmds shortcuts set <its id> ""`). The hidden
   alternates (⌃Tab / ⌃⇧Tab for the next / previous workspace, ⌘+ for Bigger) keep their keys.
+- A key you gave an item stays yours when a later version of cmds gives the same key to a new command: that command
+  then has no key (give it one with `cmds shortcuts set`). Only a hidden alternate keeps its key over yours.
 - Changes apply at once and are kept in cmds' settings; the menus show the new keys. Help › Keyboard Shortcuts and
   this page list the defaults. API: `shortcuts.list`, `shortcuts.set`, `shortcuts.reset`.
 

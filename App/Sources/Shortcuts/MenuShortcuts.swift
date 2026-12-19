@@ -82,7 +82,8 @@ enum MenuShortcuts {
 
     /// Remembers the built keys, then applies the saved changes (at launch, after `MainMenu.build`). A saved change
     /// whose item no longer exists is skipped. A saved key that a command added since has built in stays the user's:
-    /// that command goes without it (the first of two saved items with one key keeps it).
+    /// that command goes without it (the first of two saved items with one key keeps it); a hidden alternate keeps its
+    /// key and the saved one is not applied.
     static func applySaved(to given: NSMenu? = nil) {
         guard let menu = given ?? NSApp.mainMenu else { return }
         for (_, item) in items(in: menu, path: [], visible: false) where defaults[ObjectIdentifier(item)] == nil {
@@ -97,6 +98,8 @@ enum MenuShortcuts {
         for entry in all {
             guard let spec = saved[entry.id], !spec.isEmpty, let shortcut = try? KeyShortcut.parse(spec) else { continue }
             if let owner = owner(of: shortcut, in: menu, except: entry.item) {
+                // A hidden alternate (⌃Tab, ⌘+) keeps its key: the saved one is not applied.
+                guard id(of: owner.item, in: all) != nil else { continue }
                 let ownerID = ObjectIdentifier(owner.item)
                 // Another saved item that already has it, or keeps it (its own saved key is this one): it stays there.
                 if applied.contains(ownerID) || (savedItems.contains(ownerID) && saved[id(of: owner.item, in: all) ?? ""] == spec) {

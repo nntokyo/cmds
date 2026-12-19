@@ -345,9 +345,12 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   would not be spoken) and the `quiet*` settings.
 - `debug.console {show?, png?, window_width?, console_width?}` (DEBUG builds) sets the main window's width (within its
   smallest size and the screen), shows or hides the console as View › Toggle Console does, drags its edge to
-  `console_width`, and gives `shown`, `width`, `workspace_width`, `content_minimum`, `reading` (its 3-second reads run:
-  only while shown in a visible window), `saved_shown` and `saved_width` (kept in the instance's own defaults suite, so
-  a relaunch of the same test folder shows it again) and, with `png`, the console drawn. Delete the isolated suite
+  `console_width` and lets go (saved as a drag of the edge is), and gives `shown`, `width`, `window_width`,
+  `workspace_width`, `content_minimum`, `reading` (its 3-second timer runs: whenever it is shown; each tick reads only
+  while the window is in view), `visible` (the window is in view: a test window behind others is not, so it does not
+  read), `saved_shown` and `saved_width` (kept in the instance's own defaults suite, so a relaunch of the same test
+  folder shows it again; only the menu and a drag of the edge save them) and, with `png`, the console drawn (read
+  first). Delete the isolated suite
   afterwards (`defaults delete tokyo.n-n.cmds.isolated.<hash>`).
 - `debug.sidebar_width {width?}` (DEBUG builds) moves the sidebar's edge to `width` (omitted: only reads) and gives
   `{width, fitting, minimum, maximum}`: the width then, the narrowest its content allows and the limits. With a
