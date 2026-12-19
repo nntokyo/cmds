@@ -12,8 +12,9 @@ final class VTSpriteTests: XCTestCase {
     static let sizes = [(18, 30, 6, 4), (12, 20, 4, 3), (11, 19, 2, 2), (9, 15, 2, 1)]
 
     /// Drawn with antialiasing (z2d there, Core Graphics here): compared with a tolerance.
-    static let antialiased: Set<UInt32> = [0x256D, 0x256E, 0x256F, 0x2570, 0x2571, 0x2572, 0x2573,
-                                           0x25E2, 0x25E3, 0x25E4, 0x25E5, 0x25F8, 0x25F9, 0x25FA, 0x25FF]
+    static let antialiased = Set<UInt32>([0x256D, 0x256E, 0x256F, 0x2570, 0x2571, 0x2572, 0x2573,
+                                          0x25E2, 0x25E3, 0x25E4, 0x25E5, 0x25F8, 0x25F9, 0x25FA, 0x25FF])
+        .union(VTSpritePowerline.codepoints).union(UInt32(0xF5D6)...0xF60D)
     static let antialiasedMaxDiff = 24
 
     static func metrics(_ width: Int, _ ascent: Int, _ descent: Int, _ thickness: Int) -> VTFontMetrics {
@@ -42,7 +43,7 @@ final class VTSpriteTests: XCTestCase {
             let m = Self.metrics(width, ascent, descent, thickness)
             let height = ascent + descent
             XCTAssertEqual([m.cellWidth, m.cellHeight, m.boxThickness], [width, height, thickness])
-            for base in [UInt32(0x2500), 0x2800] {
+            for base in [UInt32(0x2500), 0x2800, 0xE000, 0xF500, 0xF600] {
                 try compare(base: base, m, width, height, thickness)
             }
         }
@@ -70,7 +71,12 @@ final class VTSpriteTests: XCTestCase {
                 }
             }
             let label = String(format: "U+%04X at %dx%d+%d", cp, width, height, thickness)
-            if Self.antialiased.contains(cp) {
+            if VTSpritePowerline.codepoints.contains(cp) || (0xF5EE...0xF60D).contains(cp) {
+                // Long shallow edges across the whole cell and the branch nodes' circles, where the two
+                // rasterisers' coverage differs most: measured at most 38 of 255 on a pixel, 8.4% of the ink.
+                XCTAssertLessThanOrEqual(maxDiff, 40, label)
+                XCTAssertLessThanOrEqual(Double(total), 0.1 * Double(max(ink, 1)), label)
+            } else if Self.antialiased.contains(cp) {
                 // Measured: at most 19 of 255 on a pixel, under 7% of the glyph's ink.
                 XCTAssertLessThanOrEqual(maxDiff, Self.antialiasedMaxDiff, label)
                 XCTAssertLessThanOrEqual(Double(total), 0.08 * Double(max(ink, 1)), label)
@@ -132,5 +138,35 @@ final class VTSpriteTests: XCTestCase {
         for cp in Array(UInt32(0x2500)...0x259F) + Array(UInt32(0x2800)...0x28FF) + VTSpriteGeometric.codepoints {
             XCTAssertNotNil(VTSprite.render(cp, metrics: m))
         }
+    }
+}
+
+/// z2d's path helpers as ported for the powerline outlines.
+final class VTSpritePathTests: XCTestCase {
+    func testOffsetSquare() {
+        // A clockwise square (y down) moved 1 inward, with a closing point equal to the first.
+        let square = [CGPoint(x: 0, y: 0), CGPoint(x: 10, y: 0), CGPoint(x: 10, y: 10), CGPoint(x: 0, y: 10),
+                      CGPoint(x: 0, y: 0)]
+        let inset = VTSpritePath.offset(square, by: -1, closed: true)
+        XCTAssertEqual(inset.count, 4)
+        XCTAssertTrue(inset.allSatisfy { $0.x.isFinite && $0.y.isFinite })
+        XCTAssertEqual(Set(inset.map { "\(Int($0.x.rounded())),\(Int($0.y.rounded()))" }), ["1,1", "9,1", "9,9", "1,9"])
+    }
+
+    func testOffsetTinyCorner() {
+        // A right angle of 1e-7: still a corner, not parallel segments.
+        let corner = VTSpritePath.offset([CGPoint(x: 0, y: 0), CGPoint(x: 1e-7, y: 0), CGPoint(x: 1e-7, y: 1e-7)],
+                                         by: -1, closed: false)
+        XCTAssertEqual(corner.count, 3)
+        XCTAssertEqual(corner[1].y, 1, accuracy: 1e-6)
+    }
+
+    func testFlattenQuadratic() {
+        let path = CGMutablePath()
+        path.move(to: .zero)
+        path.addQuadCurve(to: CGPoint(x: 10, y: 0), control: CGPoint(x: 5, y: 10))
+        let points = VTSpritePath.flatten(path)
+        XCTAssertGreaterThan(points.count, 3)
+        XCTAssertEqual(points.map(\.y).max() ?? 0, 5, accuracy: 0.1, "the curve's top, half way to its control")
     }
 }

@@ -133,8 +133,12 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
      sizes, every cell of U+2500–25FF and U+2800–28FF (those the font draws must be empty): the rectangle glyphs
      match pixel for pixel; the arcs, diagonals and triangles, antialiased by Core Graphics instead of z2d, within
      19/255 per pixel and 7% of their ink. Strokes are filled outlines (`CGPath.copy(strokingWithWidth:)`): Core
-     Graphics' own stroking drops the tip of a sharp mitred corner that z2d draws. Not yet: powerline, branch
-     drawing, the legacy computing symbols, and the cursor and underline sprites.
+     Graphics' own stroking drops the tip of a sharp mitred corner that z2d draws. The powerline symbols
+     (U+E0B0–E0BF, U+E0D2, U+E0D4, `draw/powerline.zig`) too, with z2d's path offset for the half circle's inner
+     outline (curves flattened within its 0.1 px tolerance); their long shallow edges differ most between the two
+     rasterisers, within 38/255 per pixel and 8.2% of their ink. Branch drawing (U+F5D0–F60D, the git graph
+     symbols, `draw/branch.zig`): lines and fading lines match exactly, the arcs as box drawing's, the nodes'
+     circles within 30/255 and 8.4%. Not yet: the legacy computing symbols, and the cursor and underline sprites.
    - **Font metrics** (`VTFontMetrics`): the face read as `font/face/coretext.zig` reads it (`hhea`, `OS/2` with
      its typo metrics when the font asks, `post`; the widest printable ASCII advance; "水" for the ideograph width)
      and the cell computed as `font/Metrics.zig` does (rounded width and height, the line gap split, the baseline

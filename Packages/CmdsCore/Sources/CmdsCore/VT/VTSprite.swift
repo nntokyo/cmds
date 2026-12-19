@@ -81,6 +81,14 @@ public struct VTSpriteCanvas: Equatable {
         }
     }
 
+    /// Mirrors the whole bitmap left to right (padding included, which is the same on both sides).
+    mutating func flipHorizontal() {
+        for row in 0..<rows {
+            let start = row * stride
+            pixels[start..<(start + stride)].reverse()
+        }
+    }
+
     mutating func line(from p0: CGPoint, to p1: CGPoint, width lineWidth: Double) {
         stroke(width: lineWidth) { path in
             path.move(to: p0)
@@ -110,12 +118,14 @@ public struct VTSpriteCanvas: Equatable {
 
 /// Characters libghostty draws itself instead of taking them from the font (`font/sprite/Face.zig`), so lines
 /// join across cells whatever the font. Ported so far: box drawing (U+2500–257F), block elements (U+2580–259F), the
-/// corner triangles of the geometric shapes and braille patterns (U+2800–28FF).
+/// corner triangles of the geometric shapes, braille patterns (U+2800–28FF), the powerline symbols and branch
+/// drawing (U+F5D0–F60D).
 public enum VTSprite {
     /// Whether `codepoint` is drawn here.
     public static func draws(_ codepoint: UInt32) -> Bool {
         (0x2500...0x259F).contains(codepoint) || (0x2800...0x28FF).contains(codepoint)
-            || VTSpriteGeometric.codepoints.contains(codepoint)
+            || VTSpriteGeometric.codepoints.contains(codepoint) || VTSpritePowerline.codepoints.contains(codepoint)
+            || (0xF5D0...0xF60D).contains(codepoint)
     }
 
     /// The glyph for `codepoint` drawn over `cells` cells of `metrics` (2 for a wide character), with a padding of a
@@ -138,6 +148,8 @@ public enum VTSprite {
         case 0x25E2...0x25FF: VTSpriteGeometric.draw(codepoint, &canvas, metrics)
         case 0x2800...0x28FF:
             VTSpriteBraille.draw(codepoint, &canvas, width: canvas.width, height: canvas.height)
+        case 0xE0B0...0xE0D4: VTSpritePowerline.draw(codepoint, &canvas, metrics)
+        case 0xF5D0...0xF60D: VTSpriteBranch.draw(codepoint, &canvas, metrics)
         default: break
         }
     }
