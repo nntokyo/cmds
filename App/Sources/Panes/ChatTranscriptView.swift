@@ -293,6 +293,34 @@ final class ChatTranscriptView: NSView {
 
     /// How long after a send Esc means Stop although the agent's screen does not say it works yet.
     static let escStopsAfterSend: TimeInterval = 3
+    /// The question an Esc was last sent for, and when (system uptime).
+    private var cancelledQuestion: AgentPromptOptions?
+    private var cancelledQuestionAt: TimeInterval = 0
+    private var pendingStop: Timer?
+
+    /// Stops the turn once the screen says the agent works, until `deadline` (system uptime); nothing after it, or
+    /// once the chat is no longer in a window.
+    private func stopWhenWorking(until deadline: TimeInterval) {
+        guard pendingStop == nil else { return }
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, self.window != nil, ProcessInfo.processInfo.systemUptime < deadline,
+                      let composerState = self.composerState else {
+                    timer.invalidate()
+                    self?.pendingStop = nil
+                    return
+                }
+                self.composer.apply(composerState())
+                if self.composer.state.working {
+                    _ = self.composer.stopIfWorking()
+                    timer.invalidate()
+                    self.pendingStop = nil
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pendingStop = timer
+    }
 
     /// Page Up / Page Down / Home / End typed in the message box: the transcript scrolls (#1028).
     func scrollTranscript(_ selector: Selector) -> Bool {
@@ -458,18 +486,21 @@ final class ChatTranscriptView: NSView {
             if let composerState = self.composerState { self.composer.apply(composerState()) }
             // While the agent works: Stop, as in Claude Code's terminal (a typed message stays).
             if self.composer.stopIfWorking() { return nil }
-            // A question on the CLI's screen: Esc answers it as the terminal does (No / cancel), the chat stays.
-            if self.composer.state.question != nil {
-                self.onCancelQuestion?()
+            let now = ProcessInfo.processInfo.systemUptime
+            // A question on the CLI's screen: Esc answers it as the terminal does (No / cancel), the chat stays. Once
+            // per question shown: a second Esc before the screen changes would reach the idle prompt (rewind menu).
+            if let question = self.composer.state.question {
+                if self.cancelledQuestion != question || now - self.cancelledQuestionAt > Self.escStopsAfterSend {
+                    self.cancelledQuestion = question
+                    self.cancelledQuestionAt = now
+                    self.onCancelQuestion?()
+                }
                 return nil
             }
-            // Just sent: the agent is starting, before its screen says it works. Stay, and stop it once it does.
-            if let sent = self.composer.lastSentAt, Date().timeIntervalSince(sent) < Self.escStopsAfterSend {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                    guard let self, let composerState = self.composerState else { return }
-                    self.composer.apply(composerState())
-                    _ = self.composer.stopIfWorking()
-                }
+            // Just sent: the agent is starting, before its screen says it works. Stay, and stop it once it does
+            // (checked every 0.2 s until the window ends; one check at a time, ended by the chat closing).
+            if let sent = self.composer.lastSentAt, now - sent < Self.escStopsAfterSend {
+                self.stopWhenWorking(until: sent + Self.escStopsAfterSend)
                 return nil
             }
             // Typed text is left alone; else back to the CLI.
