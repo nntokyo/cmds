@@ -484,6 +484,10 @@ extension AppController {
             .array(question.options.map { .string("\($0.number) \($0.label)") })
         } ?? .null
         composerState["question"] = options
+        composerState["conversationHasKeys"] = .bool(view.debugConversationHasKeys) // #1028
+        composerState["movedKeys"] = .array(view.composer.debugMovedKeySeen.map(JSONValue.string))
+        composerState["responder"] = view.window?.firstResponder.map { .string(String(describing: Swift.type(of: $0))) } ?? .null
+        composerState["cursor"] = .number(Double(view.composer.textView.selectedRange().location))
         composerState["details"] = composer.question?.details.map(JSONValue.string) ?? .null
         composerState["detailsBox"] = view.composer.debugDetailsBox.map { box in .object(box.mapValues { JSONValue.number($0) }) } ?? .null
         composerState["workingBadge"] = view.debugWorkingBadge.map(JSONValue.string) ?? .null
