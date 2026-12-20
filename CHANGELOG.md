@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.162.0] - 2026-12-20
+
 ### Fixed
 
 - Keychain: whether an NVIDIA API key is set, the voice list in Settings and the look-up at launch never put a keychain
