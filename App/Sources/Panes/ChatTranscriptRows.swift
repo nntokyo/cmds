@@ -3,10 +3,10 @@ import CmdsCore
 
 /// Shortening long outputs for the chat view.
 enum TranscriptPreview {
-    /// Lines of output shown before "Show All"; the most shown after it (a huge output would stall the view).
+    /// Lines of output shown before "Show All"; the most shown after it (a huge output would stall the view). Outputs
+    /// have at most `ChatTranscript.resultLimit` characters (8,000) when read.
     static let shownLines = 40
     static let maxShownLines = 1000
-    static let maxShownCharacters = 100_000
 
     /// The lines of `text`; a CRLF ends a line too (one Character in Swift, so not "\n").
     static func lines(_ text: String) -> [Substring] {
@@ -32,10 +32,10 @@ enum TranscriptPreview {
         return (all.prefix(head) + [Substring(note)] + all.suffix(tail)).joined(separator: "\n")
     }
 
-    /// `text` with each line where the chat left characters out (`OutputCut.marker`) said in the reader's language.
+    /// `text` with each line where the chat left characters out (`OutputCut.marker`) said in the reader's language;
+    /// the rest as it is (line breaks too, so a copy keeps CRLF).
     static func localizingMarkers(_ text: String) -> String {
-        guard OutputCut.omitted(in: text) > 0 else { return text }
-        return lines(text).map { line in OutputCut.count(inMarker: line).map(markerText) ?? String(line) }.joined(separator: "\n")
+        OutputCut.replacingMarkers(in: text, markerText)
     }
 
     /// What a marker line says: how much is missing and that only the start and end are kept.

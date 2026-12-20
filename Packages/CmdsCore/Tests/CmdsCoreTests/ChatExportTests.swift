@@ -29,6 +29,23 @@ final class ChatExportTests: XCTestCase {
         XCTAssertTrue(text.contains("<summary>Thinking</summary>\n\n```\nhmm\n```"))
     }
 
+    /// A long result is exported as its start and end with a plain line saying how much is left out (#1028), also
+    /// when the chat had already cut it.
+    func testLongResultKeepsItsEnd() {
+        let output = (1...3000).map { "line \($0)" }.joined(separator: "\n")
+        let kept = OutputCut.keepingEnds(output, ChatTranscript.resultLimit)
+        let text = ChatExport.markdown(items: [.tool(ChatTranscript.ToolCall(id: "t", name: "Bash", summary: "seq", result: kept)),
+                                               .command(name: "! seq", output: kept)], agent: "Claude Code")
+        XCTAssertEqual(text.components(separatedBy: "line 3000\n").count, 3, "both end with the output's last line")
+        XCTAssertTrue(text.contains("line 1\n"))
+        XCTAssertFalse(text.contains(String(OutputCut.sentinel)), "no invisible sentinels in the file")
+        let markers = text.components(separatedBy: "\n").filter { $0.hasPrefix("… ") && $0.hasSuffix(" characters not shown …") }
+        XCTAssertEqual(markers.count, 2, "one marker each, the earlier one folded in")
+        let total = OutputCut.omitted(in: OutputCut.keepingEnds(kept, ChatExport.resultLimit))
+        XCTAssertGreaterThan(total, OutputCut.omitted(in: kept))
+        XCTAssertTrue(markers.allSatisfy { $0 == "… \(total) characters not shown …" })
+    }
+
     func testOpenFencesAreClosed() {
         XCTAssertEqual(ChatExport.closingFences("a\n```swift\nlet x"), "a\n```swift\nlet x\n```")
         XCTAssertEqual(ChatExport.closingFences("```\nx\n```"), "```\nx\n```")

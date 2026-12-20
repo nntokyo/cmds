@@ -46,10 +46,10 @@ final class OutputCutTests: XCTestCase {
         XCTAssertEqual(headLines, Array(lines.prefix(headLines.count)), "whole lines from the start")
         XCTAssertEqual(tailLines, Array(lines.suffix(tailLines.count)), "whole lines up to the last")
         XCTAssertEqual(tailLines.last, "line 2000 of the build log")
-        // The two line breaks around the gap are the marker's own.
-        XCTAssertEqual(head.count + omitted + tail.count + 2, text.count)
+        // The line breaks at the cuts are not shown (the marker's own are) and count as left out.
+        XCTAssertEqual(head.count + omitted + tail.count, text.count)
         let left = lines[headLines.count..<(lines.count - tailLines.count)].joined(separator: "\n")
-        XCTAssertEqual(left.count, omitted)
+        XCTAssertEqual(left.count + 2, omitted)
     }
 
     func testCRLFStaysWhole() {
@@ -63,7 +63,7 @@ final class OutputCutTests: XCTestCase {
         XCTAssertTrue(text.hasPrefix(head))
         XCTAssertTrue(text.hasSuffix(tail))
         XCTAssertTrue(tail.hasPrefix("row "), "the end starts at a line")
-        XCTAssertEqual(head.count + omitted + tail.count + 2, text.count)
+        XCTAssertEqual(head.count + omitted + tail.count, text.count)
     }
 
     func testEmojiAndMultiByteStayWhole() {
@@ -80,21 +80,47 @@ final class OutputCutTests: XCTestCase {
     }
 
     func testMarkerParsing() {
-        XCTAssertEqual(OutputCut.count(inMarker: Substring(OutputCut.marker(12345))), 12345)
-        XCTAssertNil(OutputCut.count(inMarker: "… many characters not shown …"))
-        XCTAssertNil(OutputCut.count(inMarker: "… ١٢ characters not shown …"), "ASCII digits only")
-        XCTAssertNil(OutputCut.count(inMarker: "say … 5 characters not shown …"))
-        XCTAssertEqual(OutputCut.omitted(in: "a\n" + OutputCut.marker(3) + "\nb\n" + OutputCut.marker(4) + "\r\nc"), 7)
-        XCTAssertEqual(OutputCut.omitted(in: "x … 5 characters not shown … y"), 0, "only a line of its own")
+        let m = OutputCut.marker
+        XCTAssertEqual(OutputCut.count(inMarker: Substring(m(12345))), 12345)
+        XCTAssertNil(OutputCut.count(inMarker: "… 5 characters not shown …"), "without the sentinels: real output")
+        XCTAssertNil(OutputCut.count(inMarker: "\u{2063}… many characters not shown …\u{2063}"))
+        XCTAssertNil(OutputCut.count(inMarker: "\u{2063}… ١٢ characters not shown …\u{2063}"), "ASCII digits only")
+        XCTAssertNil(OutputCut.count(inMarker: "\u{2063}… 99999999999999999999 characters not shown …\u{2063}"))
+        XCTAssertEqual(OutputCut.omitted(in: "a\n" + m(3) + "\nb\n" + m(4) + "\r\nc"), 7)
+        XCTAssertEqual(OutputCut.omitted(in: "x " + m(5) + " y"), 0, "only a line of its own")
+        XCTAssertEqual(OutputCut.omitted(in: "… 5 characters not shown …"), 0, "a `cat` of an exported chat")
+    }
+
+    func testReplacingMarkersKeepsTheRest() {
+        let text = "a\r\n" + OutputCut.marker(42) + "\r\nb\n… 1 characters not shown …\nc"
+        XCTAssertEqual(OutputCut.replacingMarkers(in: text) { "<\($0)>" },
+                       "a\r\n<42>\r\nb\n… 1 characters not shown …\nc", "line breaks and look-alikes as they were")
+        XCTAssertEqual(OutputCut.plainMarkers(OutputCut.marker(7)), "… 7 characters not shown …")
+        XCTAssertEqual(OutputCut.replacingMarkers(in: "plain\r\ntext") { _ in "x" }, "plain\r\ntext")
     }
 
     func testTinyLimits() {
         let text = String(repeating: "x", count: 50)
-        for limit in [0, 1, 5, 20] {
+        for limit in [0, 1, 5, 20, 37] {
             let cut = OutputCut.keepingEnds(text, limit)
-            XCTAssertTrue(cut.contains(" characters not shown …"), "limit \(limit): still says it is cut")
-            XCTAssertEqual(OutputCut.omitted(in: cut), text.count - cut.filter { $0 == "x" }.count)
+            XCTAssertEqual(cut, OutputCut.marker(50), "limit \(limit): only the marker")
+            XCTAssertEqual(OutputCut.omitted(in: cut), 50)
         }
+        let roomy = OutputCut.keepingEnds(text, 45)
+        XCTAssertLessThanOrEqual(roomy.count, 45)
+        XCTAssertEqual(OutputCut.omitted(in: roomy) + roomy.filter { $0 == "x" }.count, 50)
+    }
+
+    /// A text cut again (the phone, an export) says how much is missing in all.
+    func testCuttingAgainKeepsTheTotal() {
+        let text = (1...5000).map { "row \($0)" }.joined(separator: "\n")
+        let once = OutputCut.keepingEnds(text, 8_000)
+        let twice = OutputCut.keepingEnds(once, 2_000)
+        XCTAssertLessThanOrEqual(twice.count, 2_000)
+        guard let (head, omitted, tail) = parts(twice) else { return }
+        XCTAssertTrue(text.hasPrefix(head))
+        XCTAssertTrue(text.hasSuffix(tail))
+        XCTAssertEqual(head.count + omitted + tail.count, text.count, "the first cut's characters are counted too")
     }
 
     /// A command's output that comes in several lines is joined and stays bounded (#1028).
@@ -113,5 +139,22 @@ final class OutputCutTests: XCTestCase {
         XCTAssertTrue(output.hasPrefix("out 1\n"))
         XCTAssertTrue(output.hasSuffix("out 3000"), "the end of the output is kept")
         XCTAssertGreaterThan(OutputCut.omitted(in: output), 0)
+    }
+
+    /// Two parts of 20,000 characters, each cut on its own then joined and cut again: about 40,000 reported missing.
+    func testCommandOutputInPartsCountsAll() {
+        func user(_ content: String) -> String {
+            #"{"type":"user","uuid":"\#(UUID().uuidString)","message":{"role":"user","content":\#(content)}}"#
+        }
+        let part = String(repeating: "y", count: 20_000)
+        let transcript = ChatTranscript(lines: [
+            user(#""<bash-input>make</bash-input>""#),
+            user(#""<bash-stdout>\#(part)</bash-stdout>""#),
+            user(#""<bash-stderr>\#(part)</bash-stderr>""#),
+        ])
+        guard case .command(_, let output) = transcript.items.first else { return XCTFail() }
+        XCTAssertLessThanOrEqual(output.count, ChatTranscript.resultLimit)
+        let shown = output.filter { $0 == "y" }.count
+        XCTAssertEqual(OutputCut.omitted(in: output) + shown, 40_001, "every character shown or counted (the joining line break too)")
     }
 }

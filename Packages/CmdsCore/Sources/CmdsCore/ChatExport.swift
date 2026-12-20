@@ -4,7 +4,7 @@ import Foundation
 /// written, tool calls as one line each (a file change with its diff, other results folded in `<details>`), thinking
 /// folded, notes in italics. Terminal codes are taken out; times in UTC ISO 8601 when the transcript has them.
 public enum ChatExport {
-    /// Longest tool result written per call.
+    /// Longest tool result (or command output) written per item: its start and end (#1028).
     public static let resultLimit = 4_000
 
     public static func markdown(items: [ChatTranscript.Item], times: [Date?] = [], agent: String,
@@ -39,14 +39,14 @@ public enum ChatExport {
                 if let diff = call.diff, !call.failed {
                     out += details(html + " +\(diff.added) −\(diff.removed)", diffText(diff), fence: true, language: "diff")
                 } else if let result = call.result, !result.isEmpty {
-                    out += details(html, TranscriptText.truncate(clean(result), resultLimit), fence: true)
+                    out += details(html, cutOutput(result), fence: true)
                 } else {
                     out.append("**\(clean(call.name))**" + (input.isEmpty ? "" : " `" + inlineCode(input) + "`") + mark)
                 }
             case .command(let name, let output):
                 heading("You", index)
                 out.append("`" + inlineCode(clean(name)) + "`")
-                if !output.isEmpty { out += [""] + fenced(TranscriptText.truncate(clean(output), resultLimit)) }
+                if !output.isEmpty { out += [""] + fenced(cutOutput(output)) }
             case .compacted:
                 out += ["", "_Conversation compacted._"]
             case .interrupted:
@@ -89,6 +89,12 @@ public enum ChatExport {
             }
         }
         return open.map { text + "\n" + $0 } ?? text
+    }
+
+    /// A tool result or command output as exported: its start and end within `resultLimit` (#1028), markers as
+    /// plain lines.
+    static func cutOutput(_ text: String) -> String {
+        OutputCut.plainMarkers(OutputCut.keepingEnds(clean(text), resultLimit))
     }
 
     static func clean(_ text: String) -> String {

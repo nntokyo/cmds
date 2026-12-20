@@ -241,7 +241,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `text`'s height and whether its `scroller` shows)
   and `composer.commands` (the slash command list, `> ` before the
   selected one), `jump` (`hidden`, `shown`, `new`); `copy_buttons` presses every copy button (messages and open outputs in order, each
-  reply's after it its code blocks) into a private pasteboard and returns what each copied as `copy_buttons`; `hover` draws the
+  reply followed by its code blocks) into a private pasteboard and returns what each copied as `copy_buttons`; `hover` draws the
   snapshot with every message's copy buttons shown; `export` writes the conversation's Markdown to that path as Export Chat does
   (700×900, `dark`). Fake session: an account whose `configDir` holds `projects/<any>/<id>.jsonl`, a workspace created
   with that account, a stub `claude` in the pane, and `agent.claude_status` with that `session_id`; lines appended to

@@ -144,7 +144,7 @@ public struct SyncChatItem: Codable, Equatable, Hashable, Sendable {
     public var name: String?
     /// tool: its input in one line.
     public var summary: String?
-    /// tool: its result once it came (cut at `SyncChat.resultLimit` characters).
+    /// tool: its result once it came (at most `SyncChat.resultLimit` characters: its start and end, `OutputCut`).
     public var result: String?
     public var failed: Bool?
     /// prompt, images: how many images (their bytes are not sent).
@@ -226,10 +226,10 @@ public enum SyncChat {
             SyncChatItem(kind: "reply", text: cut(text, textLimit), time: time)
         case .tool(let call):
             SyncChatItem(kind: "tool", name: call.name, summary: cut(call.summary, 300),
-                         result: call.result.map { cut($0, resultLimit) }, failed: call.failed ? true : nil,
+                         result: call.result.map { OutputCut.keepingEnds($0, resultLimit) }, failed: call.failed ? true : nil,
                          added: call.diff?.added, removed: call.diff?.removed, time: time)
         case .command(let name, let output):
-            SyncChatItem(kind: "command", text: cut(output, resultLimit), name: name, time: time)
+            SyncChatItem(kind: "command", text: OutputCut.keepingEnds(output, resultLimit), name: name, time: time)
         case .compacted(let summary):
             SyncChatItem(kind: "compacted", text: cut(summary, textLimit), time: time)
         case .interrupted:

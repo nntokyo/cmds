@@ -132,9 +132,9 @@ enum ChatCopy {
 }
 
 /// Program output (a tool's result, a command's): its colours (ChatOutputText), the first 40 lines, and a button
-/// that shows the rest (#685) up to `TranscriptPreview.maxShownLines` lines and `maxShownCharacters` (a text field
-/// lays its whole text out on every draw: 5,000 long lines took a quarter second per scroll step); past those, the
-/// start and the end are shown (#1028). An output the chat itself kept only the start and end of (`OutputCut`) says
+/// that shows the rest (#685) up to `TranscriptPreview.maxShownLines` lines (a text field lays its whole text out on
+/// every draw: 5,000 long lines took a quarter second per scroll step); past those, the first and last lines are
+/// shown (#1028). An output the chat itself kept only the start and end of (`OutputCut`) says
 /// so in its middle line, and its button says it shows the kept lines, not all. A copy button (shown while the
 /// pointer is over the output, a Copy action for VoiceOver) copies the output as the chat holds it.
 final class OutputView: NSStackView {
@@ -198,11 +198,7 @@ final class OutputView: NSStackView {
     }
 
     @objc func showAll() {
-        var text = TranscriptPreview.keepingEnds(output, lines: TranscriptPreview.maxShownLines)
-        if text.count > TranscriptPreview.maxShownCharacters {
-            text = TranscriptPreview.localizingMarkers(OutputCut.keepingEnds(text, TranscriptPreview.maxShownCharacters))
-        }
-        show(text)
+        show(TranscriptPreview.keepingEnds(output, lines: TranscriptPreview.maxShownLines))
         more?.removeFromSuperview()
         more = nil
         onShowAll?()

@@ -44,10 +44,18 @@ final class SyncChatTests: XCTestCase {
         XCTAssertEqual(SyncChat.item(.prompt(text: "Do it", images: 2), time: nil),
                        SyncChatItem(kind: "prompt", text: "Do it", images: 2))
         let call = ChatTranscript.ToolCall(id: "t", name: "Bash", summary: "ls",
-                                           result: String(repeating: "x", count: SyncChat.resultLimit + 10), failed: true)
+                                           result: String(repeating: "x", count: SyncChat.resultLimit + 10) + "\nerror: the end", failed: true)
         let item = SyncChat.item(.tool(call), time: nil)
         XCTAssertEqual(item.name, "Bash")
-        XCTAssertEqual(item.result?.count, SyncChat.resultLimit + 1)
+        // Start and end kept for the phone too (#1028), with how much is left out.
+        XCTAssertLessThanOrEqual(item.result?.count ?? 0, SyncChat.resultLimit)
+        XCTAssertTrue(item.result?.hasSuffix("\nerror: the end") == true)
+        XCTAssertGreaterThan(OutputCut.omitted(in: item.result ?? ""), 0)
+        let output = (1...2000).map(String.init).joined(separator: "\n")
+        let command = SyncChat.item(.command(name: "! seq 2000", output: output), time: nil)
+        XCTAssertTrue(command.text?.hasPrefix("1\n2\n") == true)
+        XCTAssertTrue(command.text?.hasSuffix("\n2000") == true)
+        XCTAssertLessThanOrEqual(command.text?.count ?? 0, SyncChat.resultLimit)
         XCTAssertEqual(item.failed, true)
         XCTAssertEqual(SyncChat.item(.images([Data(), Data()]), time: nil).images, 2)
     }

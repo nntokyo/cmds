@@ -13,7 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   errors and results usually are) instead of only its start, with a line in between saying how many characters were
   left out; its button reads "Show N Kept Lines" instead of "Show All", since the middle is not kept. Past 1,000
   lines, Show All also shows the first and last lines with how many are not shown between them. Long `! command`
-  output is now kept the same way instead of in full.
+  output is now kept the same way instead of in full. Export Chat (4,000 characters) and the iPhone chat (2,000) also
+  keep the start and the end, and the count includes what an earlier cut left out.
 
 ### Added
 
