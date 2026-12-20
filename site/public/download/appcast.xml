@@ -7,58 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.160.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.160.0</link>
-      <sparkle:version>184</sparkle:version>
-      <sparkle:shortVersionString>0.160.0</sparkle:shortVersionString>
+      <title>cmds 0.161.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.161.0</link>
+      <sparkle:version>185</sparkle:version>
+      <sparkle:shortVersionString>0.161.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sat, 19 Dec 2026 19:39:54 GMT</pubDate>
+      <pubDate>Sun, 20 Dec 2026 01:02:57 GMT</pubDate>
       <description><![CDATA[
 <h3>新機能</h3>
 <ul>
-<li>コンソール（#1118）：表示 › コンソールを表示／隠す（⌥⌘0）で、動いているものすべての概要がメインウインドウ右のサイドバーに出ます。対応が必要なエージェントを先頭に状態別のエージェント、アカウントの利用枠、スケジュール、チームの指示、Mac の負荷を表示します。幅はドラッグで変えられ、再起動後も表示したままです。</li>
-<li>コンソールの「チャット」タブ：どのワークスペースのエージェントでも選んで、会話を読み、指示を送り、質問にボタンで答えられます（ペインのチャット表示と同じ）。</li>
-<li>コンソールの「ワークスペース」タブ：すべてのワークスペースをグループごとに、フォルダとブランチ、ペイン、エージェントの状態、ターミナルで動いているものと一緒に一覧します。メニューから移動、名前の変更、グループへの移動、Claude Code や Codex の起動（前面にターミナルを出さず背景のタブで起動し、Claude Code とはチャットタブで話せます）、閉じるができます。</li>
-<li>コンソールの「タイムライン」タブ：直近 1・6・24 時間の Claude Code の作業（ターン）をワークスペースごとに色分けして表示し、ターン数・作業時間・コストをまとめます。ターンをクリックすると詳細が出ます。</li>
-<li>ファイル › 最後に閉じたワークスペースを開く（⌥⇧⌘T）：最後に閉じたワークスペースを、ペイン、フォルダ、ページ、ファイル、グループ、アカウント、エージェントのセッションごと元どおりに開きます（エージェントは「再開」で提案するだけで、勝手には再開しません）。コンソールのワークスペースタブに、起動後に閉じた最近の 10 件が並びます。</li>
-<li>イシューペイン（#1119）：ファイル › 新規イシューペイン（または <code>cmds issues</code>）で、フォーカス中のペインのリポジトリの GitHub Issue を一覧し、クリックでコメントや添付画像つきで表示します（GitHub CLI のサインインを使います）。</li>
-<li>ローカル LLM（#1121）：<code>cmds llm</code> で Ollama のモデルサーバーを確認し、<code>cmds llm chat</code> で質問、<code>cmds llm unload</code> でメモリを解放できます。エージェントも MCP ツールで使えます。ダッシュボードとコンソールの概要に「ローカルモデル」欄が加わり、メモリ上のモデル（解放ボタンつき）とインストール済みのモデルを表示します。サーバーは設定 › エージェント › ローカルモデルで指定できます。</li>
-<li>チャット表示（#1028）：Claude Code が作業中であることを経過時間つきで表示し、許可の質問ではコマンドやファイルの内容をオプションの上に表示します。</li>
-<li>ショートカット：自分で割り当てたキーは、新しい cmds が同じキーを新機能に使っても保たれます。</li>
-</ul>
-<h3>変更</h3>
-<ul>
-<li>チャット表示：入力欄で Page Up / Page Down が会話をスクロールし、Home / End で先頭と最新へ移動します。質問中の Esc はターミナルと同じく「いいえ」で答えます。</li>
-</ul>
-<h3>修正</h3>
-<ul>
-<li>macOS がライトモードのとき、サイドバーの文字や状態の点、コンパクトサイドバーの状態バー、チャット出力の色、検索のマーカーなどがライトモードの色（黒い文字やバー）のまま暗いウインドウに表示され、見にくくなることがありました（#1129）。</li>
+<li>ローカルモデルでエージェント（#1121）：ファイル › ローカルモデルで新規エージェント… で、Claude Code・Codex・OpenCode・Qwen Code（入っているもの）を Ollama のローカルモデルで動かせます（<code>ollama launch</code>）。そのペインにはアカウントの代わりにモデル名と「ローカル」が表示され、コストや利用枠は数えません。会話がアカウントで再開されることはありません（再開の提案、最近のセッション、セッションを続けるスケジュールのどれにも出ません）。</li>
+<li>ローカルモデルとチャット（#1121）：コンソールのチャットタブで、エージェントの後にモデルサーバー（Ollama）のモデルが並びます。選ぶとモデルと直接話せます。返事は書かれるそばから表示され、停止・コピー・新しい会話ができます。cmds はシステムプロンプトを加えず、設定したサーバーだけに送り、会話はこの Mac にモデルごとに保存します（本人だけが読めます）。</li>
 </ul>
 <h3>Added</h3>
 <ul>
-<li>Console (#1118): View › Toggle Console (⌥⌘0) shows the overview of everything running in a sidebar at the right of the main window: agents by state, accounts' limits, schedules, team orders and the Mac's load.</li>
-<li>Console Chat tab: talk to an agent picked from any workspace, as in a pane's chat view.</li>
-<li>Console Workspaces tab: every workspace by group with its folder, branch, panes, agents and running programs; go to it, rename it, move it to a group, start Claude Code or Codex in a background tab, or close it.</li>
-<li>Console Timeline tab: the Claude Code turns of the last hour, 6 or 24 hours by workspace, with turns, time and cost; a click shows a turn's details.</li>
-<li>File › Reopen Closed Workspace (⌥⇧⌘T): opens the workspace closed last as it was; its agents are offered with Resume, never resumed on their own. The console lists the last 10 closed.</li>
-<li>Issues pane (#1119): the GitHub issues of the focused pane's repository, with comments and pictures (through the GitHub CLI).</li>
-<li>Local models (#1121): <code>cmds llm</code> for Ollama (status, chat, unload) and MCP tools for agents; a Local models section in the dashboard and the console; the server is set in Settings › Agents › Local models.</li>
-<li>Chat view (#1028): a working badge with the time so far; permission questions show the command or file asked about.</li>
-<li>Shortcuts: a key you gave a menu item stays yours when a newer cmds gives that key to a new command.</li>
-</ul>
-<h3>Changed</h3>
-<ul>
-<li>Chat view: Page Up / Page Down scroll the conversation, Home / End go to its top and newest message; Esc on a question answers No as in the terminal.</li>
-</ul>
-<h3>Fixed</h3>
-<ul>
-<li>With macOS in Light mode, sidebar text and status dots, the compact sidebar's status bar, chat output colours and find markers could keep Light-mode colours on the always-dark window (#1129).</li>
+<li>Agents on a local model (#1121): File › New Agent on Local Model… starts Claude Code, Codex, OpenCode or Qwen Code (those installed) on a local Ollama model through <code>ollama launch</code>. Its pane shows the model and "local" instead of an account, with no cost or account limits, and its conversations are never resumed on an account.</li>
+<li>Chat with a local model (#1121): the console's Chat tab lists your Ollama models after the agents; pick one to talk to it directly, with its reply as it is written, Stop, Copy and New Conversation. cmds adds no system prompt, sends only to the server set, and keeps conversations on this Mac, readable only by you.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.160.0/cmds-0.160.0.dmg" length="25249372" type="application/octet-stream" sparkle:edSignature="zxRtNTCWJzLKrEFA7URQ22tz8966LOyXEFyl8h9w93UXPa1Lc8rPMczfRUVJUEMALOwK1v9p3xv/i1ISEB2GAQ=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.161.0/cmds-0.161.0.dmg" length="25411240" type="application/octet-stream" sparkle:edSignature="vh00EYhS6eBNHCPCfZBjblXgOghdLVni8ImCJmRBcCO1Ua/hROy83Chnmcins4kEL0CkdjFkk9p4sWvYF1OwBw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: aunTn4ZZ9VJXBHpvaIxb6uQFMLf2FzKyVgp29wjV2kSk6iWQecBDGNGSAYxpnztXcPRCDYAabPGK+Fy+qA1KCA==
-length: 7163
+edSignature: E4lyYmHPCnkhCWX+ELXJJySnJUgVdG5gG0YcfR82Xsm/Bd+KTz7X3bRycN/ffemEBex+hZmXivNGaQ/w/PvtBg==
+length: 3146
 -->
