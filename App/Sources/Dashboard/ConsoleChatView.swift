@@ -21,6 +21,25 @@ final class ConsoleChatView: NSView {
     private(set) var paneID: String?
     /// The menu as built: pane ids and titles.
     private var listed: [(id: String, title: String)] = []
+    /// The local models in the menu (#1121), by name.
+    private var listedModels: [String] = []
+    /// The models the server set now listed last, kept while a read of it is under way (the monitor forgets a list
+    /// it has not read for a while): the menu does not lose them for a moment. Dropped when a read fails or the
+    /// server setting changes.
+    private var knownModels: (endpoint: OllamaEndpoint, names: [String])?
+    /// The local model the chat talks to instead of an agent (#1121), and its conversation shown.
+    private(set) var localModel: String?
+    private var localChat: LocalModelChat?
+    private var localHost: LocalChatHostView?
+    /// What was typed for a local model and not sent, by server and model, kept while another is chosen.
+    private var localDrafts: [String: String] = [:]
+    /// The menu's first item while there is no agent and no model is chosen (the section's header is not a choice).
+    private let modelPlaceholder: NSMenuItem = {
+        let item = NSMenuItem(title: String(localized: "Choose a local model", comment: "console chat (#1121): the menu's first item when no agent runs and no local model is chosen"),
+                              action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }()
     /// Show CLI: the agent's pane in its workspace (the console goes there).
     var onShowPane: ((String) -> Void)?
     /// Esc in the chat with nothing to stop or answer: the keys back to the workspace.
@@ -70,7 +89,11 @@ final class ConsoleChatView: NSView {
         // Its placeholder stays disabled.
         picker.autoenablesItems = false
         picker.translatesAutoresizingMaskIntoConstraints = false
-        picker.setAccessibilityLabel(String(localized: "Agent to talk to", comment: "console (#1118): the menu of agent panes the console's chat talks to"))
+        picker.setAccessibilityLabel(String(localized: "Agent or model to talk to", comment: "console (#1118, #1121): the menu of agent panes and local models the console's chat talks to"))
+        // The model server's lists read again when the menu opens (#1121): not read while the chat only shows.
+        NotificationCenter.default.addObserver(forName: NSPopUpButton.willPopUpNotification, object: picker, queue: .main) { _ in
+            MainActor.assumeIsolated { LocalModelsMonitor.shared.touch() }
+        }
         // As wide as the console, its title cut: a long workspace name never widens the console (it holds its width at
         // 480; a menu resists at 750 by default).
         picker.setContentCompressionResistancePriority(.init(250), for: .horizontal)
@@ -110,7 +133,9 @@ final class ConsoleChatView: NSView {
 
     /// The agents to choose from, in the overview's order (the ones that need you first). The chosen one stays while it
     /// is listed; without one, the first that needs you, else the focused pane's agent, else the first.
-    func update(agents listedAgents: [DashboardSnapshot.Agent]) {
+    /// `localModels`: the model server's last answer (#1121); its installed models that run on it (not Ollama's cloud)
+    /// follow the agents in the menu.
+    func update(agents listedAgents: [DashboardSnapshot.Agent], localModels: LocalModelsMonitor.Status? = nil) {
         // Only panes there now (the team board may still list one just closed).
         let agents = listedAgents.filter { AppController.shared.pane(id: $0.id) != nil }
         if let awaited {
@@ -132,7 +157,10 @@ final class ConsoleChatView: NSView {
         if let paneID, paneID != awaited?.paneID, !agents.contains(where: { $0.id == paneID }) { chosenPaneClosed(paneID) }
         drafts = drafts.filter { id, _ in AppController.shared.pane(id: id) != nil }
         let items = zip(agents, Self.titles(agents)).map { (id: $0.id, title: $1) }
-        if items.map(\.id) != listed.map(\.id) || items.map(\.title) != listed.map(\.title) {
+        var models = currentModels(localModels)
+        // The model talked to stays in the menu while its server does not list it (not answering, the model removed).
+        if let localModel, !models.contains(localModel) { models.append(localModel) }
+        if items.map(\.id) != listed.map(\.id) || items.map(\.title) != listed.map(\.title) || models != listedModels {
             picker.removeAllItems()
             for (agent, item) in zip(agents, items) {
                 // Not `addItem(withTitle:)`: it drops an item with the same title as one already there.
@@ -141,9 +169,24 @@ final class ConsoleChatView: NSView {
                 menuItem.image = Self.dot(NSColor(agent.state.color))
                 picker.menu?.addItem(menuItem)
             }
+            if !models.isEmpty {
+                if !agents.isEmpty { picker.menu?.addItem(.separator()) }
+                let header = NSMenuItem(title: String(localized: "Local Models", comment: "console chat (#1121): the menu's section of local models (Ollama) to talk to"),
+                                        action: nil, keyEquivalent: "")
+                header.isEnabled = false
+                picker.menu?.addItem(header)
+                for model in models {
+                    let menuItem = NSMenuItem(title: model, action: nil, keyEquivalent: "")
+                    menuItem.representedObject = LocalModelPick(name: model)
+                    menuItem.image = NSImage(systemSymbolName: "cpu", accessibilityDescription: nil)
+                    menuItem.indentationLevel = 1
+                    picker.menu?.addItem(menuItem)
+                }
+            }
             listed = items
+            listedModels = models
         }
-        if paneID == nil, closed == nil {
+        if paneID == nil, closed == nil, localModel == nil {
             let focused = AppController.shared.focusedPane?.id
             paneID = agents.first(where: \.needsYou)?.id ?? agents.first(where: { $0.id == focused })?.id ?? agents.first?.id
         }
@@ -154,6 +197,8 @@ final class ConsoleChatView: NSView {
 
     /// The agent started in `paneID` (a new tab) by the console's Start: chosen now, with a note while it starts.
     func awaitStart(of paneID: String, name: String) {
+        // A local model talked to is left: the Start's agent is chosen, and its notes show.
+        removeLocal()
         // What was typed for the agent shown so far stays with it.
         if let chat, let chatPaneID, !chat.composer.draft.isEmpty { drafts[chatPaneID] = chat.composer.draft }
         awaited = (paneID, name)
@@ -202,6 +247,7 @@ final class ConsoleChatView: NSView {
 
     /// Talk to `paneID` (picked in the menu, a click on its card in the overview).
     func choose(_ paneID: String) {
+        removeLocal()
         if awaited?.paneID != paneID { awaited = nil }
         notStartedNote = nil
         notStartedPane = nil
@@ -213,6 +259,47 @@ final class ConsoleChatView: NSView {
         updatePlaceholder()
         selectChosen()
         showChat()
+    }
+
+    /// Talk to the local model `name` on the server its menu item came from (#1121).
+    func chooseModel(_ name: String) {
+        // The same model on the same server: as it is (picked again after the server changed: a new conversation).
+        if localModel == name, localChat?.endpoint == LocalModelsMonitor.currentEndpoint() { return }
+        removeChat()
+        // The same model picked again after the server changed: `showLocal` moves it (its draft, why it changed).
+        if localModel != name { removeLocal() }
+        awaited = nil
+        notStartedNote = nil
+        notStartedPane = nil
+        paneID = nil
+        localModel = name
+        // What was typed for an agent that ended goes into this message box, as when you choose another agent.
+        if let closed, !closed.draft.isEmpty {
+            carried = [carried, closed.draft].compactMap { $0 }.joined(separator: "\n\n")
+        }
+        closed = nil
+        updatePlaceholder()
+        selectChosen()
+        showChat()
+    }
+
+    /// The installed models the chat can talk to: Ollama's cloud models are left out (their prompts would leave the
+    /// server's computer).
+    static func chatModels(_ status: LocalModelsMonitor.Status?) -> [String] {
+        guard let status else { return [] }
+        return status.installed.filter { !$0.isCloud }.map(\.name)
+    }
+
+    /// The models of the server set now: its last answer, else the ones it listed before while a read of it is under
+    /// way; none after a failed read, or when the answer is another server's.
+    private func currentModels(_ status: LocalModelsMonitor.Status?) -> [String] {
+        let endpoint = LocalModelsMonitor.currentEndpoint()
+        if let status, status.endpoint == endpoint {
+            knownModels = (endpoint, Self.chatModels(status))
+        } else if status != nil || !LocalModelsMonitor.shared.isReading || knownModels?.endpoint != endpoint {
+            knownModels = nil
+        }
+        return knownModels?.names ?? []
     }
 
     /// The chosen agent is gone (its pane closed, or it is no longer listed as an agent). While you type in the
@@ -236,20 +323,28 @@ final class ConsoleChatView: NSView {
         let shown = menu.items.first === choosePlaceholder
         if closed != nil, !shown { menu.insertItem(choosePlaceholder, at: 0) }
         if closed == nil, shown { menu.removeItem(choosePlaceholder) }
+        // Only models and none chosen: "Choose a local model" first, not the section's header.
+        let wantsModelPlaceholder = listed.isEmpty && !listedModels.isEmpty && localModel == nil && closed == nil && !awaitingUnlisted
+        let hasModelPlaceholder = menu.items.contains { $0 === modelPlaceholder }
+        if wantsModelPlaceholder, !hasModelPlaceholder { menu.insertItem(modelPlaceholder, at: 0) }
+        if !wantsModelPlaceholder, hasModelPlaceholder { menu.removeItem(modelPlaceholder) }
         if awaitingUnlisted, let awaited {
             startingPlaceholder.title = String(localized: "Starting \(awaited.name)…",
                                                comment: "console workspaces (#1118): a Start waits for a terminal's prompt to type the agent's command")
             if !menu.items.contains(where: { $0 === startingPlaceholder }) { menu.insertItem(startingPlaceholder, at: 0) }
         }
         // The menu shows while it has something to say.
-        picker.isHidden = listed.isEmpty && !awaitingUnlisted
+        picker.isHidden = listed.isEmpty && listedModels.isEmpty && !awaitingUnlisted
     }
 
     /// The menu shows the chosen pane (found by its id: titles may repeat), or "Choose an agent".
     private func selectChosen() {
-        let item = paneID == nil && closed != nil ? choosePlaceholder
+        let item = localModel.map { model in
+                picker.itemArray.first { ($0.representedObject as? LocalModelPick)?.name == model }
+            } ?? (picker.menu?.items.first === modelPlaceholder ? modelPlaceholder
+            : paneID == nil && closed != nil ? choosePlaceholder
             : awaitingUnlisted ? startingPlaceholder
-            : picker.itemArray.first(where: { $0.representedObject as? String == paneID })
+            : picker.itemArray.first(where: { $0.representedObject as? String == paneID }))
         guard let item, picker.selectedItem !== item else { return }
         picker.select(item)
     }
@@ -261,7 +356,9 @@ final class ConsoleChatView: NSView {
     /// The keys to the message box. While it shows a note, they stay in the console when they are in it (not handed to
     /// a terminal), and are not taken from a pane (typing would only beep).
     func focusMessageBox() {
-        if let chat {
+        if let localChat {
+            localChat.focusMessageBox()
+        } else if let chat {
             chat.focusMessageBox()
         } else if hasKeyboard(self) {
             holdKeyboard()
@@ -289,6 +386,11 @@ final class ConsoleChatView: NSView {
     }
 
     @objc private func picked(_ sender: NSPopUpButton) {
+        if let model = sender.selectedItem?.representedObject as? LocalModelPick {
+            chooseModel(model.name)
+            focusMessageBox()
+            return
+        }
         guard let id = sender.selectedItem?.representedObject as? String else { return }
         choose(id)
         focusMessageBox()
@@ -299,6 +401,10 @@ final class ConsoleChatView: NSView {
     private func showChat() {
         // The keys in the console (its chat, its menu, itself while it showed a note) stay in it.
         let hadKeyboard = hasKeyboard(self)
+        if let localModel {
+            showLocal(localModel, hadKeyboard: hadKeyboard)
+            return
+        }
         guard let paneID, let pane = AppController.shared.pane(id: paneID) else {
             if let paneID {
                 // Its pane closed between reads: the agents are read now (another chosen, or a choice waited for).
@@ -314,6 +420,9 @@ final class ConsoleChatView: NSView {
                              comment: "console chat (#1118): the agent typed to ended (its pane closed, or it exited); %@ is its menu title")
                     : String(localized: "“\(closed.title)” is no longer running. Choose another agent from the menu: what you typed goes into its message box.",
                              comment: "console chat (#1118): the agent typed to ended (its pane closed, or it exited) with text not sent; %@ is its menu title"))
+            } else if !listedModels.isEmpty {
+                showEmpty(String(localized: "No agent is running. You can talk to a local model from the menu.",
+                                 comment: "console chat (#1121): no agent pane to talk to, local models listed"))
             } else {
                 showEmpty(String(localized: "No agent is running.", comment: "console chat (#1118): no agent pane to talk to"))
             }
@@ -389,7 +498,7 @@ final class ConsoleChatView: NSView {
 
     /// Takes the keys while it shows a note: not handed to the window, whose next workspace rebuild would give them
     /// to a terminal (typing meant for an agent would land there).
-    override var acceptsFirstResponder: Bool { chat == nil }
+    override var acceptsFirstResponder: Bool { chat == nil && localHost == nil }
 
     private func holdKeyboard() {
         window?.makeFirstResponder(self)
@@ -403,6 +512,67 @@ final class ConsoleChatView: NSView {
         chat?.removeFromSuperview()
         chat = nil
         chatPaneID = nil
+    }
+
+    /// Key of a draft for a local model: its server and name.
+    private static func draftKey(_ endpoint: OllamaEndpoint, _ model: String) -> String { "\(endpoint.url.absoluteString)\n\(model)" }
+
+    /// The conversation with the local model `name` (#1121) on the server set now (the one its menu lists).
+    private func showLocal(_ name: String, hadKeyboard: Bool) {
+        let endpoint = LocalModelsMonitor.currentEndpoint()
+        if let localChat, localChat.model == name, localChat.endpoint == endpoint { return }
+        // The same model opened again because the server setting changed: what was typed goes along, and a reply being
+        // written (stopped now) is said.
+        let moved = localChat.flatMap { $0.model == name ? $0 : nil }
+        let stoppedByMove = moved?.replying == true
+        removeChat()
+        removeLocal()
+        let movedDraft = moved.flatMap { localDrafts.removeValue(forKey: Self.draftKey($0.endpoint, $0.model)) }
+        localModel = name
+        let chat = LocalModelChat(endpoint: endpoint, model: name)
+        chat.draft = [localDrafts.removeValue(forKey: Self.draftKey(endpoint, name)), movedDraft, carried].compactMap { $0 }
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+        carried = nil
+        if moved != nil {
+            chat.say(stoppedByMove
+                ? String(localized: "The model server was changed in Settings: the reply being written was stopped, and this is the model's conversation on the new server.",
+                         comment: "console chat with a local model (#1121): the server setting changed while a reply was written")
+                : String(localized: "The model server was changed in Settings: this is the model's conversation on the new server.",
+                         comment: "console chat with a local model (#1121): the server setting changed; the chat shows the new server's conversation"))
+        }
+        let host = LocalChatHostView(chat: chat)
+        host.onEscape = { [weak self] in self?.onEscape?() }
+        host.translatesAutoresizingMaskIntoConstraints = false
+        chatArea.addSubview(host)
+        NSLayoutConstraint.activate([
+            host.topAnchor.constraint(equalTo: chatArea.topAnchor),
+            host.leadingAnchor.constraint(equalTo: chatArea.leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: chatArea.trailingAnchor),
+            host.bottomAnchor.constraint(equalTo: chatArea.bottomAnchor),
+        ])
+        localChat = chat
+        localHost = host
+        emptyLabel.isHidden = true
+        showPaneButton.isHidden = true
+        if hadKeyboard { chat.focusMessageBox() }
+    }
+
+    /// The local model's conversation closed (a reply being written stops); its text not sent is kept.
+    private func removeLocal() {
+        if let localChat {
+            localChat.close()
+            localDrafts[Self.draftKey(localChat.endpoint, localChat.model)] = localChat.draft.isEmpty ? nil : localChat.draft
+            // Drafts for other servers go once there are many; the server set now keeps all of its own (also for models
+            // it did not list for a moment).
+            if localDrafts.count > 10 {
+                let prefix = "\(LocalModelsMonitor.currentEndpoint().url.absoluteString)\n"
+                localDrafts = localDrafts.filter { $0.key.hasPrefix(prefix) }
+            }
+        }
+        localHost?.removeFromSuperview()
+        localHost = nil
+        localChat = nil
+        localModel = nil
     }
 
     private func showEmpty(_ text: String, paneButton: Bool = false) {
@@ -449,7 +619,25 @@ final class ConsoleChatView: NSView {
             "carried": carried.map(JSONValue.string) ?? .null,
             // A Start's agent the chat waits for (its tab's pane).
             "awaiting": awaited.map { .string($0.paneID) } ?? .null,
+            // #1121: the local models listed, the one talked to and its conversation.
+            "local_models": .array(listedModels.map(JSONValue.string)),
+            "local_model": localModel.map(JSONValue.string) ?? .null,
         ]
+        if let localChat {
+            state["local"] = .object([
+                "endpoint": .string(localChat.endpoint.url.absoluteString),
+                "replying": .bool(localChat.replying), "thinking": .bool(localChat.thinking),
+                "draft": .string(localChat.draft), "note": localChat.note.map(JSONValue.string) ?? .null,
+                "focused": .bool(localHost?.hasKeyboard ?? false), "loaded": .bool(localChat.loaded),
+                "last_key": .string(localHost?.debugLastKey ?? ""),
+                "messages": .array(localChat.shown.messages.map { message in
+                    .object(["role": .string(message.role.rawValue), "content": .string(message.content),
+                             "ending": message.ending.map { .string($0.rawValue) } ?? .null,
+                             "error": message.error.map(JSONValue.string) ?? .null,
+                             "tokens": message.replyTokens.map { .number(Double($0)) } ?? .null])
+                }),
+            ])
+        }
         if let chat {
             chat.updateComposer()
             if case .object(let shown) = chat.debugState() { state["items"] = shown["items"] ?? .null; state["kinds"] = shown["kinds"] ?? .null }
@@ -464,6 +652,29 @@ final class ConsoleChatView: NSView {
             }
         }
         return state
+    }
+
+    /// The local model talked to (#1121): `pick` chosen in the menu as a person's choice; `send` typed and sent,
+    /// `stop` and `new` as their buttons. Whether the menu had `pick`.
+    func debugLocal(pick: String?, send: String?, stop: Bool, new: Bool, draft: String? = nil) -> Bool? {
+        var found: Bool?
+        if let pick {
+            found = false
+            if let item = picker.itemArray.first(where: { ($0.representedObject as? LocalModelPick)?.name == pick }) {
+                picker.select(item)
+                picked(picker)
+                found = true
+            }
+        }
+        if let send, let localChat {
+            localChat.draft = send
+            localChat.send()
+        }
+        // Text into the message box, not sent (then `llm_key`).
+        if let draft, let localChat { localChat.draft = draft }
+        if stop { localChat?.stop() }
+        if new { localChat?.newConversation() }
+        return found
     }
 
     /// An option of the question shown, as a click on its button does.
@@ -504,4 +715,10 @@ final class ConsoleChatView: NSView {
         return chat.composer.draft.isEmpty && !before.isEmpty
     }
     #endif
+}
+
+/// A local model's item in the chat's menu (#1121).
+private final class LocalModelPick: NSObject {
+    let name: String
+    init(name: String) { self.name = name }
 }

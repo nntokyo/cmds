@@ -56,8 +56,8 @@ answers:
 - the installed models, folded under their count: each with its parameters, quantization and size, and "cloud" for
   the ones that run in Ollama's cloud service.
 
-cmds reads the lists about every 5 seconds while the dashboard or the console's overview shows them, and nothing else:
-no prompt is sent from there. A Mac without Ollama shows no section. When the server stops answering (twice in a row:
+cmds reads the lists about every 5 seconds while the dashboard or the console's overview or Chat tab shows them, and nothing else:
+no prompt is sent from there (only from the [chat](#chat-with-a-local-model), when you write). A Mac without Ollama shows no section. When the server stops answering (twice in a row:
 a busy server missing one read keeps its lists), or a server you chose does not answer, the section says so. An
 address with a user name or password is not taken (cmds sends none), nor Ollama's cloud service (`ollama.com`): it is
 not a model server of yours.
@@ -68,6 +68,34 @@ local network: `localhost`, an IP address, a `.local` name or a name without dot
 (`gpu.example.com`) give an `https://` address or its IP address; the section says when macOS refused one. The
 setting is the dashboard's and the console's: `cmds llm` and the MCP tools keep using `--host` or `OLLAMA_HOST`, and
 macOS does not limit them this way.
+
+## Chat with a local model
+
+The console's **Chat** tab (View › Toggle Console, ⌥⌘0) lists the installed models under **Local Models** in its menu,
+after the agents (not Ollama's cloud models). Pick one to talk to it directly:
+
+- What you write goes to the model on its server with the conversation so far, and nothing else: cmds adds no system
+  prompt, so a model made with `ollama create` answers with its own (its Modelfile's `SYSTEM`, template and
+  parameters). Its reply shows as it is written, with its tokens and speed at the end, and a note when the model read
+  only the end of a long conversation ([Long prompts](#long-prompts)).
+- **Stop** (or Esc while it writes, also from a message's text) stops the reply where it is; it stays, marked as
+  stopped (a reply already complete stays complete). Return sends, Option- or Shift-Return starts a new line (while an
+  input method converts, Return and Esc are its own). Esc with nothing to stop gives the keys back to your pane; a held
+  Esc's repeats, or an Esc right after Stop, do not reach it.
+- Each message has **Copy** (on the pointer, and in its menu); its text can also be selected.
+- **New Conversation** (the pencil at the top) clears it.
+
+The conversation is kept on this Mac per server and model (the support folder's `local-chats`, readable only by you;
+the last 200 messages, at most 4 MB, a message cut at 400,000 bytes) and comes back when you pick the model again,
+also after cmds restarts. A file cmds cannot read (damaged, or written by a newer cmds) is set aside as
+`<name>.unreadable`, not written over; if it cannot be moved either, the chat says so and keeps nothing until it can. With a new message the model gets the newest 60:
+- a reply that failed (before or after some text) is left out, with the message it answered;
+- a reply cut by Stop goes as far as it came; stopped before any text, it is left out and your message stays.
+
+A message goes only to the server set now: when **Settings › Agents › Local models** changes, the chat shows that
+model's conversation on the new server, with what you typed and a note (a reply being written is stopped), and the
+menu lists the new server's models. The menu's models are read when
+the Chat tab shows and when you open the menu, not while you only read a conversation.
 
 ## From the command line
 

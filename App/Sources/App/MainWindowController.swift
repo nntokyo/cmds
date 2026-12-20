@@ -392,13 +392,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     /// Clicking anywhere inside a pane focuses it (covers browser panes and engine views alike).
     #if DEBUG
+    /// debug.console's local-model chat (#1121): `llm_pick`, `llm_send`, `llm_stop`, `llm_new`; `llm_key` ("return",
+    /// "option-return") a key typed into it through the event queue, after `llm_draft` put text in its box.
+    struct DebugLocal {
+        var pick: String?
+        var send: String?
+        var stop: Bool
+        var new: Bool
+        var key: String? = nil
+        var draft: String? = nil
+    }
+
     /// For `debug.console`: shows or hides the console as the menu does (nil: as it is) and gives its state; `png`: the
     /// console drawn (cacheDisplay, no screen capture).
     func debugConsole(show: Bool?, png: Bool, windowWidth: Double? = nil, consoleWidth: Double? = nil, tab: String? = nil,
                       pane: String? = nil, type: String? = nil, send: Bool = false, pick: Int? = nil,
                       dark: Bool = true, choose: String? = nil, showPane: Bool = false,
                       escape: Bool = false, workspaceAction: DebugWorkspaceAction? = nil,
-                      timeline: DebugTimeline? = nil) async throws -> [String: JSONValue] {
+                      timeline: DebugTimeline? = nil, local: DebugLocal? = nil) async throws -> [String: JSONValue] {
         // The window as a person would size it, before showing (the room the console needs): within its smallest
         // size and the screen.
         if let windowWidth, let window {
@@ -445,6 +456,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         if let timeline { try debugTimeline(timeline) }
         console.viewIfLoaded?.layoutSubtreeIfNeeded()
+        // #1121: the chat's menu read again (its local models), then the local model picked, written to, stopped.
+        var localPicked: Bool?
+        if let local {
+            console.refresh()
+            localPicked = console.chat.debugLocal(pick: local.pick, send: local.send, stop: local.stop, new: local.new,
+                                                   draft: local.draft)
+            if let key = local.key, let window {
+                guard ["return", "option-return"].contains(key) else { throw RPCError.invalidParams("llm_key: return or option-return") }
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: key == "return" ? [] : [.option],
+                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+                                                isARepeat: false, keyCode: 36) {
+                    NSApp.postEvent(event, atStart: false)
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                }
+            }
+        }
         let sent = console.chat.debugType(type, send: send)
         if let pick { console.chat.debugPick(pick) }
         await console.chat.debugSync()
@@ -458,6 +486,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                                           "visible": .bool(window?.occlusionState.contains(.visible) == true),
                                           "tab": .string("\(console.tab)"), "chat": .object(console.chat.debugState)]
         if let sent { state["sent"] = .bool(sent) }
+        if let localPicked { state["local_picked"] = .bool(localPicked) }
         if let chose { state["chose"] = .bool(chose) }
         if let pressedShowPane { state["pressed_show_pane"] = .bool(pressedShowPane) }
         state["focused_pane"] = AppController.shared.focusedPane.map { .string($0.id) } ?? .null
