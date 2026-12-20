@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.163.0] - 2026-12-20
+
 ### Changed
 
 - Chat view (#1028): a tool result or command output longer than 8,000 characters keeps its start and its end (where

@@ -7,28 +7,42 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.162.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.162.0</link>
-      <sparkle:version>186</sparkle:version>
-      <sparkle:shortVersionString>0.162.0</sparkle:shortVersionString>
+      <title>cmds 0.163.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.163.0</link>
+      <sparkle:version>187</sparkle:version>
+      <sparkle:shortVersionString>0.163.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sun, 20 Dec 2026 02:03:59 GMT</pubDate>
+      <pubDate>Sun, 20 Dec 2026 13:51:46 GMT</pubDate>
       <description><![CDATA[
+<h3>変更</h3>
+<ul>
+<li>チャット表示（#1028）：8,000 文字を超えるツールの結果と <code>!</code> コマンドの出力は、最初だけでなく最初と最後（エラーや結果が出るところ）を残し、間に省いた文字数を示す行を入れます。ボタンは「すべて表示」ではなく「保持部分を表示（N 行）」になります。チャットの書き出し（4,000 文字）と iPhone のチャット（2,000 文字）も最初と最後を残します。</li>
+</ul>
+<h3>追加</h3>
+<ul>
+<li>チャット表示（#1028）：ツールの結果とコマンドの出力にコピーボタン（ポインタを重ねると表示、VoiceOver ではコピー操作）。端末の制御コードを除いてコピーします。</li>
+</ul>
 <h3>修正</h3>
 <ul>
-<li>キーチェーン（#1135）：NVIDIA API キーが設定済みかの確認、設定の声の一覧、起動時の読み込みでキーチェーンのダイアログが出なくなりました。ターミナルから保存したキーについて macOS が尋ねるのは、NVIDIA の声で答えを読み上げるときだけです。cmds Dev とテスト用インスタンスは、リリース版のキーを読まずに自分用の項目を使います。</li>
-<li>コンソールのタイムライン（#1136）：ローカルモデルで動くエージェントの行が、入力された <code>ollama launch</code> の行ではなく、エージェントとモデルの名前（「Claude Code · qwen3:8b · ローカル」）で表示されます。エージェントが終わった後も同じです。</li>
+<li>チャット表示（#1028）：会話のテキストをクリックや選択した後に打った文字と ⌘V が、捨てられずにメッセージ欄に入ります。欄が空のときの Space は会話をめくります（⇧Space で戻る）。Claude Code が質問しているあいだ、会話側で打った選択肢の番号は欄に送らず、質問に答えることはありません。</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>Chat view (#1028): a tool result or <code>!</code> command output over 8,000 characters keeps its start and its end (where errors and results usually are), with a line saying how many characters were left out; its button reads "Show N Kept Lines". Export Chat (4,000 characters) and the iPhone chat (2,000) keep the start and the end too.</li>
+</ul>
+<h3>Added</h3>
+<ul>
+<li>Chat view (#1028): a copy button on tool results and command output (shown while the pointer is over the output; a Copy action for VoiceOver), copying the output without terminal codes.</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Keychain (#1135): checking whether an NVIDIA API key is set, the voice list in Settings and the look-up at launch never put a keychain dialog up; macOS may ask for a key stored from a terminal only when an answer is spoken with an NVIDIA voice. cmds Dev and isolated test instances keep their own NVIDIA key item.</li>
-<li>Console Timeline (#1136): the lane of an agent on a local model is named by its agent and model ("Claude Code · qwen3:8b · local") instead of the typed <code>ollama launch</code> line, also after the agent ended.</li>
+<li>Chat view (#1028): typing or ⌘V after clicking or selecting text in the conversation goes to the message box instead of being lost; Space with the box empty pages the conversation (⇧Space back). While Claude Code asks a question, an option's number typed there is not moved to the box, so it never answers the question.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.162.0/cmds-0.162.0.dmg" length="25421867" type="application/octet-stream" sparkle:edSignature="ADRqa2Q3u6zn4rXP2ZT6ASFnMblHXm9TkyRyiGRVZA9Nm4PIhMevz9Nl8SwcoWcrUhKIyORixAtPRtVUSBOJCg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.163.0/cmds-0.163.0.dmg" length="25436042" type="application/octet-stream" sparkle:edSignature="EztiFH5iyKNQjvq1Ru1xLD2SrpMwL3bXukKpgNUks+rrXwyM/I8WrjSjJu7dJtlPkLhpIFrfVIMNkqLhdzjuDw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: YOLsUUaPDYKkek5W8HUZcoqAhkjYc+YEQFwJuJElJDB9X8Oslzi1QGTUBE9s5KCZiC3PiNl7v25FPmRxhGOfBQ==
-length: 2680
+edSignature: EVrvnhpyUY/Ua76B01NVjc2AYuPn5SMm1Lq1lA/TcaSitCylmbiE4QbhWn33tvPNGSZjrsPdu0d0M1CQNm9sAQ==
+length: 3449
 -->
