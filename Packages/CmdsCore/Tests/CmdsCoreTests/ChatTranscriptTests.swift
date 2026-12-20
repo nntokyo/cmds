@@ -182,7 +182,9 @@ final class ChatTranscriptTests: XCTestCase {
             user(#"[{"type":"tool_result","tool_use_id":"t","content":"\#(long)"}]"#),
         ])
         guard case .tool(let call) = cut.items.first else { return XCTFail() }
-        XCTAssertEqual(call.result?.count, ChatTranscript.resultLimit)
+        // Start and end kept, with how much is left out between them (#1028).
+        XCTAssertLessThanOrEqual(call.result?.count ?? 0, ChatTranscript.resultLimit)
+        XCTAssertEqual(OutputCut.omitted(in: call.result ?? ""), long.count - (call.result?.count ?? 0) + OutputCut.marker(OutputCut.omitted(in: call.result ?? "")).count + 2)
         XCTAssertFalse(call.failed)
     }
 

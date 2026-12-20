@@ -8,11 +8,44 @@ enum TranscriptPreview {
     static let maxShownLines = 1000
     static let maxShownCharacters = 100_000
 
+    /// The lines of `text`; a CRLF ends a line too (one Character in Swift, so not "\n").
+    static func lines(_ text: String) -> [Substring] {
+        text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
+    }
+
     /// At most `lines` lines of `text` (and "…" when cut).
     static func cut(_ text: String, lines: Int = shownLines) -> String {
-        let all = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let all = Self.lines(text)
         guard all.count > lines else { return text }
         return all.prefix(lines).joined(separator: "\n") + "\n…"
+    }
+
+    /// At most `lines` lines of `text`: a quarter from the start, the rest from the end (where errors and results
+    /// are), and a line between them saying how many are not shown (#1028).
+    static func keepingEnds(_ text: String, lines: Int) -> String {
+        let all = Self.lines(text)
+        guard all.count > lines, lines > 2 else { return text }
+        let head = lines / 4, tail = lines - head - 1 // the note is a line too
+        let left = number(all.count - head - tail)
+        let note = String(localized: "… \(left) lines not shown here …",
+                          comment: "chat view (#1028): in place of the middle of a very long output; %@ is how many lines")
+        return (all.prefix(head) + [Substring(note)] + all.suffix(tail)).joined(separator: "\n")
+    }
+
+    /// `text` with each line where the chat left characters out (`OutputCut.marker`) said in the reader's language.
+    static func localizingMarkers(_ text: String) -> String {
+        guard OutputCut.omitted(in: text) > 0 else { return text }
+        return lines(text).map { line in OutputCut.count(inMarker: line).map(markerText) ?? String(line) }.joined(separator: "\n")
+    }
+
+    /// What a marker line says: how much is missing and that only the start and end are kept.
+    static func markerText(_ omitted: Int) -> String {
+        String(localized: "… \(number(omitted)) characters not kept: the chat keeps the start and end of long output …",
+               comment: "chat view (#1028): in place of the middle of a long tool or command output; %@ is how many characters")
+    }
+
+    static func number(_ value: Int) -> String {
+        NumberFormatter.localizedString(from: NSNumber(value: value), number: .decimal)
     }
 }
 
@@ -90,6 +123,7 @@ final class ToolCallRow: NSStackView {
             if expanded, output.isCut { output.showAll() }
             output.onShowAll = { [onExpand, id = call.id] in onExpand(id) }
             addArrangedSubview(output)
+            output.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
             result = output
         } else {
             result?.removeFromSuperview()
