@@ -1,6 +1,39 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The kept conversation could not be read, and it is left as it is: this one is not kept." : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存されていた会話を読み込めなかったため、そのままにしています。この会話は保存されません。"
+          }
+        }
+      }
+    },
+    "The model server was changed in Settings: the reply being written was stopped, and this is the model's conversation on the new server." : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定でモデルサーバーが変わったため、書きかけの返答を止めました。新しいサーバーでのこのモデルとの会話を表示しています。"
+          }
+        }
+      }
+    },
+    "The model server was changed in Settings: this is the model's conversation on the new server." : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定でモデルサーバーが変わりました。新しいサーバーでのこのモデルとの会話を表示しています。"
+          }
+        }
+      }
+    },
     "Choose a local model" : {
       "comment" : "console chat with a local model (#1121)",
       "localizations" : {

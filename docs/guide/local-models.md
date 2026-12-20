@@ -81,19 +81,20 @@ after the agents (not Ollama's cloud models). Pick one to talk to it directly:
 - **Stop** (or Esc while it writes, also from a message's text) stops the reply where it is; it stays, marked as
   stopped (a reply already complete stays complete). Return sends, Option- or Shift-Return starts a new line (while an
   input method converts, Return and Esc are its own). Esc with nothing to stop gives the keys back to your pane; a held
-  Esc, or one right after Stop, does not.
+  Esc's repeats, or an Esc right after Stop, do not reach it.
 - Each message has **Copy** (on the pointer, and in its menu); its text can also be selected.
 - **New Conversation** (the pencil at the top) clears it.
 
 The conversation is kept on this Mac per server and model (the support folder's `local-chats`, readable only by you;
-the last 200 messages, at most 4 MB, a message cut at 400,000 characters) and comes back when you pick the model again,
+the last 200 messages, at most 4 MB, a message cut at 400,000 bytes) and comes back when you pick the model again,
 also after cmds restarts. A file cmds cannot read (damaged, or written by a newer cmds) is set aside as
-`<name>.unreadable`, not written over. With a new message the model gets the newest 60:
+`<name>.unreadable`, not written over; if it cannot be moved either, the chat says so and keeps nothing until it can. With a new message the model gets the newest 60:
 - a reply that failed (before or after some text) is left out, with the message it answered;
 - a reply cut by Stop goes as far as it came; stopped before any text, it is left out and your message stays.
 
 A message goes only to the server set now: when **Settings › Agents › Local models** changes, the chat shows that
-model's conversation on the new server (and the menu lists the new server's models). The menu's models are read when
+model's conversation on the new server, with what you typed and a note (a reply being written is stopped), and the
+menu lists the new server's models. The menu's models are read when
 the Chat tab shows and when you open the menu, not while you only read a conversation.
 
 ## From the command line

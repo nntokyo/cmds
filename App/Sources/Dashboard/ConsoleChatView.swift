@@ -266,7 +266,8 @@ final class ConsoleChatView: NSView {
         // The same model on the same server: as it is (picked again after the server changed: a new conversation).
         if localModel == name, localChat?.endpoint == LocalModelsMonitor.currentEndpoint() { return }
         removeChat()
-        removeLocal()
+        // The same model picked again after the server changed: `showLocal` moves it (its draft, why it changed).
+        if localModel != name { removeLocal() }
         awaited = nil
         notStartedNote = nil
         notStartedPane = nil
@@ -520,13 +521,25 @@ final class ConsoleChatView: NSView {
     private func showLocal(_ name: String, hadKeyboard: Bool) {
         let endpoint = LocalModelsMonitor.currentEndpoint()
         if let localChat, localChat.model == name, localChat.endpoint == endpoint { return }
+        // The same model opened again because the server setting changed: what was typed goes along, and a reply being
+        // written (stopped now) is said.
+        let moved = localChat.flatMap { $0.model == name ? $0 : nil }
+        let stoppedByMove = moved?.replying == true
         removeChat()
         removeLocal()
+        let movedDraft = moved.flatMap { localDrafts.removeValue(forKey: Self.draftKey($0.endpoint, $0.model)) }
         localModel = name
         let chat = LocalModelChat(endpoint: endpoint, model: name)
-        chat.draft = [localDrafts.removeValue(forKey: Self.draftKey(endpoint, name)), carried].compactMap { $0 }
+        chat.draft = [localDrafts.removeValue(forKey: Self.draftKey(endpoint, name)), movedDraft, carried].compactMap { $0 }
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
         carried = nil
+        if moved != nil {
+            chat.say(stoppedByMove
+                ? String(localized: "The model server was changed in Settings: the reply being written was stopped, and this is the model's conversation on the new server.",
+                         comment: "console chat with a local model (#1121): the server setting changed while a reply was written")
+                : String(localized: "The model server was changed in Settings: this is the model's conversation on the new server.",
+                         comment: "console chat with a local model (#1121): the server setting changed; the chat shows the new server's conversation"))
+        }
         let host = LocalChatHostView(chat: chat)
         host.onEscape = { [weak self] in self?.onEscape?() }
         host.translatesAutoresizingMaskIntoConstraints = false
@@ -549,10 +562,11 @@ final class ConsoleChatView: NSView {
         if let localChat {
             localChat.close()
             localDrafts[Self.draftKey(localChat.endpoint, localChat.model)] = localChat.draft.isEmpty ? nil : localChat.draft
-            // Drafts of models no longer listed go (a few kept: a server that did not answer for a moment).
+            // Drafts for other servers go once there are many; the server set now keeps all of its own (also for models
+            // it did not list for a moment).
             if localDrafts.count > 10 {
-                let current = Set(listedModels.map { Self.draftKey(LocalModelsMonitor.currentEndpoint(), $0) })
-                localDrafts = localDrafts.filter { current.contains($0.key) }
+                let prefix = "\(LocalModelsMonitor.currentEndpoint().url.absoluteString)\n"
+                localDrafts = localDrafts.filter { $0.key.hasPrefix(prefix) }
             }
         }
         localHost?.removeFromSuperview()

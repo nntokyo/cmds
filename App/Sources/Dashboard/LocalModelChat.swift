@@ -26,6 +26,8 @@ final class LocalModelChat: ObservableObject {
     @Published private(set) var note: String?
     /// The kept conversation is read (in the background): nothing is sent before.
     @Published private(set) var loaded = false
+    /// The kept file could be neither read nor set aside: nothing is saved over it (the chat still works).
+    private(set) var writable = true
     /// Asks the message box for the keys (its value changes).
     @Published private(set) var focusRequest = 0
     /// When Stop was last pressed (Esc right after it does not leave the chat).
@@ -67,13 +69,19 @@ final class LocalModelChat: ObservableObject {
         // Read after any save still queued (this model closed a moment ago).
         let address = endpoint.url.absoluteString
         Self.storeQueue.async { [weak self] in
-            var kept = LocalChatStore.load(endpoint: address, model: model, supportDirectory: supportDirectory)
+            let loaded = LocalChatStore.load(endpoint: address, model: model, supportDirectory: supportDirectory)
+            var kept = loaded.conversation
             // A reply that was being written when cmds quit (or the chat closed elsewhere): stopped where it was.
             kept.markUnfinishedStopped()
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.conversation = kept
+                    self.writable = loaded.writable
+                    if !loaded.writable {
+                        self.note = String(localized: "The kept conversation could not be read, and it is left as it is: this one is not kept.",
+                                           comment: "console chat with a local model (#1121): the conversation file is damaged and could not be moved aside")
+                    }
                     self.loaded = true
                 }
             }
@@ -87,6 +95,9 @@ final class LocalModelChat: ObservableObject {
     var canSend: Bool { loaded && !replying && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     func focusMessageBox() { focusRequest += 1 }
+
+    /// Said above the message box (a chat opened again for another server says why).
+    func say(_ text: String) { note = text }
 
     /// The conversation as shown: the reply being written with its text so far.
     var shown: LocalChatConversation {
@@ -240,7 +251,7 @@ final class LocalModelChat: ObservableObject {
     /// Kept in the background (a reply being written: at most every `saveEvery`); before the conversation is read,
     /// nothing is written over it.
     private func save(force: Bool) {
-        guard loaded else { return }
+        guard loaded, writable else { return }
         let now = Date()
         guard force || now.timeIntervalSince(lastSave) >= Self.saveEvery else { return }
         lastSave = now
@@ -263,7 +274,7 @@ final class LocalModelChat: ObservableObject {
 
     /// cmds quits: kept now (a reply being written as far as it came, stopped).
     private func saveNow() {
-        guard loaded else { return }
+        guard loaded, writable else { return }
         var snapshot = shown
         snapshot.markUnfinishedStopped()
         let supportDirectory = supportDirectory
@@ -324,6 +335,10 @@ final class LocalChatHostView: NSView {
     private var monitor: Any?
     /// Esc right after Stop stays in the chat (a second press meant for the reply).
     static let escapeAfterStop: TimeInterval = 0.5
+    /// After Esc gave the keys back: a held Esc's repeats are dropped while they keep coming (each within this of the
+    /// last), so they never reach the terminal's agent.
+    static let repeatsAfterLeaving: TimeInterval = 0.5
+    private var leftAt: TimeInterval = -.infinity
 
     init(chat: LocalModelChat) {
         self.chat = chat
@@ -371,6 +386,12 @@ final class LocalChatHostView: NSView {
     #endif
 
     private func handle(_ event: NSEvent) -> NSEvent? {
+        // Before the keys check (they are in the pane now): the held Esc that left the chat.
+        if event.keyCode == 53, event.isARepeat, event.window === window,
+           ProcessInfo.processInfo.systemUptime - leftAt < Self.repeatsAfterLeaving {
+            leftAt = ProcessInfo.processInfo.systemUptime
+            return nil
+        }
         #if DEBUG
         if [53, 36, 76].contains(event.keyCode) { debugLastKey = "key \(event.keyCode) replying \(chat.replying)" }
         #endif
@@ -388,6 +409,7 @@ final class LocalChatHostView: NSView {
                 return nil
             }
             if event.isARepeat || ProcessInfo.processInfo.systemUptime - chat.stoppedAt < Self.escapeAfterStop { return nil }
+            leftAt = ProcessInfo.processInfo.systemUptime
             onEscape?()
             return nil
         case 36, 76:
