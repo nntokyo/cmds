@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.161.0] - 2026-12-20
+
 ### Added
 
 - Agents on a local model (#1121): File › New Agent on Local Model… starts Claude Code, Codex, OpenCode or Qwen Code
