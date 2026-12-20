@@ -176,13 +176,20 @@ final class ChatTranscriptTests: XCTestCase {
         XCTAssertEqual(ChatTranscript.summary(name: "Read", input: ["file_path": "/a/b.swift", "limit": 3]), "/a/b.swift")
         XCTAssertEqual(ChatTranscript.summary(name: "X", input: ["zeta": "z", "alpha": "a"]), "a")
         XCTAssertEqual(ChatTranscript.summary(name: "X", input: nil), "")
-        let long = String(repeating: "x", count: ChatTranscript.resultLimit + 10)
+        let long = "first" + String(repeating: "x", count: ChatTranscript.resultLimit + 10) + "last"
         let cut = ChatTranscript(lines: [
             assistant(#"{"type":"tool_use","id":"t","name":"Read","input":{}}"#),
             user(#"[{"type":"tool_result","tool_use_id":"t","content":"\#(long)"}]"#),
         ])
         guard case .tool(let call) = cut.items.first else { return XCTFail() }
-        XCTAssertEqual(call.result?.count, ChatTranscript.resultLimit)
+        // Start and end kept, with how much is left out between them (#1028).
+        XCTAssertLessThanOrEqual(call.result?.count ?? 0, ChatTranscript.resultLimit)
+        let result = call.result ?? ""
+        let parts = result.components(separatedBy: "\n")
+        XCTAssertEqual(parts.count, 3)
+        XCTAssertTrue(long.hasPrefix(parts[0]) && parts[0].hasPrefix("first"))
+        XCTAssertTrue(long.hasSuffix(parts[2]) && parts[2].hasSuffix("last"))
+        XCTAssertEqual(OutputCut.omitted(in: result), long.count - parts[0].count - parts[2].count)
         XCTAssertFalse(call.failed)
     }
 

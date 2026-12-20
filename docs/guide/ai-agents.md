@@ -106,7 +106,10 @@ headings in bold, tables with their columns lined up (a table too wide for the c
 cell in bold, the others as "header: value" under it), lists with bullets or numbers and ☐/☑ for task items, wrapped lines
 under the item's text, code inside a list item or quote under it, quotes with a bar on the left), each tool call on one
 line (click it for its result: the first 40 lines, **Show All** for the rest, up to 1,000 lines; a red ✕ when it failed, … while it runs),
-local commands such as `/model` or `! git status` with their output,
+local commands such as `/model` or `! git status` with their output (a result or output over 8,000 characters keeps its
+start and end, with a line saying how many characters in between are not kept, and its button reads **Show N Kept
+Lines**; past 1,000 lines the first and last are shown; a copy button at its top right, shown while the pointer is over
+it, copies the output),
 and notes (a compacted conversation, an interruption, a background task that finished). Tool results and command
 output keep the colours the programs printed (ANSI: the 16 colours, 256 colours and true colour, bold, faint, italic,
 underline, strikethrough, inverse and backgrounds), adjusted to stay readable in Light and Dark; other terminal codes

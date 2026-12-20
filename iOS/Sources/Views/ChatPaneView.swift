@@ -235,6 +235,16 @@ struct ChatPaneView: View {
 struct ChatItemRow: View {
     let item: SyncChatItem
 
+    /// A tool result or command output with the Mac's "characters left out" lines (`OutputCut`, #1028) in the
+    /// reader's language.
+    static func output(_ text: String) -> String {
+        OutputCut.replacingMarkers(in: text) { omitted in
+            let count = omitted.formatted()
+            return String(localized: "… \(count) characters not kept: the chat keeps the start and end of long output …",
+                          comment: "iPhone chat (#1028): in place of the middle of a long tool or command output; %@ is how many characters")
+        }
+    }
+
     var body: some View {
         switch item.kind {
         case "prompt":
@@ -252,7 +262,7 @@ struct ChatItemRow: View {
         case "tool":
             DisclosureGroup {
                 if let result = item.result {
-                    Text(result).font(.caption.monospaced()).textSelection(.enabled)
+                    Text(Self.output(result)).font(.caption.monospaced()).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } label: {
@@ -270,7 +280,7 @@ struct ChatItemRow: View {
             }
         case "command":
             DisclosureGroup {
-                Text(item.text ?? "").font(.caption.monospaced()).textSelection(.enabled)
+                Text(Self.output(item.text ?? "")).font(.caption.monospaced()).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } label: {
                 Text(item.name ?? "").font(.caption.monospaced().bold())

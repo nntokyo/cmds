@@ -985,7 +985,9 @@ final class ChatTranscriptView: NSView {
             stack.alignment = .leading
             stack.spacing = 2
             stack.addArrangedSubview(field)
-            stack.addArrangedSubview(OutputView(output: output, color: .secondaryLabelColor))
+            let outputView = OutputView(output: output, color: .secondaryLabelColor)
+            stack.addArrangedSubview(outputView)
+            outputView.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
             return fullWidth(stack)
         case .compacted:
             return note(String(localized: "Conversation compacted", comment: "chat view (#593): the agent compacted the conversation"))

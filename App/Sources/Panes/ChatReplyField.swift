@@ -133,17 +133,25 @@ enum ChatCopy {
 
 /// Program output (a tool's result, a command's): its colours (ChatOutputText), the first 40 lines, and a button
 /// that shows the rest (#685) up to `TranscriptPreview.maxShownLines` lines and `maxShownCharacters` (a text field
-/// lays its whole text out on every draw: 5,000 long lines took a quarter second per scroll step).
+/// lays its whole text out on every draw: 5,000 long lines took a quarter second per scroll step); past those, the
+/// first and last lines (characters) are shown (#1028). An output the chat itself kept only the start and end of (`OutputCut`) says
+/// so in its middle line, and its button says it shows the kept lines, not all. A copy button (shown while the
+/// pointer is over the output, a Copy action for VoiceOver) copies the output as the chat holds it.
 final class OutputView: NSStackView {
     private let output: String
     private let color: NSColor
     private let field = ChatReplyField(labelWithAttributedString: NSAttributedString())
     private var more: NSButton?
+    /// Characters the chat did not keep (0: the output is whole).
+    let omitted: Int
     /// Show All was pressed (the chat keeps it across a text size change).
     var onShowAll: (() -> Void)?
 
-    init(output: String, color: NSColor) {
-        self.output = output
+    init(output whole: String, color: NSColor) {
+        // A file change's diff (#697) is not cut when read (a MultiEdit can be megabytes): its start and end here.
+        let output = OutputCut.keepingEnds(whole, TranscriptPreview.maxShownCharacters)
+        omitted = OutputCut.omitted(in: output)
+        self.output = TranscriptPreview.localizingMarkers(output)
         self.color = color
         super.init(frame: .zero)
         orientation = .vertical
@@ -151,20 +159,37 @@ final class OutputView: NSStackView {
         spacing = 2
         translatesAutoresizingMaskIntoConstraints = false
         field.configure()
-        show(TranscriptPreview.cut(output))
-        addArrangedSubview(field)
+        // The first lines, and of very long lines only the start (the button then shows them all).
+        var preview = TranscriptPreview.cut(self.output)
+        let previewCut = preview.count > TranscriptPreview.maxPreviewCharacters
+        if previewCut { preview = String(preview.prefix(TranscriptPreview.maxPreviewCharacters)) + "\n…" }
+        show(preview)
+        let copyLabel = omitted > 0
+            ? String(localized: "Copy Output (Start and End Only)",
+                     comment: "chat view (#1028): copies a long output of which the chat keeps only the start and end")
+            : String(localized: "Copy Output", comment: "chat view (#1028): copies a tool's or command's output")
+        // As wide as the output's place (the button at its right, as a reply's), the text wrapping in it.
+        let row = CopyRow(content: field, label: copyLabel) { [text = self.output] in ChatStyledText.withoutEscapes(text) }
+        addArrangedSubview(row)
+        row.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
         // Lines without a final line break's empty one (UTF-8 bytes: quick on a long output).
-        var lines = 1 + output.utf8.reduce(0) { $0 + ($1 == 10 ? 1 : 0) }
-        if output.hasSuffix("\n") { lines -= 1 }
-        if lines > TranscriptPreview.shownLines {
-            let title = lines <= TranscriptPreview.maxShownLines
-                ? String(localized: "Show All \(lines) Lines", comment: "chat view (#685): shows a tool's whole output")
-                : String(localized: "Show \(TranscriptPreview.maxShownLines) of \(lines) Lines",
-                         comment: "chat view (#685): shows as much of a very long output as the chat holds")
+        var lines = 1 + self.output.utf8.reduce(0) { $0 + ($1 == 10 ? 1 : 0) }
+        if self.output.hasSuffix("\n") { lines -= 1 }
+        if lines > TranscriptPreview.shownLines || previewCut {
+            let title = if lines > TranscriptPreview.maxShownLines {
+                String(localized: "Show \(TranscriptPreview.maxShownLines) of \(lines) Lines",
+                       comment: "chat view (#685): shows as much of a very long output as the chat holds")
+            } else if omitted > 0 {
+                String(localized: "Show \(lines) Kept Lines",
+                       comment: "chat view (#1028): shows the lines the chat kept of a long output (its start and end)")
+            } else {
+                String(localized: "Show All \(lines) Lines", comment: "chat view (#685): shows a tool's whole output")
+            }
             let button = NSButton(title: title, target: self, action: #selector(showAll))
             button.isBordered = false
             button.contentTintColor = .linkColor
             button.font = .systemFont(ofSize: ChatTranscriptView.scaled(NSFont.smallSystemFontSize))
+            if omitted > 0 { button.toolTip = TranscriptPreview.markerText(omitted) }
             addArrangedSubview(button)
             more = button
         }
@@ -179,9 +204,7 @@ final class OutputView: NSStackView {
     }
 
     @objc func showAll() {
-        var text = TranscriptPreview.cut(output, lines: TranscriptPreview.maxShownLines)
-        if text.count > TranscriptPreview.maxShownCharacters { text = String(text.prefix(TranscriptPreview.maxShownCharacters)) + "\n…" }
-        show(text)
+        show(TranscriptPreview.keepingEnds(output, lines: TranscriptPreview.maxShownLines))
         more?.removeFromSuperview()
         more = nil
         onShowAll?()

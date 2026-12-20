@@ -5076,6 +5076,17 @@
           }
         }
       }
+    },
+    "… %@ characters not kept: the chat keeps the start and end of long output …" : {
+      "comment" : "iPhone chat (#1028): in place of the middle of a long tool or command output; %@ is how many characters",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "… %@ 文字は保持していません（長い出力は最初と最後だけを保持します）…"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

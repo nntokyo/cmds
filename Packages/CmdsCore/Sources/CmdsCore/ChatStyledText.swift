@@ -162,21 +162,25 @@ public enum ChatStyledText {
 
     /// Where the escape sequence starting at `scalars[start]` (an ESC) ends (the index after it): a CSI at its final
     /// byte, an OSC/DCS/APC/PM/SOS string at BEL or ST (or the end of the text), anything else after one character.
+    /// A line break ends any of them unfinished and is never part of one, so a sequence cut off (a long output kept
+    /// as its start and end, #1028) cannot take the lines after it.
     static func escapeEnd(_ scalars: [Unicode.Scalar], at start: Int) -> Int {
         var i = start + 1
-        guard i < scalars.count else { return i }
+        guard i < scalars.count, scalars[i] != "\n" else { return i }
         switch scalars[i] {
         case "[":
             // As `TerminalStyledText` reads it: parameters, intermediates, then one final character.
             i += 1
             while i < scalars.count, (0x30...0x3F).contains(scalars[i].value) { i += 1 }
             while i < scalars.count, (0x20...0x2F).contains(scalars[i].value) { i += 1 }
-            return min(i + 1, scalars.count)
+            guard i < scalars.count, scalars[i] != "\n" else { return i }
+            return i + 1
         case "]", "P", "_", "^", "X":
             i += 1
             while i < scalars.count {
                 if scalars[i].value == 0x07 { return i + 1 }
                 if scalars[i].value == 0x1B, i + 1 < scalars.count, scalars[i + 1] == "\\" { return i + 2 }
+                if scalars[i] == "\n" { return i }
                 i += 1
             }
             return i

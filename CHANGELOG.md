@@ -7,6 +7,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Chat view (#1028): a tool result or command output longer than 8,000 characters keeps its start and its end (where
+  errors and results usually are) instead of only its start, with a line in between saying how many characters were
+  left out; its button reads "Show N Kept Lines" instead of "Show All", since the middle is not kept. Past 1,000
+  lines, Show All also shows the first and last lines with how many are not shown between them. A file change's diff over
+  100,000 characters keeps its start and end the same way. Long `! command`
+  output is now kept the same way instead of in full. Export Chat (4,000 characters) and the iPhone chat (2,000) also
+  keep the start and the end, and the count includes what an earlier cut left out.
+
+### Added
+
+- Chat view (#1028): a copy button on tool results and command output (shown while the pointer is over the output;
+  a Copy action for VoiceOver) copies the output without terminal codes; for a long output it says that it copies the
+  start and end only.
+
 ### Fixed
 
 - Chat view (#1028): typing after clicking or selecting text in the conversation goes to the message box instead of

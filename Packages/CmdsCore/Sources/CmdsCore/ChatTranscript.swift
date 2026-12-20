@@ -53,7 +53,8 @@ public struct ChatTranscript: Equatable, Sendable {
         }
     }
 
-    /// Longest tool result kept per call (the rest is cut with "…"): a chat view shows results folded.
+    /// Longest tool result (and local command output) kept per item: a chat view shows results folded. A longer one
+    /// keeps its start and its end with a line saying how much is left out between them (`OutputCut`, #1028).
     public static let resultLimit = 8_000
 
     public private(set) var items: [Item] = []
@@ -302,8 +303,8 @@ public struct ChatTranscript: Equatable, Sendable {
             switch block["type"] as? String {
             case "tool_result":
                 guard let id = block["tool_use_id"] as? String else { continue }
-                let text = TranscriptText.truncate(Self.visible(Self.texts(block["content"]).joined(separator: "\n")),
-                                                   Self.resultLimit)
+                let text = OutputCut.keepingEnds(Self.visible(Self.texts(block["content"]).joined(separator: "\n")),
+                                                 Self.resultLimit)
                 setToolResult(id: id, text: text, failed: block["is_error"] as? Bool == true)
             case "text":
                 texts.append(block["text"] as? String ?? "")
@@ -354,7 +355,9 @@ public struct ChatTranscript: Equatable, Sendable {
         if outputTags.contains(where: { text.hasPrefix("<\($0)>") }) {
             let output = outputTags.compactMap { Self.tag($0, in: text) }.filter { !$0.isEmpty }.joined(separator: "\n")
             if let index = openCommand, case .command(let name, let previous) = items[index], !output.isEmpty {
-                replace(at: index, with: .command(name: name, output: previous.isEmpty ? output : previous + "\n" + output))
+                // Bounded as tool results are (`! cat` of a big file); output that comes in parts is cut once joined.
+                let joined = previous.isEmpty ? output : previous + "\n" + output
+                replace(at: index, with: .command(name: name, output: OutputCut.keepingEnds(joined, Self.resultLimit)))
             }
             // A command that printed its result ran at rest (`/model`, `! ls`, `/compact` once done): no turn.
             if let index = openCommand, index == turnStartCommand { endTurn() }

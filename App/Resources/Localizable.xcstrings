@@ -1,6 +1,61 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "… %@ characters not kept: the chat keeps the start and end of long output …": {
+      "comment": "chat view (#1028): in place of the middle of a long tool or command output; %@ is how many characters",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "… %@ 文字は保持していません（長い出力は最初と最後だけを保持します）…"
+          }
+        }
+      }
+    },
+    "… %@ lines not shown here …": {
+      "comment": "chat view (#1028): in place of the middle of a very long output; %@ is how many lines",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "… ここでは %@ 行を省略しています …"
+          }
+        }
+      }
+    },
+    "Copy Output": {
+      "comment": "chat view (#1028): copies a tool's or command's output",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力をコピー"
+          }
+        }
+      }
+    },
+    "Copy Output (Start and End Only)": {
+      "comment": "chat view (#1028): copies a long output of which the chat keeps only the start and end",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力をコピー（最初と最後のみ）"
+          }
+        }
+      }
+    },
+    "Show %lld Kept Lines": {
+      "comment": "chat view (#1028): shows the lines the chat kept of a long output (its start and end)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保持部分を表示（%lld 行）"
+          }
+        }
+      }
+    },
     "The key could not be saved in the keychain; the one saved before stays.": {
       "comment": "Settings › Assistant: saving the NVIDIA API key failed (#1135)",
       "localizations": {

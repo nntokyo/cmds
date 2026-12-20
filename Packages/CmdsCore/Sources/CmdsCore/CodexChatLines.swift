@@ -107,9 +107,9 @@ extension ChatTranscript {
         return TranscriptText.firstLine(line, maxLength: 200)
     }
 
-    /// A result as the chat keeps it: cut at `resultLimit`.
+    /// A result as the chat keeps it: at most `resultLimit` characters, its start and end (#1028).
     static func result(_ text: String) -> String {
-        TranscriptText.truncate(text.trimmingCharacters(in: .whitespacesAndNewlines), resultLimit)
+        OutputCut.keepingEnds(text.trimmingCharacters(in: .whitespacesAndNewlines), resultLimit)
     }
 
     /// A finished code review as Markdown: the verdict's explanation, then each finding's title, place and body.
