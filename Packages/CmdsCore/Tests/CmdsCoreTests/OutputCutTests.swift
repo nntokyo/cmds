@@ -111,6 +111,37 @@ final class OutputCutTests: XCTestCase {
         XCTAssertEqual(OutputCut.omitted(in: roomy) + roomy.filter { $0 == "x" }.count, 50)
     }
 
+    /// A cut never splits a terminal escape sequence, so drawing or copying (escapes taken out) keeps the marker
+    /// and the end: an unfinished link (OSC 8) or colour (CSI) at the cut would otherwise take them.
+    func testCutKeepsEscapeSequencesWhole() {
+        let link = "\u{1b}]8;;https://example.com/" + String(repeating: "p", count: 300) + "\u{1b}\\"
+        let color = "\u{1b}[38;2;255;128;0m"
+        // One long line (no line break to move a cut to), full of links and colours.
+        let text = String(repeating: link + "link" + "\u{1b}]8;;\u{1b}\\ " + color + "word\u{1b}[0m ", count: 60) + "THE END"
+        for limit in [1_000, 2_000, 3_333, 8_000] {
+            let cut = OutputCut.keepingEnds(text, limit)
+            XCTAssertLessThanOrEqual(cut.count, limit)
+            let plain = ChatStyledText.withoutEscapes(cut)
+            XCTAssertEqual(OutputCut.omitted(in: plain), OutputCut.omitted(in: cut), "limit \(limit): the marker survives")
+            XCTAssertGreaterThan(OutputCut.omitted(in: plain), 0)
+            XCTAssertTrue(plain.hasSuffix("THE END"), "limit \(limit): the end survives")
+            XCTAssertFalse(plain.contains("8;;"), "limit \(limit): no half sequence left as text")
+            guard let (head, omitted, tail) = parts(cut) else { return }
+            XCTAssertEqual(head.count + omitted + tail.count, text.count)
+            XCTAssertTrue(ChatStyledText.withoutEscapes(head + "X").hasSuffix("X"), "limit \(limit): the start ends no sequence half")
+            XCTAssertTrue(["l", " ", "w", "T"].contains(ChatStyledText.withoutEscapes(tail).first),
+                          "limit \(limit): the end begins after a sequence, not in it")
+        }
+    }
+
+    /// Escapes are taken out without ever taking a line break: an unfinished sequence ends at one.
+    func testUnfinishedEscapesStopAtLineBreaks() {
+        XCTAssertEqual(ChatStyledText.withoutEscapes("a\u{1b}]8;;https://x\nnext\u{07}line"), "a\nnext\u{07}line".replacingOccurrences(of: "\u{07}", with: ""))
+        XCTAssertEqual(ChatStyledText.withoutEscapes("a\u{1b}[31\nb"), "a\nb", "a CSI never ends at LF")
+        XCTAssertEqual(ChatStyledText.withoutEscapes("a\u{1b}\nb"), "a\nb")
+        XCTAssertEqual(ChatStyledText.withoutEscapes("a\u{1b}[31mred\u{1b}[0m\n"), "ared\n")
+    }
+
     /// A text cut again (the phone, an export) says how much is missing in all.
     func testCuttingAgainKeepsTheTotal() {
         let text = (1...5000).map { "row \($0)" }.joined(separator: "\n")

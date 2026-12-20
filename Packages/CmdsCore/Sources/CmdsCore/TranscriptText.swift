@@ -53,7 +53,8 @@ public enum OutputCut {
     public static func marker(_ omitted: Int) -> String { "\(sentinel)… \(omitted)\(words)\(sentinel)" }
 
     /// `text` when it has at most `limit` characters; else its start and end with `marker` on a line between them,
-    /// together at most `limit` characters (only the marker when `limit` has no room for more). Characters are
+    /// together at most `limit` characters. When `limit` has no room for text beside the marker (under about 37), the
+    /// result is the bare marker, which is longer than a `limit` smaller than it (about 30). Characters are
     /// grapheme clusters (an emoji, a CRLF stays whole), and a cut moves to a line break when one is near, so no line
     /// is shown half. Markers already in the left-out part add their counts, so a text cut again (an export, the
     /// phone, output joined from parts) still says how much is missing in all.
@@ -78,9 +79,40 @@ public enum OutputCut {
             tailKept -= text.distance(from: tailStart, to: lineBreak) + 1
             tailStart = text.index(after: lineBreak)
         }
+        // No terminal escape sequence cut in two: the start ends before one it would cut, the end begins after it
+        // (else an unfinished colour or link could take the marker and the lines after it when drawn or copied).
+        if let escape = lastEscape(in: text, before: headEnd, after: text.startIndex),
+           sequenceEnd(text, from: escape) > headEnd {
+            headKept -= text.distance(from: escape, to: headEnd)
+            headEnd = escape
+        }
+        if let escape = lastEscape(in: text, before: tailStart, after: headEnd) {
+            let end = sequenceEnd(text, from: escape)
+            if end > tailStart {
+                tailKept -= text.distance(from: tailStart, to: end)
+                tailStart = end
+            }
+        }
         // The left-out part, counted without a second pass over the text.
         let gap = text[headEnd..<tailStart]
         return String(text[..<headEnd]) + "\n" + marker(omitted(gap: gap, count: count - headKept - tailKept)) + "\n" + String(text[tailStart...])
+    }
+
+    /// Longest escape sequence looked at around a cut (a link's address can be long).
+    static let escapeWindow = 2048
+
+    /// The last ESC in the `escapeWindow` characters before `end` (not before `start`).
+    private static func lastEscape(in text: String, before end: String.Index, after start: String.Index) -> String.Index? {
+        let from = text.index(end, offsetBy: -escapeWindow, limitedBy: start) ?? start
+        return text[from..<end].lastIndex(of: "\u{1b}")
+    }
+
+    /// Where the escape sequence at `start` ends, as `ChatStyledText` reads it (at most `escapeWindow` scalars on).
+    private static func sequenceEnd(_ text: String, from start: String.Index) -> String.Index {
+        let scalars = Array(text.unicodeScalars[start...].prefix(escapeWindow))
+        let end = text.unicodeScalars.index(start, offsetBy: ChatStyledText.escapeEnd(scalars, at: 0))
+        // On a character boundary, rounded down (sequences are ASCII, so this is nearly always `end` itself).
+        return end < text.endIndex ? text.index(before: text.index(after: end)) : text.endIndex
     }
 
     /// How many characters `gap` (`count` long) stands for: a marker in it counts as what it stood for, not as its

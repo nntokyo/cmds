@@ -3,10 +3,13 @@ import CmdsCore
 
 /// Shortening long outputs for the chat view.
 enum TranscriptPreview {
-    /// Lines of output shown before "Show All"; the most shown after it (a huge output would stall the view). Outputs
-    /// have at most `ChatTranscript.resultLimit` characters (8,000) when read.
+    /// Lines of output shown before "Show All"; the most shown after it (a huge output would stall the view). Results
+    /// have at most `ChatTranscript.resultLimit` characters (8,000) when read; diffs are cut in `OutputView`.
     static let shownLines = 40
     static let maxShownLines = 1000
+    /// Characters an output may have in the chat (a diff is not cut when read), and in its first 40 lines.
+    static let maxShownCharacters = 100_000
+    static let maxPreviewCharacters = 10_000
 
     /// The lines of `text`; a CRLF ends a line too (one Character in Swift, so not "\n").
     static func lines(_ text: String) -> [Substring] {
