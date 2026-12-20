@@ -236,8 +236,11 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `text_size` `bigger` / `smaller` / `actual` as ⌘+ / ⌘− / ⌘0 (returns `text_zoom` and `font_sizes`, the live view's
   first text and message box); `find` types into the chat's find bar (opened as ⌘F), `find_next` presses ⌘G that many
   times (negative: ⇧⌘G), returning `find` (`count` as shown, `selected` hit); `keys` (space-separated `esc`, `up`,
-  `down`, `left`, `right`, `tab`, `space`, `pageup`, `pagedown`, `home`, `end`, `cmd-a`, letters `a`…`z`, digits `1`…`9`;
-  `select` selects the last text's first characters in its field editor as a drag does, #1028; `top` scrolls the live view to the top, `jump` presses the jump-to-newest arrow) queues key events in the chat's window as the keyboard does (local
+  `down`, `left`, `right`, `tab`, `space`, `shift-space`, `pageup`, `pagedown`, `home`, `end`, `cmd-a`, letters `a`…`z`, digits `1`…`9`;
+  `select` selects the last text's first 4 characters in its field editor as a drag does, #1028: the app has no UI
+  test target, so the chat's key monitor and the key it queues again for the message box are checked by hand this
+  way, e.g. `select a b` → `draft` "ab", `select space` → `scrollY` grows, a question shown + `select 1` → no pick;
+  an input method cannot be driven like this); `top` scrolls the live view to the top, `jump` presses the jump-to-newest arrow) queues key events in the chat's window as the keyboard does (local
   monitors and the first responder see them), returning `shown: false` when Esc showed the CLI; the state has
   `scrollY`, `atBottom`, `composer.stopShown`, `composer.details` (what a permission asks to do, as the box shows it; `composer.detailsBox` its `height`, its
   `text`'s height and whether its `scroller` shows)

@@ -444,12 +444,15 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
         // Typed only: not a paste (⌘V), a yank (⌃Y), a dropped file, a message recalled with Up / Down or a held key.
         guard let text, !textView.hasMarkedText(), !settingHistory, let event = NSApp.currentEvent, event.type == .keyDown,
-              !event.isARepeat, event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+              !event.isARepeat, event !== movedKey, event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
               let number = optionKey(text), let question = state.question else { return true }
         keyPicked = question
         onPick?(question, number)
         return false
     }
+
+    /// A key typed in the conversation and moved to the box (ChatTranscriptView, #1028): it never answers a question.
+    weak var movedKey: NSEvent?
 
     /// The question last answered with a digit key, until it changes.
     private var keyPicked: AgentPromptOptions?

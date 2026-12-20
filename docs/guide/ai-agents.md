@@ -139,7 +139,9 @@ whole messages, so a long answer would otherwise look like nothing is happening)
 send stays in the chat and stops the turn once it has started. Esc while a question shows goes to Claude Code, which
 takes it as No (cancel), as in the terminal. Page Up / Page Down in the box scroll the conversation, Home and End go to
 its top and to the newest message. After you click or select text in the conversation, typing (Japanese input
-included) and ⌘V go to the box; ⌘C copies the selection, and ⌘A and the arrow keys work on the selected text.
+included) and ⌘V go to the box, and Space with the box empty pages the conversation (⇧Space back); ⌘C copies the
+selection, and ⌘A and the arrow keys work on the selected text. While a question shows, an option's number typed
+there does nothing: click the option or type the number in the box.
 
 To attach files, drop them on the box, paste them (⌘V after copying them in Finder) or pick them with the paper clip:
 their paths go into the message (in double quotes when they have blanks, and always the first one of an empty
