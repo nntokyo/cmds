@@ -86,9 +86,6 @@ final class ConsoleTimelineModel: ObservableObject {
         // A turn is under way while its pane's agent works or asks (Esc ends a turn without a `Stop`).
         var working: Set<String> = []
         var workspaceOf: [String: String] = [:]
-        // Agents on a local model (#1136): their agent and model as the lane's name, not the typed `ollama launch`
-        // line (the pane's own title still matches closed panes' turns).
-        var localTitles: [String: String] = [:]
         for workspace in controller.workspaces {
             for pane in workspace.panes.values where pane.terminal != nil {
                 // The sessions it knows: a closed pane's turns of one of them go to its lane.
@@ -99,11 +96,6 @@ final class ConsoleTimelineModel: ObservableObject {
                                                     sessions: Set(sessions)))
                 if pane.agentActivity == .busy || pane.agentActivity == .needsInput { working.insert(pane.id) }
                 workspaceOf[pane.id] = workspace.id
-                if let local = pane.localModel {
-                    localTitles[pane.id] = String(format: String(localized: "%@ · local",
-                                                                 comment: "dashboard agent card (#1121): a local model in place of the account"),
-                                                  "\(local.launch.agent.displayName) · \(local.launch.model)")
-                }
             }
         }
         // A closed pane's turns go under the open workspace of the name they were taken in (most likely theirs); not
@@ -152,7 +144,7 @@ final class ConsoleTimelineModel: ObservableObject {
                           comment: "console timeline (#1118): turns whose workspace is not known")
             return Group(id: key, title: title, raw: raw, slot: nil, lanes: lanes)
         }
-        let titles = ConsoleTimelineFormat.titles(groups).merging(localTitles) { _, local in local }
+        let titles = ConsoleTimelineFormat.titles(groups)
         if timeline != next { timeline = next }
         if self.groups != groups { self.groups = groups }
         if self.titles != titles { self.titles = titles }
@@ -601,16 +593,27 @@ enum ConsoleTimelineFormat {
     static func titles(_ groups: [ConsoleTimelineModel.Group]) -> [String: String] {
         var titles: [String: String] = [:]
         for group in groups {
-            let names = Dictionary(uniqueKeysWithValues: group.lanes.map { ($0.id, $0.pane) })
+            // An agent on a local model (#1136): named by its agent and model while its pane's title is still the
+            // typed `ollama launch` line (an agent's own title, its topic, is kept).
+            var local: Set<String> = []
+            let names = Dictionary(uniqueKeysWithValues: group.lanes.map { lane -> (String, String) in
+                guard let name = LocalModelLaunch.name(ofTypedLine: lane.pane) else { return (lane.id, lane.pane) }
+                local.insert(lane.id)
+                return (lane.id, name)
+            })
+            func shown(_ id: String, _ name: String) -> String {
+                local.contains(id) ? String(localized: "\(name) · local",
+                                            comment: "dashboard agent card (#1121): a local model in place of the account") : name
+            }
             let same = Dictionary(grouping: names.keys, by: { names[$0] ?? "" }).mapValues { ids in
                 ids.sorted { ($0.count, $0) < ($1.count, $1) }
             }
             for (id, name) in names {
                 let ids = same[name] ?? []
                 if ids.count > 1, let number = ids.firstIndex(of: id) {
-                    titles[id] = "\(name) (\(number + 1))"
+                    titles[id] = "\(shown(id, name)) (\(number + 1))"
                 } else {
-                    titles[id] = name == group.title || name == group.raw ? "" : name
+                    titles[id] = name == group.title || name == group.raw ? "" : shown(id, name)
                 }
             }
         }
