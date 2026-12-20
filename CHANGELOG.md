@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat view (#1028): typing after clicking or selecting text in the conversation goes to the message box instead of
+  being lost, and so does ⌘V; ⌘C, ⌘A, the arrow keys, Page Up / Page Down, Home, End and Esc still act on the
+  conversation. A message being written keeps its text: the typed key goes in after it.
+
 ## [0.162.0] - 2026-12-20
 
 ### Fixed

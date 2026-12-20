@@ -460,6 +460,34 @@ final class ChatTranscriptView: NSView {
         return (responder as? NSView)?.isDescendant(of: self) == true
     }
 
+    /// Whether the keys go to the conversation: one of its texts (clicked or selected; the field editor of a text
+    /// that takes no input), or this view itself before the message box takes them.
+    private var conversationHasKeys: Bool {
+        guard let responder = window?.firstResponder else { return false }
+        if responder === self || responder === scroll || responder === scroll.documentView { return true }
+        guard let editor = responder as? NSTextView, editor.isFieldEditor, !editor.isEditable, !editor.hasMarkedText(),
+              let field = editor.delegate as? NSView else { return false }
+        return field.isDescendant(of: scroll)
+    }
+
+    /// A key pressed while the conversation has the keys (#1028): typing or ⌘V goes to the message box instead of
+    /// being lost (the texts take no input). The box takes the keys and the event is queued again at the front, so
+    /// the box gets it as a typed key (an input method composes it, Japanese included) once it is the first
+    /// responder. A typed message stays: the key goes in after its selection, never over it. Whether it was taken.
+    private func typeIntoMessageBox(_ event: NSEvent) -> Bool {
+        guard conversationHasKeys else { return false }
+        let flags = event.modifierFlags
+        guard ChatTypeAhead.goesToMessageBox(characters: event.characters, ignoringModifiers: event.charactersIgnoringModifiers,
+                                             command: flags.contains(.command), control: flags.contains(.control)) else { return false }
+        let box = composer.textView
+        guard box.isEditable, !box.isHiddenOrHasHiddenAncestor, let window, window.makeFirstResponder(box),
+              window.firstResponder === box else { return false }
+        let selected = box.selectedRange()
+        if selected.length > 0 { box.setSelectedRange(NSRange(location: NSMaxRange(selected), length: 0)) }
+        NSApp.postEvent(event, atStart: true)
+        return true
+    }
+
     override func mouseDown(with event: NSEvent) {
         onFocus?()
         focusMessageBox()
@@ -505,8 +533,11 @@ final class ChatTranscriptView: NSView {
         self.timer = timer
         // Esc also after clicking into text (the field editor would take it otherwise).
         // Local monitors run on the main thread, like the main window's mouse monitor.
+        // Typing after clicking into the conversation's text goes to the message box (#1028).
         escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == 53, let self, event.window === self.window, self.hasKeyFocus else { return event }
+            guard let self, event.window === self.window else { return event }
+            if event.keyCode != 53 { return self.typeIntoMessageBox(event) ? nil : event }
+            guard self.hasKeyFocus else { return event }
             // Esc in the find bar closes it (the bar's own handling), not the chat.
             if self.find.bar?.fieldHasKeyboard == true { return event }
             // Esc in the message box cancels an input method's composition.
@@ -1360,11 +1391,23 @@ final class ChatTranscriptView: NSView {
     func debugPressKey(_ name: String) {
         if name == "top" { return debugScrollToTop() } // not a key: the reader scrolled to the top
         if name == "jump" { return jumpButton.isHidden ? () : jumpToNewest() } // a click on the jump button
+        if name == "select" { return debugSelectText() } // not a key: the last text selected, as a drag over it does
+        // #1028: ⌘A (stays in a selected text) and letters (go to the message box from a selected text).
+        if name == "cmd-a" { return debugPost(code: 0, characters: "a", flags: .command) }
+        let letterCodes: [Character: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
+                                                "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "o": 31,
+                                                "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46]
+        if name.count == 1, let letter = name.first, let code = letterCodes[letter] {
+            return debugPost(code: code, characters: name, flags: [])
+        }
         let (code, characters): (UInt16, String) = switch name {
         case "esc": (53, "\u{1b}")
         case "up": (126, String(UnicodeScalar(NSUpArrowFunctionKey)!))
         case "down": (125, String(UnicodeScalar(NSDownArrowFunctionKey)!))
         case "tab": (48, "\t")
+        case "space": (49, " ")
+        case "left": (123, String(UnicodeScalar(NSLeftArrowFunctionKey)!))
+        case "right": (124, String(UnicodeScalar(NSRightArrowFunctionKey)!))
         // #1028: the transcript's scroll keys, typed in the message box.
         case "pageup": (116, String(UnicodeScalar(NSPageUpFunctionKey)!))
         case "pagedown": (121, String(UnicodeScalar(NSPageDownFunctionKey)!))
@@ -1375,12 +1418,28 @@ final class ChatTranscriptView: NSView {
             ([18, 19, 20, 21, 23, 22, 26, 28, 25][Int(name)! - 1], name)
         default: (0, "")
         }
+        debugPost(code: code, characters: characters, flags: [])
+    }
+
+    private func debugPost(code: UInt16, characters: String, flags: NSEvent.ModifierFlags) {
         guard !characters.isEmpty, let window,
-              let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+              let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                            windowNumber: window.windowNumber, context: nil, characters: characters,
                                            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { return }
         NSApp.postEvent(event, atStart: false)
     }
+
+    /// The last shown text's first characters selected in its field editor, as a drag over them leaves them (#1028).
+    private func debugSelectText() {
+        guard let field = findableFields().last, let window, let cell = field.cell,
+              let editor = cell.fieldEditor(for: field) else { return }
+        cell.select(withFrame: field.bounds, in: field, editor: editor, delegate: field, start: 0,
+                    length: min(4, (field.stringValue as NSString).length))
+        _ = window.makeFirstResponder(editor)
+    }
+
+    /// Whether the conversation's texts have the keys (`debug.chat`, #1028).
+    var debugConversationHasKeys: Bool { conversationHasKeys }
 
     /// ⌘+ / ⌘− / ⌘0 as the menu items send them: up the responder chain from the window's first responder (the
     /// message box, the find field…), as in a key window. Whether something took it.
