@@ -444,12 +444,42 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
         // Typed only: not a paste (⌘V), a yank (⌃Y), a dropped file, a message recalled with Up / Down or a held key.
         guard let text, !textView.hasMarkedText(), !settingHistory, let event = NSApp.currentEvent, event.type == .keyDown,
-              !event.isARepeat, event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+              !event.isARepeat, !isMovedKey(event), event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
               let number = optionKey(text), let question = state.question else { return true }
         keyPicked = question
         onPick?(question, number)
         return false
     }
+
+    /// A key typed in the conversation and moved to the box (ChatTranscriptView, #1028): it never answers a question.
+    /// Matched by its time, key and text, not as the same object (AppKit may hand a queued event back as another one).
+    var movedKey: NSEvent? {
+        didSet {
+            movedKeyID = movedKey.map { MovedKeyID(time: $0.timestamp, keyCode: $0.keyCode, characters: $0.characters) }
+            #if DEBUG
+            debugMovedKeyObject = movedKey
+            #endif
+        }
+    }
+    private struct MovedKeyID: Equatable {
+        let time: TimeInterval, keyCode: UInt16, characters: String?
+    }
+    private var movedKeyID: MovedKeyID?
+
+    private func isMovedKey(_ event: NSEvent) -> Bool {
+        guard let movedKeyID else { return false }
+        let moved = movedKeyID == MovedKeyID(time: event.timestamp, keyCode: event.keyCode, characters: event.characters)
+        #if DEBUG
+        if moved { debugMovedKeySeen.append(event === debugMovedKeyObject ? "same" : "other") }
+        #endif
+        return moved
+    }
+
+    #if DEBUG
+    private weak var debugMovedKeyObject: NSEvent?
+    /// Each moved key as the box's text check saw it (#1028): "same" the posted object, "other" an equal copy.
+    var debugMovedKeySeen: [String] = []
+    #endif
 
     /// The question last answered with a digit key, until it changes.
     private var keyPicked: AgentPromptOptions?
