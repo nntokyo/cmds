@@ -644,12 +644,18 @@ extension ConsoleWorkspaces {
     /// typed later by itself), and a Start that runs out of time is reported.
     static func installStartHandling(_ controller: AppController) {
         controller.paneQueue.cancelWaiting(from: startSource)
+        // A launch on a local model (#1121) left by a cmds that quit is not typed later either.
+        controller.paneQueue.cancelWaiting(from: AppController.localModelLaunchSource)
         controller.paneQueue.onLapsed = { [weak controller] item in
-            guard let controller, item.from == startSource else { return }
+            guard let controller else { return }
+            if item.from == AppController.localModelLaunchSource { return controller.localModelLaunchLapsed(item) }
+            guard item.from == startSource else { return }
             startLapsed(item, controller: controller)
         }
         controller.paneQueue.onEnded = { [weak controller] item, outcome in
-            guard let controller, item.from == startSource else { return }
+            guard let controller else { return }
+            if item.from == AppController.localModelLaunchSource { return controller.localModelLaunchEnded(item, outcome) }
+            guard item.from == startSource else { return }
             startEnded(item, outcome, controller: controller)
         }
     }

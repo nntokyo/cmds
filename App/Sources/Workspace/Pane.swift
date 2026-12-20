@@ -98,6 +98,12 @@ final class Pane {
     /// The lastSeen of `agentSession` as last saved, to save again only now and then.
     var agentSessionSavedAt: Date?
 
+    /// An agent started here on a local model (File › New Agent on Local Model…, #1121): its reports carry no cost and
+    /// no account limits, and the pane shows the model and "local". Kept until that agent ends (a shell command
+    /// finishes, Claude Code's session ends, or the typing failed); not saved: a restart ends the agent, and its session
+    /// is not offered to resume (a resume would not go through Ollama).
+    var localModel: (launch: LocalModelLaunch, since: Date)?
+
     // Claude accounts (AppController+Accounts.swift, docs/guide/ai-agents.md "Several Claude accounts").
     /// The account Claude Code runs under here: given when the pane was created (its shell has the account's
     /// `CLAUDE_CONFIG_DIR`), set by a switch, or learned from the status line. Saved in the session.

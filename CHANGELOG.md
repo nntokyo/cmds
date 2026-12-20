@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Agents on a local model (#1121): File › New Agent on Local Model… starts Claude Code, Codex, OpenCode or Qwen Code
+  (those installed) on one of the model server's local models through `ollama launch`, in a new workspace in the
+  focused terminal's folder. While it runs, its pane shows the model and "local" instead of an account; its reports
+  carry no cost and no account limits, and its session is neither offered to resume after a restart nor listed in
+  File › Recent Agent Sessions. Says why when Ollama, an agent or a local model is missing, or the server does not
+  answer.
+
 ## [0.160.0] - 2026-12-20
 
 ### Added

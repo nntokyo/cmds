@@ -14,6 +14,8 @@ struct DashboardSnapshot: Equatable {
         var group: String?
         var agent: String        // "Claude Code", "Codex", …
         var account: String?
+        /// An agent on a local model (#1121): the model, shown with "local" instead of an account.
+        var localModel: String?
         var state: MemberState
         var since: Date
         var contextPercent: Double?
@@ -109,7 +111,7 @@ extension DashboardSnapshot {
         let agents = members.filter { $0.kind.isAgent && seen.insert($0.pane).inserted }.map { member in
             Agent(id: member.pane, tag: member.tag, workspace: member.workspace, workspaceTitle: member.workspaceTitle,
                   group: member.group, agent: member.agent ?? member.program ?? member.kind.rawValue, account: member.account,
-                  state: member.state, since: member.since, contextPercent: finite(member.contextPercent),
+                  localModel: member.localModel, state: member.state, since: member.since, contextPercent: finite(member.contextPercent),
                   contextHigh: member.contextHigh == true, costUSD: member.costUSD, queued: member.queued,
                   detail: member.question?.heading ?? member.error?.label ?? member.last)
         }

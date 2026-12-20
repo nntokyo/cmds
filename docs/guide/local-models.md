@@ -125,6 +125,30 @@ personal data), or ask it for a second opinion. The prompt goes only to the mode
 - a redirect to another address is refused;
 - no proxy is used.
 
+## Agents on a local model
+
+File › New Agent on Local Model… starts a coding agent that runs on one of the server's models instead of an AI
+service, through Ollama's `ollama launch`:
+- It offers the agents `ollama launch` can start whose CLI is installed: Claude Code, Codex, OpenCode and Qwen Code.
+- It offers the server's installed models, the ones in memory first; Ollama's cloud models are not offered.
+- The agent works in the focused terminal's folder (Choose… picks another).
+
+Start opens a new workspace and types `ollama launch <agent> --model <model>` into its shell once the shell is ready,
+with `env OLLAMA_HOST=<address>` before it when the server is not Ollama's default on this Mac. cmds never passes
+`--yes`: when Ollama asks something (to download the model, or to change the agent's own settings so that it uses the
+model server; `ollama launch <agent> --restore` puts them back), you answer in the terminal.
+
+While that agent runs, its pane is marked local:
+- The sidebar shows its model with "local", and no account button.
+- The dashboard and the console show the model with "local" instead of an account.
+- Its reports carry no cost and no account limits. Its turns in the timeline cost nothing, and it never moves an
+  account toward its limits.
+
+The mark ends when the command ends (the agent quits) or Claude Code's session ends. It is not kept across a restart of
+cmds: the agent ends with it. Its session is not offered to resume and not listed in File › Recent Agent Sessions,
+since a resume would not go through Ollama.
+When Ollama is not installed, no agent is, the server does not answer or it has no local model, the menu item says so.
+
 ## Notes
 
 These commands talk to the server directly, so cmds itself need not run. When nothing answers at the address, they end

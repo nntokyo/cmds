@@ -492,13 +492,18 @@ final class WorkspaceCellView: NSTableCellView {
         // The Claude account the pane runs under (AppController+Accounts), after the model: `Opus @work`; with
         // accounts set up the account button shows it instead (and switches it).
         let controller = AppController.shared
-        let accountPane = ClaudeAccountMenu.pane(of: workspace, controller: controller)
+        // An agent on a local model (#1121) uses no account: "local" after its model instead, no account button.
+        let local = primary.pane.localModel != nil
+        let accountPane = local ? nil : ClaudeAccountMenu.pane(of: workspace, controller: controller)
         updateAccountButton(accountPane, controller: controller)
-        let account = accountPane == nil ? primary.pane.claudeAccount : nil
-        let key = parts.map { "\($0.text)\($0.level.rawValue)" }.joined() + "|\(usage.isStale)|\(others)|\(account ?? "")"
+        let account = accountPane == nil && !local ? primary.pane.claudeAccount : nil
+        let key = "\(local)|" + parts.map { "\($0.text)\($0.level.rawValue)" }.joined() + "|\(usage.isStale)|\(others)|\(account ?? "")"
         if key != agentKey {
             agentKey = key
-            let name = Array(AgentFormat.withAccount(Array(parts.prefix { $0.style == .name }), account))
+            var name = Array(AgentFormat.withAccount(Array(parts.prefix { $0.style == .name }), account))
+            if local {
+                name.append(AgentFormat.Part(String(localized: " · local", comment: "sidebar agent line (#1121): after the model of an agent on a local model"), .label))
+            }
             var figures = Array(parts.drop { $0.style == .name })
             if figures.first?.style == .separator { figures.removeFirst() }
             if figures.isEmpty { figures = [AgentFormat.Part("–", .label)] }
@@ -508,7 +513,8 @@ final class WorkspaceCellView: NSTableCellView {
         let now = Date()
         var blocks = workspace.agentPanes.compactMap { pane -> String? in
             guard let usage = pane.agentUsage else { return nil }
-            let account = pane.claudeAccount.map { [String(localized: "Account: \($0)")] } ?? []
+            let account = pane.localModel.map { [String(localized: "Local model: \($0.launch.model)", comment: "sidebar agent tooltip (#1121)")] }
+                ?? pane.claudeAccount.map { [String(localized: "Account: \($0)")] } ?? []
             // The last few tool calls (#1096): what the agent is doing, at a glance.
             let recent = usage.isStale ? [] : (usage.steps ?? []).suffix(4).map(\.summary)
             let steps = recent.isEmpty ? [] : [String(localized: "Recent steps: \(recent.joined(separator: " → "))",

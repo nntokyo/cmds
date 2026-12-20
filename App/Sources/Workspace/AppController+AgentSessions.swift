@@ -77,7 +77,8 @@ extension AppController {
         followTag(pane, session: record, now: Date())
         // The agent runs again: no longer a session cut off by a quit (unless it is still to be told to continue).
         if !pane.continueAfterResume { pane.resumeInterrupted = false }
-        if agentHistory.record(record) { agentHistoryDirty = true }
+        // Not a local model's agent (#1121): File › Recent Agent Sessions would resume it without Ollama.
+        if pane.localModel == nil, agentHistory.record(record) { agentHistoryDirty = true }
         // A live agent in the pane makes any offer moot (and must never get a resume command typed over it).
         if pane.resumeOffer != nil { clearResumeOffer(pane) }
         // Claude Code's copy of the conversation cmds resumed here, or another session (#858).
@@ -206,7 +207,9 @@ extension AppController {
 
     /// The session to save for a pane: a pending offer (not resumed yet) or the session seen this run.
     func savedAgentSession(_ pane: Pane) -> AgentSession? {
-        pane.resumeOffer ?? pane.agentSession
+        // An agent on a local model (#1121): resuming it would not go through Ollama.
+        guard pane.localModel == nil else { return nil }
+        return pane.resumeOffer ?? pane.agentSession
     }
 
     // MARK: Queries (agent.sessions)

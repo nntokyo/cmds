@@ -312,7 +312,7 @@ final class TeamBoardSource {
         var member = TeamMember(
             pane: pane.id, tag: pane.scheduleTag, workspace: workspace.id, workspaceTitle: workspace.displayTitle,
             group: workspace.group, host: pane.ssh?.launch.host, kind: kind, agent: agentName(kind, pane: pane.id),
-            account: kind == .claude ? pane.claudeAccount : nil,
+            account: kind == .claude && pane.localModel == nil ? pane.claudeAccount : nil,
             switchingTo: reading.state == .switching ? pane.accountSwitch?.to : nil, state: reading.state, since: since,
             error: reading.error, ask: reading.ask, contextPercent: usage?.contextUsedPercent,
             contextHigh: contextHigh(pane.id, percent: usage?.contextUsedPercent), costUSD: usage?.costUSD,
@@ -320,6 +320,7 @@ final class TeamBoardSource {
             last: TeamBoard.last(observation, state: reading.state), program: observation.program,
             lastCommand: kind == .terminal ? pane.lastCommand : nil,
             devices: DeviceService.shared.users.names(pane: pane.id, now: now), isSelf: pane.id == caller)
+        if kind.isAgent { member.localModel = pane.localModel?.launch.model }
         if reading.state == .asks, reading.ask == .question, let question = ClaudeQuestionScreen.parse(screen) {
             member.question = TeamQuestion(question)
         }
