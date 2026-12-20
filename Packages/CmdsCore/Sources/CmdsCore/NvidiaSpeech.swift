@@ -7,6 +7,56 @@ import Foundation
 /// (`riva_tts.proto`, MIT): no gRPC library. Only the answer's text is sent, never audio from the microphone.
 public enum NvidiaSpeech {
     public static let host = "grpc.nvcf.nvidia.com"
+
+    /// The keychain service of the user's API key (#1135): `cmds NVIDIA API key` for the release app; a Debug build or
+    /// an isolated instance (`scope`, as `SyncIdentityStore.currentScope`) keeps its own item, so it never reads the
+    /// release app's (another code signature: macOS would ask the user).
+    public static func keyService(scope: String?) -> String {
+        "cmds NVIDIA API key" + (scope.map { " (\($0))" } ?? "")
+    }
+
+    /// What a quiet keychain read of the key found (#1135): `errSecSuccess` and the item's data; an item cmds may not
+    /// read without asking (`errSecInteractionNotAllowed`, `errSecAuthFailed`: stored by another program; the first also
+    /// for a locked keychain) is there but needs the user's say; anything else is no key.
+    public enum KeyRead: Equatable { case found, needsPermission, missing }
+
+    public static func keyRead(status: Int32) -> KeyRead {
+        switch status {
+        case 0: .found                       // errSecSuccess
+        case -25308, -25293: .needsPermission // errSecInteractionNotAllowed, errSecAuthFailed
+        default: .missing
+        }
+    }
+
+    /// Whether a read that may ask ended with the user's no (#1135): `errSecAuthFailed` (Deny) or `errSecUserCanceled`.
+    /// `errSecInteractionNotAllowed` is not one: dialogs were off for a moment (another quiet read), so it may ask later.
+    public static func isRefusal(status: Int32) -> Bool { status == -25293 || status == -128 }
+
+    /// What saving a key did (#1135), for Settings' note.
+    public enum SaveResult: Equatable, Sendable {
+        case saved
+        /// The keychain refused it and the key stored before is still there.
+        case failedKeptOld
+        /// The keychain refused it and no key is stored now (the old one was deleted).
+        case failedNone
+    }
+
+    /// The result of a save from its keychain calls: the delete of the old item, then (for a non-empty key) the add and,
+    /// when the add found the item still there, the update of its data. 0 success, -25300 not found, -25299 duplicate.
+    public static func saveResult(deleted: Int32, added: Int32?, updated: Int32?) -> SaveResult {
+        let gone = deleted == 0 || deleted == -25300
+        guard let added else { return gone ? .saved : .failedKeptOld }
+        if added == 0 { return .saved }
+        if added == -25299 { return updated == 0 ? .saved : .failedKeptOld }
+        return gone ? .failedNone : .failedKeptOld
+    }
+
+    /// Whether a keychain call that may ask should be tried again (#1135): `errSecInteractionNotAllowed` while a quiet
+    /// read on another thread has dialogs off for a moment, up to `limit` tries.
+    public static func shouldRetryLoud(status: Int32, tries: Int, limit: Int = 20) -> Bool {
+        status == -25308 && tries < limit
+    }
+
     /// `RivaSpeechSynthesis.Synthesize` (unary).
     public static let synthesizePath = "/nvidia.riva.tts.RivaSpeechSynthesis/Synthesize"
     /// `RivaSpeechSynthesis.GetRivaSynthesisConfig` (unary): the voices.

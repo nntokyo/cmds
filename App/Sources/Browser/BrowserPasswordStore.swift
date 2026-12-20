@@ -59,7 +59,7 @@ enum BrowserPasswordStore {
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
         var result: CFTypeRef?
-        guard withoutDialogs({ SecItemCopyMatching(query as CFDictionary, &result) }) == errSecSuccess,
+        guard QuietKeychain.run({ SecItemCopyMatching(query as CFDictionary, &result) }) == errSecSuccess,
               let items = result as? [[String: Any]] else { return [] }
         return items.compactMap { item in
             guard let host = item[kSecAttrServer as String] as? String,
@@ -94,7 +94,7 @@ enum BrowserPasswordStore {
                                       kSecValueData as String: Data(record.password.utf8),
                                       kSecAttrLabel as String: "\(record.site.display) (cmds)"]
         for key in [kSecAttrServer, kSecAttrPort, kSecAttrProtocol] as [CFString] { changes[key as String] = new[key as String] }
-        let status = withoutDialogs { SecItemUpdate(old as CFDictionary, changes as CFDictionary) }
+        let status = QuietKeychain.run { SecItemUpdate(old as CFDictionary, changes as CFDictionary) }
         if status == errSecItemNotFound { return save(captured) }
         return status == errSecSuccess
     }
@@ -138,7 +138,7 @@ enum BrowserPasswordStore {
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
         var result: CFTypeRef?
-        guard withoutDialogs({ SecItemCopyMatching(query as CFDictionary, &result) }) == errSecSuccess,
+        guard QuietKeychain.run({ SecItemCopyMatching(query as CFDictionary, &result) }) == errSecSuccess,
               let data = result as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
@@ -149,7 +149,7 @@ enum BrowserPasswordStore {
         var item = query(captured.site)
         item[kSecAttrAccount as String] = captured.username
         let data = Data(captured.password.utf8)
-        let status = withoutDialogs { () -> OSStatus in
+        let status = QuietKeychain.run { () -> OSStatus in
             let update = SecItemUpdate(item as CFDictionary, [kSecValueData as String: data] as CFDictionary)
             guard update == errSecItemNotFound else { return update }
             var add = item
@@ -165,16 +165,6 @@ enum BrowserPasswordStore {
     static func delete(_ entry: Entry) -> Bool {
         var item = query(entry.site)
         item[kSecAttrAccount as String] = entry.username
-        return withoutDialogs { SecItemDelete(item as CFDictionary) } == errSecSuccess
-    }
-
-    /// Runs `body` with the file-based Keychain's dialogs off (they return errSecInteractionNotAllowed), as
-    /// `kSecUseAuthenticationUIFail` alone does not promise that for an item's access list.
-    private static func withoutDialogs<T>(_ body: () -> T) -> T {
-        var allowed: DarwinBoolean = true
-        SecKeychainGetUserInteractionAllowed(&allowed)
-        SecKeychainSetUserInteractionAllowed(false)
-        defer { SecKeychainSetUserInteractionAllowed(allowed.boolValue) }
-        return body()
+        return QuietKeychain.run { SecItemDelete(item as CFDictionary) } == errSecSuccess
     }
 }

@@ -226,6 +226,7 @@ extension AssistantController {
             "nvidia": .object([
                 "voice": .string(AssistantNvidiaVoice.voice(for: manner()) ?? ""),
                 "keySet": .bool(NvidiaKey.isSet),
+                "keyService": .string(NvidiaKey.service),
                 "lastError": .string(AssistantNvidiaVoice.lastError ?? ""),
             ]),
             "hudVisible": .bool(hud.isVisible),

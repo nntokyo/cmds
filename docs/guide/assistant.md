@@ -255,7 +255,12 @@ Speech stays on this Mac; cmds never records or copies a voice. The permission b
 `nvapi-…`) typed into **NVIDIA API key**, the Voice list also offers NVIDIA's Magpie TTS Multilingual voices for the
 app's language, marked "(NVIDIA)" (Japanese: eight voices such as Ray and Isabela). The key is kept in the login keychain (service
 `cmds NVIDIA API key`; `security add-generic-password -a nvidia -s "cmds NVIDIA API key" -w` stores it from a terminal)
-and the field never shows it again (a key stored from a terminal: macOS asks once whether cmds may read it; choose Always Allow). With such a voice the text of each answer is sent to NVIDIA's service
+and the field never shows it again (a key stored from a terminal: macOS asks once whether cmds may read it, when the
+first answer is to be spoken with an NVIDIA voice, never at launch or while Settings is drawn; choose Always Allow; after
+Deny cmds does not ask again until a key is saved in Settings or cmds starts again; until then Settings says the key
+is there but cannot be read yet). cmds Dev and isolated test instances keep their own item (service
+`cmds NVIDIA API key (cmds-dev)` for cmds Dev, `cmds NVIDIA API key (test-…)` for an isolated instance; type the key
+into their Settings) and never read the release app's. With such a voice the text of each answer is sent to NVIDIA's service
 (`grpc.nvcf.nvidia.com`) and the audio it returns plays here; the rate applies when it plays. What you say is never
 sent. A part that cannot be spoken that way (no key, offline, the key refused) is said by the system voice, and
 Settings shows the last problem. NVIDIA's terms for its API trial apply to the key.

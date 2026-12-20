@@ -90,4 +90,33 @@ final class NvidiaSpeechTests: XCTestCase {
         XCTAssertEqual(NvidiaSpeech.pieces(String(repeating: "x", count: 10), limit: 4), ["xxxx", "xxxx", "xx"])
         XCTAssertEqual(NvidiaSpeech.pieces("  \n "), [])
     }
+
+    func testKeyServiceAndReads() {
+        XCTAssertEqual(NvidiaSpeech.keyService(scope: nil), "cmds NVIDIA API key")
+        XCTAssertEqual(NvidiaSpeech.keyService(scope: "cmds-dev"), "cmds NVIDIA API key (cmds-dev)")
+        XCTAssertEqual(NvidiaSpeech.keyService(scope: "test-0a1b2c3d4e5f"), "cmds NVIDIA API key (test-0a1b2c3d4e5f)")
+        XCTAssertEqual(NvidiaSpeech.keyRead(status: 0), .found)
+        XCTAssertEqual(NvidiaSpeech.keyRead(status: -25308), .needsPermission)
+        XCTAssertEqual(NvidiaSpeech.keyRead(status: -25293), .needsPermission)
+        XCTAssertEqual(NvidiaSpeech.keyRead(status: -25300), .missing)  // errSecItemNotFound
+        XCTAssertTrue(NvidiaSpeech.isRefusal(status: -25293))
+        XCTAssertTrue(NvidiaSpeech.isRefusal(status: -128))
+        XCTAssertFalse(NvidiaSpeech.isRefusal(status: -25308))
+        XCTAssertFalse(NvidiaSpeech.isRefusal(status: 0))
+    }
+
+    func testSaveResultAndLoudRetry() {
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: 0, added: 0, updated: nil), .saved)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: -25300, added: 0, updated: nil), .saved)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: -25293, added: -25299, updated: 0), .saved)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: -25293, added: -25299, updated: -25293), .failedKeptOld)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: 0, added: -25308, updated: nil), .failedNone)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: -128, added: -25308, updated: nil), .failedKeptOld)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: 0, added: nil, updated: nil), .saved)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: -25293, added: nil, updated: nil), .failedKeptOld)
+        XCTAssertTrue(NvidiaSpeech.shouldRetryLoud(status: -25308, tries: 0))
+        XCTAssertFalse(NvidiaSpeech.shouldRetryLoud(status: -25308, tries: 20))
+        XCTAssertFalse(NvidiaSpeech.shouldRetryLoud(status: -25293, tries: 0))
+        XCTAssertFalse(NvidiaSpeech.shouldRetryLoud(status: 0, tries: 0))
+    }
 }

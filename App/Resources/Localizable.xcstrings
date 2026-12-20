@@ -1,6 +1,50 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The key could not be saved in the keychain; the one saved before stays.": {
+      "comment": "Settings › Assistant: saving the NVIDIA API key failed (#1135)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーをキーチェーンに保存できませんでした。前に保存したキーのままです。"
+          }
+        }
+      }
+    },
+    "The key could not be saved in the keychain; no key is stored now.": {
+      "comment": "Settings › Assistant: saving the NVIDIA API key failed after the old one was removed (#1135)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーをキーチェーンに保存できませんでした。いまはキーが保存されていません。"
+          }
+        }
+      }
+    },
+    "A key is saved, but cmds may not read it yet (it was stored by another program): macOS asks when an answer is first spoken with an NVIDIA voice. Or type the key here again.": {
+      "comment": "Settings › Assistant: an NVIDIA API key cmds may read only after macOS asks (#1135)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーは保存されていますが、別のプログラムが保存したため cmds はまだ読めません。NVIDIA の声で最初に答えを読み上げるときに macOS が確認します。ここにキーをもう一度入力しても構いません。"
+          }
+        }
+      }
+    },
+    "Saving…": {
+      "comment": "Settings › Assistant: NVIDIA API key field while the key is being saved (#1135)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存しています…"
+          }
+        }
+      }
+    },
     "This agent runs on a local model: it uses no account." : {
       "comment" : "account switch (#1121): refused for an agent started with ollama launch",
       "localizations" : {

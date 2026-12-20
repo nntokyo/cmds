@@ -225,6 +225,7 @@ final class AssistantController {
     var names: [String] { AssistantAddressing.names(configured: settings.assistantNames) }
 
     private func settingsChanged() {
+        NvidiaKey.forgetPresence()  // a key may have been stored from a terminal meanwhile (#1135)
         updateVocabulary()
         hotkeys?.setListen(isOn ? settings.assistantHotkey : .off)
         hotkeys?.setDictate(isOn ? settings.assistantDictationHotkey : .off)
