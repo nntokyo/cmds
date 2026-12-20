@@ -104,4 +104,19 @@ final class NvidiaSpeechTests: XCTestCase {
         XCTAssertFalse(NvidiaSpeech.isRefusal(status: -25308))
         XCTAssertFalse(NvidiaSpeech.isRefusal(status: 0))
     }
+
+    func testSaveResultAndLoudRetry() {
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: 0, added: 0, updated: nil), .saved)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: -25300, added: 0, updated: nil), .saved)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: -25293, added: -25299, updated: 0), .saved)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: -25293, added: -25299, updated: -25293), .failedKeptOld)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: 0, added: -25308, updated: nil), .failedNone)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: -128, added: -25308, updated: nil), .failedKeptOld)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: 0, added: nil, updated: nil), .saved)
+        XCTAssertEqual(NvidiaSpeech.saveResult(deleted: -25293, added: nil, updated: nil), .failedKeptOld)
+        XCTAssertTrue(NvidiaSpeech.shouldRetryLoud(status: -25308, tries: 0))
+        XCTAssertFalse(NvidiaSpeech.shouldRetryLoud(status: -25308, tries: 20))
+        XCTAssertFalse(NvidiaSpeech.shouldRetryLoud(status: -25293, tries: 0))
+        XCTAssertFalse(NvidiaSpeech.shouldRetryLoud(status: 0, tries: 0))
+    }
 }

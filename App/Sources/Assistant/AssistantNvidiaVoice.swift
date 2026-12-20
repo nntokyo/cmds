@@ -68,7 +68,7 @@ final class AssistantNvidiaVoice {
     static func voice(for manner: AssistantVoice.Manner) -> String? {
         guard let name = NvidiaSpeech.voiceName(fromSetting: manner.voice),
               NvidiaSpeech.language(ofVoice: name)?.lowercased() == manner.language.lowercased(),
-              NvidiaKey.isSet else { return nil }
+              NvidiaKey.isPresent else { return nil }
         return name
     }
 
@@ -312,14 +312,19 @@ enum NvidiaKey {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 
-    private static let cache = NSLock()
+    /// Guards the state below; readers off the main thread wait on it while another read may have a dialog up.
+    private static let cache = NSCondition()
     nonisolated(unsafe) private static var cached: String?
     /// The user refused cmds the item when macOS asked: not asked again this run (until a key is saved).
     nonisolated(unsafe) private static var refused = false
-    /// A read that may ask is under way (a dialog may be up): another one does not ask too.
+    /// A read that may ask is under way (a dialog may be up): others wait for it (off the main thread) instead of
+    /// asking too or giving up.
     nonisolated(unsafe) private static var asking = false
     /// Counts saves: a read that started before one does not keep the old key.
     nonisolated(unsafe) private static var generation = 0
+    /// Whether an item is stored, as last seen (nil: not looked at since it changed). `isPresent` answers from it, so
+    /// the assistant does not look in the keychain for every sentence.
+    nonisolated(unsafe) private static var present: Bool?
 
     /// The key if cmds may read it without asking (nil: none, or macOS would ask).
     static var value: String? { read(asking: false) }
@@ -337,9 +342,14 @@ enum NvidiaKey {
 
     private static func read(asking wantsToAsk: Bool) -> String? {
         cache.lock()
+        // Another read may have a dialog up: wait for its answer (never on the main thread), then use what it found.
+        if !Thread.isMainThread {
+            let until = Date().addingTimeInterval(180)
+            while asking, cached == nil, cache.wait(until: until) {}
+        }
         if let cached { cache.unlock(); return cached }
         let started = generation
-        let mayAsk = wantsToAsk && !refused && !asking
+        let mayAsk = wantsToAsk && !refused && !asking && !Thread.isMainThread
         if mayAsk { asking = true }
         cache.unlock()
 
@@ -353,7 +363,7 @@ enum NvidiaKey {
         var askedStatus: OSStatus?
         if mayAsk, NvidiaSpeech.keyRead(status: status) == .needsPermission {
             // Outside the lock: a dialog may stay up; saving a key meanwhile does not wait on it.
-            status = SecItemCopyMatching(query as CFDictionary, &item)
+            status = loudly { SecItemCopyMatching(query as CFDictionary, &item) }
             askedStatus = status
         }
         let key = NvidiaSpeech.keyRead(status: status) == .found
@@ -361,13 +371,29 @@ enum NvidiaKey {
             : nil
 
         cache.lock()
-        defer { cache.unlock() }
-        if mayAsk { asking = false }
+        defer {
+            if mayAsk { asking = false; cache.broadcast() }
+            cache.unlock()
+        }
         guard generation == started else { return cached }  // a key was saved meanwhile
+        if NvidiaSpeech.keyRead(status: status) == .missing { present = false } else { present = true }
         if let askedStatus, NvidiaSpeech.isRefusal(status: askedStatus) { refused = true }
         guard let key, !key.isEmpty else { return nil }
         cached = key
         return key
+    }
+
+    /// A keychain call that may ask, tried again for up to a second while it fails only because a quiet section on
+    /// another thread has dialogs off for a moment (`errSecInteractionNotAllowed`). Off the main thread.
+    private static func loudly(_ body: () -> OSStatus) -> OSStatus {
+        var status = body()
+        var tries = 0
+        while NvidiaSpeech.shouldRetryLoud(status: status, tries: tries) {
+            tries += 1
+            Thread.sleep(forTimeInterval: 0.05)
+            status = body()
+        }
+        return status
     }
 
     /// Whether a key is stored (its attributes only, never a dialog): also one cmds may read only after asking.
@@ -376,28 +402,65 @@ enum NvidiaKey {
         query[kSecReturnAttributes as String] = true
         query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
         let status = QuietKeychain.run { SecItemCopyMatching(query as CFDictionary, nil) }
-        return NvidiaSpeech.keyRead(status: status) != .missing
+        let set = NvidiaSpeech.keyRead(status: status) != .missing
+        cache.lock()
+        present = set
+        cache.unlock()
+        return set
     }
 
-    /// Stores `key` (replacing one), or removes it when empty. The user saves it in Settings, so macOS may ask here
-    /// about an item another program stored (its access list). False: the keychain refused (the old key stays).
-    @discardableResult
-    static func set(_ key: String) -> Bool {
-        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// `isSet` as last seen (looks only when it is not known): for every sentence the assistant speaks.
+    static var isPresent: Bool {
         cache.lock()
-        defer { cache.unlock() }
+        let known = present
+        cache.unlock()
+        return known ?? isSet
+    }
+
+    /// Looks again next time (a settings change: a key may have been stored from a terminal meanwhile).
+    static func forgetPresence() {
+        cache.lock()
+        present = nil
+        cache.unlock()
+    }
+
+    /// Stores `key` (replacing one), or removes it when empty, off the main thread: the user saves it in Settings, so
+    /// macOS may ask here about an item another program stored (its access list), and a dialog must not hold the
+    /// window up.
+    static func save(_ key: String) async -> NvidiaSpeech.SaveResult {
+        await Task.detached(priority: .userInitiated) { set(key) }.value
+    }
+
+    private static func set(_ key: String) -> NvidiaSpeech.SaveResult {
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The keychain calls run outside the lock (a dialog may be up; Settings reads on the main thread meanwhile);
+        // the generation is bumped before and after, so no read during the save keeps a key.
+        cache.lock()
         cached = nil
         refused = false
+        present = nil
         generation += 1
-        let deleted = SecItemDelete(query as CFDictionary)
-        guard !key.isEmpty else { return deleted == errSecSuccess || deleted == errSecItemNotFound }
+        cache.unlock()
+        defer {
+            cache.lock()
+            cached = nil
+            present = nil
+            generation += 1
+            cache.broadcast()
+            cache.unlock()
+        }
+        let deleted = loudly { SecItemDelete(query as CFDictionary) }
+        guard !key.isEmpty else { return NvidiaSpeech.saveResult(deleted: deleted, added: nil, updated: nil) }
         var item = query
         item[kSecValueData as String] = Data(key.utf8)
-        let added = SecItemAdd(item as CFDictionary, nil)
+        let added = loudly { SecItemAdd(item as CFDictionary, nil) }
+        var updated: OSStatus?
         if added == errSecDuplicateItem {
             // The old item could not be deleted (its access list): replace its data instead.
-            return SecItemUpdate(query as CFDictionary, [kSecValueData as String: Data(key.utf8)] as CFDictionary) == errSecSuccess
+            updated = loudly {
+                SecItemUpdate(query as CFDictionary, [kSecValueData as String: Data(key.utf8)] as CFDictionary)
+            }
         }
-        return added == errSecSuccess
+        return NvidiaSpeech.saveResult(deleted: deleted, added: added, updated: updated)
     }
 }

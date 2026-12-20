@@ -84,8 +84,10 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
     /// The voice list was asked for with this key (#1135): not again until a key is saved, so a key cmds may not read
     /// yet, or no connection, does not start one read after another.
     private static var nvidiaVoicesTried = false
-    /// The last save of a key failed (the keychain refused it; the old key stays).
-    private static var nvidiaSaveFailed = false
+    /// How the last save of a key ended (nil: none yet, or it worked).
+    private static var nvidiaSaveFailure: NvidiaSpeech.SaveResult?
+    /// A save is under way (off the main thread; macOS may be asking): the field waits.
+    private static var nvidiaSaving = false
     /// The voice list is rebuilt when the language or the Personal Voices change.
     private var voiceListKey = ""
 
@@ -432,14 +434,19 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
 
     /// The key field's placeholder, the note (what is sent, the last failure), and the voice list once a key is set.
     private func refreshNvidia() {
-        let state = NvidiaKey.state
+        let state = Self.nvidiaSaving ? .missing : NvidiaKey.state
         let set = state != .missing
-        nvidiaKeyField.placeholderString = set
+        nvidiaKeyField.isEnabled = !Self.nvidiaSaving
+        nvidiaKeyField.placeholderString = Self.nvidiaSaving
+            ? String(localized: "Saving…", comment: "Settings › Assistant: NVIDIA API key field while the key is being saved (#1135)")
+            : set
             ? String(localized: "Saved (type a new key to replace it)", comment: "Settings › Assistant: NVIDIA API key field when a key is stored")
             : "nvapi-…"
         var lines = [String(localized: "NVIDIA's voices speak through build.nvidia.com with your own API key (free; get one there). Only the answers' text is sent to NVIDIA, never what you say. Without the key or a connection the system voice speaks.", comment: "Settings › Assistant: under NVIDIA API key")]
-        if Self.nvidiaSaveFailed {
+        if Self.nvidiaSaveFailure == .failedKeptOld {
             lines.append(String(localized: "The key could not be saved in the keychain; the one saved before stays.", comment: "Settings › Assistant: saving the NVIDIA API key failed (#1135)"))
+        } else if Self.nvidiaSaveFailure == .failedNone {
+            lines.append(String(localized: "The key could not be saved in the keychain; no key is stored now.", comment: "Settings › Assistant: saving the NVIDIA API key failed after the old one was removed (#1135)"))
         } else if state == .needsPermission {
             lines.append(String(localized: "A key is saved, but cmds may not read it yet (it was stored by another program): macOS asks when an answer is first spoken with an NVIDIA voice. Or type the key here again.", comment: "Settings › Assistant: an NVIDIA API key cmds may read only after macOS asks (#1135)"))
         }
@@ -447,7 +454,7 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             lines.append(String(localized: "Last problem: \(error)", comment: "Settings › Assistant: why NVIDIA's voice did not speak last time"))
         }
         nvidiaNote.stringValue = lines.joined(separator: "\n")
-        guard state == .found, Self.nvidiaVoices == nil, !Self.nvidiaVoicesTried, !nvidiaVoicesLoading else { return }
+        guard !Self.nvidiaSaving, state == .found, Self.nvidiaVoices == nil, !Self.nvidiaVoicesTried, !nvidiaVoicesLoading else { return }
         nvidiaVoicesLoading = true
         Self.nvidiaVoicesTried = true
         Task { [weak self] in
@@ -507,12 +514,20 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
         if (notification.object as? NSTextField) === nvidiaKeyField {
             let key = nvidiaKeyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             nvidiaKeyField.stringValue = ""
-            guard !key.isEmpty else { return }
-            Self.nvidiaSaveFailed = !NvidiaKey.set(key)
-            Self.nvidiaVoices = nil
-            Self.nvidiaVoicesTried = false
-            Task { await NvidiaSynthesis.reset() }
+            guard !key.isEmpty, !Self.nvidiaSaving else { return }
+            // Off the main thread: macOS may ask about an item another program stored, and its dialog must not hold
+            // the window (and every terminal in it) up (#1135).
+            Self.nvidiaSaving = true
             refresh()
+            Task { [weak self] in
+                let result = await NvidiaKey.save(key)
+                await NvidiaSynthesis.reset()
+                Self.nvidiaSaving = false
+                Self.nvidiaSaveFailure = result == .saved ? nil : result
+                Self.nvidiaVoices = nil
+                Self.nvidiaVoicesTried = false
+                self?.refresh()
+            }
         } else if (notification.object as? NSTextField) === foldersField {
             settings.assistantProjectFolders = foldersField.stringValue
         } else {

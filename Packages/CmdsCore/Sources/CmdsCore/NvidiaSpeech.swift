@@ -32,6 +32,31 @@ public enum NvidiaSpeech {
     /// `errSecInteractionNotAllowed` is not one: dialogs were off for a moment (another quiet read), so it may ask later.
     public static func isRefusal(status: Int32) -> Bool { status == -25293 || status == -128 }
 
+    /// What saving a key did (#1135), for Settings' note.
+    public enum SaveResult: Equatable, Sendable {
+        case saved
+        /// The keychain refused it and the key stored before is still there.
+        case failedKeptOld
+        /// The keychain refused it and no key is stored now (the old one was deleted).
+        case failedNone
+    }
+
+    /// The result of a save from its keychain calls: the delete of the old item, then (for a non-empty key) the add and,
+    /// when the add found the item still there, the update of its data. 0 success, -25300 not found, -25299 duplicate.
+    public static func saveResult(deleted: Int32, added: Int32?, updated: Int32?) -> SaveResult {
+        let gone = deleted == 0 || deleted == -25300
+        guard let added else { return gone ? .saved : .failedKeptOld }
+        if added == 0 { return .saved }
+        if added == -25299 { return updated == 0 ? .saved : .failedKeptOld }
+        return gone ? .failedNone : .failedKeptOld
+    }
+
+    /// Whether a keychain call that may ask should be tried again (#1135): `errSecInteractionNotAllowed` while a quiet
+    /// read on another thread has dialogs off for a moment, up to `limit` tries.
+    public static func shouldRetryLoud(status: Int32, tries: Int, limit: Int = 20) -> Bool {
+        status == -25308 && tries < limit
+    }
+
     /// `RivaSpeechSynthesis.Synthesize` (unary).
     public static let synthesizePath = "/nvidia.riva.tts.RivaSpeechSynthesis/Synthesize"
     /// `RivaSpeechSynthesis.GetRivaSynthesisConfig` (unary): the voices.
