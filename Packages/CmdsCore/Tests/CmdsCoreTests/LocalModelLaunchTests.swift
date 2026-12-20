@@ -85,4 +85,21 @@ final class LocalModelLaunchTests: XCTestCase {
         XCTAssertTrue(LocalModelLaunch.launchEnded(since: since, commandFinishedAt: since.addingTimeInterval(1), duration: 1.5))
         XCTAssertFalse(LocalModelLaunch.launchEnded(since: since, commandFinishedAt: since.addingTimeInterval(5), duration: 10))
     }
+
+    func testNameOfTypedLine() throws {
+        let launch = LocalModelLaunch(agent: .claude, model: "qwen3:8b", endpoint: .default)
+        XCTAssertEqual(LocalModelLaunch.name(ofTypedLine: try launch.command()), "Claude Code · qwen3:8b")
+        let codex = LocalModelLaunch(agent: .codex, model: "gpt-oss:20b", endpoint: .default)
+        XCTAssertEqual(LocalModelLaunch.name(ofTypedLine: try codex.command(executable: "/tmp/fake/ollama")),
+                       "Codex · gpt-oss:20b")
+        XCTAssertNil(LocalModelLaunch.name(ofTypedLine: "✳ Fix login"))
+        XCTAssertNil(LocalModelLaunch.name(ofTypedLine: "ollama launch claude --model qwen3:8b"))
+        XCTAssertNil(LocalModelLaunch.name(ofTypedLine: "env 'OLLAMA_HOST=http://h:1' ollama launch vim --model m"))
+        XCTAssertNil(LocalModelLaunch.name(ofTypedLine: "env 'OLLAMA_HOST=http://h:1' ollama launch claude --model m extra"))
+        XCTAssertNil(LocalModelLaunch.name(ofTypedLine: ""))
+        XCTAssertNil(LocalModelLaunch.name(ofTypedLine: "env 'OLLAMA_HOST=x' echo launch claude --model m"))
+        XCTAssertNil(LocalModelLaunch.name(ofTypedLine: "env 'OLLAMA_HOST=x' FOO=1 ollama launch claude --model m"))
+        let v6 = LocalModelLaunch(agent: .qwen, model: "m", endpoint: try XCTUnwrap(OllamaEndpoint.parse("[::1]:11434")))
+        XCTAssertEqual(LocalModelLaunch.name(ofTypedLine: try v6.command()), "Qwen Code · m")
+    }
 }

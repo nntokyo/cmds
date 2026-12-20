@@ -593,16 +593,27 @@ enum ConsoleTimelineFormat {
     static func titles(_ groups: [ConsoleTimelineModel.Group]) -> [String: String] {
         var titles: [String: String] = [:]
         for group in groups {
-            let names = Dictionary(uniqueKeysWithValues: group.lanes.map { ($0.id, $0.pane) })
+            // An agent on a local model (#1136): named by its agent and model while its pane's title is still the
+            // typed `ollama launch` line (an agent's own title, its topic, is kept).
+            var local: Set<String> = []
+            let names = Dictionary(uniqueKeysWithValues: group.lanes.map { lane -> (String, String) in
+                guard let name = LocalModelLaunch.name(ofTypedLine: lane.pane) else { return (lane.id, lane.pane) }
+                local.insert(lane.id)
+                return (lane.id, name)
+            })
+            func shown(_ id: String, _ name: String) -> String {
+                local.contains(id) ? String(localized: "\(name) · local",
+                                            comment: "dashboard agent card (#1121): a local model in place of the account") : name
+            }
             let same = Dictionary(grouping: names.keys, by: { names[$0] ?? "" }).mapValues { ids in
                 ids.sorted { ($0.count, $0) < ($1.count, $1) }
             }
             for (id, name) in names {
                 let ids = same[name] ?? []
                 if ids.count > 1, let number = ids.firstIndex(of: id) {
-                    titles[id] = "\(name) (\(number + 1))"
+                    titles[id] = "\(shown(id, name)) (\(number + 1))"
                 } else {
-                    titles[id] = name == group.title || name == group.raw ? "" : name
+                    titles[id] = name == group.title || name == group.raw ? "" : shown(id, name)
                 }
             }
         }
