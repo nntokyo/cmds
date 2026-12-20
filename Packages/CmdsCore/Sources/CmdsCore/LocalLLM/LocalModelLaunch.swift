@@ -68,21 +68,20 @@ public struct LocalModelLaunch: Equatable, Sendable {
         return ["env", "'OLLAMA_HOST=\(address)'", program, "launch", agent.integration, "--model", model].joined(separator: " ")
     }
 
-    /// An Ollama model name (`name:tag`, `namespace/name`, `host/namespace/name:tag`): letters, digits and `._-:/+`,
-    /// starting with a letter or digit, at most 200 characters. Nothing a shell treats specially.
-    /// The agent and model of a typed launch line (`command(executable:)`), as "Claude Code · qwen3:8b"; nil for any
-    /// other title. A pane keeps the typed line as its title until its agent sets one, so the console Timeline names the
-    /// lanes of agents on a local model by this, also after they ended or cmds started again (#1136).
+    /// The agent and model of a typed launch line (`command(executable:)`: exactly `env 'OLLAMA_HOST=…' <ollama or an
+    /// absolute path> launch <agent> --model <model>`), as "Claude Code · qwen3:8b"; nil for any other title. A pane keeps
+    /// the typed line as its title until its agent sets one, so the console Timeline names the lanes of agents on a local
+    /// model by this, also after they ended or cmds started again (#1136).
     public static func name(ofTypedLine line: String) -> String? {
-        let words = line.split(separator: " ").map(String.init)
-        guard words.first == "env", words.dropFirst().first?.hasPrefix("'OLLAMA_HOST=") == true,
-              let launch = words.firstIndex(of: "launch"), launch >= 3, launch + 4 == words.count,
-              let agent = Agent(rawValue: words[launch + 1]), words[launch + 2] == "--model" else { return nil }
-        let model = words[launch + 3]
-        guard isSafeModelName(model) else { return nil }
-        return "\(agent.displayName) · \(model)"
+        let words = line.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        guard words.count == 7, words[0] == "env", words[1].hasPrefix("'OLLAMA_HOST="), words[1].hasSuffix("'"),
+              words[2] == "ollama" || words[2].hasPrefix("/"), words[3] == "launch",
+              let agent = Agent(rawValue: words[4]), words[5] == "--model", isSafeModelName(words[6]) else { return nil }
+        return "\(agent.displayName) · \(words[6])"
     }
 
+    /// An Ollama model name (`name:tag`, `namespace/name`, `host/namespace/name:tag`): letters, digits and `._-:/+`,
+    /// starting with a letter or digit, at most 200 characters. Nothing a shell treats specially.
     public static func isSafeModelName(_ name: String) -> Bool {
         guard let first = name.unicodeScalars.first, name.count <= 200, isPlain(first) else { return false }
         return name.unicodeScalars.allSatisfy { isPlain($0) || "._-:/+".unicodeScalars.contains($0) }

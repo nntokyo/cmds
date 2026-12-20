@@ -97,5 +97,9 @@ final class LocalModelLaunchTests: XCTestCase {
         XCTAssertNil(LocalModelLaunch.name(ofTypedLine: "env 'OLLAMA_HOST=http://h:1' ollama launch vim --model m"))
         XCTAssertNil(LocalModelLaunch.name(ofTypedLine: "env 'OLLAMA_HOST=http://h:1' ollama launch claude --model m extra"))
         XCTAssertNil(LocalModelLaunch.name(ofTypedLine: ""))
+        XCTAssertNil(LocalModelLaunch.name(ofTypedLine: "env 'OLLAMA_HOST=x' echo launch claude --model m"))
+        XCTAssertNil(LocalModelLaunch.name(ofTypedLine: "env 'OLLAMA_HOST=x' FOO=1 ollama launch claude --model m"))
+        let v6 = LocalModelLaunch(agent: .qwen, model: "m", endpoint: try XCTUnwrap(OllamaEndpoint.parse("[::1]:11434")))
+        XCTAssertEqual(LocalModelLaunch.name(ofTypedLine: try v6.command()), "Qwen Code · m")
     }
 }
