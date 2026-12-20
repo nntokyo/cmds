@@ -314,8 +314,12 @@ enum NvidiaKey {
 
     private static let cache = NSLock()
     nonisolated(unsafe) private static var cached: String?
-    /// The user refused cmds the item when macOS asked: not asked again this run.
+    /// The user refused cmds the item when macOS asked: not asked again this run (until a key is saved).
     nonisolated(unsafe) private static var refused = false
+    /// A read that may ask is under way (a dialog may be up): another one does not ask too.
+    nonisolated(unsafe) private static var asking = false
+    /// Counts saves: a read that started before one does not keep the old key.
+    nonisolated(unsafe) private static var generation = 0
 
     /// The key if cmds may read it without asking (nil: none, or macOS would ask).
     static var value: String? { read(asking: false) }
@@ -324,10 +328,21 @@ enum NvidiaKey {
     /// stored. Never call it on the main thread.
     static var valueAsking: String? { read(asking: true) }
 
-    private static func read(asking: Bool) -> String? {
+    /// Whether the key is there and cmds may read it now, there but cmds may read it only after asking, or not there
+    /// (never a dialog). For Settings' note.
+    static var state: NvidiaSpeech.KeyRead {
+        if value != nil { return .found }
+        return isSet ? .needsPermission : .missing
+    }
+
+    private static func read(asking wantsToAsk: Bool) -> String? {
         cache.lock()
-        defer { cache.unlock() }
-        if let cached { return cached }
+        if let cached { cache.unlock(); return cached }
+        let started = generation
+        let mayAsk = wantsToAsk && !refused && !asking
+        if mayAsk { asking = true }
+        cache.unlock()
+
         var query = query
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -335,13 +350,22 @@ enum NvidiaKey {
         var quiet = query
         quiet[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
         var status = QuietKeychain.run { SecItemCopyMatching(quiet as CFDictionary, &item) }
-        if NvidiaSpeech.keyRead(status: status) == .needsPermission, asking, !refused {
+        var askedStatus: OSStatus?
+        if mayAsk, NvidiaSpeech.keyRead(status: status) == .needsPermission {
+            // Outside the lock: a dialog may stay up; saving a key meanwhile does not wait on it.
             status = SecItemCopyMatching(query as CFDictionary, &item)
-            if NvidiaSpeech.keyRead(status: status) != .found { refused = true }
+            askedStatus = status
         }
-        guard NvidiaSpeech.keyRead(status: status) == .found, let data = item as? Data,
-              let key = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !key.isEmpty else { return nil }
+        let key = NvidiaSpeech.keyRead(status: status) == .found
+            ? (item as? Data).flatMap { String(data: $0, encoding: .utf8) }?.trimmingCharacters(in: .whitespacesAndNewlines)
+            : nil
+
+        cache.lock()
+        defer { cache.unlock() }
+        if mayAsk { asking = false }
+        guard generation == started else { return cached }  // a key was saved meanwhile
+        if let askedStatus, NvidiaSpeech.isRefusal(status: askedStatus) { refused = true }
+        guard let key, !key.isEmpty else { return nil }
         cached = key
         return key
     }
@@ -355,18 +379,25 @@ enum NvidiaKey {
         return NvidiaSpeech.keyRead(status: status) != .missing
     }
 
-    /// Stores `key` (replacing one), or removes it when empty.
+    /// Stores `key` (replacing one), or removes it when empty. The user saves it in Settings, so macOS may ask here
+    /// about an item another program stored (its access list). False: the keychain refused (the old key stays).
     @discardableResult
     static func set(_ key: String) -> Bool {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         cache.lock()
+        defer { cache.unlock() }
         cached = nil
         refused = false
-        cache.unlock()
-        QuietKeychain.run { _ = SecItemDelete(query as CFDictionary) }
-        guard !key.isEmpty else { return true }
+        generation += 1
+        let deleted = SecItemDelete(query as CFDictionary)
+        guard !key.isEmpty else { return deleted == errSecSuccess || deleted == errSecItemNotFound }
         var item = query
         item[kSecValueData as String] = Data(key.utf8)
-        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+        let added = SecItemAdd(item as CFDictionary, nil)
+        if added == errSecDuplicateItem {
+            // The old item could not be deleted (its access list): replace its data instead.
+            return SecItemUpdate(query as CFDictionary, [kSecValueData as String: Data(key.utf8)] as CFDictionary) == errSecSuccess
+        }
+        return added == errSecSuccess
     }
 }

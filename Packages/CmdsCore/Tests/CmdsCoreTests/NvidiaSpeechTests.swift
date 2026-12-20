@@ -99,5 +99,9 @@ final class NvidiaSpeechTests: XCTestCase {
         XCTAssertEqual(NvidiaSpeech.keyRead(status: -25308), .needsPermission)
         XCTAssertEqual(NvidiaSpeech.keyRead(status: -25293), .needsPermission)
         XCTAssertEqual(NvidiaSpeech.keyRead(status: -25300), .missing)  // errSecItemNotFound
+        XCTAssertTrue(NvidiaSpeech.isRefusal(status: -25293))
+        XCTAssertTrue(NvidiaSpeech.isRefusal(status: -128))
+        XCTAssertFalse(NvidiaSpeech.isRefusal(status: -25308))
+        XCTAssertFalse(NvidiaSpeech.isRefusal(status: 0))
     }
 }

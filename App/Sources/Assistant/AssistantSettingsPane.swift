@@ -81,6 +81,11 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
     /// NVIDIA's voices as the service listed them (nil: not asked yet; the known Japanese ones are offered meanwhile).
     private static var nvidiaVoices: [String]?
     private var nvidiaVoicesLoading = false
+    /// The voice list was asked for with this key (#1135): not again until a key is saved, so a key cmds may not read
+    /// yet, or no connection, does not start one read after another.
+    private static var nvidiaVoicesTried = false
+    /// The last save of a key failed (the keychain refused it; the old key stays).
+    private static var nvidiaSaveFailed = false
     /// The voice list is rebuilt when the language or the Personal Voices change.
     private var voiceListKey = ""
 
@@ -427,22 +432,31 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
 
     /// The key field's placeholder, the note (what is sent, the last failure), and the voice list once a key is set.
     private func refreshNvidia() {
-        let set = NvidiaKey.isSet
+        let state = NvidiaKey.state
+        let set = state != .missing
         nvidiaKeyField.placeholderString = set
             ? String(localized: "Saved (type a new key to replace it)", comment: "Settings › Assistant: NVIDIA API key field when a key is stored")
             : "nvapi-…"
         var lines = [String(localized: "NVIDIA's voices speak through build.nvidia.com with your own API key (free; get one there). Only the answers' text is sent to NVIDIA, never what you say. Without the key or a connection the system voice speaks.", comment: "Settings › Assistant: under NVIDIA API key")]
+        if Self.nvidiaSaveFailed {
+            lines.append(String(localized: "The key could not be saved in the keychain; the one saved before stays.", comment: "Settings › Assistant: saving the NVIDIA API key failed (#1135)"))
+        } else if state == .needsPermission {
+            lines.append(String(localized: "A key is saved, but cmds may not read it yet (it was stored by another program): macOS asks when an answer is first spoken with an NVIDIA voice. Or type the key here again.", comment: "Settings › Assistant: an NVIDIA API key cmds may read only after macOS asks (#1135)"))
+        }
         if let error = AssistantNvidiaVoice.lastError {
             lines.append(String(localized: "Last problem: \(error)", comment: "Settings › Assistant: why NVIDIA's voice did not speak last time"))
         }
         nvidiaNote.stringValue = lines.joined(separator: "\n")
-        guard set, Self.nvidiaVoices == nil, !nvidiaVoicesLoading else { return }
+        guard state == .found, Self.nvidiaVoices == nil, !Self.nvidiaVoicesTried, !nvidiaVoicesLoading else { return }
         nvidiaVoicesLoading = true
+        Self.nvidiaVoicesTried = true
         Task { [weak self] in
             let result = await NvidiaSynthesis.voices()
             guard let self else { return }
             self.nvidiaVoicesLoading = false
-            if case .success(let voices) = result, !voices.isEmpty { Self.nvidiaVoices = voices }
+            // Only a list redraws Settings: a failure keeps the known voices and does not start another read.
+            guard case .success(let voices) = result, !voices.isEmpty else { return }
+            Self.nvidiaVoices = voices
             self.refresh()
         }
     }
@@ -494,8 +508,9 @@ final class AssistantSettingsPane: NSObject, NSTextFieldDelegate, NSMenuDelegate
             let key = nvidiaKeyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             nvidiaKeyField.stringValue = ""
             guard !key.isEmpty else { return }
-            NvidiaKey.set(key)
+            Self.nvidiaSaveFailed = !NvidiaKey.set(key)
             Self.nvidiaVoices = nil
+            Self.nvidiaVoicesTried = false
             Task { await NvidiaSynthesis.reset() }
             refresh()
         } else if (notification.object as? NSTextField) === foldersField {

@@ -15,9 +15,9 @@ public enum NvidiaSpeech {
         "cmds NVIDIA API key" + (scope.map { " (\($0))" } ?? "")
     }
 
-    /// What a keychain read of the key found (#1135): `errSecSuccess` and the item's data; an item cmds may not read
-    /// without asking (`errSecInteractionNotAllowed`, `errSecAuthFailed`: stored by another program) is there but
-    /// needs the user's say; anything else is no key.
+    /// What a quiet keychain read of the key found (#1135): `errSecSuccess` and the item's data; an item cmds may not
+    /// read without asking (`errSecInteractionNotAllowed`, `errSecAuthFailed`: stored by another program; the first also
+    /// for a locked keychain) is there but needs the user's say; anything else is no key.
     public enum KeyRead: Equatable { case found, needsPermission, missing }
 
     public static func keyRead(status: Int32) -> KeyRead {
@@ -27,6 +27,11 @@ public enum NvidiaSpeech {
         default: .missing
         }
     }
+
+    /// Whether a read that may ask ended with the user's no (#1135): `errSecAuthFailed` (Deny) or `errSecUserCanceled`.
+    /// `errSecInteractionNotAllowed` is not one: dialogs were off for a moment (another quiet read), so it may ask later.
+    public static func isRefusal(status: Int32) -> Bool { status == -25293 || status == -128 }
+
     /// `RivaSpeechSynthesis.Synthesize` (unary).
     public static let synthesizePath = "/nvidia.riva.tts.RivaSpeechSynthesis/Synthesize"
     /// `RivaSpeechSynthesis.GetRivaSynthesisConfig` (unary): the voices.
