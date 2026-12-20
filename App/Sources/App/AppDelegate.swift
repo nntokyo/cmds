@@ -137,6 +137,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // A console Start not typed yet is not kept for the next launch (an older cmds would type it there later).
         controller.paneQueue.cancelWaiting(from: ConsoleWorkspaces.startSource)
+        // Nor a launch on a local model (#1121): an agent must not start later by itself.
+        controller.paneQueue.cancelWaiting(from: AppController.localModelLaunchSource)
         metadataMonitor?.stop()
         apiServer?.stop()
         controller.scheduleRunner.stop()

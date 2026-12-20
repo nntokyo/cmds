@@ -13,8 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (those installed) on one of the model server's local models through `ollama launch`, in a new workspace in the
   focused terminal's folder. While it runs, its pane shows the model and "local" instead of an account (also in
   `cmds ls` and `cmds team`); its reports carry no cost and no account limits, account limits and switches leave it
-  alone, and its conversations are never resumed on an account (not offered, listed in File › Recent Agent Sessions or
-  continued by a schedule). Says why when Ollama, an agent or a local model is missing, the server does not answer, or
+  alone, and its conversations are never resumed on an account (not offered or listed in File › Recent Agent Sessions,
+  and a schedule that would continue one is refused; kept across restarts). Says why when Ollama, an agent or a local model is missing, the server does not answer, or
   the launch cannot start.
 
 ## [0.160.0] - 2026-12-20

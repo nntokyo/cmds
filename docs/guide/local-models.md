@@ -148,13 +148,22 @@ While that agent runs, its pane is marked local:
 - Its reports carry no cost and no account limits. Its turns in the timeline cost nothing, it never moves an account
   toward its limits, a limited account never holds what is typed into it, and an account switch never moves it.
 - Its conversations are never remembered for resuming: not offered after a restart, a cut-off shell or a closed and
-  reopened workspace, not listed in File › Recent Agent Sessions, not continued by a schedule. A resume (`claude
-  --resume`, `codex resume`) would run on an account instead of the model, so the conversation stays local.
+  reopened workspace, not listed in File › Recent Agent Sessions, and a schedule that continues one is refused. A
+  resume (`claude --resume`, `codex resume`) would run on an account instead of the model, so the conversation stays
+  local. cmds keeps the ids of the last 200 such sessions in `local-model-sessions.json` in its support folder, so this
+  holds after a restart.
 
 `ollama launch` runs the agent as its child: cmds looks past `ollama` to the agent for what runs in the pane. The mark
 ends when the launch's command finishes with no agent left on the terminal, when the terminal shows its own shell again
-with no agent on it (also without shell integration), or when the shell exits. An agent stopped with Ctrl-Z keeps its
-mark. The mark is not kept across a restart of cmds: the agent ends with it.
+with no agent on it (also without shell integration), or when the shell exits. While an agent is still on the
+terminal the mark stays, also when it is stopped with Ctrl-Z, or runs inside tmux or screen and is not seen ending:
+the pane then keeps showing "local" and no cost until the shell exits or is restarted. That errs on the safe side (a
+cloud agent's cost is not counted there for a while; a local conversation is never resumed on an account). The mark is
+not kept across a restart of cmds: the agent ends with it.
+
+Only agents started with File › New Agent on Local Model… are marked. An `ollama launch` you type yourself runs
+unmarked: cmds counts it as the agent's own account (cost, limits) and may offer to resume its conversation, which
+would then run on that account.
 
 When Ollama is not installed, no agent is, the server does not answer or it has no local model, cmds says why.
 

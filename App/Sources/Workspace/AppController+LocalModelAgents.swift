@@ -87,9 +87,25 @@ extension AppController {
     /// `localModelSessionIDs`).
     func endLocalModel(_ pane: Pane) {
         guard pane.localModel != nil else { return }
+        // Its sessions stay local, also one whose first report comes after this (Codex's session file is read on the
+        // scan that sees the agent gone, after this ran).
+        if let id = pane.agentUsage?.sessionID { noteLocalModelSession(id) }
+        if let path = pane.codexRolloutPath, let id = CodexRollout.sessionID(fromPath: path) { noteLocalModelSession(id) }
         pane.localModel = nil
         emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id))
     }
+
+    /// A session that ran on a local model: kept (and saved at once: rare, and it must hold after a crash).
+    func noteLocalModelSession(_ id: String) {
+        guard AgentResume.isValidSessionID(id), localModelSessionIDs.insert(id) else { return }
+        do {
+            try localModelSessionIDs.save(to: LocalModelSessions.url())
+        } catch {
+            NSLog("cmds: failed to save the local model sessions: \(error)")
+        }
+    }
+
+    func isLocalModelSession(_ id: String) -> Bool { localModelSessionIDs.contains(id) }
 
     /// The pane queue's end and lapse reports, for the console's Starts (#1118) and the launches here.
     func installPaneQueueStarts() {
@@ -260,8 +276,13 @@ extension AppController {
 enum LocalAgentSheet {
     /// The sheet shown now (tests read and answer it, `debug.local_agent`).
     private(set) static var current: (alert: NSAlert, agent: NSPopUpButton, model: NSPopUpButton, folder: NSTextField)?
+    /// The menu item is reading the models.
+    private static var reading = false
+    /// Explanations shown and not dismissed yet (a lapse or a typing failure can come while another one, or the
+    /// question, is shown).
+    private static var explaining = 0
     /// The menu item's work is under way (reading the models, or a sheet is shown): another press does nothing.
-    private static var busy = false
+    private static var busy: Bool { reading || explaining > 0 || current != nil }
     #if DEBUG
     /// The last explanation shown (tests).
     private(set) static var lastExplanation: String?
@@ -270,18 +291,20 @@ enum LocalAgentSheet {
     /// Starts the menu item's work; false while one is under way.
     static func begin() -> Bool {
         guard !busy else { return false }
-        busy = true
+        reading = true
         #if DEBUG
         lastExplanation = nil
         #endif
         return true
     }
 
-    static func end() { busy = false }
+    /// The models were read (or the controller went).
+    static func end() { reading = false }
 
     /// Says why the agent cannot be started (on the window once it shows no other sheet); the menu item's work ends.
     static func explain(_ message: String, _ detail: String, window: NSWindow?) {
-        busy = true
+        reading = false
+        explaining += 1
         #if DEBUG
         lastExplanation = message + "\n" + detail
         #endif
@@ -292,10 +315,10 @@ enum LocalAgentSheet {
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 if let window, window.attachedSheet == nil {
-                    alert.beginSheetModal(for: window) { _ in end() }
+                    alert.beginSheetModal(for: window) { _ in explaining -= 1 }
                 } else {
                     alert.runModal()
-                    end()
+                    explaining -= 1
                 }
             }
         }
@@ -339,10 +362,10 @@ enum LocalAgentSheet {
         alert.addButton(withTitle: String(localized: "Start", comment: "New Agent on Local Model (#1121): start the agent"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         current = (alert, agentPopUp, modelPopUp, folderField)
+        reading = false
         let handle: (NSApplication.ModalResponse) -> Void = { response in
             withExtendedLifetime(chooser) {}
             current = nil
-            end()
             guard response == .alertFirstButtonReturn,
                   let raw = agentPopUp.selectedItem?.representedObject as? String, let agent = LocalModelLaunch.Agent(rawValue: raw),
                   let model = modelPopUp.titleOfSelectedItem else { return }

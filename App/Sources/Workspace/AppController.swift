@@ -121,9 +121,9 @@ final class AppController {
     /// The user's Claude Code accounts (AppController+Accounts.swift), from `claude-accounts.json` in the support
     /// directory. Changed only through AppController+Accounts, which saves it.
     var claudeAccounts = AppController.loadClaudeAccounts()
-    /// Sessions of agents on a local model (#1121), in this run: never remembered for resuming
-    /// (`rememberAgentSession`).
-    var localModelSessionIDs = Set<String>()
+    /// Sessions of agents on a local model (#1121), kept across restarts (`local-model-sessions.json`): never
+    /// remembered for resuming (`rememberAgentSession`) or continued by a schedule.
+    var localModelSessionIDs = LocalModelSessions.load(from: LocalModelSessions.url())
     /// Recent agent sessions of every pane (AppController+AgentSessions), from `agent-history.json` in the support
     /// directory; written with the session when `agentHistoryDirty`.
     var agentHistory = AppController.loadAgentHistory()

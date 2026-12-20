@@ -54,7 +54,7 @@ extension AppController {
         // schedule or moved by an account switch, since a resume (`claude --resume`, `codex resume`) would not go
         // through Ollama. Its id is kept, so it stays out after the mark ends.
         if pane.localModel != nil || localModelSessionIDs.contains(id) {
-            localModelSessionIDs.insert(id)
+            noteLocalModelSession(id)
             if pane.agentSession != nil || pane.resumeOffer != nil {
                 pane.agentSession = nil
                 if pane.resumeOffer != nil { clearResumeOffer(pane) }
