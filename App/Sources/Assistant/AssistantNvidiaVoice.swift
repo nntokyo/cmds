@@ -239,7 +239,10 @@ enum NvidiaSynthesis {
     /// `asking`: an answer is to be spoken, so macOS may ask once for a key another program stored (#1135); the voice
     /// list Settings reads never asks.
     private static func call(_ path: String, _ message: Data, asking: Bool) async -> Result<Data, Failure> {
-        guard let key = asking ? NvidiaKey.valueAsking : NvidiaKey.value else {
+        let read = asking ? await NvidiaKey.valueAsking() : NvidiaKey.value
+        // A stopped answer: its pieces end here, once the read they waited for is done.
+        if Task.isCancelled { return .failure(Failure(description: "stopped")) }
+        guard let key = read else {
             return .failure(Failure(description: "no NVIDIA API key"))
         }
         let functionID: String
@@ -312,14 +315,14 @@ enum NvidiaKey {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 
-    /// Guards the state below; readers off the main thread wait on it while another read may have a dialog up.
-    private static let cache = NSCondition()
+    /// Guards the state below (never held across a keychain call).
+    private static let cache = NSLock()
+    /// Reads that may ask run here one at a time: a dialog blocks this thread only, not the main thread or Swift's
+    /// thread pool, and the pieces of an answer after the first use what the first one found (#1135).
+    private static let askQueue = DispatchQueue(label: "cmds.nvidia-key.ask", qos: .userInitiated)
     nonisolated(unsafe) private static var cached: String?
     /// The user refused cmds the item when macOS asked: not asked again this run (until a key is saved).
     nonisolated(unsafe) private static var refused = false
-    /// A read that may ask is under way (a dialog may be up): others wait for it (off the main thread) instead of
-    /// asking too or giving up.
-    nonisolated(unsafe) private static var asking = false
     /// Counts saves: a read that started before one does not keep the old key.
     nonisolated(unsafe) private static var generation = 0
     /// Whether an item is stored, as last seen (nil: not looked at since it changed). `isPresent` answers from it, so
@@ -330,8 +333,25 @@ enum NvidiaKey {
     static var value: String? { read(asking: false) }
 
     /// The key for an answer about to be spoken: macOS may ask once whether cmds may read an item another program
-    /// stored. Never call it on the main thread.
-    static var valueAsking: String? { read(asking: true) }
+    /// stored. The read runs on `askQueue` (the caller only awaits); a task cancelled before its turn skips it.
+    static func valueAsking() async -> String? {
+        let skip = SkipFlag()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (done: CheckedContinuation<String?, Never>) in
+                askQueue.async { done.resume(returning: skip.isSet ? nil : read(asking: true)) }
+            }
+        } onCancel: {
+            skip.set()
+        }
+    }
+
+    /// Set when the task waiting for a read is cancelled (the answer was stopped).
+    private final class SkipFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+        func set() { lock.lock(); value = true; lock.unlock() }
+    }
 
     /// Whether the key is there and cmds may read it now, there but cmds may read it only after asking, or not there
     /// (never a dialog). For Settings' note.
@@ -342,15 +362,10 @@ enum NvidiaKey {
 
     private static func read(asking wantsToAsk: Bool) -> String? {
         cache.lock()
-        // Another read may have a dialog up: wait for its answer (never on the main thread), then use what it found.
-        if !Thread.isMainThread {
-            let until = Date().addingTimeInterval(180)
-            while asking, cached == nil, cache.wait(until: until) {}
-        }
         if let cached { cache.unlock(); return cached }
         let started = generation
-        let mayAsk = wantsToAsk && !refused && !asking && !Thread.isMainThread
-        if mayAsk { asking = true }
+        // Only on `askQueue` (one at a time), never on the main thread.
+        let mayAsk = wantsToAsk && !refused && !Thread.isMainThread
         cache.unlock()
 
         var query = query
@@ -371,10 +386,7 @@ enum NvidiaKey {
             : nil
 
         cache.lock()
-        defer {
-            if mayAsk { asking = false; cache.broadcast() }
-            cache.unlock()
-        }
+        defer { cache.unlock() }
         guard generation == started else { return cached }  // a key was saved meanwhile
         if NvidiaSpeech.keyRead(status: status) == .missing { present = false } else { present = true }
         if let askedStatus, NvidiaSpeech.isRefusal(status: askedStatus) { refused = true }
@@ -384,7 +396,8 @@ enum NvidiaKey {
     }
 
     /// A keychain call that may ask, tried again for up to a second while it fails only because a quiet section on
-    /// another thread has dialogs off for a moment (`errSecInteractionNotAllowed`). Off the main thread.
+    /// another thread has dialogs off for a moment (`errSecInteractionNotAllowed`). On `askQueue` or a detached save,
+    /// never the main thread.
     private static func loudly(_ body: () -> OSStatus) -> OSStatus {
         var status = body()
         var tries = 0
@@ -446,7 +459,6 @@ enum NvidiaKey {
             cached = nil
             present = nil
             generation += 1
-            cache.broadcast()
             cache.unlock()
         }
         let deleted = loudly { SecItemDelete(query as CFDictionary) }
