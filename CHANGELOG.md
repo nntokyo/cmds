@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Console Timeline: the lane of an agent on a local model is named by its agent and model ("Claude Code · qwen3:8b ·
+  local") instead of the typed `ollama launch` line (#1136).
+
 ### Added
 
 - Agents on a local model (#1121): File › New Agent on Local Model… starts Claude Code, Codex, OpenCode or Qwen Code

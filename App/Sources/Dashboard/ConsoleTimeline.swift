@@ -86,6 +86,9 @@ final class ConsoleTimelineModel: ObservableObject {
         // A turn is under way while its pane's agent works or asks (Esc ends a turn without a `Stop`).
         var working: Set<String> = []
         var workspaceOf: [String: String] = [:]
+        // Agents on a local model (#1136): their agent and model as the lane's name, not the typed `ollama launch`
+        // line (the pane's own title still matches closed panes' turns).
+        var localTitles: [String: String] = [:]
         for workspace in controller.workspaces {
             for pane in workspace.panes.values where pane.terminal != nil {
                 // The sessions it knows: a closed pane's turns of one of them go to its lane.
@@ -96,6 +99,11 @@ final class ConsoleTimelineModel: ObservableObject {
                                                     sessions: Set(sessions)))
                 if pane.agentActivity == .busy || pane.agentActivity == .needsInput { working.insert(pane.id) }
                 workspaceOf[pane.id] = workspace.id
+                if let local = pane.localModel {
+                    localTitles[pane.id] = String(format: String(localized: "%@ · local",
+                                                                 comment: "dashboard agent card (#1121): a local model in place of the account"),
+                                                  "\(local.launch.agent.displayName) · \(local.launch.model)")
+                }
             }
         }
         // A closed pane's turns go under the open workspace of the name they were taken in (most likely theirs); not
@@ -144,7 +152,7 @@ final class ConsoleTimelineModel: ObservableObject {
                           comment: "console timeline (#1118): turns whose workspace is not known")
             return Group(id: key, title: title, raw: raw, slot: nil, lanes: lanes)
         }
-        let titles = ConsoleTimelineFormat.titles(groups)
+        let titles = ConsoleTimelineFormat.titles(groups).merging(localTitles) { _, local in local }
         if timeline != next { timeline = next }
         if self.groups != groups { self.groups = groups }
         if self.titles != titles { self.titles = titles }
