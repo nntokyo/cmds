@@ -7,28 +7,28 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.161.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.161.0</link>
-      <sparkle:version>185</sparkle:version>
-      <sparkle:shortVersionString>0.161.0</sparkle:shortVersionString>
+      <title>cmds 0.162.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.162.0</link>
+      <sparkle:version>186</sparkle:version>
+      <sparkle:shortVersionString>0.162.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Sun, 20 Dec 2026 01:02:57 GMT</pubDate>
+      <pubDate>Sun, 20 Dec 2026 02:03:59 GMT</pubDate>
       <description><![CDATA[
-<h3>新機能</h3>
+<h3>修正</h3>
 <ul>
-<li>ローカルモデルでエージェント（#1121）：ファイル › ローカルモデルで新規エージェント… で、Claude Code・Codex・OpenCode・Qwen Code（入っているもの）を Ollama のローカルモデルで動かせます（<code>ollama launch</code>）。そのペインにはアカウントの代わりにモデル名と「ローカル」が表示され、コストや利用枠は数えません。会話がアカウントで再開されることはありません（再開の提案、最近のセッション、セッションを続けるスケジュールのどれにも出ません）。</li>
-<li>ローカルモデルとチャット（#1121）：コンソールのチャットタブで、エージェントの後にモデルサーバー（Ollama）のモデルが並びます。選ぶとモデルと直接話せます。返事は書かれるそばから表示され、停止・コピー・新しい会話ができます。cmds はシステムプロンプトを加えず、設定したサーバーだけに送り、会話はこの Mac にモデルごとに保存します（本人だけが読めます）。</li>
+<li>キーチェーン（#1135）：NVIDIA API キーが設定済みかの確認、設定の声の一覧、起動時の読み込みでキーチェーンのダイアログが出なくなりました。ターミナルから保存したキーについて macOS が尋ねるのは、NVIDIA の声で答えを読み上げるときだけです。cmds Dev とテスト用インスタンスは、リリース版のキーを読まずに自分用の項目を使います。</li>
+<li>コンソールのタイムライン（#1136）：ローカルモデルで動くエージェントの行が、入力された <code>ollama launch</code> の行ではなく、エージェントとモデルの名前（「Claude Code · qwen3:8b · ローカル」）で表示されます。エージェントが終わった後も同じです。</li>
 </ul>
-<h3>Added</h3>
+<h3>Fixed</h3>
 <ul>
-<li>Agents on a local model (#1121): File › New Agent on Local Model… starts Claude Code, Codex, OpenCode or Qwen Code (those installed) on a local Ollama model through <code>ollama launch</code>. Its pane shows the model and "local" instead of an account, with no cost or account limits, and its conversations are never resumed on an account.</li>
-<li>Chat with a local model (#1121): the console's Chat tab lists your Ollama models after the agents; pick one to talk to it directly, with its reply as it is written, Stop, Copy and New Conversation. cmds adds no system prompt, sends only to the server set, and keeps conversations on this Mac, readable only by you.</li>
+<li>Keychain (#1135): checking whether an NVIDIA API key is set, the voice list in Settings and the look-up at launch never put a keychain dialog up; macOS may ask for a key stored from a terminal only when an answer is spoken with an NVIDIA voice. cmds Dev and isolated test instances keep their own NVIDIA key item.</li>
+<li>Console Timeline (#1136): the lane of an agent on a local model is named by its agent and model ("Claude Code · qwen3:8b · local") instead of the typed <code>ollama launch</code> line, also after the agent ended.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.161.0/cmds-0.161.0.dmg" length="25411240" type="application/octet-stream" sparkle:edSignature="vh00EYhS6eBNHCPCfZBjblXgOghdLVni8ImCJmRBcCO1Ua/hROy83Chnmcins4kEL0CkdjFkk9p4sWvYF1OwBw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.162.0/cmds-0.162.0.dmg" length="25421867" type="application/octet-stream" sparkle:edSignature="ADRqa2Q3u6zn4rXP2ZT6ASFnMblHXm9TkyRyiGRVZA9Nm4PIhMevz9Nl8SwcoWcrUhKIyORixAtPRtVUSBOJCg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: E4lyYmHPCnkhCWX+ELXJJySnJUgVdG5gG0YcfR82Xsm/Bd+KTz7X3bRycN/ffemEBex+hZmXivNGaQ/w/PvtBg==
-length: 3146
+edSignature: YOLsUUaPDYKkek5W8HUZcoqAhkjYc+YEQFwJuJElJDB9X8Oslzi1QGTUBE9s5KCZiC3PiNl7v25FPmRxhGOfBQ==
+length: 2680
 -->
