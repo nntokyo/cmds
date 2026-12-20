@@ -7,6 +7,26 @@ import Foundation
 /// (`riva_tts.proto`, MIT): no gRPC library. Only the answer's text is sent, never audio from the microphone.
 public enum NvidiaSpeech {
     public static let host = "grpc.nvcf.nvidia.com"
+
+    /// The keychain service of the user's API key (#1135): `cmds NVIDIA API key` for the release app; a Debug build or
+    /// an isolated instance (`scope`, as `SyncIdentityStore.currentScope`) keeps its own item, so it never reads the
+    /// release app's (another code signature: macOS would ask the user).
+    public static func keyService(scope: String?) -> String {
+        "cmds NVIDIA API key" + (scope.map { " (\($0))" } ?? "")
+    }
+
+    /// What a keychain read of the key found (#1135): `errSecSuccess` and the item's data; an item cmds may not read
+    /// without asking (`errSecInteractionNotAllowed`, `errSecAuthFailed`: stored by another program) is there but
+    /// needs the user's say; anything else is no key.
+    public enum KeyRead: Equatable { case found, needsPermission, missing }
+
+    public static func keyRead(status: Int32) -> KeyRead {
+        switch status {
+        case 0: .found                       // errSecSuccess
+        case -25308, -25293: .needsPermission // errSecInteractionNotAllowed, errSecAuthFailed
+        default: .missing
+        }
+    }
     /// `RivaSpeechSynthesis.Synthesize` (unary).
     public static let synthesizePath = "/nvidia.riva.tts.RivaSpeechSynthesis/Synthesize"
     /// `RivaSpeechSynthesis.GetRivaSynthesisConfig` (unary): the voices.

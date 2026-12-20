@@ -208,7 +208,7 @@ enum NvidiaSynthesis {
     /// The PCM samples of `text` spoken by `voice`.
     static func synthesize(_ text: String, language: String, voice: String) async -> Result<Data, Failure> {
         let request = NvidiaSpeech.synthesizeRequest(text: text, language: language, voice: voice)
-        switch await call(NvidiaSpeech.synthesizePath, request) {
+        switch await call(NvidiaSpeech.synthesizePath, request, asking: true) {
         case .success(let reply):
             guard let audio = NvidiaSpeech.audio(fromResponse: reply), !audio.isEmpty else {
                 return .failure(Failure(description: "the reply has no audio"))
@@ -221,7 +221,7 @@ enum NvidiaSynthesis {
 
     /// The voices the service offers (all languages).
     static func voices() async -> Result<[String], Failure> {
-        switch await call(NvidiaSpeech.configPath, NvidiaSpeech.configRequest()) {
+        switch await call(NvidiaSpeech.configPath, NvidiaSpeech.configRequest(), asking: false) {
         case .success(let reply): return .success(NvidiaSpeech.voices(fromConfig: reply))
         case .failure(let error): return .failure(error)
         }
@@ -236,8 +236,12 @@ enum NvidiaSynthesis {
     /// Forgets the function looked up (a new key).
     static func reset() async { await cache.set(nil) }
 
-    private static func call(_ path: String, _ message: Data) async -> Result<Data, Failure> {
-        guard let key = NvidiaKey.value else { return .failure(Failure(description: "no NVIDIA API key")) }
+    /// `asking`: an answer is to be spoken, so macOS may ask once for a key another program stored (#1135); the voice
+    /// list Settings reads never asks.
+    private static func call(_ path: String, _ message: Data, asking: Bool) async -> Result<Data, Failure> {
+        guard let key = asking ? NvidiaKey.valueAsking : NvidiaKey.value else {
+            return .failure(Failure(description: "no NVIDIA API key"))
+        }
         let functionID: String
         switch await function(key: key) {
         case .success(let id): functionID = id
@@ -292,44 +296,63 @@ enum NvidiaSynthesis {
 }
 
 /// The user's NVIDIA API key (build.nvidia.com, `nvapi-…`), in the login keychain: service "cmds NVIDIA API key",
-/// account "nvidia" (the item `security add-generic-password -a nvidia -s "cmds NVIDIA API key" -w` makes too). Never
-/// logged, shown or sent anywhere but NVIDIA's API.
+/// account "nvidia" (the item `security add-generic-password -a nvidia -s "cmds NVIDIA API key" -w` makes too); a Debug
+/// build or an isolated instance keeps its own item (`NvidiaSpeech.keyService`), never the release app's. Never logged,
+/// shown or sent anywhere but NVIDIA's API.
+///
+/// Reads nobody asked for (whether a key is set, the look-up at launch) never put a keychain dialog up (#1135): an item
+/// cmds may not read without asking (one stored from a terminal) counts as set but is read only when an answer is to be
+/// spoken with an NVIDIA voice, where macOS may ask once (off the main thread); a refusal is not asked again until a
+/// key is saved in Settings or cmds starts again.
 enum NvidiaKey {
-    static let service = "cmds NVIDIA API key"
+    static let service = NvidiaSpeech.keyService(scope: SyncIdentityStore.currentScope())
     static let account = "nvidia"
 
     private static var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 
-    /// The key once read (macOS may ask the first time whether cmds may read an item made by another program).
     private static let cache = NSLock()
     nonisolated(unsafe) private static var cached: String?
+    /// The user refused cmds the item when macOS asked: not asked again this run.
+    nonisolated(unsafe) private static var refused = false
 
-    static var value: String? {
+    /// The key if cmds may read it without asking (nil: none, or macOS would ask).
+    static var value: String? { read(asking: false) }
+
+    /// The key for an answer about to be spoken: macOS may ask once whether cmds may read an item another program
+    /// stored. Never call it on the main thread.
+    static var valueAsking: String? { read(asking: true) }
+
+    private static func read(asking: Bool) -> String? {
         cache.lock()
         defer { cache.unlock() }
         if let cached { return cached }
-        cached = read()
-        return cached
-    }
-
-    private static func read() -> String? {
-        var item: CFTypeRef?
         var query = query
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data,
+        var item: CFTypeRef?
+        var quiet = query
+        quiet[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
+        var status = QuietKeychain.run { SecItemCopyMatching(quiet as CFDictionary, &item) }
+        if NvidiaSpeech.keyRead(status: status) == .needsPermission, asking, !refused {
+            status = SecItemCopyMatching(query as CFDictionary, &item)
+            if NvidiaSpeech.keyRead(status: status) != .found { refused = true }
+        }
+        guard NvidiaSpeech.keyRead(status: status) == .found, let data = item as? Data,
               let key = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !key.isEmpty else { return nil }
+        cached = key
         return key
     }
 
-    /// Whether a key is stored (without reading it: no keychain prompt).
+    /// Whether a key is stored (its attributes only, never a dialog): also one cmds may read only after asking.
     static var isSet: Bool {
         var query = query
         query[kSecReturnAttributes as String] = true
-        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+        query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
+        let status = QuietKeychain.run { SecItemCopyMatching(query as CFDictionary, nil) }
+        return NvidiaSpeech.keyRead(status: status) != .missing
     }
 
     /// Stores `key` (replacing one), or removes it when empty.
@@ -338,8 +361,9 @@ enum NvidiaKey {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         cache.lock()
         cached = nil
+        refused = false
         cache.unlock()
-        SecItemDelete(query as CFDictionary)
+        QuietKeychain.run { _ = SecItemDelete(query as CFDictionary) }
         guard !key.isEmpty else { return true }
         var item = query
         item[kSecValueData as String] = Data(key.utf8)

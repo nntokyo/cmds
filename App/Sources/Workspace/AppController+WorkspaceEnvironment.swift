@@ -31,19 +31,9 @@ extension AppController {
                                     kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail]
         if let account { query[kSecAttrAccount as String] = account }
         var result: CFTypeRef?
-        let status = withoutKeychainDialogs { SecItemCopyMatching(query as CFDictionary, &result) }
+        let status = QuietKeychain.run { SecItemCopyMatching(query as CFDictionary, &result) }
         guard status == errSecSuccess, let data = result as? Data else { return nil }
         return String(data: data, encoding: .utf8)
-    }
-
-    /// Runs `body` with the file-based Keychain's dialogs turned off (they return errSecInteractionNotAllowed), as
-    /// `kSecUseAuthenticationUIFail` alone does not promise that for an item's access list.
-    private static func withoutKeychainDialogs<T>(_ body: () -> T) -> T {
-        var allowed: DarwinBoolean = true
-        SecKeychainGetUserInteractionAllowed(&allowed)
-        SecKeychainSetUserInteractionAllowed(false)
-        defer { SecKeychainSetUserInteractionAllowed(allowed.boolValue) }
-        return body()
     }
 
     /// `workspace.set_secret`: keeps `value` as cmds' own Keychain item for `name` (readable by cmds without asking)

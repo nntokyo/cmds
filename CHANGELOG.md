@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Keychain: whether an NVIDIA API key is set, the voice list in Settings and the look-up at launch never put a keychain
+  dialog up; macOS may ask for a key stored from a terminal only when an answer is to be spoken with an NVIDIA voice.
+  cmds Dev and isolated test instances keep their own NVIDIA key item instead of reading the release app's (#1135).
 - Console Timeline: the lane of an agent on a local model is named by its agent and model ("Claude Code · qwen3:8b ·
   local") instead of the typed `ollama launch` line, also after the agent ended (#1136).
 

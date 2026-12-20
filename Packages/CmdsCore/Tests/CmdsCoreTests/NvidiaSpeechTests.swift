@@ -90,4 +90,14 @@ final class NvidiaSpeechTests: XCTestCase {
         XCTAssertEqual(NvidiaSpeech.pieces(String(repeating: "x", count: 10), limit: 4), ["xxxx", "xxxx", "xx"])
         XCTAssertEqual(NvidiaSpeech.pieces("  \n "), [])
     }
+
+    func testKeyServiceAndReads() {
+        XCTAssertEqual(NvidiaSpeech.keyService(scope: nil), "cmds NVIDIA API key")
+        XCTAssertEqual(NvidiaSpeech.keyService(scope: "cmds-dev"), "cmds NVIDIA API key (cmds-dev)")
+        XCTAssertEqual(NvidiaSpeech.keyService(scope: "test-0a1b2c3d4e5f"), "cmds NVIDIA API key (test-0a1b2c3d4e5f)")
+        XCTAssertEqual(NvidiaSpeech.keyRead(status: 0), .found)
+        XCTAssertEqual(NvidiaSpeech.keyRead(status: -25308), .needsPermission)
+        XCTAssertEqual(NvidiaSpeech.keyRead(status: -25293), .needsPermission)
+        XCTAssertEqual(NvidiaSpeech.keyRead(status: -25300), .missing)  // errSecItemNotFound
+    }
 }
