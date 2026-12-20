@@ -5,7 +5,7 @@ import SwiftUI
 /// A conversation with a local model in the console's chat (#1121): what you write goes to the model on its server
 /// (`OllamaClient.chat`) with the conversation so far and nothing else (cmds adds no system prompt: the model's own, from
 /// its Modelfile, applies), its reply comes in as it is written, and the conversation is kept per server and model
-/// (`LocalChatStore`). Only that server gets it: the server chosen when the model was picked, and only while it is still
+/// (`LocalChatStore`). Only that server gets it: the server set when the model was picked, and only while it is still
 /// the one set (Settings › Agents › Local models, else `OLLAMA_HOST`, else this Mac).
 @MainActor
 final class LocalModelChat: ObservableObject {
@@ -13,43 +13,94 @@ final class LocalModelChat: ObservableObject {
     let model: String
     /// "this Mac", or the server's host.
     let place: String
+    /// The messages, the reply being written among them (its text so far is `partial`, not in it).
     @Published private(set) var conversation: LocalChatConversation
-    /// A reply is being written (Stop shows).
-    @Published private(set) var replying = false
-    /// The reply so far holds reasoning only (a thinking model): "Thinking…".
+    /// The text so far of the reply being written (`replyID`), drawn in its place.
+    @Published private(set) var partial = ""
+    /// The reply being written (Stop shows); its events and its end count only while it is this one.
+    @Published private(set) var replyID: UUID?
+    /// The reply so far holds reasoning only (a thinking model): "Thinking…". The reasoning itself is not shown or kept.
     @Published private(set) var thinking = false
     @Published var draft = ""
     /// Said above the message box: the server changed, the conversation could not be kept.
     @Published private(set) var note: String?
+    /// The kept conversation is read (in the background): nothing is sent before.
+    @Published private(set) var loaded = false
     /// Asks the message box for the keys (its value changes).
     @Published private(set) var focusRequest = 0
+    /// When Stop was last pressed (Esc right after it does not leave the chat).
+    private(set) var stoppedAt: TimeInterval = 0
 
-    private var task: Task<Void, Never>?
+    var replying: Bool { replyID != nil }
+
+    /// Tokens come in faster than they are drawn: kept here and added to `partial` about 12 times a second.
+    private var pending = ""
+    private var flushScheduled = false
+    /// The end's figures of the reply being written, once its last line came (Stop after it keeps it complete).
+    private var replyStats: OllamaChatStats?
+    private let runner = Runner()
     private let supportDirectory: URL
-    /// Saves of a reply being written: at most every second, and at its end.
     private var lastSave = Date.distantPast
+
+    /// Writes (and reads) of the conversations, in order, off the main thread.
+    nonisolated static let storeQueue = DispatchQueue(label: "tokyo.n-n.cmds.local-chats", qos: .utility)
+    /// Saves of a reply being written: at most this often (and at its end).
+    static let saveEvery: TimeInterval = 2
+    nonisolated static let flushEvery: TimeInterval = 0.08
+
+    /// The reply's task and the quit observer: cancelled and removed when the chat goes.
+    private final class Runner {
+        var task: Task<Void, Never>?
+        var observer: NSObjectProtocol?
+        deinit {
+            task?.cancel()
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
+    }
 
     init(endpoint: OllamaEndpoint, model: String, supportDirectory: URL = CmdsEnv.supportDirectoryURL()) {
         self.endpoint = endpoint
         self.model = model
         self.supportDirectory = supportDirectory
         place = LocalModelsMonitor.place(of: endpoint)
-        conversation = LocalChatStore.load(endpoint: endpoint.url.absoluteString, model: model, supportDirectory: supportDirectory)
-        // A reply that was being written when cmds quit (or this chat was closed elsewhere): stopped where it was.
-        if let last = conversation.messages.indices.last, conversation.messages[last].role == .assistant,
-           conversation.messages[last].ending == nil, conversation.messages[last].replyTokens == nil {
-            conversation.messages[last].ending = .stopped
+        conversation = LocalChatConversation(endpoint: endpoint.url.absoluteString, model: model)
+        // Read after any save still queued (this model closed a moment ago).
+        let address = endpoint.url.absoluteString
+        Self.storeQueue.async { [weak self] in
+            var kept = LocalChatStore.load(endpoint: address, model: model, supportDirectory: supportDirectory)
+            // A reply that was being written when cmds quit (or the chat closed elsewhere): stopped where it was.
+            kept.markUnfinishedStopped()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.conversation = kept
+                    self.loaded = true
+                }
+            }
+        }
+        runner.observer = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                                                 queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveNow() }
         }
     }
 
-    var canSend: Bool { !replying && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var canSend: Bool { loaded && !replying && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     func focusMessageBox() { focusRequest += 1 }
+
+    /// The conversation as shown: the reply being written with its text so far.
+    var shown: LocalChatConversation {
+        var shown = conversation
+        if let replyID, let index = shown.messages.lastIndex(where: { $0.id == replyID }) {
+            shown.messages[index].content = partial + pending
+        }
+        return shown
+    }
 
     /// The message box's text to the model.
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !replying, !text.isEmpty else { return }
+        guard loaded, !replying, !text.isEmpty else { return }
         // Only to the server it was picked on: a server set since (Settings, OLLAMA_HOST) is another conversation.
         guard LocalModelsMonitor.currentEndpoint() == endpoint else {
             note = String(localized: "The model server was changed in Settings: choose the model again from the menu.",
@@ -67,63 +118,57 @@ final class LocalModelChat: ObservableObject {
         let messages = conversation.requestMessages()
         let reply = LocalChatMessage(role: .assistant, content: "")
         conversation.append(reply)
-        save(force: true)
-        replying = true
+        let id = reply.id
+        replyID = id
+        partial = ""
+        pending = ""
+        replyStats = nil
         thinking = false
-        let client = OllamaClient(endpoint: endpoint)
-        let model = model
-        task = Task { [weak self] in
+        save(force: true)
+        let stream = OllamaClient(endpoint: endpoint).chat(model: model, messages: messages)
+        runner.task = Task { [weak self] in
             var failure: String?
             do {
-                for try await event in client.chat(model: model, messages: messages) {
-                    guard let self else { return }
+                for try await event in stream {
+                    // Stopped: what is still buffered is not taken.
+                    if Task.isCancelled { break }
+                    guard let self, self.replyID == id else { return }
                     switch event {
                     case .text(let text):
                         self.thinking = false
-                        self.update(reply.id) { $0.content += text }
-                        self.save(force: false)
+                        self.pending += text
+                        self.scheduleFlush()
                     case .thinking:
-                        if self.conversation.messages.last?.content.isEmpty == true { self.thinking = true }
+                        // Its reasoning is not shown or kept: only that it reasons, before any of the reply.
+                        if self.partial.isEmpty, self.pending.isEmpty { self.thinking = true }
                     case .done(let stats):
-                        self.update(reply.id) {
-                            // 0 when the server gave no count: the reply is marked complete either way.
-                            $0.replyTokens = stats.replyTokens ?? 0
-                            $0.tokensPerSecond = stats.tokensPerSecond
-                            $0.promptCut = stats.promptCut ? true : nil
-                        }
+                        self.replyStats = stats
                     }
                 }
             } catch is CancellationError {
             } catch {
                 failure = Self.describe(error)
             }
-            // Closed meanwhile (`close`, `newConversation`): already said and kept.
-            guard let self, self.replying, self.task != nil else { return }
-            if Task.isCancelled {
-                self.update(reply.id) { $0.ending = .stopped }
-            } else if let failure {
-                self.update(reply.id) {
-                    $0.ending = .failed
-                    $0.error = failure
-                }
-            }
-            self.replying = false
-            self.thinking = false
-            self.task = nil
-            self.save(force: true)
+            guard let self, self.replyID == id else { return }
+            self.finish(stopped: Task.isCancelled, failure: failure)
         }
     }
 
-    /// Stops the reply where it is (it stays, marked as stopped).
+    /// Stops the reply where it is (it stays, marked as stopped; one complete already stays complete).
     func stop() {
-        task?.cancel()
+        guard replying else { return }
+        stoppedAt = ProcessInfo.processInfo.systemUptime
+        runner.task?.cancel()
+        finish(stopped: true, failure: nil)
     }
 
     /// A new conversation: the kept one is removed (a reply being written stops).
     func newConversation() {
-        task?.cancel()
-        task = nil
-        replying = false
+        replyID = nil
+        runner.task?.cancel()
+        runner.task = nil
+        partial = ""
+        pending = ""
         thinking = false
         note = nil
         conversation.messages = []
@@ -131,18 +176,60 @@ final class LocalModelChat: ObservableObject {
         focusMessageBox()
     }
 
-    /// Called when the chat is closed (another agent or model chosen, the console gone): a reply being written stops,
-    /// kept as far as it came (the task's own end may no longer find this chat).
+    /// Called when the chat is closed (another agent or model chosen, the console gone): a reply being written stops
+    /// and is kept as far as it came.
     func close() {
-        guard replying else { return }
-        task?.cancel()
-        task = nil
-        if let last = conversation.messages.indices.last, conversation.messages[last].role == .assistant {
-            conversation.messages[last].ending = .stopped
+        stop()
+    }
+
+    /// The reply being written ends: its text in its message, how it ended, kept.
+    private func finish(stopped: Bool, failure: String?) {
+        guard let id = replyID else { return }
+        let text = partial + pending
+        let stats = replyStats
+        update(id) {
+            $0.content = text
+            if let stats {
+                // Complete (also when Stop came after its last line): 0 when the server gave no count.
+                $0.replyTokens = stats.replyTokens ?? 0
+                $0.tokensPerSecond = stats.tokensPerSecond
+                $0.promptCut = stats.promptCut ? true : nil
+            } else if stopped {
+                $0.ending = .stopped
+            } else {
+                $0.ending = .failed
+                $0.error = failure ?? String(localized: "The reply failed.",
+                                             comment: "console chat with a local model (#1121): a reply that failed without a reason")
+            }
         }
-        replying = false
+        replyID = nil
+        partial = ""
+        pending = ""
+        replyStats = nil
         thinking = false
+        runner.task = nil
         save(force: true)
+        if stats != nil {
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: String(localized: "\(model) replied", comment: "console chat with a local model (#1121): VoiceOver says a reply is complete; %@ is the model"),
+                                            .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        }
+    }
+
+    private func scheduleFlush() {
+        guard !flushScheduled else { return }
+        flushScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.flushEvery) { [weak self] in
+            MainActor.assumeIsolated { self?.flush() }
+        }
+    }
+
+    private func flush() {
+        flushScheduled = false
+        guard replyID != nil, !pending.isEmpty else { return }
+        partial += pending
+        pending = ""
+        save(force: false)
     }
 
     private func update(_ id: UUID, _ change: (inout LocalChatMessage) -> Void) {
@@ -150,16 +237,37 @@ final class LocalModelChat: ObservableObject {
         change(&conversation.messages[index])
     }
 
+    /// Kept in the background (a reply being written: at most every `saveEvery`); before the conversation is read,
+    /// nothing is written over it.
     private func save(force: Bool) {
+        guard loaded else { return }
         let now = Date()
-        guard force || now.timeIntervalSince(lastSave) >= 1 else { return }
+        guard force || now.timeIntervalSince(lastSave) >= Self.saveEvery else { return }
         lastSave = now
-        do {
-            try LocalChatStore.save(conversation, supportDirectory: supportDirectory)
-        } catch {
-            note = String(localized: "The conversation could not be kept: \(error.localizedDescription)",
-                          comment: "console chat with a local model (#1121): writing it to the support folder failed")
+        let snapshot = shown
+        let supportDirectory = supportDirectory
+        Self.storeQueue.async { [weak self] in
+            do {
+                try LocalChatStore.save(snapshot, supportDirectory: supportDirectory)
+            } catch {
+                let message = error.localizedDescription
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        self?.note = String(localized: "The conversation could not be kept: \(message)",
+                                            comment: "console chat with a local model (#1121): writing it to the support folder failed")
+                    }
+                }
+            }
         }
+    }
+
+    /// cmds quits: kept now (a reply being written as far as it came, stopped).
+    private func saveNow() {
+        guard loaded else { return }
+        var snapshot = shown
+        snapshot.markUnfinishedStopped()
+        let supportDirectory = supportDirectory
+        Self.storeQueue.sync { try? LocalChatStore.save(snapshot, supportDirectory: supportDirectory) }
     }
 
     /// Why a reply failed, as the chat says it.
@@ -175,9 +283,12 @@ final class LocalModelChat: ObservableObject {
         case .interrupted(let address):
             return String(localized: "The connection to \(address) ended before the reply did.",
                           comment: "console chat with a local model (#1121): the stream ended early")
-        case .cloudModel(let model), .cannotCheck(let model, _):
-            return String(localized: "\(model) may run in Ollama's cloud service, so nothing was sent. cmds sends prompts only to your own model server.",
-                          comment: "console chat with a local model (#1121): a cloud model (or one whose place is unknown) refused before sending")
+        case .cloudModel(let model):
+            return String(localized: "\(model) runs in Ollama's cloud service: cmds sends prompts only to your own model server.",
+                          comment: "console chat with a local model (#1121): a cloud model is refused; %@ is its name")
+        case .cannotCheck(let model, _):
+            return String(localized: "The model server did not say where \(model) runs, so nothing was sent. cmds sends prompts only to your own model server.",
+                          comment: "console chat with a local model (#1121): the model's details could not be read, so it might run in the cloud")
         case .cloudReply(let model, _):
             return String(localized: "\(model) answered from another computer (Ollama's cloud): the reply was stopped.",
                           comment: "console chat with a local model (#1121): the server passed the prompt on to the cloud")
@@ -187,18 +298,119 @@ final class LocalModelChat: ObservableObject {
         case .server(let message):
             return String(localized: "The model server said: \(message)",
                           comment: "console chat with a local model (#1121): Ollama's own error message")
-        default:
-            return error.localizedDescription
+        case .http(let status):
+            return String(localized: "The model server answered HTTP \(status).",
+                          comment: "console chat with a local model (#1121): an HTTP error without a message")
+        case .malformed(let what):
+            return String(localized: "Unexpected answer from the model server: \(what)",
+                          comment: "console chat with a local model (#1121): the server's answer could not be read")
+        case .network(let message):
+            return String(localized: "Could not reach the model server: \(message)",
+                          comment: "console chat with a local model (#1121): a network failure (certificate, TLS) as the system words it")
+        case .insecureHTTP(let address):
+            return String(localized: "macOS does not let cmds read \(address) over plain HTTP: use https:// or its IP address",
+                          comment: "dashboard › Local models (#1121): App Transport Security refused a server by host name over http")
         }
     }
+}
+
+/// The console's host of a `LocalModelChatView`: Return, Esc and new lines in it go through a key monitor, so an input
+/// method's composition keeps them, and a held Esc does not reach the workspace's terminal.
+@MainActor
+final class LocalChatHostView: NSView {
+    let chat: LocalModelChat
+    /// Esc with no reply to stop: the keys back to the workspace.
+    var onEscape: (() -> Void)?
+    private var monitor: Any?
+    /// Esc right after Stop stays in the chat (a second press meant for the reply).
+    static let escapeAfterStop: TimeInterval = 0.5
+
+    init(chat: LocalModelChat) {
+        self.chat = chat
+        super.init(frame: .zero)
+        let host = NSHostingView(rootView: LocalModelChatView(chat: chat))
+        host.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(host)
+        NSLayoutConstraint.activate([
+            host.topAnchor.constraint(equalTo: topAnchor),
+            host.leadingAnchor.constraint(equalTo: leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: trailingAnchor),
+            host.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        guard window != nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            // Not `self?.handle(event) ?? event`: a key it takes (nil) would go on as if not handled.
+            MainActor.assumeIsolated {
+                guard let self else { return event }
+                return self.handle(event)
+            }
+        }
+    }
+
+    /// Whether the keys are in this chat (its message box, a message's text).
+    var hasKeyboard: Bool {
+        guard let responder = window?.firstResponder else { return false }
+        if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView {
+            return field.isDescendant(of: self)
+        }
+        return (responder as? NSView)?.isDescendant(of: self) == true
+    }
+
+    #if DEBUG
+    /// What the key monitor did with the last Esc or Return (tests).
+    var debugLastKey = ""
+    #endif
+
+    private func handle(_ event: NSEvent) -> NSEvent? {
+        #if DEBUG
+        if [53, 36, 76].contains(event.keyCode) { debugLastKey = "key \(event.keyCode) replying \(chat.replying)" }
+        #endif
+        guard event.window === window, hasKeyboard else { return event }
+        let editor = window?.firstResponder as? NSTextView
+        // An input method's composition (Japanese conversion) takes Return and Esc itself.
+        if editor?.hasMarkedText() == true { return event }
+        let modifiers = event.modifierFlags.intersection([.shift, .option, .command, .control])
+        switch event.keyCode {
+        case 53 where modifiers.isEmpty:
+            // While it writes (also from a message's text): Stop. A held key's repeats and a press right after Stop go
+            // nowhere; else the keys back to the workspace.
+            if chat.replying {
+                chat.stop()
+                return nil
+            }
+            if event.isARepeat || ProcessInfo.processInfo.systemUptime - chat.stoppedAt < Self.escapeAfterStop { return nil }
+            onEscape?()
+            return nil
+        case 36, 76:
+            // Only in the message box (an editable text), not in a message's selectable text.
+            guard let editor, editor.isEditable else { return event }
+            if modifiers == .option || modifiers == .shift {
+                editor.insertNewlineIgnoringFieldEditor(nil)
+                return nil
+            }
+            guard modifiers.isEmpty else { return event }
+            chat.send()
+            return nil
+        default:
+            return event
+        }
+    }
+
 }
 
 /// The console's view of a `LocalModelChat`: the model and its server, New Conversation, the messages (each with Copy),
 /// the reply as it is written and the message box with Send or Stop.
 struct LocalModelChatView: View {
     @ObservedObject var chat: LocalModelChat
-    /// Esc with no reply to stop: the keys back to the workspace.
-    var onEscape: () -> Void
     @FocusState private var boxFocused: Bool
 
     var body: some View {
@@ -207,12 +419,15 @@ struct LocalModelChatView: View {
             Divider()
             messages
             if let note = chat.note {
-                Text(note)
-                    .font(.callout)
-                    .foregroundStyle(.orange)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 6)
+                Label {
+                    Text(note).foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.top, 6)
             }
             composer
         }
@@ -224,6 +439,7 @@ struct LocalModelChatView: View {
         HStack(spacing: 6) {
             Image(systemName: "cpu")
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(chat.model)
                     .font(.headline)
@@ -246,7 +462,6 @@ struct LocalModelChatView: View {
             .buttonStyle(.borderless)
             .disabled(chat.conversation.messages.isEmpty && !chat.replying)
             .help(String(localized: "New Conversation", comment: "console chat with a local model (#1121): clears the conversation"))
-            .accessibilityLabel(String(localized: "New Conversation", comment: "console chat with a local model (#1121): clears the conversation"))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -256,7 +471,7 @@ struct LocalModelChatView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    if chat.conversation.messages.isEmpty {
+                    if chat.loaded, chat.conversation.messages.isEmpty {
                         Text(String(localized: "Write to \(chat.model). Your messages go only to its model server, and the conversation is kept on this Mac.",
                                     comment: "console chat with a local model (#1121): an empty conversation; %@ is the model's name"))
                             .font(.callout)
@@ -266,32 +481,30 @@ struct LocalModelChatView: View {
                             .padding(.top, 30)
                     }
                     ForEach(chat.conversation.messages) { message in
-                        LocalChatBubble(message: message,
-                                        writing: chat.replying && message.id == chat.conversation.messages.last?.id,
-                                        thinking: chat.thinking && message.id == chat.conversation.messages.last?.id)
+                        let writing = message.id == chat.replyID
+                        LocalChatBubble(message: message, text: writing ? chat.partial : message.content, model: chat.model,
+                                        writing: writing, thinking: writing && chat.thinking)
                             .id(message.id)
                     }
                     Color.clear.frame(height: 1).id("end")
                 }
                 .padding(10)
             }
-            .onChange(of: chat.conversation.messages.last?.content) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
+            .onChange(of: chat.partial) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
             .onChange(of: chat.conversation.messages.count) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
+            .onChange(of: chat.loaded) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
             .onAppear { proxy.scrollTo("end", anchor: .bottom) }
         }
     }
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 6) {
+            // Return sends, Option- or Shift-Return starts a new line, Esc stops or leaves (`LocalChatHostView`).
             TextField(String(localized: "Message \(chat.model)", comment: "console chat with a local model (#1121): the message box's placeholder; %@ is the model's name"),
                       text: $chat.draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(1...8)
                 .focused($boxFocused)
-                .onSubmit { chat.send() }
-                .onExitCommand {
-                    if chat.replying { chat.stop() } else { onEscape() }
-                }
                 .padding(7)
                 .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: .textBackgroundColor)))
                 .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color(nsColor: .separatorColor)))
@@ -324,6 +537,9 @@ struct LocalModelChatView: View {
 /// One message: yours at the right, the model's at the left, its text selectable, Copy on it (and in its menu).
 private struct LocalChatBubble: View {
     let message: LocalChatMessage
+    /// What it says (the reply being written: its text so far).
+    let text: String
+    let model: String
     /// The reply being written now.
     let writing: Bool
     let thinking: Bool
@@ -334,7 +550,7 @@ private struct LocalChatBubble: View {
         HStack(alignment: .top, spacing: 4) {
             if mine { Spacer(minLength: 30) }
             VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
-                if message.content.isEmpty, writing {
+                if text.isEmpty, writing {
                     HStack(spacing: 5) {
                         ProgressView().controlSize(.small)
                         Text(thinking
@@ -344,8 +560,8 @@ private struct LocalChatBubble: View {
                             .foregroundStyle(.secondary)
                     }
                     .padding(8)
-                } else if !message.content.isEmpty {
-                    Text(message.content)
+                } else if !text.isEmpty {
+                    Text(text)
                         .textSelection(.enabled)
                         .font(.body)
                         .padding(.horizontal, 9)
@@ -357,7 +573,7 @@ private struct LocalChatBubble: View {
                 footer
             }
             .overlay(alignment: mine ? .topLeading : .topTrailing) {
-                if hovering, !message.content.isEmpty, !writing {
+                if hovering, !text.isEmpty, !writing {
                     copyButton
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
@@ -369,13 +585,21 @@ private struct LocalChatBubble: View {
             if !mine { Spacer(minLength: 30) }
         }
         .onHover { hovering = $0 }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(mine
+            ? String(localized: "You: \(text)", comment: "console chat with a local model (#1121): VoiceOver reads your message; %@ is its text")
+            : "\(model): \(text)")
+        .accessibilityAction(named: String(localized: "Copy", comment: "console chat with a local model (#1121): copies a message")) { copy() }
+    }
+
+    private func copy() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     private var copyButton: some View {
         Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(message.content, forType: .string)
+            copy()
         } label: {
             Label(String(localized: "Copy", comment: "console chat with a local model (#1121): copies a message"), systemImage: "doc.on.doc")
         }
@@ -388,10 +612,13 @@ private struct LocalChatBubble: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } else if message.ending == .failed {
-            Label(message.error ?? String(localized: "The reply failed.", comment: "console chat with a local model (#1121): a reply that failed without a reason"),
-                  systemImage: "exclamationmark.triangle")
-                .font(.caption)
-                .foregroundStyle(.orange)
+            Label {
+                Text(message.error ?? String(localized: "The reply failed.", comment: "console chat with a local model (#1121): a reply that failed without a reason"))
+                    .foregroundStyle(.secondary)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            .font(.caption)
         } else if message.role == .assistant, !writing, let tokens = message.replyTokens, tokens > 0 {
             HStack(spacing: 4) {
                 if let speed = message.tokensPerSecond {

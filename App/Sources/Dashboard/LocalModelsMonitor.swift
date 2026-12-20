@@ -54,6 +54,8 @@ final class LocalModelsMonitor {
     /// so the section does not flicker.
     private var failures = 0
     private var reading = false
+    /// A read is under way (the console's chat keeps the models it listed until it ends).
+    var isReading: Bool { reading }
     private var answered = false
     private var endpoint: OllamaEndpoint?
 

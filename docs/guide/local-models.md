@@ -78,16 +78,23 @@ after the agents (not Ollama's cloud models). Pick one to talk to it directly:
   prompt, so a model made with `ollama create` answers with its own (its Modelfile's `SYSTEM`, template and
   parameters). Its reply shows as it is written, with its tokens and speed at the end, and a note when the model read
   only the end of a long conversation ([Long prompts](#long-prompts)).
-- **Stop** (or Esc while it writes) stops the reply where it is; it stays, marked as stopped. Return sends, Option-Return
-  starts a new line, Esc with nothing to stop gives the keys back to your pane.
+- **Stop** (or Esc while it writes, also from a message's text) stops the reply where it is; it stays, marked as
+  stopped (a reply already complete stays complete). Return sends, Option- or Shift-Return starts a new line (while an
+  input method converts, Return and Esc are its own). Esc with nothing to stop gives the keys back to your pane; a held
+  Esc, or one right after Stop, does not.
 - Each message has **Copy** (on the pointer, and in its menu); its text can also be selected.
 - **New Conversation** (the pencil at the top) clears it.
 
 The conversation is kept on this Mac per server and model (the support folder's `local-chats`, readable only by you;
-the last 200 messages) and comes back when you pick the model again, also after cmds restarts. With a new message the
-model gets the newest 60; a reply that failed before any text is left out, with the message it answered. A message goes
-only to the server the model was listed from: when **Settings › Agents › Local models** changes meanwhile, the chat asks
-you to pick the model again. The menu is read while the Chat tab shows, as the overview's section is.
+the last 200 messages, at most 4 MB, a message cut at 400,000 characters) and comes back when you pick the model again,
+also after cmds restarts. A file cmds cannot read (damaged, or written by a newer cmds) is set aside as
+`<name>.unreadable`, not written over. With a new message the model gets the newest 60:
+- a reply that failed (before or after some text) is left out, with the message it answered;
+- a reply cut by Stop goes as far as it came; stopped before any text, it is left out and your message stays.
+
+A message goes only to the server set now: when **Settings › Agents › Local models** changes, the chat shows that
+model's conversation on the new server (and the menu lists the new server's models). The menu's models are read when
+the Chat tab shows and when you open the menu, not while you only read a conversation.
 
 ## From the command line
 

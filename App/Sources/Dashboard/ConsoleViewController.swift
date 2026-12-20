@@ -41,6 +41,8 @@ final class ConsoleViewController: NSViewController {
     static let tabDefaultsKey = "ConsoleTab"
 
     private(set) var tab: Tab = .overview
+    /// The chat's next read asks the model server for its lists (#1121): set when the Chat tab or the console shows.
+    private var chatReadsModels = true
 
     /// Shown (its split item expanded): reads now and every few seconds while its window is visible; hidden, it stops
     /// (what it drew stays for the collapse, and is read again when it shows).
@@ -51,6 +53,8 @@ final class ConsoleViewController: NSViewController {
             if !isShown {
                 chat.giveBackKeyboard()
                 giveBackTimelineKeyboard()
+            } else {
+                chatReadsModels = true
             }
             updateReading()
         }
@@ -219,6 +223,7 @@ final class ConsoleViewController: NSViewController {
 
     /// `persist`: the user's choice, kept for the next launch (in the instance's own settings).
     func select(_ tab: Tab, persist: Bool) {
+        if tab == .chat, self.tab != .chat { chatReadsModels = true }
         self.tab = tab
         tabs.selectedSegment = tab.rawValue
         overview?.isHidden = tab != .overview
@@ -286,10 +291,17 @@ final class ConsoleViewController: NSViewController {
         }
         // Its own reads keep the team board current while it shows: the board's timer (which samples every pane
         // again, for 15 minutes after the last look) is not started for it.
-        let snapshot = DashboardSnapshot.read(AppController.shared, keepsBoardTimer: false, readsLocalModels: tab == .overview || tab == .chat)
+        let snapshot = DashboardSnapshot.read(AppController.shared, keepsBoardTimer: false, readsLocalModels: tab == .overview)
         if model.snapshot.map({ !snapshot.showsTheSame(as: $0) }) ?? true { model.snapshot = snapshot }
-        // The chat's menu lists the local models too (#1121).
-        if tab == .chat { chat.update(agents: snapshot.agents, localModels: snapshot.localModels) }
+        // The chat's menu lists the local models too (#1121): read once when the tab shows and when its menu opens, not
+        // on every tick (no request every few seconds while you only read a conversation).
+        if tab == .chat {
+            if chatReadsModels {
+                chatReadsModels = false
+                LocalModelsMonitor.shared.touch()
+            }
+            chat.update(agents: snapshot.agents, localModels: snapshot.localModels)
+        }
     }
 
     // MARK: Workspaces tab

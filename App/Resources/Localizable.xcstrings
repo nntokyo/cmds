@@ -1,6 +1,152 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Choose a local model" : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルモデルを選んでください"
+          }
+        }
+      }
+    },
+    "Agent or model to talk to" : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "話しかけるエージェントまたはモデル"
+          }
+        }
+      }
+    },
+    "The model server did not say where %@ runs, so nothing was sent. cmds sends prompts only to your own model server." : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデルサーバーが %@ の実行場所を返さなかったため、何も送っていません。cmds はあなたのモデルサーバーにだけプロンプトを送ります。"
+          }
+        }
+      }
+    },
+    "%@ replied" : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ が返答しました"
+          }
+        }
+      }
+    },
+    "The model server answered HTTP %lld." : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデルサーバーが HTTP %lld を返しました。"
+          }
+        }
+      }
+    },
+    "Unexpected answer from the model server: %@" : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデルサーバーから想定外の応答がありました：%@"
+          }
+        }
+      }
+    },
+    "Could not reach the model server: %@" : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデルサーバーに接続できませんでした：%@"
+          }
+        }
+      }
+    },
+    "You: %@" : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなた：%@"
+          }
+        }
+      }
+    },
+    "%lld tokens" : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld token"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tokens"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld トークン"
+          }
+        }
+      }
+    },
+    "%lld tokens \u00b7 %@ tokens/s" : {
+      "comment" : "console chat with a local model (#1121)",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld token · %@ tokens/s"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tokens · %@ tokens/s"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld トークン・%@ トークン/秒"
+          }
+        }
+      }
+    },
     "Local Models" : {
       "comment" : "console chat with a local model (#1121)",
       "localizations" : {
@@ -85,17 +231,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返答の途中で %@ との接続が切れました。"
-          }
-        }
-      }
-    },
-    "%@ may run in Ollama's cloud service, so nothing was sent. cmds sends prompts only to your own model server." : {
-      "comment" : "console chat with a local model (#1121)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ は Ollama のクラウドサービスで動く可能性があるため、何も送っていません。cmds はあなたのモデルサーバーにだけプロンプトを送ります。"
           }
         }
       }
@@ -206,28 +341,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返答に失敗しました。"
-          }
-        }
-      }
-    },
-    "%lld tokens · %@ tokens/s" : {
-      "comment" : "console chat with a local model (#1121)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld トークン・%@ トークン/秒"
-          }
-        }
-      }
-    },
-    "%lld tokens" : {
-      "comment" : "console chat with a local model (#1121)",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld トークン"
           }
         }
       }
