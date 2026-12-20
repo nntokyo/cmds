@@ -33,6 +33,12 @@ final class ChatTypeAheadTests: XCTestCase {
         XCTAssertFalse(goes("м", keyCode: 8, command: true)) // another key of that layout
         // Dvorak has "." where V is on QWERTY: ⌘. stays a shortcut.
         XCTAssertFalse(goes(".", keyCode: 9, command: true))
+        // "Dvorak – QWERTY ⌘": with ⌘ the keys give QWERTY's letters; what they give with ⌘ counts.
+        XCTAssertTrue(goes("v", ".", keyCode: 9, command: true))
+        XCTAssertFalse(goes(".", "v", keyCode: 47, command: true))
+        // No text at all is no paste, also on the V key.
+        XCTAssertFalse(goes("", "", keyCode: 9, command: true))
+        XCTAssertFalse(goes(nil, nil, keyCode: 9, command: true))
     }
 
     /// The Apple logo (⌥⇧K) is the one character just past AppKit's function keys.

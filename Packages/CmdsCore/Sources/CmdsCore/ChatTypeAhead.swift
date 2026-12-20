@@ -16,9 +16,11 @@ public enum ChatTypeAhead {
                                         command: Bool, control: Bool) -> Bool {
         if control { return false }
         if command {
-            if ignoringModifiers?.lowercased() == "v" { return true }
+            // What the key gives with ⌘ first: "Dvorak – QWERTY ⌘" gives "v" with ⌘ where its "." key is.
+            guard let text = characters?.isEmpty == false ? characters : ignoringModifiers, !text.isEmpty else { return false }
+            if text.lowercased() == "v" { return true }
             // The V key's position counts only when the layout gives no Latin letter there (Dvorak's "." there is ⌘.).
-            return keyCode == vKeyCode && ignoringModifiers.map { !$0.unicodeScalars.contains(where: \.isASCII) } == true
+            return keyCode == vKeyCode && !text.unicodeScalars.contains(where: \.isASCII)
         }
         // A dead key gives no text yet: what it starts (the accent) is typing when its key is.
         let text = characters?.isEmpty == false ? characters : ignoringModifiers

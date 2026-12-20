@@ -489,9 +489,12 @@ final class ChatTranscriptView: NSView {
         guard ChatTypeAhead.goesToMessageBox(characters: event.characters, ignoringModifiers: event.charactersIgnoringModifiers,
                                              keyCode: event.keyCode, command: flags.contains(.command),
                                              control: flags.contains(.control)) else { return false }
-        // The shown state is up to a second old: a question that just appeared counts (#1028).
-        if let composerState { composer.apply(composerState()) }
-        if composer.state.question != nil, let typed = event.characters, composer.optionKey(typed) != nil { return false }
+        // A digit could answer a question: the shown state is up to a second old, so one that just appeared counts.
+        if let typed = event.characters, typed.unicodeScalars.count == 1, let scalar = typed.unicodeScalars.first,
+           (0x30...0x39).contains(scalar.value) || (0xFF10...0xFF19).contains(scalar.value) {
+            if let composerState { composer.apply(composerState()) }
+            if composer.state.question != nil, composer.optionKey(typed) != nil { return false }
+        }
         guard box.isEditable, !box.isHiddenOrHasHiddenAncestor, let window, window.makeFirstResponder(box),
               window.firstResponder === box else { return false }
         let selected = box.selectedRange()

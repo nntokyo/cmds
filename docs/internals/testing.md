@@ -226,7 +226,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   `thinking`), `earlier` as Show Earlier, `type` sets the message box's text, `send` presses Return
   in it (`sent`), `pick` clicks an option of the agent's question, `stop` clicks Stop; returns `composer` (`blocked`,
   `question`, `working`, `draft`, `focused`, `cursor` (the box's insertion point), `responder` (the window's first
-  responder's class), `conversationHasKeys` (a text of the conversation has the keys)) and, after the transcript was read, `items`, `kinds` (of the shown ones),
+  responder's class), `conversationHasKeys` (a text of the conversation has the keys), `movedKeys` (each key moved
+  from the conversation to the box as the box's text check saw it: `same` / `other` object)) and, after the transcript was read, `items`, `kinds` (of the shown ones),
   `firstShown`, `views`, `openTools`, `links` (what the shown text would open: http, https and mailto only), `path`,
   `format` (`claude` / `codex`); it also runs the view's session check, which its timer skips while the window is not
   on screen; `snapshot` adds `png_base64`, a copy drawn in a window never shown (`width` in points, default 700; `top`
