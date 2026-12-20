@@ -121,6 +121,9 @@ final class AppController {
     /// The user's Claude Code accounts (AppController+Accounts.swift), from `claude-accounts.json` in the support
     /// directory. Changed only through AppController+Accounts, which saves it.
     var claudeAccounts = AppController.loadClaudeAccounts()
+    /// Sessions of agents on a local model (#1121), kept across restarts (`local-model-sessions.json`): never
+    /// remembered for resuming (`rememberAgentSession`) or continued by a schedule.
+    var localModelSessionIDs = LocalModelSessions.load(from: LocalModelSessions.url())
     /// Recent agent sessions of every pane (AppController+AgentSessions), from `agent-history.json` in the support
     /// directory; written with the session when `agentHistoryDirty`.
     var agentHistory = AppController.loadAgentHistory()
@@ -1143,6 +1146,7 @@ final class AppController {
     /// A command ended in `pane` (shell integration): a long one in a pane you are not looking at lights its ring and
     /// notifies, as a program's own notification would (`LongCommand`).
     func paneCommandFinished(_ pane: Pane, exitCode: Int?, duration: TimeInterval) {
+        localModelCommandFinished(pane, duration: duration)
         guard LongCommand.notifies(duration: duration, threshold: AppSettings.shared.longCommandSeconds,
                                    visible: isVisiblyFocused(pane), agentRunning: pane.agentActivity != .none) else { return }
         let formatter = DateComponentsFormatter()

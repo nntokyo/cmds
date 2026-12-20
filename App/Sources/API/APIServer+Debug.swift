@@ -384,6 +384,42 @@ extension APIServer {
         case "debug.recent_sessions":
             // Tests only: File › Recent Agent Sessions' items, and `open` (index) as choosing one does.
             connection.reply(id: id, result: RecentAgentSessionsMenu(controller: controller).debugPerform(params.value))
+        case "debug.local_agent":
+            // Tests only (#1121): `open` runs File › New Agent on Local Model…; the sheet's choices and texts (or what
+            // was said instead), `agent`/`model`/`folder` set, `answer` (0 Start, 1 Cancel) presses a button.
+            if try params.bool("open") == true { controller.newAgentOnLocalModel() }
+            let local = controller.workspaces.flatMap(\.orderedPanes).compactMap { pane -> JSONValue? in
+                guard let local = pane.localModel else { return nil }
+                return .object(["pane": .string(pane.id), "model": .string(local.launch.model),
+                                "agent": .string(local.launch.agent.rawValue),
+                                "cost": pane.agentUsage?.costUSD.map(JSONValue.number) ?? .null,
+                                "limits": .number(Double(pane.agentUsage?.limits.count ?? 0))])
+            }
+            var state = LocalAgentSheet.debugState(pick: try params.string("agent"), model: try params.string("model"),
+                                                   folder: try params.string("folder"), answer: try params.int("answer"),
+                                                   window: controller.window)
+            if case .object(var fields) = state {
+                // `png`: the sheet's choices drawn off screen (its accessory view, over the sheet's background
+                // colour: the alert's own material does not draw this way), to check both appearances.
+                if let path = try params.string("png"), let view = LocalAgentSheet.current?.alert.accessoryView,
+                   let drawn = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.effectiveAppearance.performAsCurrentDrawingAppearance {
+                        NSGraphicsContext.saveGraphicsState()
+                        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: drawn)
+                        NSColor.windowBackgroundColor.setFill()
+                        NSRect(x: 0, y: 0, width: drawn.pixelsWide, height: drawn.pixelsHigh).fill()
+                        NSGraphicsContext.restoreGraphicsState()
+                    }
+                    view.cacheDisplay(in: view.bounds, to: drawn)
+                    try drawn.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                    fields["png"] = .string(path)
+                }
+                fields["local_panes"] = .array(local)
+                fields["queue"] = .array(controller.paneQueue.queue.items.filter { $0.from == AppController.localModelLaunchSource }
+                    .map { .string($0.text) })
+                state = .object(fields)
+            }
+            connection.reply(id: id, result: state)
         case "debug.close_alert":
             // Tests only: what closing the workspace from the sidebar asks (nil: it closes without asking about a
             // worktree), without showing it.

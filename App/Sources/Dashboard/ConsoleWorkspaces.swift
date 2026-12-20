@@ -641,17 +641,9 @@ extension ConsoleWorkspaces {
     }
 
     /// At launch, once the pane queue is read: a Start left by a cmds that quit before it was typed is taken out (not
-    /// typed later by itself), and a Start that runs out of time is reported.
+    /// typed later by itself). `AppController.installPaneQueueStarts` reports the ones that run out of time or end.
     static func installStartHandling(_ controller: AppController) {
         controller.paneQueue.cancelWaiting(from: startSource)
-        controller.paneQueue.onLapsed = { [weak controller] item in
-            guard let controller, item.from == startSource else { return }
-            startLapsed(item, controller: controller)
-        }
-        controller.paneQueue.onEnded = { [weak controller] item, outcome in
-            guard let controller, item.from == startSource else { return }
-            startEnded(item, outcome, controller: controller)
-        }
     }
 
     /// A Start's typing ended: when it failed, or no agent runs in the tab a moment after it was typed, the chat that

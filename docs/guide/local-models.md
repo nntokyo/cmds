@@ -153,6 +153,48 @@ personal data), or ask it for a second opinion. The prompt goes only to the mode
 - a redirect to another address is refused;
 - no proxy is used.
 
+## Agents on a local model
+
+File › New Agent on Local Model… starts a coding agent that runs on one of the server's models instead of an AI
+service, through Ollama's `ollama launch`:
+- It offers the agents `ollama launch` can start whose CLI is installed: Claude Code, Codex, OpenCode and Qwen Code.
+- It offers the server's installed models, those in memory first (the first one is selected); Ollama's cloud models
+  are not offered.
+- The agent works in the focused terminal's folder (Choose… picks another).
+
+Start opens a new workspace and types `env 'OLLAMA_HOST=<address>' ollama launch <agent> --model <model>` into its
+shell once the shell is ready. `OLLAMA_HOST` is always the server whose models were listed, also when a shell startup
+file sets another one. cmds never passes `--yes`: when Ollama asks something (to download the model, or to change the
+agent's own settings so that it uses the model server; `ollama launch <agent> --restore` puts them back), you answer in
+the terminal. When the launch cannot be typed within 30 seconds, or the agent cannot be started, cmds says why and
+shows the command to run yourself.
+
+While that agent runs, its pane is marked local:
+- The sidebar shows its model with "local", and no account button. `cmds ls` shows `local model <model>` instead of an
+  account, and `cmds team` shows "local" and the model in its limits column.
+- The dashboard and the console show the model with "local" instead of an account.
+- Its reports carry no cost and no account limits. Its turns in the timeline cost nothing, it never moves an account
+  toward its limits, a limited account never holds what is typed into it, and an account switch never moves it.
+- Its conversations are never remembered for resuming: not offered after a restart, a cut-off shell or a closed and
+  reopened workspace, not listed in File › Recent Agent Sessions, and a schedule that continues one is refused. A
+  resume (`claude --resume`, `codex resume`) would run on an account instead of the model, so the conversation stays
+  local. cmds keeps the ids of the last 200 such sessions in `local-model-sessions.json` in its support folder, so this
+  holds after a restart.
+
+`ollama launch` runs the agent as its child: cmds looks past `ollama` to the agent for what runs in the pane. The mark
+ends when the launch's command finishes with no agent left on the terminal, when the terminal shows its own shell again
+with no agent on it (also without shell integration), or when the shell exits. While an agent is still on the
+terminal the mark stays, also when it is stopped with Ctrl-Z, or runs inside tmux or screen and is not seen ending:
+the pane then keeps showing "local" and no cost until the shell exits or is restarted. That errs on the safe side (a
+cloud agent's cost is not counted there for a while; a local conversation is never resumed on an account). The mark is
+not kept across a restart of cmds: the agent ends with it.
+
+Only agents started with File › New Agent on Local Model… are marked. An `ollama launch` you type yourself runs
+unmarked: cmds counts it as the agent's own account (cost, limits) and may offer to resume its conversation, which
+would then run on that account.
+
+When Ollama is not installed, no agent is, the server does not answer or it has no local model, cmds says why.
+
 ## Notes
 
 These commands talk to the server directly, so cmds itself need not run. When nothing answers at the address, they end

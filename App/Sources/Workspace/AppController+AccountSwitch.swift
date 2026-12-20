@@ -78,7 +78,9 @@ extension AppController {
         for other in workspaces.flatMap(\.orderedPanes) where other !== pane {
             // The account its Claude Code reported (not the default-folder guess), and Claude Code itself running on
             // the terminal (not Codex or another program in a pane that once ran Claude Code).
-            guard other.kind == .terminal, other.ssh == nil, !other.isClosing, other.accountSwitch?.isBusy != true,
+            // Not a local model's agent (#1121): it is on no account.
+            guard other.kind == .terminal, other.ssh == nil, other.localModel == nil, !other.isClosing,
+                  other.accountSwitch?.isBusy != true,
                   let account = other.claudeAccount, limited.contains(account.lowercased()),
                   let terminal = other.terminal, let group = terminal.foregroundProcessGroupID,
                   PaneProcessProbe.claudePID(onTerminalOf: group) != nil else { continue }
@@ -173,6 +175,8 @@ extension AppController {
     private func switchProblem(_ pane: Pane, session: AgentSession?, from: String?, target: ClaudeAccount?,
                                byPerson: Bool) -> AccountSwitchProblem? {
         guard pane.ssh == nil else { return .notLocal }
+        // A local model's agent (#1121): its conversation must never be resumed on an account.
+        guard pane.localModel == nil else { return .localModel }
         // A Claude Code that does not report: the session cmds knows (if any) is not the one running (#360).
         if let silent = silentClaude(in: pane) {
             return .notReporting(configDir: (silent.configDir as NSString).abbreviatingWithTildeInPath)

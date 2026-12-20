@@ -663,7 +663,10 @@ private struct AgentCard: View {
                     Text(agent.workspaceTitle)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                    Text([agent.agent, agent.account].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
+                    let local = agent.localModel.map {
+                        String(localized: "\($0) · local", comment: "dashboard agent card (#1121): a local model in place of the account")
+                    }
+                    Text([agent.agent, agent.account, local].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

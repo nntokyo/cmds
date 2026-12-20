@@ -58,6 +58,9 @@ public struct PaneInfo: Codable, Equatable, Sendable, Identifiable {
     /// Terminal panes with a chat the phone can show (`SyncFeature.chat`): its agent (`AgentKind` raw value: claude,
     /// antigravity); nil when there is none. Added later (#593).
     public var chat: String?
+    /// Terminal panes whose agent runs on a local model (#1121, `ollama launch`): the model; `account` is then nil.
+    /// Added later.
+    public var localModel: String?
 
     public init(id: String, kind: PaneKind, title: String, focused: Bool, attention: Bool,
                 workingDirectory: String? = nil, url: String? = nil, agent: AgentUsage? = nil,

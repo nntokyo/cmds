@@ -109,9 +109,12 @@ final class MetadataMonitor {
         var foregroundGroups: [pid_t: String] = [:]
         var paneGroups: [pid_t: String] = [:]
         var paneWorkspaces: [String: String] = [:]
+        // Agents on a local model (#1121): their Codex session files say nothing about the account's limits.
+        var localPanes = Set<String>()
         for workspace in controller.workspaces {
             for pane in workspace.panes.values {
                 paneWorkspaces[pane.id] = workspace.id
+                if pane.localModel != nil { localPanes.insert(pane.id) }
                 if let group = pane.terminal?.foregroundProcessGroupID {
                     foregroundGroups[group] = workspace.id
                     paneGroups[group] = pane.id
@@ -129,7 +132,7 @@ final class MetadataMonitor {
             let started = DispatchTime.now().uptimeNanoseconds
             let scan = scanner.scan(foregroundGroups: foregroundGroups, paneGroups: paneGroups,
                                     paneWorkspaces: paneWorkspaces)
-            let codex = codexWatcher.update(scan.codexProcesses)
+            let codex = codexWatcher.update(scan.codexProcesses, localPanes: localPanes)
             let system = systemSampler.sample()
             let scanned = DispatchTime.now().uptimeNanoseconds
             var result: [String: WorkspaceMetadata] = [:]

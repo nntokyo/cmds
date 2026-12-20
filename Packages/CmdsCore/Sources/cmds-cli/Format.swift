@@ -135,6 +135,7 @@ enum Format {
         if pane.kind == .terminal, let cwd = pane.workingDirectory { line += "  \(pane.remote == nil ? abbreviate(cwd) : cwd)" }
         if pane.id == currentPane { line += "  (this pane)" }
         if let account = pane.account { line += "  account \(oneLine(account))" }
+        if let model = pane.localModel { line += "  local model \(oneLine(model))" }
         if let agent = pane.agent {
             // Account limits are left to `cmds agents` / `cmds stats` (the session's own copy may be older).
             line += "  [\(AgentFormat.summary(agent, limits: []))\(agent.isStale ? ", idle" : "")]"

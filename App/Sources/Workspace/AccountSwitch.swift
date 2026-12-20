@@ -103,6 +103,9 @@ enum AccountSwitchProblem: Equatable {
     /// The session was started under another Claude login than `account`'s: resumed there, Claude Code stops at "This
     /// session belongs to another account" (Exit / Change login / Copy to … and continue). Not done unattended.
     case ownerQuestion(account: String)
+    /// The pane's agent runs on a local model (#1121): it uses no account, and its conversation must not be resumed
+    /// on one.
+    case localModel
 
     /// Sharing the sessions (Settings › Claude Accounts) would solve it.
     /// The resume can be asked for again from the banner (Continue).
@@ -127,6 +130,7 @@ enum AccountSwitchProblem: Equatable {
         case .resumeDeclined: return "Claude Code exited before continuing the session (Exit or Change login at its account question); switch again to resume it"
         case .resumeDidNotComeBack: return "the resumed session did not come back within a day; switch again to resume it"
         case .ownerQuestion(let account): return "the session was started under another Claude login than account \(account)'s, so Claude Code would stop at \"This session belongs to another account\" and wait for an answer; not switched (switch from the pane's account menu and answer it there, or start a new session under \(account))"
+        case .localModel: return "the pane's agent runs on a local model (ollama launch): it uses no account"
         }
     }
 
@@ -143,6 +147,7 @@ enum AccountSwitchProblem: Equatable {
         case .resumeDeclined: return String(localized: "Claude Code exited before continuing the session. Resume it again?")
         case .resumeDidNotComeBack: return String(localized: "The resumed session did not come back. Resume it again?")
         case .ownerQuestion(let account): return String(localized: "This session was started under another login than “\(account)”, so Claude Code would stop and ask whether to copy it there. cmds does not switch it without you: choose “\(account)” in the pane’s account menu and answer Claude Code in the pane.")
+        case .localModel: return String(localized: "This agent runs on a local model: it uses no account.", comment: "account switch (#1121): refused for an agent started with ollama launch")
         }
     }
 }

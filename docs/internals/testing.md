@@ -402,6 +402,13 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   setting is `LocalModelServer` in the instance's suite (`tokyo.n-n.cmds.isolated.<hash>`, the hash taken from the
   support folder's standardized path: `/tmp/…`, also when `/private/tmp/…` was passed); a name under `.invalid`
   checks the plain HTTP refusal without any request leaving the Mac.
+- Agents on a local model (#1121): never run a real `ollama launch` in a test (it may change the agent's own settings).
+  Use the stand-in server for the model list and a fake `ollama` script (it records its arguments and environment and
+  sleeps), named with `--env CMDS_DEBUG_OLLAMA=<its absolute path>` (DEBUG builds type that path instead of `ollama`;
+  a path that is not plain is refused). Drive the sheet with `debug.local_agent` (`open`, then `agent`/`model`/`folder`
+  and `answer: 0`). Its `local_panes` and `queue` show the mark and the typed launch; `agent.report` on that pane with a
+  cost, limits and a session id shows them dropped and the session kept out of `agent.sessions`. Ending the fake (or a
+  command finishing in the pane) ends the mark.
 - Chat with a local model (#1121): the stand-in also answers `POST /api/show` (details without `remote_host`) and
   streams `POST /api/chat` as NDJSON (a slow one, about a word every half second, for Stop). `debug.console` with
   `tab: "chat"`, then `llm_pick` (a second later: entering the tab starts the read of the server's lists), `llm_send`,

@@ -12,6 +12,8 @@ extension ScheduleRunner {
 
     func beginContinue(_ run: ActiveScheduleRun, _ action: ContinueSession, account: ClaudeAccount?, now: Date) {
         let id = action.sessionID
+        // A local model's session (#1121): a resume would run on an account, not the model.
+        if controller.isLocalModelSession(id) { return finish(run, .failed, .resumeNotPossible) }
         let pane: Pane
         // Runs cmds makes after a switch or a restart (#858): that pane only. Searching elsewhere, or opening a
         // workspace, would resume the session a second time while its pane goes on with Claude Code's copy of it.

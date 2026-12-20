@@ -292,7 +292,9 @@ extension AppController {
 
     /// From the metadata scan: the screens of local panes running Claude Code.
     func scanClaudeLimits(now: Date = Date()) {
-        for pane in workspaces.flatMap(\.orderedPanes) where pane.kind == .terminal && pane.ssh == nil && !pane.isClosing {
+        // Not a local model's agent (#1121): text on its screen says nothing about an account.
+        for pane in workspaces.flatMap(\.orderedPanes) where pane.kind == .terminal && pane.ssh == nil && !pane.isClosing
+            && pane.localModel == nil {
             guard pane.agentUsage?.agent == .claude || (pane.claudeAccount != nil && pane.agentActivity != .none),
                   let terminal = pane.terminal else { continue }
             let screen = terminal.visibleText()
@@ -360,7 +362,7 @@ extension AppController {
     /// not limited after all; the turn that ran into the limit may still look busy for a moment, hence
     /// `codexLimitSettle`).
     func paneCodexLimit(_ pane: Pane, now: Date = Date()) -> (blocked: AgentLimits.Blocked, since: Date)? {
-        guard let usage = pane.agentUsage, usage.agent == .codex else { return nil }
+        guard pane.localModel == nil, let usage = pane.agentUsage, usage.agent == .codex else { return nil }
         let own = usage.limits.isEmpty ? nil
             : AgentLimits(agent: .codex, limits: usage.limits, plan: usage.plan, updatedAt: usage.updatedAt)
         let account = pane.ssh == nil ? agentLimitsByKind[.codex] : nil
@@ -373,7 +375,8 @@ extension AppController {
 
     /// The limit `isOnLimitedAccount` goes by, for when it resets.
     func paneAccountLimit(_ pane: Pane, now: Date = Date()) -> ClaudeAccountLimit? {
-        guard pane.ssh == nil, pane.accountSwitch?.isBusy != true, let name = pane.claudeAccount,
+        // A local model's agent (#1121) is on no account: a limited one never holds typing into it.
+        guard pane.ssh == nil, pane.localModel == nil, pane.accountSwitch?.isBusy != true, let name = pane.claudeAccount,
               let account = claudeAccounts.account(named: name), account.isLimited(at: now),
               let limit = account.limit, limit.coversWholeAccount,
               !pane.agentSignals.workedSince(limit.detectedAt) else { return nil }

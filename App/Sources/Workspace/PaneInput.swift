@@ -201,6 +201,23 @@ enum PaneProcessProbe {
     /// `exec -l agy` without job control, so `login` (started by cmds) leads the group and the command is its child in
     /// that group: that child is returned. A plain pane's shell leads its own group and is returned as it is.
     static func frontProcess(ofGroup group: pid_t) -> pid_t {
+        let front = frontCommand(ofGroup: group)
+        return agentUnderOllama(front) ?? front
+    }
+
+    /// `ollama launch` runs the agent as a child in its own process group (#1121; no exec): the agent is what runs in
+    /// front, not `ollama` waiting for it.
+    static func agentUnderOllama(_ pid: pid_t) -> pid_t? {
+        guard name(of: pid) == "ollama", let info = kinfo(pid) else { return nil }
+        var children = [pid_t](repeating: 0, count: 32)
+        let count = children.withUnsafeMutableBytes { proc_listchildpids(pid, $0.baseAddress, Int32($0.count)) }
+        return children.prefix(Int(max(0, count))).first { child in
+            child > 0 && kinfo(child).map { $0.kp_eproc.e_pgid == info.kp_eproc.e_pgid && $0.kp_proc.p_stat != SZOMB } == true
+                && isAgent(child)
+        }
+    }
+
+    private static func frontCommand(ofGroup group: pid_t) -> pid_t {
         guard let leader = kinfo(group), leader.kp_eproc.e_ppid == getpid() else { return group }
         let name = withUnsafeBytes(of: leader.kp_proc.p_comm) { raw in String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self) }
         guard name == "login" else { return group }

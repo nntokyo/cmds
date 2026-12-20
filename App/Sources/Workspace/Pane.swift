@@ -98,6 +98,14 @@ final class Pane {
     /// The lastSeen of `agentSession` as last saved, to save again only now and then.
     var agentSessionSavedAt: Date?
 
+    /// An agent started here on a local model (File › New Agent on Local Model…, #1121): its reports carry no cost and
+    /// no account limits, and the pane shows the model and "local". Kept until that agent ends (the launch's command
+    /// finishes with no agent left on the terminal, the terminal shows its own shell with no agent, the shell exits or
+    /// is restarted, or the typing failed); not saved: a restart ends the agent. Its sessions are never remembered for
+    /// resuming (`AppController.localModelSessionIDs`): a resume would not go through Ollama.
+    /// `since`: when the launch was typed (nil while it waits in the pane queue).
+    var localModel: (launch: LocalModelLaunch, since: Date?)?
+
     // Claude accounts (AppController+Accounts.swift, docs/guide/ai-agents.md "Several Claude accounts").
     /// The account Claude Code runs under here: given when the pane was created (its shell has the account's
     /// `CLAUDE_CONFIG_DIR`), set by a switch, or learned from the status line. Saved in the session.
@@ -411,13 +419,15 @@ final class Pane {
 
     func info(focused: Bool) -> PaneInfo {
         let group = controller?.workspace(id: workspaceID)?.root?.leaf(for: id).flatMap { $0.isTabGroup ? $0 : nil }
-        return PaneInfo(id: id, kind: kind, title: title, focused: focused, attention: attention,
+        var info = PaneInfo(id: id, kind: kind, title: title, focused: focused, attention: attention,
                         workingDirectory: workingDirectory, url: url, agent: agentUsage, remote: remoteInfo,
-                        file: preview?.path, account: claudeAccount, openedBy: openedBy,
+                        file: preview?.path, account: localModel == nil ? claudeAccount : nil, openedBy: openedBy,
                         tabs: group?.tabs, background: group.map { $0.paneID != id ? true : nil } ?? nil,
                         suspended: browser?.isSuspended == true ? true : nil, profile: profileForOpenedPages,
                         progress: progress, lastCommand: lastCommand, tag: scheduleTag,
                         chat: chatSource.map { $0.agent.rawValue })
+        info.localModel = localModel?.launch.model
+        return info
     }
 
     /// Releases the underlying surface without triggering `terminalSurfaceDidClose` handling.
@@ -527,6 +537,8 @@ extension Pane: TerminalSurfaceDelegate {
         // Not `exitCode`: libghostty gives /usr/bin/login's, 0 even after `exit 3` (tested).
         let finished = FinishedCommand(seq: (lastCommand?.seq ?? 0) + 1, exitCode: nil, seconds: 0,
                                        finishedAt: Date(), shellExited: true)
+        // A local model's agent (#1121) ended with its shell.
+        if localModel != nil { controller?.endLocalModel(self) }
         lastCommand = finished
         let waiting = commandWaiters
         commandWaiters = []

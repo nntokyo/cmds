@@ -74,6 +74,12 @@ final class CommandRouter: NSObject, NSMenuItemValidation {
         windowController?.sidebar.confirmClose(workspaceID: workspace.id)
     }
 
+    /// File › New Agent on Local Model… (#1121): an agent started through `ollama launch` on a model of the model server.
+    @objc func newAgentOnLocalModel(_ sender: Any?) {
+        windowController?.showWindow(nil)
+        controller.newAgentOnLocalModel()
+    }
+
     /// The workspace closed last, opened again as it was (#1118).
     @objc func reopenClosedWorkspace(_ sender: Any?) {
         do { try controller.reopenClosedWorkspace() } catch { NSSound.beep() }

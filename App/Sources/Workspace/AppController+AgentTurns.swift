@@ -44,7 +44,8 @@ extension AppController {
     /// `UserPromptSubmit` in `pane`.
     func agentTurnBegan(_ pane: Pane, agent: AgentKind, now: Date) {
         let context = AgentTurnTracker.Context(workspace: workspaces.first { $0.id == pane.workspaceID }?.title,
-                                               pane: pane.title, account: pane.ssh == nil ? pane.claudeAccount : nil)
+                                               pane: pane.title,
+                                               account: pane.ssh == nil && pane.localModel == nil ? pane.claudeAccount : nil)
         let usage = pane.agentUsage?.agent == agent ? pane.agentUsage : nil
         logAgentTurn(agentTurnTracker.begin(paneID: pane.id, at: now, usage: usage, agent: agent, context: context))
         startAgentTurnSweep()

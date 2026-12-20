@@ -196,22 +196,10 @@ final class IssuesBrowser {
     }
 
     /// Where `gh` is now (looked up for each read: installed after the pane said it was missing, it is found):
-    /// Homebrew's, MacPorts', the system's, a user's own (`~/.local/bin`, Nix, mise and asdf), else on the app's PATH.
+    /// in the folders `CLISearchPath` lists (Homebrew's, the system's, a user's own, then the app's PATH).
     nonisolated static func ghPath() -> String? {
-        let home = NSHomeDirectory()
-        let folders = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin", home + "/.local/bin",
-                       home + "/.nix-profile/bin", "/run/current-system/sw/bin", "/etc/profiles/per-user/\(NSUserName())/bin",
-                       home + "/.local/share/mise/shims", home + "/.asdf/shims"]
-            + (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
-        for folder in folders {
-            let path = (folder as NSString).appendingPathComponent("gh")
-            var isDirectory: ObjCBool = false
-            if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue,
-               FileManager.default.isExecutableFile(atPath: path) {
-                return path
-            }
-        }
-        return nil
+        CLISearchPath.find("gh", in: CLISearchPath.folders(home: NSHomeDirectory(), user: NSUserName(),
+                                                            path: ProcessInfo.processInfo.environment["PATH"]))
     }
 
     /// `gh` run (no working folder: `--repo` names the repository, on github.com whatever `GH_HOST` says) and its

@@ -549,6 +549,9 @@ final class ScheduleRunner {
             action.target = .tag(controller.scheduleTag(for: pane))
             stored.action = .sendText(action)
         case .continueSession(var action):
+            if controller.isLocalModelSession(action.sessionID) {
+                throw RPCError.invalidParams(Self.localModelSessionProblem)
+            }
             guard let id = action.pane else { return draft }
             action.paneTag = targetablePane(id).map(controller.scheduleTag(for:))
             action.pane = nil
@@ -558,6 +561,10 @@ final class ScheduleRunner {
         }
         return stored
     }
+
+    /// A `continueSession` schedule for a session that ran on a local model (#1121).
+    static let localModelSessionProblem =
+        "the session ran on a local model (ollama launch): a schedule cannot continue it, since a resume would run on an account"
 
     /// Pane `id`, if a schedule can target it (`AppController.isScheduleTarget`).
     private func targetablePane(_ id: String) -> Pane? {

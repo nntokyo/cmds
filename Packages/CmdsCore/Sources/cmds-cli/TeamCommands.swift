@@ -139,7 +139,8 @@ extension Format {
                 m.isSelf ? "-" : minutes(info.at.timeIntervalSince(m.since)),
                 m.contextPercent.map { "\(Int($0.rounded()))%" + (m.contextHigh == true ? "!" : "") } ?? "-",
                 m.costUSD.map { $0 < 10 ? String(format: "$%.2f", $0) : "$\(Int($0.rounded()))" } ?? "-",
-                limits.isEmpty ? "-" : limits,
+                // A local model's agent (#1121): no account, so "local" and its model instead of limits.
+                m.localModel.map { "local \(String($0.prefix(20)))" } ?? (limits.isEmpty ? "-" : limits),
                 "\(m.queued)",
             ]
             if devices { row.append(m.devices.map { String($0.joined(separator: ", ").prefix(40)) } ?? "-") }

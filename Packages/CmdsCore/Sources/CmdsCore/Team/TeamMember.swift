@@ -106,6 +106,9 @@ public struct TeamMember: Codable, Equatable, Sendable {
     public var devices: [String]?
     /// Claude Code's question while the pane `asks/question` (#838): what `cmds team answer` needs. Pane text.
     public var question: TeamQuestion?
+    /// An agent started on a local model (#1121, `ollama launch`): the model. It uses no account (no limits, no cost).
+    /// Added later: absent from older apps' answers.
+    public var localModel: String?
     public var isSelf: Bool
 
     public init(pane: String, tag: String? = nil, workspace: String, workspaceTitle: String, group: String? = nil,

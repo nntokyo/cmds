@@ -86,7 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // After the restore: a catch-up run may need the session's pane.
         controller.scheduleRunner.start()
         controller.paneQueue.start()
-        ConsoleWorkspaces.installStartHandling(controller)  // the console's Starts, once the queue is read (#1118)
+        // The console's Starts (#1118) and launches on a local model (#1121), once the queue is read.
+        controller.installPaneQueueStarts()
         _ = controller.teamBoard  // resumes the check times of `cmds team send` (#846)
         controller.powerNotice.start()
         controller.stallNotice.start()
@@ -136,6 +137,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // A console Start not typed yet is not kept for the next launch (an older cmds would type it there later).
         controller.paneQueue.cancelWaiting(from: ConsoleWorkspaces.startSource)
+        // Nor a launch on a local model (#1121): an agent must not start later by itself.
+        controller.paneQueue.cancelWaiting(from: AppController.localModelLaunchSource)
         metadataMonitor?.stop()
         apiServer?.stop()
         controller.scheduleRunner.stop()

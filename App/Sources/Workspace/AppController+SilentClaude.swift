@@ -27,7 +27,8 @@ extension AppController {
     /// The pane's Claude Code when it runs and does not report. `foregroundOnly`: look at the foreground process only
     /// (the periodic check; a plain `claude` leads its process group).
     func silentClaude(in pane: Pane, foregroundOnly: Bool = false, now: Date = Date()) -> SilentClaude? {
-        guard pane.kind == .terminal, pane.ssh == nil, !pane.isClosing, pane.agentUsage?.agent != .claude,
+        guard pane.kind == .terminal, pane.ssh == nil, !pane.isClosing, pane.localModel == nil,
+              pane.agentUsage?.agent != .claude,
               let group = pane.terminal?.foregroundProcessGroupID,
               let process = PaneProcessProbe.claudeProcess(onTerminalOf: group, foregroundOnly: foregroundOnly),
               now.timeIntervalSince(process.startedAt) >= Self.silentClaudeAfter else { return nil }

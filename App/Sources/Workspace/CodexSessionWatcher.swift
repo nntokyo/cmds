@@ -106,6 +106,8 @@ final class CodexSessionWatcher: @unchecked Sendable {
     }
 
     private var files: [String: FileState] = [:]
+    /// Session files of local models' agents (#1121), in this run.
+    private var localFiles = Set<String>()
     /// Recent files followed for their limits only.
     private var recent: [String: FileState] = [:]
     private var lastRecentScan: Date?
@@ -115,9 +117,11 @@ final class CodexSessionWatcher: @unchecked Sendable {
         self.sessionsDirectory = sessionsDirectory
     }
 
-    func update(_ processes: [CodexProcess], now: Date = Date()) -> CodexWatchResult {
-        var (result, read) = updatePanes(processes)
-        result.limits = Self.newer(recentLimits(now: now, skipping: read), than: result.limits)
+    /// `localPanes`: panes whose agent runs on a local model (#1121); their session files never give account limits,
+    /// also later, when no pane holds them any more.
+    func update(_ processes: [CodexProcess], localPanes: Set<String> = [], now: Date = Date()) -> CodexWatchResult {
+        var (result, read) = updatePanes(processes, localPanes: localPanes)
+        result.limits = Self.newer(recentLimits(now: now, skipping: read.union(localFiles)), than: result.limits)
         return result
     }
 
@@ -128,7 +132,7 @@ final class CodexSessionWatcher: @unchecked Sendable {
     }
 
     /// The pane part of `update`; also returns the files it read.
-    private func updatePanes(_ processes: [CodexProcess]) -> (CodexWatchResult, Set<String>) {
+    private func updatePanes(_ processes: [CodexProcess], localPanes: Set<String>) -> (CodexWatchResult, Set<String>) {
         var panes: [String: CodexSessionMatcher.Pane] = [:]
         for process in processes {
             guard let paneID = process.paneID else { continue }
@@ -174,11 +178,12 @@ final class CodexSessionWatcher: @unchecked Sendable {
         for (paneID, path) in CodexSessionMatcher.match(panes: Array(panes.values), files: candidates) {
             guard let state = files[path] else { continue }
             result.paths[paneID] = path
+            if localPanes.contains(paneID) { localFiles.insert(path) }
             let id = CodexRollout.sessionID(fromPath: path) ?? state.meta?.id
             result.usage[paneID] = state.snapshot.usage(sessionID: id, fallbackDate: state.modified,
                                                         processStarted: panes[paneID]?.started)
         }
-        for candidate in candidates {
+        for candidate in candidates where !localFiles.contains(candidate.path) {
             guard let state = files[candidate.path] else { continue }
             result.limits = Self.newer(state.snapshot.accountLimits(fallbackDate: state.modified), than: result.limits)
         }

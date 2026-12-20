@@ -50,6 +50,18 @@ extension AppController {
     func rememberAgentSession(_ pane: Pane, usage: AgentUsage) {
         guard pane.kind == .terminal, AgentResume.supports(usage.agent),
               let id = usage.sessionID, AgentResume.isValidSessionID(id) else { return }
+        // A local model's conversation (#1121) is never remembered: not saved, offered, listed, continued by a
+        // schedule or moved by an account switch, since a resume (`claude --resume`, `codex resume`) would not go
+        // through Ollama. Its id is kept, so it stays out after the mark ends.
+        if pane.localModel != nil || localModelSessionIDs.contains(id) {
+            noteLocalModelSession(id)
+            if pane.agentSession != nil || pane.resumeOffer != nil {
+                pane.agentSession = nil
+                if pane.resumeOffer != nil { clearResumeOffer(pane) }
+                scheduleSave()
+            }
+            return
+        }
         let host = pane.ssh?.launch.host
         let title = AgentResume.cleanTitle(pane.title)
         var record: AgentSession
@@ -206,7 +218,9 @@ extension AppController {
 
     /// The session to save for a pane: a pending offer (not resumed yet) or the session seen this run.
     func savedAgentSession(_ pane: Pane) -> AgentSession? {
-        pane.resumeOffer ?? pane.agentSession
+        // An agent on a local model (#1121): resuming it would not go through Ollama.
+        guard pane.localModel == nil else { return nil }
+        return pane.resumeOffer ?? pane.agentSession
     }
 
     // MARK: Queries (agent.sessions)
