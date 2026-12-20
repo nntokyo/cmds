@@ -1,24 +1,79 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Ollama's cloud service is not a local model server" : {
-      "comment" : "New Agent on Local Model (#1121): the server set is ollama.com",
+    "This agent runs on a local model: it uses no account." : {
+      "comment" : "account switch (#1121): refused for an agent started with ollama launch",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ollama のクラウドサービスはローカルのモデルサーバーではありません"
+            "value" : "このエージェントはローカルモデルで動いているため、アカウントを使いません。"
           }
         }
       }
     },
-    "Set your own model server in Settings › Agents › Local models." : {
+    "“%@” is not a model name Ollama uses." : {
       "comment" : "New Agent on Local Model (#1121)",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定 › エージェント › ローカルモデルで、自分のモデルサーバーを指定してください。"
+            "value" : "「%@」は Ollama のモデル名として使えません。"
+          }
+        }
+      }
+    },
+    "The model server's address cannot be handed to Ollama: %@" : {
+      "comment" : "New Agent on Local Model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデルサーバーのアドレスを Ollama に渡せません：%@"
+          }
+        }
+      }
+    },
+    "The folder %@ does not exist." : {
+      "comment" : "New Agent on Local Model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダ %@ がありません。"
+          }
+        }
+      }
+    },
+    "The agent did not start" : {
+      "comment" : "New Agent on Local Model (#1121)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エージェントを開始できませんでした"
+          }
+        }
+      }
+    },
+    "The new workspace's terminal was not ready within 30 seconds. Run the launch there yourself: %@" : {
+      "comment" : "New Agent on Local Model (#1121): the typed command follows",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいワークスペースのターミナルが 30 秒以内に準備できませんでした。そこで次のコマンドを実行してください：%@"
+          }
+        }
+      }
+    },
+    "The launch could not be typed into the new workspace's terminal. Run it there yourself: %@" : {
+      "comment" : "New Agent on Local Model (#1121): the typed command follows",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいワークスペースのターミナルにコマンドを入力できませんでした。そこで次のコマンドを実行してください：%@"
           }
         }
       }
@@ -117,7 +172,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "エージェントは新しいワークスペースで ollama launch により、%@ のモデルを使って動きます。料金はかからず、アカウントも使いません。Ollama からの質問（エージェントの設定を変えるかどうかなど）にはターミナルで答えてください。"
+            "value" : "新しいワークスペースで ollama launch を使い、%@ のモデルでエージェントを動かします。料金はかからず、アカウントも使いません。Ollama からの質問（エージェントの設定を変えるかどうかなど）にはターミナルで答えてください。"
           }
         }
       }

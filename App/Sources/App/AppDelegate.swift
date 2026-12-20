@@ -86,7 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // After the restore: a catch-up run may need the session's pane.
         controller.scheduleRunner.start()
         controller.paneQueue.start()
-        ConsoleWorkspaces.installStartHandling(controller)  // the console's Starts, once the queue is read (#1118)
+        // The console's Starts (#1118) and launches on a local model (#1121), once the queue is read.
+        controller.installPaneQueueStarts()
         _ = controller.teamBoard  // resumes the check times of `cmds team send` (#846)
         controller.powerNotice.start()
         controller.stallNotice.start()

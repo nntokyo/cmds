@@ -403,11 +403,12 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   support folder's standardized path: `/tmp/…`, also when `/private/tmp/…` was passed); a name under `.invalid`
   checks the plain HTTP refusal without any request leaving the Mac.
 - Agents on a local model (#1121): never run a real `ollama launch` in a test (it may change the agent's own settings).
-  Use the stand-in server for the model list and a fake `ollama` script (it records its arguments and sleeps), named
-  with `--env CMDS_DEBUG_OLLAMA=<its absolute path>` (DEBUG builds type that path instead of `ollama`), and drive the sheet with `debug.local_agent` (`open`, then
-  `agent`/`model`/`folder` and `answer: 0`). Its `local_panes` and `queue` show the mark and the typed launch;
-  `agent.report` on that pane with a cost and limits shows them dropped. Ending the fake (or a command finishing in the
-  pane) ends the mark.
+  Use the stand-in server for the model list and a fake `ollama` script (it records its arguments and environment and
+  sleeps), named with `--env CMDS_DEBUG_OLLAMA=<its absolute path>` (DEBUG builds type that path instead of `ollama`;
+  a path that is not plain is refused). Drive the sheet with `debug.local_agent` (`open`, then `agent`/`model`/`folder`
+  and `answer: 0`). Its `local_panes` and `queue` show the mark and the typed launch; `agent.report` on that pane with a
+  cost, limits and a session id shows them dropped and the session kept out of `agent.sessions`. Ending the fake (or a
+  command finishing in the pane) ends the mark.
 - `debug.sidebar_width {width?}` (DEBUG builds) moves the sidebar's edge to `width` (omitted: only reads) and gives
   `{width, fitting, minimum, maximum}`: the width then, the narrowest its content allows and the limits. With a
   schedule whose name is 64 characters long, `fitting` must stay below `minimum` and every width from 180 to 420

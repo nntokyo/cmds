@@ -6,6 +6,8 @@ import CmdsCore
 extension AppController {
     /// Called when the pane's terminal closed; true when a new shell was started instead of closing the pane.
     func restartCutOffShell(_ pane: Pane, now: Date = Date()) -> Bool {
+        // The shell went: a local model's agent (#1121) went with it (its session is never offered, `localModelSessionIDs`).
+        endLocalModel(pane)
         let signals = pane.agentSignals
         // An end seen before the agent's title last changed belongs to an earlier agent in this pane.
         let endedAt = signals.endedAt.flatMap { $0 > (signals.titleChangedAt ?? .distantPast) ? $0 : nil }

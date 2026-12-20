@@ -16,7 +16,7 @@ enum ClaudeAccountMenu {
 
     /// Claude Code in a local pane: what an account switch can move.
     private static func isSwitchable(_ pane: Pane) -> Bool {
-        pane.agentUsage?.agent == .claude && pane.ssh == nil
+        pane.agentUsage?.agent == .claude && pane.ssh == nil && pane.localModel == nil
     }
 
     /// Every pane the menu can switch (#296): the workspace's local Claude Code panes, the row's one first; empty

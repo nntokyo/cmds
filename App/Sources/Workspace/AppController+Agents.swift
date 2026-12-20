@@ -58,7 +58,8 @@ extension AppController {
         // A local model's agent (#1121): its figures are not an account's (no limits noted, no cost).
         if let local = pane.localModel { usage = LocalModelLaunch.scrubbed(usage, model: local.launch.model) }
         // The account first: the figures belong to the account this report names (#1095).
-        if usage.agent == .claude { noteClaudeConfigDir(pane, configDir: configDir) }
+        // Not for a local model's agent (#1121): Ollama starts it in no account's folder.
+        if usage.agent == .claude, pane.localModel == nil { noteClaudeConfigDir(pane, configDir: configDir) }
         if !usage.limits.isEmpty {
             let key = usage.agent == .claude ? Self.claudeLimitsKey(of: pane) : ""
             noteAgentLimits(AgentLimits(agent: usage.agent, limits: usage.limits, plan: usage.plan, updatedAt: now,
@@ -123,7 +124,6 @@ extension AppController {
         case .ended:
             pane.agentSignals.endedAt = now
             agentTurnEnded(pane, now: now)
-            endLocalModel(pane)
             // Claude Code exited: its status-line usage goes with it (like a watched process exiting).
             if pane.agentUsage?.agent == .claude {
                 pane.agentUsage = nil
@@ -303,6 +303,7 @@ extension AppController {
             for pane in workspace.orderedPanes where pane.kind == .terminal {
                 pane.codexRolloutPath = codex.paths[pane.id]
                 restoreChatIfWanted(pane)
+                checkLocalModelEnded(pane, now: now)
                 var usage = pane.agentUsage
                 var source = pane.agentSource
                 switch source {

@@ -50,6 +50,18 @@ extension AppController {
     func rememberAgentSession(_ pane: Pane, usage: AgentUsage) {
         guard pane.kind == .terminal, AgentResume.supports(usage.agent),
               let id = usage.sessionID, AgentResume.isValidSessionID(id) else { return }
+        // A local model's conversation (#1121) is never remembered: not saved, offered, listed, continued by a
+        // schedule or moved by an account switch, since a resume (`claude --resume`, `codex resume`) would not go
+        // through Ollama. Its id is kept, so it stays out after the mark ends.
+        if pane.localModel != nil || localModelSessionIDs.contains(id) {
+            localModelSessionIDs.insert(id)
+            if pane.agentSession != nil || pane.resumeOffer != nil {
+                pane.agentSession = nil
+                if pane.resumeOffer != nil { clearResumeOffer(pane) }
+                scheduleSave()
+            }
+            return
+        }
         let host = pane.ssh?.launch.host
         let title = AgentResume.cleanTitle(pane.title)
         var record: AgentSession
@@ -77,8 +89,7 @@ extension AppController {
         followTag(pane, session: record, now: Date())
         // The agent runs again: no longer a session cut off by a quit (unless it is still to be told to continue).
         if !pane.continueAfterResume { pane.resumeInterrupted = false }
-        // Not a local model's agent (#1121): File › Recent Agent Sessions would resume it without Ollama.
-        if pane.localModel == nil, agentHistory.record(record) { agentHistoryDirty = true }
+        if agentHistory.record(record) { agentHistoryDirty = true }
         // A live agent in the pane makes any offer moot (and must never get a resume command typed over it).
         if pane.resumeOffer != nil { clearResumeOffer(pane) }
         // Claude Code's copy of the conversation cmds resumed here, or another session (#858).

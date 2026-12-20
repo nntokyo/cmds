@@ -2,25 +2,31 @@
 import XCTest
 
 final class LocalModelLaunchTests: XCTestCase {
-    func testCommandOnTheDefaultServer() throws {
+    func testCommandAlwaysNamesTheServer() throws {
         let launch = LocalModelLaunch(agent: .claude, model: "qwen3:8b", endpoint: .default)
-        XCTAssertEqual(try launch.command(), "ollama launch claude --model qwen3:8b")
-        XCTAssertEqual(launch.label, "qwen3:8b · local")
-        XCTAssertEqual(try launch.command(executable: "/tmp/fake-bin/ollama"), "/tmp/fake-bin/ollama launch claude --model qwen3:8b")
-        XCTAssertEqual(try launch.command(executable: "/tmp/a b/ollama"), "ollama launch claude --model qwen3:8b")
+        XCTAssertEqual(try launch.command(), "env 'OLLAMA_HOST=http://127.0.0.1:11434' ollama launch claude --model qwen3:8b")
+        XCTAssertEqual(try launch.command(executable: "/tmp/fake-bin/ollama"),
+                       "env 'OLLAMA_HOST=http://127.0.0.1:11434' /tmp/fake-bin/ollama launch claude --model qwen3:8b")
+        // A stand-in path that is not plain is refused, never replaced by the real ollama.
+        for path in ["/tmp/a b/ollama", "ollama", "", "/tmp/$(id)", "/tmp/x;y"] {
+            XCTAssertThrowsError(try launch.command(executable: path), path) {
+                XCTAssertEqual($0 as? LocalModelLaunch.LaunchError, .unsafeExecutable(path))
+            }
+        }
     }
 
     func testCommandNamesAnotherServer() throws {
         let endpoint = try XCTUnwrap(OllamaEndpoint.parse("192.168.1.20"))
         let launch = LocalModelLaunch(agent: .codex, model: "library/gpt-oss:20b", endpoint: endpoint)
         XCTAssertEqual(try launch.command(),
-                       "env OLLAMA_HOST=http://192.168.1.20:11434 ollama launch codex --model library/gpt-oss:20b")
+                       "env 'OLLAMA_HOST=http://192.168.1.20:11434' ollama launch codex --model library/gpt-oss:20b")
         let local = try XCTUnwrap(OllamaEndpoint.parse("localhost:11500"))
         XCTAssertEqual(try LocalModelLaunch(agent: .qwen, model: "m", endpoint: local).command(),
-                       "env OLLAMA_HOST=http://localhost:11500 ollama launch qwen --model m")
-        let v6 = try XCTUnwrap(OllamaEndpoint.parse("[fe80::1]:11434"))
-        XCTAssertTrue(try LocalModelLaunch(agent: .opencode, model: "m", endpoint: v6).command()
-            .hasPrefix("env OLLAMA_HOST=http://[fe80::1]:11434 ollama launch opencode"))
+                       "env 'OLLAMA_HOST=http://localhost:11500' ollama launch qwen --model m")
+        // Quoted: zsh would take the brackets of an IPv6 address as a pattern ("no matches found").
+        let v6 = try XCTUnwrap(OllamaEndpoint.parse("[::1]:11434"))
+        XCTAssertEqual(try LocalModelLaunch(agent: .opencode, model: "m", endpoint: v6).command(),
+                       "env 'OLLAMA_HOST=http://[::1]:11434' ollama launch opencode --model m")
     }
 
     func testUnsafeNamesAndCloudAreRefused() throws {
@@ -47,6 +53,7 @@ final class LocalModelLaunchTests: XCTestCase {
         XCTAssertTrue(folders.contains("/custom/bin"))
         XCTAssertFalse(folders.contains("relative"))
         XCTAssertTrue(folders.contains("/Users/u/.claude/local"))
+        XCTAssertEqual(CLISearchPath.folders(home: "/Users/u", user: "u", path: nil).filter { $0 == "/etc/profiles/per-user/u/bin" }.count, 1)
         let present: Set<String> = ["/Users/u/.local/bin/claude", "/custom/bin/qwen", "/opt/homebrew/bin/ollama"]
         let agents = LocalModelLaunch.installedAgents(in: folders) { present.contains($0) }
         XCTAssertEqual(agents, [.claude, .qwen])
