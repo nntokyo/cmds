@@ -179,6 +179,9 @@ pane closes or it exits) while you type, or with something unsent for it, the co
 you: it says so and waits for your choice, and what you typed goes into the message box of the agent you pick. The
 tab you chose stays after cmds restarts. While the console is hidden or shows another tab, the chat reads nothing.
 
+The Chat tab's menu also lists the **Local Models** of your model server (Ollama, #1121), after the agents: pick one to
+talk to the model itself, without an agent. See [Local models](local-models.md#chat-with-a-local-model).
+
 Its **Workspaces** tab lists every workspace in the sidebar's order, under its group:
 
 - its name (a click goes to it; the one you are in is marked), its folder and branch, or its SSH host;

@@ -409,6 +409,14 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   and `answer: 0`). Its `local_panes` and `queue` show the mark and the typed launch; `agent.report` on that pane with a
   cost, limits and a session id shows them dropped and the session kept out of `agent.sessions`. Ending the fake (or a
   command finishing in the pane) ends the mark.
+- Chat with a local model (#1121): the stand-in also answers `POST /api/show` (details without `remote_host`) and
+  streams `POST /api/chat` as NDJSON (a slow one, about a word every half second, for Stop). `debug.console` with
+  `tab: "chat"`, then `llm_pick` (a second later: entering the tab starts the read of the server's lists), `llm_send`,
+  `llm_stop`, `llm_new`, `llm_draft` with `llm_key` (`return`, `option-return`) and `escape`; check the stand-in's log
+  for what was sent (no system prompt, the conversation so far) and the support folder's `local-chats` for what is
+  kept. A cloud model in `/api/tags` (`remote_host`) must not be listed. Never `defaults write` a setting into a
+  running instance's suite: its Settings refresh then reads a Keychain item, which hung the app and put up a
+  SecurityAgent dialog; set it before launch.
 - `debug.sidebar_width {width?}` (DEBUG builds) moves the sidebar's edge to `width` (omitted: only reads) and gives
   `{width, fitting, minimum, maximum}`: the width then, the narrowest its content allows and the limits. With a
   schedule whose name is 64 characters long, `fitting` must stay below `minimum` and every width from 180 to 420

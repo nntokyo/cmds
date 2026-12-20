@@ -14,8 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   focused terminal's folder. While it runs, its pane shows the model and "local" instead of an account (also in
   `cmds ls` and `cmds team`); its reports carry no cost and no account limits, account limits and switches leave it
   alone, and its conversations are never resumed on an account (not offered or listed in File › Recent Agent Sessions,
-  and a schedule that would continue one is refused; kept across restarts). Says why when Ollama, an agent or a local model is missing, the server does not answer, or
-  the launch cannot start.
+  and a schedule that would continue one is refused; kept across restarts). Says why when Ollama, an agent or a local
+  model is missing, the server does not answer, or the launch cannot start.
+- Chat with a local model (#1121): the console's Chat tab lists your model server's installed models (Ollama; not its
+  cloud models) after the agents. Picking one talks to the model directly: its reply as it is written, Stop, Copy on
+  each message and New Conversation. cmds adds no system prompt (a model's own from its Modelfile applies), sends only
+  to the server set, and keeps the conversation on this Mac per server and model (readable only by you).
 
 ## [0.160.0] - 2026-12-20
 
