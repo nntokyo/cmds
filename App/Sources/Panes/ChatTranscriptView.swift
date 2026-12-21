@@ -27,6 +27,8 @@ final class ChatTranscriptView: NSView {
     var pendingPath: (() -> String?)?
     /// What the pane allows the message box now (`ChatComposerView.State`), asked every refresh.
     var composerState: (() -> ChatComposerView.State)?
+    /// `composerState` for the once-a-second tick: may reuse the screen read last while the agent wrote nothing (#1158).
+    var tickComposerState: (() -> ChatComposerView.State)?
     let composer = ChatComposerView()
 
     static let pageSize = 200
@@ -710,7 +712,8 @@ final class ChatTranscriptView: NSView {
             onSessionChanged?()
             return
         }
-        updateComposer()
+        if let tickComposerState { composer.apply(tickComposerState()) } else if let composerState { composer.apply(composerState()) }
+        updateWorkingBadge()
         refresh()
     }
 

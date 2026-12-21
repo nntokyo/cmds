@@ -297,7 +297,8 @@ extension AppController {
             && pane.localModel == nil {
             guard pane.agentUsage?.agent == .claude || (pane.claudeAccount != nil && pane.agentActivity != .none),
                   let terminal = pane.terminal else { continue }
-            let screen = terminal.visibleText()
+            // Read again only after Claude Code wrote to its terminal (#1158); what is done with it is the same.
+            let screen = pane.limitScreenCache.value(terminal) { terminal.visibleText() }
             if carriesLimitLines(pane, screen: screen) { continue }
             guard let hit = ClaudeLimitDetector.detect(screen: screen, now: now, ignoring: pane.carriedLimitLines) else { continue }
             handleLimitHit(pane, hit, key: limitKey(.screen, account: currentAccount(of: pane)) + hit.line, now: now)

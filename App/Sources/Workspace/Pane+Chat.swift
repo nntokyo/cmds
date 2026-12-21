@@ -116,7 +116,8 @@ extension Pane {
     private var chatScreen: (agent: AgentKind, rows: [String], runs: [[StyleRun]]?, scrolled: Bool)? {
         guard let terminal, let agent = chatAgentInForeground else { return nil }
         if let bar = terminal.scrollbar(), bar.offset + bar.rows < bar.total { return (agent, [], nil, true) }
-        if let styled = terminal.visibleStyledRows() { return (agent, styled.map(\.text), styled.map(\.runs), false) }
+        let styled = chatReadsLastScreen ? chatScreenCache.value(terminal) { terminal.visibleStyledRows() } : terminal.visibleStyledRows()
+        if let styled { return (agent, styled.map(\.text), styled.map(\.runs), false) }
         return (agent, terminal.visibleText().components(separatedBy: "\n"), nil, false)
     }
 
@@ -142,6 +143,14 @@ extension Pane {
         guard let screen = chatScreen, !screen.scrolled else { return false }
         return ChatSendGate.mayPressReturn(rows: screen.rows, runs: screen.runs, agent: screen.agent, message: message,
                                            columns: terminal?.gridSize?.cols)
+    }
+
+    /// `chatComposerState` for the chat view's tick (#1158): the screen read last is taken again while the agent wrote
+    /// nothing to it since (`chatScreenCache`).
+    var chatComposerStateForTick: ChatComposerView.State {
+        chatReadsLastScreen = true
+        defer { chatReadsLastScreen = false }
+        return chatComposerState
     }
 
     /// What the chat's message box may do now: send only at the agent's idle prompt (`ChatSendGate`); its question
@@ -238,6 +247,7 @@ extension AppController {
         // Up / Down in the message box: this session's earlier messages (#693).
         view.composer.history = { [weak view] in view?.promptHistory ?? [] }
         view.composerState = { [weak pane] in pane?.chatComposerState ?? ChatComposerView.State() }
+        view.tickComposerState = { [weak pane] in pane?.chatComposerStateForTick ?? ChatComposerView.State() }
         view.turnClock = pane.chatTurnClock
         view.composer.onSend = { [weak self, weak pane, weak view] text in
             guard let self, let pane else { return false }

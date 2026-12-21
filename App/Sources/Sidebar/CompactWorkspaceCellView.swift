@@ -22,6 +22,9 @@ final class CompactWorkspaceCellView: NSTableCellView {
     private var accountKey: String?
     private var accountTitle: String?
     private var workspaceID: String?
+    /// Working (the dot pulses while seen and cmds is active, #1158).
+    private var pulsing = false
+    private lazy var visibility = AnimationVisibility(whileActive: true) { [weak self] in self?.applyPulse() }
 
     init() {
         super.init(frame: .zero)
@@ -82,8 +85,24 @@ final class CompactWorkspaceCellView: NSTableCellView {
         dot.isHidden = color == nil
         // Resolved again once the cell is in the window: it is filled in before (with the app's appearance, #1129).
         if let color { LayerColors.set(dot, background: color) }
-        let pulsing = AgentActivityStyle.isWorking(workspace)
-        if pulsing, dot.layer?.animation(forKey: "pulse") == nil {
+        pulsing = AgentActivityStyle.isWorking(workspace)
+        applyPulse()
+        numberLabel.textColor = AgentActivityStyle.needsUser(workspace) ? .labelColor : .secondaryLabelColor
+        statusKey = nil
+        tooltipText = nil
+        updateUsage(with: workspace)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        visibility.follow(window)
+    }
+
+    /// The working pulse: only while the row is seen and cmds is active (an unseen endless animation still commits
+    /// frames, #1158); started again when it is.
+    @MainActor
+    private func applyPulse() {
+        if pulsing, visibility.isLive, dot.layer?.animation(forKey: "pulse") == nil {
             let pulse = CABasicAnimation(keyPath: "opacity")
             pulse.fromValue = 1
             pulse.toValue = 0.25
@@ -91,13 +110,9 @@ final class CompactWorkspaceCellView: NSTableCellView {
             pulse.autoreverses = true
             pulse.repeatCount = .infinity
             dot.layer?.add(pulse, forKey: "pulse")
-        } else if !pulsing {
+        } else if !pulsing || !visibility.isLive {
             dot.layer?.removeAnimation(forKey: "pulse")
         }
-        numberLabel.textColor = AgentActivityStyle.needsUser(workspace) ? .labelColor : .secondaryLabelColor
-        statusKey = nil
-        tooltipText = nil
-        updateUsage(with: workspace)
     }
 
     /// Called for every usage sample; touches layers/tooltips only when they change.

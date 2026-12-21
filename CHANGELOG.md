@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Less work while nothing is seen (Refs #1158): the sidebar's working pulse and sliding progress bar stop while the
+  window is covered or cmds is in the background, and the working spinner and a pane's attention ring stop while the
+  window is covered; all start again as soon as it shows. Sidebar rows catch up with usage figures when the window shows
+  instead of on every sample while covered, and the agent and account-limit tooltips are built again only when their
+  figures change or a minute passes (reset times and windows are told to the minute). With no cmds window on screen, no
+  phone connected and the menu bar dashboard closed, ports, branches and CPU are read every 6 seconds instead of 2. The
+  chat view and the usage-limit scan read an agent's screen again only after it wrote to its terminal.
+
 ## [0.165.0] - 2026-12-21
 
 ### Fixed

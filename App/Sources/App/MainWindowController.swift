@@ -663,6 +663,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) {
         controller.windowDidBecomeKey()
     }
+
+    /// Seen again: the sidebar rows catch up with the samples taken while covered (#1158).
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        if window?.occlusionState.contains(.visible) == true { sidebar.updateRowsIfStale() }
+    }
 }
 
 /// The console's split (#1118): tells when the user lets go of its divider, and what changed. NSSplitView tracks a

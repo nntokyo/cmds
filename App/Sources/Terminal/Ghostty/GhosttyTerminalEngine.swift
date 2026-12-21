@@ -78,6 +78,23 @@ final class GhosttyTerminalSurface: TerminalSurface {
         return (Int(size.rows), Int(size.columns))
     }
 
+    /// The pty's modification time (`stat` of its tty, updated by every write of the program to it, #1158).
+    var outputStamp: UInt64? {
+        if ttyPath == nil, let surface = surfaceView.surface {
+            let name = ghostty_surface_tty_name(surface)
+            defer { ghostty_string_free(name) }
+            if let pointer = name.ptr, name.len > 0 {
+                let path = String(decoding: UnsafeRawBufferPointer(start: pointer, count: Int(name.len)), as: UTF8.self)
+                ttyPath = path.hasPrefix("/") ? path : "/dev/" + path
+            }
+        }
+        guard let ttyPath else { return nil }
+        var info = stat()
+        guard stat(ttyPath, &info) == 0 else { return nil }
+        return UInt64(max(0, info.st_mtimespec.tv_sec)) * 1_000_000_000 + UInt64(max(0, info.st_mtimespec.tv_nsec))
+    }
+    private var ttyPath: String?
+
     var foregroundProcessGroupID: pid_t? {
         guard let surface = surfaceView.surface else { return nil }
         let pgid = ghostty_surface_foreground_pid(surface) // tcgetpgrp of the pty, 0 when unknown

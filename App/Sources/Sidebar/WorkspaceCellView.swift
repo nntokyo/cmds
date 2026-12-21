@@ -38,6 +38,9 @@ final class WorkspaceCellView: NSTableCellView {
     /// A listening port was clicked (the sidebar opens it in a browser split of the workspace; #171).
     var onOpenPort: ((_ workspaceID: String, _ port: Int) -> Void)?
     private var workspaceID: String?
+    /// The agent works: the spinner turns while the window is seen (an unseen one still commits frames, #1158).
+    private var spinnerWanted = false
+    private lazy var spinnerVisibility = AnimationVisibility(whileActive: false) { [weak self] in self?.applySpinner() }
 
     /// Holds the state dot or, while the agent works, a small spinner (the slot keeps its width so the title never moves).
     private let indicator = NSView()
@@ -71,6 +74,24 @@ final class WorkspaceCellView: NSTableCellView {
     private var agentRow = NSStackView()
     private var agentKey: String?
     private var agentTooltip: String?
+    /// What the agent tooltip was built from, and its parts (`updateAgent`).
+    private struct TooltipPane: Equatable {
+        var id: String
+        var usage: AgentUsage
+        var localModel: String?
+        var account: String?
+        var shown: Bool
+        var age: String
+    }
+    private struct TooltipLimits: Equatable {
+        var name: String
+        var windows: [UsageLimit]
+        var minute: Int
+    }
+    private var tooltipPanes: [TooltipPane] = []
+    private var tooltipPaneBlocks: [String] = []
+    private var tooltipLimits: TooltipLimits?
+    private var tooltipLimitsBlock: String?
     private let notificationLabel = NSTextField(wrappingLabelWithString: "")
     /// The workspace's progress report (OSC 9;4) along the row's bottom edge.
     private let progressStrip = ProgressStripView()
@@ -240,6 +261,17 @@ final class WorkspaceCellView: NSTableCellView {
         super.viewDidMoveToWindow()
         agentKey = nil
         usageKey = nil
+        spinnerVisibility.follow(window)
+    }
+
+    /// The spinner while the agent works and the window is seen; stopped (hidden, the dot stays hidden) otherwise.
+    @MainActor
+    private func applySpinner() {
+        if spinnerWanted, spinnerVisibility.isLive {
+            spinner.startAnimation(nil)
+        } else {
+            spinner.stopAnimation(nil)
+        }
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -351,11 +383,11 @@ final class WorkspaceCellView: NSTableCellView {
     /// Dot / spinner and the state text. The spinner runs only while the agent works.
     @MainActor
     private func applyState(_ workspace: Workspace) {
-        if AgentActivityStyle.isWorking(workspace) {
+        spinnerWanted = AgentActivityStyle.isWorking(workspace)
+        applySpinner()
+        if spinnerWanted {
             dot.isHidden = true
-            spinner.startAnimation(nil)
         } else {
-            spinner.stopAnimation(nil)
             let color = AgentActivityStyle.dotColor(for: workspace)
             dot.isHidden = color == nil
             if let color { LayerColors.set(dot, background: color) }
@@ -511,22 +543,38 @@ final class WorkspaceCellView: NSTableCellView {
             agentLabel.attributedStringValue = Self.agentText(figures, stale: usage.isStale, others: 0)
         }
         let now = Date()
-        var blocks = workspace.agentPanes.compactMap { pane -> String? in
+        // Built again only for what changed (#1158): a pane's figures or their age, the account's limits or the minute
+        // (reset times and windows are told to the minute).
+        let panes = workspace.agentPanes.compactMap { pane -> TooltipPane? in
             guard let usage = pane.agentUsage else { return nil }
-            let account = pane.localModel.map { [String(localized: "Local model: \($0.launch.model)", comment: "sidebar agent tooltip (#1121)")] }
-                ?? pane.claudeAccount.map { [String(localized: "Account: \($0)")] } ?? []
-            // The last few tool calls (#1096): what the agent is doing, at a glance.
-            let recent = usage.isStale ? [] : (usage.steps ?? []).suffix(4).map(\.summary)
-            let steps = recent.isEmpty ? [] : [String(localized: "Recent steps: \(recent.joined(separator: " → "))",
-                                                      comment: "sidebar agent tooltip (#1096)")]
-            return (AgentFormat.detailLines(usage, now: now, strings: .localized) + steps + account + [pane.id == primary.pane.id ? String(localized: "Pane \(pane.id) (shown)") : String(localized: "Pane \(pane.id)")])
-                .joined(separator: "\n")
+            return TooltipPane(id: pane.id, usage: usage, localModel: pane.localModel?.launch.model, account: pane.claudeAccount,
+                               shown: pane.id == primary.pane.id,
+                               age: AgentFormat.age(usage.updatedAt, now: now, strings: .localized))
         }
-        if let limits = AppController.shared.accountLimits(of: primary.pane, agent: usage.agent, now: now) {
-            blocks.append(([String(localized: "\(limits.displayName) account")] + AgentFormat.limitLines(limits.limits, now: now, strings: .localized))
-                          .joined(separator: "\n"))
+        if panes != tooltipPanes {
+            tooltipPanes = panes
+            tooltipPaneBlocks = panes.map { pane in
+                let usage = pane.usage
+                let account = pane.localModel.map { [String(localized: "Local model: \($0)", comment: "sidebar agent tooltip (#1121)")] }
+                    ?? pane.account.map { [String(localized: "Account: \($0)")] } ?? []
+                // The last few tool calls (#1096): what the agent is doing, at a glance.
+                let recent = usage.isStale ? [] : (usage.steps ?? []).suffix(4).map(\.summary)
+                let steps = recent.isEmpty ? [] : [String(localized: "Recent steps: \(recent.joined(separator: " → "))",
+                                                          comment: "sidebar agent tooltip (#1096)")]
+                return (AgentFormat.detailLines(usage, now: now, strings: .localized) + steps + account + [pane.shown ? String(localized: "Pane \(pane.id) (shown)") : String(localized: "Pane \(pane.id)")])
+                    .joined(separator: "\n")
+            }
         }
-        let tooltip = blocks.joined(separator: "\n\n")
+        let limits = AppController.shared.accountLimits(of: primary.pane, agent: usage.agent, now: now)
+        let limitsKey = limits.map { TooltipLimits(name: $0.displayName, windows: $0.limits, minute: Int(now.timeIntervalSince1970 / 60)) }
+        if limitsKey != tooltipLimits {
+            tooltipLimits = limitsKey
+            tooltipLimitsBlock = limits.map {
+                ([String(localized: "\($0.displayName) account")] + AgentFormat.limitLines($0.limits, now: now, strings: .localized))
+                    .joined(separator: "\n")
+            }
+        }
+        let tooltip = (tooltipPaneBlocks + [tooltipLimitsBlock].compactMap { $0 }).joined(separator: "\n\n")
         if tooltip != agentTooltip {
             agentTooltip = tooltip
             agentLabel.toolTip = tooltip

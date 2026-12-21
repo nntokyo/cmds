@@ -98,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A hung main thread is sampled into <support dir>/hangs, and pings say it is busy.
         HangWatchdog.shared.start(supportDirectory: CmdsEnv.supportDirectoryURL())
         metadataMonitor = MetadataMonitor(controller: controller)
+        metadataMonitor.isWatched = { Self.usageIsWatched() }
         metadataMonitor.start()
         apiServer = APIServer(controller: controller)
         apiServer?.start()
@@ -239,6 +240,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Brings the main window forward (menu bar item); on workspace `id` if given, at `pane` (the reply panel's, #213)
     /// or else its pane that needs the user if there is one.
+    /// Someone sees the usage figures and agent states now (`MetadataMonitor.isWatched`, #1158): a cmds window (not a
+    /// panel, a menu or the menu bar item) at least partly on screen, a connected phone, or the menu bar dashboard.
+    private static func usageIsWatched() -> Bool {
+        if SyncServer.shared.hasAuthenticatedClients || MenuBarStatusItem.shared?.menuIsOpen == true { return true }
+        return NSApp.windows.contains { window in
+            window.isVisible && !(window is NSPanel) && window.level == .normal && window.occlusionState.contains(.visible)
+        }
+    }
+
     private func showWorkspace(id: String?, pane paneID: String? = nil) {
         NSApp.activate()
         windowController.showWindow(nil)

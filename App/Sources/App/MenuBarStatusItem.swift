@@ -23,7 +23,7 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         item.view = dashboard
         return item
     }()
-    private var menuIsOpen = false
+    private(set) var menuIsOpen = false
     private var appliedCounts: Counts?
     /// Turns the spinners (status bar badge, working workspaces in the open menu) while agents work.
     private var spinner: Timer?

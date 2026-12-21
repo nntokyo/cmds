@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Darwin
 import CmdsCore
 import os
@@ -63,9 +63,21 @@ final class GitSummaryCache: @unchecked Sendable {
 private let metadataLog = Logger(subsystem: "tokyo.n-n.cmds", category: "metadata")
 
 /// Periodically refreshes git branches, listening ports and CPU/memory (per workspace and machine-wide)
-/// on a background queue. One process scan feeds both ports and usage.
+/// on a background queue. One process scan feeds both ports and usage. Every `interval` while someone looks
+/// (`isWatched`); every `unwatchedInterval` otherwise (#1158): the scan also ends agents whose process exited and reads
+/// Codex's state and the screens' limit lines, which a notification or a switch waits for, so it never stops.
 @MainActor
 final class MetadataMonitor {
+    /// Between scans while no cmds window is seen, no phone is connected and the menu bar dashboard is closed.
+    static let unwatchedInterval: TimeInterval = 6
+    /// Whether anyone sees the figures now (AppDelegate: a window on screen, a phone, the menu bar dashboard).
+    var isWatched: () -> Bool = { true }
+    private var interval: TimeInterval = 2
+    /// When the last scan started (system uptime).
+    private var lastScanAt: TimeInterval = -.infinity
+    /// Whether the last tick found someone watching (scans at the slow pace while false).
+    private var watched = true
+    private var observers: [NSObjectProtocol] = []
     private let controller: AppController
     private let scanner: ProcessScanner
     private let systemSampler = SystemSampler()
@@ -82,10 +94,23 @@ final class MetadataMonitor {
 
     func start(interval: TimeInterval = 2) {
         timer?.invalidate()
+        self.interval = interval
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated { self?.tick() }
         }
         timer?.tolerance = 0.5
+        // Seen again (a window uncovered, cmds brought forward): current at once, not at the next slow scan.
+        if observers.isEmpty {
+            let watch: @Sendable (Notification) -> Void = { [weak self] _ in
+                MainActor.assumeIsolated { self?.watchedAgain() }
+            }
+            observers = [
+                NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil,
+                                                       queue: .main, using: watch),
+                NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
+                                                       queue: .main, using: watch),
+            ]
+        }
         refresh()
         // CPU figures need two samples; take the second one soon rather than a full interval later.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -96,10 +121,27 @@ final class MetadataMonitor {
     func stop() {
         timer?.invalidate()
         timer = nil
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers = []
+    }
+
+    /// The timer: a scan every `interval` while watched, else every `unwatchedInterval` (a tick's slack allowed).
+    private func tick() {
+        watched = isWatched()
+        if !watched, ProcessInfo.processInfo.systemUptime - lastScanAt < Self.unwatchedInterval - interval / 2 { return }
+        refresh()
+    }
+
+    /// A window's visibility changed or cmds became active: back from the slow pace, scan now.
+    private func watchedAgain() {
+        guard timer != nil, !watched, isWatched() else { return }
+        watched = true
+        refresh()
     }
 
     func refresh() {
         guard !scanning else { return }
+        lastScanAt = ProcessInfo.processInfo.systemUptime
         // Runs without workspaces too: the sidebar footer shows machine-wide usage regardless.
         // Remote workspaces (focused SSH pane): their cwd is on the server, never look it up here.
         let directories = Dictionary(uniqueKeysWithValues: controller.workspaces.map {

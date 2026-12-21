@@ -164,6 +164,8 @@ final class SyncServer {
     /// `CMDS_SYNC_PORT` is set: never fall back to another port.
     private var portIsFixed = false
     private(set) var clients: [UUID: Client] = [:]
+    /// A paired phone is connected now (it shows the usage figures, so the metadata scan keeps its pace, #1158).
+    var hasAuthenticatedClients: Bool { clients.values.contains(where: \.authenticated) }
     private var changesCancellable: AnyCancellable?
     private var usageCancellable: AnyCancellable?
     private var usageStateScheduled = false

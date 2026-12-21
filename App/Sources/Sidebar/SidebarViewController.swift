@@ -628,14 +628,37 @@ final class SidebarViewController: NSViewController {
     private var selectedRowShown: String?
 
     /// New resource-usage sample: refresh the usage line of visible rows and the footer. No reload, no
-    /// height changes (the usage line's visibility does not depend on the values), selection untouched.
+    /// height changes (the usage line's visibility does not depend on the values), selection untouched. While the window
+    /// is covered or off screen the rows wait (`updateRowsIfStale`, when it shows again, #1158).
     func updateUsage() {
+        if let window = view.window, !window.occlusionState.contains(.visible) {
+            rowsStale = true
+        } else {
+            updateRowUsage()
+        }
+        updateFooterUsage()
+    }
+
+    /// Rows not brought up to date while the window was not seen (`updateUsage`).
+    private var rowsStale = false
+
+    /// The window shows again (`MainWindowController`), or a debug reader is about to read a row.
+    func updateRowsIfStale() {
+        guard rowsStale else { return }
+        updateRowUsage()
+    }
+
+    private func updateRowUsage() {
+        rowsStale = false
         for (row, item) in rows.enumerated() {
             guard let id = item.workspaceID, let workspace = controller.workspace(id: id) else { continue }
             let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false)
             (cell as? WorkspaceCellView)?.updateUsage(with: workspace)
             (cell as? CompactWorkspaceCellView)?.updateUsage(with: workspace)
         }
+    }
+
+    private func updateFooterUsage() {
         let limits = AppSettings.shared.sidebar(.footerLimits) ? controller.activeAgentLimits() : []
         usageFooter.setShowsSystem(AppSettings.shared.sidebar(.footerSystem))
         let keepAwake = KeepAwakeManager.shared.status
@@ -772,6 +795,7 @@ final class SidebarViewController: NSViewController {
 
     /// For `debug.sidebar_row`: the workspace row's branch line, tooltip and picture.
     func debugRow(workspaceID: String) -> (branch: String?, branchToolTip: String?, notification: String?, png: Data?)? {
+        updateRowsIfStale()
         guard let row = rows.firstIndex(where: { $0.workspaceID == workspaceID }),
               let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: true) as? WorkspaceCellView else { return nil }
         return cell.debugRow()

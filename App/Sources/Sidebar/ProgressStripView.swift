@@ -3,7 +3,8 @@ import CmdsCore
 
 /// A thin bar under a sidebar row: the workspace's progress report (OSC 9;4, `TerminalProgress`). The accent colour
 /// fills the percent done; red for a failure; a short segment sliding back and forth while how far is unknown (a Core
-/// Animation layer animation: no redraws on the main thread); dimmed while paused. Hidden without a report.
+/// Animation layer animation: no redraws on the main thread; only while seen and cmds is active, `AnimationVisibility`,
+/// #1158); dimmed while paused. Hidden without a report.
 @MainActor
 final class ProgressStripView: NSView {
     static let height: CGFloat = 2
@@ -11,6 +12,7 @@ final class ProgressStripView: NSView {
     private let track = CALayer()
     private let fill = CALayer()
     private static let slideKey = "cmds.slide"
+    private lazy var visibility = AnimationVisibility(whileActive: true) { [weak self] in self?.update() }
 
     var progress: TerminalProgress? {
         didSet { if progress != oldValue { update() } }
@@ -33,6 +35,11 @@ final class ProgressStripView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        visibility.follow(window)
+    }
 
     override func layout() {
         super.layout()
@@ -61,7 +68,10 @@ final class ProgressStripView: NSView {
         if progress.state == .indeterminate {
             let width = max(bounds.width * 0.25, 12)
             fill.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
-            if fill.animation(forKey: Self.slideKey) == nil || fill.bounds.width != width {
+            // Unseen: the segment rests at the start (started again once seen).
+            if !visibility.isLive {
+                fill.removeAnimation(forKey: Self.slideKey)
+            } else if fill.animation(forKey: Self.slideKey) == nil || fill.bounds.width != width {
                 let slide = CABasicAnimation(keyPath: "position.x")
                 slide.fromValue = width / 2
                 slide.toValue = max(bounds.width - width / 2, width / 2)
