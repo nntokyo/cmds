@@ -114,6 +114,7 @@ final class MetadataMonitor {
 
     /// The timer: a scan every tick at the full pace, else every `ScanPace.quietInterval` (`ScanPace.due`).
     private func tick() {
+        // A parked Codex hook keeps `needsTimelyScan` true: its scan comes at this pace, never faster.
         watched = isWatched() || controller.needsTimelyScan()
         guard ScanPace.due(watched: watched, sinceLastScan: ProcessInfo.processInfo.systemUptime - lastScanAt,
                            interval: interval) else { return }
@@ -126,9 +127,10 @@ final class MetadataMonitor {
         guard timer != nil else { return }
         let stale = !watched || ProcessInfo.processInfo.systemUptime - lastScanAt >= interval / 2
         watched = true
-        guard stale, !scanning else { return }
+        guard stale else { return }
+        // A scan under way reports the catch-up when it is applied; else one starts now.
         catchingUp = true
-        refresh()
+        if !scanning { refresh() }
     }
 
     func refresh() {

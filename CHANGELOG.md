@@ -29,10 +29,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the window is covered or cmds is in the background (the bar shows dimmed at full width), and the working spinner and a
   pane's attention ring rest while the window is covered (the row shows the working dot instead); all move again as soon
   as the window shows. Rows catch up with CPU, memory and agent figures when the window shows rather than on every
-  sample while covered, and the agent and account-limit tooltips are built again only when what they say changes. While
-  cmds is quiet and unseen (no window on screen, no agent working, no Codex, no phone or menu bar menu, no recent
-  request from the `cmds` CLI or an agent), ports, branches, CPU and memory refresh every 6 seconds instead of 2; they
-  are read again at once when a window shows. The chat view and the usage-limit check read an agent's screen again only
+  sample while covered, and the agent and account-limit tooltips are built again only when what they say changes. When
+  cmds is fully quiet and unseen (no window on screen, no agent working, no Codex, no phone or menu bar menu, no recent
+  request from the `cmds` CLI, an agent's hooks or status line), ports, branches, CPU and memory refresh every 6 seconds
+  instead of 2 and are read again at once when a window shows; with agents at work this rarely happens. The chat view and the usage-limit check read an agent's screen again only
   after it wrote to its terminal (and at least every 2 seconds).
 
 ## [0.165.0] - 2026-12-21

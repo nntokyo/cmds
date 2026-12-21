@@ -275,8 +275,13 @@ Code: `Workspace/MetadataMonitor.swift`, `SystemSampler.swift`; math in `CmdsCor
   pane, no parked Codex hook and no socket API request in the last 30 s (`AppController.needsTimelyScan`: the CLI, MCP
   tools and orchestrating agents polling `list_agents` / `list_ports`). A window showing, cmds becoming active, the menu
   bar menu opening or a phone signing in scan at once (`MetadataMonitor.noteWatched`); the Dashboard window is
-  refreshed when that scan is applied. A Codex hook no pane matches yet is parked for up to 10 s, a scan started, and
-  replayed after it (`AppController.replayParkedCodexHooks`).
+  refreshed when that scan is applied. In practice the 6 s pace is rare: agents' hooks and status-line reports,
+  CLI/MCP polling and an open Codex pane all keep the 2 s pace; it applies to a Mac where cmds sits unseen with idle
+  agents. A Codex hook no pane matches yet is parked (`CmdsCore` `CodexHookParking`; the scan keeps its 2 s pace while
+  one waits, never faster), the event is replayed after a scan finds its pane (the last event per
+  pane only, and never over a hook the pane had since), and one still unmatched after two scans is dropped, with later
+  events of its session and folder dropped at once for 10 s (an external Codex on the shared daemon, two panes in one
+  folder). A parked event goes to the only Codex pane in its folder only when that is its `CMDS_PANE_ID`.
 - While the main window is covered the sidebar rows skip the samples and catch up when it shows
   (`SidebarViewController.updateRowsIfStale`). The rows' agent and account-limit tooltips are built again only when
   what they say changes (`Memo`; the limit lines' time-dependent parts from `AgentFormat.limitLinesClock`: whole

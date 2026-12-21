@@ -264,15 +264,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// tooltip or the menu bar item), a connected phone, or the menu bar menu open.
     private static func usageIsWatched() -> Bool {
         if SyncServer.shared.hasAuthenticatedClients || MenuBarStatusItem.shared?.menuIsOpen == true { return true }
-        return NSApp.windows.contains { window in
-            window.isSeen && ((window.level == .normal && !(window is NSPanel)) || window is ReplyPanelWindow)
-        }
+        return NSApp.windows.contains(where: showsUsage)
+    }
+
+    /// A window whose being seen counts (`usageIsWatched`).
+    private static func showsUsage(_ window: NSWindow) -> Bool {
+        window.isSeen && ((window.level == .normal && !(window is NSPanel)) || window is ReplyPanelWindow)
     }
 
     /// Wires the metadata scan to what tells someone looks again, and the Dashboard to the catch-up scan.
     private func watchForUsageViewers(_ monitor: MetadataMonitor) {
         monitor.isWatched = { Self.usageIsWatched() }
-        controller.requestMetadataScan = { [weak monitor] in monitor?.refresh() }
         monitor.onCatchUp = {
             // Only an open Dashboard (asking `shared` would make one).
             guard NSApp.windows.contains(where: { $0.identifier?.rawValue == "cmds.dashboard" && $0.isSeen }) else { return }
@@ -280,8 +282,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let seen: @Sendable (Notification) -> Void = { [weak monitor] note in
             MainActor.assumeIsolated {
-                // A window that went out of sight says nothing.
-                if let window = note.object as? NSWindow, !window.isSeen { return }
+                // Only a window that counts and came into sight (not a tooltip, a menu or one that went away).
+                if let window = note.object as? NSWindow, !Self.showsUsage(window) { return }
                 monitor?.noteWatched()
             }
         }
