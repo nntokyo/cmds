@@ -25,9 +25,14 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     }()
     private var menuIsOpen = false
     private var appliedCounts: Counts?
-    /// Turns the spinners (status bar badge, working workspaces in the open menu) while agents work.
-    private var spinner: Timer?
-    private var phase = 0.0
+    /// One timer (#1157) turns the spinners (status bar badge, working workspaces in the open menu) while agents work
+    /// and pulses the assistant's dot while it listens.
+    private var animator: Timer?
+    private var spinning = false
+    private var pulsing = false
+    /// The spinner's frame, 0..<`steps`.
+    private var spinnerStep = 0
+    private var phase: Double { Double(spinnerStep) / Double(Self.steps) }
     private var workingMenuItems: [NSMenuItem] = []
     /// State of each workspace item in the open menu, to redraw its mark when it is highlighted.
     private var itemStates: [ObjectIdentifier: MenuBarSummary.State] = [:]
@@ -42,13 +47,33 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         /// The voice assistant (#243): nil off, else whether it is paused.
         var assistantPaused: Bool?
     }
-    /// Pulses the assistant's dot while it listens.
-    private var assistantPulse: Timer?
-    private var assistantPhase = 0.0
+    /// The pulse's frame, 0..<`pulseSteps`.
+    private var pulseStep = 0
 
-    /// One spinner turn takes this long, in `steps` frames.
+    /// One spinner turn takes this long, in `steps` frames; one pulse of the assistant's dot `pulseSteps` frames.
     private static let turn: TimeInterval = 1.2
     private static let steps = 8
+    private static let pulseSteps = 16
+    /// A frame's time while cmds is in front or the menu is open; behind other apps every other frame is skipped
+    /// (#1157: the same speed, about 3 instead of 7 redraws a second).
+    private static let frame: TimeInterval = turn / Double(steps)
+    private static let backgroundFrameSkip = 2
+
+    /// The status bar pictures drawn so far (#1157), by spinner and pulse frame, for `frameLook`: frames are drawn once
+    /// and reused while the counts, the menu bar's appearance, scale and colour space and the accent colour stay.
+    private struct FrameKey: Hashable {
+        var spinner: Int
+        var pulse: Int
+    }
+    private struct FrameLook: Equatable {
+        var counts: Counts
+        var appearance: NSAppearance.Name
+        var scale: CGFloat
+        var colorSpace: NSColorSpace
+    }
+    private var frames: [FrameKey: NSImage] = [:]
+    private var frameLook: FrameLook?
+    private var appearanceObservation: NSKeyValueObservation?
 
     /// `showWorkspace` brings the main window forward, on a workspace if one is given, at a pane if one is given (else
     /// at the workspace's pane that waits).
@@ -86,6 +111,12 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
                                                                 object: nil)
         }
         screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0  // launched with the displays off
+        // Fewer frames while cmds is behind other apps (#1157); a new accent colour draws the frames again.
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(activeChanged), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(systemColorsChanged),
+                                               name: NSColor.systemColorsDidChangeNotification, object: nil)
         settingsChanged()
     }
 
@@ -97,13 +128,28 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
             menu.delegate = self
             item.menu = menu
             self.item = item
+            // The menu bar turns dark or light (wallpaper, appearance setting): the frames are drawn again.
+            appearanceObservation = item.button?.observe(\.effectiveAppearance) { [weak self] _, _ in
+                Task { @MainActor in self?.drawStatusImage() }
+            }
         } else if !AppSettings.shared.showInMenuBar, let item {
+            appearanceObservation = nil
             NSStatusBar.system.removeStatusItem(item)
             self.item = nil
+            frames = [:]
+            frameLook = nil
         }
         appliedCounts = nil
         update()
-        if item == nil { updateSpinner(working: false) }
+        if item == nil { updateAnimation(working: false, assistantPaused: nil) }
+    }
+
+    @objc private func activeChanged() { scheduleAnimator() }
+
+    @objc private func systemColorsChanged() {
+        frames = [:]
+        frameLook = nil
+        drawStatusImage()
     }
 
     @objc private func assistantChanged() { update() }
@@ -112,27 +158,6 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     private var assistantPaused: Bool? {
         guard #available(macOS 26.0, *), let assistant = AssistantController.shared, assistant.isOn else { return nil }
         return assistant.isPaused
-    }
-
-    /// A slow pulse of the assistant's dot while it listens (not with Reduce Motion or the animation off).
-    private func updateAssistantPulse(_ paused: Bool?) {
-        let animate = paused == false && item != nil && AppSettings.shared.menuBar(.animation)
-            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !unseen
-        if animate, assistantPulse == nil {
-            let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.assistantPhase = (self.assistantPhase + 0.15 / 2.4).truncatingRemainder(dividingBy: 1)
-                    self.drawStatusImage()
-                }
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            assistantPulse = timer
-        } else if !animate, let timer = assistantPulse {
-            timer.invalidate()
-            assistantPulse = nil
-            assistantPhase = 0
-        }
     }
 
     /// The displays sleep (the screen locks after it, or not) / another user's session is in front (#638).
@@ -182,8 +207,7 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
                             working: settings.menuBar(.workingBadge) ? summary.workingCount : 0,
                             warning: settings.menuBar(.warningDot) ? AgentOverview.warning(controller) : nil,
                             assistantPaused: assistantPaused)
-        updateSpinner(working: counts.working > 0)
-        updateAssistantPulse(counts.assistantPaused)
+        updateAnimation(working: counts.working > 0, assistantPaused: counts.assistantPaused)
         guard counts != appliedCounts else { return }
         appliedCounts = counts
         drawStatusImage()
@@ -192,35 +216,90 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         button.toolTip = description
     }
 
+    /// Shows the frame for the counts and the spinner's and pulse's step, drawn once and then reused (#1157); the
+    /// button gets a new image only when the frame changes.
     private func drawStatusImage() {
         guard let button = item?.button, let counts = appliedCounts else { return }
-        let assistant = counts.assistantPaused.map { paused in
-            (alpha: paused ? 0.8 : 0.65 + 0.35 * CGFloat(sin(assistantPhase * 2 * .pi) + 1) / 2, paused: paused)
+        let look = FrameLook(counts: counts, appearance: button.effectiveAppearance.name,
+                             scale: button.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2,
+                             colorSpace: button.window?.colorSpace ?? .sRGB)
+        if look != frameLook {
+            frames = [:]
+            frameLook = look
         }
-        button.image = MenuBarIcon.statusImage(needingUser: counts.needingUser, working: counts.working, phase: phase,
-                                               warning: counts.warning != nil, assistant: assistant)
-    }
-
-    /// Runs the spinner timer while agents work, unless the user turned the animation off (Settings › Menu Bar) or asked
-    /// for reduced motion: then the arc stands still.
-    private func updateSpinner(working: Bool) {
-        let animate = working && item != nil && AppSettings.shared.menuBar(.animation)
-            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !unseen
-        if animate, spinner == nil {
-            let timer = Timer(timeInterval: Self.turn / Double(Self.steps), repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.advanceSpinner() }
+        let key = FrameKey(spinner: counts.working > 0 ? spinnerStep : 0,
+                           pulse: counts.assistantPaused == false ? pulseStep : 0)
+        let image: NSImage
+        if let frame = frames[key] {
+            image = frame
+        } else {
+            let assistant = counts.assistantPaused.map { paused in
+                (alpha: Self.assistantAlpha(paused: paused, step: key.pulse), paused: paused)
             }
-            RunLoop.main.add(timer, forMode: .common)  // also while the menu is open
-            spinner = timer
-        } else if !animate, let timer = spinner {
-            timer.invalidate()
-            spinner = nil
+            image = MenuBarIcon.statusFrame(needingUser: counts.needingUser, working: counts.working, phase: phase,
+                                            warning: counts.warning != nil, assistant: assistant,
+                                            appearance: button.effectiveAppearance, scale: look.scale, colorSpace: look.colorSpace)
+            frames[key] = image
         }
+        if button.image !== image { button.image = image }
     }
 
-    private func advanceSpinner() {
-        phase = (phase + 1 / Double(Self.steps)).truncatingRemainder(dividingBy: 1)
+    /// The assistant dot's opacity: steady while paused, else pulsing gently with the pulse's frame.
+    private static func assistantAlpha(paused: Bool, step: Int) -> CGFloat {
+        paused ? 0.8 : 0.65 + 0.35 * CGFloat(sin(Double(step) / Double(pulseSteps) * 2 * .pi) + 1) / 2
+    }
+
+    /// Turns the spinner while agents work and pulses the assistant's dot while it listens, unless the user turned the
+    /// animation off (Settings › Menu Bar) or asked for reduced motion, or nobody can see the menu bar: then the
+    /// arc stands still.
+    private func updateAnimation(working: Bool, assistantPaused: Bool?) {
+        let animate = item != nil && AppSettings.shared.menuBar(.animation)
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !unseen
+        spinning = animate && working
+        let pulse = animate && assistantPaused == false
+        if !pulse, pulsing { pulseStep = 0 }
+        pulsing = pulse
+        scheduleAnimator()
+    }
+
+    /// Every frame while cmds is in front or the menu is open, every other one otherwise (#1157).
+    private var animatorInterval: TimeInterval {
+        #if DEBUG
+        let front = debugFront ?? (NSApp.isActive || menuIsOpen)
+        #else
+        let front = NSApp.isActive || menuIsOpen
+        #endif
+        return front ? Self.frame : Self.frame * Double(Self.backgroundFrameSkip)
+    }
+    #if DEBUG
+    /// `debug.menubar_animation` `front` / `back` (#1157): the frame rate as with cmds in front or behind, without
+    /// activating the test instance; `auto` follows the app again.
+    private var debugFront: Bool?
+    #endif
+
+    private func scheduleAnimator() {
+        guard spinning || pulsing else {
+            animator?.invalidate()
+            animator = nil
+            return
+        }
+        let interval = animatorInterval
+        if let animator, animator.timeInterval == interval { return }
+        animator?.invalidate()
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.advanceAnimation() }
+        }
+        timer.tolerance = interval / 10
+        RunLoop.main.add(timer, forMode: .common)  // also while the menu is open
+        animator = timer
+    }
+
+    private func advanceAnimation() {
+        let skip = Int((animatorInterval / Self.frame).rounded())
+        if spinning { spinnerStep = (spinnerStep + skip) % Self.steps }
+        if pulsing { pulseStep = (pulseStep + skip) % Self.pulseSteps }
         drawStatusImage()
+        guard spinning else { return }
         for item in workingMenuItems {
             item.image = MenuBarIcon.stateImage(.working, phase: phase, highlighted: item === highlightedItem)
         }
@@ -257,11 +336,13 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     /// The reply panel closes: the menu may open it on another workspace.
     func menuWillOpen(_ menu: NSMenu) {
         menuIsOpen = true
+        scheduleAnimator()
         MenuBarReplyPanel.current?.close()
     }
 
     func menuDidClose(_ menu: NSMenu) {
         menuIsOpen = false
+        scheduleAnimator()
         workingMenuItems = []
         itemStates = [:]
         highlightedItem = nil
@@ -479,8 +560,13 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
 extension MenuBarStatusItem {
     /// The rows the menu would show now (`debug.menubar_reply` with action `menu`).
     /// `debug.menubar_animation`: whether the spinner and the pulse run; `sleep` / `wake` post the displays'
-    /// notifications as macOS would (#638; nothing on the screen changes).
-    func debugAnimation(_ action: String?) -> JSONValue {
+    /// notifications as macOS would (#638; nothing on the screen changes); `frames` writes the frames (`debugFrames`).
+    func debugAnimation(_ action: String?, dir: String? = nil) -> JSONValue {
+        if action == "frames", let dir { return debugFrames(dir: dir) }
+        if let action, let front = ["front": true, "back": false, "auto": nil as Bool?][action] {
+            debugFront = front
+            scheduleAnimator()
+        }
         let names: [String: Notification.Name] = ["sleep": NSWorkspace.screensDidSleepNotification,
                                                   "wake": NSWorkspace.screensDidWakeNotification,
                                                   "resign": NSWorkspace.sessionDidResignActiveNotification,
@@ -491,9 +577,78 @@ extension MenuBarStatusItem {
             // Delivered to this app only (a distributed post would reach every app on the Mac).
             visibilityChanged(Notification(name: name))
         }
-        return .object(["spinner": .bool(spinner != nil), "pulse": .bool(assistantPulse != nil),
+        return .object(["spinner": .bool(spinning && animator != nil), "pulse": .bool(pulsing && animator != nil),
+                        "interval": .number(animator?.timeInterval ?? 0), "frames": .number(Double(frames.count)),
                         "working": .number(Double(appliedCounts?.working ?? 0)), "unseen": .bool(unseen),
                         "item": .bool(item != nil)])
+    }
+
+    /// `debug.menubar_animation` with `action` `frames` and `dir` (#1157): writes the status picture's frames (2 need
+    /// you, 3 working, the warning dot, the assistant listening) for the Light and the Dark appearance into `dir`, as
+    /// drawn before the frame cache (`old-…`, a drawing handler) and from it (`new-…`), each drawn at 2× on the menu
+    /// bar's colour of that appearance, plus the live button as the menu bar shows it now (`button.png`). Returns how
+    /// many pixels differ between old and new and the largest channel difference.
+    func debugFrames(dir: String) -> JSONValue {
+        let folder = URL(fileURLWithPath: dir, isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var result: [String: JSONValue] = [:]
+        for (label, name) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
+            guard let appearance = NSAppearance(named: name) else { continue }
+            var differing = 0
+            var largest = 0
+            for step in 0..<Self.steps {
+                let assistant = (alpha: Self.assistantAlpha(paused: false, step: step * 2), paused: false)
+                let phase = Double(step) / Double(Self.steps)
+                let old = MenuBarIcon.statusImage(needingUser: 2, working: 3, phase: phase, warning: true, assistant: assistant)
+                let new = MenuBarIcon.statusFrame(needingUser: 2, working: 3, phase: phase, warning: true, assistant: assistant,
+                                                  appearance: appearance, scale: 2, colorSpace: .sRGB)
+                let background: NSColor = label == "dark" ? NSColor(white: 0.16, alpha: 1) : NSColor(white: 0.93, alpha: 1)
+                guard let oldRep = Self.debugDraw(old, appearance: appearance, background: background),
+                      let newRep = Self.debugDraw(new, appearance: appearance, background: background),
+                      let oldData = oldRep.bitmapData, let newData = newRep.bitmapData else { continue }
+                let count = oldRep.bytesPerRow * oldRep.pixelsHigh
+                var pixel = 0
+                while pixel < count {
+                    var differs = false
+                    for channel in 0..<4 {
+                        let delta = abs(Int(oldData[pixel + channel]) - Int(newData[pixel + channel]))
+                        largest = max(largest, delta)
+                        if delta > 0 { differs = true }
+                    }
+                    if differs { differing += 1 }
+                    pixel += 4
+                }
+                try? oldRep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("old-\(label)-\(step).png"))
+                try? newRep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("new-\(label)-\(step).png"))
+            }
+            result[label] = .object(["differingPixels": .number(Double(differing)), "largestDelta": .number(Double(largest))])
+        }
+        if let button = item?.button, let rep = button.bitmapImageRepForCachingDisplay(in: button.bounds) {
+            button.cacheDisplay(in: button.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("button.png"))
+            result["button"] = .string(button.effectiveAppearance.name.rawValue)
+        }
+        return .object(result)
+    }
+
+    /// `image` drawn at 2× on `background` in `appearance`, as the menu bar button draws it.
+    private static func debugDraw(_ image: NSImage, appearance: NSAppearance, background: NSColor) -> NSBitmapImageRep? {
+        let size = image.size
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB) else { return nil }
+        rep.size = size
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        appearance.performAsCurrentDrawingAppearance {
+            background.setFill()
+            NSRect(origin: .zero, size: size).fill()
+            image.draw(in: NSRect(origin: .zero, size: size))
+        }
+        context.flushGraphics()
+        NSGraphicsContext.restoreGraphicsState()
+        return rep
     }
 
     func debugMenuItems() -> [NSMenuItem] {

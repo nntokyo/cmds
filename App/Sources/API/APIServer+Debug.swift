@@ -506,9 +506,10 @@ extension APIServer {
                 }
             }
         case "debug.menubar_animation":
-            // Tests only: the menu bar item's spinner and pulse; `action` sleep/wake/resign/activate (#638).
+            // Tests only: the menu bar item's spinner and pulse; `action` sleep/wake/resign/activate (#638), `frames` with
+            // `dir` (#1157).
             guard let item = MenuBarStatusItem.shared else { throw RPCError.invalidParams("no menu bar item") }
-            connection.reply(id: id, result: item.debugAnimation(try params.string("action")))
+            connection.reply(id: id, result: item.debugAnimation(try params.string("action"), dir: try params.string("dir")))
         case "debug.menubar_reply":
             // Tests only: the menu bar's reply panel (MenuBarReplyPanel+Debug.swift, #213).
             connection.reply(id: id, result: try MenuBarReplyPanel.debugPerform(params.value, controller: controller))

@@ -14,51 +14,92 @@ enum MenuBarIcon {
 
     /// The cmds glyph, an orange badge with how many workspaces need the user and an accent badge with how many work,
     /// circled by a turning arc. `warning` puts a red dot on the glyph's corner (an account limit at 95 % or more, or
-    /// critical memory pressure, #105). Drawn when shown, so the glyph follows the menu bar's light or dark look.
+    /// critical memory pressure, #105). Drawn when shown, so the glyph follows the menu bar's light or dark look
+    /// (`statusFrame` draws it once for a given look).
     /// `assistant` (#243): a small cyan dot at the glyph's lower corner while the voice assistant is on, its opacity
     /// pulsing gently while it listens (the caller varies `alpha`); hollow while paused.
     static func statusImage(needingUser: Int, working: Int, phase: Double, warning: Bool = false,
                             assistant: (alpha: CGFloat, paused: Bool)? = nil) -> NSImage {
+        NSImage(size: statusSize(needingUser: needingUser, working: working), flipped: false) { _ in
+            drawStatus(needingUser: needingUser, working: working, phase: phase, warning: warning, assistant: assistant)
+            return true
+        }
+    }
+
+    /// The same picture drawn once into a bitmap (#1157), for the status item's frame cache: the menu bar shows it as
+    /// it is, without the glyph's lookup, the badge text's layout and the drawing again for every frame. Drawn in
+    /// `appearance` (the item's, so `labelColor` and the accent match the menu bar), at `scale` pixels per point and
+    /// in `colorSpace` (the menu bar window's); the caller draws again when any of them changes.
+    static func statusFrame(needingUser: Int, working: Int, phase: Double, warning: Bool = false,
+                            assistant: (alpha: CGFloat, paused: Bool)? = nil, appearance: NSAppearance, scale: CGFloat,
+                            colorSpace: NSColorSpace) -> NSImage {
+        let size = statusSize(needingUser: needingUser, working: working)
+        let space = colorSpace.colorSpaceModel == .rgb ? colorSpace : .sRGB
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int((size.width * scale).rounded(.up)),
+                                         pixelsHigh: Int((size.height * scale).rounded(.up)), bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: space) else {
+            return statusImage(needingUser: needingUser, working: working, phase: phase, warning: warning, assistant: assistant)
+        }
+        rep.size = size  // before the context, which takes its points from it
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else {
+            return statusImage(needingUser: needingUser, working: working, phase: phase, warning: warning, assistant: assistant)
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        appearance.performAsCurrentDrawingAppearance {
+            drawStatus(needingUser: needingUser, working: working, phase: phase, warning: warning, assistant: assistant)
+        }
+        context.flushGraphics()
+        NSGraphicsContext.restoreGraphicsState()
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
+        return image
+    }
+
+    private static func statusSize(needingUser: Int, working: Int) -> NSSize {
         var width = glyphWidth
         if needingUser > 0 { width += spacing + badgeSize }
         if working > 0 { width += spacing + ringSize }
-        return NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
-            if let glyph = NSImage(systemSymbolName: "apple.terminal", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 14, weight: .regular).applying(.init(paletteColors: [.labelColor]))) {
-                let size = glyph.size
-                glyph.draw(in: NSRect(x: (glyphWidth - size.width) / 2, y: (height - size.height) / 2,
-                                      width: size.width, height: size.height))
-            }
-            if warning {
-                let dot = NSRect(x: glyphWidth - 7, y: height - 8, width: 7, height: 7)
-                NSColor.systemRed.setFill()
+        return NSSize(width: width, height: height)
+    }
+
+    private static func drawStatus(needingUser: Int, working: Int, phase: Double, warning: Bool,
+                                   assistant: (alpha: CGFloat, paused: Bool)?) {
+        if let glyph = NSImage(systemSymbolName: "apple.terminal", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular).applying(.init(paletteColors: [.labelColor]))) {
+            let size = glyph.size
+            glyph.draw(in: NSRect(x: (glyphWidth - size.width) / 2, y: (height - size.height) / 2,
+                                  width: size.width, height: size.height))
+        }
+        if warning {
+            let dot = NSRect(x: glyphWidth - 7, y: height - 8, width: 7, height: 7)
+            NSColor.systemRed.setFill()
+            NSBezierPath(ovalIn: dot).fill()
+        }
+        if let assistant {
+            let dot = NSRect(x: glyphWidth - 6.5, y: 0.5, width: 6, height: 6)
+            let color = NSColor(srgbRed: 0.31, green: 0.85, blue: 1.0, alpha: assistant.alpha)
+            if assistant.paused {
+                color.setStroke()
+                let ring = NSBezierPath(ovalIn: dot.insetBy(dx: 0.7, dy: 0.7))
+                ring.lineWidth = 1.2
+                ring.stroke()
+            } else {
+                color.setFill()
                 NSBezierPath(ovalIn: dot).fill()
             }
-            if let assistant {
-                let dot = NSRect(x: glyphWidth - 6.5, y: 0.5, width: 6, height: 6)
-                let color = NSColor(srgbRed: 0.31, green: 0.85, blue: 1.0, alpha: assistant.alpha)
-                if assistant.paused {
-                    color.setStroke()
-                    let ring = NSBezierPath(ovalIn: dot.insetBy(dx: 0.7, dy: 0.7))
-                    ring.lineWidth = 1.2
-                    ring.stroke()
-                } else {
-                    color.setFill()
-                    NSBezierPath(ovalIn: dot).fill()
-                }
-            }
-            var x = glyphWidth + spacing
-            if needingUser > 0 {
-                drawBadge(needingUser, color: .systemOrange,
-                          in: NSRect(x: x, y: (height - badgeSize) / 2, width: badgeSize, height: badgeSize))
-                x += badgeSize + spacing
-            }
-            if working > 0 {
-                let ring = NSRect(x: x, y: (height - ringSize) / 2, width: ringSize, height: ringSize)
-                drawBadge(working, color: .controlAccentColor, in: ring.insetBy(dx: (ringSize - badgeSize) / 2, dy: (ringSize - badgeSize) / 2))
-                drawArc(in: ring.insetBy(dx: 0.8, dy: 0.8), phase: phase, color: .controlAccentColor, lineWidth: 1.6)
-            }
-            return true
+        }
+        var x = glyphWidth + spacing
+        if needingUser > 0 {
+            drawBadge(needingUser, color: .systemOrange,
+                      in: NSRect(x: x, y: (height - badgeSize) / 2, width: badgeSize, height: badgeSize))
+            x += badgeSize + spacing
+        }
+        if working > 0 {
+            let ring = NSRect(x: x, y: (height - ringSize) / 2, width: ringSize, height: ringSize)
+            drawBadge(working, color: .controlAccentColor, in: ring.insetBy(dx: (ringSize - badgeSize) / 2, dy: (ringSize - badgeSize) / 2))
+            drawArc(in: ring.insetBy(dx: 0.8, dy: 0.8), phase: phase, color: .controlAccentColor, lineWidth: 1.6)
         }
     }
 
