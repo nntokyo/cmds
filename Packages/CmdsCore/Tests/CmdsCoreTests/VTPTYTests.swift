@@ -9,7 +9,7 @@ final class VTPTYTests: XCTestCase {
     /// Output until `marker` appears (or 10 s pass).
     private func read(_ pty: VTPTY, until marker: String) -> String {
         var output = [UInt8](), buffer = [UInt8](repeating: 0, count: 4096)
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(30)
         while Date() < deadline, !String(decoding: output, as: UTF8.self).contains(marker) {
             var pending = pollfd(fd: pty.masterFD, events: Int16(POLLIN), revents: 0)
             guard poll(&pending, 1, 100) > 0 else { continue }
@@ -31,7 +31,7 @@ final class VTPTYTests: XCTestCase {
     /// controlling terminal waits, as it exits, until what it wrote has been read (the app's session always reads).
     private func exit(_ pty: VTPTY) -> VTPTY.ExitStatus? {
         var buffer = [UInt8](repeating: 0, count: 4096)
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(30)
         while Date() < deadline {
             if let status = pty.exitStatus() { return status }
             var pending = pollfd(fd: pty.masterFD, events: Int16(POLLIN), revents: 0)
@@ -141,7 +141,7 @@ final class VTPTYTests: XCTestCase {
         }
         usleep(200_000) // the waiter is inside waitid
         pty.signal(SIGTERM)
-        wait(for: [ended], timeout: 5)
+        wait(for: [ended], timeout: 30)
     }
 
     func testReleasedWhileRunningIsReapedLater() throws {
@@ -149,7 +149,8 @@ final class VTPTYTests: XCTestCase {
                                     workingDirectory: nil, size: VTPTYSize(rows: 5, columns: 20))
         let pid = pty!.pid
         pty = nil
-        let deadline = Date().addingTimeInterval(5)
+        // Allow up to 30 s: on a Mac busy with builds (load averages in the hundreds) the reaper can take seconds to run.
+        let deadline = Date().addingTimeInterval(30)
         var gone = false
         while Date() < deadline {
             // kill(pid, 0) fails with ESRCH only once the process is reaped (a zombie still exists).
