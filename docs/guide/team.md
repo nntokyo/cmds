@@ -207,15 +207,15 @@ that showed it opens on the overview). In the console a click on an agent talks 
 pane, as above); **Stop** ends the turn of a Claude Code or Antigravity agent at work on this Mac, as the chat's Stop
 does (Esc, once: the button is back after a few seconds if the agent still works).
 
-A workspace card's **…** button, or a right click on it, goes to the workspace, renames it, moves it to a group (a new
-one, or out of its group), starts Claude Code or Codex in it, or closes it, asking first as the sidebar does when something
-still runs there. **Start** runs the agent without putting a terminal in front of you: in a new terminal opened as a
-background tab beside the workspace's focused pane, in its folder, signed in to the Claude account the workspace's
-terminals use. Nothing else moves (a zoomed pane stays zoomed; a pane alone in its group gets a tab bar), and none of
-your terminals is typed into. Started from the Dashboard window, the agent runs in its tab and its card shows in both;
-when the console shows, its chat waits for the agent but the console stays on the tab you chose (you work in the
-Dashboard window then). Started from the console, for Claude Code the console switches to its Chat tab, which says the agent is starting
-and shows its conversation once it runs; talk to it there (the tab has its CLI, and **Show Pane** goes to it). Codex,
+A workspace card's **…** button, or a right click on it, goes to the workspace, renames it, moves it to a group (a
+new one, or out of its group), starts Claude Code or Codex in it, or closes it, asking first as the sidebar does when
+something still runs there. **Start** runs the agent without putting a terminal in front of you: in a new terminal
+opened as a background tab beside the workspace's focused pane, in its folder, signed in to the Claude account the
+workspace's terminals use. Nothing else moves (a zoomed pane stays zoomed; a pane alone in its group gets a tab bar),
+and none of your terminals is typed into. Started from the Dashboard window, the agent runs in its tab and its card
+shows in the Dashboard window and in the console's Overview; the console and its chat are left as they are. Started
+from the console, for Claude Code the console switches to its Chat tab, which says the agent is starting and shows its
+conversation once it runs; talk to it there (the tab has its CLI, and **Show Pane** goes to it). Codex,
 whose conversation the chat cannot show, runs in its tab, where its card leads. The command is typed only once the
 new shell waits at an empty prompt; the card says **Starting…** until then, and one Start at a time goes to a
 workspace. When the shell is not ready within 30 seconds (counted by the clock, also while the Mac sleeps), the Start

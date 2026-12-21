@@ -1181,7 +1181,9 @@ struct WorkspaceColumns: Layout {
     var titleSpacing: CGFloat = 6
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: minColumnWidth, height: 0)).width
+        // NSHostingView measures its minimum and maximum size with infinite proposals: one column's width then.
+        var width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: minColumnWidth, height: 0)).width
+        if !width.isFinite { width = minColumnWidth }
         return CGSize(width: width, height: arrange(width: width, subviews: subviews).height)
     }
 
@@ -1214,7 +1216,8 @@ struct WorkspaceColumns: Layout {
         return (cards, ends)
     }
 
-    private func arrange(width: CGFloat, subviews: Subviews) -> (frames: [CGRect], height: CGFloat) {
+    private func arrange(width proposed: CGFloat, subviews: Subviews) -> (frames: [CGRect], height: CGFloat) {
+        let width = proposed.isFinite ? max(0, proposed) : minColumnWidth
         let count = max(1, Int((width + spacing) / (minColumnWidth + spacing)))
         let columnWidth = max(0, (width - CGFloat(count - 1) * spacing) / CGFloat(count))
         func blockWidth(_ span: Int) -> CGFloat { CGFloat(span) * columnWidth + CGFloat(span - 1) * spacing }

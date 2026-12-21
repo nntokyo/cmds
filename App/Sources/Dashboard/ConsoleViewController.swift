@@ -404,17 +404,13 @@ final class ConsoleViewController: NSViewController {
     }
 
     /// A Start (#1118): the agent runs in a background tab of the workspace, and the chat waits for it, so you talk to
-    /// it here, not in a terminal. `showsChat`: the console switches to its Chat tab and the keys go to its message
-    /// box; false for a Start from the Dashboard window while you work in that window (the chat still waits for the
-    /// agent; the console stays on the tab you chose, and the main window's keys stay where they are). The tab's pane
-    /// id.
+    /// it here, not in a terminal. The tab's pane id.
     @discardableResult
-    func startAgent(_ command: String, in workspaceID: String, showsChat: Bool = true) throws -> String {
+    func startAgent(_ command: String, in workspaceID: String) throws -> String {
         let paneID = try ConsoleWorkspaces.start(command, in: workspaceID, controller: AppController.shared)
         // The chat shows Claude Code's conversation; another agent (Codex) runs in its tab, which its card goes to.
         guard ConsoleWorkspaces.chatShows(command) else { return paneID }
         chat.awaitStart(of: paneID, name: ConsoleWorkspaces.agentName(command))
-        guard showsChat else { return paneID }
         // Not saved as the tab you chose: the next launch opens the one you picked last.
         select(.chat, persist: false)
         chat.focusMessageBox()

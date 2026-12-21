@@ -151,15 +151,9 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
             ask(id, front: asks) { main?.sidebar.confirmClose(workspaceID: id) }
         },
         start: { id, command in
-            act(front: false) {
-                if let main, main.isConsoleShown {
-                    // The console switches to its chat only when you work in the main window (not when the Start came
-                    // from here, with the main window behind): the chat waits for the agent either way.
-                    try main.console.startAgent(command, in: id, showsChat: main.window?.isKeyWindow == true)
-                } else {
-                    try ConsoleWorkspaces.start(command, in: id, controller: AppController.shared)
-                }
-            }
+            // In its background tab, its card saying it starts; the console (and the agent or local model its chat
+            // shows) is left as it is.
+            act(front: false) { try ConsoleWorkspaces.start(command, in: id, controller: AppController.shared) }
         },
         talk: nil,
         showPane: { pane in shared.go(to: pane) },
