@@ -2,7 +2,7 @@ import Foundation
 
 /// The workspaces closed most recently in this run of cmds (#1118), newest first, each with what opens it again
 /// (`State`: its layout, folders and agent sessions as a session file keeps them). File › Reopen Closed Workspace and
-/// the console's Workspaces tab open one again.
+/// the dashboard's Workspaces section open one again.
 public struct ClosedWorkspaces<State> {
     public struct Entry {
         /// Counts from 1 in this run of cmds; never given twice.

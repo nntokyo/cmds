@@ -1,6 +1,108 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ in %@, %@, %@": {
+      "comment": "dashboard workspaces (#1152): VoiceOver for an agent in its workspace's card: its name there, the workspace, its state and for how long (5 minutes)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ の %1$@、%3$@、%4$@"
+          }
+        }
+      }
+    },
+    "%@, %@": {
+      "comment": "dashboard workspaces (#1152): VoiceOver for an agent, then its account or local model",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@、%2$@"
+          }
+        }
+      }
+    },
+    "Agents by state": {
+      "comment": "dashboard (#1152): the caption of the bar of agents per state, under the tiles",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状態別のエージェント"
+          }
+        }
+      }
+    },
+    "Not in a Group": {
+      "comment": "dashboard workspaces (#1152): the title over the workspaces outside any sidebar group",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループなし"
+          }
+        }
+      }
+    },
+    "%@, %lld agents": {
+      "comment": "dashboard workspaces (#1152): VoiceOver for a workspace's card: its name and how many agents it has",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@, %lld agent"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@, %lld agents"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@、エージェント %2$lld 個"
+          }
+        }
+      }
+    },
+    "%@, %lld need you": {
+      "comment": "dashboard workspaces (#1152): VoiceOver for a workspace's card with agents that ask or failed",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@, %lld needs you"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@, %lld need you"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@、%2$lld 件の対応待ち"
+          }
+        }
+      }
+    },
     "%@ opens in the CLI. The chat comes back when it closes.": {
       "comment": "chat view (#1028): VoiceOver, after a command that opens a screen of its own; %@ is the command",
       "localizations": {
@@ -1061,7 +1163,7 @@
       }
     },
     "Starting %@… Its conversation shows here once it runs." : {
-      "comment" : "console chat (#1118): an agent started from the console's Workspaces tab, not running yet; %@ is its name (Claude Code)",
+      "comment" : "console chat (#1118): an agent started from a workspace card (the Dashboard window or the console's Overview), not running yet; %@ is its name (Claude Code)",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -23780,6 +23882,24 @@
     "%lld need you" : {
       "comment" : "sidebar group header, accessibility",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld needs you"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld need you"
+                }
+              }
+            }
+          }
+        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
