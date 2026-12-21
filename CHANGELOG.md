@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Codex (#1162): a Codex approval request or finished turn that came right after Codex started, or right after
+  `/new`, before cmds had seen that Codex, was lost: no "needs you" banner, sound or dock badge. cmds now holds such
+  an event for up to 10 seconds and shows it on the right pane as soon as it finds that Codex, usually within
+  2 seconds. It never goes to a Codex started after the event, and a request you already answered does not notify.
+
 ## [0.167.0] - 2026-12-21
 
 ### Changed
@@ -20,10 +27,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Codex (#1162): a Codex approval request or finished turn that came right after Codex started, or right after
-  `/new`, before cmds had seen that Codex, was lost: no "needs you" banner, sound or dock badge. cmds now holds such
-  an event for up to 10 seconds and shows it on the right pane as soon as it finds that Codex, usually within
-  2 seconds. It never goes to a Codex started after the event, and a request you already answered does not notify.
 - Isolated test instances (#1163): an instance started with its own support folder (`CMDS_SUPPORT_DIR`) no longer
   saves the position and size of the Dashboard, Agent Turns and Schedules windows, or the Schedules table columns,
   into the app's shared settings, and opens these windows centred; a test that moves one of these windows no longer
