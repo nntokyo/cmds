@@ -362,21 +362,23 @@ extension AppController {
         // Ask for the chat back only once the screen came up (right after Return the empty prompt still shows and
         // would bring the chat straight back); looked at five times a second for up to 10 s.
         let id = session.sessionID
-        func check(_ tries: Int) {
+        // By the clock: timers in a window behind others fire late.
+        let deadline = Date().addingTimeInterval(10)
+        func check() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak pane] in
                 guard let self, let pane, pane.chatView == nil, pane.chatWanted == nil else { return }
                 guard case .claude(let now)? = pane.chatSource, now.sessionID == id else { return }
                 // Also after 10 s without seeing it (a screen closed between two looks): the chat back at the prompt.
-                if pane.chatGateVerdict != .ready || tries >= 50 {
+                if pane.chatGateVerdict != .ready || Date() >= deadline {
                     pane.chatWanted = id
                     self.scheduleSave()
                     self.restoreChatIfWanted(pane)
                 } else {
-                    check(tries + 1)
+                    check()
                 }
             }
         }
-        check(0)
+        check()
     }
 
     /// Every chat view of the pane (its own, the console's) and `other`, each once.

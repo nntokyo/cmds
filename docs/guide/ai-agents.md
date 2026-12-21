@@ -188,7 +188,7 @@ Code in a local pane only (not over SSH).
 
 Claude Code commands that open a screen of their own (`/model`, `/resume`, `/config`, `/status`, `/mcp` and the like,
 sent without arguments) show the CLI; the chat comes back when Claude Code is at its empty prompt again (after the screen
-came up, or after 10 seconds when none was seen). If `/resume` switches to another session, the pane stays in the CLI.
+came up, or about 10 seconds later when none was seen). If `/resume` switches to another session, the pane stays in the CLI.
 
 **Antigravity (agy)** panes show as a chat the same way: cmds reads agy's conversation file
 (`~/.gemini/antigravity-cli/conversations/<id>.db`, the id from agy's status line, so cmds' status-line hook must be set
