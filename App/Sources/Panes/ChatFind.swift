@@ -39,7 +39,7 @@ final class ChatFind {
     /// agent writes, the items behind "Show Earlier" do not change meanwhile.
     private var earlierCache: (key: EarlierKey, result: [(item: Int, hits: Int)])?
     private struct EarlierKey: Equatable {
-        let needle: String, matchCase: Bool, regex: Bool, limit: Int, count: Int
+        let path: String, needle: String, matchCase: Bool, regex: Bool, count: Int
         let last: ChatTranscript.Item?
     }
 
@@ -86,6 +86,7 @@ final class ChatFind {
         hits = []
         index = nil
         earlier = []
+        earlierCache = nil
         searchedText = [:]
         bar?.removeFromSuperview()
         bar = nil
@@ -162,13 +163,21 @@ final class ChatFind {
         hits = found.flatMap { $0 }.reversed()
         if total < Self.maxHits {
             let items = view.earlierItems
-            let key = EarlierKey(needle: needle, matchCase: bar.matchCase, regex: expression != nil, limit: Self.maxHits - total,
+            let key = EarlierKey(path: view.path, needle: needle, matchCase: bar.matchCase, regex: expression != nil,
                                  count: items.count, last: items.last)
+            // Counted up to the whole cap once, then cut to what the shown hits leave (they change while the agent writes).
+            let all: [(item: Int, hits: Int)]
             if let earlierCache, earlierCache.key == key {
-                earlier = earlierCache.result
+                all = earlierCache.result
             } else {
-                earlier = ChatFindText.hits(in: items, needle: needle, matchCase: bar.matchCase, expression: expression, limit: key.limit)
-                earlierCache = (key, earlier)
+                all = ChatFindText.hits(in: items, needle: needle, matchCase: bar.matchCase, expression: expression, limit: Self.maxHits)
+                earlierCache = (key, all)
+            }
+            var left = Self.maxHits - total
+            earlier = all.compactMap { entry in
+                guard left > 0 else { return nil }
+                defer { left -= min(left, entry.hits) }
+                return (entry.item, min(left, entry.hits))
             }
         }
         if hits.isEmpty {
@@ -189,7 +198,9 @@ final class ChatFind {
     private func revealEarlier() -> Bool {
         guard let view else { return false }
         let oldest = hits.first.flatMap { hit in hit.field.map { (ObjectIdentifier($0), hit.range.location) } }
-        while let target = earlier.first {
+        // Counts are estimates: after two items drawn without a hit, no more pages for this press.
+        var misses = 0
+        while let target = earlier.first, misses < 2 {
             let before = hits.count
             view.showEarlierItems(through: target.item)  // searches again, keeping the position
             if hits.count > before {
@@ -202,6 +213,7 @@ final class ChatFind {
             }
             // The drawn text had no hit (counts are estimates): the next item behind it, if any.
             guard earlier.first?.item != target.item else { break }
+            misses += 1
         }
         return false
     }
@@ -285,7 +297,7 @@ final class ChatFind {
     private func updateCount() {
         bar?.countLabel.stringValue = countText
         bar?.countLabel.toolTip = earlierHits > 0
-            ? String(localized: "About \(earlierHits) more in earlier messages; Return or ⌘G past the oldest shows them",
+            ? String(localized: "About \(earlierHits) more in earlier messages; Return or ⌘G at the oldest match shows them",
                      comment: "chat view (#1028): find bar count tooltip; hits in messages behind Show Earlier")
             : nil
         bar?.setInvalid(invalid)

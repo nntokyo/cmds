@@ -116,7 +116,8 @@ underline, strikethrough, inverse and backgrounds), adjusted to stay readable in
 are left out, and a redrawn progress line shows its last state; colour codes in a reply's code block show the same way,
 elsewhere in a reply they are left out. Copied text is plain Markdown: a bullet copies as `- `, a box as `- [x] `, a quote
 bar as `> `, table cells separated by tabs. **Edit › Find** (⌘F) searches the chat with the terminal's find bar (⌘G /
-⇧⌘G or Return / ⇧Return for the next and previous hit, Esc closes it; the text of closed tool calls is not searched),
+⇧⌘G or Return / ⇧Return for the next and previous hit, Esc closes it; the text of closed tool calls is not searched; hits in the older items behind
+**Show Earlier** are counted as "+N" after the count, about that many, and Return / ⌘G at the oldest shown hit shows them),
 and **View › Bigger / Smaller / Actual Size** (⌘+ / ⌘− / ⌘0) change the text size of all chats. It follows the conversation as
 the agent works. Thinking, subagents' work and the reminders Claude Code adds for the agent are left out. Long
 conversations show their last 200 items; **Show Earlier** adds older ones. Only web and mail links in the chat open;

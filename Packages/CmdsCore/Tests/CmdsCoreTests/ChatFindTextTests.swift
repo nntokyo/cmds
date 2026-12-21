@@ -5,7 +5,13 @@ import XCTest
 final class ChatFindTextTests: XCTestCase {
     func testTextOfItems() {
         XCTAssertEqual(ChatFindText.text(of: .prompt(text: "fix \u{1b}[1mit\u{1b}[0m", images: 0)), "fix it")
-        XCTAssertEqual(ChatFindText.text(of: .reply(text: "**done**")), "**done**")
+        XCTAssertEqual(ChatFindText.text(of: .reply(text: "**done**, see [docs](https://example.com) and `x`")), "done, see docs and x",
+                       "a reply as drawn: no marks, no link address")
+        let long = (1...100).map { "out \($0)" }.joined(separator: "\n")
+        let drawn = ChatFindText.text(of: .command(name: "! seq", output: long))
+        XCTAssertTrue(drawn.hasSuffix("out 40\n"), "only the lines drawn before Show All")
+        XCTAssertFalse(drawn.contains("out 41"))
+        XCTAssertEqual(ChatFindText.text(of: .command(name: "! x", output: String(repeating: "y", count: 20_000))).count, "› ! x\n".count + 10_000)
         XCTAssertEqual(ChatFindText.text(of: .command(name: "! ls", output: "a\nb")), "› ! ls\na\nb")
         XCTAssertEqual(ChatFindText.text(of: .command(name: "/model", output: "")), "› /model")
         XCTAssertEqual(ChatFindText.text(of: .notice(text: "API error")), "API error")

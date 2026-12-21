@@ -1,13 +1,13 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "About %lld more in earlier messages; Return or ⌘G past the oldest shows them": {
+    "About %lld more in earlier messages; Return or ⌘G at the oldest match shows them": {
       "comment": "chat view (#1028): find bar count tooltip; hits in messages behind Show Earlier",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "以前のメッセージにあと約 %lld 件。いちばん古い一致から Return か ⌘G で表示します"
+            "value": "さらに前のメッセージに約 %lld 件。いちばん古い一致で Return か ⌘G を押すと表示します"
           }
         }
       }

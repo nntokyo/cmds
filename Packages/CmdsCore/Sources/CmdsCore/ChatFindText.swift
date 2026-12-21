@@ -3,18 +3,38 @@ import Foundation
 /// Find in a chat view (#1028 item 6) over the items not drawn yet (behind "Show Earlier"): the text each item shows
 /// when drawn (closed tool calls and thinking show none to search), and how many hits it has.
 public enum ChatFindText {
-    /// The text an item shows to Find when drawn closed: a prompt, a reply (its Markdown), a command and its output,
-    /// a note. Close to the drawn text, not the same (Markdown marks, an output's first lines only), so counts made
-    /// from it are estimates until the item is drawn.
-    public static func text(of item: ChatTranscript.Item) -> String {
+    /// The text an item shows to Find when drawn closed: a prompt, a reply (its Markdown without inline marks or link
+    /// addresses), a command and the start of its output as drawn before Show All (`outputLines` lines, at most
+    /// `outputCharacters` characters), a note. Close to the drawn text, not the same (block marks such as `#` stay),
+    /// so counts made from it are estimates until the item is drawn.
+    public static func text(of item: ChatTranscript.Item, outputLines: Int = 40, outputCharacters: Int = 10_000) -> String {
         switch item {
         case .prompt(let text, _): ChatStyledText.plain(text)
-        case .reply(let text): ChatStyledText.withoutEscapes(text)
+        case .reply(let text): inline(ChatStyledText.withoutEscapes(text))
         case .command(let name, let output):
-            output.isEmpty ? "› " + ChatStyledText.plain(name) : "› " + ChatStyledText.plain(name) + "\n" + ChatStyledText.withoutEscapes(output)
+            output.isEmpty ? "› " + ChatStyledText.plain(name)
+                : "› " + ChatStyledText.plain(name) + "\n" + start(ChatStyledText.withoutEscapes(output), lines: outputLines, characters: outputCharacters)
         case .notice(let text): ChatStyledText.plain(text)
         case .tool, .thinking, .compacted, .interrupted, .images: ""
         }
+    }
+
+    /// Markdown's text without its inline marks (`**`, `` ` ``) and link addresses, as a reply draws it.
+    static func inline(_ markdown: String) -> String {
+        guard let parsed = try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace,
+                                                                                    failurePolicy: .returnPartiallyParsedIfPossible))
+        else { return markdown }
+        return String(parsed.characters)
+    }
+
+    /// The first `lines` lines of `text`, at most `characters` characters of them.
+    static func start(_ text: String, lines: Int, characters: Int) -> String {
+        var end = text.startIndex, count = 0
+        while end < text.endIndex, count < lines {
+            end = text[end...].firstIndex(where: { $0 == "\n" || $0 == "\r\n" }).map { text.index(after: $0) } ?? text.endIndex
+            count += 1
+        }
+        return String(text[..<end].prefix(characters))
     }
 
     /// Hits of `needle` (or `expression`, when given) in `text`, at most `limit`.
