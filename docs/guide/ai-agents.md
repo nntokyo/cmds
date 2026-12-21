@@ -181,7 +181,10 @@ code. Scrolled up, a round arrow at the bottom right goes back to the newest mes
 new messages came while you were reading.
 
 **Show CLI** (or Esc while the agent is not working and asks nothing, or View › Show CLI) goes back to the terminal, where the agent
-kept running. Showing the chat again returns to where you were reading, with the same tool calls open. A pane shown as a
+kept running. Showing the chat again returns to where you were reading, with the same tool calls open. A Claude Code
+command sent from the chat that opens a screen of its own (`/model`, `/resume`, `/config`, `/status`, `/mcp` and the like,
+without arguments) shows the CLI for it; the chat comes back once the session waits at its empty prompt again (a
+session `/resume` switched to stays in the CLI). A pane shown as a
 chat when cmds quits shows the chat again after the relaunch once that same session runs there again (resumed) and waits
 at its empty prompt; until then the terminal shows, with its Resume button. Another session in the pane drops it. Claude
 Code in a local pane only (not over SSH).

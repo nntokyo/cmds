@@ -339,9 +339,26 @@ extension AppController {
             if mayPress { pane.terminal?.sendText("\r") }
             for view in Self.chatViews(of: pane, and: origin) { view.updateComposer() }
             if !mayPress { (origin ?? pane.chatView)?.composer.showUnsent(message) }
+            if mayPress, origin == nil, sent == nil { self.showCLIForScreen(pane, message) }
             sent?(mayPress)
         }
         return true
+    }
+
+    /// A command sent from the pane's own chat that opens a screen of its own in Claude Code (`/model`, `/resume`,
+    /// `SlashCommands.opensClaudeScreen`): the CLI is shown for it, and the chat comes back once the session waits at
+    /// its empty prompt again (`chatWanted`, `restoreChatIfWanted`); another session there (`/resume`) keeps the CLI.
+    private func showCLIForScreen(_ pane: Pane, _ message: String) {
+        guard pane.chatView != nil, case .claude(let session)? = pane.chatSource,
+              SlashCommands.opensClaudeScreen(message) else { return }
+        try? setChatShown(pane, false)
+        // The wish after its screen came up: the prompt still shown for a moment after Return would bring the chat
+        // straight back.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak pane] in
+            guard let self, let pane, pane.chatView == nil, pane.chatWanted == nil, pane.chatSource == .claude(session) else { return }
+            pane.chatWanted = session.sessionID
+            self.scheduleSave()
+        }
     }
 
     /// Every chat view of the pane (its own, the console's) and `other`, each once.
