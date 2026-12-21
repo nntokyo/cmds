@@ -22,7 +22,7 @@ final class TransfersWindowController: NSWindowController, NSTableViewDataSource
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 360),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: true)
         window.title = String(localized: "Transfers")
-        window.setFrameAutosaveName(CmdsEnv.supportDirectoryOverride() == nil ? "Transfers" : "")
+        window.setFrameAutosaveName(CmdsEnv.autosaveName("Transfers"))
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 420, height: 200)
         super.init(window: window)

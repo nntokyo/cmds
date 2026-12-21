@@ -143,6 +143,14 @@ public enum CmdsEnv {
         return (absolute as NSString).standardizingPath
     }
 
+    /// The name a window frame, split view or table's columns are autosaved under: `name` normally, empty (no
+    /// autosave) in an isolated instance (#1163). AppKit writes autosaves into the app's shared defaults domain, so an
+    /// instance with its own support folder must neither restore nor overwrite the user's saved layout.
+    public static func autosaveName(_ name: String,
+                                    environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
+        supportDirectoryOverride(environment: environment) == nil ? name : ""
+    }
+
     public static func isSyncDisabled(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
         isSet(environment[syncDisabled])
     }
