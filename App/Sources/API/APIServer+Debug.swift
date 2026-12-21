@@ -523,10 +523,10 @@ extension APIServer {
             // is) and gives whether it is shown, its width and, with `png`, the console drawn. `tab`: "overview" or
             // "chat"; `pane`: the agent pane the chat talks to; `type`/`send`: text into its message box and Return;
             // `pick`: an option of the question it shows, as its button; `dark`: false draws `png` in the Light appearance.
-            // Workspaces tab: `ws_do` (go, group, ungroup, new_group, rename, close, start, talk, show_pane, stop, reopen) on
-            // the workspace `ws`, the agent pane `ws_pane` or the closed workspace `ws_closed` (reopen; omitted: the newest,
-            // as the menu), with `ws_group` / `ws_command`; `dismiss_sheet` cancels the sheet an action opened (after saying
-            // it opened). The tab's contents come back as `workspaces` and `closed` while it shows.
+            // The overview's workspaces (#1152; `tab: "workspaces"`, the tab of before, selects the overview): `ws_do`
+            // (go, group, ungroup, new_group, rename, close, start, talk, show_pane, stop, reopen) on the workspace `ws`,
+            // the agent pane `ws_pane` or the closed workspace `ws_closed` (reopen; omitted: the newest, as the menu),
+            // with `ws_group` / `ws_command`; `dismiss_sheet` cancels the sheet an action opened (after saying it opened). The workspaces come back as `workspaces` and `closed` while the overview shows.
             // Timeline tab: `tl_add` logs turns for open panes, `tl_open` begins one under way, `tl_span` picks the span,
             // `tl_select` a turn (as a click on its bar); `timeline` gives what it shows.
             // Chat with a local model (#1121): `llm_pick` a model of the menu (the console read first), `llm_send` text to
@@ -871,9 +871,13 @@ extension APIServer {
                 SchedulesWindowController.shared.refresh()
                 png = SchedulesWindowController.shared.window?.contentView.flatMap { OffscreenSnapshot.png(of: $0, dark: dark) }
             case "dashboard":
-                // Window › Dashboard (#1036), drawn off screen at its current size.
+                // Window › Dashboard (#1036), drawn off screen at its current size (or `width` × `height`, to see all of
+                // it or how it fits a narrower window; `compact`: as the console's overview lays it out, #1152).
                 let dark = try params.bool("dark") ?? false
-                png = OffscreenSnapshot.png(of: DashboardWindowController.shared.debugView(), dark: dark)
+                let width = try params.double("width"), height = try params.double("height")
+                let size = width.map { NSSize(width: $0, height: height ?? 760) } ?? height.map { NSSize(width: 1000, height: $0) }
+                png = OffscreenSnapshot.png(of: DashboardWindowController.shared.debugView(size: size, compact: try params.bool("compact") ?? false),
+                                         dark: dark)
             case "agent_turns":
                 // Window › Agent Turns (#1096), drawn off screen.
                 let dark = try params.bool("dark") ?? false

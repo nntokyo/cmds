@@ -3,12 +3,11 @@ import CmdsCore
 import SwiftUI
 
 /// The console at the right of the main window (#1118), beside the workspace. View › Toggle Console (⌥⌘0).
-/// - Overview: the whole of cmds at a glance — the agents and what they do (the ones that need you first), the
+/// - Overview: the whole of cmds at a glance — the agents that need you, every workspace with its panes and agents
+///   (to go to, rename, group, close, and start or stop an agent in; #1152 merged the Workspaces tab into it), the
 ///   accounts' limits, the schedules ahead and the failed ones, team orders and the Mac's load (`DashboardView`,
 ///   narrowed). A click on an agent talks to it in the chat.
 /// - Chat: an agent picked from any workspace and its conversation, to send it an instruction (`ConsoleChatView`).
-/// - Workspaces: every workspace with its panes and agents, to go to, rename, group, close, and start or stop an agent
-///   in (`ConsoleWorkspacesView`).
 /// - Timeline: the agents' turns over the last hour, 6 hours or day, one lane per pane; a click shows a turn's details
 ///   (`ConsoleTimelineView`).
 /// Read every few seconds while it is shown and the window is visible.
@@ -16,27 +15,39 @@ import SwiftUI
 final class ConsoleViewController: NSViewController {
     static let refreshInterval: TimeInterval = 3
 
+    /// The raw values are what is saved for the next launch: 2 was the Workspaces tab, now part of the overview
+    /// (#1152), so a saved 2 opens the overview (`Tab(saved:)`).
     enum Tab: Int, CaseIterable {
-        case overview, chat, workspaces, timeline
+        case overview = 0, chat = 1, timeline = 3
+
+        /// The saved choice; the overview for the Workspaces tab of before (#1152) or anything unknown.
+        init(saved: Int) { self = Tab(rawValue: saved) ?? .overview }
+
+        /// Its place in the tab control.
+        var index: Int { Tab.allCases.firstIndex(of: self) ?? 0 }
+
+        /// By its name in `debug.console` (`overview`, `chat`, `timeline`; `workspaces` is the overview now).
+        init?(name: String) {
+            if name == "workspaces" { self = .overview; return }
+            guard let tab = Tab.allCases.first(where: { "\($0)" == name }) else { return nil }
+            self = tab
+        }
 
         var title: String {
             switch self {
             case .overview: String(localized: "Overview", comment: "console tab (#1118)")
             case .chat: String(localized: "Chat", comment: "console tab (#1118)")
-            case .workspaces: String(localized: "Workspaces")
             case .timeline: String(localized: "Timeline", comment: "console tab (#1118): the agents' turns over time")
             }
         }
     }
 
-    private let model = DashboardModel()
-    let workspacesModel = ConsoleWorkspacesModel()
-    private var workspacesView: NSHostingView<ConsoleWorkspacesView>?
+    let model = DashboardModel()
     let timelineModel = ConsoleTimelineModel()
     private var timelineView: ConsoleTimelineHostingView?
     private var timer: Timer?
     private let tabs = NSSegmentedControl()
-    private var overview: NSView?
+    private var overview: NSHostingView<ConsoleView>?
     let chat = ConsoleChatView()
     static let tabDefaultsKey = "ConsoleTab"
 
@@ -83,12 +94,12 @@ final class ConsoleViewController: NSViewController {
         root.setAccessibilityLabel(String(localized: "Console", comment: "console (#1118): VoiceOver name of the sidebar at the right of the main window"))
         tabs.segmentCount = Tab.allCases.count
         for tab in Tab.allCases {
-            tabs.setLabel(tab.title, forSegment: tab.rawValue)
+            tabs.setLabel(tab.title, forSegment: tab.index)
             // Its whole name where a narrow console shortens the label.
-            tabs.setToolTip(tab.title, forSegment: tab.rawValue)
+            tabs.setToolTip(tab.title, forSegment: tab.index)
         }
         tabs.trackingMode = .selectOne
-        // Each as wide as its label needs, the rest shared out: equal widths would make the console as wide as four of
+        // Each as wide as its label needs, the rest shared out: equal widths would make the console as wide as three of
         // the longest label (454 pt in Japanese), above its own minimum. Narrower than the labels, they are shortened.
         tabs.segmentDistribution = .fill
         tabs.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -96,15 +107,10 @@ final class ConsoleViewController: NSViewController {
         tabs.target = self
         tabs.action = #selector(tabClicked(_:))
         tabs.translatesAutoresizingMaskIntoConstraints = false
-        let overview = NSHostingView(rootView: ConsoleView(model: model) { [weak self] paneID in
-            self?.talk(to: paneID)
-        })
+        let overview = NSHostingView(rootView: makeOverview())
         // The split item sets the width, not the content.
         overview.sizingOptions = []
         overview.translatesAutoresizingMaskIntoConstraints = false
-        let workspaces = NSHostingView(rootView: ConsoleWorkspacesView(model: workspacesModel, actions: workspaceActions))
-        workspaces.sizingOptions = []
-        workspaces.translatesAutoresizingMaskIntoConstraints = false
         let timeline = ConsoleTimelineHostingView(rootView: makeTimelineView())
         timeline.sizingOptions = []
         // Esc closes a turn's details and keeps the keys; a second Esc (not a held one's repeats, which would then
@@ -133,7 +139,7 @@ final class ConsoleViewController: NSViewController {
         ConsoleWorkspaces.onStartLapsed = { [weak self] paneID, name in self?.chat.startLapsed(paneID: paneID, name: name) }
         ConsoleWorkspaces.onStartGone = { [weak self] paneID, name in self?.chat.startGone(paneID: paneID, name: name) }
         root.addSubview(tabs)
-        for content in [overview, chat, workspaces, timeline] as [NSView] {
+        for content in [overview, chat, timeline] as [NSView] {
             root.addSubview(content)
             NSLayoutConstraint.activate([
                 content.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 6),
@@ -150,10 +156,9 @@ final class ConsoleViewController: NSViewController {
             tabs.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
         ])
         self.overview = overview
-        workspacesView = workspaces
         timelineView = timeline
         view = root
-        select(Tab(rawValue: AppSettings.shared.defaults.integer(forKey: Self.tabDefaultsKey)) ?? .overview, persist: false)
+        select(Tab(saved: AppSettings.shared.defaults.integer(forKey: Self.tabDefaultsKey)), persist: false)
         // Shown again (unminimized, another Space): current at once, not at the next tick.
         occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
                                                                    object: nil, queue: .main) { [weak self] note in
@@ -163,12 +168,12 @@ final class ConsoleViewController: NSViewController {
                 self.refresh()
             }
         }
-        // The Workspaces tab follows the sidebar at once (a workspace opened, closed, renamed, moved or chosen), not at
-        // its next read; a burst of changes is read once.
+        // The overview's workspaces follow the sidebar at once (a workspace opened, closed, renamed, moved or chosen),
+        // not at its next read; a burst of changes is read once.
         stateObserver = NotificationCenter.default.addObserver(forName: .cmdsStateDidChange, object: AppController.shared,
                                                                queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                guard let self, self.tab == .workspaces, self.isShown, self.isInView,
+                guard let self, self.tab == .overview, self.isShown, self.isInView,
                       let change = note.userInfo?["change"] as? StateChange else { return }
                 switch change {
                 case .workspaces, .workspace: self.refreshSoon()
@@ -186,7 +191,7 @@ final class ConsoleViewController: NSViewController {
     private var stateObserver: NSObjectProtocol?
     private var refreshPending = false
 
-    /// The Workspaces tab read shortly, once for any number of calls before it; in the default run loop mode, as the
+    /// The overview read shortly, once for any number of calls before it; in the default run loop mode, as the
     /// timer (not while a menu is open or a divider is dragged), and only while it shows in view.
     private func refreshSoon() {
         guard !refreshPending else { return }
@@ -195,7 +200,7 @@ final class ConsoleViewController: NSViewController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.refreshPending = false
-                if self.isShown, self.isInView, self.tab == .workspaces { self.refresh() }
+                if self.isShown, self.isInView, self.tab == .overview { self.refresh() }
             }
         }
         RunLoop.main.add(timer, forMode: .default)
@@ -217,7 +222,7 @@ final class ConsoleViewController: NSViewController {
     private var isInView: Bool { viewIfLoaded?.window?.occlusionState.contains(.visible) == true }
 
     @objc private func tabClicked(_ sender: NSSegmentedControl) {
-        select(Tab(rawValue: sender.selectedSegment) ?? .overview, persist: true)
+        select(Tab.allCases.indices.contains(sender.selectedSegment) ? Tab.allCases[sender.selectedSegment] : .overview, persist: true)
         if tab == .chat { chat.focusMessageBox() }
     }
 
@@ -225,9 +230,8 @@ final class ConsoleViewController: NSViewController {
     func select(_ tab: Tab, persist: Bool) {
         if tab == .chat, self.tab != .chat { chatReadsModels = true }
         self.tab = tab
-        tabs.selectedSegment = tab.rawValue
+        tabs.selectedSegment = tab.index
         overview?.isHidden = tab != .overview
-        workspacesView?.isHidden = tab != .workspaces
         timelineView?.isHidden = tab != .timeline
         if tab != .chat { chat.giveBackKeyboard() }
         if tab != .timeline { giveBackTimelineKeyboard() }
@@ -275,39 +279,35 @@ final class ConsoleViewController: NSViewController {
 
     /// The console read again; drawn again only when what it shows changed (a new time alone, once a minute).
     func refresh() {
-        // The Workspaces and Timeline tabs read only what they show. The Workspaces tab's times count on by
-        // themselves; the Timeline's span ends at now rounded up to a step of its own (`ConsoleTimelineSpan.step`),
-        // so it is drawn again at most once a step (and when a turn changes).
+        // The Timeline tab reads only what it shows. Its span ends at now rounded up to a step of its own
+        // (`ConsoleTimelineSpan.step`), so it is drawn again at most once a step (and when a turn changes).
         if tab == .timeline {
             timelineModel.read(AppController.shared)
             return
         }
-        if tab == .workspaces {
-            let now = Date()
-            stopsPressed = stopsPressed.filter { now.timeIntervalSince($0.value) < ChatComposerView.stopAgainAfter }
-            let workspaces = ConsoleWorkspaces.read(AppController.shared, stopped: Set(stopsPressed.keys))
-            if workspacesModel.snapshot != workspaces { workspacesModel.snapshot = workspaces }
-            return
-        }
         // Its own reads keep the team board current while it shows: the board's timer (which samples every pane
-        // again, for 15 minutes after the last look) is not started for it.
-        let snapshot = DashboardSnapshot.read(AppController.shared, keepsBoardTimer: false, readsLocalModels: tab == .overview)
-        if model.snapshot.map({ !snapshot.showsTheSame(as: $0) }) ?? true { model.snapshot = snapshot }
-        // The chat's menu lists the local models too (#1121): read once when the tab shows and when its menu opens, not
-        // on every tick (no request every few seconds while you only read a conversation).
-        if tab == .chat {
+        // again, for 15 minutes after the last look) is not started for it. The chat needs only the agents.
+        guard tab == .overview else {
+            let snapshot = DashboardSnapshot.read(AppController.shared, keepsBoardTimer: false, readsLocalModels: false)
+            if model.snapshot.map({ !snapshot.showsTheSame(as: $0) }) ?? true { model.snapshot = snapshot }
             if chatReadsModels {
                 chatReadsModels = false
                 LocalModelsMonitor.shared.touch()
             }
             chat.update(agents: snapshot.agents, localModels: snapshot.localModels)
+            return
         }
+        model.read(AppController.shared)
     }
 
-    // MARK: Workspaces tab
+    // MARK: The overview's workspaces
 
-    /// What the Workspaces tab's buttons and menus do; the sidebar's own prompts for naming and closing (the same
-    /// questions, on this window).
+    private func makeOverview() -> ConsoleView {
+        ConsoleView(model: model, actions: workspaceActions) { [weak self] paneID in self?.talk(to: paneID) }
+    }
+
+    /// What the overview's workspace cards do; the sidebar's own prompts for naming and closing (the same questions,
+    /// on this window).
     private(set) lazy var workspaceActions = ConsoleWorkspaces.Actions(
         go: { [weak self] id in self?.act { try AppController.shared.selectWorkspace(id: id) } },
         rename: { [weak self] id in self?.ifOpen(id) { self?.sidebar?.promptRename(workspaceID: id) } },
@@ -327,12 +327,12 @@ final class ConsoleViewController: NSViewController {
         reopen: { [weak self] id in self?.act { try AppController.shared.reopenClosedWorkspace(id) } })
 
     #if DEBUG
-    /// Tests: the Workspaces tab drawn from its model now. A window not on screen (a test instance in the background)
-    /// gets no display cycles, where SwiftUI applies a change; its picture would show the model before.
-    func debugRenderWorkspaces() {
-        guard let workspacesView else { return }
-        workspacesView.rootView = ConsoleWorkspacesView(model: workspacesModel, actions: workspaceActions)
-        workspacesView.layoutSubtreeIfNeeded()
+    /// Tests: the overview drawn from its model now. A window not on screen (a test instance in the background) gets
+    /// no display cycles, where SwiftUI applies a change; its picture would show the model before.
+    func debugRenderOverview() {
+        guard let overview else { return }
+        overview.rootView = makeOverview()
+        overview.layoutSubtreeIfNeeded()
     }
     #endif
 
@@ -371,7 +371,7 @@ final class ConsoleViewController: NSViewController {
     }
 
     #if DEBUG
-    /// Tests: the Timeline tab drawn from its model now (see `debugRenderWorkspaces`).
+    /// Tests: the Timeline tab drawn from its model now (see `debugRenderOverview`).
     func debugRenderTimeline() {
         guard let timelineView else { return }
         timelineView.rootView = makeTimelineView()
@@ -383,7 +383,7 @@ final class ConsoleViewController: NSViewController {
         (view.window?.windowController as? MainWindowController)?.sidebar
     }
 
-    /// `ask` (a sheet) for a workspace still open; a beep and the tab read again when it closed meanwhile.
+    /// `ask` (a sheet) for a workspace still open; a beep and the overview read again when it closed meanwhile.
     private func ifOpen(_ workspaceID: String, _ ask: () -> Void) {
         guard AppController.shared.workspace(id: workspaceID) != nil else {
             NSSound.beep()
@@ -407,43 +407,37 @@ final class ConsoleViewController: NSViewController {
         return paneID
     }
 
-    /// `work`, then the tab read again at once; a beep when it cannot be done (the workspace closed meanwhile).
+    /// `work`, then the overview read again at once; a beep when it cannot be done (the workspace closed meanwhile).
     private func act(_ work: () throws -> Void) {
         do { try work() } catch { NSSound.beep() }
         if isShown { refresh() }
     }
 
-    /// When Stop was pressed, by pane: as the chat's Stop, hidden for `ChatComposerView.stopAgainAfter` while the Esc
-    /// takes effect (the screen still says the agent works for a moment; a second Esc would reach it at rest).
-    private var stopsPressed: [String: Date] = [:]
-
-    /// An agent's turn stopped, as the chat's Stop does (Esc in its CLI); a beep when it is not working. Once per
-    /// `ChatComposerView.stopAgainAfter`.
+    /// An agent's turn stopped, as the chat's Stop does (`ConsoleWorkspaces.stopTurn`).
     private func stopTurn(of paneID: String) {
-        if let at = stopsPressed[paneID], Date().timeIntervalSince(at) < ChatComposerView.stopAgainAfter { return }
-        guard let pane = AppController.shared.pane(id: paneID), pane.chatAgentWorking else { return NSSound.beep() }
-        AppController.shared.chatStop(pane)
-        stopsPressed[paneID] = Date()
+        guard ConsoleWorkspaces.stopTurn(of: paneID, controller: AppController.shared) else { return }
         if isShown { refresh() }
         // Shown again after the pause when the agent still works (the Esc did not take, or a new turn began).
         DispatchQueue.main.asyncAfter(deadline: .now() + ChatComposerView.stopAgainAfter + 0.1) { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.isShown, self.tab == .workspaces else { return }
+                guard let self, self.isShown, self.tab == .overview else { return }
                 self.refresh()
             }
         }
     }
 }
 
-/// The console's overview (#1118).
+/// The console's overview (#1118), with every workspace (#1152).
 @MainActor
 struct ConsoleView: View {
     @ObservedObject var model: DashboardModel
+    let actions: ConsoleWorkspaces.Actions
     let onSelectPane: (String) -> Void
 
     var body: some View {
         if let snapshot = model.snapshot {
-            DashboardView(snapshot: snapshot, onSelectPane: onSelectPane, compact: true)
+            DashboardView(snapshot: snapshot, workspaces: model.workspaces, actions: actions, onSelectPane: onSelectPane,
+                          compact: true)
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel(String(localized: "Reading the console", comment: "console (#1118): VoiceOver while its first read is pending"))

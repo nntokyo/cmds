@@ -1,6 +1,64 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@, %lld agents": {
+      "comment": "dashboard workspaces (#1152): VoiceOver for a workspace's card: its name and how many agents it has",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@, %lld agent"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@, %lld agents"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@、エージェント %2$lld 個"
+          }
+        }
+      }
+    },
+    "%@, %lld need you": {
+      "comment": "dashboard workspaces (#1152): VoiceOver for a workspace's card with agents that ask or failed",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@, %lld needs you"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@, %lld need you"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@、%2$lld 件の対応待ち"
+          }
+        }
+      }
+    },
     "%@ opens in the CLI. The chat comes back when it closes.": {
       "comment": "chat view (#1028): VoiceOver, after a command that opens a screen of its own; %@ is the command",
       "localizations": {

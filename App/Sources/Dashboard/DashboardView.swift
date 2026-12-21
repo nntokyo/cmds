@@ -5,6 +5,9 @@ import SwiftUI
 @MainActor
 struct DashboardView: View {
     let snapshot: DashboardSnapshot
+    /// Every workspace with its panes and agents (#1152); nil before it is read (the agents show without them then).
+    var workspaces: ConsoleWorkspaces?
+    var actions: ConsoleWorkspaces.Actions?
     let onSelectPane: (String) -> Void
     /// Narrow, in the main window's console (#1118): less room around, smaller tiles.
     var compact = false
@@ -35,7 +38,11 @@ struct DashboardView: View {
                 if !needsYouAgents.isEmpty {
                     needsYouSection
                 }
-                agentsSection
+                if let workspaces, let actions {
+                    workspacesSection(workspaces, actions: actions)
+                } else {
+                    agentsSection
+                }
                 usageLimitsSection
                 localModelsSection
                 schedulesSection
@@ -142,6 +149,42 @@ struct DashboardView: View {
                         AgentCard(agent: agent) { onSelectPane(agent.id) }
                     }
                 }
+            }
+        }
+    }
+
+    /// Every workspace in the sidebar's order, under its group (#1152): its card names it (a click goes to it), says
+    /// where it works and its panes, and holds its agents (the ones that need you first) or what runs in its terminals;
+    /// the workspaces closed lately follow, to open again.
+    private func workspacesSection(_ workspaces: ConsoleWorkspaces, actions: ConsoleWorkspaces.Actions) -> some View {
+        let agents = Dictionary(snapshot.agents.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // Wide (the window): two or three columns; the console: one, two when it is widened.
+        let columns = [GridItem(.adaptive(minimum: compact ? 270 : 300), spacing: 10, alignment: .top)]
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(title: "Workspaces", count: workspaces.workspaces.count)
+            if !snapshot.agents.isEmpty {
+                stateBarChart
+            }
+            if workspaces.workspaces.isEmpty {
+                EmptySectionText("No workspaces")
+            }
+            ForEach(workspaces.sections) { section in
+                VStack(alignment: .leading, spacing: 8) {
+                    if let group = section.group {
+                        GroupTitle(name: group, count: section.workspaces.count)
+                    }
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                        ForEach(section.workspaces) { workspace in
+                            DashboardWorkspaceCard(workspace: workspace,
+                                                   agents: workspace.agents.map { agents[$0.id] ?? .init(workspace: workspace, agent: $0) },
+                                                   groups: workspaces.groups, actions: actions, onSelectPane: onSelectPane)
+                        }
+                    }
+                }
+            }
+            if !workspaces.closed.isEmpty {
+                ClosedList(closed: workspaces.closed, actions: actions)
+                    .padding(.top, 4)
             }
         }
     }
@@ -641,6 +684,8 @@ private struct NeedsYouCard: View {
 @MainActor
 private struct AgentCard: View {
     let agent: DashboardSnapshot.Agent
+    /// Inside its workspace's card (#1152): the agent's name there ("Claude 2") in place of the workspace's.
+    var name: String? = nil
     let onSelect: () -> Void
 
     var body: some View {
@@ -660,13 +705,13 @@ private struct AgentCard: View {
                         .foregroundStyle(.secondary)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(agent.workspaceTitle)
+                    Text(name ?? agent.workspaceTitle)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     let local = agent.localModel.map {
                         String(localized: "\($0) · local", comment: "dashboard agent card (#1121): a local model in place of the account")
                     }
-                    Text([agent.agent, agent.account, local].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
+                    Text([name == nil ? agent.agent : nil, agent.account, local].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -725,6 +770,185 @@ private struct AgentCard: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(String(localized: "\(agent.agent) in \(agent.workspaceTitle), \(agent.state.label)"))
         .accessibilityValue(agent.detail ?? "")
+    }
+}
+
+/// A workspace in the dashboard's Workspaces section (#1152): its name (a click goes to it; the one shown is marked),
+/// its folder and branch or SSH host, its panes, its … menu, then its agents as cards (the ones that need you first,
+/// with Stop while one works) or, without agents, what runs in its terminals. One VoiceOver container named after it.
+@MainActor
+private struct DashboardWorkspaceCard: View {
+    let workspace: ConsoleWorkspaces.Workspace
+    /// Its agents in `workspace.agents`' order, with what the dashboard reads of them.
+    let agents: [DashboardSnapshot.Agent]
+    let groups: [String]
+    let actions: ConsoleWorkspaces.Actions
+    let onSelectPane: (String) -> Void
+
+    private var needsYou: Int { agents.filter(\.needsYou).count }
+
+    /// Its name for VoiceOver, with what the marks beside it show (the button's label replaces theirs).
+    private var accessibilityTitle: String {
+        var title = workspace.title
+        if workspace.selected {
+            title = String(localized: "\(title), shown", comment: "console workspaces (#1118): VoiceOver for the workspace shown now")
+        }
+        if workspace.attention {
+            title = String(localized: "\(title), has a notification", comment: "console workspaces (#1118): VoiceOver for a workspace with a notification")
+        }
+        return title
+    }
+
+    /// The card as a VoiceOver container: its name, how many agents and how many need you.
+    private var containerLabel: String {
+        var label = String(localized: "\(workspace.title), \(agents.count) agents", comment: "dashboard workspaces (#1152): VoiceOver for a workspace's card: its name and how many agents it has")
+        if needsYou > 0 {
+            label = String(localized: "\(label), \(needsYou) need you", comment: "dashboard workspaces (#1152): VoiceOver for a workspace's card with agents that ask or failed")
+        }
+        return label
+    }
+
+    var body: some View {
+        let tint: Color = needsYou > 0 ? .red : (workspace.selected ? .accentColor : Color(nsColor: .separatorColor))
+        VStack(alignment: .leading, spacing: 6) {
+            header
+            // The folder unless the title is its name already (a workspace named after its folder, `~`).
+            let place = workspace.place == workspace.title ? nil : workspace.place
+            let location = [place, workspace.branch].compactMap { $0?.isEmpty == false ? $0 : nil }
+            if !location.isEmpty {
+                Text(location.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            startState
+            ForEach(Array(zip(workspace.agents, agents)), id: \.0.id) { line, agent in
+                HStack(alignment: .top, spacing: 4) {
+                    AgentCard(agent: agent, name: line.name) { onSelectPane(agent.id) }
+                        .accessibilityAction(named: String(localized: "Show Pane")) { actions.showPane(agent.id) }
+                    if line.canStop {
+                        Button { actions.stop(agent.id) } label: {
+                            Image(systemName: "stop.circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .padding(.top, 8)
+                        .help(String(localized: "Stop the agent's turn (Esc in the CLI)", comment: "chat view (#593): Stop button"))
+                        .accessibilityLabel(String(localized: "Stop \(line.name)", comment: "console workspaces (#1118): VoiceOver of an agent's Stop button"))
+                    }
+                }
+                .contextMenu {
+                    Button(String(localized: "Show Pane")) { actions.showPane(agent.id) }
+                    if line.canStop {
+                        Divider()
+                        Button(String(localized: "Stop", comment: "chat view (#593): stop the agent's turn")) { actions.stop(agent.id) }
+                    }
+                }
+            }
+            if workspace.agents.isEmpty {
+                ShellLine(workspace: workspace)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(.background.secondary)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(needsYou > 0 ? Color.red.opacity(0.06) : .clear)
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(tint.opacity(needsYou > 0 || workspace.selected ? 0.6 : 1),
+                              lineWidth: needsYou > 0 || workspace.selected ? 1.2 : 0.5)
+        )
+        .contextMenu {
+            WorkspaceMenu(workspace: workspace, groups: groups, actions: actions)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(containerLabel)
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Button { actions.go(workspace.id) } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(workspace.selected ? Color.accentColor : Color.clear)
+                        .overlay(Circle().strokeBorder(Color.secondary.opacity(workspace.selected ? 0 : 0.6), lineWidth: 1))
+                        .frame(width: 8, height: 8)
+                    Text(workspace.title)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if workspace.attention {
+                        Image(systemName: "bell.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)  // said in the button's label
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Go to this workspace", comment: "console workspaces (#1118): tooltip of a workspace's name"))
+            .accessibilityLabel(accessibilityTitle)
+            PaneCounts(workspace: workspace)
+                .fixedSize()
+            if needsYou > 0 {
+                Text(String(localized: "\(needsYou) need you", comment: "dashboard workspaces (#1152): a workspace's mark for its agents that ask or failed"))
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.red, in: Capsule())
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityHidden(true)  // said in the card's label
+            }
+            Menu {
+                WorkspaceMenu(workspace: workspace, groups: groups, actions: actions)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(String(localized: "Workspace actions", comment: "console workspaces (#1118): tooltip and VoiceOver of a workspace's menu button"))
+            .accessibilityLabel(String(localized: "Actions for \(workspace.title)", comment: "console workspaces (#1118): VoiceOver of a workspace's menu button"))
+        }
+    }
+
+    /// A Start waiting for a terminal's prompt, or one dropped lately.
+    @ViewBuilder private var startState: some View {
+        if let starting = workspace.starting {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text(String(localized: "Starting \(starting)…", comment: "console workspaces (#1118): a Start waits for a terminal's prompt to type the agent's command"))
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+        } else if let name = workspace.notStarted {
+            Label {
+                Text(String(localized: "\(name) did not start: no terminal was ready in time", comment: "console workspaces (#1118): a Start dropped after 30 s without a ready shell prompt"))
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private extension DashboardSnapshot.Agent {
+    /// An agent of the workspaces' read that the dashboard's own read did not list (read a moment apart): what that
+    /// read knows of it.
+    init(workspace: ConsoleWorkspaces.Workspace, agent: ConsoleWorkspaces.Agent) {
+        self.init(id: agent.id, tag: nil, workspace: workspace.id, workspaceTitle: workspace.title, group: workspace.group,
+                  agent: agent.name, account: nil, localModel: nil, state: agent.state, since: agent.since,
+                  contextPercent: nil, contextHigh: false, costUSD: nil, queued: 0, detail: agent.detail)
     }
 }
 

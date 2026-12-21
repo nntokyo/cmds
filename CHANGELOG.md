@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Dashboard (#1152): the dashboard is now where you manage all workspaces. Its agents are listed under their
+  workspaces: every workspace in the sidebar's order, by group, as one card with its folder or SSH host, its panes, its
+  … menu (go to, rename, move to a group, start Claude Code or Codex, close) and its agents (the ones that need you
+  first, with Stop while one works), or what runs in its terminals; a workspace with an agent that needs you is framed
+  in red. Recently closed workspaces follow, with Reopen. The Dashboard window and the console's Overview show the
+  same; the console's separate Workspaces tab is gone (a console left on it opens on the Overview).
+
 ### Fixed
 
 - Chat view (#1028): changing the text size at the bottom of a long chat draws only the last page again (not every

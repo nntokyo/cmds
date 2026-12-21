@@ -101,11 +101,12 @@ private func finite(_ value: Double?) -> Double? { value.flatMap { $0.isFinite ?
 @MainActor
 extension DashboardSnapshot {
     /// The dashboard now. `keepsBoardTimer` false: the caller reads again every few seconds itself, so the team
-    /// board's own timer is not started for it (it would sample every pane a second time).
+    /// board's own timer is not started for it (it would sample every pane a second time). `members`: the board read
+    /// already (shells too: only its agents are used); nil reads it here.
     static func read(_ controller: AppController, now: Date = Date(), keepsBoardTimer: Bool = true,
-                     readsLocalModels: Bool = true) -> DashboardSnapshot {
-        let members = controller.teamBoard.info(all: false, group: nil, caller: nil, forAgent: false,
-                                                keepsTimer: keepsBoardTimer).members
+                     readsLocalModels: Bool = true, members: [TeamMember]? = nil) -> DashboardSnapshot {
+        let members = members ?? controller.teamBoard.info(all: false, group: nil, caller: nil, forAgent: false,
+                                                           keepsTimer: keepsBoardTimer).members
         // One card per pane (the board lists each pane once; kept unique for the view's identity).
         var seen = Set<String>()
         let agents = members.filter { $0.kind.isAgent && seen.insert($0.pane).inserted }.map { member in

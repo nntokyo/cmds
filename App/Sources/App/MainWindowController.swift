@@ -428,7 +428,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             consoleSplit.splitView.layoutSubtreeIfNeeded()
             consoleEdgeMoved(ConsoleSplitView.Change(moved: true, collapsed: false, doubleClick: false))
         }
-        if let tab, let chosen = ConsoleViewController.Tab.allCases.first(where: { "\($0)" == tab }) {
+        // `workspaces`, the tab of before (#1152), is the overview.
+        if let tab, let chosen = ConsoleViewController.Tab(name: tab) {
             console.select(chosen, persist: false)
         }
         if let pane { console.talk(to: pane) }
@@ -497,13 +498,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         state["selected_workspace"] = AppController.shared.selectedWorkspaceID.map(JSONValue.string) ?? .null
         state.merge(actionState) { _, new in new }
         // Read now for the drawing: a test window behind others is not in view, where the console does not read.
-        if png || console.tab == .workspaces || console.tab == .timeline, isConsoleShown { console.refresh() }
-        if png, console.tab == .workspaces { console.debugRenderWorkspaces() }
+        if png || console.tab == .overview || console.tab == .timeline, isConsoleShown { console.refresh() }
+        if png, console.tab == .overview { console.debugRenderOverview() }
         if console.tab == .timeline, isConsoleShown {
             state["timeline"] = console.timelineModel.debugJSON
             if png { console.debugRenderTimeline() }
         }
-        if console.tab == .workspaces, let snapshot = console.workspacesModel.snapshot {
+        if console.tab == .overview, let snapshot = console.model.workspaces {
             state["workspaces"] = snapshot.debugJSON
             state["closed"] = snapshot.debugClosedJSON
         }
@@ -514,7 +515,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         return state
     }
 
-    /// `debug.console`'s Workspaces tab action (tests only).
+    /// `debug.console`'s action on the overview's workspaces (tests only).
     struct DebugWorkspaceAction {
         var action: String?
         var workspace: String?
@@ -526,7 +527,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         var closed: Int? = nil
     }
 
-    /// Does what the Workspaces tab's menu item or button `action` does, through the tab's own actions (`start`:
+    /// Does what a workspace card's menu item or button `action` does, through the overview's own actions (`start`:
     /// through the function they call, to tell where it went). Gives `sheet` when the action opened one.
     private func debugWorkspaceAction(_ request: DebugWorkspaceAction) async throws -> [String: JSONValue] {
         let actions = console.workspaceActions
