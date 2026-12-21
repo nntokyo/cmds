@@ -477,7 +477,7 @@ extension APIServer {
             let copyTexts = try params.bool("copy") ?? false, showAll = try params.bool("show_all") ?? false
             let textSize = try params.string("text_size") // "bigger" / "smaller" / "actual", as ⌘+ / ⌘− / ⌘0
             // `find`: text typed into the chat's find bar (opened as ⌘F does); `find_next`: ⌘G presses (negative: ⇧⌘G).
-            let findText = try params.string("find"), findNext = try params.int("find_next") ?? 0
+            let findText = try params.string("find"), findNext = try params.signedInt("find_next") ?? 0
             // `keys`: "esc" / "up" / "down" / "tab" / "pageup" / "pagedown" / "home" / "end" / "1"…"9" pressed in the chat's window, through NSApp.sendEvent (monitors, the
             // first responder's key handling), one after another; also "space", "shift-space", "left", "right", "cmd-a", letters "a"…"z",
             // and "select" (not a key: the last text's first 4 characters selected, as a drag does, #1028).

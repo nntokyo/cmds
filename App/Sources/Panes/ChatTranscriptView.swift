@@ -603,6 +603,22 @@ final class ChatTranscriptView: NSView {
         super.mouseDown(with: event)
     }
 
+    /// The items not drawn yet, behind "Show Earlier" (ChatFind counts their hits, #1028).
+    var earlierItems: ArraySlice<ChatTranscript.Item> { items[..<(firstShown ?? 0)] }
+
+    /// Shows earlier items until `item` is drawn (Find going to a hit behind "Show Earlier").
+    func showEarlierItems(through item: Int) {
+        guard let first = firstShown, first > item, first > 0 else { return }
+        // Page by page as Show Earlier does, Find searching once at the end.
+        searchesAfterEarlier = false
+        while let first = firstShown, first > item, first > 0 { showEarlier() }
+        searchesAfterEarlier = true
+        if find.isOpen { find.search(keepPosition: true) }
+    }
+
+    /// Off while `showEarlierItems` draws several pages.
+    private var searchesAfterEarlier = true
+
     /// The shown texts in reading order (ChatFind): replies, prompts, notes, commands, opened tool output.
     func findableFields() -> [NSTextField] {
         var fields: [NSTextField] = []
@@ -1019,7 +1035,7 @@ final class ChatTranscriptView: NSView {
         layoutSubtreeIfNeeded()
         let grown = (scroll.documentView?.frame.height ?? 0) - before
         scroll.contentView.scroll(to: NSPoint(x: 0, y: offset + grown))
-        if find.isOpen { find.search(keepPosition: true) }
+        if find.isOpen, searchesAfterEarlier { find.search(keepPosition: true) }
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
