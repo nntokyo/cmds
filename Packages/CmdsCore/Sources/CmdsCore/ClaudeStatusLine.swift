@@ -11,7 +11,14 @@ import Foundation
 public enum ClaudeStatusLine {
     /// nil when the input is not a JSON object or carries none of the known figures.
     public static func usage(fromJSON data: Data, now: Date = Date()) -> AgentUsage? {
-        guard let root = try? JSONDecoder().decode(JSONValue.self, from: data), case .object = root else { return nil }
+        guard let root = try? JSONDecoder().decode(JSONValue.self, from: data) else { return nil }
+        return usage(from: root, now: now)
+    }
+
+    /// `usage(fromJSON:)` for JSON already parsed (the app's `agent.claude_status`, #1165: no second round of
+    /// encoding and decoding per report).
+    public static func usage(from root: JSONValue, now: Date = Date()) -> AgentUsage? {
+        guard case .object = root else { return nil }
         var usage = AgentUsage(agent: .claude, updatedAt: now)
         usage.model = StatusLineJSON.string(root["model"]?["display_name"]) ?? StatusLineJSON.string(root["model"]?["id"]) ?? StatusLineJSON.string(root["model"])
         usage.effort = StatusLineJSON.string(root["effort"]?["level"]) ?? StatusLineJSON.string(root["effort"])

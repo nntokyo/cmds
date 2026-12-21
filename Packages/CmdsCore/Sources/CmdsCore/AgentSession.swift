@@ -191,9 +191,11 @@ public enum AgentResume {
     public static func isValidSessionID(_ id: String) -> Bool {
         guard (1...128).contains(id.count), let first = id.unicodeScalars.first,
               CharacterSet.alphanumerics.contains(first), first.isASCII else { return false }
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
-        return id.unicodeScalars.allSatisfy(allowed.contains)
+        return id.unicodeScalars.allSatisfy(sessionIDCharacters.contains)
     }
+
+    private static let sessionIDCharacters =
+        CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
 
     /// The command line typed into the pane's shell (without the trailing Return):
     /// `cd '<cwd>' && claude --resume <id>` / `cd '<cwd>' && codex resume <id>` / `cd '<cwd>' && agy --resume <id>`
@@ -313,7 +315,7 @@ public enum AgentResume {
         let lower = trimmed.lowercased()
         guard !trimmed.isEmpty, trimmed != "Terminal", !["claude", "claude code", "codex", "agy", "antigravity"].contains(lower),
               !AgentProcessClassifier.shells.contains(lower), !trimmed.hasPrefix("/"), !trimmed.hasPrefix("~"),
-              trimmed.range(of: #"^[^\s]+@[^\s]+:"#, options: .regularExpression) == nil,
+              !matches(userAtHostPattern, trimmed),
               !isCommandLine(trimmed) else { return nil }
         return String(trimmed.prefix(80))
     }
@@ -321,9 +323,17 @@ public enum AgentResume {
     /// A shell command line rather than a title: one starting with `cd`, `env`, `claude`, `codex` or `agy` and an argument,
     /// or a `NAME=value` assignment, or containing `&&`, `||` or `--resume` (#49).
     private static func isCommandLine(_ title: String) -> Bool {
-        title.range(of: #"^(cd|env|claude|codex|agy)\s+\S"#, options: .regularExpression) != nil
-            || title.range(of: #"^[A-Za-z_][A-Za-z0-9_]*=\S"#, options: .regularExpression) != nil
+        matches(commandPattern, title) || matches(assignmentPattern, title)
             || title.contains("&&") || title.contains("||") || title.contains("--resume")
+    }
+
+    // Compiled once (#1165): titles are cleaned on every status report of every agent.
+    private static let userAtHostPattern = try! NSRegularExpression(pattern: #"^[^\s]+@[^\s]+:"#)
+    private static let commandPattern = try! NSRegularExpression(pattern: #"^(cd|env|claude|codex|agy)\s+\S"#)
+    private static let assignmentPattern = try! NSRegularExpression(pattern: #"^[A-Za-z_][A-Za-z0-9_]*=\S"#)
+
+    private static func matches(_ pattern: NSRegularExpression, _ text: String) -> Bool {
+        pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
     /// `just now`, `5 min ago`, `3 h ago`, `2 d ago`.

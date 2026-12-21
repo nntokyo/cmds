@@ -249,7 +249,8 @@ extension AppController {
     /// `configDir` as reported by `cmds hook claude-status` (its `CLAUDE_CONFIG_DIR`; "" = not set). Local panes only.
     func noteClaudeConfigDir(_ pane: Pane, configDir: String?) {
         guard let configDir, pane.ssh == nil else { return }
-        let name = ClaudeAccounts.account(forConfigDir: configDir, in: claudeAccounts.accounts)?.name
+        let name = pane.accountLookup.name(forConfigDir: configDir, in: claudeAccounts.accounts,
+                                           now: ProcessInfo.processInfo.systemUptime)
         // Claude Code runs here: a good moment to see that Claude in Chrome can reach it (throttled).
         checkChromeHostSoon()
         // An account signed in while cmds runs gets cmds' MCP server too (MCPAutoRegistration, throttled).
@@ -265,7 +266,9 @@ extension AppController {
         guard session.agent == .claude, pane.ssh == nil else { return }
         if let name = pane.claudeAccount, let account = claudeAccounts.account(named: name) {
             session.account = account.name
-            session.configDir = ClaudeAccounts.expandedPath(account.configDir)
+            // On every status report (#1165): expanded again only for another folder.
+            let now = ProcessInfo.processInfo.systemUptime
+            session.configDir = pane.accountLookup.expandedPath(account.configDir, now: now)
         } else {
             session.account = nil
             session.configDir = nil

@@ -243,8 +243,8 @@ extension AppController {
     /// `agent.claude_status`: Claude Code's status-line JSON forwarded as is (`cmds-remote.sh hook claude-status`).
     /// No process to watch: the usage goes when the SSH connection drops, else after `unwatchedAgentTimeout`.
     func claudeStatus(paneID: String?, input: JSONValue, peer: pid_t? = nil) throws {
-        let data = try JSONEncoder().encode(input)
-        guard let usage = ClaudeStatusLine.usage(fromJSON: data) else {
+        // Read from the parsed request as it is (#1165).
+        guard let usage = ClaudeStatusLine.usage(from: input) else {
             throw RPCError.invalidParams("input is not Claude Code status-line JSON")
         }
         try reportAgentUsage(paneID: paneID, usage: usage, pid: nil, peer: peer)

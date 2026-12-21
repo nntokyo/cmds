@@ -141,6 +141,8 @@ final class Pane {
     /// The last usage report came from a process on this pane's terminal (#865): only then may its context figure
     /// lead to an automatic compaction. Codex's figure, read by cmds from its session file, counts as its own.
     var agentReportIsOwn = false
+    /// The account its Claude Code's reported config directory names, kept between reports (#1165).
+    var accountLookup = ClaudeAccountLookup()
     /// Automatic compaction's state for this pane (`ContextWatchRunner`).
     var contextCrossing = ContextWatch.Crossing()
     /// The ids of the conversation cmds resumed here, oldest first: the resumed session and the copies Claude Code
