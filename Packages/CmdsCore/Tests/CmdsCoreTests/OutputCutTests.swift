@@ -237,6 +237,20 @@ final class OutputCutTests: XCTestCase {
         XCTAssertEqual(head.count + omitted + tail.count, text.count)
     }
 
+    /// A run of ESCs (binary output) or of unfinished OSCs: the start moves back at most twice, quickly.
+    func testEscapeRunsStayQuick() {
+        for unit in ["\u{1b}]x", "\u{1b}"] {
+            let text = String(repeating: unit, count: 20_000)
+            let started = Date()
+            let cut = OutputCut.keepingEnds(text, limit)
+            XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+            XCTAssertLessThanOrEqual(cut.count, limit)
+            guard let (head, omitted, tail) = parts(cut) else { return }
+            XCTAssertGreaterThan(head.count, 900, "the start is kept, not walked back to nothing")
+            XCTAssertEqual(head.count + omitted + tail.count, text.count)
+        }
+    }
+
     // MARK: What the chat view shows before Show All (#1143)
 
     private func preview(_ output: String, omitted: Int = 0) -> OutputPreview {

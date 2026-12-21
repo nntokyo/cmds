@@ -81,21 +81,31 @@ public enum OutputCut {
         }
         // No terminal escape sequence cut in two: the start ends before one it would cut, the end begins after it
         // (else an unfinished colour or link could take the marker and the lines after it when drawn or copied).
-        // Again until none is cut: a start cut between an ST's ESC and its backslash moves to the ST, then to its opener.
-        while let escape = lastEscape(in: text, before: headEnd, after: text.startIndex),
-              sequenceEnd(text, from: escape) > headEnd {
+        // A start cut between an ST's ESC and its backslash moves to the ST, then once more to its opener (no further:
+        // a run of ESCs, binary output, would otherwise walk back through the whole start).
+        let hasEscapes = text.utf8.contains(0x1B)
+        if hasEscapes, let escape = lastEscape(in: text, before: headEnd, after: text.startIndex),
+           sequenceEnd(text, from: escape) > headEnd {
             headKept -= text.distance(from: escape, to: headEnd)
             headEnd = escape
+            if text.unicodeScalars[text.unicodeScalars.index(after: escape)] == "\\",
+               let opener = lastEscape(in: text, before: headEnd, after: text.startIndex),
+               sequenceEnd(text, from: opener) > headEnd {
+                headKept -= text.distance(from: opener, to: headEnd)
+                headEnd = opener
+            }
         }
-        if let escape = lastEscape(in: text, before: tailStart, after: headEnd) {
+        if hasEscapes, let escape = lastEscape(in: text, before: tailStart, after: headEnd) {
             var end = sequenceEnd(text, from: escape)
             // Never past the first line break (a sequence before a progress bar's CR runs on to the next LF); one that
-            // stopped at a line break (unfinished) leaves it out too, as the snap above does. Any line break here (a
-            // lone CR too), while sequences themselves end only at LF; a finished one right before a line break also
-            // leaves that line break out (an empty line, counted as left out).
+            // stopped at a line break (unfinished) leaves it out too, as the snap above does. LF, CRLF and a lone CR
+            // here, while sequences themselves end only at LF; a finished one right before a line break also leaves
+            // that line break out (an empty line, counted as left out).
             if end > tailStart {
                 let through = end < text.endIndex ? text.index(after: end) : end
-                if let lineBreak = text[tailStart..<through].firstIndex(where: \.isNewline) { end = text.index(after: lineBreak) }
+                if let lineBreak = text[tailStart..<through].firstIndex(where: { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }) {
+                    end = text.index(after: lineBreak)
+                }
             }
             if end > tailStart {
                 tailKept -= text.distance(from: tailStart, to: end)
