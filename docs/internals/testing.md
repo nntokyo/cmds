@@ -257,9 +257,16 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   the message box types, run as `claude` a small program that logs the bytes it reads in raw mode with bracketed paste on.
   Codex: a stub named `codex` that holds a `rollout-*.jsonl` file open (matched to its pane at once), draws Codex's
   `› ` input row (a faint placeholder when empty) and appends `event_msg` / `item_completed` lines to that file.
-- `debug.menubar_animation {action?}` (DEBUG builds, #638): whether the menu bar item's spinner and the assistant's
-  pulse run (`spinner`, `pulse`, `working`, `unseen`, `item`); `action` `sleep` / `wake` / `resign` / `activate` /
-  `lock` / `unlock` / `saver` / `saverStop` hands the item that notification, as macOS would (to this app only). The item must be shown (`ShowInMenuBar`; isolated
+- `debug.menubar_animation {action?, dir?}` (DEBUG builds, #638): whether the menu bar item's spinner and the
+  assistant's pulse run (`spinner`, `pulse`, `working`, `unseen`, `item`), the timer's frame time (`interval`: 0.15 s
+  with cmds in front or the menu open, 0.3 s behind other apps, 0 when stopped, #1157), the button's frame images
+  (`frames`, at most one per spinner and pulse step) and the bitmaps drawn for them (`bitmaps`, one per frame and
+  destination look, scale and colour space). `action` `sleep` / `wake` / `resign` / `activate` / `lock` / `unlock` /
+  `saver` / `saverStop` hands the item that notification, as macOS would (to this app only); `front` / `back` sets
+  the frame rate as with cmds in front or behind, `auto` follows whether cmds is active again; `compare` with `dir`
+  writes a test picture's frames as the item draws them (`new-light-2x-0.png` …) and as drawn before the cache
+  (`old-…`), in Light and Dark at 1× and 2×, and the live button (`button.png`), and returns per look and scale how
+  many pixels differ. The item must be shown (`ShowInMenuBar`; isolated
   instances leave it off) and an agent working (a stub `claude` with `agent.claude_hook UserPromptSubmit`).
 - `debug.menubar_reply {action?, workspace?, number?, text?, key?, snapshot?}` (DEBUG builds, #213): `open`
   (default; `workspace`) opens the menu bar's reply panel as choosing the workspace in the menu does, but without
@@ -365,8 +372,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   while the window is in view), `visible` (the window is in view: a test window behind others is not, so it does not
   read), `saved_shown` and `saved_width` (kept in the instance's own defaults suite, so a relaunch of the same test
   folder shows it again; only the menu and a drag of the edge save them) and, with `png`, the console drawn (read
-  first). Its chat (#1118): `tab` (`overview`/`chat`/`workspaces`/`timeline`), `pane` (a click on an agent in the
-  overview), `choose` (an agent picked in the chat's menu), `show_pane` (its Show Pane), `escape` (Esc through the event
+  first). Its chat (#1118): `tab` (`overview`/`chat`/`timeline`; `workspaces` selects the overview), `pane` (a click
+  on an agent in the overview), `choose` (an agent picked in the chat's menu), `show_pane` (its Show Pane), `escape` (Esc through the event
   queue, where the chat's key monitor sees it; to the window itself while the console holds the keys on a note or in the
   Timeline tab, as the background test window is not the key window), `type`, `send` (Return in its message box), `pick`
   (an option's button) and, in `chat`, what it shows: `agents` (the menu), `selected` (the menu's choice),
@@ -380,8 +387,11 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   chat that cannot be shown, report a `sleep` in a terminal as Codex (`agent.report` with its pid and
   `{"agent":"codex"}`). `dark: false` draws `png` in the Light appearance. Its own timer reads only in view, so the call
   reads the transcript first. Delete the isolated suite afterwards (`defaults delete tokyo.n-n.cmds.isolated.<hash>`).
-  Its Workspaces tab: `tab: "workspaces"` gives `workspaces` (each workspace's group, panes by kind, agents, programs,
-  last command), and `ws_do` runs what its menu items and buttons do (docs/reference/api.md). An agent without a real
+  Its overview's workspaces (#1152): `tab: "overview"` gives `workspaces` (each workspace's group, panes by kind,
+  agents, programs, last command), and `ws_do` runs what a card's menu items and buttons do (docs/reference/api.md).
+  To see the whole dashboard, `debug.offscreen_snapshot {what: "dashboard", width?, height?, compact?}` draws it at
+  that size (`compact`: as the console lays it out); draw the window at 1000 pt with groups, ungrouped workspaces and
+  a long name, and the console at 300 and 640 pt, in both appearances. An agent without a real
   CLI: `(exec -a claude sleep 900)` in a test terminal reads as Claude Code (idle). Start with a harmless `ws_command`
   (`echo ok`): typed in a new background tab beside the focused pane (`pane.list` shows it; the zoom stays; your
   terminals are never typed into), and the console's chat waits for it (`chat.awaiting`, its note says it is starting;
@@ -392,7 +402,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   after which it is dropped (`not_started` on its workspace and in the chat's note, a beep, the tab closed when nothing
   ran in it; the queue checks the deadline by the clock). Do not leave a real `claude` waiting: it would start once the
   prompt is ready. `rename`, `new_group` and a `close` with something running open a sheet (`sheet: true`;
-  `dismiss_sheet: true` cancels it). `png` draws the tab from its model first: a background window gets no display
+  `dismiss_sheet: true` cancels it). `png` draws the overview from its model first: a background window gets no display
   cycles, so a plain picture would show the state before the last change.
 - Console Timeline tab: `tl_add` and `tl_open` write to the test instance's own turn log; ids for `tl_select` come from
   `timeline.lanes[].bars[].id`. A turn of `tl_open` is `working` only while its pane's agent works; with no agent
@@ -402,7 +412,7 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   it. After `tl_select`, `escape` closes the details (`selected` null) and keeps the keys (`keys_in_console`); a second
   `escape` (not a held key's repeat) gives them back to the pane (`keys_in_pane`), as does unselecting any other way
   (`tl_select: "none"`). Draw both appearances (`dark: false`) and the console at its 300 pt minimum (`console_width`),
-  where the four tabs must fit.
+  where the three tabs must fit.
 - Local models in the dashboard (#1121): never point a test instance at the Ollama you use. Run a stand-in that
   answers `/api/version`, `/api/ps` and `/api/tags` (and `POST /api/generate` with `keep_alive: 0` for Unload) on a
   spare port, and start the instance with `--env OLLAMA_HOST=127.0.0.1:<port>`; `debug.console` with `tab:

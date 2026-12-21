@@ -9,13 +9,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Less work while nothing is seen (Refs #1158): the sidebar's working pulse and sliding progress bar stop while the
-  window is covered or cmds is in the background, and the working spinner and a pane's attention ring stop while the
-  window is covered; all start again as soon as it shows. Sidebar rows catch up with usage figures when the window shows
-  instead of on every sample while covered, and the agent and account-limit tooltips are built again only when their
-  figures change or a minute passes (reset times and windows are told to the minute). With no cmds window on screen, no
-  phone connected and the menu bar dashboard closed, ports, branches and CPU are read every 6 seconds instead of 2. The
-  chat view and the usage-limit scan read an agent's screen again only after it wrote to its terminal.
+- Dashboard (#1152): the dashboard is now where you manage all workspaces; it shows in the Dashboard window and in
+  the console's Overview.
+  - Every workspace in the sidebar's order, under its group (the ones outside a group under "Not in a Group"), as one
+    card: its folder or SSH host, its panes, its … menu (go to, rename, move to a group, start Claude Code or Codex,
+    close; also as VoiceOver actions on its name) and its agents, one short row each (state, account, cost, for how
+    long, the question or last line, a thin context bar; the ones that need you first; Stop while one works).
+  - Without agents, a card says what runs in its terminals. A workspace with an agent that needs you is framed in
+    red and says how many.
+  - Cards share columns across groups, each in the shortest one, so short cards leave no holes.
+  - Recently closed workspaces follow, with Reopen.
+  - The console's separate Workspaces tab is gone (a console left on it opens on the Overview).
+- Menu bar item (#1157): the spinner and the assistant's pulse cost much less while agents work. Each frame of the
+  icon is drawn once and reused (drawn again when the counts, the menu bar's look or the accent colour change), one
+  timer runs both animations, and while cmds is behind other apps the arc turns at the same speed in half as many
+  steps. Measured on a test instance with one agent working: roughly 16 % CPU before, roughly 13 % with cmds in front
+  and roughly 7 % behind other apps; the icon looks the same.
+- Sidebar (#1158): cmds does less while nobody looks at it. The working pulse and the sliding progress bar rest while
+  the window is covered or cmds is in the background (the bar shows dimmed at full width), and the working spinner and a
+  pane's attention ring rest while the window is covered (the row shows the working dot instead); all move again as soon
+  as the window shows. Rows catch up with CPU, memory and agent figures when the window shows rather than on every
+  sample while covered, and the agent and account-limit tooltips are built again only when what they say changes. While
+  cmds is quiet and unseen (no window on screen, no agent working, no Codex, no phone or menu bar menu, no recent
+  request from the `cmds` CLI or an agent), ports, branches, CPU and memory refresh every 6 seconds instead of 2; they
+  are read again at once when a window shows. The chat view and the usage-limit check read an agent's screen again only
+  after it wrote to its terminal (and at least every 2 seconds).
 
 ## [0.165.0] - 2026-12-21
 
