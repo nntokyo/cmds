@@ -157,6 +157,9 @@ final class ClaudeStatusLineTests: XCTestCase {
         XCTAssertTrue(AgentFormat.statusLine(cleared).hasPrefix("ctx 0% >200k │"))
         let encoded = String(decoding: try JSONEncoder().encode(usage), as: UTF8.self)
         XCTAssertFalse(encoded.contains("secret"))
+        // The app reads the request's parsed JSON as it is (#1165): the same usage.
+        let parsed = try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))
+        XCTAssertEqual(ClaudeStatusLine.usage(from: parsed, now: now), usage)
     }
 
     func testDerivesTokensAndRejectsJunk() {
@@ -165,6 +168,8 @@ final class ClaudeStatusLineTests: XCTestCase {
         XCTAssertNil(ClaudeStatusLine.usage(fromJSON: Data("not json".utf8)))
         XCTAssertNil(ClaudeStatusLine.usage(fromJSON: Data(#"{"foo":1}"#.utf8)))
         XCTAssertNil(ClaudeStatusLine.usage(fromJSON: Data("[1]".utf8)))
+        XCTAssertNil(ClaudeStatusLine.usage(from: .array([.number(1)])))
+        XCTAssertNil(ClaudeStatusLine.usage(from: .string("x")))
     }
 }
 

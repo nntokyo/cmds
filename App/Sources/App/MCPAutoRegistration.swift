@@ -72,6 +72,9 @@ enum MCPAutoRegistration {
     /// From a pane's status line report: at most once a minute (the run itself only reads files when nothing is missing).
     static func runSoon() {
         guard Date().timeIntervalSince(lastCheck) >= 60 else { return }
+        // Also when the run does nothing (turned off, an isolated instance), so a minute passes before the next
+        // look (#1165).
+        lastCheck = Date()
         run(accounts: AppController.shared.claudeAccounts.accounts)
     }
 

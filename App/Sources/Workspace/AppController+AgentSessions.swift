@@ -63,7 +63,7 @@ extension AppController {
             return
         }
         let host = pane.ssh?.launch.host
-        let title = AgentResume.cleanTitle(pane.title)
+        let title = pane.reportMemo.cleanTitle(pane.title)
         var record: AgentSession
         let isNew: Bool
         var flagsChanged = false
