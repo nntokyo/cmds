@@ -60,5 +60,10 @@ final class ChatExportTests: XCTestCase {
         XCTAssertEqual(copy, "## You\n\nhi\n\n## Claude\n\nhello\n")
         let reply = ChatExport.markdown(items: [.reply(text: "only")], agent: "Claude", header: false)
         XCTAssertEqual(reply, "## Claude\n\nonly\n", "a copy starting at a reply gets the agent's heading")
+        let notice = ChatExport.markdown(items: [.notice(text: "API error"), .prompt(text: "again", images: 0)], agent: "Claude", header: false)
+        XCTAssertEqual(notice, "_API error_\n\n## You\n\nagain\n", "a copy starting at a note starts with it, no blank line")
+        let time = Date(timeIntervalSince1970: 1_800_000_000)
+        let timed = ChatExport.markdown(items: [.prompt(text: "hi", images: 0)], times: [time], agent: "Claude", header: false)
+        XCTAssertTrue(timed.hasPrefix("## You · " + ChatExport.stamp(time)), "the first message keeps its time")
     }
 }

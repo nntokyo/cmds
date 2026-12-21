@@ -98,10 +98,7 @@ final class ChatCopyEditor: NSTextView {
     /// The text's own menu (Copy, Look Up, …) and the chat's copies of several messages (#1028).
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
-        guard let field = delegate as? NSView else { return menu }
-        var ancestor = field.superview
-        while let view = ancestor, !(view is ChatTranscriptView) { ancestor = view.superview }
-        guard let chat = ancestor as? ChatTranscriptView else { return menu }
+        guard let field = delegate as? NSView, let chat = ChatTranscriptView.enclosing(field) else { return menu }
         let items = chat.copyMenuItems(at: chat.itemIndex(of: field))
         if !menu.items.isEmpty { menu.addItem(.separator()) }
         items.forEach(menu.addItem)

@@ -115,8 +115,9 @@ output keep the colours the programs printed (ANSI: the 16 colours, 256 colours 
 underline, strikethrough, inverse and backgrounds), adjusted to stay readable in Light and Dark; other terminal codes
 are left out, and a redrawn progress line shows its last state; colour codes in a reply's code block show the same way,
 elsewhere in a reply they are left out. Copied text is plain Markdown: a bullet copies as `- `, a box as `- [x] `, a quote
-bar as `> `, table cells separated by tabs. Right-click a message for **Copy From Here to the End** or **Copy
-Conversation**: several messages at once as Markdown, as Export Chat writes them. **Edit › Find** (⌘F) searches the chat with the terminal's find bar (⌘G /
+bar as `> `, table cells separated by tabs. Right-click a message for **Copy From Here to the End** or
+**Copy Conversation** (also VoiceOver actions): several messages at once, also those behind Show Earlier, as
+Markdown as Export Chat writes them (tool calls folded, long outputs cut to their start and end). **Edit › Find** (⌘F) searches the chat with the terminal's find bar (⌘G /
 ⇧⌘G or Return / ⇧Return for the next and previous hit, Esc closes it; the text of closed tool calls is not searched),
 and **View › Bigger / Smaller / Actual Size** (⌘+ / ⌘− / ⌘0) change the text size of all chats. It follows the conversation as
 the agent works. Thinking, subagents' work and the reminders Claude Code adds for the agent are left out. Long

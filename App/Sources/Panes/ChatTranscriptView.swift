@@ -244,37 +244,71 @@ final class ChatTranscriptView: NSView {
                                    agent: composer.agentName, header: false)
     }
 
+    static var copyFromHereTitle: String {
+        String(localized: "Copy From Here to the End", comment: "chat view (#1028): copies this message and all after it as Markdown")
+    }
+    static var copyConversationTitle: String {
+        String(localized: "Copy Conversation", comment: "chat view (#1028): copies the whole conversation as Markdown")
+    }
+
+    /// The chat view `view` is in.
+    static func enclosing(_ view: NSView) -> ChatTranscriptView? {
+        var ancestor = view.superview
+        while let candidate = ancestor, !(candidate is ChatTranscriptView) { ancestor = candidate.superview }
+        return ancestor as? ChatTranscriptView
+    }
+
     /// "Copy From Here to the End" and "Copy Conversation" for the message at `index` (right-click on it, also in its
     /// text's own menu): the messages as Markdown, so a part of the conversation goes elsewhere in one copy.
     func copyMenuItems(at index: Int?) -> [NSMenuItem] {
         var result: [NSMenuItem] = []
         if let index {
-            let from = NSMenuItem(title: String(localized: "Copy From Here to the End",
-                                                comment: "chat view (#1028): copies this message and all after it as Markdown"),
-                                  action: #selector(copyFromMenu(_:)), keyEquivalent: "")
-            from.representedObject = index
+            let from = NSMenuItem(title: Self.copyFromHereTitle, action: #selector(copyFromMenu(_:)), keyEquivalent: "")
+            from.representedObject = CopySource(view: self, from: index)
             from.target = self
             result.append(from)
         }
-        let all = NSMenuItem(title: String(localized: "Copy Conversation",
-                                           comment: "chat view (#1028): copies the whole conversation as Markdown"),
-                             action: #selector(copyFromMenu(_:)), keyEquivalent: "")
-        all.representedObject = 0
+        let all = NSMenuItem(title: Self.copyConversationTitle, action: #selector(copyFromMenu(_:)), keyEquivalent: "")
+        all.representedObject = CopySource(view: self, from: 0)
         all.target = self
         result.append(all)
         return result
     }
 
-    @objc private func copyFromMenu(_ sender: NSMenuItem) {
-        guard let index = sender.representedObject as? Int else { return }
-        ChatCopyControls.write(markdown(from: index))
+    /// What a menu item copies, taken when the menu opens: the conversation may change (a refresh, another session)
+    /// while the menu is shown.
+    private final class CopySource: @unchecked Sendable {  // immutable after init
+        let items: [ChatTranscript.Item], times: [Date?], agent: String
+        @MainActor init(view: ChatTranscriptView, from index: Int) {
+            let start = min(max(0, index), view.items.count)
+            items = Array(view.items[start...])
+            times = Array(view.times.dropFirst(start))
+            agent = view.composer.agentName
+        }
     }
+
+    @objc private func copyFromMenu(_ sender: NSMenuItem) {
+        guard let source = sender.representedObject as? CopySource, !source.items.isEmpty else { return }
+        // Built off the main thread (a long session is many MB), as Export Chat does.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let markdown = ChatExport.markdown(items: source.items, times: source.times, agent: source.agent, header: false)
+            DispatchQueue.main.async { MainActor.assumeIsolated { ChatCopyControls.write(markdown) } }
+        }
+    }
+
+    #if DEBUG
+    /// `copyFromMenu` at once (tests read the pasteboard right after).
+    func debugCopy(_ item: NSMenuItem) {
+        guard let source = item.representedObject as? CopySource else { return }
+        ChatCopyControls.write(ChatExport.markdown(items: source.items, times: source.times, agent: source.agent, header: false))
+    }
+    #endif
 
     override func menu(for event: NSEvent) -> NSMenu? {
         guard !items.isEmpty else { return super.menu(for: event) }
-        let point = convert(event.locationInWindow, from: nil)
-        // Only over the conversation (not the header or the message box).
-        guard let hit = hitTest(point), hit.isDescendant(of: scroll) else { return super.menu(for: event) }
+        // hitTest takes a point in the superview's coordinates (this view is flipped, its superview not).
+        guard let superview, let hit = hitTest(superview.convert(event.locationInWindow, from: nil)),
+              hit.isDescendant(of: scroll) else { return super.menu(for: event) }  // only over the conversation
         let menu = NSMenu()
         copyMenuItems(at: itemIndex(of: hit)).forEach(menu.addItem)
         return menu
@@ -1453,7 +1487,6 @@ final class ChatTranscriptView: NSView {
 
     func debugShowEarlier() { showEarlier() }
 
-    /// The copy rows shown, in order (`debug.chat {copy_buttons, hover}`).
     /// A right-click in the middle of the `shown`th shown message, as `menu(for:)` gets it: the menu's titles, and
     /// with `pick` that item chosen and what it put on `ChatCopyControls.board`.
     func debugContextMenu(shown: Int, pick: String?) -> (titles: [String], copied: String?) {
@@ -1461,18 +1494,36 @@ final class ChatTranscriptView: NSView {
         layoutSubtreeIfNeeded()
         let target = itemViews[shown]
         target.scrollToVisible(target.bounds)
-        let point = target.convert(NSPoint(x: target.bounds.midX, y: target.bounds.midY), to: nil)
+        layoutSubtreeIfNeeded()
+        // The middle of what is in view of it (a message taller than the view: its visible part).
+        let visible = target.visibleRect
+        let point = target.convert(NSPoint(x: visible.midX, y: visible.midY), to: nil)
         guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0,
                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                                              pressure: 1),
-              let menu = menu(for: event) else { return ([], nil) }
+              let hit = window.contentView?.hitTest(window.contentView!.convert(point, from: nil)) else { return ([], nil) }
+        // As AppKit asks: the view under the pointer first (a message's text: its field editor's menu), else up the
+        // chain of views to this one.
+        var menu: NSMenu?
+        if let field = hit as? ChatReplyField ?? hit.superview as? ChatReplyField, field.isSelectable {
+            window.makeFirstResponder(field)
+            menu = field.currentEditor()?.menu(for: event)
+        }
+        var view: NSView? = hit
+        while menu == nil, let current = view {
+            menu = current.menu(for: event)
+            if current === self { break }
+            view = current.superview
+        }
+        guard let menu else { return ([], nil) }
         let titles = menu.items.map(\.title)
-        guard let pick, let index = menu.items.firstIndex(where: { $0.title == pick }) else { return (titles, nil) }
+        guard let pick, let item = menu.items.first(where: { $0.title == pick }) else { return (titles, nil) }
         ChatCopyControls.board.clearContents()
-        menu.performActionForItem(at: index)
+        if item.action == #selector(copyFromMenu(_:)) { debugCopy(item) } else { menu.performActionForItem(at: menu.index(of: item)) }
         return (titles, ChatCopyControls.board.string(forType: .string))
     }
 
+    /// The copy rows shown, in order (`debug.chat {copy_buttons, hover}`).
     func debugCopyRows() -> [CopyRow] {
         var rows: [CopyRow] = []
         func collect(_ view: NSView) {
