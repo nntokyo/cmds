@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.165.0] - 2026-12-21
+
 ### Fixed
 
 - Chat view (#1028): changing the text size at the bottom of a long chat draws only the last page again (not every
