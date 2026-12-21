@@ -120,14 +120,11 @@ public enum CodexHook {
     /// The pane a hook event belongs to, among the panes running Codex: the one whose session it is; else, for a
     /// session no pane is known to have yet (a new one), `envPane` or the only such pane in the session's directory.
     /// nil when it cannot be told (the event is dropped rather than shown on another pane).
-    /// `loneCandidate` false (a parked event, `CodexHookParking`): not the only such pane unless it is `envPane` (a
-    /// pane started in that folder since the event came may not be its sender).
-    public static func targetPane(sessionID: String?, cwd: String?, envPane: String?, panes: [Pane],
-                                  loneCandidate: Bool = true) -> String? {
+    public static func targetPane(sessionID: String?, cwd: String?, envPane: String?, panes: [Pane]) -> String? {
         if let sessionID, let pane = panes.first(where: { $0.sessionID == sessionID }) { return pane.paneID }
         let candidates = panes.filter { $0.sessionID == nil && CodexSessionMatcher.sameDirectory($0.cwd, cwd) }
         if let envPane, candidates.contains(where: { $0.paneID == envPane }) { return envPane }
-        return loneCandidate && candidates.count == 1 ? candidates[0].paneID : nil
+        return candidates.count == 1 ? candidates[0].paneID : nil
     }
 
     /// What the hook prints: Codex reads `Stop`'s stdout as JSON (plain text is an error), so it gets an empty
@@ -136,74 +133,5 @@ public enum CodexHook {
         guard let input = try? JSONDecoder().decode(JSONValue.self, from: data),
               let name = input["hook_event_name"]?.stringValue else { return nil }
         return name == "Stop" || name == "SubagentStop" ? "{}" : nil
-    }
-}
-
-/// Codex hook events no pane could be told for when they came (#1158: a Codex started since the last metadata scan).
-/// They wait for the next scans (at the full pace, never faster) and are replayed after one finds their pane. Bounded so
-/// that hooks no pane will ever match (an external Codex TUI on the shared daemon, two panes in one folder) neither pile
-/// up nor keep the scan at its full pace: an event still unmatched after `scansToWait` scans is dropped, and later
-/// events of its session and folder are dropped at once for `life`.
-public struct CodexHookParking: Sendable {
-    public struct Parked: Equatable, Sendable {
-        public var envPane: String?
-        public var payload: CodexHook.Payload
-        /// When it came (any monotonic clock, seconds).
-        public var at: TimeInterval
-        /// Scans replayed against since.
-        var scans = 0
-
-        public init(envPane: String?, payload: CodexHook.Payload, at: TimeInterval) {
-            self.envPane = envPane
-            self.payload = payload
-            self.at = at
-        }
-    }
-
-    private struct Source: Hashable, Sendable {
-        var sessionID: String?
-        var cwd: String?
-    }
-
-    public static let life: TimeInterval = 10
-    /// The scan in flight when an event came may predate its Codex: the next one decides.
-    public static let scansToWait = 2
-
-    public private(set) var parked: [Parked] = []
-    private var unmatched: [Source: TimeInterval] = [:]
-
-    public init() {}
-
-    /// An event no pane matches now: parked (true) unless its session is known not to match.
-    @discardableResult
-    public mutating func park(_ hook: Parked) -> Bool {
-        let now = hook.at
-        unmatched = unmatched.filter { $0.value > now }
-        guard unmatched[Source(sessionID: hook.payload.sessionID, cwd: hook.payload.cwd)] == nil else { return false }
-        parked.append(hook)
-        return true
-    }
-
-    /// After a scan: the events to apply now, in order, at most one per pane (the last: an earlier question or end the
-    /// later event follows is no longer so), with their pane. `resolve` finds a parked event's pane (nil: none yet).
-    public mutating func replay(now: TimeInterval, resolve: (Parked) -> String?) -> [(pane: String, hook: Parked)] {
-        var matched: [(pane: String, hook: Parked)] = []
-        var waiting: [Parked] = []
-        for var hook in parked {
-            if let pane = resolve(hook) {
-                matched.append((pane, hook))
-                continue
-            }
-            hook.scans += 1
-            if hook.scans >= Self.scansToWait || now - hook.at >= Self.life {
-                unmatched[Source(sessionID: hook.payload.sessionID, cwd: hook.payload.cwd)] = now + Self.life
-            } else {
-                waiting.append(hook)
-            }
-        }
-        parked = waiting
-        return matched.enumerated().filter { index, entry in
-            !matched[(index + 1)...].contains { $0.pane == entry.pane }
-        }.map(\.element)
     }
 }

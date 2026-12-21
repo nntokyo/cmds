@@ -141,51 +141,17 @@ extension AppController {
 
     /// `agent.codex_hook`: a Codex hook payload as `cmds hook codex` forwards it. Codex runs hooks with its own
     /// environment, the shared app-server daemon's for most TUIs, so `paneID` (its `CMDS_PANE_ID`) is only a hint:
-    /// the pane is the one running that Codex session (`CodexHook.targetPane`), as the last metadata scan found them.
-    /// An event no pane can be told for yet (a Codex started since that scan) is parked and replayed after a scan finds
-    /// its pane (`CodexHookParking`: bounded; scans keep their pace). PermissionRequest / Stop notify; every
-    /// event updates the pane's agent state.
+    /// the pane is the one running that Codex session (`CodexHook.targetPane`). Events no pane can be told for are
+    /// dropped. PermissionRequest / Stop notify; every event updates the pane's agent state.
     func codexHook(paneID: String?, input: JSONValue) throws {
         guard let payload = CodexHook.payload(fromForwarded: input) else { return }
-        if let pane = codexHookPane(envPane: paneID, payload: payload, parked: false) {
-            applyCodexHook(payload, to: pane, now: Date())
-            return
-        }
-        let hook = CodexHookParking.Parked(envPane: paneID, payload: payload, at: ProcessInfo.processInfo.systemUptime)
-        // The next metadata scan (at the full pace while one waits, `needsTimelyScan`) may find its pane.
-        codexHookParking.park(hook)
-    }
-
-    /// After a metadata scan (`applyAgentScan`): the parked Codex events whose pane is known now, the last one per
-    /// pane (an earlier question was answered, an earlier end was followed by more work). One for a pane that had a
-    /// hook since it came is not applied (it would undo that one).
-    func replayParkedCodexHooks() {
-        guard !codexHookParking.parked.isEmpty else { return }
-        let uptime = ProcessInfo.processInfo.systemUptime
-        let replay = codexHookParking.replay(now: uptime) { hook in
-            codexHookPane(envPane: hook.envPane, payload: hook.payload, parked: true)?.id
-        }
-        for (paneID, hook) in replay {
-            guard let pane = pane(id: paneID) else { continue }
-            let now = Date()
-            let cameAt = now.addingTimeInterval(hook.at - uptime)
-            if let hookAt = pane.agentSignals.hookAt, hookAt > cameAt { continue }
-            applyCodexHook(hook.payload, to: pane, now: now)
-        }
-    }
-
-    /// The pane a Codex event belongs to, among the panes the last scan found running Codex. `parked`: not a lone pane
-    /// in the session's folder unless it is the event's `CMDS_PANE_ID` (one started since may not be its sender).
-    private func codexHookPane(envPane: String?, payload: CodexHook.Payload, parked: Bool) -> Pane? {
         let panes = codexPaneDirectories.map { id, cwd in
             CodexHook.Pane(paneID: id, cwd: cwd,
                            sessionID: self.pane(id: id).flatMap { $0.agentUsage?.agent == .codex ? $0.agentUsage?.sessionID : nil })
         }
-        return CodexHook.targetPane(sessionID: payload.sessionID, cwd: payload.cwd, envPane: envPane, panes: panes,
-                                    loneCandidate: !parked).flatMap { pane(id: $0) }
-    }
-
-    private func applyCodexHook(_ payload: CodexHook.Payload, to pane: Pane, now: Date) {
+        guard let target = CodexHook.targetPane(sessionID: payload.sessionID, cwd: payload.cwd, envPane: paneID, panes: panes),
+              let pane = pane(id: target) else { return }
+        let now = Date()
         pane.agentSignals.hookBusyFollowsSpinner = true
         let state: AgentSignals.HookState
         switch payload.event {
@@ -200,7 +166,7 @@ extension AppController {
     /// scan), or a request to the socket API in the last `ScanPace.requestWindow` (the CLI, MCP, an orchestrating
     /// agent polling while no window shows). The scan keeps its full pace then.
     func needsTimelyScan(uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
-        if uptime - lastAPIRequestAt < ScanPace.requestWindow || !codexHookParking.parked.isEmpty { return true }
+        if uptime - lastAPIRequestAt < ScanPace.requestWindow { return true }
         return workspaces.contains { workspace in
             workspace.panes.values.contains { pane in
                 pane.agentActivity == .busy || pane.codexRolloutPath != nil || pane.agentUsage?.agent == .codex
@@ -403,8 +369,6 @@ extension AppController {
         }
         // Claude Code that runs without reporting (AppController+SilentClaude, #360).
         checkSilentClaudes(now: now)
-        // Codex hooks that came before the scan knew their pane.
-        replayParkedCodexHooks()
     }
 
     private static let agentRefreshDelay: TimeInterval = 0.25
