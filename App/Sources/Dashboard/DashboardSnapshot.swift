@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import CmdsCore
 
 /// What the dashboard window (#1036) shows at one moment: every agent pane with its state, the accounts' limits, the
@@ -95,6 +96,69 @@ struct DashboardSnapshot: Equatable {
     }
 }
 
+/// The dashboard's times in whole minutes (#1156), in the console Timeline tab's abbreviated style ("5m", "1h 5m",
+/// "2d 3h"; "5分", "1時間5分" in Japanese). `now` is the read's time (`DashboardSnapshot.at`, new each wall-clock
+/// minute), so a time changes once a minute and the dashboard is not laid out again in between. The minutes come from
+/// `AgentFormat.wholeMinutes`: down for how long since (never below 0), up for how long until.
+@MainActor
+enum DashboardTime {
+    /// "5m", "< 1m": how long since `date`.
+    static func since(_ date: Date, now: Date) -> String {
+        text(minutes: AgentFormat.wholeMinutes(since: date, now: now))
+    }
+
+    /// "5m", "< 1m": how long until `date` (under a minute only when less than a minute is left).
+    static func until(_ date: Date, now: Date) -> String {
+        text(minutes: AgentFormat.wholeMinutes(until: date, now: now))
+    }
+
+    /// "5 minutes", "less than a minute": how long since `date`, for VoiceOver (as `since` shows it).
+    static func spoken(since date: Date, now: Date) -> String {
+        spoken(minutes: AgentFormat.wholeMinutes(since: date, now: now))
+    }
+
+    /// "5 minutes", "less than a minute": how long until `date`, for VoiceOver (as `until` shows it).
+    static func spoken(until date: Date, now: Date) -> String {
+        spoken(minutes: AgentFormat.wholeMinutes(until: date, now: now))
+    }
+
+    /// `since` as text, read out in full by VoiceOver ("5m" would be read as "5 meters").
+    static func sinceText(_ date: Date, now: Date) -> Text {
+        Text(verbatim: since(date, now: now)).accessibilityLabel(spoken(since: date, now: now))
+    }
+
+    /// `until` as text, read out in full by VoiceOver.
+    static func untilText(_ date: Date, now: Date) -> Text {
+        Text(verbatim: until(date, now: now)).accessibilityLabel(spoken(until: date, now: now))
+    }
+
+    private static func spoken(minutes: Int) -> String {
+        guard minutes >= 1 else {
+            return String(localized: "less than a minute", comment: "dashboard (#1156): VoiceOver for how long an agent has been in its state, when under a minute")
+        }
+        return spokenFormatter.string(from: TimeInterval(minutes) * 60) ?? ""
+    }
+
+    private static func text(minutes: Int) -> String {
+        guard minutes >= 1 else {
+            return String(localized: "< 1m", comment: "dashboard and console (#1156): a time under a minute (since an agent's state began, a command finished, a run failed or an order was sent; until a schedule or a limit's reset)")
+        }
+        return shortFormatter.string(from: TimeInterval(minutes) * 60) ?? ""
+    }
+
+    private static let shortFormatter = formatter(.abbreviated, maximumUnitCount: 2)
+    private static let spokenFormatter = formatter(.full, maximumUnitCount: 1)
+
+    private static func formatter(_ style: DateComponentsFormatter.UnitsStyle,
+                                  maximumUnitCount: Int) -> DateComponentsFormatter {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = style
+        formatter.maximumUnitCount = maximumUnitCount
+        formatter.allowedUnits = [.day, .hour, .minute]
+        return formatter
+    }
+}
+
 /// A percentage the view can draw: nil for NaN or infinity (`Int(_:)` traps on them).
 private func finite(_ value: Double?) -> Double? { value.flatMap { $0.isFinite ? $0 : nil } }
 
@@ -165,11 +229,32 @@ extension DashboardSnapshot {
                                  localModelsProblem: localModels.problem)
     }
 
-    /// The same to draw as `other`: equal but for the time it was read, unless a minute passed (the timeline's "now"
-    /// moves).
+    /// The Mac's load as the dashboard shows it: it changes at almost every read, so its tile follows it by itself
+    /// (`DashboardLoad`, #1156) and the rest is not drawn again for it.
+    struct Load: Equatable {
+        var cpuPercent: Double?
+        var memoryPercent: Double?
+        var memoryPressure: Int?
+    }
+
+    var load: Load {
+        get { Load(cpuPercent: cpuPercent, memoryPercent: memoryPercent, memoryPressure: memoryPressure) }
+        set {
+            cpuPercent = newValue.cpuPercent
+            memoryPercent = newValue.memoryPercent
+            memoryPressure = newValue.memoryPressure
+        }
+    }
+
+    /// The same to draw as `other`: equal but for the Mac's load and the time it was read, within the same minute of
+    /// the clock. A new minute is a new snapshot, so the times it shows (`DashboardTime`, the schedule timeline's now)
+    /// are at most one read old (#1156).
     func showsTheSame(as other: DashboardSnapshot) -> Bool {
         var same = self
         same.at = other.at
-        return same == other && abs(at.timeIntervalSince(other.at)) < 60
+        same.load = other.load
+        return same == other && Self.minute(of: at) == Self.minute(of: other.at)
     }
+
+    private static func minute(of date: Date) -> Double { (date.timeIntervalSinceReferenceDate / 60).rounded(.down) }
 }

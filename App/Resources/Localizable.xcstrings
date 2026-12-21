@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "< 1m": {
+      "comment": "dashboard and console (#1156): a time under a minute (since an agent's state began, a command finished, a run failed or an order was sent; until a schedule or a limit's reset)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1分未満"
+          }
+        }
+      }
+    },
+    "less than a minute": {
+      "comment": "dashboard (#1156): VoiceOver for how long an agent has been in its state, when under a minute",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1分未満"
+          }
+        }
+      }
+    },
     "%@ in %@, %@, %@": {
       "comment": "dashboard workspaces (#1152): VoiceOver for an agent in its workspace's card: its name there, the workspace, its state and for how long (5 minutes)",
       "localizations": {
@@ -1418,7 +1440,7 @@
       }
     },
     "Since the last command" : {
-      "comment" : "console workspaces (#1118): followed by the time since a command last finished in a workspace's terminals (2 sec)",
+      "comment" : "console workspaces (#1118): followed by the time since a command last finished in a workspace's terminals (5m)",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
