@@ -1,0 +1,44 @@
+import XCTest
+@testable import CmdsCore
+
+/// Find over the chat items behind "Show Earlier" (#1028 item 6).
+final class ChatFindTextTests: XCTestCase {
+    func testTextOfItems() {
+        XCTAssertEqual(ChatFindText.text(of: .prompt(text: "fix \u{1b}[1mit\u{1b}[0m", images: 0)), "fix it")
+        XCTAssertEqual(ChatFindText.text(of: .reply(text: "**done**")), "**done**")
+        XCTAssertEqual(ChatFindText.text(of: .command(name: "! ls", output: "a\nb")), "› ! ls\na\nb")
+        XCTAssertEqual(ChatFindText.text(of: .command(name: "/model", output: "")), "› /model")
+        XCTAssertEqual(ChatFindText.text(of: .notice(text: "API error")), "API error")
+        XCTAssertEqual(ChatFindText.text(of: .interrupted), "", "notes drawn from the app's own words are not counted")
+        XCTAssertEqual(ChatFindText.text(of: .thinking(text: "secret plan")), "", "thinking is shown folded")
+    }
+
+    func testCount() {
+        XCTAssertEqual(ChatFindText.count(in: "Abc abc ABC", needle: "abc", matchCase: false, expression: nil, limit: 10), 3)
+        XCTAssertEqual(ChatFindText.count(in: "Abc abc ABC", needle: "abc", matchCase: true, expression: nil, limit: 10), 1)
+        XCTAssertEqual(ChatFindText.count(in: "aaaa", needle: "aa", matchCase: true, expression: nil, limit: 10), 2, "not overlapping")
+        XCTAssertEqual(ChatFindText.count(in: "abc abc abc", needle: "abc", matchCase: true, expression: nil, limit: 2), 2)
+        let digits = try! NSRegularExpression(pattern: "[0-9]+")
+        XCTAssertEqual(ChatFindText.count(in: "a1 b22 c", needle: "[0-9]+", matchCase: true, expression: digits, limit: 10), 2)
+        let empty = try! NSRegularExpression(pattern: "x*")
+        XCTAssertEqual(ChatFindText.count(in: "abc", needle: "x*", matchCase: true, expression: empty, limit: 10), 0, "empty matches")
+        XCTAssertEqual(ChatFindText.count(in: "", needle: "a", matchCase: true, expression: nil, limit: 10), 0)
+    }
+
+    func testHitsNewestFirstWithinLimit() {
+        let items: [ChatTranscript.Item] = [
+            .prompt(text: "error one", images: 0),
+            .reply(text: "no match"),
+            .reply(text: "error error"),
+            .tool(ChatTranscript.ToolCall(id: "t", name: "Bash", summary: "error")),
+            .notice(text: "error"),
+        ]
+        let all = ChatFindText.hits(in: items[...], needle: "error", matchCase: false, expression: nil, limit: 100)
+        XCTAssertEqual(all.map(\.item), [4, 2, 0])
+        XCTAssertEqual(all.map(\.hits), [1, 2, 1])
+        let capped = ChatFindText.hits(in: items[...], needle: "error", matchCase: false, expression: nil, limit: 2)
+        XCTAssertEqual(capped.map(\.item), [4, 2])
+        XCTAssertEqual(capped.map(\.hits), [1, 1])
+        XCTAssertEqual(ChatFindText.hits(in: items[..<2], needle: "error", matchCase: false, expression: nil, limit: 100).map(\.item), [0])
+    }
+}

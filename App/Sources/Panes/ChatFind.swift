@@ -1,9 +1,11 @@
 import AppKit
+import CmdsCore
 
 /// ⌘F in a chat view (#686): the terminal's find bar (TerminalFindBar) over the chat's top-right corner, searching
 /// the texts shown (replies, prompts, notes, opened tool output). Hits are tinted, the selected one stronger and
 /// scrolled to; Return / ⌘G go up to older text, ⇧Return / ⇧⌘G down, Esc closes. The count is "3/12" from the bottom,
-/// as in the terminal. Closed tool calls are not searched (their output is not shown).
+/// as in the terminal. Closed tool calls are not searched (their output is not shown). Items behind "Show Earlier" are
+/// counted too ("+5" after the count, #1028): going up past the oldest shown hit shows them.
 @MainActor
 final class ChatFind {
     private weak var view: ChatTranscriptView?
@@ -30,6 +32,16 @@ final class ChatFind {
     /// Each field's text when it was searched: a hit in a field whose text changed since is not used.
     private var searchedText: [ObjectIdentifier: String] = [:]
     private var invalid = false
+    /// Items behind "Show Earlier" with hits, newest first (their hits estimated from their text, `ChatFindText`).
+    private var earlier: [(item: Int, hits: Int)] = []
+    private var earlierHits: Int { earlier.reduce(0) { $0 + $1.hits } }
+    /// The last count of `earlier` and what it was made for: the shown text is searched again each second while the
+    /// agent writes, the items behind "Show Earlier" do not change meanwhile.
+    private var earlierCache: (key: EarlierKey, result: [(item: Int, hits: Int)])?
+    private struct EarlierKey: Equatable {
+        let needle: String, matchCase: Bool, regex: Bool, limit: Int, count: Int
+        let last: ChatTranscript.Item?
+    }
 
     /// Enough to count and move through; a huge chat (or `.` over a long output) stays quick.
     static let maxHits = 2000
@@ -73,6 +85,7 @@ final class ChatFind {
         apply([:])
         hits = []
         index = nil
+        earlier = []
         searchedText = [:]
         bar?.removeFromSuperview()
         bar = nil
@@ -83,6 +96,8 @@ final class ChatFind {
     func navigate(next: Bool) {
         guard isOpen else { return }
         if hits.isEmpty || hits.contains(where: { !isCurrent($0) }) { search(keepPosition: true) }
+        // Up from the oldest shown hit: the newest hit behind "Show Earlier" (its item drawn), not a wrap to the newest.
+        if next, index == 0 || hits.isEmpty, revealEarlier() { return }
         guard !hits.isEmpty else { return NSSound.beep() }
         let current = index ?? hits.count
         index = next ? (current - 1 + hits.count) % hits.count : (current + 1) % hits.count
@@ -99,6 +114,7 @@ final class ChatFind {
         hits = []
         index = nil
         invalid = false
+        earlier = []
         searchedText = [:]
         guard let view, let bar, !bar.field.stringValue.isEmpty else {
             apply([:])
@@ -144,6 +160,17 @@ final class ChatFind {
             total += ranges.count
         }
         hits = found.flatMap { $0 }.reversed()
+        if total < Self.maxHits {
+            let items = view.earlierItems
+            let key = EarlierKey(needle: needle, matchCase: bar.matchCase, regex: expression != nil, limit: Self.maxHits - total,
+                                 count: items.count, last: items.last)
+            if let earlierCache, earlierCache.key == key {
+                earlier = earlierCache.result
+            } else {
+                earlier = ChatFindText.hits(in: items, needle: needle, matchCase: bar.matchCase, expression: expression, limit: key.limit)
+                earlierCache = (key, earlier)
+            }
+        }
         if hits.isEmpty {
             index = nil
         } else if let kept, let same = hits.firstIndex(where: {
@@ -155,6 +182,28 @@ final class ChatFind {
         }
         // After a change of the shown text the chat stays where it is (at its bottom while following).
         tint(scrolls: !keepPosition)
+    }
+
+    /// Draws items behind "Show Earlier" up to the newest one with hits and selects the hit just above the one that
+    /// was the oldest shown; false when there is none (or its text, drawn, has no hit after all).
+    private func revealEarlier() -> Bool {
+        guard let view else { return false }
+        let oldest = hits.first.flatMap { hit in hit.field.map { (ObjectIdentifier($0), hit.range.location) } }
+        while let target = earlier.first {
+            let before = hits.count
+            view.showEarlierItems(through: target.item)  // searches again, keeping the position
+            if hits.count > before {
+                let kept = oldest.flatMap { oldest in
+                    hits.firstIndex { $0.field.map(ObjectIdentifier.init) == oldest.0 && $0.range.location == oldest.1 }
+                }
+                index = max(0, (kept ?? hits.count) - 1)
+                tint()
+                return true
+            }
+            // The drawn text had no hit (counts are estimates): the next item behind it, if any.
+            guard earlier.first?.item != target.item else { break }
+        }
+        return false
     }
 
     /// The field's text without find tints: the kept original while it shows our tinted text, else what it shows (it
@@ -228,12 +277,17 @@ final class ChatFind {
     var countText: String {
         guard let bar, !bar.field.stringValue.isEmpty else { return "" }
         if invalid { return String(localized: "Invalid") }
-        guard let index else { return "0" }
-        return "\(hits.count - index)/\(hits.count)"
+        let more = earlierHits > 0 ? " +\(earlierHits)" : ""
+        guard let index else { return "0" + more }
+        return "\(hits.count - index)/\(hits.count)" + more
     }
 
     private func updateCount() {
         bar?.countLabel.stringValue = countText
+        bar?.countLabel.toolTip = earlierHits > 0
+            ? String(localized: "About \(earlierHits) more in earlier messages; Return or ⌘G past the oldest shows them",
+                     comment: "chat view (#1028): find bar count tooltip; hits in messages behind Show Earlier")
+            : nil
         bar?.setInvalid(invalid)
     }
 

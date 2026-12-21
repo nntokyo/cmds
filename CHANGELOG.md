@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Chat view (#1028): Find also counts hits in the messages behind Show Earlier ("3/12 +5": about five more there), and
+  Return or ⌘G past the oldest shown hit shows those messages and goes to the next hit up, instead of wrapping to the
+  newest.
+
 ## [0.163.0] - 2026-12-20
 
 ### Changed

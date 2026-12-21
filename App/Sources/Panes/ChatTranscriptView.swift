@@ -513,6 +513,14 @@ final class ChatTranscriptView: NSView {
         super.mouseDown(with: event)
     }
 
+    /// The items not drawn yet, behind "Show Earlier" (ChatFind counts their hits, #1028).
+    var earlierItems: ArraySlice<ChatTranscript.Item> { items[..<(firstShown ?? 0)] }
+
+    /// Shows earlier items until `item` is drawn (Find going to a hit behind "Show Earlier").
+    func showEarlierItems(through item: Int) {
+        while let first = firstShown, first > item, first > 0 { showEarlier() }
+    }
+
     /// The shown texts in reading order (ChatFind): replies, prompts, notes, commands, opened tool output.
     func findableFields() -> [NSTextField] {
         var fields: [NSTextField] = []
