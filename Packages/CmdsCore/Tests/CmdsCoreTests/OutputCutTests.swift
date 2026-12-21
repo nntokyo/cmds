@@ -251,6 +251,10 @@ final class OutputCutTests: XCTestCase {
         XCTAssertEqual(preview(numbered(40)).more, .none, "40 lines: all shown")
         XCTAssertEqual(preview(numbered(40) + "\n").lines, 40, "a final line break adds no line")
         XCTAssertEqual(preview("a\r\nb\r\n").lines, 2, "CRLF counts once, the final one adds no line")
+        let forty = (1...40).map { "line \($0)" }.joined(separator: "\r\n") + "\r\n"
+        XCTAssertEqual(preview(forty).more, .none)
+        XCTAssertEqual(preview(forty).text, forty, "40 lines and a final CRLF: shown whole, no \"…\"")
+        XCTAssertEqual(preview(numbered(40) + "\n").text, numbered(40) + "\n")
     }
 
     func testPreviewOfLongOutputShowsFirstLines() {

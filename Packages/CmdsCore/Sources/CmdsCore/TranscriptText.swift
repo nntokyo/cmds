@@ -90,7 +90,9 @@ public enum OutputCut {
         if let escape = lastEscape(in: text, before: tailStart, after: headEnd) {
             var end = sequenceEnd(text, from: escape)
             // Never past the first line break (a sequence before a progress bar's CR runs on to the next LF); one that
-            // stopped at a line break (unfinished) leaves it out too, as the snap above does.
+            // stopped at a line break (unfinished) leaves it out too, as the snap above does. Any line break here (a
+            // lone CR too), while sequences themselves end only at LF; a finished one right before a line break also
+            // leaves that line break out (an empty line, counted as left out).
             if end > tailStart {
                 let through = end < text.endIndex ? text.index(after: end) : end
                 if let lineBreak = text[tailStart..<through].firstIndex(where: \.isNewline) { end = text.index(after: lineBreak) }
@@ -112,14 +114,31 @@ public enum OutputCut {
     /// The last ESC in the `escapeWindow` characters before `end` (not before `start`) on the line `end` is in: a
     /// sequence ends at a line break (`ChatStyledText.escapeEnd`), so one before the last line break cuts nothing.
     private static func lastEscape(in text: String, before end: String.Index, after start: String.Index) -> String.Index? {
-        let from = text.index(end, offsetBy: -escapeWindow, limitedBy: start) ?? start
-        let line = text[from..<end].lastIndex(where: { $0 == "\n" || $0 == "\r\n" }).map { text.index(after: $0) } ?? from
-        return text[line..<end].lastIndex(of: "\u{1b}")
+        // Back from `end` one character at a time: a line break near the cut ends the look at once.
+        var index = end, steps = 0
+        while index > start, steps < escapeWindow {
+            index = text.index(before: index)
+            steps += 1
+            switch text[index] {
+            case "\u{1b}": return index
+            case "\n", "\r\n": return nil
+            default: continue
+            }
+        }
+        return nil
     }
 
     /// Where the escape sequence at `start` ends, as `ChatStyledText` reads it (at most `escapeWindow` scalars on).
     private static func sequenceEnd(_ text: String, from start: String.Index) -> String.Index {
-        let scalars = Array(text.unicodeScalars[start...].prefix(escapeWindow))
+        // Only the scalars `escapeEnd` can read: up to a line break, the end of a CSI or an introducer's one character.
+        var scalars: [Unicode.Scalar] = []
+        for scalar in text.unicodeScalars[start...] {
+            scalars.append(scalar)
+            let count = scalars.count
+            if scalar == "\n" || count >= escapeWindow { break }
+            if count == 2, !"[]P_^X".unicodeScalars.contains(scalar) { break }
+            if count > 2, scalars[1] == "[", (0x40...0x7E).contains(scalar.value) { break }
+        }
         let end = text.unicodeScalars.index(start, offsetBy: ChatStyledText.escapeEnd(scalars, at: 0))
         // On a character boundary, rounded down (sequences are ASCII, so this is nearly always `end` itself).
         return end < text.endIndex ? text.index(before: text.index(after: end)) : text.endIndex
@@ -236,7 +255,9 @@ public struct OutputPreview: Equatable {
 
     /// At most `count` lines of `text` (and "…" when cut).
     public static func firstLines(_ text: String, _ count: Int) -> String {
-        let all = lines(text)
+        var all = lines(text)
+        // A final line break adds no line (as `lines` counts them).
+        if all.count > 1, all.last?.isEmpty == true { all.removeLast() }
         guard all.count > count else { return text }
         return all.prefix(count).joined(separator: "\n") + "\n…"
     }
