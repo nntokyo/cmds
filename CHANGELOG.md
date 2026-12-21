@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.167.0] - 2026-12-21
+
 ### Changed
 
 - Agent status reports (#1165): cmds does less with each status-line report, which Claude Code sends about once a
