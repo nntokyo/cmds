@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import CmdsCore
 
 /// What the dashboard window (#1036) shows at one moment: every agent pane with its state, the accounts' limits, the
@@ -113,7 +114,25 @@ enum DashboardTime {
 
     /// "5 minutes", "less than a minute": how long since `date`, for VoiceOver (as `since` shows it).
     static func spoken(since date: Date, now: Date) -> String {
-        let minutes = AgentFormat.wholeMinutes(since: date, now: now)
+        spoken(minutes: AgentFormat.wholeMinutes(since: date, now: now))
+    }
+
+    /// "5 minutes", "less than a minute": how long until `date`, for VoiceOver (as `until` shows it).
+    static func spoken(until date: Date, now: Date) -> String {
+        spoken(minutes: AgentFormat.wholeMinutes(until: date, now: now))
+    }
+
+    /// `since` as text, read out in full by VoiceOver ("5m" would be read as "5 meters").
+    static func sinceText(_ date: Date, now: Date) -> Text {
+        Text(verbatim: since(date, now: now)).accessibilityLabel(spoken(since: date, now: now))
+    }
+
+    /// `until` as text, read out in full by VoiceOver.
+    static func untilText(_ date: Date, now: Date) -> Text {
+        Text(verbatim: until(date, now: now)).accessibilityLabel(spoken(until: date, now: now))
+    }
+
+    private static func spoken(minutes: Int) -> String {
         guard minutes >= 1 else {
             return String(localized: "less than a minute", comment: "dashboard (#1156): VoiceOver for how long an agent has been in its state, when under a minute")
         }

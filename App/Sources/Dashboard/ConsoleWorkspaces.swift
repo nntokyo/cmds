@@ -338,7 +338,7 @@ struct ShellLine: View {
         } else if let at = workspace.lastCommandAt {
             HStack(spacing: 4) {
                 Text(String(localized: "Since the last command", comment: "console workspaces (#1118): followed by the time since a command last finished in a workspace's terminals (5m)"))
-                Text(verbatim: DashboardTime.since(at, now: now))
+                DashboardTime.sinceText(at, now: now)
                     .monospacedDigit()
                 if let exit = workspace.lastExit, exit != 0 {
                     Text(verbatim: "exit \(exit)")

@@ -88,7 +88,7 @@ struct DashboardView: View {
                 Text(next.name)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
-                Text(verbatim: DashboardTime.until(next.at, now: snapshot.at))
+                DashboardTime.untilText(next.at, now: snapshot.at)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             } else {
@@ -309,7 +309,7 @@ struct DashboardView: View {
                                 .foregroundStyle(.red)
                                 .lineLimit(1)
                             Spacer(minLength: 8)
-                            Text(verbatim: DashboardTime.since(failure.at, now: snapshot.at))
+                            DashboardTime.sinceText(failure.at, now: snapshot.at)
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
@@ -378,7 +378,7 @@ struct DashboardView: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Spacer(minLength: 8)
-                        Text(verbatim: DashboardTime.since(order.at, now: snapshot.at))
+                        DashboardTime.sinceText(order.at, now: snapshot.at)
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -671,7 +671,7 @@ private struct NeedsYouCard: View {
                         .lineLimit(1)
                         .layoutPriority(1)
                     Spacer(minLength: 4)
-                    Text(verbatim: DashboardTime.since(agent.since, now: now))
+                    DashboardTime.sinceText(agent.since, now: now)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -731,7 +731,7 @@ private struct AgentCard: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(color)
                     Spacer(minLength: 4)
-                    Text(verbatim: DashboardTime.since(agent.since, now: now))
+                    DashboardTime.sinceText(agent.since, now: now)
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -1082,7 +1082,7 @@ private struct WorkspaceAgentRow: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize()
                         }
-                        Text(verbatim: DashboardTime.since(agent.since, now: now))
+                        DashboardTime.sinceText(agent.since, now: now)
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -1342,7 +1342,7 @@ private struct UsageLimitRing: View {
                 .font(.caption.weight(.medium))
             // Shown while the reset is ahead (the clock now, not the read's), counted down from the read.
             if let resetsAt = limit.resetsAt, resetsAt > Date() {
-                Text(verbatim: DashboardTime.until(resetsAt, now: now))
+                DashboardTime.untilText(resetsAt, now: now)
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
