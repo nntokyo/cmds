@@ -1495,13 +1495,18 @@ final class ChatTranscriptView: NSView {
         let target = itemViews[shown]
         target.scrollToVisible(target.bounds)
         layoutSubtreeIfNeeded()
-        // The middle of what is in view of it (a message taller than the view: its visible part).
-        let visible = target.visibleRect
-        let point = target.convert(NSPoint(x: visible.midX, y: visible.midY), to: nil)
+        // The middle of the part of it in the scroll view's view (a message taller than the view: its visible part);
+        // visibleRect is not clipped to it (views do not clip to their bounds).
+        let clip = scroll.contentView
+        let shownPart = target.convert(target.bounds, to: clip).intersection(clip.bounds)
+        guard !shownPart.isEmpty else { return ([], nil) }
+        let point = clip.convert(NSPoint(x: shownPart.midX, y: shownPart.midY), to: nil)
         guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0,
                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                                              pressure: 1),
-              let hit = window.contentView?.hitTest(window.contentView!.convert(point, from: nil)) else { return ([], nil) }
+              let content = window.contentView,
+              // hitTest takes a point in the superview's coordinates.
+              let hit = content.hitTest(content.superview?.convert(point, from: nil) ?? point) else { return ([], nil) }
         // As AppKit asks: the view under the pointer first (a message's text: its field editor's menu), else up the
         // chain of views to this one.
         var menu: NSMenu?
