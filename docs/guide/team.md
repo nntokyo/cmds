@@ -153,8 +153,8 @@ is where you manage all your workspaces:
   - a card has the workspace's name (a click goes to it; the one you are in is marked), its folder and branch or its
     SSH host, how many terminal, browser, preview and files panes it has, and its **…** menu;
   - below, a short row per agent: its state, its name in the workspace (Claude 1, Claude 2), its account or local
-    model, cost, queued instructions and for how long, the question or last line, and a thin bar of its context. The
-    ones that need you come first. A click goes to the pane; a right click or VoiceOver's actions offer Show Pane (and
+    model, cost, queued instructions and for how long, the question or last line, and a thin bar of its context.
+    The ones that need you come first. A click goes to the pane; a right click or VoiceOver's actions offer Show Pane (and
     Talk in Chat in the console). **Stop** shows while a Claude Code or Antigravity agent works on this Mac;
   - a workspace with an agent that needs you has a red frame and says how many;
   - without agents, a card says what runs in its terminals, or how long ago a command last finished there (with its
@@ -168,7 +168,8 @@ is where you manage all your workspaces:
 - the latest team orders (`cmds team send`) and how they went.
 
 It is read every 3 seconds while the window is visible, and at once when a workspace opens, closes, is renamed,
-moved or chosen, or an agent is started or stopped from the console. A question it asks about a workspace (rename, a
+moved or chosen, or an agent is started or stopped from the console. Times show in whole minutes and change once a
+minute. A question it asks about a workspace (rename, a
 new group, closing with something running) shows on the main window, which comes forward for it; a workspace with
 nothing running closes without bringing the main window forward.
 
@@ -176,7 +177,8 @@ nothing running closes without bringing the main window forward.
 
 **View › Toggle Console** (⌥⌘0) shows the same overview, workspaces included, in a sidebar at the right of the main
 window, beside the workspace you are in, so it stays in view while you work. It is narrower (one column of cards, two
-when you widen it) and is read every 3 seconds while it is shown and the window is in view. Drag its edge to make it
+when you widen it) and is read every 3 seconds while it is shown and the window is in view; the Overview and the
+Timeline tab are read only while they show, and again at once when their tab is chosen. Drag its edge to make it
 wider (300 to 640 points); it stays shown or hidden, at the width you dragged it to, after cmds restarts. It opens at that width,
 narrower when the window has less room; if even its narrowest would leave the workspace under 300 points, the window
 grows first, within the screen. When the window cannot grow (full screen, a screen too small for the sidebar, a

@@ -139,15 +139,6 @@ final class ConsoleViewController: NSViewController {
         ConsoleWorkspaces.onStartLapsed = { [weak self] paneID, name in self?.chat.startLapsed(paneID: paneID, name: name) }
         ConsoleWorkspaces.onStartGone = { [weak self] paneID, name in self?.chat.startGone(paneID: paneID, name: name) }
         root.addSubview(tabs)
-        for content in [overview, chat, timeline] as [NSView] {
-            root.addSubview(content)
-            NSLayoutConstraint.activate([
-                content.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 6),
-                content.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-                content.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-                content.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            ])
-        }
         NSLayoutConstraint.activate([
             // Below the title bar, as the workspace beside it (the window's content runs under its transparent title
             // bar, where the pane buttons are).
@@ -158,6 +149,9 @@ final class ConsoleViewController: NSViewController {
         self.overview = overview
         timelineView = timeline
         view = root
+        // The chat stays in the view, hidden while another tab shows (its conversation reads nothing then); the
+        // overview and the timeline are put in when their tab is chosen (`select`).
+        attach(chat)
         select(Tab(saved: AppSettings.shared.defaults.integer(forKey: Self.tabDefaultsKey)), persist: false)
         // Shown again (unminimized, another Space): current at once, not at the next tick.
         occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
@@ -237,17 +231,36 @@ final class ConsoleViewController: NSViewController {
     }
 
     /// `persist`: the user's choice, kept for the next launch (in the instance's own settings).
+    /// The overview and the timeline are in the view only while their tab shows (#1156): hidden, they kept being laid
+    /// out (their texts updating, the console's edge dragged). Their models are left as they are meanwhile, and read
+    /// again here, before the tab is drawn, so it never shows what it read before.
     func select(_ tab: Tab, persist: Bool) {
         if tab == .chat, self.tab != .chat { chatReadsModels = true }
         self.tab = tab
         tabs.selectedSegment = tab.index
-        overview?.isHidden = tab != .overview
-        timelineView?.isHidden = tab != .timeline
         if tab != .chat { chat.giveBackKeyboard() }
         if tab != .timeline { giveBackTimelineKeyboard() }
+        if let overview {
+            if tab == .overview { attach(overview) } else { overview.removeFromSuperview() }
+        }
+        if let timelineView {
+            if tab == .timeline { attach(timelineView) } else { timelineView.removeFromSuperview() }
+        }
         chat.isHidden = tab != .chat
         if persist { AppSettings.shared.defaults.set(tab.rawValue, forKey: Self.tabDefaultsKey) }
         if isShown { refresh() }
+    }
+
+    /// A tab's content put in the console below the tabs, filling it (when it is not in it already).
+    private func attach(_ content: NSView) {
+        guard content.superview == nil, let root = viewIfLoaded else { return }
+        root.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 6),
+            content.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            content.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
     }
 
     /// A click on an agent in the overview: the chat with it; its pane when it has no conversation the chat can show
@@ -296,10 +309,10 @@ final class ConsoleViewController: NSViewController {
             return
         }
         // Its own reads keep the team board current while it shows: the board's timer (which samples every pane
-        // again, for 15 minutes after the last look) is not started for it. The chat needs only the agents.
+        // again, for 15 minutes after the last look) is not started for it. The chat needs only the agents; the
+        // overview's model is left alone (#1156: it is read again when its tab shows).
         guard tab == .overview else {
             let snapshot = DashboardSnapshot.read(AppController.shared, keepsBoardTimer: false, readsLocalModels: false)
-            if model.snapshot.map({ !snapshot.showsTheSame(as: $0) }) ?? true { model.snapshot = snapshot }
             if chatReadsModels {
                 chatReadsModels = false
                 LocalModelsMonitor.shared.touch()
@@ -446,8 +459,8 @@ struct ConsoleView: View {
 
     var body: some View {
         if let snapshot = model.snapshot {
-            DashboardView(snapshot: snapshot, workspaces: model.workspaces, actions: actions, onSelectPane: onSelectPane,
-                          compact: true)
+            DashboardView(snapshot: snapshot, workspaces: model.workspaces, load: model.load, actions: actions,
+                          onSelectPane: onSelectPane, compact: true)
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel(String(localized: "Reading the console", comment: "console (#1118): VoiceOver while its first read is pending"))

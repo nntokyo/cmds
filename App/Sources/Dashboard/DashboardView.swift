@@ -7,6 +7,8 @@ struct DashboardView: View {
     let snapshot: DashboardSnapshot
     /// Every workspace with its panes and agents (#1152); nil before it is read (the agents show without them then).
     var workspaces: ConsoleWorkspaces?
+    /// The Mac's load, which its tile follows by itself (#1156).
+    let load: DashboardLoad
     var actions: ConsoleWorkspaces.Actions?
     let onSelectPane: (String) -> Void
     /// Narrow, in the main window's console (#1118): less room around, smaller tiles.
@@ -86,7 +88,7 @@ struct DashboardView: View {
                 Text(next.name)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
-                Text(next.at, style: .relative)
+                DashboardTime.untilText(next.at, now: snapshot.at)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             } else {
@@ -102,29 +104,7 @@ struct DashboardView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var macTile: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Mac")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            HStack(spacing: 12) {
-                MetricRing(
-                    label: String(localized: "CPU"),
-                    percent: snapshot.cpuPercent,
-                    tint: usageColor(percent: snapshot.cpuPercent)
-                )
-                MetricRing(
-                    label: String(localized: "Mem"),
-                    percent: snapshot.memoryPercent,
-                    tint: usageColor(percent: snapshot.memoryPercent, pressure: snapshot.memoryPressure)
-                )
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
-        .padding(12)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator.opacity(0.4), lineWidth: 0.5))
-    }
+    private var macTile: some View { MacTile(load: load) }
 
     private var needsYouSection: some View {
         // The agents' names in their workspaces ("Claude 2"), as their workspace cards name them.
@@ -134,7 +114,7 @@ struct DashboardView: View {
             SectionTitle(title: "Needs you", count: needsYouAgents.count, tint: .red)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 10, alignment: .top)], spacing: 10) {
                 ForEach(needsYouAgents) { agent in
-                    NeedsYouCard(agent: agent, name: names[agent.id]) { onSelectPane(agent.id) }
+                    NeedsYouCard(agent: agent, name: names[agent.id], now: snapshot.at) { onSelectPane(agent.id) }
                 }
             }
         }
@@ -150,7 +130,7 @@ struct DashboardView: View {
                     // One grid for all, in the snapshot's order (needs you, working, idle, stopped); each card names
                     // its workspace, so many workspaces still fit on one screen.
                     ForEach(snapshot.agents) { agent in
-                        AgentCard(agent: agent) { onSelectPane(agent.id) }
+                        AgentCard(agent: agent, now: snapshot.at) { onSelectPane(agent.id) }
                     }
                 }
             }
@@ -181,8 +161,8 @@ struct DashboardView: View {
                     ForEach(section.workspaces) { workspace in
                         DashboardWorkspaceCard(workspace: workspace,
                                                agents: workspace.agents.map { agents[$0.id] ?? .init(workspace: workspace, agent: $0) },
-                                               groups: workspaces.groups, actions: actions, compact: compact,
-                                               onSelectPane: onSelectPane)
+                                               groups: workspaces.groups, actions: actions, now: snapshot.at,
+                                               compact: compact, onSelectPane: onSelectPane)
                     }
                 }
             }
@@ -258,7 +238,8 @@ struct DashboardView: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(alignment: .top, spacing: 18) {
                                     ForEach(account.limits, id: \.id) { limit in
-                                        UsageLimitRing(limit: limit, tint: usageColor(percent: limit.usedPercent))
+                                        UsageLimitRing(limit: limit, tint: usageColor(percent: limit.usedPercent),
+                                                       now: snapshot.at)
                                     }
                                 }
                             }
@@ -328,7 +309,7 @@ struct DashboardView: View {
                                 .foregroundStyle(.red)
                                 .lineLimit(1)
                             Spacer(minLength: 8)
-                            Text(failure.at, style: .relative)
+                            DashboardTime.sinceText(failure.at, now: snapshot.at)
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
@@ -397,7 +378,7 @@ struct DashboardView: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Spacer(minLength: 8)
-                        Text(order.at, style: .relative)
+                        DashboardTime.sinceText(order.at, now: snapshot.at)
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -610,6 +591,36 @@ private struct SummaryTile: View {
     }
 }
 
+/// The Mac's CPU and memory: drawn again by itself when they change (#1156), not with the whole dashboard.
+@MainActor
+private struct MacTile: View {
+    @ObservedObject var load: DashboardLoad
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Mac")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                MetricRing(
+                    label: String(localized: "CPU"),
+                    percent: load.value.cpuPercent,
+                    tint: usageColor(percent: load.value.cpuPercent)
+                )
+                MetricRing(
+                    label: String(localized: "Mem"),
+                    percent: load.value.memoryPercent,
+                    tint: usageColor(percent: load.value.memoryPercent, pressure: load.value.memoryPressure)
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
+        .padding(12)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator.opacity(0.4), lineWidth: 0.5))
+    }
+}
+
 @MainActor
 private struct MetricRing: View {
     let label: String
@@ -641,6 +652,8 @@ private struct NeedsYouCard: View {
     /// Its name in its workspace ("Claude 2", #1152), as the workspace's card has it; nil before the workspaces are
     /// read.
     var name: String?
+    /// The dashboard's read time (#1156).
+    let now: Date
     let onSelect: () -> Void
 
     /// "api · Claude 2".
@@ -658,7 +671,7 @@ private struct NeedsYouCard: View {
                         .lineLimit(1)
                         .layoutPriority(1)
                     Spacer(minLength: 4)
-                    Text(agent.since, style: .relative)
+                    DashboardTime.sinceText(agent.since, now: now)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -702,6 +715,8 @@ private struct NeedsYouCard: View {
 @MainActor
 private struct AgentCard: View {
     let agent: DashboardSnapshot.Agent
+    /// The dashboard's read time (#1156).
+    let now: Date
     let onSelect: () -> Void
 
     var body: some View {
@@ -716,7 +731,7 @@ private struct AgentCard: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(color)
                     Spacer(minLength: 4)
-                    Text(agent.since, style: .relative)
+                    DashboardTime.sinceText(agent.since, now: now)
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -796,6 +811,8 @@ private struct DashboardWorkspaceCard: View {
     let agents: [DashboardSnapshot.Agent]
     let groups: [String]
     let actions: ConsoleWorkspaces.Actions
+    /// The dashboard's read time, for how long each agent has been in its state (#1156).
+    let now: Date
     /// In the console: a shorter mark for the agents that need you, and the pane counts under the name when there are
     /// several kinds.
     var compact = false
@@ -856,12 +873,13 @@ private struct DashboardWorkspaceCard: View {
             }
             startState
             ForEach(Array(zip(workspace.agents, agents)), id: \.0.id) { line, agent in
-                WorkspaceAgentRow(agent: agent, line: line, workspaceTitle: workspace.title, actions: actions) {
+                WorkspaceAgentRow(agent: agent, line: line, workspaceTitle: workspace.title, actions: actions,
+                                  now: now) {
                     onSelectPane(agent.id)
                 }
             }
             if workspace.agents.isEmpty {
-                ShellLine(workspace: workspace)
+                ShellLine(workspace: workspace, now: now)
             }
         }
         .padding(10)
@@ -1014,11 +1032,13 @@ private struct WorkspaceAgentRow: View {
     let line: ConsoleWorkspaces.Agent
     let workspaceTitle: String
     let actions: ConsoleWorkspaces.Actions
+    /// The dashboard's read time (#1156): the shown and the spoken time agree.
+    let now: Date
     let onSelect: () -> Void
 
     /// "Claude 2 in api, Asks, 5 minutes, account work".
     private var accessibilityLabel: String {
-        let label = String(localized: "\(line.name) in \(workspaceTitle), \(agent.state.label), \(ConsoleWorkspaces.spoken(since: agent.since))", comment: "dashboard workspaces (#1152): VoiceOver for an agent in its workspace's card: its name there, the workspace, its state and for how long (5 minutes)")
+        let label = String(localized: "\(line.name) in \(workspaceTitle), \(agent.state.label), \(DashboardTime.spoken(since: agent.since, now: now))", comment: "dashboard workspaces (#1152): VoiceOver for an agent in its workspace's card: its name there, the workspace, its state and for how long (5 minutes)")
         guard let who = agent.who else { return label }
         return String(localized: "\(label), \(who)", comment: "dashboard workspaces (#1152): VoiceOver for an agent, then its account or local model")
     }
@@ -1062,7 +1082,7 @@ private struct WorkspaceAgentRow: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize()
                         }
-                        Text(agent.since, style: .relative)
+                        DashboardTime.sinceText(agent.since, now: now)
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -1296,6 +1316,8 @@ private extension DashboardSnapshot.Agent {
 private struct UsageLimitRing: View {
     let limit: UsageLimit
     let tint: Color
+    /// The dashboard's read time (#1156).
+    let now: Date
 
     private var shortLabel: String {
         switch limit.id {
@@ -1318,8 +1340,9 @@ private struct UsageLimitRing: View {
             .tint(tint)
             Text(shortLabel)
                 .font(.caption.weight(.medium))
+            // Shown while the reset is ahead (the clock now, not the read's), counted down from the read.
             if let resetsAt = limit.resetsAt, resetsAt > Date() {
-                Text(resetsAt, style: .relative)
+                DashboardTime.untilText(resetsAt, now: now)
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

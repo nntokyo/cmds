@@ -326,6 +326,8 @@ private struct ClosedRow: View {
 @MainActor
 struct ShellLine: View {
     let workspace: ConsoleWorkspaces.Workspace
+    /// The dashboard's read time (#1156).
+    let now: Date
 
     var body: some View {
         if !workspace.programs.isEmpty {
@@ -335,8 +337,8 @@ struct ShellLine: View {
                 .lineLimit(1)
         } else if let at = workspace.lastCommandAt {
             HStack(spacing: 4) {
-                Text(String(localized: "Since the last command", comment: "console workspaces (#1118): followed by the time since a command last finished in a workspace's terminals (2 sec)"))
-                Text(at, style: .relative)
+                Text(String(localized: "Since the last command", comment: "console workspaces (#1118): followed by the time since a command last finished in a workspace's terminals (5m)"))
+                DashboardTime.sinceText(at, now: now)
                     .monospacedDigit()
                 if let exit = workspace.lastExit, exit != 0 {
                     Text(verbatim: "exit \(exit)")
@@ -351,15 +353,6 @@ struct ShellLine: View {
 
 @MainActor
 extension ConsoleWorkspaces {
-    /// "5 minutes": how long since `date`, for VoiceOver.
-    static func spoken(since date: Date, now: Date = Date()) -> String {
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .full
-        formatter.maximumUnitCount = 1
-        formatter.allowedUnits = [.day, .hour, .minute, .second]
-        return formatter.string(from: max(0, now.timeIntervalSince(date)).rounded()) ?? ""
-    }
-
     /// When Stop was pressed, by pane (the console's overview and the Dashboard window share it): as the chat's Stop,
     /// hidden for `ChatComposerView.stopAgainAfter` while the Esc takes effect (the screen still says the agent works
     /// for a moment; a second Esc would reach it at rest).

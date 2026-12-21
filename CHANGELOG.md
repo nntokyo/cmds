@@ -35,6 +35,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   instead of 2 and are read again at once when a window shows; with agents at work this rarely happens. The chat view and the usage-limit check read an agent's screen again only
   after it wrote to its terminal (and at least every 2 seconds).
 
+### Fixed
+
+- Dashboard and console (#1156): the console's overview no longer keeps the Mac busy while nothing changes.
+  - Times show in whole minutes ("5m", "1h 5m", "< 1m", as in the Timeline tab) and change once a minute, on the
+    minute: how long an agent has been in its state, since a command finished, a run failed or an order was sent,
+    and until the next schedule or a limit's reset (rounded up). They no longer count the seconds, which laid the
+    whole overview out again every second. A local model's "unloads in" and the schedule timeline's now mark also
+    move on the minute.
+  - The Mac's CPU and memory redraw only their own tile.
+  - The console's hidden tabs and a collapsed console are no longer read or drawn; a tab is read again before it
+    shows.
+  - With 54 agents in 9 workspaces, cmds used about 13 % CPU with the console on its overview, chat or collapsed,
+    and about 3 % now.
+
 ## [0.165.0] - 2026-12-21
 
 ### Fixed
