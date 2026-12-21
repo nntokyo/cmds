@@ -278,7 +278,7 @@ Code: `Workspace/MetadataMonitor.swift`, `SystemSampler.swift`; math in `CmdsCor
   refreshed when that scan is applied. In practice the 6 s pace is rare: agents' hooks and status-line reports,
   CLI/MCP polling and an open Codex pane all keep the 2 s pace; it applies to a Mac where cmds sits unseen with idle
   agents. A pane running Codex keeps the 2 s pace, so a Codex hook waits for the scan that finds a new Codex no
-  longer than before.
+  longer than before (see "Codex hooks" under Agent usage).
 - While the main window is covered the sidebar rows skip the samples and catch up when it shows
   (`SidebarViewController.updateRowsIfStale`). The rows' agent and account-limit tooltips are built again only when
   what they say changes (`Memo`; the limit lines' time-dependent parts from `AgentFormat.limitLinesClock`: whole
@@ -315,6 +315,20 @@ Code: `CmdsCore/AgentUsage.swift`, `AgentFormat.swift`, `ClaudeStatusLine.swift`
   write, for resumed sessions). Files are read only when size/mtime change, only the appended bytes (≤ 256 KB tail);
   only lines mentioning `token_count`/`turn_context` are decoded, into types holding just the usage fields. Context
   % uses Codex's own formula (12k baseline). Usage is dropped when the pane has no Codex process left.
+- Codex hooks (`cmds hook codex` → `agent.codex_hook`, `AppController.codexHook`, `CmdsCore/Client/CodexHook.swift`,
+  `CodexHookParking.swift`, #1162): Codex runs hooks with the shared app-server daemon's environment, so the
+  `CMDS_PANE_ID` they carry is only a hint. An event goes to the pane whose matched session it names; else, for a
+  session no pane has yet, to the only Codex pane in its `cwd` without a known session whose Codex started before
+  the event arrived (the scan carries each pane's Codex start time, `CodexWatchResult.started`), or the hint pane
+  among those. An event whose pane cannot be told yet (a Codex the scan has not listed, `/new`, a session file
+  without usage) is parked and retried after each scan with its own arrival time, so it never lands on a Codex
+  started after it; it is applied with that time (clears and activity compare it with later evidence). Of parked
+  events only the state that still holds is applied: none older than a later event of the same session (applied
+  or parked) or on the same pane, and a parked `PermissionRequest` / `Stop` does not notify when the pane shows
+  working since (`notificationHolds`). Parking asks for no scan (the 2 s pace while a Codex pane exists, or a socket
+  request in the last 30 s, bounds the wait); at most 32 events wait, each at most 10 s (dropped at the first scan
+  or event after that), with no ignore list: events of Codex sessions in no pane of ours age out. Events whose pane
+  is known are applied at once, never parked.
 - Codex account limits (#227): `token_count` events whose windows are null keep the known ones; a `task_complete`
   / `error` event with `codex_error_info: usage_limit_exceeded` (lines found by that marker) sets
   `Snapshot.limitReached` with the reset parsed from the message (`CodexRollout.limitReset`, local time) and is

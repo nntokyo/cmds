@@ -91,9 +91,11 @@ final class AppController {
     /// The reset of the Codex limit last announced (`noteAgentLimits`, #620): a snapshot below 100 % in between does
     /// not make the same limit new again.
     var codexLimitPosted: Date?
-    /// The last metadata scan's panes running Codex, with its working directory (nil when unknown): where Codex hook
-    /// events may go (`codexHook`).
-    var codexPaneDirectories: [String: String?] = [:]
+    /// The last metadata scan's panes running Codex, with the working directory and start of their Codex (sessions
+    /// are filled in from the panes' usage when a hook arrives): where Codex hook events may go (`codexHook`).
+    var codexPanes: [String: CodexHook.Pane] = [:]
+    /// Codex hook events that arrived before their pane was known, retried after each scan (#1162).
+    var codexHookParking = CodexHookParking()
     /// A usage refresh is pending (`scheduleAgentRefresh`, AppController+Agents).
     var agentRefreshScheduled = false
     /// When the socket API last served a request (system uptime): the CLI, MCP tools, agents' hooks and orchestrators

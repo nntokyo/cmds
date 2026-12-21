@@ -107,4 +107,25 @@ final class CodexHookTests: XCTestCase {
         XCTAssertNil(CodexHook.targetPane(sessionID: "new", cwd: "/tmp", envPane: "p2", panes: panes))
         XCTAssertNil(CodexHook.targetPane(sessionID: "s1", cwd: nil, envPane: "p1", panes: []))
     }
+
+    func testTargetPaneLeavesOutCodexStartedAfterTheEvent() {
+        let arrived = Date(timeIntervalSince1970: 1_000)
+        let panes: [CodexHook.Pane] = [
+            .init(paneID: "old", cwd: "/w", sessionID: "s1", started: arrived.addingTimeInterval(-600)),
+            .init(paneID: "new", cwd: "/w", sessionID: nil, started: arrived.addingTimeInterval(-3)),
+            .init(paneID: "later", cwd: "/w", sessionID: nil, started: arrived.addingTimeInterval(0.5)),
+        ]
+        // A brand-new Codex whose session is not known yet: the pane without a session that started before the event,
+        // not the one with a known session, not one that started after.
+        XCTAssertEqual(CodexHook.targetPane(sessionID: "s2", cwd: "/w", envPane: nil, arrivedAt: arrived, panes: panes), "new")
+        // Even when the daemon's environment names the later pane.
+        XCTAssertEqual(CodexHook.targetPane(sessionID: "s2", cwd: "/w", envPane: "later", arrivedAt: arrived, panes: panes), "new")
+        // Only a Codex started after the event in that folder: nobody.
+        XCTAssertNil(CodexHook.targetPane(sessionID: "s2", cwd: "/w", envPane: nil, arrivedAt: arrived,
+                                          panes: [panes[0], panes[2]]))
+        // Without an arrival time (or a start time) both no-session panes stay candidates.
+        XCTAssertNil(CodexHook.targetPane(sessionID: "s2", cwd: "/w", envPane: nil, panes: panes))
+        // A known session still goes to its pane.
+        XCTAssertEqual(CodexHook.targetPane(sessionID: "s1", cwd: "/w", envPane: nil, arrivedAt: arrived, panes: panes), "old")
+    }
 }

@@ -54,6 +54,8 @@ struct CodexWatchResult: Sendable {
     var panes: Set<String> = []
     /// Working directory of each such pane's Codex, when known (matches hook payloads to panes).
     var directories: [String: String] = [:]
+    /// Start of each such pane's Codex process: a hook event that arrived before it is not that pane's (#1162).
+    var started: [String: Date] = [:]
     /// Usage per pane, once its session file has a usage event.
     var usage: [String: AgentUsage] = [:]
     /// The session file matched to each pane (`CodexSessionMatcher`): what its chat view shows (#593).
@@ -174,7 +176,8 @@ final class CodexSessionWatcher: @unchecked Sendable {
         let known = held.union(shared)
         files = files.filter { known.contains($0.key) }
 
-        var result = CodexWatchResult(panes: Set(panes.keys), directories: panes.compactMapValues(\.cwd))
+        var result = CodexWatchResult(panes: Set(panes.keys), directories: panes.compactMapValues(\.cwd),
+                                      started: panes.mapValues(\.started))
         for (paneID, path) in CodexSessionMatcher.match(panes: Array(panes.values), files: candidates) {
             guard let state = files[path] else { continue }
             result.paths[paneID] = path

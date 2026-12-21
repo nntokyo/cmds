@@ -109,20 +109,29 @@ public enum CodexHook {
         public var cwd: String?
         /// The Codex session matched to the pane (from its session file), nil until one is.
         public var sessionID: String?
+        /// Start of the pane's Codex process (`CodexSessionMatcher.Pane.started`), nil when unknown.
+        public var started: Date?
 
-        public init(paneID: String, cwd: String?, sessionID: String?) {
+        public init(paneID: String, cwd: String?, sessionID: String?, started: Date? = nil) {
             self.paneID = paneID
             self.cwd = cwd
             self.sessionID = sessionID
+            self.started = started
         }
     }
 
     /// The pane a hook event belongs to, among the panes running Codex: the one whose session it is; else, for a
     /// session no pane is known to have yet (a new one), `envPane` or the only such pane in the session's directory.
-    /// nil when it cannot be told (the event is dropped rather than shown on another pane).
-    public static func targetPane(sessionID: String?, cwd: String?, envPane: String?, panes: [Pane]) -> String? {
+    /// With `arrivedAt` (when the app got the event), a pane whose Codex started after that cannot have sent it and is
+    /// left out (#1162: a new Codex in the same folder). nil when it cannot be told (the event is dropped, or parked
+    /// by `CodexHookParking`, rather than shown on another pane).
+    public static func targetPane(sessionID: String?, cwd: String?, envPane: String?, arrivedAt: Date? = nil,
+                                  panes: [Pane]) -> String? {
         if let sessionID, let pane = panes.first(where: { $0.sessionID == sessionID }) { return pane.paneID }
-        let candidates = panes.filter { $0.sessionID == nil && CodexSessionMatcher.sameDirectory($0.cwd, cwd) }
+        let candidates = panes.filter { pane in
+            pane.sessionID == nil && CodexSessionMatcher.sameDirectory(pane.cwd, cwd)
+                && !(arrivedAt.flatMap { arrived in pane.started.map { $0 > arrived } } ?? false)
+        }
         if let envPane, candidates.contains(where: { $0.paneID == envPane }) { return envPane }
         return candidates.count == 1 ? candidates[0].paneID : nil
     }
