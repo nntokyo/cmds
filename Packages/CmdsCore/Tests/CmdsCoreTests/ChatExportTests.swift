@@ -52,4 +52,13 @@ final class ChatExportTests: XCTestCase {
         XCTAssertEqual(ChatExport.closingFences("~~~~\nx\n~~~"), "~~~~\nx\n~~~\n~~~~")
         XCTAssertEqual(ChatExport.closingFences("inline ```code``` here"), "inline ```code``` here")
     }
+
+    /// A copy of some messages (#1028): no title or export line, starting at the first heading.
+    func testWithoutHeader() {
+        let items: [ChatTranscript.Item] = [.prompt(text: "hi", images: 0), .reply(text: "hello")]
+        let copy = ChatExport.markdown(items: items, agent: "Claude", header: false)
+        XCTAssertEqual(copy, "## You\n\nhi\n\n## Claude\n\nhello\n")
+        let reply = ChatExport.markdown(items: [.reply(text: "only")], agent: "Claude", header: false)
+        XCTAssertEqual(reply, "## Claude\n\nonly\n", "a copy starting at a reply gets the agent's heading")
+    }
 }

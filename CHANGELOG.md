@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Chat view (#1028): right-click a message for "Copy From Here to the End" and "Copy Conversation", which copy several
+  messages at once as Markdown (as Export Chat writes them, without its title); in a message's text the two items
+  follow the text's own Copy and Look Up.
+
 ## [0.163.0] - 2026-12-20
 
 ### Changed
