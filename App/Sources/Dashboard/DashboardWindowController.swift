@@ -5,7 +5,9 @@ import SwiftUI
 /// Window › Dashboard (⇧⌘0, #1036): everything running at a glance — the agents that need you, every workspace with
 /// its panes and agents (#1152: to go to, rename, group, close, start or stop an agent in, as the console's overview
 /// does), the accounts' limits, the schedules ahead, team orders and the Mac's load (`DashboardView`). Read every few
-/// seconds while the window is visible; a click on an agent goes to its pane.
+/// seconds while the window is visible, and soon after the workspaces change (a workspace opened, closed, renamed,
+/// moved or chosen; an agent started or stopped from the console; a question on the main window answered); a click
+/// on an agent goes to its pane.
 @MainActor
 final class DashboardWindowController: NSWindowController, NSWindowDelegate {
     static let shared = DashboardWindowController()
@@ -29,7 +31,31 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
         window.contentView = NSHostingView(rootView: DashboardHost(model: model, actions: Self.actions) { paneID in
             DashboardWindowController.shared.go(to: paneID)
         })
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: .cmdsStateDidChange, object: AppController.shared, queue: .main) { note in
+                MainActor.assumeIsolated {
+                    switch note.userInfo?["change"] as? StateChange {
+                    case .workspaces?, .workspace?: DashboardWindowController.shared.refreshSoon()
+                    default: break
+                    }
+                }
+            },
+            center.addObserver(forName: ConsoleWorkspaces.didAct, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { DashboardWindowController.shared.refreshSoon() }
+            },
+            // A question asked on the main window (rename, a new group, closing) answered or cancelled.
+            center.addObserver(forName: NSWindow.didEndSheetNotification, object: nil, queue: .main) { note in
+                MainActor.assumeIsolated {
+                    guard let window = note.object as? NSWindow, window === AppController.shared.window else { return }
+                    DashboardWindowController.shared.refreshSoon()
+                }
+            },
+        ]
     }
+
+    private var observers: [NSObjectProtocol] = []
+    private var refreshPending = false
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
@@ -77,6 +103,21 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
         self.timer = timer
     }
 
+    /// A read shortly, once for any number of calls before it, while the window is in view (as the console's
+    /// `refreshSoon`); in the default run loop mode, so not while a menu is open.
+    private func refreshSoon() {
+        guard !refreshPending, window?.isVisible == true else { return }
+        refreshPending = true
+        let timer = Timer(timeInterval: 0.15, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                let controller = DashboardWindowController.shared
+                controller.refreshPending = false
+                if controller.window?.occlusionState.contains(.visible) == true { controller.refresh() }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .default)
+    }
+
     private func tick() {
         // Hidden (another Space, minimized, behind a full-screen window): nothing to keep current.
         guard let window, window.occlusionState.contains(.visible) else { return }
@@ -97,23 +138,30 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
 
     /// What the workspace cards do: as in the console's overview, with the main window brought forward where the
     /// result shows (the workspace gone to, a sheet asking a question). An agent started from here runs in its
-    /// background tab; the console's chat waits for it when the console shows.
+    /// background tab; the console's chat waits for it when the console shows. No Talk in Chat: this window has no
+    /// chat (a click on an agent goes to its pane).
     static let actions = ConsoleWorkspaces.Actions(
         go: { id in act { try AppController.shared.selectWorkspace(id: id) } },
         rename: { id in ask(id) { main?.sidebar.promptRename(workspaceID: id) } },
         moveToGroup: { id, group in act(front: false) { try AppController.shared.setGroup(group, for: [id]) } },
         newGroup: { id in ask(id) { main?.sidebar.promptNewGroup(for: [id]) } },
-        close: { id in ask(id) { main?.sidebar.confirmClose(workspaceID: id) } },
+        close: { id in
+            // Closed at once when nothing runs there: the main window stays where it is.
+            let asks = AppController.shared.workspace(id: id).map { main?.sidebar.closeAsks($0) ?? true } ?? true
+            ask(id, front: asks) { main?.sidebar.confirmClose(workspaceID: id) }
+        },
         start: { id, command in
             act(front: false) {
                 if let main, main.isConsoleShown {
-                    try main.console.startAgent(command, in: id)
+                    // The console switches to its chat only when you work in the main window (not when the Start came
+                    // from here, with the main window behind): the chat waits for the agent either way.
+                    try main.console.startAgent(command, in: id, showsChat: main.window?.isKeyWindow == true)
                 } else {
                     try ConsoleWorkspaces.start(command, in: id, controller: AppController.shared)
                 }
             }
         },
-        talk: { pane in shared.go(to: pane) },
+        talk: nil,
         showPane: { pane in shared.go(to: pane) },
         stop: { pane in
             guard ConsoleWorkspaces.stopTurn(of: pane, controller: AppController.shared) else { return }
@@ -139,15 +187,17 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
         shared.refresh()
     }
 
-    /// A question about a workspace still open, asked on the main window (brought forward); a beep when it closed.
-    private static func ask(_ workspaceID: String, _ question: () -> Void) {
+    /// A question about a workspace still open, asked on the main window, brought forward when it asks (`front`);
+    /// a beep when the workspace closed. Read again after it (the answer comes later: `didEndSheetNotification`).
+    private static func ask(_ workspaceID: String, front: Bool = true, _ question: () -> Void) {
         guard AppController.shared.workspace(id: workspaceID) != nil, main != nil else {
             NSSound.beep()
             shared.refresh()
             return
         }
-        AppController.shared.window?.makeKeyAndOrderFront(nil)
+        if front { AppController.shared.window?.makeKeyAndOrderFront(nil) }
         question()
+        shared.refresh()
     }
 
     #if DEBUG

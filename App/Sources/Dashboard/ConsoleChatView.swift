@@ -436,7 +436,7 @@ final class ConsoleChatView: NSView {
             if let awaited, awaited.paneID == paneID {
                 // Its tab is starting the agent: the conversation shows here once it runs (its CLI is in the tab).
                 showEmpty(String(localized: "Starting \(awaited.name)… Its conversation shows here once it runs.",
-                                 comment: "console chat (#1118): an agent started from the console's Workspaces tab, not running yet; %@ is its name (Claude Code)"),
+                                 comment: "console chat (#1118): an agent started from a workspace card (the Dashboard window or the console's Overview), not running yet; %@ is its name (Claude Code)"),
                           paneButton: true)
                 if hadKeyboard { holdKeyboard() }
                 return

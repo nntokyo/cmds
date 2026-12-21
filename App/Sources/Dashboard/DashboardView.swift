@@ -72,6 +72,8 @@ struct DashboardView: View {
             }
             // Narrow (the console): the two rings take a row of their own, wider than a tile's column.
             if compact { macTile }
+            // The states the tiles do not count (asks and errors apart, subagents, switching, stopped), in one bar.
+            if !snapshot.agents.isEmpty { stateBarChart }
         }
     }
 
@@ -125,11 +127,14 @@ struct DashboardView: View {
     }
 
     private var needsYouSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // The agents' names in their workspaces ("Claude 2"), as their workspace cards name them.
+        let names = Dictionary((workspaces?.workspaces ?? []).flatMap(\.agents).map { ($0.id, $0.name) },
+                               uniquingKeysWith: { first, _ in first })
+        return VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "Needs you", count: needsYouAgents.count, tint: .red)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 10, alignment: .top)], spacing: 10) {
                 ForEach(needsYouAgents) { agent in
-                    NeedsYouCard(agent: agent) { onSelectPane(agent.id) }
+                    NeedsYouCard(agent: agent, name: names[agent.id]) { onSelectPane(agent.id) }
                 }
             }
         }
@@ -141,7 +146,6 @@ struct DashboardView: View {
             if snapshot.agents.isEmpty {
                 EmptySectionText("No active agents")
             } else {
-                stateBarChart
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10) {
                     // One grid for all, in the snapshot's order (needs you, working, idle, stopped); each card names
                     // its workspace, so many workspaces still fit on one screen.
@@ -154,31 +158,31 @@ struct DashboardView: View {
     }
 
     /// Every workspace in the sidebar's order, under its group (#1152): its card names it (a click goes to it), says
-    /// where it works and its panes, and holds its agents (the ones that need you first) or what runs in its terminals;
-    /// the workspaces closed lately follow, to open again.
+    /// where it works and its panes, and holds its agents (the ones that need you first) or what runs in its
+    /// terminals; the workspaces closed lately follow, to open again. The cards of all groups share one set of columns,
+    /// each card in the shortest column (`WorkspaceColumns`), so short cards leave no holes beside long ones.
     private func workspacesSection(_ workspaces: ConsoleWorkspaces, actions: ConsoleWorkspaces.Actions) -> some View {
         let agents = Dictionary(snapshot.agents.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        // Wide (the window): two or three columns; the console: one, two when it is widened.
-        let columns = [GridItem(.adaptive(minimum: compact ? 270 : 300), spacing: 10, alignment: .top)]
+        // Titles only when the sidebar has groups: the workspaces outside them get one too, so they do not read as
+        // part of the group above.
+        let titled = workspaces.sections.contains { $0.group != nil }
         return VStack(alignment: .leading, spacing: 12) {
             SectionTitle(title: "Workspaces", count: workspaces.workspaces.count)
-            if !snapshot.agents.isEmpty {
-                stateBarChart
-            }
             if workspaces.workspaces.isEmpty {
                 EmptySectionText("No workspaces")
             }
-            ForEach(workspaces.sections) { section in
-                VStack(alignment: .leading, spacing: 8) {
-                    if let group = section.group {
-                        GroupTitle(name: group, count: section.workspaces.count)
+            // Wide (the window): two or three columns; the console: one, two when it is widened.
+            WorkspaceColumns(minColumnWidth: compact ? 270 : 300) {
+                ForEach(workspaces.sections) { section in
+                    if titled {
+                        GroupTitle(name: section.group, count: section.workspaces.count)
+                            .layoutValue(key: WorkspaceColumns.IsTitle.self, value: true)
                     }
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-                        ForEach(section.workspaces) { workspace in
-                            DashboardWorkspaceCard(workspace: workspace,
-                                                   agents: workspace.agents.map { agents[$0.id] ?? .init(workspace: workspace, agent: $0) },
-                                                   groups: workspaces.groups, actions: actions, onSelectPane: onSelectPane)
-                        }
+                    ForEach(section.workspaces) { workspace in
+                        DashboardWorkspaceCard(workspace: workspace,
+                                               agents: workspace.agents.map { agents[$0.id] ?? .init(workspace: workspace, agent: $0) },
+                                               groups: workspaces.groups, actions: actions, compact: compact,
+                                               onSelectPane: onSelectPane)
                     }
                 }
             }
@@ -191,6 +195,10 @@ struct DashboardView: View {
 
     private var stateBarChart: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Text("Agents by state")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
             Chart(stateCounts) { item in
                 BarMark(
                     x: .value("Count", item.count),
@@ -630,7 +638,13 @@ private struct MetricRing: View {
 @MainActor
 private struct NeedsYouCard: View {
     let agent: DashboardSnapshot.Agent
+    /// Its name in its workspace ("Claude 2", #1152), as the workspace's card has it; nil before the workspaces are
+    /// read.
+    var name: String?
     let onSelect: () -> Void
+
+    /// "api · Claude 2".
+    private var title: String { "\(agent.workspaceTitle) · \(name ?? agent.agent)" }
 
     var body: some View {
         let color = agent.state.color
@@ -639,18 +653,21 @@ private struct NeedsYouCard: View {
                 HStack(spacing: 6) {
                     Image(systemName: agent.state == .error ? "exclamationmark.triangle.fill" : "questionmark.bubble.fill")
                         .foregroundStyle(color)
-                    Text(agent.agent)
+                    Text(verbatim: title)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
+                        .layoutPriority(1)
                     Spacer(minLength: 4)
                     Text(agent.since, style: .relative)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
-                Text(agent.workspaceTitle)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if let who = agent.who {
+                    Text(verbatim: who)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 if let detail = agent.detail, !detail.isEmpty {
                     Text(detail)
                         .font(.caption)
@@ -676,16 +693,15 @@ private struct NeedsYouCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(String(localized: "\(agent.agent) in \(agent.workspaceTitle), \(agent.state.label)"))
+        .accessibilityLabel(String(localized: "\(name ?? agent.agent) in \(agent.workspaceTitle), \(agent.state.label)"))
         .accessibilityValue(agent.detail ?? "")
     }
 }
 
+/// An agent before the workspaces are read (the dashboard's first moment): a card of its own.
 @MainActor
 private struct AgentCard: View {
     let agent: DashboardSnapshot.Agent
-    /// Inside its workspace's card (#1152): the agent's name there ("Claude 2") in place of the workspace's.
-    var name: String? = nil
     let onSelect: () -> Void
 
     var body: some View {
@@ -705,13 +721,10 @@ private struct AgentCard: View {
                         .foregroundStyle(.secondary)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(name ?? agent.workspaceTitle)
+                    Text(agent.workspaceTitle)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                    let local = agent.localModel.map {
-                        String(localized: "\($0) · local", comment: "dashboard agent card (#1121): a local model in place of the account")
-                    }
-                    Text([name == nil ? agent.agent : nil, agent.account, local].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
+                    Text([agent.agent, agent.who].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -774,7 +787,7 @@ private struct AgentCard: View {
 }
 
 /// A workspace in the dashboard's Workspaces section (#1152): its name (a click goes to it; the one shown is marked),
-/// its folder and branch or SSH host, its panes, its … menu, then its agents as cards (the ones that need you first,
+/// its folder and branch or SSH host, its panes, its … menu, then its agents as rows (the ones that need you first,
 /// with Stop while one works) or, without agents, what runs in its terminals. One VoiceOver container named after it.
 @MainActor
 private struct DashboardWorkspaceCard: View {
@@ -783,9 +796,17 @@ private struct DashboardWorkspaceCard: View {
     let agents: [DashboardSnapshot.Agent]
     let groups: [String]
     let actions: ConsoleWorkspaces.Actions
+    /// In the console: a shorter mark for the agents that need you, and the pane counts under the name when there are
+    /// several kinds.
+    var compact = false
     let onSelectPane: (String) -> Void
 
     private var needsYou: Int { agents.filter(\.needsYou).count }
+
+    /// Narrow, with panes of more than one kind: their counts go under the name, which keeps the header's width.
+    private var countsBelow: Bool {
+        compact && [workspace.terminals, workspace.browsers, workspace.previews, workspace.files].filter { $0 > 0 }.count > 1
+    }
 
     /// Its name for VoiceOver, with what the marks beside it show (the button's label replaces theirs).
     private var accessibilityTitle: String {
@@ -799,8 +820,10 @@ private struct DashboardWorkspaceCard: View {
         return title
     }
 
-    /// The card as a VoiceOver container: its name, how many agents and how many need you.
+    /// The card as a VoiceOver container: its name, then how many agents and how many need you when it has agents
+    /// (what runs in its terminals is read from the line that says so).
     private var containerLabel: String {
+        guard !agents.isEmpty else { return workspace.title }
         var label = String(localized: "\(workspace.title), \(agents.count) agents", comment: "dashboard workspaces (#1152): VoiceOver for a workspace's card: its name and how many agents it has")
         if needsYou > 0 {
             label = String(localized: "\(label), \(needsYou) need you", comment: "dashboard workspaces (#1152): VoiceOver for a workspace's card with agents that ask or failed")
@@ -815,34 +838,26 @@ private struct DashboardWorkspaceCard: View {
             // The folder unless the title is its name already (a workspace named after its folder, `~`).
             let place = workspace.place == workspace.title ? nil : workspace.place
             let location = [place, workspace.branch].compactMap { $0?.isEmpty == false ? $0 : nil }
-            if !location.isEmpty {
-                Text(location.joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+            if !location.isEmpty || countsBelow {
+                HStack(spacing: 8) {
+                    if !location.isEmpty {
+                        Text(location.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    if countsBelow {
+                        Spacer(minLength: 0)
+                        PaneCounts(workspace: workspace)
+                            .fixedSize()
+                    }
+                }
             }
             startState
             ForEach(Array(zip(workspace.agents, agents)), id: \.0.id) { line, agent in
-                HStack(alignment: .top, spacing: 4) {
-                    AgentCard(agent: agent, name: line.name) { onSelectPane(agent.id) }
-                        .accessibilityAction(named: String(localized: "Show Pane")) { actions.showPane(agent.id) }
-                    if line.canStop {
-                        Button { actions.stop(agent.id) } label: {
-                            Image(systemName: "stop.circle")
-                        }
-                        .buttonStyle(.borderless)
-                        .padding(.top, 8)
-                        .help(String(localized: "Stop the agent's turn (Esc in the CLI)", comment: "chat view (#593): Stop button"))
-                        .accessibilityLabel(String(localized: "Stop \(line.name)", comment: "console workspaces (#1118): VoiceOver of an agent's Stop button"))
-                    }
-                }
-                .contextMenu {
-                    Button(String(localized: "Show Pane")) { actions.showPane(agent.id) }
-                    if line.canStop {
-                        Divider()
-                        Button(String(localized: "Stop", comment: "chat view (#593): stop the agent's turn")) { actions.stop(agent.id) }
-                    }
+                WorkspaceAgentRow(agent: agent, line: line, workspaceTitle: workspace.title, actions: actions) {
+                    onSelectPane(agent.id)
                 }
             }
             if workspace.agents.isEmpty {
@@ -882,6 +897,7 @@ private struct DashboardWorkspaceCard: View {
                     Text(workspace.title)
                         .font(.headline)
                         .lineLimit(1)
+                        .truncationMode(.tail)
                     if workspace.attention {
                         Image(systemName: "bell.fill")
                             .font(.caption2)
@@ -893,20 +909,16 @@ private struct DashboardWorkspaceCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .layoutPriority(1)
             .help(String(localized: "Go to this workspace", comment: "console workspaces (#1118): tooltip of a workspace's name"))
             .accessibilityLabel(accessibilityTitle)
-            PaneCounts(workspace: workspace)
-                .fixedSize()
-            if needsYou > 0 {
-                Text(String(localized: "\(needsYou) need you", comment: "dashboard workspaces (#1152): a workspace's mark for its agents that ask or failed"))
-                    .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.red, in: Capsule())
-                    .lineLimit(1)
+            .modifier(WorkspaceAccessibilityActions(workspace: workspace, actions: actions))
+            if !countsBelow {
+                PaneCounts(workspace: workspace)
                     .fixedSize()
-                    .accessibilityHidden(true)  // said in the card's label
+            }
+            if needsYou > 0 {
+                NeedsYouBadge(count: needsYou, compact: compact)
             }
             Menu {
                 WorkspaceMenu(workspace: workspace, groups: groups, actions: actions)
@@ -942,6 +954,323 @@ private struct DashboardWorkspaceCard: View {
     }
 }
 
+/// The workspace's commands as VoiceOver actions on its name (#1152): what its … menu does most, without the menu.
+private struct WorkspaceAccessibilityActions: ViewModifier {
+    let workspace: ConsoleWorkspaces.Workspace
+    let actions: ConsoleWorkspaces.Actions
+
+    func body(content: Content) -> some View {
+        content.accessibilityActions {
+            Button(String(localized: "Go to Workspace", comment: "console workspaces (#1118): menu item")) { actions.go(workspace.id) }
+            Button(String(localized: "Rename…")) { actions.rename(workspace.id) }
+            // As the menu offers it: on this Mac, one Start at a time.
+            if workspace.canStart, workspace.starting == nil {
+                let claude = ConsoleWorkspaces.startable[0]
+                Button(String(localized: "Start \(claude.name)", comment: "console workspaces (#1118): menu item; types the agent's command at a terminal's prompt in the workspace")) {
+                    actions.start(workspace.id, claude.command)
+                }
+            }
+            Button(String(localized: "Close Workspace")) { actions.close(workspace.id) }
+        }
+    }
+}
+
+/// How many of a workspace's agents need you: in words in the window ("2 need you"), a count with a mark in the
+/// console. White on a dark red, readable in both appearances (6:1 and more).
+@MainActor
+private struct NeedsYouBadge: View {
+    let count: Int
+    let compact: Bool
+
+    var body: some View {
+        Group {
+            if compact {
+                HStack(spacing: 2) {
+                    Image(systemName: "exclamationmark.bubble.fill")
+                    Text(verbatim: "\(count)")
+                }
+            } else {
+                Text(String(localized: "\(count) need you", comment: "sidebar group header, accessibility"))
+            }
+        }
+        .font(.caption2.weight(.semibold).monospacedDigit())
+        .foregroundStyle(.white)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(Color(red: 0.72, green: 0.11, blue: 0.11), in: Capsule())
+        .lineLimit(1)
+        .fixedSize()
+        .help(String(localized: "\(count) need you", comment: "sidebar group header, accessibility"))
+        .accessibilityHidden(true)  // said in the card's label
+    }
+}
+
+/// An agent in its workspace's card (#1152), in two short lines: its state, its name there ("Claude 2"), its account
+/// or local model, its cost and for how long; then the question or last line, and a thin bar of its context. A click
+/// goes to it (the console: talks to it in the chat); Stop while it works.
+@MainActor
+private struct WorkspaceAgentRow: View {
+    let agent: DashboardSnapshot.Agent
+    let line: ConsoleWorkspaces.Agent
+    let workspaceTitle: String
+    let actions: ConsoleWorkspaces.Actions
+    let onSelect: () -> Void
+
+    /// "Claude 2 in api, Asks, 5 minutes, account work".
+    private var accessibilityLabel: String {
+        let label = String(localized: "\(line.name) in \(workspaceTitle), \(agent.state.label), \(ConsoleWorkspaces.spoken(since: agent.since))", comment: "dashboard workspaces (#1152): VoiceOver for an agent in its workspace's card: its name there, the workspace, its state and for how long (5 minutes)")
+        guard let who = agent.who else { return label }
+        return String(localized: "\(label), \(who)", comment: "dashboard workspaces (#1152): VoiceOver for an agent, then its account or local model")
+    }
+
+    var body: some View {
+        let color = agent.state.color
+        HStack(alignment: .top, spacing: 4) {
+            Button(action: onSelect) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(color)
+                            .frame(width: 7, height: 7)
+                        Text(verbatim: line.name)
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .layoutPriority(2)
+                        Text(agent.state.label)
+                            .font(.caption)
+                            .foregroundStyle(color)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                        if let who = agent.who {
+                            Text(verbatim: who)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        Spacer(minLength: 4)
+                        if agent.queued > 0 {
+                            Text(String(localized: "\(agent.queued) queued"))
+                                .font(.caption2.weight(.medium).monospacedDigit())
+                                .padding(.horizontal, 5)
+                                .background(color.opacity(0.18), in: Capsule())
+                                .fixedSize()
+                        }
+                        if let cost = agent.costUSD {
+                            Text(verbatim: String(format: "$%.2f", cost))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .fixedSize()
+                        }
+                        Text(agent.since, style: .relative)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    if let detail = agent.detail, !detail.isEmpty {
+                        Text(verbatim: detail)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .padding(.leading, 12)
+                    }
+                    if let percent = agent.contextPercent {
+                        ContextBar(percent: percent, high: agent.contextHigh)
+                            .padding(.leading, 12)
+                    }
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(color.opacity(0.09)))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(actions.talk == nil ? "" : String(localized: "Talk to this agent in the chat", comment: "console workspaces (#1118): tooltip of an agent"))
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityValue(agent.detail ?? "")
+            .modifier(AgentAccessibilityActions(paneID: agent.id, canStop: line.canStop, actions: actions))
+            if line.canStop {
+                Button { actions.stop(agent.id) } label: {
+                    Image(systemName: "stop.circle")
+                }
+                .buttonStyle(.borderless)
+                .padding(.top, 3)
+                .help(String(localized: "Stop the agent's turn (Esc in the CLI)", comment: "chat view (#593): Stop button"))
+                .accessibilityLabel(String(localized: "Stop \(line.name)", comment: "console workspaces (#1118): VoiceOver of an agent's Stop button"))
+            }
+        }
+        .contextMenu {
+            if let talk = actions.talk {
+                Button(String(localized: "Talk in Chat", comment: "console workspaces (#1118): an agent's context menu")) { talk(agent.id) }
+            }
+            Button(String(localized: "Show Pane")) { actions.showPane(agent.id) }
+            if line.canStop {
+                Divider()
+                Button(String(localized: "Stop", comment: "chat view (#593): stop the agent's turn")) { actions.stop(agent.id) }
+            }
+        }
+    }
+}
+
+/// An agent row's other commands for VoiceOver: Talk in Chat (the console), Show Pane, Stop while it works.
+private struct AgentAccessibilityActions: ViewModifier {
+    let paneID: String
+    let canStop: Bool
+    let actions: ConsoleWorkspaces.Actions
+
+    func body(content: Content) -> some View {
+        content.accessibilityActions {
+            if let talk = actions.talk {
+                Button(String(localized: "Talk in Chat", comment: "console workspaces (#1118): an agent's context menu")) { talk(paneID) }
+            }
+            Button(String(localized: "Show Pane")) { actions.showPane(paneID) }
+            if canStop {
+                Button(String(localized: "Stop", comment: "chat view (#593): stop the agent's turn")) { actions.stop(paneID) }
+            }
+        }
+    }
+}
+
+/// How full an agent's context is: a thin bar and the percentage (orange when it runs high).
+@MainActor
+private struct ContextBar: View {
+    let percent: Double
+    let high: Bool
+
+    var body: some View {
+        let clamped = min(max(percent, 0), 100)
+        let tint: Color = high ? .orange : .accentColor
+        HStack(spacing: 6) {
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.2))
+                    Capsule().fill(tint).frame(width: proxy.size.width * clamped / 100)
+                }
+            }
+            .frame(height: 3)
+            Text(verbatim: "\(Int(clamped.rounded()))%")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(high ? .orange : .secondary)
+                .fixedSize()
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The Workspaces section's layout (#1152): columns at least `minColumnWidth` wide, as many as fit. Each run of cards
+/// under a title (`IsTitle`, a group's) is a block: its title spans the block's columns and each card goes in the
+/// block's shortest column (the leftmost of equals, so the sidebar's order reads left to right, top down). A block
+/// takes the columns side by side where the section ends up shortest (on a tie: higher up, then wider, then further
+/// left), so a group of short cards fills the room beside a long card of the group before it, and a group of one card
+/// sits beside the one before, not alone on a row with empty columns.
+struct WorkspaceColumns: Layout {
+    /// Marks a title: it starts a block and spans the block's columns.
+    struct IsTitle: LayoutValueKey {
+        static let defaultValue = false
+    }
+
+    var minColumnWidth: CGFloat
+    var spacing: CGFloat = 10
+    /// Room above a title that does not start the section, so it reads as the start of the next block.
+    var titleGap: CGFloat = 8
+    var titleSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: minColumnWidth, height: 0)).width
+        return CGSize(width: width, height: arrange(width: width, subviews: subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let frames = arrange(width: bounds.width, subviews: subviews).frames
+        for (subview, frame) in zip(subviews, frames) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
+                          proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    /// A block laid out at `top` in `span` columns: the title's height, and each card's column (from the block's
+    /// first) and top, and where each of its columns ends.
+    private func layBlock(top: CGFloat, span: Int, titleHeight: CGFloat?, cardHeights: [CGFloat])
+        -> (cards: [(column: Int, y: CGFloat)], ends: [CGFloat]) {
+        var y = top
+        if let titleHeight {
+            if y > 0 { y += titleGap }
+            y += titleHeight + titleSpacing
+        }
+        var ends = [CGFloat](repeating: y, count: span)
+        var cards: [(column: Int, y: CGFloat)] = []
+        for height in cardHeights {
+            // The shortest column; `min` keeps the first of equals.
+            let column = ends.indices.min { ends[$0] < ends[$1] } ?? 0
+            cards.append((column, ends[column]))
+            ends[column] += height + spacing
+        }
+        if cardHeights.isEmpty { ends = ends.map { $0 + spacing } }
+        return (cards, ends)
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> (frames: [CGRect], height: CGFloat) {
+        let count = max(1, Int((width + spacing) / (minColumnWidth + spacing)))
+        let columnWidth = max(0, (width - CGFloat(count - 1) * spacing) / CGFloat(count))
+        func blockWidth(_ span: Int) -> CGFloat { CGFloat(span) * columnWidth + CGFloat(span - 1) * spacing }
+        // Where the next item can go in each column.
+        var bottoms = [CGFloat](repeating: 0, count: count)
+        var frames = [CGRect](repeating: .zero, count: subviews.count)
+        var index = 0
+        while index < subviews.count {
+            var title: Int?
+            if subviews[index][IsTitle.self] {
+                title = index
+                index += 1
+            }
+            var cards: [Int] = []
+            while index < subviews.count, !subviews[index][IsTitle.self] {
+                cards.append(index)
+                index += 1
+            }
+            let heights = cards.map { subviews[$0].sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height }
+            var titleHeights: [Int: CGFloat] = [:]
+            // The best place: (section's height after it, its top, -span, first column).
+            var best: (score: (CGFloat, CGFloat, Int, Int), span: Int, first: Int, top: CGFloat)?
+            for span in 1...max(1, min(count, cards.count)) {
+                let titleHeight = title.map { title in
+                    titleHeights[span] ?? subviews[title].sizeThatFits(ProposedViewSize(width: blockWidth(span), height: nil)).height
+                }
+                titleHeights[span] = titleHeight
+                for first in 0...(count - span) {
+                    let top = bottoms[first..<(first + span)].max() ?? 0
+                    var after = bottoms
+                    let ends = layBlock(top: top, span: span, titleHeight: titleHeight, cardHeights: heights).ends
+                    for column in 0..<span { after[first + column] = ends[column] }
+                    let score = ((after.max() ?? 0).rounded(), top.rounded(), -span, first)
+                    if best.map({ score < $0.score }) ?? true { best = (score, span, first, top) }
+                }
+            }
+            guard let best else { continue }
+            let x = CGFloat(best.first) * (columnWidth + spacing)
+            let titleHeight = titleHeights[best.span]
+            let block = layBlock(top: best.top, span: best.span, titleHeight: titleHeight, cardHeights: heights)
+            if let title, let height = titleHeight {
+                frames[title] = CGRect(x: x, y: best.top + (best.top > 0 ? titleGap : 0), width: blockWidth(best.span),
+                                       height: height)
+            }
+            for (offset, card) in cards.enumerated() {
+                let place = block.cards[offset]
+                frames[card] = CGRect(x: x + CGFloat(place.column) * (columnWidth + spacing), y: place.y,
+                                      width: columnWidth, height: heights[offset])
+            }
+            for column in 0..<best.span { bottoms[best.first + column] = block.ends[column] }
+        }
+        let height = max(0, (bottoms.max() ?? 0) - spacing)
+        return (frames, height)
+    }
+}
+
 private extension DashboardSnapshot.Agent {
     /// An agent of the workspaces' read that the dashboard's own read did not list (read a moment apart): what that
     /// read knows of it.
@@ -949,6 +1278,14 @@ private extension DashboardSnapshot.Agent {
         self.init(id: agent.id, tag: nil, workspace: workspace.id, workspaceTitle: workspace.title, group: workspace.group,
                   agent: agent.name, account: nil, localModel: nil, state: agent.state, since: agent.since,
                   contextPercent: nil, contextHigh: false, costUSD: nil, queued: 0, detail: agent.detail)
+    }
+
+    /// Its account, or the local model it runs on ("qwen3 · local", #1121); nil without either.
+    var who: String? {
+        if let model = localModel, !model.isEmpty {
+            return String(localized: "\(model) · local", comment: "dashboard agent card (#1121): a local model in place of the account")
+        }
+        return account?.isEmpty == false ? account : nil
     }
 }
 

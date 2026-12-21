@@ -84,13 +84,18 @@ struct ConsoleWorkspaces: Equatable {
         var close: (String) -> Void
         /// An agent's command ("claude", "codex") started in the workspace.
         var start: (String, String) -> Void
-        /// Agent panes: talk to it in the chat, show its pane, stop its turn.
-        var talk: (String) -> Void
+        /// Agent panes: talk to it in the chat (the console only; nil in the Dashboard window, which has no chat), show
+        /// its pane, stop its turn.
+        var talk: ((String) -> Void)?
         var showPane: (String) -> Void
         var stop: (String) -> Void
         /// A closed workspace opened again, by its `Closed.id`.
         var reopen: (Int) -> Void
     }
+
+    /// Posted when an agent was started or stopped from a workspace card: the other dashboard (the window, the
+    /// console's overview) reads again soon, as the team board would only see it at its next read.
+    static let didAct = Notification.Name("cmdsDashboardWorkspacesDidAct")
 
     /// The agent commands the section offers to start, with their names.
     static let startable: [(command: String, name: String)] = [("claude", "Claude Code"), ("codex", "Codex")]
@@ -162,17 +167,23 @@ extension ConsoleWorkspaces {
     }
 }
 
+/// A group's title over its workspaces; nil: the workspaces outside any group (titled too when the sidebar has
+/// groups, so they do not read as part of the group above them).
 @MainActor
 struct GroupTitle: View {
-    let name: String
+    let name: String?
     let count: Int
+
+    private var title: String {
+        name ?? String(localized: "Not in a Group", comment: "dashboard workspaces (#1152): the title over the workspaces outside any sidebar group")
+    }
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "folder")
+            Image(systemName: name == nil ? "tray" : "folder")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text(name)
+            Text(verbatim: title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -181,7 +192,7 @@ struct GroupTitle: View {
                 .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "\(name), \(count) workspaces", comment: "console workspaces (#1118): VoiceOver for a group's title: its name and how many workspaces it has"))
+        .accessibilityLabel(String(localized: "\(title), \(count) workspaces", comment: "console workspaces (#1118): VoiceOver for a group's title: its name and how many workspaces it has"))
         .accessibilityAddTraits(.isHeader)
     }
 }
@@ -372,6 +383,7 @@ extension ConsoleWorkspaces {
         }
         controller.chatStop(pane)
         stopsPressed[paneID] = Date()
+        NotificationCenter.default.post(name: didAct, object: nil)
         return true
     }
 
@@ -462,6 +474,7 @@ extension ConsoleWorkspaces {
         openedForStart = openedForStart.filter { waiting.contains($0.key) }
         openedForStart[item.id] = paneID
         notStarted[workspaceID] = nil
+        NotificationCenter.default.post(name: didAct, object: nil)
         return paneID
     }
 

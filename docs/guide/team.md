@@ -144,30 +144,40 @@ Turn on **Settings › Skills › Manage other agents** (the `orchestrate` skill
 is where you manage all your workspaces:
 
 - tiles: how many agents, how many need you (a question, a permission prompt or an error), working, idle, the next
-  schedule, and the Mac's CPU and memory;
-- the agents that need you, first (a click goes to the pane);
-- **Workspaces**: a bar of agents per state, then every workspace in the sidebar's order, under its group, as one
-  card each (two or three columns in a wide window). A card has the workspace's name (a click goes to it; the one you
-  are in is marked), its folder and branch or its SSH host, how many terminal, browser, preview and files panes it
-  has, and its **…** menu; below, a card per agent (agent, account, for how long, context, cost, queued instructions,
-  the question or last line; the ones that need you first; a click goes to the pane, a right click or VoiceOver's
-  actions offer Show Pane), with **Stop** while a Claude Code or Antigravity agent works on this Mac. A workspace with
-  an agent that needs you has a red frame and says how many. Without agents, a card says what runs in its terminals,
-  or how long ago a command last finished there (with its exit code when it failed). The **…** menu and a right click
-  on a card do what the console's do (below): go to, rename, move to a group, start Claude Code or Codex, close.
-  **Recently Closed** follows, with **Reopen**;
+  schedule, and the Mac's CPU and memory, then a bar of **Agents by state**;
+- the agents that need you, first, named as in their workspace ("api · Claude 2"; a click goes to the pane);
+- **Workspaces**: every workspace in the sidebar's order, under its group's title (the ones outside a group under
+  **Not in a Group**), as one card each:
+  - the cards of all groups share two or three columns in a wide window, each card in the shortest column, so short
+    cards leave no holes; a group of a few short cards sits beside a long card of the group before it;
+  - a card has the workspace's name (a click goes to it; the one you are in is marked), its folder and branch or its
+    SSH host, how many terminal, browser, preview and files panes it has, and its **…** menu;
+  - below, a short row per agent: its state, its name in the workspace (Claude 1, Claude 2), its account or local
+    model, cost, queued instructions and for how long, the question or last line, and a thin bar of its context. The
+    ones that need you come first. A click goes to the pane; a right click or VoiceOver's actions offer Show Pane (and
+    Talk in Chat in the console). **Stop** shows while a Claude Code or Antigravity agent works on this Mac;
+  - a workspace with an agent that needs you has a red frame and says how many;
+  - without agents, a card says what runs in its terminals, or how long ago a command last finished there (with its
+    exit code when it failed);
+  - the **…** menu and a right click on a card do what the console's do (below): go to, rename, move to a group,
+    start Claude Code or Codex, close. VoiceOver offers go to, rename, start Claude Code and close as actions on the
+    workspace's name;
+  - **Recently Closed** follows, with **Reopen**;
 - each account's limits as rings (5-hour, 7-day, …) with their reset times;
 - the schedules due in the next 12 hours on a timeline, and runs that failed or were skipped in the last 24 hours;
 - the latest team orders (`cmds team send`) and how they went.
 
-It is read every 3 seconds while the window is visible.
+It is read every 3 seconds while the window is visible, and at once when a workspace opens, closes, is renamed,
+moved or chosen, or an agent is started or stopped from the console. A question it asks about a workspace (rename, a
+new group, closing with something running) shows on the main window, which comes forward for it; a workspace with
+nothing running closes without bringing the main window forward.
 
 ### Console
 
 **View › Toggle Console** (⌥⌘0) shows the same overview, workspaces included, in a sidebar at the right of the main
 window, beside the workspace you are in, so it stays in view while you work. It is narrower (one column of cards, two
-when you widen it) and is read every 3 seconds while it is shown and the window is in view. Drag its edge to make it wider (300 to
-640 points); it stays shown or hidden, at the width you dragged it to, after cmds restarts. It opens at that width,
+when you widen it) and is read every 3 seconds while it is shown and the window is in view. Drag its edge to make it
+wider (300 to 640 points); it stays shown or hidden, at the width you dragged it to, after cmds restarts. It opens at that width,
 narrower when the window has less room; if even its narrowest would leave the workspace under 300 points, the window
 grows first, within the screen. When the window cannot grow (full screen, a screen too small for the sidebar, a
 workspace and the console side by side), it does not open (a beep). Showing the sidebar while the console is open
@@ -197,13 +207,14 @@ that showed it opens on the overview). In the console a click on an agent talks 
 pane, as above); **Stop** ends the turn of a Claude Code or Antigravity agent at work on this Mac, as the chat's Stop
 does (Esc, once: the button is back after a few seconds if the agent still works).
 
-A workspace card's **…** button, or a right click on it, goes to the workspace, renames it, moves it to a group (a new one, or
-out of its group), starts Claude Code or Codex in it, or closes it, asking first as the sidebar does when something
+A workspace card's **…** button, or a right click on it, goes to the workspace, renames it, moves it to a group (a new
+one, or out of its group), starts Claude Code or Codex in it, or closes it, asking first as the sidebar does when something
 still runs there. **Start** runs the agent without putting a terminal in front of you: in a new terminal opened as a
 background tab beside the workspace's focused pane, in its folder, signed in to the Claude account the workspace's
 terminals use. Nothing else moves (a zoomed pane stays zoomed; a pane alone in its group gets a tab bar), and none of
-your terminals is typed into. Started from the Dashboard window while the console is hidden, the agent runs in its
-tab and its card shows in both. For Claude Code the console switches to its Chat tab, which says the agent is starting
+your terminals is typed into. Started from the Dashboard window, the agent runs in its tab and its card shows in both;
+when the console shows, its chat waits for the agent but the console stays on the tab you chose (you work in the
+Dashboard window then). Started from the console, for Claude Code the console switches to its Chat tab, which says the agent is starting
 and shows its conversation once it runs; talk to it there (the tab has its CLI, and **Show Pane** goes to it). Codex,
 whose conversation the chat cannot show, runs in its tab, where its card leads. The command is typed only once the
 new shell waits at an empty prompt; the card says **Starting…** until then, and one Start at a time goes to a

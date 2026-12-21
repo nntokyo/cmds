@@ -365,8 +365,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   while the window is in view), `visible` (the window is in view: a test window behind others is not, so it does not
   read), `saved_shown` and `saved_width` (kept in the instance's own defaults suite, so a relaunch of the same test
   folder shows it again; only the menu and a drag of the edge save them) and, with `png`, the console drawn (read
-  first). Its chat (#1118): `tab` (`overview`/`chat`/`timeline`; `workspaces` selects the overview), `pane` (a click on an agent in the
-  overview), `choose` (an agent picked in the chat's menu), `show_pane` (its Show Pane), `escape` (Esc through the event
+  first). Its chat (#1118): `tab` (`overview`/`chat`/`timeline`; `workspaces` selects the overview), `pane` (a click
+  on an agent in the overview), `choose` (an agent picked in the chat's menu), `show_pane` (its Show Pane), `escape` (Esc through the event
   queue, where the chat's key monitor sees it; to the window itself while the console holds the keys on a note or in the
   Timeline tab, as the background test window is not the key window), `type`, `send` (Return in its message box), `pick`
   (an option's button) and, in `chat`, what it shows: `agents` (the menu), `selected` (the menu's choice),
@@ -383,7 +383,8 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   Its overview's workspaces (#1152): `tab: "overview"` gives `workspaces` (each workspace's group, panes by kind,
   agents, programs, last command), and `ws_do` runs what a card's menu items and buttons do (docs/reference/api.md).
   To see the whole dashboard, `debug.offscreen_snapshot {what: "dashboard", width?, height?, compact?}` draws it at
-  that size (`compact`: as the console lays it out). An agent without a real
+  that size (`compact`: as the console lays it out); draw the window at 1000 pt with groups, ungrouped workspaces and
+  a long name, and the console at 300 and 640 pt, in both appearances. An agent without a real
   CLI: `(exec -a claude sleep 900)` in a test terminal reads as Claude Code (idle). Start with a harmless `ws_command`
   (`echo ok`): typed in a new background tab beside the focused pane (`pane.list` shows it; the zoom stays; your
   terminals are never typed into), and the console's chat waits for it (`chat.awaiting`, its note says it is starting;

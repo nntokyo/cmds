@@ -540,7 +540,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         case "new_group": actions.newGroup(id)
         case "rename": actions.rename(id)
         case "close": actions.close(id)
-        case "talk": actions.talk(pane)
+        case "talk": actions.talk?(pane)
         case "show_pane": actions.showPane(pane)
         case "stop": actions.stop(pane)
         case "reopen":
