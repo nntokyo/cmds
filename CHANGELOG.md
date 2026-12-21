@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.164.0] - 2026-12-21
+
 ### Changed
 
 - Chat view (#1028): a Claude Code command that opens a screen of its own (`/model`, `/resume`, `/config`, `/status`,
