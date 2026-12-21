@@ -215,6 +215,8 @@ final class DashboardModel: ObservableObject {
     @Published var snapshot: DashboardSnapshot?
     /// Every workspace with its panes and agents (#1152).
     @Published var workspaces: ConsoleWorkspaces?
+    /// The Mac's load, published apart (#1156): a new figure draws its tile again, not the whole dashboard.
+    let load = DashboardLoad()
 
     /// Both read now from one sample of the team board, and replaced only when what they show changed. The caller
     /// reads every few seconds itself: the board's own timer (which samples every pane again) is not started for it.
@@ -222,8 +224,24 @@ final class DashboardModel: ObservableObject {
         let members = controller.teamBoard.info(all: true, group: nil, caller: nil, forAgent: false, keepsTimer: false).members
         let snapshot = DashboardSnapshot.read(controller, keepsBoardTimer: false, members: members)
         let workspaces = ConsoleWorkspaces.read(controller, members: members)
+        load.update(from: snapshot)
         if self.snapshot.map({ !snapshot.showsTheSame(as: $0) }) ?? true { self.snapshot = snapshot }
         if self.workspaces != workspaces { self.workspaces = workspaces }
+    }
+}
+
+/// The Mac's CPU and memory as the dashboard shows them (#1156): they change at almost every read, so they are kept
+/// out of the snapshot's comparison and only the Mac tile follows them.
+@MainActor
+final class DashboardLoad: ObservableObject {
+    @Published private(set) var cpuPercent: Double?
+    @Published private(set) var memoryPercent: Double?
+    @Published private(set) var memoryPressure: Int?
+
+    func update(from snapshot: DashboardSnapshot) {
+        if cpuPercent != snapshot.cpuPercent { cpuPercent = snapshot.cpuPercent }
+        if memoryPercent != snapshot.memoryPercent { memoryPercent = snapshot.memoryPercent }
+        if memoryPressure != snapshot.memoryPressure { memoryPressure = snapshot.memoryPressure }
     }
 }
 
@@ -235,7 +253,7 @@ private struct DashboardHost: View {
 
     var body: some View {
         if let snapshot = model.snapshot {
-            DashboardView(snapshot: snapshot, workspaces: model.workspaces, actions: actions, onSelectPane: onSelectPane,
+            DashboardView(snapshot: snapshot, workspaces: model.workspaces, load: model.load, actions: actions, onSelectPane: onSelectPane,
                           compact: compact)
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

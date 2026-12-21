@@ -21,6 +21,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Recently closed workspaces follow, with Reopen.
   - The console's separate Workspaces tab is gone (a console left on it opens on the Overview).
 
+### Fixed
+
+- Dashboard and console (#1156): the console's overview no longer keeps the Mac busy while nothing changes. How
+  long an agent has been in its state (and the times of the next schedule, failed runs, team orders and limit resets)
+  now shows in minutes ("5 min", "< 1 min") and changes once a minute, instead of counting the seconds and laying the
+  whole overview out again every second; the Mac's CPU and memory redraw only their own tile. The console's hidden
+  tabs and a collapsed console do no work, and a tab is read again before it shows. With 54 agents in 9 workspaces,
+  cmds used about 13% CPU with the console on its overview, chat or collapsed, and now about 3%.
+
 ## [0.165.0] - 2026-12-21
 
 ### Fixed

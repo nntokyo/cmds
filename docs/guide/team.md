@@ -153,7 +153,7 @@ is where you manage all your workspaces:
   - a card has the workspace's name (a click goes to it; the one you are in is marked), its folder and branch or its
     SSH host, how many terminal, browser, preview and files panes it has, and its **…** menu;
   - below, a short row per agent: its state, its name in the workspace (Claude 1, Claude 2), its account or local
-    model, cost, queued instructions and for how long, the question or last line, and a thin bar of its context. The
+    model, cost, queued instructions and for how long (in minutes), the question or last line, and a thin bar of its context. The
     ones that need you come first. A click goes to the pane; a right click or VoiceOver's actions offer Show Pane (and
     Talk in Chat in the console). **Stop** shows while a Claude Code or Antigravity agent works on this Mac;
   - a workspace with an agent that needs you has a red frame and says how many;

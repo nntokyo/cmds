@@ -166,10 +166,14 @@ extension DashboardSnapshot {
     }
 
     /// The same to draw as `other`: equal but for the time it was read, unless a minute passed (the timeline's "now"
-    /// moves).
+    /// and how long the agents have been in their states move, #1156), and for the Mac's load, which changes at almost
+    /// every read and is drawn by a tile of its own (`DashboardLoad`).
     func showsTheSame(as other: DashboardSnapshot) -> Bool {
         var same = self
         same.at = other.at
+        same.cpuPercent = other.cpuPercent
+        same.memoryPercent = other.memoryPercent
+        same.memoryPressure = other.memoryPressure
         return same == other && abs(at.timeIntervalSince(other.at)) < 60
     }
 }

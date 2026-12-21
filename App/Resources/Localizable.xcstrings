@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "< 1 min": {
+      "comment": "dashboard and console (#1156): how long an agent has been in its state, or until a time, when under a minute",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1分未満"
+          }
+        }
+      }
+    },
+    "less than a minute": {
+      "comment": "dashboard workspaces (#1156): VoiceOver for how long an agent has been in its state, when under a minute",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1分未満"
+          }
+        }
+      }
+    },
     "%@ in %@, %@, %@": {
       "comment": "dashboard workspaces (#1152): VoiceOver for an agent in its workspace's card: its name there, the workspace, its state and for how long (5 minutes)",
       "localizations": {
