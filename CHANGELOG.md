@@ -18,10 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Test instances (#1163): a cmds instance started with its own support folder (`CMDS_SUPPORT_DIR`) no longer saves
-  the position and size of the Dashboard, Agent Turns and Schedules windows, or the Schedules table columns, into
-  the app's shared settings, so a test that moves one of these windows no longer moves it for the next normal launch.
-  Normal launches keep their saved window positions.
+- Isolated test instances (#1163): an instance started with its own support folder (`CMDS_SUPPORT_DIR`) no longer
+  saves the position and size of the Dashboard, Agent Turns and Schedules windows, or the Schedules table columns,
+  into the app's shared settings, and opens these windows centred; a test that moves one of these windows no longer
+  moves it for the next normal launch. Normal launches keep their saved window positions.
 
 ## [0.166.0] - 2026-12-21
 

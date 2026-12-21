@@ -47,10 +47,10 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
 
 - `CMDS_SUPPORT_DIR` replaces `~/Library/Application Support/cmds` (session.json, sync-devices.json, cmds.sock) and
   wins over an inherited `CMDS_SOCKET_PATH`, so neither the instance nor a CLI given the variable can reach the
-  live app. Such an instance also leaves the saved window/sidebar frames alone (#1163: it autosaves no frame or
-  table columns at all, neither the main window's nor the Dashboard's, Agent Turns', Schedules' or Transfers', since
-  AppKit would write them into the app's shared defaults domain) and does not activate itself on
-  launch (it never takes keyboard focus from the app in use). Its terminals get the resolved absolute path.
+  live app. Such an instance neither restores nor saves window frames, the sidebar split or table columns (main
+  window, Dashboard, Agent Turns, Schedules, Transfers; #1163): AppKit keeps them in the app's shared defaults domain,
+  so its windows open centred. It also does not activate itself on launch (it never takes keyboard focus from the app
+  in use). Its terminals get the resolved absolute path.
 - Start it with `open -g -n` as above, not by running the binary from a terminal: a binary started that way still
   came to the front once, in front of the app in use. `scripts/upgrade-rehearsal.sh` starts its instance the same way.
 - Debug builds are a separate app to macOS (#236): bundle identifier `tokyo.n-n.cmds.dev` (widget
