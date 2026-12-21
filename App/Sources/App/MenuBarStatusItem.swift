@@ -24,6 +24,8 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         return item
     }()
     private(set) var menuIsOpen = false
+    /// The menu is about to open (`AppDelegate`: the metadata scan catches up, #1158).
+    static let menuWillOpen = Notification.Name("cmds.menuBarMenuWillOpen")
     private var appliedCounts: Counts?
     /// One timer (#1157) turns the spinners (status bar badge, working workspaces in the open menu) while agents work
     /// and pulses the assistant's dot while it listens.
@@ -378,6 +380,8 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     /// The reply panel closes: the menu may open it on another workspace.
     func menuWillOpen(_ menu: NSMenu) {
         menuIsOpen = true
+        // Its figures: current now (the metadata scan may be at its quiet pace, #1158).
+        NotificationCenter.default.post(name: Self.menuWillOpen, object: self)
         scheduleAnimator()
         MenuBarReplyPanel.current?.close()
     }

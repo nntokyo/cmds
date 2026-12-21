@@ -78,7 +78,8 @@ final class GhosttyTerminalSurface: TerminalSurface {
         return (Int(size.rows), Int(size.columns))
     }
 
-    /// The pty's modification time (`stat` of its tty, updated by every write of the program to it, #1158).
+    /// The pty's modification time (`stat` of its tty, `ghostty_surface_tty_name`), which every write of the program
+    /// to its terminal updates (#1158). The tty's path is looked up again after the child exited.
     var outputStamp: UInt64? {
         if ttyPath == nil, let surface = surfaceView.surface {
             let name = ghostty_surface_tty_name(surface)
@@ -411,6 +412,7 @@ final class GhosttyTerminalSurface: TerminalSurface {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, !self.closed else { return }
+                self.ttyPath = nil // the pty is gone; a restarted child gets another
                 self.delegate?.terminalSurface(self, shellExitedWithCode: exitCode)
             }
         }
@@ -450,6 +452,7 @@ final class GhosttyTerminalSurface: TerminalSurface {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, !self.closed else { return }
+                self.ttyPath = nil // the pty is gone; a restarted child gets another
                 self.delegate?.terminalSurfaceChildDidExit(self)
             }
         }

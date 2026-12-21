@@ -386,14 +386,15 @@ private final class AgentLimitsRow: NSView {
     private let lines = NSStackView()
     private var segments: [LimitSegment] = []
     private var tooltipText: String?
+    /// What the tooltip says (#1158): the windows, what of them changes with time alone (`limitLinesClock`), the age.
     private struct TooltipKey: Equatable {
         var name: String
         var plan: String?
         var windows: [UsageLimit]
-        var minute: Int
+        var clock: [String]
         var age: String
     }
-    private var tooltipKey: TooltipKey?
+    private var tooltip = Memo<TooltipKey, String>()
 
     init(title: String) {
         titleLabel = NSTextField(labelWithString: title)
@@ -433,17 +434,17 @@ private final class AgentLimitsRow: NSView {
         // Old figures (no agent ran for a while) are dimmed.
         let old = now.timeIntervalSince(limits.updatedAt) > 3600
         if alphaValue != (old ? 0.6 : 1) { alphaValue = old ? 0.6 : 1 }
-        // Reset times and windows to the minute: built again when the limits, the minute or the age change (#1158).
+        // Built again only when what it says changes (#1158).
         let age = AgentFormat.age(limits.updatedAt, now: now, strings: .localized)
         let key = TooltipKey(name: limits.displayName, plan: limits.plan, windows: windows,
-                             minute: Int(now.timeIntervalSince1970 / 60), age: age)
-        guard key != tooltipKey else { return }
-        tooltipKey = key
-        var tooltip = [limits.plan.map { String(localized: "\(limits.displayName) account limits (\($0))") }
-                       ?? String(localized: "\(limits.displayName) account limits")]
-        tooltip += AgentFormat.limitLines(windows, now: now, strings: .localized)
-        tooltip.append(String(localized: "Updated \(age)"))
-        let text = tooltip.joined(separator: "\n")
+                             clock: AgentFormat.limitLinesClock(windows, now: now), age: age)
+        let text = tooltip.value(for: key) {
+            var lines = [limits.plan.map { String(localized: "\(limits.displayName) account limits (\($0))") }
+                         ?? String(localized: "\(limits.displayName) account limits")]
+            lines += AgentFormat.limitLines(windows, now: now, strings: .localized)
+            lines.append(String(localized: "Updated \(age)"))
+            return lines.joined(separator: "\n")
+        }
         if text != tooltipText {
             tooltipText = text
             toolTip = text

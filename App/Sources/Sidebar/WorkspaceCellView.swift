@@ -74,7 +74,8 @@ final class WorkspaceCellView: NSTableCellView {
     private var agentRow = NSStackView()
     private var agentKey: String?
     private var agentTooltip: String?
-    /// What the agent tooltip was built from, and its parts (`updateAgent`).
+    /// What the agent tooltip was built from (`updateAgent`, #1158): each agent pane's figures and the age shown, and
+    /// the account's windows with what of them changes with time alone (`AgentFormat.limitLinesClock`).
     private struct TooltipPane: Equatable {
         var id: String
         var usage: AgentUsage
@@ -86,12 +87,10 @@ final class WorkspaceCellView: NSTableCellView {
     private struct TooltipLimits: Equatable {
         var name: String
         var windows: [UsageLimit]
-        var minute: Int
+        var clock: [String]
     }
-    private var tooltipPanes: [TooltipPane] = []
-    private var tooltipPaneBlocks: [String] = []
-    private var tooltipLimits: TooltipLimits?
-    private var tooltipLimitsBlock: String?
+    private var paneBlocks = Memo<[TooltipPane], [String]>()
+    private var limitsBlock = Memo<TooltipLimits?, String?>()
     private let notificationLabel = NSTextField(wrappingLabelWithString: "")
     /// The workspace's progress report (OSC 9;4) along the row's bottom edge.
     private let progressStrip = ProgressStripView()
@@ -264,15 +263,22 @@ final class WorkspaceCellView: NSTableCellView {
         spinnerVisibility.follow(window)
     }
 
-    /// The spinner while the agent works and the window is seen; stopped (hidden, the dot stays hidden) otherwise.
+    /// The spinner while the agent works and the window is seen. Unseen, the working (accent) dot takes its place, as
+    /// in a picture of the row (`debug.sidebar_row`); the dot of the other states otherwise.
     @MainActor
     private func applySpinner() {
         if spinnerWanted, spinnerVisibility.isLive {
+            dot.isHidden = true
             spinner.startAnimation(nil)
         } else {
             spinner.stopAnimation(nil)
+            let color = spinnerWanted ? NSColor.controlAccentColor : dotColor
+            dot.isHidden = color == nil
+            if let color { LayerColors.set(dot, background: color) }
         }
     }
+    /// The state dot's colour when the agent does not work (`applyState`).
+    private var dotColor: NSColor?
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -384,14 +390,8 @@ final class WorkspaceCellView: NSTableCellView {
     @MainActor
     private func applyState(_ workspace: Workspace) {
         spinnerWanted = AgentActivityStyle.isWorking(workspace)
+        dotColor = AgentActivityStyle.dotColor(for: workspace)
         applySpinner()
-        if spinnerWanted {
-            dot.isHidden = true
-        } else {
-            let color = AgentActivityStyle.dotColor(for: workspace)
-            dot.isHidden = color == nil
-            if let color { LayerColors.set(dot, background: color) }
-        }
         let badge = AgentActivityStyle.badge(for: workspace)
         self.badge = badge
         stateLabel.isHidden = badge == nil
@@ -543,17 +543,16 @@ final class WorkspaceCellView: NSTableCellView {
             agentLabel.attributedStringValue = Self.agentText(figures, stale: usage.isStale, others: 0)
         }
         let now = Date()
-        // Built again only for what changed (#1158): a pane's figures or their age, the account's limits or the minute
-        // (reset times and windows are told to the minute).
+        // Built again only when what it says changes (#1158): a pane's figures or their age; the account's windows, the
+        // time to their resets or how much of them has passed.
         let panes = workspace.agentPanes.compactMap { pane -> TooltipPane? in
             guard let usage = pane.agentUsage else { return nil }
             return TooltipPane(id: pane.id, usage: usage, localModel: pane.localModel?.launch.model, account: pane.claudeAccount,
                                shown: pane.id == primary.pane.id,
                                age: AgentFormat.age(usage.updatedAt, now: now, strings: .localized))
         }
-        if panes != tooltipPanes {
-            tooltipPanes = panes
-            tooltipPaneBlocks = panes.map { pane in
+        let blocks = paneBlocks.value(for: panes) {
+            panes.map { pane in
                 let usage = pane.usage
                 let account = pane.localModel.map { [String(localized: "Local model: \($0)", comment: "sidebar agent tooltip (#1121)")] }
                     ?? pane.account.map { [String(localized: "Account: \($0)")] } ?? []
@@ -566,15 +565,16 @@ final class WorkspaceCellView: NSTableCellView {
             }
         }
         let limits = AppController.shared.accountLimits(of: primary.pane, agent: usage.agent, now: now)
-        let limitsKey = limits.map { TooltipLimits(name: $0.displayName, windows: $0.limits, minute: Int(now.timeIntervalSince1970 / 60)) }
-        if limitsKey != tooltipLimits {
-            tooltipLimits = limitsKey
-            tooltipLimitsBlock = limits.map {
+        let limitsKey = limits.map {
+            TooltipLimits(name: $0.displayName, windows: $0.limits, clock: AgentFormat.limitLinesClock($0.limits, now: now))
+        }
+        let limitsText = limitsBlock.value(for: limitsKey) {
+            limits.map {
                 ([String(localized: "\($0.displayName) account")] + AgentFormat.limitLines($0.limits, now: now, strings: .localized))
                     .joined(separator: "\n")
             }
         }
-        let tooltip = (tooltipPaneBlocks + [tooltipLimitsBlock].compactMap { $0 }).joined(separator: "\n\n")
+        let tooltip = (blocks + [limitsText].compactMap { $0 }).joined(separator: "\n\n")
         if tooltip != agentTooltip {
             agentTooltip = tooltip
             agentLabel.toolTip = tooltip

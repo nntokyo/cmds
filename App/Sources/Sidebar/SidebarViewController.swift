@@ -631,7 +631,7 @@ final class SidebarViewController: NSViewController {
     /// height changes (the usage line's visibility does not depend on the values), selection untouched. While the window
     /// is covered or off screen the rows wait (`updateRowsIfStale`, when it shows again, #1158).
     func updateUsage() {
-        if let window = view.window, !window.occlusionState.contains(.visible) {
+        if let window = view.window, !window.isSeen {
             rowsStale = true
         } else {
             updateRowUsage()

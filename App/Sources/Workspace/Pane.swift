@@ -58,11 +58,12 @@ final class Pane {
     /// A message is pasted into the agent's prompt and its Return is still to come (`AppController.chatSend`): another
     /// waits, so two never land in one prompt.
     var chatSendInFlight = false
-    /// The screens periodic checks read (#1158): the chat view's tick (styled rows) and the limit scan (text), read again
-    /// only after the program wrote to the terminal. `chatReadsLastScreen`: the chat view's tick reads now.
-    let chatScreenCache = ScreenReadCache<[StyledRow]?>()
-    let limitScreenCache = ScreenReadCache<String>()
-    var chatReadsLastScreen = false
+    /// The screens periodic checks read (#1158): the chat view's tick (styled rows) and the limit scan (text), taken
+    /// again while nothing says the screen changed (`ScreenReadCache`); cleared by the agent's hooks.
+    let chatScreenCache = ScreenReadCache<[StyledRow]?> { old, new in
+        old?.count == new?.count && zip(old ?? [], new ?? []).allSatisfy { $0.text == $1.text && $0.runs == $1.runs }
+    }
+    let limitScreenCache = ScreenReadCache<String>(same: ==)
     /// Hook events, title glyphs and reports of the agent here; `agentActivity` is derived from them
     /// (`AppController.updateAgentActivity`).
     var agentSignals = AgentSignals()

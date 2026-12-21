@@ -166,6 +166,8 @@ final class SyncServer {
     private(set) var clients: [UUID: Client] = [:]
     /// A paired phone is connected now (it shows the usage figures, so the metadata scan keeps its pace, #1158).
     var hasAuthenticatedClients: Bool { clients.values.contains(where: \.authenticated) }
+    /// A phone finished pairing or signing in (`AppDelegate`: the metadata scan catches up, #1158).
+    static let clientAuthenticated = Notification.Name("cmds.syncClientAuthenticated")
     private var changesCancellable: AnyCancellable?
     private var usageCancellable: AnyCancellable?
     private var usageStateScheduled = false
@@ -812,6 +814,7 @@ final class SyncServer {
             }
             client.helloTimer?.cancel()
             client.authenticated = true
+            NotificationCenter.default.post(name: Self.clientAuthenticated, object: self)
             client.deviceName = name
             client.tokenHash = SyncDeviceStore.hash(plainToken)
             client.supportsPreview = hello.features?.contains(SyncFeature.previewPanes) == true

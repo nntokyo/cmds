@@ -667,7 +667,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     /// Seen again: the sidebar rows catch up with the samples taken while covered (#1158).
     func windowDidChangeOcclusionState(_ notification: Notification) {
-        if window?.occlusionState.contains(.visible) == true { sidebar.updateRowsIfStale() }
+        if window?.isSeen == true { sidebar.updateRowsIfStale() }
     }
 }
 

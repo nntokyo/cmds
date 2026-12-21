@@ -25,10 +25,9 @@ final class ChatTranscriptView: NSView {
     /// Set while the session has no file yet (Claude Code writes its transcript with the first message): checked every
     /// refresh, and once it finds the file `onSessionChanged` shows it.
     var pendingPath: (() -> String?)?
-    /// What the pane allows the message box now (`ChatComposerView.State`), asked every refresh.
-    var composerState: (() -> ChatComposerView.State)?
-    /// `composerState` for the once-a-second tick: may reuse the screen read last while the agent wrote nothing (#1158).
-    var tickComposerState: (() -> ChatComposerView.State)?
+    /// What the pane allows the message box now (`ChatComposerView.State`), asked every refresh. `reusingScreen`: the
+    /// once-a-second tick, which may take the agent's screen read last while it wrote nothing (#1158).
+    var composerState: ((_ reusingScreen: Bool) -> ChatComposerView.State)?
     let composer = ChatComposerView()
 
     static let pageSize = 200
@@ -421,7 +420,7 @@ final class ChatTranscriptView: NSView {
                     self?.pendingStop = nil
                     return
                 }
-                self.composer.apply(composerState())
+                self.composer.apply(composerState(false))
                 if self.composer.state.working {
                     _ = self.composer.stopIfWorking()
                     timer.invalidate()
@@ -584,7 +583,7 @@ final class ChatTranscriptView: NSView {
         // A digit could answer a question: the shown state is up to a second old, so one that just appeared counts.
         if let typed = event.characters, typed.unicodeScalars.count == 1, let scalar = typed.unicodeScalars.first,
            (0x30...0x39).contains(scalar.value) || (0xFF10...0xFF19).contains(scalar.value) {
-            if let composerState { composer.apply(composerState()) }
+            if let composerState { composer.apply(composerState(false)) }
             if composer.state.question != nil, composer.optionKey(typed) != nil { return false }
         }
         guard box.isEditable, !box.isHiddenOrHasHiddenAncestor, let window, window.makeFirstResponder(box),
@@ -672,7 +671,7 @@ final class ChatTranscriptView: NSView {
             // The command list closes first (the text view's cancelOperation).
             if self.window?.firstResponder === self.composer.textView, self.composer.isShowingCommands { return event }
             // The shown state is up to a second old: read it now (#1028).
-            if let composerState = self.composerState { self.composer.apply(composerState()) }
+            if let composerState = self.composerState { self.composer.apply(composerState(false)) }
             // While the agent works: Stop, as in Claude Code's terminal (a typed message stays).
             if self.composer.stopIfWorking() { return nil }
             let now = ProcessInfo.processInfo.systemUptime
@@ -712,8 +711,7 @@ final class ChatTranscriptView: NSView {
             onSessionChanged?()
             return
         }
-        if let tickComposerState { composer.apply(tickComposerState()) } else if let composerState { composer.apply(composerState()) }
-        updateWorkingBadge()
+        updateComposer(fromTick: true)
         refresh()
     }
 
@@ -730,8 +728,8 @@ final class ChatTranscriptView: NSView {
         }
     }
 
-    func updateComposer() {
-        if let composerState { composer.apply(composerState()) }
+    func updateComposer(fromTick: Bool = false) {
+        if let composerState { composer.apply(composerState(fromTick)) }
         updateWorkingBadge()
     }
 

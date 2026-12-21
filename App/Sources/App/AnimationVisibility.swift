@@ -7,7 +7,8 @@ import AppKit
 @MainActor
 final class AnimationVisibility {
     private weak var window: NSWindow?
-    private var observers: [NSObjectProtocol] = []
+    /// Removed in `deinit` too (NotificationCenter may be called from any thread).
+    nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
     private let whileActive: Bool
     private let onChange: () -> Void
     /// Seen now: start (or keep) the animation.
@@ -49,9 +50,14 @@ final class AnimationVisibility {
     }
 
     private func update() {
-        let live = window.map { $0.occlusionState.contains(.visible) && (!whileActive || NSApp.isActive) } ?? false
+        let live = window.map { $0.isSeen && (!whileActive || NSApp.isActive) } ?? false
         guard live != isLive else { return }
         isLive = live
         onChange()
     }
+}
+
+extension NSWindow {
+    /// On screen and not fully covered by other windows (`occlusionState`): someone may see it (#1158).
+    var isSeen: Bool { isVisible && occlusionState.contains(.visible) }
 }

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import Darwin
 import CmdsCore
 import os
@@ -63,21 +63,22 @@ final class GitSummaryCache: @unchecked Sendable {
 private let metadataLog = Logger(subsystem: "tokyo.n-n.cmds", category: "metadata")
 
 /// Periodically refreshes git branches, listening ports and CPU/memory (per workspace and machine-wide)
-/// on a background queue. One process scan feeds both ports and usage. Every `interval` while someone looks
-/// (`isWatched`); every `unwatchedInterval` otherwise (#1158): the scan also ends agents whose process exited and reads
-/// Codex's state and the screens' limit lines, which a notification or a switch waits for, so it never stops.
+/// on a background queue. One process scan feeds both ports and usage. Every `ScanPace.interval` while someone looks or
+/// something waits for it (`isWatched`, `AppController.needsTimelyScan`), every `ScanPace.quietInterval` otherwise
+/// (#1158). It never stops: it also ends agents whose process exited and reads Codex's state and the screens' limit
+/// lines, which a notification or an account switch waits for.
 @MainActor
 final class MetadataMonitor {
-    /// Between scans while no cmds window is seen, no phone is connected and the menu bar dashboard is closed.
-    static let unwatchedInterval: TimeInterval = 6
-    /// Whether anyone sees the figures now (AppDelegate: a window on screen, a phone, the menu bar dashboard).
+    /// Whether anyone sees the figures now (AppDelegate: a window on screen, a phone, the menu bar menu).
     var isWatched: () -> Bool = { true }
-    private var interval: TimeInterval = 2
+    /// A scan started by `noteWatched` (someone looks again) has been applied (AppDelegate: the Dashboard window).
+    var onCatchUp: (() -> Void)?
+    private var interval = ScanPace.interval
     /// When the last scan started (system uptime).
     private var lastScanAt: TimeInterval = -.infinity
-    /// Whether the last tick found someone watching (scans at the slow pace while false).
+    /// Whether the last tick kept the full pace (false: scans at the quiet pace).
     private var watched = true
-    private var observers: [NSObjectProtocol] = []
+    private var catchingUp = false
     private let controller: AppController
     private let scanner: ProcessScanner
     private let systemSampler = SystemSampler()
@@ -92,25 +93,13 @@ final class MetadataMonitor {
         scanner = ProcessScanner(socketPath: controller.socketPath)
     }
 
-    func start(interval: TimeInterval = 2) {
+    func start(interval: TimeInterval = ScanPace.interval) {
         timer?.invalidate()
         self.interval = interval
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
         timer?.tolerance = 0.5
-        // Seen again (a window uncovered, cmds brought forward): current at once, not at the next slow scan.
-        if observers.isEmpty {
-            let watch: @Sendable (Notification) -> Void = { [weak self] _ in
-                MainActor.assumeIsolated { self?.watchedAgain() }
-            }
-            observers = [
-                NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil,
-                                                       queue: .main, using: watch),
-                NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
-                                                       queue: .main, using: watch),
-            ]
-        }
         refresh()
         // CPU figures need two samples; take the second one soon rather than a full interval later.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -121,21 +110,24 @@ final class MetadataMonitor {
     func stop() {
         timer?.invalidate()
         timer = nil
-        for observer in observers { NotificationCenter.default.removeObserver(observer) }
-        observers = []
     }
 
-    /// The timer: a scan every `interval` while watched, else every `unwatchedInterval` (a tick's slack allowed).
+    /// The timer: a scan every tick at the full pace, else every `ScanPace.quietInterval` (`ScanPace.due`).
     private func tick() {
-        watched = isWatched()
-        if !watched, ProcessInfo.processInfo.systemUptime - lastScanAt < Self.unwatchedInterval - interval / 2 { return }
+        watched = isWatched() || controller.needsTimelyScan()
+        guard ScanPace.due(watched: watched, sinceLastScan: ProcessInfo.processInfo.systemUptime - lastScanAt,
+                           interval: interval) else { return }
         refresh()
     }
 
-    /// A window's visibility changed or cmds became active: back from the slow pace, scan now.
-    private func watchedAgain() {
-        guard timer != nil, !watched, isWatched() else { return }
+    /// Someone looks again (a window shows, cmds comes forward, the menu bar menu opens, a phone connects): back to the
+    /// full pace, with a scan now when the figures are older than half a tick.
+    func noteWatched() {
+        guard timer != nil else { return }
+        let stale = !watched || ProcessInfo.processInfo.systemUptime - lastScanAt >= interval / 2
         watched = true
+        guard stale, !scanning else { return }
+        catchingUp = true
         refresh()
     }
 
@@ -210,6 +202,10 @@ final class MetadataMonitor {
                     PerfProbe.measure("metadata.claudeLimits") { self?.controller.scanClaudeLimits() }
                     PerfProbe.measure("metadata.resourceUsage") {
                         self?.controller.applyResourceUsage(scan.usage, system: system, processes: scan.processes)
+                    }
+                    if self?.catchingUp == true {
+                        self?.catchingUp = false
+                        self?.onCatchUp?()
                     }
                 }
             }

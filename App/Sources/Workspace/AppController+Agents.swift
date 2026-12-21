@@ -141,17 +141,51 @@ extension AppController {
 
     /// `agent.codex_hook`: a Codex hook payload as `cmds hook codex` forwards it. Codex runs hooks with its own
     /// environment, the shared app-server daemon's for most TUIs, so `paneID` (its `CMDS_PANE_ID`) is only a hint:
-    /// the pane is the one running that Codex session (`CodexHook.targetPane`). Events no pane can be told for are
-    /// dropped. PermissionRequest / Stop notify; every event updates the pane's agent state.
+    /// the pane is the one running that Codex session (`CodexHook.targetPane`), as the last metadata scan found them.
+    /// An event no pane can be told for yet (a Codex started since that scan) waits for a scan started now and is
+    /// replayed after it (`replayParkedCodexHooks`); dropped when still unmatched after `parkedCodexHookLife`.
+    /// PermissionRequest / Stop notify; every event updates the pane's agent state.
     func codexHook(paneID: String?, input: JSONValue) throws {
         guard let payload = CodexHook.payload(fromForwarded: input) else { return }
+        if applyCodexHook(paneID: paneID, payload: payload, now: Date()) != nil { return }
+        parkedCodexHooks.append((paneID, payload, ProcessInfo.processInfo.systemUptime))
+        requestMetadataScan?()
+    }
+
+    static let parkedCodexHookLife: TimeInterval = 10
+
+    /// After a metadata scan (`applyAgentScan`): the parked Codex events whose pane is known now, in their order. One
+    /// for a pane that had a newer hook since is not applied (it would undo that one).
+    func replayParkedCodexHooks(now: Date = Date()) {
+        guard !parkedCodexHooks.isEmpty else { return }
+        let uptime = ProcessInfo.processInfo.systemUptime
+        let parked = parkedCodexHooks
+        parkedCodexHooks = []
+        var replayed = Set<String>()
+        for hook in parked {
+            let parkedAt = now.addingTimeInterval(hook.at - uptime)
+            // A pane told by a hook since this one arrived (not by one replayed just now) keeps that state.
+            let matched = applyCodexHook(paneID: hook.paneID, payload: hook.payload, now: now) { pane in
+                let newer = !replayed.contains(pane.id) && (pane.agentSignals.hookAt.map { $0 > parkedAt } ?? false)
+                if !newer { replayed.insert(pane.id) }
+                return !newer
+            }
+            if matched != nil { continue }
+            if uptime - hook.at < Self.parkedCodexHookLife { parkedCodexHooks.append(hook) }
+        }
+    }
+
+    /// Applies a Codex hook event to its pane, if `applies` agrees; the pane's id, nil when no pane can be told for it.
+    @discardableResult
+    private func applyCodexHook(paneID: String?, payload: CodexHook.Payload, now: Date,
+                                applies: (Pane) -> Bool = { _ in true }) -> String? {
         let panes = codexPaneDirectories.map { id, cwd in
             CodexHook.Pane(paneID: id, cwd: cwd,
                            sessionID: self.pane(id: id).flatMap { $0.agentUsage?.agent == .codex ? $0.agentUsage?.sessionID : nil })
         }
         guard let target = CodexHook.targetPane(sessionID: payload.sessionID, cwd: payload.cwd, envPane: paneID, panes: panes),
-              let pane = pane(id: target) else { return }
-        let now = Date()
+              let pane = pane(id: target) else { return nil }
+        guard applies(pane) else { return pane.id }
         pane.agentSignals.hookBusyFollowsSpinner = true
         let state: AgentSignals.HookState
         switch payload.event {
@@ -160,11 +194,28 @@ extension AppController {
         case .working: state = .busy
         }
         noteHook(pane, state: state, notification: payload.event.notification, now: now)
+        return pane.id
+    }
+
+    /// Something waits for the metadata scan's figures (#1158): an agent at work, a Codex (its state comes from the
+    /// scan), or a request to the socket API in the last `ScanPace.requestWindow` (the CLI, MCP, an orchestrating
+    /// agent polling while no window shows). The scan keeps its full pace then.
+    func needsTimelyScan(uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        if uptime - lastAPIRequestAt < ScanPace.requestWindow || !parkedCodexHooks.isEmpty { return true }
+        return workspaces.contains { workspace in
+            workspace.panes.values.contains { pane in
+                pane.agentActivity == .busy || pane.codexRolloutPath != nil || pane.agentUsage?.agent == .codex
+                    || pane.agentSource == .codexSession
+            }
+        }
     }
 
     /// Records a hook's state for the pane (nil: the agent ended): working again clears an older notification; a
     /// notification raises attention.
     private func noteHook(_ pane: Pane, state: AgentSignals.HookState?, notification: ClaudeHook.Notification?, now: Date) {
+        // The agent moved on: the screens kept for periodic checks are read again (#1158).
+        pane.chatScreenCache.reset()
+        pane.limitScreenCache.reset()
         pane.agentSignals.hook = state
         pane.agentSignals.hookAt = now
         if state == .busy {
@@ -353,6 +404,8 @@ extension AppController {
         }
         // Claude Code that runs without reporting (AppController+SilentClaude, #360).
         checkSilentClaudes(now: now)
+        // Codex hooks that came before the scan knew their pane.
+        replayParkedCodexHooks(now: now)
     }
 
     private static let agentRefreshDelay: TimeInterval = 0.25

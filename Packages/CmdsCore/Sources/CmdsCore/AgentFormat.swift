@@ -334,9 +334,20 @@ final class DateFormatterCache: @unchecked Sendable {
     private let lock = NSLock()
     private var formatters: [String: DateFormatter] = [:]
 
+    /// One formatter per format, locale, calendar and time zone: a change of any gets its own.
+    static func key(format: String, locale: Locale, calendar: Calendar) -> String {
+        [format, locale.identifier, "\(calendar.identifier)", calendar.timeZone.identifier,
+         calendar.locale?.identifier ?? "", "\(calendar.firstWeekday)"].joined(separator: "|")
+    }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return formatters.count
+    }
+
     func formatter(format: String, locale: Locale, calendar: Calendar) -> DateFormatter {
-        let key = [format, locale.identifier, "\(calendar.identifier)", calendar.timeZone.identifier,
-                   calendar.locale?.identifier ?? "", "\(calendar.firstWeekday)"].joined(separator: "|")
+        let key = Self.key(format: format, locale: locale, calendar: calendar)
         lock.lock()
         defer { lock.unlock() }
         if let formatter = formatters[key] { return formatter }

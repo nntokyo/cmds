@@ -18,6 +18,12 @@ The app shell uses the engine only through `App/Sources/Terminal/TerminalSurface
   `historyRows`, `historyStyledRows`, `screenRows`, `screenText(ansi:)`, `scroll(toRow:)` and `cellRect`. It also
   covers search (`search`, `navigateSearch`, `endSearch`), process facts (`foregroundProcessGroupID`,
   `shellPromptState`) and person-input facts (`lastKeyDownAt`, `lastKeyWasReturn`, `isComposing`, `noteHumanInput`).
+- `outputStamp` (#1158) changes whenever the program wrote to its terminal: on libghostty the pty's mtime (`stat` of
+  the tty `ghostty_surface_tty_name` names, looked up again after the child exits); nil on the cmds engine for now
+  (every read is taken). Periodic checks read through `ScreenReadCache` (the chat view's once-a-second tick, the
+  usage-limit scan): a read is reused while the stamp, grid and cursor stay the same, after two identical reads taken at
+  least 0.5 s after the last write and for at most 2 s (`CmdsCore/IdleWork.swift` `ScreenReuse`); an agent hook clears
+  it. A screen change without a write to the pty (the terminal's own clear, a reflow) is missed for up to those 2 s.
 - `TerminalSurfaceDelegate` reports title, working directory, bell, notifications (OSC 9/777), focus, close, child
   exit, link clicks, key input, search requests and results, command end (OSC 133;D), shell exit and progress
   (OSC 9;4).
