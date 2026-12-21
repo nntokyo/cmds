@@ -37,6 +37,9 @@ public enum ChatStyledText {
 
     /// The text with its escape sequences (and other control characters but tab, line feed and carriage return)
     /// left out, nothing else changed: Markdown an agent wrote, where tabs and long lines must stay as they are.
+    /// A sequence ends at a line break (`escapeEnd`), so a string sequence that itself spans lines (an OSC 52 copy
+    /// with base64 wrapped at 76 columns) leaves its later lines in as text: accepted, so that one cut off by
+    /// `OutputCut` can never take the lines after it (#1143).
     public static func withoutEscapes(_ text: String) -> String {
         guard text.unicodeScalars.contains(where: { $0.value < 0x20 && $0 != "\t" && $0 != "\n" && $0 != "\r" || $0.value == 0x7F })
         else { return text }

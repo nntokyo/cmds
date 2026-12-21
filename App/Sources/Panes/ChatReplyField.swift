@@ -170,10 +170,9 @@ final class OutputView: NSStackView {
         translatesAutoresizingMaskIntoConstraints = false
         field.configure()
         // The first lines, and of very long lines only the start (the button then shows them all).
-        var preview = TranscriptPreview.cut(self.output)
-        let previewCut = preview.count > TranscriptPreview.maxPreviewCharacters
-        if previewCut { preview = String(preview.prefix(TranscriptPreview.maxPreviewCharacters)) + "\n…" }
-        show(preview)
+        let preview = OutputPreview(self.output, omitted: omitted, shownLines: TranscriptPreview.shownLines,
+                                    maxLines: TranscriptPreview.maxShownLines, maxCharacters: TranscriptPreview.maxPreviewCharacters)
+        show(preview.text)
         let copyLabel = omitted > 0
             ? String(localized: "Copy Output (Start and End Only)",
                      comment: "chat view (#1028): copies a long output of which the chat keeps only the start and end")
@@ -182,19 +181,7 @@ final class OutputView: NSStackView {
         let row = CopyRow(content: field, label: copyLabel) { [text = self.output] in ChatStyledText.withoutEscapes(text) }
         addArrangedSubview(row)
         row.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
-        // Lines without a final line break's empty one (UTF-8 bytes: quick on a long output).
-        var lines = 1 + self.output.utf8.reduce(0) { $0 + ($1 == 10 ? 1 : 0) }
-        if self.output.hasSuffix("\n") { lines -= 1 }
-        if lines > TranscriptPreview.shownLines || previewCut {
-            let title = if lines > TranscriptPreview.maxShownLines {
-                String(localized: "Show \(TranscriptPreview.maxShownLines) of \(lines) Lines",
-                       comment: "chat view (#685): shows as much of a very long output as the chat holds")
-            } else if omitted > 0 {
-                String(localized: "Show \(lines) Kept Lines",
-                       comment: "chat view (#1028): shows the lines the chat kept of a long output (its start and end)")
-            } else {
-                String(localized: "Show All \(lines) Lines", comment: "chat view (#685): shows a tool's whole output")
-            }
+        if let title = Self.title(preview.more) {
             let button = NSButton(title: title, target: self, action: #selector(showAll))
             button.isBordered = false
             button.contentTintColor = .linkColor
@@ -202,6 +189,24 @@ final class OutputView: NSStackView {
             if omitted > 0 { button.toolTip = TranscriptPreview.markerText(omitted) }
             addArrangedSubview(button)
             more = button
+        }
+    }
+
+    /// The Show All button's title (nil: no button).
+    static func title(_ more: OutputPreview.More) -> String? {
+        switch more {
+        case .none: nil
+        case .all(let lines):
+            String(localized: "Show All \(lines) Lines", comment: "chat view (#685): shows a tool's whole output")
+        case .kept(let lines):
+            String(localized: "Show \(lines) Kept Lines",
+                   comment: "chat view (#1028): shows the lines the chat kept of a long output (its start and end)")
+        case .some(let shown, let lines, false):
+            String(localized: "Show \(shown) of \(lines) Lines",
+                   comment: "chat view (#685): shows as much of a very long output as the chat holds")
+        case .some(let shown, let lines, true):
+            String(localized: "Show \(shown) of \(lines) Kept Lines",
+                   comment: "chat view (#1143): shows as much as it can of the lines the chat kept of a long output (its start and end)")
         }
     }
 

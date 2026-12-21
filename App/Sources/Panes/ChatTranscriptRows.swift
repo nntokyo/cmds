@@ -11,17 +11,8 @@ enum TranscriptPreview {
     static let maxShownCharacters = 100_000
     static let maxPreviewCharacters = 10_000
 
-    /// The lines of `text`; a CRLF ends a line too (one Character in Swift, so not "\n").
-    static func lines(_ text: String) -> [Substring] {
-        text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
-    }
-
-    /// At most `lines` lines of `text` (and "…" when cut).
-    static func cut(_ text: String, lines: Int = shownLines) -> String {
-        let all = Self.lines(text)
-        guard all.count > lines else { return text }
-        return all.prefix(lines).joined(separator: "\n") + "\n…"
-    }
+    /// The lines of `text`; a CRLF ends a line too.
+    static func lines(_ text: String) -> [Substring] { OutputPreview.lines(text) }
 
     /// At most `lines` lines of `text`: a quarter from the start, the rest from the end (where errors and results
     /// are), and a line between them saying how many are not shown (#1028).
