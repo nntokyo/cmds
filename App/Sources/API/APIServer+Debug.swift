@@ -487,6 +487,10 @@ extension APIServer {
             let copyButtons = try params.bool("copy_buttons") ?? false, hover = try params.bool("hover") ?? false
             // `export`: the conversation's Markdown written to this path, as Export Chat does.
             let exportPath = try params.string("export")
+            // `context_menu`: a right-click on the shown message at this index of the shown ones (the view's menu, as
+            // the click gets it); returns its titles and, with `context_pick` (a title), what that item copied
+            // (into a private pasteboard).
+            let contextMenu = try params.int("context_menu"), contextPick = try params.string("context_pick")
             // `paste_files` (paths) or `paste_png` (base64): pasted from a private pasteboard, never the clipboard.
             let pasteFiles = try params.stringArray("paste_files"), pastePNG = try params.string("paste_png")
             Task { @MainActor in
@@ -497,7 +501,8 @@ extension APIServer {
                                                         pasteFiles: pasteFiles, pastePNG: pastePNG,
                                                         width: width, top: top, copyTexts: copyTexts, showAll: showAll, textSize: textSize,
                                                         findText: findText, findNext: findNext, keys: keys,
-                                                        copyButtons: copyButtons, hover: hover, exportPath: exportPath)
+                                                        copyButtons: copyButtons, hover: hover, exportPath: exportPath,
+                                                        contextMenu: contextMenu, contextPick: contextPick)
                 }
             }
         case "debug.menubar_animation":

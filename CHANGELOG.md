@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Chat view (#1028): right-click a message for "Copy From Here to the End" and "Copy Conversation", which copy several
+  messages at once as Markdown (as Export Chat writes them, without its title); in a message's text the two items
+  follow the text's own Copy and Look Up.
 - Chat view (#1028): Find also counts hits in the messages behind Show Earlier ("3/12 +5": about five more there), and
   Return or ⌘G past the oldest shown hit shows those messages and goes to the next hit up, instead of wrapping to the
   newest.

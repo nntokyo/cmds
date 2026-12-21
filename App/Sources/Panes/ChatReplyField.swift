@@ -95,6 +95,16 @@ final class ChatCopyEditor: NSTextView {
     /// Each window's editor, gone with its window.
     @MainActor static let editors = NSMapTable<NSWindow, ChatCopyEditor>.weakToStrongObjects()
 
+    /// The text's own menu (Copy, Look Up, …) and the chat's copies of several messages (#1028).
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event) ?? NSMenu()
+        guard let field = delegate as? NSView, let chat = ChatTranscriptView.enclosing(field) else { return menu }
+        let items = chat.copyMenuItems(at: chat.itemIndex(of: field))
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        items.forEach(menu.addItem)
+        return menu
+    }
+
     override func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
         guard super.writeSelection(to: pboard, types: types) else { return false }
         // Find tints (ChatFind) stay out of the copy: RTF from the text before them (same characters).
