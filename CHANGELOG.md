@@ -9,6 +9,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Dashboard (#1152): the dashboard is now where you manage all workspaces; it shows in the Dashboard window and in
+  the console's Overview.
+  - Every workspace in the sidebar's order, under its group (the ones outside a group under "Not in a Group"), as one
+    card: its folder or SSH host, its panes, its … menu (go to, rename, move to a group, start Claude Code or Codex,
+    close; also as VoiceOver actions on its name) and its agents, one short row each (state, account, cost, for how
+    long, the question or last line, a thin context bar; the ones that need you first; Stop while one works).
+  - Without agents, a card says what runs in its terminals. A workspace with an agent that needs you is framed in
+    red and says how many.
+  - Cards share columns across groups, each in the shortest one, so short cards leave no holes.
+  - Recently closed workspaces follow, with Reopen.
+  - The console's separate Workspaces tab is gone (a console left on it opens on the Overview).
 - Menu bar item (#1157): the spinner and the assistant's pulse cost much less while agents work. Each frame of the
   icon is drawn once and reused (drawn again when the counts, the menu bar's look or the accent colour change), one
   timer runs both animations, and while cmds is behind other apps the arc turns at the same speed in half as many

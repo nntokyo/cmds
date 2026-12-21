@@ -822,6 +822,8 @@ final class SidebarViewController: NSViewController {
     func confirmClose(workspaceID id: String) {
         guard let workspace = controller.workspace(id: id) else { return }
         if let record = controller.worktreeToRemove(onClosing: workspace) {
+            // A question is up already: that one answers first (as `confirmClosing` does).
+            if view.window?.attachedSheet != nil { return NSSound.beep() }
             WorktreeCloseAlert.present(workspace: workspace, record: record, in: view.window, controller: controller)
             return
         }
@@ -830,7 +832,13 @@ final class SidebarViewController: NSViewController {
                                   window: view.window) { [weak self] in try? self?.controller.closeWorkspace(id: id) }
     }
 
-    /// Shows a rename sheet for the workspace (default: the selected one).
+    /// `confirmClose` asks in a sheet before closing the workspace (its worktree, or something still running there);
+    /// false: it closes at once.
+    func closeAsks(_ workspace: Workspace) -> Bool {
+        controller.worktreeToRemove(onClosing: workspace) != nil
+            || (AppController.confirmsClosingBusyPanes && workspace.orderedPanes.contains(where: \.closingEndsWork))
+    }
+
     /// Group members are indented under their header (named groups only, full sidebar).
     private func indent(of workspace: Workspace) -> CGFloat {
         workspace.group != nil && !isCompact && hasNamedGroups ? WorkspaceCellView.groupIndent : 0
@@ -860,6 +868,8 @@ final class SidebarViewController: NSViewController {
     /// Asks for a group name (New Group…, Rename Group…); `done` gets it when confirmed.
     func promptGroupName(title: String, button: String, initial: String = "", done: @escaping (String) -> Void) {
         guard let window = view.window else { return }
+        // A question is up already (from the dashboard, say): that one answers first; no second sheet queued under it.
+        if window.attachedSheet != nil { return NSSound.beep() }
         let alert = NSAlert()
         alert.messageText = title
         alert.addButton(withTitle: button)
@@ -969,9 +979,11 @@ final class SidebarViewController: NSViewController {
         if made == 0 { NSSound.beep() }
     }
 
+    /// Shows a rename sheet for the workspace (default: the selected one); a beep while another question is up.
     func promptRename(workspaceID: String? = nil) {
         guard let window = view.window,
               let workspace = (workspaceID ?? controller.selectedWorkspaceID).flatMap(controller.workspace(id:)) else { return }
+        if window.attachedSheet != nil { return NSSound.beep() }
         let alert = NSAlert()
         alert.messageText = String(localized: "Rename Workspace")
         alert.informativeText = String(localized: "Leave empty to use the directory name.")

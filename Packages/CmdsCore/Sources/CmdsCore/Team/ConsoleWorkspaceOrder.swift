@@ -1,7 +1,7 @@
 import Foundation
 
-/// How the console's Workspaces tab (#1118) arranges what it lists: workspaces in runs of one group as the sidebar keeps
-/// them, a workspace's agents with the ones that need the person first, and folders by a short name.
+/// How the dashboard's Workspaces section (#1118, #1152) arranges what it lists: workspaces in runs of one group as the
+/// sidebar keeps them, a workspace's agents with the ones that need the person first, and folders by a short name.
 public enum ConsoleWorkspaceOrder {
     /// `items` cut into runs of consecutive items of one group (nil: none), in their order. A group whose workspaces are
     /// apart (not kept together) gives a run for each part.

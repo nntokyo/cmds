@@ -1,8 +1,9 @@
 import AppKit
 import CmdsCore
 
-/// Closed workspaces opened again (#1118): File › Reopen Closed Workspace (⌥⇧⌘T) and the console's Workspaces tab. A
-/// workspace is kept as the session file keeps it when it closes (with its last pane too), in this run of cmds only.
+/// Closed workspaces opened again (#1118): File › Reopen Closed Workspace (⌥⇧⌘T) and the dashboard's Workspaces
+/// section. A workspace is kept as the session file keeps it when it closes (with its last pane too), in this run of
+/// cmds only.
 extension AppController {
     /// Keeps `workspace` as it was before it closed (`state`: nil when it had no panes, as when its last pane moved to
     /// another workspace; nothing to open again then).

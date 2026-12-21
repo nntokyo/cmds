@@ -2,9 +2,10 @@ import AppKit
 import CmdsCore
 import SwiftUI
 
-/// What the console's Workspaces tab shows (#1118): every workspace in the sidebar's order, by group, with its folder
-/// and branch, its panes, its agents with their state and since when, and what runs in its terminals. Read from the
-/// workspaces and the team board, as the overview is.
+/// What the dashboard's Workspaces section shows (#1118, #1152; the Dashboard window and the console's overview): every
+/// workspace in the sidebar's order, by group, with its folder and branch, its panes, its agents with their state and
+/// since when, and what runs in its terminals. Read from the workspaces and the team board, as the rest of the
+/// dashboard is.
 struct ConsoleWorkspaces: Equatable {
     struct Agent: Identifiable, Equatable {
         var id: String          // pane id
@@ -27,7 +28,7 @@ struct ConsoleWorkspaces: Equatable {
         var place: String?
         var branch: String?
         var attention: Bool
-        /// Panes by kind, in the order the tab shows them.
+        /// Panes by kind, in the order its card shows them.
         var terminals = 0, browsers = 0, previews = 0, files = 0
         var agents: [Agent]
         /// Programs running in its terminals that are not agents (a dev server, a build), by name.
@@ -73,7 +74,7 @@ struct ConsoleWorkspaces: Equatable {
         }
     }
 
-    /// What the tab's buttons and menus do (`ConsoleViewController`).
+    /// What the section's buttons and menus do (`ConsoleViewController`, `DashboardWindowController`).
     struct Actions {
         var go: (String) -> Void
         var rename: (String) -> Void
@@ -83,25 +84,33 @@ struct ConsoleWorkspaces: Equatable {
         var close: (String) -> Void
         /// An agent's command ("claude", "codex") started in the workspace.
         var start: (String, String) -> Void
-        /// Agent panes: talk to it in the chat, show its pane, stop its turn.
-        var talk: (String) -> Void
+        /// Agent panes: talk to it in the chat (the console only; nil in the Dashboard window, which has no chat), show
+        /// its pane, stop its turn.
+        var talk: ((String) -> Void)?
         var showPane: (String) -> Void
         var stop: (String) -> Void
         /// A closed workspace opened again, by its `Closed.id`.
         var reopen: (Int) -> Void
     }
 
-    /// The agent commands the tab offers to start, with their names.
+    /// Posted when an agent was started or stopped from a workspace card: the other dashboard (the window, the
+    /// console's overview) reads again soon, as the team board would only see it at its next read.
+    static let didAct = Notification.Name("cmdsDashboardWorkspacesDidAct")
+
+    /// The agent commands the section offers to start, with their names.
     static let startable: [(command: String, name: String)] = [("claude", "Claude Code"), ("codex", "Codex")]
 }
 
 @MainActor
 extension ConsoleWorkspaces {
-    /// `stopped`: panes whose Stop was pressed a moment ago (no second Stop while the Esc takes effect).
-    static func read(_ controller: AppController, stopped: Set<String> = []) -> ConsoleWorkspaces {
-        // Every pane the board knows, shells too (`all`); the console reads every few seconds itself. The rest from the
-        // workspaces themselves (not `listWorkspaces`, which probes every pane's processes again).
-        let members = controller.teamBoard.info(all: true, group: nil, caller: nil, forAgent: false, keepsTimer: false).members
+    /// `stopped`: panes whose Stop was pressed a moment ago (no second Stop while the Esc takes effect; by default the
+    /// ones `stopTurn` pressed). `members`: the team board read already, shells too (the dashboard reads it once for
+    /// both); nil reads it here.
+    static func read(_ controller: AppController, stopped: Set<String>? = nil, members: [TeamMember]? = nil) -> ConsoleWorkspaces {
+        // Every pane the board knows, shells too (`all`); the dashboard reads every few seconds itself. The rest from
+        // the workspaces themselves (not `listWorkspaces`, which probes every pane's processes again).
+        let members = members ?? controller.teamBoard.info(all: true, group: nil, caller: nil, forAgent: false, keepsTimer: false).members
+        let stopped = stopped ?? stopsPending()
         let byWorkspace = Dictionary(grouping: members, by: \.workspace)
         let starting = startsWaiting(controller)
         var groups: [String] = []
@@ -158,61 +167,23 @@ extension ConsoleWorkspaces {
     }
 }
 
+/// A group's title over its workspaces; nil: the workspaces outside any group (titled too when the sidebar has
+/// groups, so they do not read as part of the group above them).
 @MainActor
-final class ConsoleWorkspacesModel: ObservableObject {
-    @Published var snapshot: ConsoleWorkspaces?
-}
-
-/// The console's Workspaces tab.
-@MainActor
-struct ConsoleWorkspacesView: View {
-    @ObservedObject var model: ConsoleWorkspacesModel
-    let actions: ConsoleWorkspaces.Actions
-
-    var body: some View {
-        if let snapshot = model.snapshot {
-            if snapshot.workspaces.isEmpty && snapshot.closed.isEmpty {
-                Text("No workspaces")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        ForEach(snapshot.sections) { section in
-                            if let group = section.group {
-                                GroupTitle(name: group, count: section.workspaces.count)
-                                    .padding(.top, 6)
-                            }
-                            ForEach(section.workspaces) { workspace in
-                                WorkspaceCard(workspace: workspace, groups: snapshot.groups, actions: actions)
-                            }
-                        }
-                        if !snapshot.closed.isEmpty {
-                            ClosedList(closed: snapshot.closed, actions: actions)
-                                .padding(.top, snapshot.workspaces.isEmpty ? 0 : 10)
-                        }
-                    }
-                    .padding(12)
-                }
-            }
-        } else {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityLabel(String(localized: "Reading the console", comment: "console (#1118): VoiceOver while its first read is pending"))
-        }
-    }
-}
-
-@MainActor
-private struct GroupTitle: View {
-    let name: String
+struct GroupTitle: View {
+    let name: String?
     let count: Int
+
+    private var title: String {
+        name ?? String(localized: "Not in a Group", comment: "dashboard workspaces (#1152): the title over the workspaces outside any sidebar group")
+    }
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "folder")
+            Image(systemName: name == nil ? "tray" : "folder")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text(name)
+            Text(verbatim: title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -221,116 +192,14 @@ private struct GroupTitle: View {
                 .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "\(name), \(count) workspaces", comment: "console workspaces (#1118): VoiceOver for a group's title: its name and how many workspaces it has"))
+        .accessibilityLabel(String(localized: "\(title), \(count) workspaces", comment: "console workspaces (#1118): VoiceOver for a group's title: its name and how many workspaces it has"))
         .accessibilityAddTraits(.isHeader)
-    }
-}
-
-@MainActor
-private struct WorkspaceCard: View {
-    let workspace: ConsoleWorkspaces.Workspace
-    let groups: [String]
-    let actions: ConsoleWorkspaces.Actions
-
-    /// Its name for VoiceOver, with what the marks beside it show (the button's label replaces theirs).
-    private var accessibilityTitle: String {
-        var title = workspace.title
-        if workspace.selected {
-            title = String(localized: "\(title), shown", comment: "console workspaces (#1118): VoiceOver for the workspace shown now")
-        }
-        if workspace.attention {
-            title = String(localized: "\(title), has a notification", comment: "console workspaces (#1118): VoiceOver for a workspace with a notification")
-        }
-        return title
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Button { actions.go(workspace.id) } label: {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(workspace.selected ? Color.accentColor : Color.clear)
-                            .overlay(Circle().strokeBorder(Color.secondary.opacity(workspace.selected ? 0 : 0.6), lineWidth: 1))
-                            .frame(width: 8, height: 8)
-                        Text(workspace.title)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                        if workspace.attention {
-                            Image(systemName: "bell.fill")
-                                .font(.caption2)
-                                .foregroundStyle(.orange)
-                                .accessibilityHidden(true)  // said in the button's label
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(String(localized: "Go to this workspace", comment: "console workspaces (#1118): tooltip of a workspace's name"))
-                .accessibilityLabel(accessibilityTitle)
-                Menu {
-                    WorkspaceMenu(workspace: workspace, groups: groups, actions: actions)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help(String(localized: "Workspace actions", comment: "console workspaces (#1118): tooltip and VoiceOver of a workspace's menu button"))
-                .accessibilityLabel(String(localized: "Actions for \(workspace.title)", comment: "console workspaces (#1118): VoiceOver of a workspace's menu button"))
-            }
-            // The folder unless the title is its name already (a workspace named after its folder, `~`).
-            let place = workspace.place == workspace.title ? nil : workspace.place
-            let location = [place, workspace.branch].compactMap { $0?.isEmpty == false ? $0 : nil }
-            if !location.isEmpty {
-                Text(location.joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            PaneCounts(workspace: workspace)
-            if let starting = workspace.starting {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini)
-                    Text(String(localized: "Starting \(starting)…", comment: "console workspaces (#1118): a Start waits for a terminal's prompt to type the agent's command"))
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            } else if let name = workspace.notStarted {
-                Label {
-                    Text(String(localized: "\(name) did not start: no terminal was ready in time", comment: "console workspaces (#1118): a Start dropped after 30 s without a ready shell prompt"))
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            }
-            ForEach(workspace.agents) { agent in
-                AgentLine(agent: agent, actions: actions)
-            }
-            if workspace.agents.isEmpty {
-                ShellLine(workspace: workspace)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.background.secondary))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(workspace.selected ? Color.accentColor.opacity(0.6) : Color(nsColor: .separatorColor),
-                              lineWidth: workspace.selected ? 1.2 : 0.5)
-        )
-        .contextMenu {
-            WorkspaceMenu(workspace: workspace, groups: groups, actions: actions)
-        }
     }
 }
 
 /// A workspace's commands, in its menu button and its context menu.
 @MainActor
-private struct WorkspaceMenu: View {
+struct WorkspaceMenu: View {
     let workspace: ConsoleWorkspaces.Workspace
     let groups: [String]
     let actions: ConsoleWorkspaces.Actions
@@ -363,7 +232,7 @@ private struct WorkspaceMenu: View {
 }
 
 @MainActor
-private struct PaneCounts: View {
+struct PaneCounts: View {
     let workspace: ConsoleWorkspaces.Workspace
 
     var body: some View {
@@ -388,69 +257,10 @@ private struct PaneCounts: View {
     }
 }
 
-/// An agent of the workspace: a click talks to it in the chat (or shows its pane); Stop while it works.
-@MainActor
-private struct AgentLine: View {
-    let agent: ConsoleWorkspaces.Agent
-    let actions: ConsoleWorkspaces.Actions
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 6) {
-            Button { actions.talk(agent.id) } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Circle().fill(agent.state.color).frame(width: 7, height: 7)
-                        Text(agent.name)
-                            .font(.caption.weight(.medium))
-                            .lineLimit(1)
-                        Text(agent.state.label)
-                            .font(.caption)
-                            .foregroundStyle(agent.state.color)
-                        Spacer(minLength: 4)
-                        Text(agent.since, style: .relative)
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    if let detail = agent.detail, !detail.isEmpty {
-                        Text(detail)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .padding(.leading, 13)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(String(localized: "Talk to this agent in the chat", comment: "console workspaces (#1118): tooltip of an agent"))
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(String(localized: "\(agent.name), \(agent.state.label), \(ConsoleWorkspaces.spoken(since: agent.since))", comment: "console workspaces (#1118): VoiceOver for an agent: its name, state and for how long (5 minutes)"))
-            .accessibilityValue(agent.detail ?? "")
-            if agent.canStop {
-                Button { actions.stop(agent.id) } label: {
-                    Image(systemName: "stop.circle")
-                }
-                .buttonStyle(.borderless)
-                .help(String(localized: "Stop the agent's turn (Esc in the CLI)", comment: "chat view (#593): Stop button"))
-                .accessibilityLabel(String(localized: "Stop \(agent.name)", comment: "console workspaces (#1118): VoiceOver of an agent's Stop button"))
-            }
-        }
-        .contextMenu {
-            Button(String(localized: "Talk in Chat", comment: "console workspaces (#1118): an agent's context menu")) { actions.talk(agent.id) }
-            Button(String(localized: "Show Pane")) { actions.showPane(agent.id) }
-            if agent.canStop {
-                Divider()
-                Button(String(localized: "Stop", comment: "chat view (#593): stop the agent's turn")) { actions.stop(agent.id) }
-            }
-        }
-    }
-}
-
 /// Workspaces closed in this run of cmds, newest first, each with Reopen (File › Reopen Closed Workspace opens the
 /// newest).
 @MainActor
-private struct ClosedList: View {
+struct ClosedList: View {
     let closed: [ConsoleWorkspaces.Closed]
     let actions: ConsoleWorkspaces.Actions
 
@@ -514,7 +324,7 @@ private struct ClosedRow: View {
 
 /// A workspace without agents: what runs in its terminals, or when a command last finished there.
 @MainActor
-private struct ShellLine: View {
+struct ShellLine: View {
     let workspace: ConsoleWorkspaces.Workspace
 
     var body: some View {
@@ -548,6 +358,33 @@ extension ConsoleWorkspaces {
         formatter.maximumUnitCount = 1
         formatter.allowedUnits = [.day, .hour, .minute, .second]
         return formatter.string(from: max(0, now.timeIntervalSince(date)).rounded()) ?? ""
+    }
+
+    /// When Stop was pressed, by pane (the console's overview and the Dashboard window share it): as the chat's Stop,
+    /// hidden for `ChatComposerView.stopAgainAfter` while the Esc takes effect (the screen still says the agent works
+    /// for a moment; a second Esc would reach it at rest).
+    private static var stopsPressed: [String: Date] = [:]
+
+    /// The panes whose Stop was pressed within `ChatComposerView.stopAgainAfter`.
+    static func stopsPending(now: Date = Date()) -> Set<String> {
+        stopsPressed = stopsPressed.filter { now.timeIntervalSince($0.value) < ChatComposerView.stopAgainAfter }
+        return Set(stopsPressed.keys)
+    }
+
+    /// An agent's turn stopped, as the chat's Stop does (Esc in its CLI); a beep when it is not working. Once per
+    /// `ChatComposerView.stopAgainAfter`. True when the Esc was sent (the caller reads again now, and once more after
+    /// the pause, when the button is back if the agent still works).
+    @discardableResult
+    static func stopTurn(of paneID: String, controller: AppController) -> Bool {
+        if let at = stopsPressed[paneID], Date().timeIntervalSince(at) < ChatComposerView.stopAgainAfter { return false }
+        guard let pane = controller.pane(id: paneID), pane.chatAgentWorking else {
+            NSSound.beep()
+            return false
+        }
+        controller.chatStop(pane)
+        stopsPressed[paneID] = Date()
+        NotificationCenter.default.post(name: didAct, object: nil)
+        return true
     }
 
     /// What a Start keeps in the pane queue (`PaneQueue.Item.from`).
@@ -637,6 +474,7 @@ extension ConsoleWorkspaces {
         openedForStart = openedForStart.filter { waiting.contains($0.key) }
         openedForStart[item.id] = paneID
         notStarted[workspaceID] = nil
+        NotificationCenter.default.post(name: didAct, object: nil)
         return paneID
     }
 
@@ -715,7 +553,7 @@ extension Workspace {
 
 #if DEBUG
 extension ConsoleWorkspaces {
-    /// What `debug.console` gives of the Workspaces tab's closed workspaces (tests only).
+    /// What `debug.console` gives of the overview's closed workspaces (tests only).
     var debugClosedJSON: JSONValue {
         .array(closed.map { entry in
             .object(["id": .number(Double(entry.id)), "title": .string(entry.title), "place": entry.place.map(JSONValue.string) ?? .null,
@@ -724,7 +562,7 @@ extension ConsoleWorkspaces {
         })
     }
 
-    /// What `debug.console` gives of the Workspaces tab (tests only).
+    /// What `debug.console` gives of the overview's Workspaces section (tests only).
     var debugJSON: JSONValue {
         .array(workspaces.map { workspace in
             var object: [String: JSONValue] = [
