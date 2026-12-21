@@ -257,9 +257,16 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   the message box types, run as `claude` a small program that logs the bytes it reads in raw mode with bracketed paste on.
   Codex: a stub named `codex` that holds a `rollout-*.jsonl` file open (matched to its pane at once), draws Codex's
   `› ` input row (a faint placeholder when empty) and appends `event_msg` / `item_completed` lines to that file.
-- `debug.menubar_animation {action?}` (DEBUG builds, #638): whether the menu bar item's spinner and the assistant's
-  pulse run (`spinner`, `pulse`, `working`, `unseen`, `item`); `action` `sleep` / `wake` / `resign` / `activate` /
-  `lock` / `unlock` / `saver` / `saverStop` hands the item that notification, as macOS would (to this app only). The item must be shown (`ShowInMenuBar`; isolated
+- `debug.menubar_animation {action?, dir?}` (DEBUG builds, #638): whether the menu bar item's spinner and the
+  assistant's pulse run (`spinner`, `pulse`, `working`, `unseen`, `item`), the timer's frame time (`interval`: 0.15 s
+  with cmds in front or the menu open, 0.3 s behind other apps, 0 when stopped, #1157), the button's frame images
+  (`frames`, at most one per spinner and pulse step) and the bitmaps drawn for them (`bitmaps`, one per frame and
+  destination look, scale and colour space). `action` `sleep` / `wake` / `resign` / `activate` / `lock` / `unlock` /
+  `saver` / `saverStop` hands the item that notification, as macOS would (to this app only); `front` / `back` sets
+  the frame rate as with cmds in front or behind, `auto` follows whether cmds is active again; `compare` with `dir`
+  writes a test picture's frames as the item draws them (`new-light-2x-0.png` …) and as drawn before the cache
+  (`old-…`), in Light and Dark at 1× and 2×, and the live button (`button.png`), and returns per look and scale how
+  many pixels differ. The item must be shown (`ShowInMenuBar`; isolated
   instances leave it off) and an agent working (a stub `claude` with `agent.claude_hook UserPromptSubmit`).
 - `debug.menubar_reply {action?, workspace?, number?, text?, key?, snapshot?}` (DEBUG builds, #213): `open`
   (default; `workspace`) opens the menu bar's reply panel as choosing the workspace in the menu does, but without

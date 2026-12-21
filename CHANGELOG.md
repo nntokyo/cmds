@@ -20,6 +20,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Cards share columns across groups, each in the shortest one, so short cards leave no holes.
   - Recently closed workspaces follow, with Reopen.
   - The console's separate Workspaces tab is gone (a console left on it opens on the Overview).
+- Menu bar item (#1157): the spinner and the assistant's pulse cost much less while agents work. Each frame of the
+  icon is drawn once and reused (drawn again when the counts, the menu bar's look or the accent colour change), one
+  timer runs both animations, and while cmds is behind other apps the arc turns at the same speed in half as many
+  steps. Measured on a test instance with one agent working: roughly 16 % CPU before, roughly 13 % with cmds in front
+  and roughly 7 % behind other apps; the icon looks the same.
 
 ### Fixed
 
