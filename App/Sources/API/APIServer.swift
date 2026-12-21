@@ -1193,6 +1193,15 @@ struct Params {
         }
     }
 
+    /// An integer that may be negative (`debug.chat`'s `find_next`: negative presses ⇧⌘G).
+    func signedInt(_ key: String) throws -> Int? {
+        switch value?[key] {
+        case nil, .null?: return nil
+        case .number(let number)? where number == number.rounded() && abs(number) < 1e9: return Int(number)
+        default: throw RPCError.invalidParams("\(key) must be an integer")
+        }
+    }
+
     func double(_ key: String) throws -> Double? {
         switch value?[key] {
         case nil, .null?: return nil
