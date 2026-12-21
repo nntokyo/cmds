@@ -108,17 +108,18 @@ extension AppController {
     }
 
     /// `category`: the macOS notification's category (its actions, e.g. `accountNotificationCategory`).
+    /// `date`: when it happened (a parked Codex hook event's arrival, #1162), else now.
     func raiseAttention(pane: Pane, title: String?, body: String, category: String? = nil,
-                        level: NotificationLevel = .info) {
+                        level: NotificationLevel = .info, date: Date = Date()) {
         guard let workspace = workspace(id: pane.workspaceID) else { return }
         let text = [title, body].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ": ")
         workspace.notificationText = text.isEmpty ? nil : text
         workspace.notificationPaneID = text.isEmpty ? nil : pane.id
-        workspace.notificationDate = Date()
+        workspace.notificationDate = date
         workspace.notificationLevel = level
         emit(.notification(workspaceID: workspace.id, paneID: pane.id, title: title, body: body))
         if !isVisiblyFocused(pane) {
-            pane.setAttention(true, level: level)
+            pane.setAttention(true, level: level, at: date)
             updateDockBadge()
             if !NSApp.isActive {
                 postUserNotification(pane: pane, workspace: workspace, title: title, body: body, category: category)

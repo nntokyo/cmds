@@ -56,6 +56,9 @@ struct CodexWatchResult: Sendable {
     var directories: [String: String] = [:]
     /// Start of each such pane's Codex process: a hook event that arrived before it is not that pane's (#1162).
     var started: [String: Date] = [:]
+    /// A Codex app-server daemon (or other service) runs: Codex hooks may carry its `CMDS_PANE_ID`, the pane that
+    /// started it, instead of their own (#1162).
+    var serviceRunning = false
     /// Usage per pane, once its session file has a usage event.
     var usage: [String: AgentUsage] = [:]
     /// The session file matched to each pane (`CodexSessionMatcher`): what its chat view shows (#593).
@@ -123,6 +126,7 @@ final class CodexSessionWatcher: @unchecked Sendable {
     /// also later, when no pane holds them any more.
     func update(_ processes: [CodexProcess], localPanes: Set<String> = [], now: Date = Date()) -> CodexWatchResult {
         var (result, read) = updatePanes(processes, localPanes: localPanes)
+        result.serviceRunning = processes.contains(where: \.isService)
         result.limits = Self.newer(recentLimits(now: now, skipping: read.union(localFiles)), than: result.limits)
         return result
     }

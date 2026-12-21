@@ -7,13 +7,14 @@ import Foundation
 /// - Events whose pane is known are applied at once and never parked (`noteApplied`).
 /// - Parking never asks for a scan; each scan the app applies anyway retries the parked events (`replay`) with the
 ///   time each arrived, so a pane whose Codex started after an event cannot get it.
-/// - Only the state that still holds is delivered: an event is dropped when a later one of the same session (applied
-///   or parked) or a later one on the same pane exists, so an answered `PermissionRequest` does not notify.
-/// - Bounded: events older than `maxAge` are dropped, at most `capacity` are kept (the oldest go first). There is no
-///   ignore list: events from Codex sessions in no pane of ours (a TUI in another terminal sharing the app-server
-///   daemon) simply age out, and never keep a later matching event out.
+/// - Only the state that still holds is delivered: an event is dropped when a later one of the same session (parked,
+///   or applied at once: `noteApplied`) or a later one on the same pane (`lastHookAt`) exists, so an answered
+///   `PermissionRequest` does not notify. Dropped working events still count as work (`Replay.worked`).
+/// - Bounded: events older than `maxAge` are dropped, at most `capacity` are kept (first out: events for a directory
+///   with no Codex pane, then the oldest). There is no ignore list: events from Codex sessions in no pane of ours (a
+///   TUI in another terminal sharing the app-server daemon) simply age out, and never keep a later matching event out.
 ///
-/// Not thread-safe: the app uses it on the main actor.
+/// A value type; the app keeps one on the main actor.
 public struct CodexHookParking: Sendable {
     public struct Hook: Equatable, Sendable {
         public var payload: CodexHook.Payload
@@ -34,76 +35,97 @@ public struct CodexHookParking: Sendable {
         public var paneID: String
     }
 
+    /// A working event (`UserPromptSubmit`, tool use) a later event superseded: the pane still worked then.
+    public struct Worked: Equatable, Sendable {
+        public var paneID: String
+        public var at: Date
+    }
+
+    public struct Replay: Equatable, Sendable {
+        /// Events to apply, oldest first.
+        public var deliveries: [Delivery] = []
+        public var worked: [Worked] = []
+    }
+
     /// How long an event waits for its pane: several 2 s scans, enough for a new session's first usage.
     public static let maxAge: TimeInterval = 10
     /// At most this many events wait.
     public static let capacity = 32
 
+    /// In arrival order (events are parked as they arrive).
     public private(set) var parked: [Hook] = []
-    /// Arrival of the latest event applied per session (directly or replayed), within `maxAge`.
-    private var appliedAt: [String: Date] = [:]
 
     public init() {}
 
-    /// An event applied at once (its pane was known). Parked older events of that session no longer hold.
+    /// An event applied at once (its pane was known). Parked older events of that session no longer hold, even if
+    /// they would resolve to another pane than this one (the start-time and directory rules can tell them apart);
+    /// `lastHookAt` in `replay` covers only the pane this one went to.
     public mutating func noteApplied(sessionID: String?, at date: Date) {
         prune(now: date)
         guard let sessionID else { return }
-        appliedAt[sessionID] = max(appliedAt[sessionID] ?? .distantPast, date)
         parked.removeAll { $0.payload.sessionID == sessionID && $0.arrivedAt <= date }
     }
 
-    /// An event no pane can be told for yet.
-    public mutating func park(_ hook: Hook) {
+    /// An event no pane can be told for yet. `panes`: the Codex panes of the last scan; over `capacity`, events for a
+    /// directory none of them is in go first.
+    public mutating func park(_ hook: Hook, panes: [CodexHook.Pane] = []) {
         prune(now: hook.arrivedAt)
         parked.append(hook)
-        if parked.count > Self.capacity { parked.removeFirst(parked.count - Self.capacity) }
+        while parked.count > Self.capacity {
+            let orphan = parked.firstIndex { hook in
+                guard let cwd = hook.payload.cwd else { return true }
+                return !panes.contains { $0.cwd != nil && CodexSessionMatcher.sameDirectory($0.cwd, cwd) }
+            }
+            parked.remove(at: orphan ?? 0)
+        }
     }
 
-    /// After a metadata scan: the parked events whose pane can now be told, oldest first, without those a later event
-    /// supersedes; those leave the list, the others wait (until `maxAge`). `lastHookAt`: when each pane's last hook
-    /// event (as applied, by its arrival) was.
-    public mutating func replay(panes: [CodexHook.Pane], lastHookAt: [String: Date], now: Date) -> [Delivery] {
+    /// After a metadata scan: the parked events whose pane can now be told, without those a later event supersedes;
+    /// those leave the list, the others wait (until `maxAge`). `lastHookAt`: when each pane's last hook event (as
+    /// applied, by its arrival) was. `envPaneIsOwn`: as for `CodexHook.targetPane`.
+    public mutating func replay(panes: [CodexHook.Pane], lastHookAt: [String: Date], envPaneIsOwn: Bool = false,
+                                now: Date) -> Replay {
         prune(now: now)
-        guard !parked.isEmpty else { return [] }
-        var targets: [Int: String] = [:]
-        for (index, hook) in parked.enumerated() {
-            targets[index] = CodexHook.targetPane(sessionID: hook.payload.sessionID, cwd: hook.payload.cwd,
-                                                  envPane: hook.envPane, arrivedAt: hook.arrivedAt, panes: panes)
+        guard !parked.isEmpty else { return Replay() }
+        let targets = parked.map { hook in
+            CodexHook.targetPane(sessionID: hook.payload.sessionID, cwd: hook.payload.cwd, envPane: hook.envPane,
+                                 arrivedAt: hook.arrivedAt, envPaneIsOwn: envPaneIsOwn, panes: panes)
         }
-        var deliveries: [Delivery] = []
+        var replay = Replay()
+        // `parked` is in arrival order, so the deliveries are too.
         for (index, hook) in parked.enumerated() {
             guard let paneID = targets[index] else { continue }
             let session = hook.payload.sessionID
             let paneMovedOn = lastHookAt[paneID].map { $0 > hook.arrivedAt } ?? false
-            let sessionMovedOn = session.flatMap { appliedAt[$0] }.map { $0 > hook.arrivedAt } ?? false
             let laterParked = parked.indices.contains { other in
                 guard other != index, parked[other].arrivedAt > hook.arrivedAt else { return false }
                 return (session != nil && parked[other].payload.sessionID == session) || targets[other] == paneID
             }
-            if !paneMovedOn, !sessionMovedOn, !laterParked { deliveries.append(Delivery(hook: hook, paneID: paneID)) }
+            if !paneMovedOn, !laterParked {
+                replay.deliveries.append(Delivery(hook: hook, paneID: paneID))
+            } else if hook.payload.event == .working {
+                replay.worked.append(Worked(paneID: paneID, at: hook.arrivedAt))
+            }
         }
         parked = parked.indices.filter { targets[$0] == nil }.map { parked[$0] }
-        for delivery in deliveries {
-            guard let session = delivery.hook.payload.sessionID else { continue }
-            appliedAt[session] = max(appliedAt[session] ?? .distantPast, delivery.hook.arrivedAt)
-        }
-        return deliveries.sorted { $0.hook.arrivedAt < $1.hook.arrivedAt }
+        return replay
     }
 
-    /// Whether a parked `PermissionRequest` / `Stop` (`state`) applied now to a pane with these signals still holds:
-    /// not when later evidence (the title spinner, a usage change) shows the agent working since it arrived.
-    public static func notificationHolds(signals: AgentSignals, state: AgentSignals.HookState, arrivedAt: Date,
-                                         now: Date) -> Bool {
-        var applied = signals
+    /// Drops events older than `maxAge`.
+    private mutating func prune(now: Date) {
+        parked.removeAll { now.timeIntervalSince($0.arrivedAt) > Self.maxAge }
+    }
+}
+
+extension AgentSignals {
+    /// Whether a parked `PermissionRequest` / `Stop` (`state`) applied now still deserves its notification: not when
+    /// the user typed into the pane after it arrived (`keyInputAt`: the prompt was answered), nor when later evidence
+    /// (the title spinner, a usage change) shows the agent working since.
+    public func notificationHolds(state: HookState, arrivedAt: Date, now: Date) -> Bool {
+        if let keyInputAt, keyInputAt > arrivedAt { return false }
+        var applied = self
         applied.hook = state
         applied.hookAt = arrivedAt
         return applied.activity(at: now) != .busy
-    }
-
-    /// Drops events and records older than `maxAge`.
-    private mutating func prune(now: Date) {
-        parked.removeAll { now.timeIntervalSince($0.arrivedAt) > Self.maxAge }
-        appliedAt = appliedAt.filter { now.timeIntervalSince($0.value) <= Self.maxAge }
     }
 }

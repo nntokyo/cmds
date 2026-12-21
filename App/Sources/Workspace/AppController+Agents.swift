@@ -144,24 +144,30 @@ extension AppController {
     /// the pane is the one running that Codex session (`CodexHook.targetPane`). An event no pane can be told for yet
     /// (a Codex the scan has not seen, a new session) waits for the next scans (`CodexHookParking`, #1162), then is
     /// dropped. PermissionRequest / Stop notify; every event updates the pane's agent state.
-    func codexHook(paneID: String?, input: JSONValue, now: Date = Date()) throws {
+    func codexHook(paneID: String?, input: JSONValue) throws {
         guard let payload = CodexHook.payload(fromForwarded: input) else { return }
+        let now = Date()
+        let panes = codexHookPanes()
         guard let target = CodexHook.targetPane(sessionID: payload.sessionID, cwd: payload.cwd, envPane: paneID,
-                                                arrivedAt: now, panes: codexHookPanes()),
-              let pane = pane(id: target) else {
-            codexHookParking.park(.init(payload: payload, envPane: paneID, arrivedAt: now))
+                                                arrivedAt: now, envPaneIsOwn: !codexServiceRunning, panes: panes) else {
+            codexHookParking.park(.init(payload: payload, envPane: paneID, arrivedAt: now), panes: panes)
             return
         }
+        guard let pane = pane(id: target) else { return } // closed since the scan
         codexHookParking.noteApplied(sessionID: payload.sessionID, at: now)
         applyCodexHook(payload, to: pane, arrivedAt: now, now: now)
     }
 
-    /// The panes running Codex as of the last scan, with the session each is known to run.
+    /// The panes running Codex as of the last scan, with the session each is known to run (not the one of a Codex
+    /// that ran in the pane before this one: `CodexHook.knownSession`).
     private func codexHookPanes() -> [CodexHook.Pane] {
         codexPanes.values.map { known in
             var pane = known
-            pane.sessionID = self.pane(id: known.paneID)
-                .flatMap { $0.agentUsage?.agent == .codex ? $0.agentUsage?.sessionID : nil }
+            let usage = self.pane(id: known.paneID)?.agentUsage
+            pane.sessionID = usage?.agent == .codex
+                ? CodexHook.knownSession(usageSessionID: usage?.sessionID, usageUpdatedAt: usage?.updatedAt,
+                                         started: known.started)
+                : nil
             return pane
         }
     }
@@ -171,7 +177,14 @@ extension AppController {
         guard !codexHookParking.parked.isEmpty else { return }
         var lastHookAt: [String: Date] = [:]
         for id in codexPanes.keys { lastHookAt[id] = pane(id: id)?.agentSignals.hookAt }
-        for delivery in codexHookParking.replay(panes: codexHookPanes(), lastHookAt: lastHookAt, now: now) {
+        let replay = codexHookParking.replay(panes: codexHookPanes(), lastHookAt: lastHookAt,
+                                             envPaneIsOwn: !codexServiceRunning, now: now)
+        // Superseded working events: the pane still worked then (`workedSince`, the queue's prompt check).
+        for worked in replay.worked {
+            guard let pane = pane(id: worked.paneID) else { continue }
+            pane.agentSignals.workingHookAt = max(pane.agentSignals.workingHookAt ?? .distantPast, worked.at)
+        }
+        for delivery in replay.deliveries {
             guard let pane = pane(id: delivery.paneID) else { continue }
             applyCodexHook(delivery.hook.payload, to: pane, arrivedAt: delivery.hook.arrivedAt, now: now)
         }
@@ -186,9 +199,8 @@ extension AppController {
         case .working: state = .busy
         }
         var notification = payload.event.notification
-        // A parked event after which the pane shows working (spinner, usage): the prompt was answered.
-        if arrivedAt < now,
-           !CodexHookParking.notificationHolds(signals: pane.agentSignals, state: state, arrivedAt: arrivedAt, now: now) {
+        // A parked event the user has answered since (typed into the pane), or after which the pane shows working.
+        if arrivedAt < now, !pane.agentSignals.notificationHolds(state: state, arrivedAt: arrivedAt, now: now) {
             notification = nil
         }
         noteHook(pane, state: state, notification: notification, at: arrivedAt, now: now)
@@ -223,7 +235,7 @@ extension AppController {
         }
         if let notification {
             updateAgentActivity(pane, now: now, emitChange: false)
-            raiseAttention(pane: pane, title: notification.title, body: notification.body)
+            raiseAttention(pane: pane, title: notification.title, body: notification.body, date: at)
         } else {
             updateAgentActivity(pane, now: now)
         }
@@ -246,6 +258,7 @@ extension AppController {
 
     /// The user typed in the pane: its notification has been seen (attention is already cleared by focusing).
     func paneDidReceiveKeyInput(_ pane: Pane) {
+        pane.agentSignals.keyInputAt = Date()
         if pane.ssh != nil { sshKeyPressed(pane) }
         // Not one that arrived while typing (the user may not have read it yet).
         clearNotification(of: pane, before: Date().addingTimeInterval(-1))
@@ -348,6 +361,7 @@ extension AppController {
             // Schedules that follow Codex's limit (ScheduleRunner).
             if resetChanged { NotificationCenter.default.post(name: Self.codexLimitsDidChange, object: nil) }
         }
+        codexServiceRunning = codex.serviceRunning
         codexPanes = Dictionary(uniqueKeysWithValues: codex.panes.map {
             ($0, CodexHook.Pane(paneID: $0, cwd: codex.directories[$0], sessionID: nil, started: codex.started[$0]))
         })

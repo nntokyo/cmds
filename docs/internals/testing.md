@@ -260,11 +260,14 @@ cmds --socket /tmp/cmds-test/cmds.sock ls
   Codex: a stub named `codex` that holds a `rollout-*.jsonl` file open (matched to its pane at once), draws Codex's
   `› ` input row (a faint placeholder when empty) and appends `event_msg` / `item_completed` lines to that file.
 - `debug.codex_hooks` (DEBUG builds, #1162): the number of Codex hook events waiting for their pane (`parked`) and
-  the panes the last scan saw running Codex (`panes`: `pane`, `cwd`, `started` in seconds since 1970). Check without
+  the panes the last scan saw running Codex (`panes`: `pane`, `cwd`, `started` in seconds since 1970) and whether it
+  saw a Codex app-server daemon (`service`). Check without
   a Codex account: start a stub in a pane (`bash -c 'exec -a codex /bin/sleep 900'`), send `agent.codex_hook` with
   that folder as `cwd` within a second (parked 1, then delivered at the next scan; `debug.schedule_clock {offset: 0,
   capture: true}` keeps the notifications instead of showing them); a hook sent before the stub starts stays parked
-  and is dropped after 10 s; a stream of hooks for a folder with no Codex pane keeps `parked` ≤ 32 and
+  and is dropped after 10 s; with a daemon stand-in running (`bash -c 'exec -a codex /usr/bin/tail -F /dev/null app-server'`) a
+  hook naming one of two new panes in a folder as `pane` stays parked; `debug.terminal_key {key: "j"}` into the pane
+  after a parked `PermissionRequest` keeps it from notifying; a stream of hooks for a folder with no Codex pane keeps `parked` ≤ 32 and
   `debug.perf`'s `metadata.agentScan` count at one per 2 s.
 - `debug.menubar_animation {action?, dir?}` (DEBUG builds, #638): whether the menu bar item's spinner and the
   assistant's pulse run (`spinner`, `pulse`, `working`, `unseen`, `item`), the timer's frame time (`interval`: 0.15 s

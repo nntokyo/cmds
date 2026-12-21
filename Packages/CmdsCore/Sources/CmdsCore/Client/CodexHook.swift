@@ -120,20 +120,35 @@ public enum CodexHook {
         }
     }
 
-    /// The pane a hook event belongs to, among the panes running Codex: the one whose session it is; else, for a
-    /// session no pane is known to have yet (a new one), `envPane` or the only such pane in the session's directory.
-    /// With `arrivedAt` (when the app got the event), a pane whose Codex started after that cannot have sent it and is
-    /// left out (#1162: a new Codex in the same folder). nil when it cannot be told (the event is dropped, or parked
-    /// by `CodexHookParking`, rather than shown on another pane).
+    /// The session to match hook events against for a pane: the one of its Codex usage, unless that usage is older
+    /// than the pane's Codex process (a restarted Codex keeps the old usage until its new session file has usage).
+    public static func knownSession(usageSessionID: String?, usageUpdatedAt: Date?, started: Date?) -> String? {
+        guard let usageSessionID else { return nil }
+        if let usageUpdatedAt, let started, usageUpdatedAt < started { return nil }
+        return usageSessionID
+    }
+
+    /// The pane a hook event belongs to, among the panes running Codex. With `arrivedAt` (when the app got the event),
+    /// a pane whose Codex started after that cannot have sent it and is left out (#1162: a new Codex in the folder, a
+    /// later `codex resume` of the session).
+    /// 1. The pane whose known session it is.
+    /// 2. `envPane` (`CMDS_PANE_ID`) when `envPaneIsOwn` (no shared app-server daemon runs, so the hook ran with its
+    ///    own Codex's environment) and that pane runs Codex in the event's directory.
+    /// 3. For a session no pane is known to have (a new one): the only pane in the directory without a known session,
+    ///    unless another pane there runs a known session (it may have started this one with `/new`).
+    /// nil when it cannot be told (the event is parked by `CodexHookParking`, then dropped, rather than shown on
+    /// another pane).
     public static func targetPane(sessionID: String?, cwd: String?, envPane: String?, arrivedAt: Date? = nil,
-                                  panes: [Pane]) -> String? {
-        if let sessionID, let pane = panes.first(where: { $0.sessionID == sessionID }) { return pane.paneID }
-        let candidates = panes.filter { pane in
-            pane.sessionID == nil && CodexSessionMatcher.sameDirectory(pane.cwd, cwd)
-                && !(arrivedAt.flatMap { arrived in pane.started.map { $0 > arrived } } ?? false)
+                                  envPaneIsOwn: Bool = false, panes: [Pane]) -> String? {
+        let live = panes.filter { pane in
+            !(arrivedAt.flatMap { arrived in pane.started.map { $0 > arrived } } ?? false)
         }
-        if let envPane, candidates.contains(where: { $0.paneID == envPane }) { return envPane }
-        return candidates.count == 1 ? candidates[0].paneID : nil
+        if let sessionID, let pane = live.first(where: { $0.sessionID == sessionID }) { return pane.paneID }
+        let inDirectory = live.filter { CodexSessionMatcher.sameDirectory($0.cwd, cwd) }
+        if envPaneIsOwn, let envPane, inDirectory.contains(where: { $0.paneID == envPane }) { return envPane }
+        let candidates = inDirectory.filter { $0.sessionID == nil }
+        guard candidates.count == 1, !inDirectory.contains(where: { $0.sessionID != nil }) else { return nil }
+        return candidates[0].paneID
     }
 
     /// What the hook prints: Codex reads `Stop`'s stdout as JSON (plain text is an error), so it gets an empty
