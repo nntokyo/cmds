@@ -14,10 +14,11 @@ enum MenuBarIcon {
 
     /// The cmds glyph, an orange badge with how many workspaces need the user and an accent badge with how many work,
     /// circled by a turning arc. `warning` puts a red dot on the glyph's corner (an account limit at 95 % or more, or
-    /// critical memory pressure, #105). Drawn when shown, so the glyph follows the menu bar's light or dark look
-    /// (`statusFrame` draws it once for a given look).
+    /// critical memory pressure, #105). Drawn when shown, so the glyph follows the menu bar's light or dark look.
     /// `assistant` (#243): a small cyan dot at the glyph's lower corner while the voice assistant is on, its opacity
     /// pulsing gently while it listens (the caller varies `alpha`); hollow while paused.
+    /// The menu bar item shows cached bitmaps of this picture (`statusBitmap`, #1157); this drawing-handler image is
+    /// their fallback and the reference `debug.menubar_animation` `compare` checks them against.
     static func statusImage(needingUser: Int, working: Int, phase: Double, warning: Bool = false,
                             assistant: (alpha: CGFloat, paused: Bool)? = nil) -> NSImage {
         NSImage(size: statusSize(needingUser: needingUser, working: working), flipped: false) { _ in
@@ -26,25 +27,21 @@ enum MenuBarIcon {
         }
     }
 
-    /// The same picture drawn once into a bitmap (#1157), for the status item's frame cache: the menu bar shows it as
-    /// it is, without the glyph's lookup, the badge text's layout and the drawing again for every frame. Drawn in
-    /// `appearance` (the item's, so `labelColor` and the accent match the menu bar), at `scale` pixels per point and
-    /// in `colorSpace` (the menu bar window's); the caller draws again when any of them changes.
-    static func statusFrame(needingUser: Int, working: Int, phase: Double, warning: Bool = false,
-                            assistant: (alpha: CGFloat, paused: Bool)? = nil, appearance: NSAppearance, scale: CGFloat,
-                            colorSpace: NSColorSpace) -> NSImage {
+    /// The same picture drawn once into a bitmap (#1157), for the status item's frame cache: the menu bar shows it
+    /// without the glyph's lookup, the badge text's layout and the drawing again for every frame. Drawn in
+    /// `appearance` (so `labelColor` and the accent match the menu bar it goes to), at `scale` pixels per point and in
+    /// `colorSpace`; nil when no bitmap could be made.
+    static func statusBitmap(needingUser: Int, working: Int, phase: Double, warning: Bool,
+                             assistant: (alpha: CGFloat, paused: Bool)?, appearance: NSAppearance, scale: CGFloat,
+                             colorSpace: NSColorSpace) -> NSBitmapImageRep? {
         let size = statusSize(needingUser: needingUser, working: working)
         let space = colorSpace.colorSpaceModel == .rgb ? colorSpace : .sRGB
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int((size.width * scale).rounded(.up)),
                                          pixelsHigh: Int((size.height * scale).rounded(.up)), bitsPerSample: 8,
                                          samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                         bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: space) else {
-            return statusImage(needingUser: needingUser, working: working, phase: phase, warning: warning, assistant: assistant)
-        }
+                                         bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: space) else { return nil }
         rep.size = size  // before the context, which takes its points from it
-        guard let context = NSGraphicsContext(bitmapImageRep: rep) else {
-            return statusImage(needingUser: needingUser, working: working, phase: phase, warning: warning, assistant: assistant)
-        }
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
         appearance.performAsCurrentDrawingAppearance {
@@ -52,19 +49,17 @@ enum MenuBarIcon {
         }
         context.flushGraphics()
         NSGraphicsContext.restoreGraphicsState()
-        let image = NSImage(size: size)
-        image.addRepresentation(rep)
-        return image
+        return rep
     }
 
-    private static func statusSize(needingUser: Int, working: Int) -> NSSize {
+    static func statusSize(needingUser: Int, working: Int) -> NSSize {
         var width = glyphWidth
         if needingUser > 0 { width += spacing + badgeSize }
         if working > 0 { width += spacing + ringSize }
         return NSSize(width: width, height: height)
     }
 
-    private static func drawStatus(needingUser: Int, working: Int, phase: Double, warning: Bool,
+    static func drawStatus(needingUser: Int, working: Int, phase: Double, warning: Bool,
                                    assistant: (alpha: CGFloat, paused: Bool)?) {
         if let glyph = NSImage(systemSymbolName: "apple.terminal", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 14, weight: .regular).applying(.init(paletteColors: [.labelColor]))) {

@@ -59,21 +59,33 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     private static let frame: TimeInterval = turn / Double(steps)
     private static let backgroundFrameSkip = 2
 
-    /// The status bar pictures drawn so far (#1157), by spinner and pulse frame, for `frameLook`: frames are drawn once
-    /// and reused while the counts, the menu bar's appearance, scale and colour space and the accent colour stay.
+    /// What the status bar picture shows (#1157): the frames are drawn again only when this changes.
+    private struct Picture: Hashable {
+        var needingUser: Int
+        var working: Int
+        var warning: Bool
+        var assistantPaused: Bool?
+    }
+    /// A frame: the spinner's and the pulse's step.
     private struct FrameKey: Hashable {
         var spinner: Int
         var pulse: Int
     }
-    private struct FrameLook: Equatable {
-        var counts: Counts
+    /// A frame drawn for one destination: the menu bar of each display may be light or dark and 1× or 2× on its own.
+    private struct BitmapKey: Hashable {
+        var picture: Picture
+        var frame: FrameKey
         var appearance: NSAppearance.Name
         var scale: CGFloat
-        var colorSpace: NSColorSpace
+        var colorSpace: String
     }
+    private var framePicture: Picture?
+    /// The button's image per frame (#1157): a drawing handler that draws the cached bitmap for where it is drawn, so the
+    /// same image object is shown again for the same frame.
     private var frames: [FrameKey: NSImage] = [:]
-    private var frameLook: FrameLook?
-    private var appearanceObservation: NSKeyValueObservation?
+    private var bitmaps: [BitmapKey: NSBitmapImageRep] = [:]
+    /// The frame stride of the running timer: 1 with cmds in front or the menu open, else `backgroundFrameSkip`.
+    private var animatorStride = 1
 
     /// `showWorkspace` brings the main window forward, on a workspace if one is given, at a pane if one is given (else
     /// at the workspace's pane that waits).
@@ -128,16 +140,10 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
             menu.delegate = self
             item.menu = menu
             self.item = item
-            // The menu bar turns dark or light (wallpaper, appearance setting): the frames are drawn again.
-            appearanceObservation = item.button?.observe(\.effectiveAppearance) { [weak self] _, _ in
-                Task { @MainActor in self?.drawStatusImage() }
-            }
         } else if !AppSettings.shared.showInMenuBar, let item {
-            appearanceObservation = nil
             NSStatusBar.system.removeStatusItem(item)
             self.item = nil
-            frames = [:]
-            frameLook = nil
+            invalidateFrames()
         }
         appliedCounts = nil
         update()
@@ -146,10 +152,16 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
 
     @objc private func activeChanged() { scheduleAnimator() }
 
+    /// A new accent colour: the frames are drawn again.
     @objc private func systemColorsChanged() {
-        frames = [:]
-        frameLook = nil
+        invalidateFrames()
         drawStatusImage()
+    }
+
+    private func invalidateFrames() {
+        frames = [:]
+        bitmaps = [:]
+        framePicture = nil
     }
 
     @objc private func assistantChanged() { update() }
@@ -216,32 +228,59 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         button.toolTip = description
     }
 
-    /// Shows the frame for the counts and the spinner's and pulse's step, drawn once and then reused (#1157); the
-    /// button gets a new image only when the frame changes.
+    /// Shows the frame for the counts and the spinner's and pulse's step (#1157); the button gets a new image only when
+    /// the frame changes.
     private func drawStatusImage() {
         guard let button = item?.button, let counts = appliedCounts else { return }
-        let look = FrameLook(counts: counts, appearance: button.effectiveAppearance.name,
-                             scale: button.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2,
-                             colorSpace: button.window?.colorSpace ?? .sRGB)
-        if look != frameLook {
-            frames = [:]
-            frameLook = look
+        let picture = Picture(needingUser: counts.needingUser, working: counts.working, warning: counts.warning != nil,
+                              assistantPaused: counts.assistantPaused)
+        if picture != framePicture {
+            invalidateFrames()
+            framePicture = picture
         }
         let key = FrameKey(spinner: counts.working > 0 ? spinnerStep : 0,
                            pulse: counts.assistantPaused == false ? pulseStep : 0)
-        let image: NSImage
-        if let frame = frames[key] {
-            image = frame
-        } else {
-            let assistant = counts.assistantPaused.map { paused in
-                (alpha: Self.assistantAlpha(paused: paused, step: key.pulse), paused: paused)
-            }
-            image = MenuBarIcon.statusFrame(needingUser: counts.needingUser, working: counts.working, phase: phase,
-                                            warning: counts.warning != nil, assistant: assistant,
-                                            appearance: button.effectiveAppearance, scale: look.scale, colorSpace: look.colorSpace)
-            frames[key] = image
-        }
+        let image = frames[key] ?? frameImage(picture, key)
+        frames[key] = image
         if button.image !== image { button.image = image }
+    }
+
+    /// The frame's image: wherever it is drawn (the status item, its copies in the other displays' menu bars) it draws
+    /// the bitmap made for that appearance, scale and colour space, drawn once and reused.
+    private func frameImage(_ picture: Picture, _ key: FrameKey) -> NSImage {
+        let size = MenuBarIcon.statusSize(needingUser: picture.needingUser, working: picture.working)
+        return NSImage(size: size, flipped: false) { [weak self] rect in
+            if let bitmap = self?.bitmap(picture, key) {
+                bitmap.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            } else {
+                MenuBarIcon.drawStatus(needingUser: picture.needingUser, working: picture.working,
+                                       phase: Double(key.spinner) / Double(Self.steps), warning: picture.warning,
+                                       assistant: Self.assistant(picture, key))
+            }
+            return true
+        }
+    }
+
+    private func bitmap(_ picture: Picture, _ key: FrameKey) -> NSBitmapImageRep? {
+        let appearance = NSAppearance.currentDrawing()
+        let context = NSGraphicsContext.current?.cgContext
+        let transform = context?.userSpaceToDeviceSpaceTransform ?? .identity
+        let scale = max(1, (hypot(transform.a, transform.b) * 4).rounded() / 4)
+        let space = context?.colorSpace.flatMap { NSColorSpace(cgColorSpace: $0) } ?? .sRGB
+        let bitmapKey = BitmapKey(picture: picture, frame: key, appearance: appearance.name, scale: scale,
+                                  colorSpace: (space.cgColorSpace?.name as String?) ?? space.localizedName ?? "")
+        if let bitmap = bitmaps[bitmapKey] { return bitmap }
+        guard let bitmap = MenuBarIcon.statusBitmap(needingUser: picture.needingUser, working: picture.working,
+                                                    phase: Double(key.spinner) / Double(Self.steps), warning: picture.warning,
+                                                    assistant: Self.assistant(picture, key), appearance: appearance,
+                                                    scale: scale, colorSpace: space) else { return nil }
+        if bitmaps.count >= 256 { bitmaps = [:] }  // a bound; a picture has at most 8 × 16 frames per destination
+        bitmaps[bitmapKey] = bitmap
+        return bitmap
+    }
+
+    private static func assistant(_ picture: Picture, _ key: FrameKey) -> (alpha: CGFloat, paused: Bool)? {
+        picture.assistantPaused.map { paused in (alpha: assistantAlpha(paused: paused, step: key.pulse), paused: paused) }
     }
 
     /// The assistant dot's opacity: steady while paused, else pulsing gently with the pulse's frame.
@@ -263,17 +302,17 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     }
 
     /// Every frame while cmds is in front or the menu is open, every other one otherwise (#1157).
-    private var animatorInterval: TimeInterval {
+    private var wantedStride: Int {
         #if DEBUG
         let front = debugFront ?? (NSApp.isActive || menuIsOpen)
         #else
         let front = NSApp.isActive || menuIsOpen
         #endif
-        return front ? Self.frame : Self.frame * Double(Self.backgroundFrameSkip)
+        return front ? 1 : Self.backgroundFrameSkip
     }
     #if DEBUG
     /// `debug.menubar_animation` `front` / `back` (#1157): the frame rate as with cmds in front or behind, without
-    /// activating the test instance; `auto` follows the app again.
+    /// activating the test instance; `auto` follows whether cmds is active again.
     private var debugFront: Bool?
     #endif
 
@@ -283,9 +322,11 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
             animator = nil
             return
         }
-        let interval = animatorInterval
-        if let animator, animator.timeInterval == interval { return }
+        let stride = wantedStride
+        if animator != nil, stride == animatorStride { return }
         animator?.invalidate()
+        animatorStride = stride
+        let interval = Self.frame * Double(stride)
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.advanceAnimation() }
         }
@@ -295,9 +336,8 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     }
 
     private func advanceAnimation() {
-        let skip = Int((animatorInterval / Self.frame).rounded())
-        if spinning { spinnerStep = (spinnerStep + skip) % Self.steps }
-        if pulsing { pulseStep = (pulseStep + skip) % Self.pulseSteps }
+        if spinning { spinnerStep = (spinnerStep + animatorStride) % Self.steps }
+        if pulsing { pulseStep = (pulseStep + animatorStride) % Self.pulseSteps }
         drawStatusImage()
         guard spinning else { return }
         for item in workingMenuItems {
@@ -558,14 +598,18 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
 
 #if DEBUG
 extension MenuBarStatusItem {
-    /// The rows the menu would show now (`debug.menubar_reply` with action `menu`).
     /// `debug.menubar_animation`: whether the spinner and the pulse run; `sleep` / `wake` post the displays'
-    /// notifications as macOS would (#638; nothing on the screen changes); `frames` writes the frames (`debugFrames`).
+    /// notifications as macOS would (#638; nothing on the screen changes); `front` / `back` / `auto` set the frame rate
+    /// (#1157); `compare` with `dir` checks the cached frames (`debugCompare`).
     func debugAnimation(_ action: String?, dir: String? = nil) -> JSONValue {
-        if action == "frames", let dir { return debugFrames(dir: dir) }
-        if let action, let front = ["front": true, "back": false, "auto": nil as Bool?][action] {
-            debugFront = front
-            scheduleAnimator()
+        switch action {
+        case "compare":
+            guard let dir else { return .object(["error": .string("compare needs dir")]) }
+            return debugCompare(dir: dir)
+        case "front": debugFront = true; scheduleAnimator()
+        case "back": debugFront = false; scheduleAnimator()
+        case "auto": debugFront = nil; scheduleAnimator()
+        default: break
         }
         let names: [String: Notification.Name] = ["sleep": NSWorkspace.screensDidSleepNotification,
                                                   "wake": NSWorkspace.screensDidWakeNotification,
@@ -579,49 +623,60 @@ extension MenuBarStatusItem {
         }
         return .object(["spinner": .bool(spinning && animator != nil), "pulse": .bool(pulsing && animator != nil),
                         "interval": .number(animator?.timeInterval ?? 0), "frames": .number(Double(frames.count)),
+                        "bitmaps": .number(Double(bitmaps.count)),
                         "working": .number(Double(appliedCounts?.working ?? 0)), "unseen": .bool(unseen),
                         "item": .bool(item != nil)])
     }
 
-    /// `debug.menubar_animation` with `action` `frames` and `dir` (#1157): writes the status picture's frames (2 need
-    /// you, 3 working, the warning dot, the assistant listening) for the Light and the Dark appearance into `dir`, as
-    /// drawn before the frame cache (`old-…`, a drawing handler) and from it (`new-…`), each drawn at 2× on the menu
-    /// bar's colour of that appearance, plus the live button as the menu bar shows it now (`button.png`). Returns how
-    /// many pixels differ between old and new and the largest channel difference.
-    func debugFrames(dir: String) -> JSONValue {
+    /// `debug.menubar_animation` `compare` with `dir` (#1157): for each spinner step of a test picture (2 need you,
+    /// 3 working, the warning dot, the assistant listening), one frame image as the item shows it is drawn in Light
+    /// and Dark at 1× and 2× on the menu bar's colour of that appearance (`new-<look>-<scale>x-<step>.png`), and the
+    /// old drawing-handler picture the same way (`old-…`); plus the live button as the menu bar shows it now
+    /// (`button.png`). Returns per look and scale how many pixels differ and the largest channel difference.
+    func debugCompare(dir: String) -> JSONValue {
         let folder = URL(fileURLWithPath: dir, isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let picture = Picture(needingUser: 2, working: 3, warning: true, assistantPaused: false)
+        let looks: [(String, NSAppearance.Name)] = [("light", .aqua), ("dark", .darkAqua)]
         var result: [String: JSONValue] = [:]
-        for (label, name) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
-            guard let appearance = NSAppearance(named: name) else { continue }
-            var differing = 0
-            var largest = 0
-            for step in 0..<Self.steps {
-                let assistant = (alpha: Self.assistantAlpha(paused: false, step: step * 2), paused: false)
-                let phase = Double(step) / Double(Self.steps)
-                let old = MenuBarIcon.statusImage(needingUser: 2, working: 3, phase: phase, warning: true, assistant: assistant)
-                let new = MenuBarIcon.statusFrame(needingUser: 2, working: 3, phase: phase, warning: true, assistant: assistant,
-                                                  appearance: appearance, scale: 2, colorSpace: .sRGB)
+        var tallies: [String: (differing: Int, largest: Int)] = [:]
+        for step in 0..<Self.steps {
+            let key = FrameKey(spinner: step, pulse: step * 2)
+            let new = frameImage(picture, key)  // one image for every look and scale, as the menu bar copies share it
+            let old = MenuBarIcon.statusImage(needingUser: 2, working: 3, phase: Double(step) / Double(Self.steps),
+                                              warning: true, assistant: Self.assistant(picture, key))
+            for (label, name) in looks {
+                guard let appearance = NSAppearance(named: name) else { continue }
                 let background: NSColor = label == "dark" ? NSColor(white: 0.16, alpha: 1) : NSColor(white: 0.93, alpha: 1)
-                guard let oldRep = Self.debugDraw(old, appearance: appearance, background: background),
-                      let newRep = Self.debugDraw(new, appearance: appearance, background: background),
-                      let oldData = oldRep.bitmapData, let newData = newRep.bitmapData else { continue }
-                let count = oldRep.bytesPerRow * oldRep.pixelsHigh
-                var pixel = 0
-                while pixel < count {
-                    var differs = false
-                    for channel in 0..<4 {
-                        let delta = abs(Int(oldData[pixel + channel]) - Int(newData[pixel + channel]))
-                        largest = max(largest, delta)
-                        if delta > 0 { differs = true }
+                for scale in [1, 2] {
+                    let tag = "\(label)-\(scale)x"
+                    guard let oldRep = Self.debugDraw(old, appearance: appearance, scale: CGFloat(scale), background: background),
+                          let newRep = Self.debugDraw(new, appearance: appearance, scale: CGFloat(scale), background: background),
+                          let oldData = oldRep.bitmapData, let newData = newRep.bitmapData else { continue }
+                    var tally = tallies[tag] ?? (0, 0)
+                    var pixel = 0
+                    while pixel < oldRep.bytesPerRow * oldRep.pixelsHigh {
+                        var differs = false
+                        for channel in 0..<4 {
+                            let delta = abs(Int(oldData[pixel + channel]) - Int(newData[pixel + channel]))
+                            tally.largest = max(tally.largest, delta)
+                            if delta > 0 { differs = true }
+                        }
+                        if differs { tally.differing += 1 }
+                        pixel += 4
                     }
-                    if differs { differing += 1 }
-                    pixel += 4
+                    tallies[tag] = tally
+                    try? oldRep.representation(using: .png, properties: [:])?
+                        .write(to: folder.appendingPathComponent("old-\(tag)-\(step).png"))
+                    try? newRep.representation(using: .png, properties: [:])?
+                        .write(to: folder.appendingPathComponent("new-\(tag)-\(step).png"))
                 }
-                try? oldRep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("old-\(label)-\(step).png"))
-                try? newRep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("new-\(label)-\(step).png"))
             }
-            result[label] = .object(["differingPixels": .number(Double(differing)), "largestDelta": .number(Double(largest))])
+        }
+        bitmaps = bitmaps.filter { $0.key.picture != picture }  // the test picture's frames go
+        for (tag, tally) in tallies {
+            result[tag] = .object(["differingPixels": .number(Double(tally.differing)),
+                                   "largestDelta": .number(Double(tally.largest))])
         }
         if let button = item?.button, let rep = button.bitmapImageRepForCachingDisplay(in: button.bounds) {
             button.cacheDisplay(in: button.bounds, to: rep)
@@ -631,12 +686,14 @@ extension MenuBarStatusItem {
         return .object(result)
     }
 
-    /// `image` drawn at 2× on `background` in `appearance`, as the menu bar button draws it.
-    private static func debugDraw(_ image: NSImage, appearance: NSAppearance, background: NSColor) -> NSBitmapImageRep? {
+    /// `image` drawn at `scale` on `background` in `appearance`, as the menu bar button draws it.
+    private static func debugDraw(_ image: NSImage, appearance: NSAppearance, scale: CGFloat,
+                                  background: NSColor) -> NSBitmapImageRep? {
         let size = image.size
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
-                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB) else { return nil }
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale),
+                                         pixelsHigh: Int(size.height * scale), bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+                                         bitsPerPixel: 0)?.retagging(with: .sRGB) else { return nil }
         rep.size = size
         guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
         NSGraphicsContext.saveGraphicsState()
@@ -651,6 +708,7 @@ extension MenuBarStatusItem {
         return rep
     }
 
+    /// The rows the menu would show now (`debug.menubar_reply` with action `menu`).
     func debugMenuItems() -> [NSMenuItem] {
         let menu = NSMenu()
         menuNeedsUpdate(menu)

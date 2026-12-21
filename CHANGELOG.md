@@ -9,11 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Menu bar item (Refs #1157): the spinner and the assistant's pulse cost much less while agents work. Each frame of
-  the icon is drawn once and reused (drawn again when the counts, the menu bar's look or the accent colour change),
-  the icon is replaced only when its frame changes, one timer runs both animations, and while cmds is behind other
-  apps the arc turns at the same speed with half as many frames. Measured on a test instance with one agent working:
-  about 16 % CPU before, about 13 % with cmds in front and about 7 % behind other apps; the icon looks the same.
+- Menu bar item (#1157): the spinner and the assistant's pulse cost much less while agents work. Each frame of the
+  icon is drawn once and reused (drawn again when the counts, the menu bar's look or the accent colour change), one
+  timer runs both animations, and while cmds is behind other apps the arc turns at the same speed in half as many
+  steps. Measured on a test instance with one agent working: roughly 16 % CPU before, roughly 13 % with cmds in front
+  and roughly 7 % behind other apps; the icon looks the same.
 
 ## [0.165.0] - 2026-12-21
 
