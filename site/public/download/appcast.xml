@@ -7,44 +7,26 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.164.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.164.0</link>
-      <sparkle:version>188</sparkle:version>
-      <sparkle:shortVersionString>0.164.0</sparkle:shortVersionString>
+      <title>cmds 0.165.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.165.0</link>
+      <sparkle:version>189</sparkle:version>
+      <sparkle:shortVersionString>0.165.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Mon, 21 Dec 2026 04:13:36 GMT</pubDate>
+      <pubDate>Mon, 21 Dec 2026 06:12:49 GMT</pubDate>
       <description><![CDATA[
-<h3>変更</h3>
-<ul>
-<li>チャット表示（#1028）：引数なしの <code>/model</code>・<code>/resume</code>・<code>/config</code>・<code>/status</code>・<code>/mcp</code> など、Claude Code が自分の画面を開くコマンドをチャットから送ると、CLI を表示します（「入力待ちではありません」で止まらなくなりました）。画面を閉じてプロンプトに戻ると、チャットに戻ります。</li>
-</ul>
-<h3>追加</h3>
-<ul>
-<li>チャット表示（#1028）：メッセージを右クリックすると「ここから最後までコピー」「会話全体をコピー」が選べます。いくつものメッセージを、チャットの書き出しと同じ Markdown でまとめてコピーします（VoiceOver の操作からも使えます）。</li>
-<li>チャット表示（#1028）：検索が「以前を表示」の奥のメッセージも数えます（「3/12 +5」のように表示）。いちばん古い一致で Return か ⌘G を押すと、そのメッセージを表示して次の一致へ移ります。</li>
-</ul>
 <h3>修正</h3>
 <ul>
-<li>チャット表示（#1143）：最初と最後だけを残した長い出力で、クリップボードへのコピー（OSC 52）や画像の base64 が末尾側の先頭に出ることがなくなりました。先頭側がリンクの途中で終わることや、進行表示（CR だけで区切る出力）で余分に削られることもなくなりました。1,000 行を超える保持部分のボタンは「保持部分 N 行のうち 1,000 行を表示」になります。CRLF で終わる出力の行数と、ちょうど 40 行の出力の末尾の「…」も直しました。</li>
-</ul>
-<h3>Changed</h3>
-<ul>
-<li>Chat view (#1028): a Claude Code command that opens a screen of its own (<code>/model</code>, <code>/resume</code>, <code>/config</code>, <code>/status</code>, <code>/mcp</code> and the like, without arguments) sent from the chat now shows the CLI instead of leaving the chat "not at its prompt"; the chat comes back once the session waits at its empty prompt again.</li>
-</ul>
-<h3>Added</h3>
-<ul>
-<li>Chat view (#1028): right-click a message for "Copy From Here to the End" and "Copy Conversation": several messages at once, as Markdown as Export Chat writes them (also as VoiceOver actions).</li>
-<li>Chat view (#1028): Find also counts hits in the messages behind Show Earlier ("3/12 +5"); Return or ⌘G at the oldest shown hit shows them and goes on.</li>
+<li>チャット表示（#1028）：長い会話の最下部で文字サイズを変えると、最後の 1 ページだけを描き直します（「以前を表示」で出していたすべてを描き直してから削ることがなくなり、1,000 件表示で約 8 秒が約 2 秒に）。コードブロックのコピーボタンは表示するときだけ配置するので、幅を変えたときも速くなりました。文字サイズの変更で返信が新着として VoiceOver に読み上げられることもなくなりました。</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Chat view (#1143): a long output cut to its start and end no longer shows the base64 of a clipboard copy (OSC 52) or an inline image at the start of its kept end, no longer ends its kept start inside a link, and progress output no longer loses more at the cut. Past 1,000 kept lines the button reads "Show 1,000 of N Kept Lines". Line counts of outputs ending in CRLF and a stray "…" after exactly 40 lines are fixed.</li>
+<li>Chat view (#1028): changing the text size at the bottom of a long chat draws only the last page again (not every message Show Earlier had shown, then trimmed: about 2 s instead of 8 s with 1,000 shown), and a resize no longer lays out every reply with code a second time for its hidden copy buttons. A text-size change no longer reads a reply out to VoiceOver as new.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.164.0/cmds-0.164.0.dmg" length="25483200" type="application/octet-stream" sparkle:edSignature="/gNMe26ad3a1GCtYWqFSDJfa7p4ZPhp6/Eb1WkPeE3cZ8Yj8BMypIy944bGTZTSvU2MtZ4xw1waO+Th9Ls/QDA=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.165.0/cmds-0.165.0.dmg" length="25461441" type="application/octet-stream" sparkle:edSignature="/ek2ne58HdCsLMEHTgdas+eZ/KZlSsJQyXTW6kGEjmg7QvOT1EDS/lzpWk8x1rcRRbT/aM+RISgGQ65eqOihBw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: +9d+S5yBPfy6LIK1+SKL5dtN4gPRJjxx1NzXXxD+0wB8XjqIXYo+xYsrE/248iXL6MWT7YtIXz+dk9ooT9XJBw==
-length: 4246
+edSignature: W+RnBtSkosTunoOGtw3y1DX3ouzmIsfxyh+QL56ztfTLYGOzO6hLMuOFZS7RaVu/Lc/YtTSXClZSLWKYaUdHCg==
+length: 2249
 -->
