@@ -102,17 +102,32 @@ final class CodexHookTests: XCTestCase {
         XCTAssertNil(CodexHook.targetPane(sessionID: "s1", cwd: nil, envPane: "p1", panes: []))
     }
 
-    func testNewSessionNextToAKnownOneWaits() {
-        // p1 may have started the new session with `/new`, p2 may be a new Codex: it cannot be told yet.
-        let panes: [CodexHook.Pane] = [
-            .init(paneID: "p1", cwd: "/w", sessionID: "s1"),
+    func testNewSessionNextToAKnownOneWaitsOnlyWhenThatPaneHoldsItsFiles() {
+        // p1 holds its session files itself: a new session in its folder may be its `/new`, so it cannot be told yet.
+        let holding: [CodexHook.Pane] = [
+            .init(paneID: "p1", cwd: "/w", sessionID: "s1", holdsOwnFiles: true),
             .init(paneID: "p2", cwd: "/w", sessionID: nil),
         ]
-        XCTAssertNil(CodexHook.targetPane(sessionID: "new", cwd: "/w", envPane: nil, panes: panes))
-        XCTAssertNil(CodexHook.targetPane(sessionID: nil, cwd: "/w", envPane: nil, panes: panes))
-        // Without a directory every pane counts.
-        XCTAssertNil(CodexHook.targetPane(sessionID: "new", cwd: nil, envPane: nil, panes: [panes[0],
-            .init(paneID: "p3", cwd: "/other", sessionID: nil)]))
+        XCTAssertNil(CodexHook.targetPane(sessionID: "new", cwd: "/w", envPane: nil, panes: holding))
+        XCTAssertNil(CodexHook.targetPane(sessionID: nil, cwd: "/w", envPane: nil, panes: holding))
+        // On the daemon (no files held): the new pane's first events go to it as before #1162.
+        var daemon = holding
+        daemon[0].holdsOwnFiles = false
+        XCTAssertEqual(CodexHook.targetPane(sessionID: "new", cwd: "/w", envPane: nil, panes: daemon), "p2")
+        // The last try after waiting ignores known panes.
+        XCTAssertEqual(CodexHook.lastTryPane(cwd: "/w", arrivedAt: Date(), panes: holding), "p2")
+    }
+
+    func testLastTryNeedsOneNewPaneStartedBeforeTheEvent() {
+        let arrived = Date(timeIntervalSince1970: 5_000)
+        let early = CodexHook.Pane(paneID: "early", cwd: "/w", sessionID: nil, started: arrived.addingTimeInterval(-9))
+        let late = CodexHook.Pane(paneID: "late", cwd: "/w", sessionID: nil, started: arrived.addingTimeInterval(1))
+        let other = CodexHook.Pane(paneID: "other", cwd: "/x", sessionID: nil, started: arrived.addingTimeInterval(-9))
+        XCTAssertEqual(CodexHook.lastTryPane(cwd: "/w", arrivedAt: arrived, panes: [early, late, other]), "early")
+        XCTAssertNil(CodexHook.lastTryPane(cwd: "/w", arrivedAt: arrived, panes: [late, other]))
+        var second = early
+        second.paneID = "second"
+        XCTAssertNil(CodexHook.lastTryPane(cwd: "/w", arrivedAt: arrived, panes: [early, second]))
     }
 
     func testEnvironmentPaneOnlyWithoutADaemon() {
@@ -154,23 +169,26 @@ final class CodexHookTests: XCTestCase {
 
     func testRestartedCodexHasNoKnownSessionUntilItsOwnUsage() {
         let started = Date(timeIntervalSince1970: 2_000)
-        // The old Codex's usage is still on the pane after a restart: not its session any more.
-        XCTAssertNil(CodexHook.knownSession(usageSessionID: "old", usageUpdatedAt: started.addingTimeInterval(-60), started: started))
-        XCTAssertEqual(CodexHook.knownSession(usageSessionID: "cur", usageUpdatedAt: started.addingTimeInterval(5), started: started), "cur")
-        XCTAssertEqual(CodexHook.knownSession(usageSessionID: "cur", usageUpdatedAt: nil, started: started), "cur")
-        XCTAssertEqual(CodexHook.knownSession(usageSessionID: "cur", usageUpdatedAt: started, started: nil), "cur")
-        XCTAssertNil(CodexHook.knownSession(usageSessionID: nil, usageUpdatedAt: started, started: started))
-        // Restarted pane P (old usage) and a new pane Q in the same folder: a hook of P's new session is not put on Q.
+        let old = started.addingTimeInterval(-60)
+        // The old Codex's usage is still on the pane after a restart, no file matched: not its session any more.
+        XCTAssertNil(CodexHook.knownSession(usageSessionID: "old", usageUpdatedAt: old, started: started, matchedFile: false))
+        // A resumed session whose file is matched keeps its id, however old its usage.
+        XCTAssertEqual(CodexHook.knownSession(usageSessionID: "old", usageUpdatedAt: old, started: started, matchedFile: true),
+                       "old")
+        XCTAssertEqual(CodexHook.knownSession(usageSessionID: "cur", usageUpdatedAt: started.addingTimeInterval(5),
+                                              started: started, matchedFile: false), "cur")
+        XCTAssertEqual(CodexHook.knownSession(usageSessionID: "cur", usageUpdatedAt: nil, started: started, matchedFile: false),
+                       "cur")
+        XCTAssertNil(CodexHook.knownSession(usageSessionID: nil, usageUpdatedAt: started, started: started, matchedFile: true))
+        // Restarted pane P (old usage) and a new pane Q in the same folder: with the stale session dropped both are
+        // candidates, so a hook of P's new session goes to neither (it waits), never to Q alone.
         let arrived = started.addingTimeInterval(1)
+        let stale = CodexHook.knownSession(usageSessionID: "old", usageUpdatedAt: old, started: started, matchedFile: false)
         let panes: [CodexHook.Pane] = [
-            .init(paneID: "P", cwd: "/w", sessionID: "old", started: started),
+            .init(paneID: "P", cwd: "/w", sessionID: stale, started: started),
             .init(paneID: "Q", cwd: "/w", sessionID: nil, started: started.addingTimeInterval(-0.5)),
         ]
         XCTAssertNil(CodexHook.targetPane(sessionID: "fresh", cwd: "/w", envPane: nil, arrivedAt: arrived, panes: panes))
-        var known = panes
-        known[0].sessionID = CodexHook.knownSession(usageSessionID: "old", usageUpdatedAt: started.addingTimeInterval(-60),
-                                                    started: started)
-        // With the stale session dropped both are candidates: still nobody (two candidates), never Q alone.
-        XCTAssertNil(CodexHook.targetPane(sessionID: "fresh", cwd: "/w", envPane: nil, arrivedAt: arrived, panes: known))
+        XCTAssertNil(CodexHook.lastTryPane(cwd: "/w", arrivedAt: arrived, panes: panes))
     }
 }

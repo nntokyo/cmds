@@ -10,9 +10,11 @@ import Foundation
 /// - Only the state that still holds is delivered: an event is dropped when a later one of the same session (parked,
 ///   or applied at once: `noteApplied`) or a later one on the same pane (`lastHookAt`) exists, so an answered
 ///   `PermissionRequest` does not notify. Dropped working events still count as work (`Replay.worked`).
-/// - Bounded: events older than `maxAge` are dropped, at most `capacity` are kept (first out: events for a directory
-///   with no Codex pane, then the oldest). There is no ignore list: events from Codex sessions in no pane of ours (a
-///   TUI in another terminal sharing the app-server daemon) simply age out, and never keep a later matching event out.
+/// - Bounded: an event that waited `maxAge` gets a last try with the rule from before (`CodexHook.lastTryPane`: the
+///   only pane in its directory without a known session) and is dropped if that fails too; at most `capacity` are
+///   kept (first out: events for a directory with no Codex pane, then the oldest). There is no ignore list: events
+///   from Codex sessions in no pane of ours (a TUI in another terminal sharing the app-server daemon) simply age out,
+///   and never keep a later matching event out.
 ///
 /// A value type; the app keeps one on the main actor.
 public struct CodexHookParking: Sendable {
@@ -61,7 +63,6 @@ public struct CodexHookParking: Sendable {
     /// they would resolve to another pane than this one (the start-time and directory rules can tell them apart);
     /// `lastHookAt` in `replay` covers only the pane this one went to.
     public mutating func noteApplied(sessionID: String?, at date: Date) {
-        prune(now: date)
         guard let sessionID else { return }
         parked.removeAll { $0.payload.sessionID == sessionID && $0.arrivedAt <= date }
     }
@@ -69,7 +70,6 @@ public struct CodexHookParking: Sendable {
     /// An event no pane can be told for yet. `panes`: the Codex panes of the last scan; over `capacity`, events for a
     /// directory none of them is in go first.
     public mutating func park(_ hook: Hook, panes: [CodexHook.Pane] = []) {
-        prune(now: hook.arrivedAt)
         parked.append(hook)
         while parked.count > Self.capacity {
             let orphan = parked.firstIndex { hook in
@@ -81,15 +81,24 @@ public struct CodexHookParking: Sendable {
     }
 
     /// After a metadata scan: the parked events whose pane can now be told, without those a later event supersedes;
-    /// those leave the list, the others wait (until `maxAge`). `lastHookAt`: when each pane's last hook event (as
-    /// applied, by its arrival) was. `envPaneIsOwn`: as for `CodexHook.targetPane`.
-    public mutating func replay(panes: [CodexHook.Pane], lastHookAt: [String: Date], envPaneIsOwn: Bool = false,
+    /// those leave the list, the others wait. An event that has waited `maxAge` gets its last try
+    /// (`CodexHook.lastTryPane`) and leaves the list either way. `lastHookAt`: when each pane's last hook event (as
+    /// applied, by its arrival) was. `servicePanes`: the `CMDS_PANE_ID`s of running Codex services (the app-server
+    /// daemon): an event carrying one of them does not trust it (`CodexHook.targetPane`'s `envPaneIsOwn`).
+    public mutating func replay(panes: [CodexHook.Pane], lastHookAt: [String: Date], servicePanes: Set<String> = [],
                                 now: Date) -> Replay {
-        prune(now: now)
         guard !parked.isEmpty else { return Replay() }
-        let targets = parked.map { hook in
-            CodexHook.targetPane(sessionID: hook.payload.sessionID, cwd: hook.payload.cwd, envPane: hook.envPane,
-                                 arrivedAt: hook.arrivedAt, envPaneIsOwn: envPaneIsOwn, panes: panes)
+        let expired = parked.map { now.timeIntervalSince($0.arrivedAt) > Self.maxAge }
+        let targets = parked.indices.map { index -> String? in
+            let hook = parked[index]
+            let own = hook.envPane.map { !servicePanes.contains($0) } ?? false
+            if let pane = CodexHook.targetPane(sessionID: hook.payload.sessionID, cwd: hook.payload.cwd,
+                                               envPane: hook.envPane, arrivedAt: hook.arrivedAt, envPaneIsOwn: own,
+                                               panes: panes) {
+                return pane
+            }
+            guard expired[index] else { return nil }
+            return CodexHook.lastTryPane(cwd: hook.payload.cwd, arrivedAt: hook.arrivedAt, panes: panes)
         }
         var replay = Replay()
         // `parked` is in arrival order, so the deliveries are too.
@@ -107,25 +116,22 @@ public struct CodexHookParking: Sendable {
                 replay.worked.append(Worked(paneID: paneID, at: hook.arrivedAt))
             }
         }
-        parked = parked.indices.filter { targets[$0] == nil }.map { parked[$0] }
+        parked = parked.indices.filter { targets[$0] == nil && !expired[$0] }.map { parked[$0] }
         return replay
-    }
-
-    /// Drops events older than `maxAge`.
-    private mutating func prune(now: Date) {
-        parked.removeAll { now.timeIntervalSince($0.arrivedAt) > Self.maxAge }
     }
 }
 
 extension AgentSignals {
     /// Whether a parked `PermissionRequest` / `Stop` (`state`) applied now still deserves its notification: not when
-    /// the user typed into the pane after it arrived (`keyInputAt`: the prompt was answered), nor when later evidence
-    /// (the title spinner, a usage change) shows the agent working since.
-    public func notificationHolds(state: HookState, arrivedAt: Date, now: Date) -> Bool {
-        if let keyInputAt, keyInputAt > arrivedAt { return false }
+    /// the user typed into the pane clearly after it arrived (more than a second: `paneDidReceiveKeyInput` spares the
+    /// same), nor when the agent shows work clearly after it (the title spinner, a usage change, more than
+    /// `reportGrace`: Codex runs these hooks while its spinner still turns).
+    public func notificationHolds(state: HookState, arrivedAt: Date) -> Bool {
+        if let keyInputAt, keyInputAt > arrivedAt.addingTimeInterval(1) { return false }
         var applied = self
         applied.hook = state
         applied.hookAt = arrivedAt
-        return applied.activity(at: now) != .busy
+        if let busy = applied.lastBusyAt, busy > arrivedAt.addingTimeInterval(Self.reportGrace) { return false }
+        return true
     }
 }

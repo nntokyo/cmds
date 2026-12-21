@@ -22,8 +22,8 @@ final class CodexHookParkingTests: XCTestCase {
     private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
 
     private func deliveries(_ parking: inout CodexHookParking, _ panes: [CodexHook.Pane], lastHookAt: [String: Date] = [:],
-                            envPaneIsOwn: Bool = false, now seconds: TimeInterval) -> [CodexHookParking.Delivery] {
-        parking.replay(panes: panes, lastHookAt: lastHookAt, envPaneIsOwn: envPaneIsOwn, now: at(seconds)).deliveries
+                            servicePanes: Set<String> = [], now seconds: TimeInterval) -> [CodexHookParking.Delivery] {
+        parking.replay(panes: panes, lastHookAt: lastHookAt, servicePanes: servicePanes, now: at(seconds)).deliveries
     }
 
     func testEventBeforeTheFirstScanReachesTheNewPane() {
@@ -41,14 +41,36 @@ final class CodexHookParkingTests: XCTestCase {
         XCTAssertTrue(parking.parked.isEmpty)
     }
 
-    func testNewSessionNextToAKnownOneWaitsForItsSession() {
+    func testNewSessionNextToAPaneHoldingItsFilesWaitsForItsSession() {
         var parking = CodexHookParking()
         parking.park(hook("Stop", session: "fresh", at: 0))
-        // The older pane may have run `/new`: neither pane yet.
-        XCTAssertTrue(deliveries(&parking, [pane("old", session: "s-old", started: -900), pane("new", started: -2)], now: 2).isEmpty)
+        // The older pane holds its own files and may have run `/new`: neither pane yet.
+        let old = CodexHook.Pane(paneID: "old", cwd: "/w", sessionID: "s-old", started: at(-900), holdsOwnFiles: true)
+        XCTAssertTrue(deliveries(&parking, [old, pane("new", started: -2)], now: 2).isEmpty)
         // The next scan matched the new session file to the new pane.
-        let known = [pane("old", session: "s-old", started: -900), pane("new", session: "fresh", started: -2)]
-        XCTAssertEqual(deliveries(&parking, known, now: 4).map(\.paneID), ["new"])
+        XCTAssertEqual(deliveries(&parking, [old, pane("new", session: "fresh", started: -2)], now: 4).map(\.paneID), ["new"])
+    }
+
+    func testNewSessionNextToADaemonPaneGoesToTheNewPaneAtOnce() {
+        var parking = CodexHookParking()
+        parking.park(hook("UserPromptSubmit", session: "fresh", at: 0))
+        let found = deliveries(&parking, [pane("old", session: "s-old", started: -900), pane("new", started: -2)], now: 2)
+        XCTAssertEqual(found.map(\.paneID), ["new"])
+    }
+
+    func testEventWhoseSessionNeverBecomesKnownGetsTheLastTryAtMaxAge() {
+        var parking = CodexHookParking()
+        parking.park(hook("PermissionRequest", session: "fresh", at: 0))
+        let old = CodexHook.Pane(paneID: "old", cwd: "/w", sessionID: "s-old", started: at(-900), holdsOwnFiles: true)
+        let panes = [old, pane("new", started: -2)]
+        XCTAssertTrue(deliveries(&parking, panes, now: 2).isEmpty)
+        XCTAssertTrue(deliveries(&parking, panes, now: CodexHookParking.maxAge).isEmpty)
+        XCTAssertEqual(parking.parked.count, 1)
+        // Waited maxAge: the rule from before #1162 (the only new pane, ignoring known ones).
+        let last = deliveries(&parking, panes, now: CodexHookParking.maxAge + 1)
+        XCTAssertEqual(last.map(\.paneID), ["new"])
+        XCTAssertEqual(last.first?.hook.arrivedAt, at(0))
+        XCTAssertTrue(parking.parked.isEmpty)
     }
 
     func testNotDeliveredToACodexStartedAfterTheEvent() {
@@ -69,10 +91,13 @@ final class CodexHookParkingTests: XCTestCase {
         var parking = CodexHookParking()
         parking.park(hook("PermissionRequest", session: "new", env: "a", at: 0))
         let panes = [pane("a", started: -5), pane("b", started: -1)]
-        XCTAssertTrue(deliveries(&parking, panes, envPaneIsOwn: false, now: 2).isEmpty)
+        // A Codex service (the app-server daemon) was started from pane a: its variable says nothing of the hook.
+        XCTAssertTrue(deliveries(&parking, panes, servicePanes: ["a"], now: 2).isEmpty)
         XCTAssertEqual(parking.parked.count, 1)
-        // Without a daemon the environment is the hook's own.
-        XCTAssertEqual(deliveries(&parking, panes, envPaneIsOwn: true, now: 4).map(\.paneID), ["a"])
+        // A daemon started elsewhere (without a pane) or none: the environment is the hook's own.
+        XCTAssertEqual(deliveries(&parking, panes, servicePanes: ["zz"], now: 4).map(\.paneID), ["a"])
+        parking.park(hook("Stop", session: "new2", env: nil, at: 5))
+        XCTAssertTrue(deliveries(&parking, panes, now: 6).isEmpty, "no environment pane: two candidates")
     }
 
     func testAnsweredPermissionRequestDoesNotNotify() {
@@ -181,27 +206,34 @@ final class CodexHookParkingTests: XCTestCase {
         XCTAssertEqual(full.parked.first?.payload.sessionID, "s1")
     }
 
-    func testNotificationHoldsUnlessThePaneWorkedOrWasAnsweredSince() {
+    func testNotificationHoldsUnlessThePaneWorkedOrWasAnsweredClearlyAfter() {
         var signals = AgentSignals()
         signals.hookBusyFollowsSpinner = true
         // Nothing after the event: the PermissionRequest still holds.
-        XCTAssertTrue(signals.notificationHolds(state: .needsInput, arrivedAt: at(0), now: at(2)))
-        // Typing before it does not answer it; typing after does.
+        XCTAssertTrue(signals.notificationHolds(state: .needsInput, arrivedAt: at(0)))
+        // Typing before it, or within a second of it, does not answer it; typing later does.
         signals.keyInputAt = at(-1)
-        XCTAssertTrue(signals.notificationHolds(state: .needsInput, arrivedAt: at(0), now: at(2)))
-        signals.keyInputAt = at(1)
-        XCTAssertFalse(signals.notificationHolds(state: .needsInput, arrivedAt: at(0), now: at(2)))
-        XCTAssertFalse(signals.notificationHolds(state: .finished, arrivedAt: at(0), now: at(2)))
+        XCTAssertTrue(signals.notificationHolds(state: .needsInput, arrivedAt: at(0)))
+        signals.keyInputAt = at(0.8)
+        XCTAssertTrue(signals.notificationHolds(state: .needsInput, arrivedAt: at(0)))
+        signals.keyInputAt = at(1.5)
+        XCTAssertFalse(signals.notificationHolds(state: .needsInput, arrivedAt: at(0)))
+        XCTAssertFalse(signals.notificationHolds(state: .finished, arrivedAt: at(0)))
         signals.keyInputAt = nil
-        // The title spinner ran after it (the prompt was answered and Codex works).
+        // Codex runs the hook while its spinner still turns: frames up to `reportGrace` after it do not count.
         signals.titleGlyph = .busy
-        signals.titleChangedAt = at(1)
+        signals.titleChangedAt = at(-5)
+        signals.titleAnimatedAt = at(0.01)
+        XCTAssertTrue(signals.notificationHolds(state: .needsInput, arrivedAt: at(0)))
         signals.titleAnimatedAt = at(1.5)
-        XCTAssertFalse(signals.notificationHolds(state: .needsInput, arrivedAt: at(0), now: at(2)))
-        // Spinner frames from before the event do not count.
-        signals.titleChangedAt = at(-3)
+        XCTAssertTrue(signals.notificationHolds(state: .finished, arrivedAt: at(0)))
+        // Frames clearly after it: the prompt was answered and Codex works again.
+        signals.titleAnimatedAt = at(AgentSignals.reportGrace + 0.5)
+        XCTAssertFalse(signals.notificationHolds(state: .needsInput, arrivedAt: at(0)))
+        // A usage change clearly after it too.
         signals.titleAnimatedAt = at(-2)
         signals.titleGlyph = nil
-        XCTAssertTrue(signals.notificationHolds(state: .finished, arrivedAt: at(0), now: at(2)))
+        signals.reportChangedAt = at(4)
+        XCTAssertFalse(signals.notificationHolds(state: .finished, arrivedAt: at(0)))
     }
 }

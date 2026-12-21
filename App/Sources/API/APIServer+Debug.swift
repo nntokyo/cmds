@@ -379,13 +379,16 @@ extension APIServer {
             connection.reply(id: id, result: ["session": pane.agentSession.map { .string($0.sessionID) } ?? .null])
         case "debug.codex_hooks":
             // Tests only (#1162): Codex hook events waiting for their pane, the panes the last scan saw running Codex
-            // (folder, start of their Codex as seconds since 1970) and whether it saw a Codex app-server daemon.
+            // (folder, start of their Codex as seconds since 1970) and the panes Codex services (app-server daemon)
+            // were started from.
             let panes: [JSONValue] = controller.codexPanes.values.sorted { $0.paneID < $1.paneID }.map { pane in
                 .object(["pane": .string(pane.paneID), "cwd": pane.cwd.map(JSONValue.string) ?? .null,
                          "started": pane.started.map { .number($0.timeIntervalSince1970) } ?? .null])
             }
             connection.reply(id: id, result: ["parked": .number(Double(controller.codexHookParking.parked.count)),
-                                              "panes": .array(panes), "service": .bool(controller.codexServiceRunning)])
+                                              "panes": .array(panes),
+                                              "servicePanes": .array(controller.codexServicePanes.sorted()
+                                                                        .map(JSONValue.string))])
         case "debug.schedule_run_now_notice":
             // Tests only: the missed notification's Run Now, as AppDelegate does it.
             controller.scheduleRunner.runFromMissedNotice(id: try params.required("id"))

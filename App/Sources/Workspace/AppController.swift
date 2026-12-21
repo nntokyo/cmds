@@ -94,8 +94,9 @@ final class AppController {
     /// The last metadata scan's panes running Codex, with the working directory and start of their Codex (sessions
     /// are filled in from the panes' usage when a hook arrives): where Codex hook events may go (`codexHook`).
     var codexPanes: [String: CodexHook.Pane] = [:]
-    /// The last scan saw a Codex app-server daemon: hooks' `CMDS_PANE_ID` may be the daemon's, not their pane's.
-    var codexServiceRunning = false
+    /// The `CMDS_PANE_ID`s of the Codex services (app-server daemon) the last scan saw: a hook carrying one of them
+    /// may be the daemon's, not its own pane's.
+    var codexServicePanes: Set<String> = []
     /// Codex hook events that arrived before their pane was known, retried after each scan (#1162).
     var codexHookParking = CodexHookParking()
     /// A usage refresh is pending (`scheduleAgentRefresh`, AppController+Agents).

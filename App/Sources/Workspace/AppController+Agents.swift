@@ -148,8 +148,10 @@ extension AppController {
         guard let payload = CodexHook.payload(fromForwarded: input) else { return }
         let now = Date()
         let panes = codexHookPanes()
+        // A `CMDS_PANE_ID` a Codex service (the app-server daemon) was started from may be the daemon's.
+        let envPaneIsOwn = paneID.map { !codexServicePanes.contains($0) } ?? false
         guard let target = CodexHook.targetPane(sessionID: payload.sessionID, cwd: payload.cwd, envPane: paneID,
-                                                arrivedAt: now, envPaneIsOwn: !codexServiceRunning, panes: panes) else {
+                                                arrivedAt: now, envPaneIsOwn: envPaneIsOwn, panes: panes) else {
             codexHookParking.park(.init(payload: payload, envPane: paneID, arrivedAt: now), panes: panes)
             return
         }
@@ -163,10 +165,11 @@ extension AppController {
     private func codexHookPanes() -> [CodexHook.Pane] {
         codexPanes.values.map { known in
             var pane = known
-            let usage = self.pane(id: known.paneID)?.agentUsage
+            let live = self.pane(id: known.paneID)
+            let usage = live?.agentUsage
             pane.sessionID = usage?.agent == .codex
                 ? CodexHook.knownSession(usageSessionID: usage?.sessionID, usageUpdatedAt: usage?.updatedAt,
-                                         started: known.started)
+                                         started: known.started, matchedFile: live?.codexRolloutPath != nil)
                 : nil
             return pane
         }
@@ -178,7 +181,7 @@ extension AppController {
         var lastHookAt: [String: Date] = [:]
         for id in codexPanes.keys { lastHookAt[id] = pane(id: id)?.agentSignals.hookAt }
         let replay = codexHookParking.replay(panes: codexHookPanes(), lastHookAt: lastHookAt,
-                                             envPaneIsOwn: !codexServiceRunning, now: now)
+                                             servicePanes: codexServicePanes, now: now)
         // Superseded working events: the pane still worked then (`workedSince`, the queue's prompt check).
         for worked in replay.worked {
             guard let pane = pane(id: worked.paneID) else { continue }
@@ -200,7 +203,7 @@ extension AppController {
         }
         var notification = payload.event.notification
         // A parked event the user has answered since (typed into the pane), or after which the pane shows working.
-        if arrivedAt < now, !pane.agentSignals.notificationHolds(state: state, arrivedAt: arrivedAt, now: now) {
+        if arrivedAt < now, !pane.agentSignals.notificationHolds(state: state, arrivedAt: arrivedAt) {
             notification = nil
         }
         noteHook(pane, state: state, notification: notification, at: arrivedAt, now: now)
@@ -361,9 +364,10 @@ extension AppController {
             // Schedules that follow Codex's limit (ScheduleRunner).
             if resetChanged { NotificationCenter.default.post(name: Self.codexLimitsDidChange, object: nil) }
         }
-        codexServiceRunning = codex.serviceRunning
+        codexServicePanes = codex.servicePanes
         codexPanes = Dictionary(uniqueKeysWithValues: codex.panes.map {
-            ($0, CodexHook.Pane(paneID: $0, cwd: codex.directories[$0], sessionID: nil, started: codex.started[$0]))
+            ($0, CodexHook.Pane(paneID: $0, cwd: codex.directories[$0], sessionID: nil, started: codex.started[$0],
+                                holdsOwnFiles: codex.panesHoldingFiles.contains($0)))
         })
         for workspace in workspaces {
             for pane in workspace.orderedPanes where pane.kind == .terminal {
