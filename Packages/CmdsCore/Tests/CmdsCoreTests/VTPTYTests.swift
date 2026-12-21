@@ -149,7 +149,8 @@ final class VTPTYTests: XCTestCase {
                                     workingDirectory: nil, size: VTPTYSize(rows: 5, columns: 20))
         let pid = pty!.pid
         pty = nil
-        let deadline = Date().addingTimeInterval(5)
+        // Generous: on a Mac busy with builds (load averages in the hundreds) the reaper can take seconds to run.
+        let deadline = Date().addingTimeInterval(30)
         var gone = false
         while Date() < deadline {
             // kill(pid, 0) fails with ESRCH only once the process is reaped (a zombie still exists).
