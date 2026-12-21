@@ -250,7 +250,9 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     private func frameImage(_ picture: Picture, _ key: FrameKey) -> NSImage {
         let size = MenuBarIcon.statusSize(needingUser: picture.needingUser, working: picture.working)
         return NSImage(size: size, flipped: false) { [weak self] rect in
-            if let bitmap = self?.bitmap(picture, key) {
+            // The bitmap cache is the main thread's: drawn elsewhere (AppKit does not promise the main thread for
+            // image drawing), the frame is drawn directly.
+            if Thread.isMainThread, let bitmap = self?.bitmap(picture, key) {
                 bitmap.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             } else {
                 MenuBarIcon.drawStatus(needingUser: picture.needingUser, working: picture.working,
