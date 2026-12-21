@@ -8,6 +8,8 @@ struct CodexProcess: Sendable {
     var started: Date
     /// Our pane running this session process; nil for shared services.
     var paneID: String?
+    /// A service's `CMDS_PANE_ID`: the pane it was started from (its sessions' hooks carry it, #1162).
+    var environmentPaneID: String? = nil
     /// `codex app-server` daemon (or another server running sessions for clients).
     var isService: Bool
     var cwd: String?
@@ -54,6 +56,13 @@ struct CodexWatchResult: Sendable {
     var panes: Set<String> = []
     /// Working directory of each such pane's Codex, when known (matches hook payloads to panes).
     var directories: [String: String] = [:]
+    /// Start of each such pane's Codex process: a hook event that arrived before it is not that pane's (#1162).
+    var started: [String: Date] = [:]
+    /// The `CMDS_PANE_ID`s of running Codex services (the app-server daemon): hooks of the sessions it runs carry
+    /// that pane, the one that started it, instead of their own (#1162).
+    var servicePanes: Set<String> = []
+    /// Panes whose Codex holds its own session files (not through the daemon).
+    var panesHoldingFiles: Set<String> = []
     /// Usage per pane, once its session file has a usage event.
     var usage: [String: AgentUsage] = [:]
     /// The session file matched to each pane (`CodexSessionMatcher`): what its chat view shows (#593).
@@ -121,6 +130,7 @@ final class CodexSessionWatcher: @unchecked Sendable {
     /// also later, when no pane holds them any more.
     func update(_ processes: [CodexProcess], localPanes: Set<String> = [], now: Date = Date()) -> CodexWatchResult {
         var (result, read) = updatePanes(processes, localPanes: localPanes)
+        result.servicePanes = Set(processes.filter(\.isService).compactMap(\.environmentPaneID))
         result.limits = Self.newer(recentLimits(now: now, skipping: read.union(localFiles)), than: result.limits)
         return result
     }
@@ -174,7 +184,10 @@ final class CodexSessionWatcher: @unchecked Sendable {
         let known = held.union(shared)
         files = files.filter { known.contains($0.key) }
 
-        var result = CodexWatchResult(panes: Set(panes.keys), directories: panes.compactMapValues(\.cwd))
+        var result = CodexWatchResult(panes: Set(panes.keys), directories: panes.compactMapValues(\.cwd),
+                                      started: panes.mapValues(\.started),
+                                      panesHoldingFiles: Set(panes.values.filter { !$0.openFiles.isEmpty }
+                                                                .map(\.paneID)))
         for (paneID, path) in CodexSessionMatcher.match(panes: Array(panes.values), files: candidates) {
             guard let state = files[path] else { continue }
             result.paths[paneID] = path

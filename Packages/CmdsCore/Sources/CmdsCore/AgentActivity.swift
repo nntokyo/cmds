@@ -110,6 +110,8 @@ public struct AgentSignals: Equatable, Sendable {
     /// Busy from a hook lasts only while the title spinner runs (Codex): a turn that ends without a `Stop` hook (a usage
     /// limit or an error stops it) shows as idle once the spinner has stopped, not after `busyTimeout`.
     public var hookBusyFollowsSpinner = false
+    /// The user last typed into the pane (an answered prompt: a parked Codex notification no longer holds, #1162).
+    public var keyInputAt: Date?
 
     public init() {}
 

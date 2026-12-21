@@ -339,7 +339,8 @@ final class ProcessScanner: @unchecked Sendable {
             if role == .session && pane == nil { continue } // a session in another terminal app or instance
             codexProcesses.append(CodexProcess(
                 pid: candidate.pid, started: Date(timeIntervalSince1970: Double(candidate.start) / 1_000_000),
-                paneID: role == .session ? pane : nil, isService: role == .service,
+                paneID: role == .session ? pane : nil,
+                environmentPaneID: role == .service ? candidate.facts.paneID : nil, isService: role == .service,
                 cwd: role == .session ? currentDirectory(pid: candidate.pid) : nil,
                 rolloutFiles: rolloutFiles(pid: candidate.pid)))
         }

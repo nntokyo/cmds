@@ -418,9 +418,9 @@ final class Pane {
         }
     }
 
-    func setAttention(_ lit: Bool, level: NotificationLevel = .info) {
+    func setAttention(_ lit: Bool, level: NotificationLevel = .info, at date: Date = Date()) {
         attention = lit
-        attentionDate = lit ? Date() : nil
+        attentionDate = lit ? date : nil
         container.attentionIsError = lit && level == .error
         container.attention = lit
     }

@@ -278,7 +278,7 @@ Code: `Workspace/MetadataMonitor.swift`, `SystemSampler.swift`; math in `CmdsCor
   refreshed when that scan is applied. In practice the 6 s pace is rare: agents' hooks and status-line reports,
   CLI/MCP polling and an open Codex pane all keep the 2 s pace; it applies to a Mac where cmds sits unseen with idle
   agents. A pane running Codex keeps the 2 s pace, so a Codex hook waits for the scan that finds a new Codex no
-  longer than before.
+  longer than before (see "Codex hooks" under Agent usage).
 - While the main window is covered the sidebar rows skip the samples and catch up when it shows
   (`SidebarViewController.updateRowsIfStale`). The rows' agent and account-limit tooltips are built again only when
   what they say changes (`Memo`; the limit lines' time-dependent parts from `AgentFormat.limitLinesClock`: whole
@@ -315,6 +315,28 @@ Code: `CmdsCore/AgentUsage.swift`, `AgentFormat.swift`, `ClaudeStatusLine.swift`
   write, for resumed sessions). Files are read only when size/mtime change, only the appended bytes (≤ 256 KB tail);
   only lines mentioning `token_count`/`turn_context` are decoded, into types holding just the usage fields. Context
   % uses Codex's own formula (12k baseline). Usage is dropped when the pane has no Codex process left.
+- Codex hooks (`cmds hook codex` → `agent.codex_hook`, `AppController.codexHook`, `CmdsCore/Client/CodexHook.swift`,
+  `CodexHookParking.swift`, #1162). Only panes whose Codex started before the event arrived count (the scan carries
+  each pane's Codex start time, `CodexWatchResult.started`), so an event never lands on a Codex started later in the
+  folder or on a later `codex resume` of its session. A pane's session is its Codex usage's, unless no session
+  file is matched to it and that usage is older than its Codex (`CodexHook.knownSession`: a restarted Codex). The event goes to (1) the pane whose session
+  it names; (2) its `CMDS_PANE_ID` pane in its folder, unless a running Codex service (the app-server daemon) was
+  started from that pane (`CodexWatchResult.servicePanes`): hooks of TUIs on the shared daemon carry the daemon's
+  variable; a daemon started outside cmds carries none; and only when that pane has no known session or holds its own
+  session files; (3) the only pane in its folder without a known session,
+  unless a pane there that holds its own session files runs a known session (that one may have run `/new`; on the
+  daemon a new session file goes to the newest pane anyway). Otherwise it is parked and retried after each scan with
+  its own arrival time, then applied with that time (hook, working and notification dates). After 10 s it gets a
+  last try with the rule from before (`CodexHook.lastTryPane`: among the panes in its folder without a known
+  session that started before it, its `CMDS_PANE_ID` pane, else the only one) and is dropped only if that fails too. Of parked events only the state that still holds
+  is applied: none older than a later event of the same session (parked, or applied at once) or on the same pane;
+  superseded working events still count as work (`workingHookAt`); a parked `PermissionRequest` / `Stop` does not
+  notify when the user typed into the pane more than a second after it arrived or the pane shows work more than
+  3 s after it (`AgentSignals.notificationHolds`: Codex runs these hooks while its spinner still turns). Parking asks
+  for no scan (the 2 s pace while a Codex pane exists, or a socket request in the last 30 s, bounds the wait); at
+  most 32 events wait (first out: events for a folder with no Codex pane, then ones a later event of their session
+  supersedes, then working events, then the oldest), with no ignore list. Events whose pane is
+  known are applied at once, never parked; one for a pane closed since the scan is dropped.
 - Codex account limits (#227): `token_count` events whose windows are null keep the known ones; a `task_complete`
   / `error` event with `codex_error_info: usage_limit_exceeded` (lines found by that marker) sets
   `Snapshot.limitReached` with the reset parsed from the message (`CodexRollout.limitReset`, local time) and is

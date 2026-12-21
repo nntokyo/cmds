@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Codex (#1162): a Codex approval request or finished turn that came right after Codex started, or right after
+  `/new`, before cmds had seen that Codex, was lost: no "needs you" banner, sound or dock badge. cmds now holds such
+  an event for up to 10 seconds and shows it on the right pane as soon as it finds that Codex, usually within
+  2 seconds. It never goes to a Codex started after the event, and a request you already answered does not notify.
+
 ## [0.167.0] - 2026-12-21
 
 ### Changed

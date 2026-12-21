@@ -141,17 +141,59 @@ extension AppController {
 
     /// `agent.codex_hook`: a Codex hook payload as `cmds hook codex` forwards it. Codex runs hooks with its own
     /// environment, the shared app-server daemon's for most TUIs, so `paneID` (its `CMDS_PANE_ID`) is only a hint:
-    /// the pane is the one running that Codex session (`CodexHook.targetPane`). Events no pane can be told for are
+    /// the pane is the one running that Codex session (`CodexHook.targetPane`). An event no pane can be told for yet
+    /// (a Codex the scan has not seen, a new session) waits for the next scans (`CodexHookParking`, #1162), then is
     /// dropped. PermissionRequest / Stop notify; every event updates the pane's agent state.
     func codexHook(paneID: String?, input: JSONValue) throws {
         guard let payload = CodexHook.payload(fromForwarded: input) else { return }
-        let panes = codexPaneDirectories.map { id, cwd in
-            CodexHook.Pane(paneID: id, cwd: cwd,
-                           sessionID: self.pane(id: id).flatMap { $0.agentUsage?.agent == .codex ? $0.agentUsage?.sessionID : nil })
-        }
-        guard let target = CodexHook.targetPane(sessionID: payload.sessionID, cwd: payload.cwd, envPane: paneID, panes: panes),
-              let pane = pane(id: target) else { return }
         let now = Date()
+        let panes = codexHookPanes()
+        // A `CMDS_PANE_ID` a Codex service (the app-server daemon) was started from may be the daemon's.
+        let envPaneIsOwn = paneID.map { !codexServicePanes.contains($0) } ?? false
+        guard let target = CodexHook.targetPane(sessionID: payload.sessionID, cwd: payload.cwd, envPane: paneID,
+                                                arrivedAt: now, envPaneIsOwn: envPaneIsOwn, panes: panes) else {
+            codexHookParking.park(.init(payload: payload, envPane: paneID, arrivedAt: now), panes: panes)
+            return
+        }
+        guard let pane = pane(id: target) else { return } // closed since the scan
+        codexHookParking.noteApplied(sessionID: payload.sessionID, at: now)
+        applyCodexHook(payload, to: pane, arrivedAt: now, now: now)
+    }
+
+    /// The panes running Codex as of the last scan, with the session each is known to run (not the one of a Codex
+    /// that ran in the pane before this one: `CodexHook.knownSession`).
+    private func codexHookPanes() -> [CodexHook.Pane] {
+        codexPanes.values.map { known in
+            var pane = known
+            let live = self.pane(id: known.paneID)
+            let usage = live?.agentUsage
+            pane.sessionID = usage?.agent == .codex
+                ? CodexHook.knownSession(usageSessionID: usage?.sessionID, usageUpdatedAt: usage?.updatedAt,
+                                         started: known.started, matchedFile: live?.codexRolloutPath != nil)
+                : nil
+            return pane
+        }
+    }
+
+    /// After a scan: parked Codex hook events whose pane is now known, each with the time it arrived.
+    private func replayCodexHooks(now: Date) {
+        guard !codexHookParking.parked.isEmpty else { return }
+        var lastHookAt: [String: Date] = [:]
+        for id in codexPanes.keys { lastHookAt[id] = pane(id: id)?.agentSignals.hookAt }
+        let replay = codexHookParking.replay(panes: codexHookPanes(), lastHookAt: lastHookAt,
+                                             servicePanes: codexServicePanes, now: now)
+        // Superseded working events: the pane still worked then (`workedSince`, the queue's prompt check).
+        for worked in replay.worked {
+            guard let pane = pane(id: worked.paneID) else { continue }
+            pane.agentSignals.workingHookAt = max(pane.agentSignals.workingHookAt ?? .distantPast, worked.at)
+        }
+        for delivery in replay.deliveries {
+            guard let pane = pane(id: delivery.paneID) else { continue }
+            applyCodexHook(delivery.hook.payload, to: pane, arrivedAt: delivery.hook.arrivedAt, now: now)
+        }
+    }
+
+    private func applyCodexHook(_ payload: CodexHook.Payload, to pane: Pane, arrivedAt: Date, now: Date) {
         pane.agentSignals.hookBusyFollowsSpinner = true
         let state: AgentSignals.HookState
         switch payload.event {
@@ -159,7 +201,12 @@ extension AppController {
         case .finished, .interrupted: state = .finished
         case .working: state = .busy
         }
-        noteHook(pane, state: state, notification: payload.event.notification, now: now)
+        var notification = payload.event.notification
+        // A parked event the user has answered since (typed into the pane), or after which the pane shows working.
+        if arrivedAt < now, !pane.agentSignals.notificationHolds(state: state, arrivedAt: arrivedAt) {
+            notification = nil
+        }
+        noteHook(pane, state: state, notification: notification, at: arrivedAt, now: now)
     }
 
     /// Something waits for the metadata scan's figures (#1158): an agent at work, a Codex (its state comes from the
@@ -176,20 +223,22 @@ extension AppController {
     }
 
     /// Records a hook's state for the pane (nil: the agent ended): working again clears an older notification; a
-    /// notification raises attention.
-    private func noteHook(_ pane: Pane, state: AgentSignals.HookState?, notification: ClaudeHook.Notification?, now: Date) {
+    /// notification raises attention. `at`: when the event arrived (earlier than `now` for a parked Codex event).
+    private func noteHook(_ pane: Pane, state: AgentSignals.HookState?, notification: ClaudeHook.Notification?,
+                          at: Date? = nil, now: Date) {
+        let at = at ?? now
         // The agent moved on: the screens kept for periodic checks are read again (#1158).
         pane.chatScreenCache.reset()
         pane.limitScreenCache.reset()
         pane.agentSignals.hook = state
-        pane.agentSignals.hookAt = now
+        pane.agentSignals.hookAt = at
         if state == .busy {
-            pane.agentSignals.workingHookAt = now
-            clearNotification(of: pane, before: now)
+            pane.agentSignals.workingHookAt = at
+            clearNotification(of: pane, before: at)
         }
         if let notification {
             updateAgentActivity(pane, now: now, emitChange: false)
-            raiseAttention(pane: pane, title: notification.title, body: notification.body)
+            raiseAttention(pane: pane, title: notification.title, body: notification.body, date: at)
         } else {
             updateAgentActivity(pane, now: now)
         }
@@ -212,6 +261,7 @@ extension AppController {
 
     /// The user typed in the pane: its notification has been seen (attention is already cleared by focusing).
     func paneDidReceiveKeyInput(_ pane: Pane) {
+        pane.agentSignals.keyInputAt = Date()
         if pane.ssh != nil { sshKeyPressed(pane) }
         // Not one that arrived while typing (the user may not have read it yet).
         clearNotification(of: pane, before: Date().addingTimeInterval(-1))
@@ -314,7 +364,11 @@ extension AppController {
             // Schedules that follow Codex's limit (ScheduleRunner).
             if resetChanged { NotificationCenter.default.post(name: Self.codexLimitsDidChange, object: nil) }
         }
-        codexPaneDirectories = Dictionary(uniqueKeysWithValues: codex.panes.map { ($0, codex.directories[$0]) })
+        codexServicePanes = codex.servicePanes
+        codexPanes = Dictionary(uniqueKeysWithValues: codex.panes.map {
+            ($0, CodexHook.Pane(paneID: $0, cwd: codex.directories[$0], sessionID: nil, started: codex.started[$0],
+                                holdsOwnFiles: codex.panesHoldingFiles.contains($0)))
+        })
         for workspace in workspaces {
             for pane in workspace.orderedPanes where pane.kind == .terminal {
                 pane.codexRolloutPath = codex.paths[pane.id]
@@ -367,6 +421,8 @@ extension AppController {
                 if appearedOrGone { emit(.pane(workspaceID: workspace.id, paneID: pane.id)) }
             }
         }
+        // Codex hook events that came before this scan saw their pane (#1162).
+        replayCodexHooks(now: now)
         // Claude Code that runs without reporting (AppController+SilentClaude, #360).
         checkSilentClaudes(now: now)
     }
