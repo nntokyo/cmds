@@ -7,9 +7,11 @@ public enum ChatExport {
     /// Longest tool result (or command output) written per item: its start and end (#1028).
     public static let resultLimit = 4_000
 
+    /// `header` false: without the title and export line (a copy of some messages, #1028), starting at the first
+    /// message's heading.
     public static func markdown(items: [ChatTranscript.Item], times: [Date?] = [], agent: String,
-                                title: String? = nil, exported: Date = Date()) -> String {
-        var out: [String] = ["# " + (title ?? "\(agent) chat"), "", "_Exported \(stamp(exported))._"]
+                                title: String? = nil, exported: Date = Date(), header: Bool = true) -> String {
+        var out: [String] = header ? ["# " + (title ?? "\(agent) chat"), "", "_Exported \(stamp(exported))._"] : []
         func heading(_ who: String, _ index: Int) {
             let time = times.indices.contains(index) ? times[index].map { " · " + stamp($0) } ?? "" : ""
             out += ["", "## \(who)\(time)", ""]
@@ -55,6 +57,7 @@ public enum ChatExport {
                 out += ["", "_" + clean(text).replacingOccurrences(of: "\n", with: " ") + "_"]
             }
         }
+        if !header { out = Array(out.drop { $0.isEmpty }) }
         return out.joined(separator: "\n") + "\n"
     }
 

@@ -477,7 +477,7 @@ extension APIServer {
             let copyTexts = try params.bool("copy") ?? false, showAll = try params.bool("show_all") ?? false
             let textSize = try params.string("text_size") // "bigger" / "smaller" / "actual", as ⌘+ / ⌘− / ⌘0
             // `find`: text typed into the chat's find bar (opened as ⌘F does); `find_next`: ⌘G presses (negative: ⇧⌘G).
-            let findText = try params.string("find"), findNext = try params.int("find_next") ?? 0
+            let findText = try params.string("find"), findNext = try params.signedInt("find_next") ?? 0
             // `keys`: "esc" / "up" / "down" / "tab" / "pageup" / "pagedown" / "home" / "end" / "1"…"9" pressed in the chat's window, through NSApp.sendEvent (monitors, the
             // first responder's key handling), one after another; also "space", "shift-space", "left", "right", "cmd-a", letters "a"…"z",
             // and "select" (not a key: the last text's first 4 characters selected, as a drag does, #1028).
@@ -487,6 +487,10 @@ extension APIServer {
             let copyButtons = try params.bool("copy_buttons") ?? false, hover = try params.bool("hover") ?? false
             // `export`: the conversation's Markdown written to this path, as Export Chat does.
             let exportPath = try params.string("export")
+            // `context_menu`: a right-click on the shown message at this index of the shown ones (the view's menu, as
+            // the click gets it); returns its titles and, with `context_pick` (a title), what that item copied
+            // (into a private pasteboard).
+            let contextMenu = try params.int("context_menu"), contextPick = try params.string("context_pick")
             // `paste_files` (paths) or `paste_png` (base64): pasted from a private pasteboard, never the clipboard.
             let pasteFiles = try params.stringArray("paste_files"), pastePNG = try params.string("paste_png")
             Task { @MainActor in
@@ -497,7 +501,8 @@ extension APIServer {
                                                         pasteFiles: pasteFiles, pastePNG: pastePNG,
                                                         width: width, top: top, copyTexts: copyTexts, showAll: showAll, textSize: textSize,
                                                         findText: findText, findNext: findNext, keys: keys,
-                                                        copyButtons: copyButtons, hover: hover, exportPath: exportPath)
+                                                        copyButtons: copyButtons, hover: hover, exportPath: exportPath,
+                                                        contextMenu: contextMenu, contextPick: contextPick)
                 }
             }
         case "debug.menubar_animation":

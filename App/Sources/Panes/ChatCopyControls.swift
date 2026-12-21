@@ -157,6 +157,16 @@ final class CopyRow: NSView {
                 })
             }
         }
+        // The chat's copies of several messages (#1028), as on a right-click: the chat found when used.
+        for (title, fromHere) in [(ChatTranscriptView.copyFromHereTitle, true), (ChatTranscriptView.copyConversationTitle, false)] {
+            actions.append(NSAccessibilityCustomAction(name: title) { [weak self] in
+                guard let self, let chat = ChatTranscriptView.enclosing(self) else { return false }
+                let index = fromHere ? chat.itemIndex(of: self) : 0
+                guard let index else { return false }
+                ChatCopyControls.write(chat.markdown(from: index))
+                return true
+            })
+        }
         field?.setAccessibilityCustomActions(actions)
     }
 
