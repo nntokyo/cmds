@@ -227,12 +227,13 @@ final class CopyRow: NSView {
         var copied: [String] = []
         let field = content as? ChatReplyField
         field?.layoutSubtreeIfNeeded()
+        let shown = field?.showsCodeButtons ?? false
         field?.showsCodeButtons = true
         for button in [button] + (field?.codeButtons ?? []) {
             button.performClick(nil)
             copied.append(ChatCopyControls.board.string(forType: .string) ?? "")
         }
-        field?.showsCodeButtons = false
+        field?.showsCodeButtons = shown
         return copied
     }
     #endif

@@ -9,10 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Chat view (#1028): long chats are quicker to leave and to zoom. Switching to another session after Show Earlier had
-  drawn many messages took seconds (tens of seconds on a busy Mac): the drawn messages now go at once. Changing the
-  text size at the bottom of the chat draws only the last page again, and a resize no longer lays out every reply a
-  second time for its hidden code copy buttons.
+- Chat view (#1028): long chats are quicker to leave, zoom and resize. After Show Earlier had shown many messages,
+  switching to another session or a new reply at the bottom took seconds: the shown messages are now cleared in one
+  step. Changing the text size at the bottom of the chat draws only the last page again, and a resize no longer lays out
+  every reply with code a second time for its hidden copy buttons.
 
 ## [0.164.0] - 2026-12-21
 

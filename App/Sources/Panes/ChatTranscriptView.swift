@@ -521,14 +521,19 @@ final class ChatTranscriptView: NSView {
     private func removeAllItemViews() {
         itemViews = []
         guard stack.arrangedSubviews.contains(where: { $0 !== earlier && $0 !== emptyLabel }) else { return }
-        // A text the keys were in goes with the old stack: they go to the chat view meanwhile.
-        if let responder = window?.firstResponder as? NSView, responder.isDescendant(of: stack) { window?.makeFirstResponder(self) }
+        // A text the keys were in goes with the old stack: the window has them, as when the text alone was taken out
+        // (a session switch then gives them to the message box).
+        var responder = window?.firstResponder as? NSView
+        if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView { responder = field }
+        if responder?.isDescendant(of: stack) == true { window?.makeFirstResponder(nil) }
         let old = stack
         let hadEarlier = earlier.superview === old, hadEmpty = emptyLabel.superview === old
         earlier.removeFromSuperview()
         emptyLabel.removeFromSuperview()
         stack = NSStackView()
         install(stack, bottom: old.edgeInsets.bottom)
+        // The old one's width until the next layout: replies drawn right away are laid out for it (tables).
+        stack.frame = old.frame
         old.removeFromSuperview()
         if hadEarlier { stack.addArrangedSubview(earlier) }
         if hadEmpty { stack.addArrangedSubview(emptyLabel) }
@@ -978,6 +983,15 @@ final class ChatTranscriptView: NSView {
             loaded = true
             updateChrome()
             if find.isOpen { find.search(keepPosition: true) }
+            return
+        }
+        // Back at the bottom after Show Earlier drew pages more (or as many came): only the last page is drawn, all at
+        // once, rather than drawing them and taking the oldest out one by one (seconds for a long chat; #1028).
+        if atBottom, newItems.count - firstShown > Self.pageSize * 2 {
+            self.firstShown = newItems.count - Self.pageSize
+            removeAllItemViews()
+            items = Array(newItems.prefix(newItems.count - Self.pageSize))
+            show(newItems)
             return
         }
         let shown = Array(newItems[firstShown...])
@@ -1702,10 +1716,11 @@ extension ChatTranscriptView: TextSizeActions {
         workingLabel.font = .monospacedDigitSystemFont(ofSize: Self.scaled(NSFont.smallSystemFontSize), weight: .regular)
         // Not read yet (a session just switched to): the first read draws at the new size.
         guard loaded else { return composer.applyTextSize() }
-        let anchor = isScrolledToBottom ? nil : topAnchor()
+        let atBottom = isScrolledToBottom
+        let anchor = atBottom ? nil : topAnchor()
         let all = items
         // At the bottom only the last page is drawn again (not every item Show Earlier drew, then trimmed: #1028).
-        if anchor == nil, let first = firstShown { firstShown = max(first, all.count - Self.pageSize) }
+        if atBottom, let first = firstShown { firstShown = max(first, all.count - Self.pageSize) }
         removeAllItemViews()
         items = Array(all.prefix(firstShown ?? 0))
         show(all)
