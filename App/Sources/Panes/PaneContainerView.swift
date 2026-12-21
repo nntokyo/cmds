@@ -171,6 +171,10 @@ final class AttentionRingView: NSView {
 
     private var ringColor: NSColor { isError ? .systemRed : .systemOrange }
     private static let pulseKey = "cmds.pulse"
+    /// The attention ring pulses only while its window is seen (also from another app: it calls the eye, #1158).
+    private lazy var visibility = AnimationVisibility(whileActive: false) { [weak self] in
+        if self?.state == .attention { self?.apply() }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -187,6 +191,7 @@ final class AttentionRingView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        visibility.follow(window)
         if window != nil { apply() } // layer animations do not survive re-parenting reliably
     }
 
@@ -218,6 +223,7 @@ final class AttentionRingView: NSView {
             layer.shadowRadius = 6
             layer.shadowOffset = .zero
             layer.shadowOpacity = 0.9
+            guard visibility.isLive else { return }
             let pulse = CABasicAnimation(keyPath: "opacity")
             pulse.fromValue = 1.0
             pulse.toValue = 0.35

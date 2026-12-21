@@ -162,9 +162,25 @@ extension AppController {
         noteHook(pane, state: state, notification: payload.event.notification, now: now)
     }
 
+    /// Something waits for the metadata scan's figures (#1158): an agent at work, a Codex (its state comes from the
+    /// scan), or a request to the socket API in the last `ScanPace.requestWindow` (the CLI, MCP, an orchestrating
+    /// agent polling while no window shows). The scan keeps its full pace then.
+    func needsTimelyScan(uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        if uptime - lastAPIRequestAt < ScanPace.requestWindow { return true }
+        return workspaces.contains { workspace in
+            workspace.panes.values.contains { pane in
+                pane.agentActivity == .busy || pane.codexRolloutPath != nil || pane.agentUsage?.agent == .codex
+                    || pane.agentSource == .codexSession
+            }
+        }
+    }
+
     /// Records a hook's state for the pane (nil: the agent ended): working again clears an older notification; a
     /// notification raises attention.
     private func noteHook(_ pane: Pane, state: AgentSignals.HookState?, notification: ClaudeHook.Notification?, now: Date) {
+        // The agent moved on: the screens kept for periodic checks are read again (#1158).
+        pane.chatScreenCache.reset()
+        pane.limitScreenCache.reset()
         pane.agentSignals.hook = state
         pane.agentSignals.hookAt = now
         if state == .busy {

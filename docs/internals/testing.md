@@ -570,6 +570,13 @@ Check `system_stats` first, keep the Mac otherwise quiet, and alternate the vari
 Baseline on an M-series Mac, 30 panes (0.75.0 + PerfProbe): about 6.7 % CPU, main thread busy 3.5 %, of which the
 Claude usage-limit screen scan was 14 ms/s before #689's quick check (2.5 ms/s after).
 
+Background instances (#1158): an instance started with `open -g` sits behind other windows, often fully covered. Then
+its sidebar rows skip usage samples until the window shows (`debug.sidebar_row` brings them up to date first), endless
+animations rest (the progress strip shows a dimmed full-width bar, a working row the accent dot instead of the spinner),
+and the metadata scan runs every 6 s instead of 2 when nothing else keeps its pace. Any socket request keeps the full
+pace for 30 s, so a test that talks to the instance (agent reports, `debug.*`) sees the 2 s pace; to measure the quiet
+pace, stop sending requests for over 30 s with no agent working. `debug.console` reports the main window's `visible`.
+
 ## Day run
 
 Before a release that touches schedules, kept instructions, agent state or resuming, run a day of cmds in small:

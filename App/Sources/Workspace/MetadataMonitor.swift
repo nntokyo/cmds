@@ -63,9 +63,22 @@ final class GitSummaryCache: @unchecked Sendable {
 private let metadataLog = Logger(subsystem: "tokyo.n-n.cmds", category: "metadata")
 
 /// Periodically refreshes git branches, listening ports and CPU/memory (per workspace and machine-wide)
-/// on a background queue. One process scan feeds both ports and usage.
+/// on a background queue. One process scan feeds both ports and usage. Every `ScanPace.interval` while someone looks or
+/// something waits for it (`isWatched`, `AppController.needsTimelyScan`), every `ScanPace.quietInterval` otherwise
+/// (#1158). It never stops: it also ends agents whose process exited and reads Codex's state and the screens' limit
+/// lines, which a notification or an account switch waits for.
 @MainActor
 final class MetadataMonitor {
+    /// Whether anyone sees the figures now (AppDelegate: a window on screen, a phone, the menu bar menu).
+    var isWatched: () -> Bool = { true }
+    /// A scan started by `noteWatched` (someone looks again) has been applied (AppDelegate: the Dashboard window).
+    var onCatchUp: (() -> Void)?
+    private var interval = ScanPace.interval
+    /// When the last scan started (system uptime).
+    private var lastScanAt: TimeInterval = -.infinity
+    /// Whether the last tick kept the full pace (false: scans at the quiet pace).
+    private var watched = true
+    private var catchingUp = false
     private let controller: AppController
     private let scanner: ProcessScanner
     private let systemSampler = SystemSampler()
@@ -80,10 +93,11 @@ final class MetadataMonitor {
         scanner = ProcessScanner(socketPath: controller.socketPath)
     }
 
-    func start(interval: TimeInterval = 2) {
+    func start(interval: TimeInterval = ScanPace.interval) {
         timer?.invalidate()
+        self.interval = interval
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated { self?.tick() }
         }
         timer?.tolerance = 0.5
         refresh()
@@ -98,8 +112,29 @@ final class MetadataMonitor {
         timer = nil
     }
 
+    /// The timer: a scan every tick at the full pace, else every `ScanPace.quietInterval` (`ScanPace.due`).
+    private func tick() {
+        watched = isWatched() || controller.needsTimelyScan()
+        guard ScanPace.due(watched: watched, sinceLastScan: ProcessInfo.processInfo.systemUptime - lastScanAt,
+                           interval: interval) else { return }
+        refresh()
+    }
+
+    /// Someone looks again (a window shows, cmds comes forward, the menu bar menu opens, a phone connects): back to the
+    /// full pace, with a scan now when the figures are older than half a tick.
+    func noteWatched() {
+        guard timer != nil else { return }
+        let stale = !watched || ProcessInfo.processInfo.systemUptime - lastScanAt >= interval / 2
+        watched = true
+        guard stale else { return }
+        // A scan under way reports the catch-up when it is applied; else one starts now.
+        catchingUp = true
+        if !scanning { refresh() }
+    }
+
     func refresh() {
         guard !scanning else { return }
+        lastScanAt = ProcessInfo.processInfo.systemUptime
         // Runs without workspaces too: the sidebar footer shows machine-wide usage regardless.
         // Remote workspaces (focused SSH pane): their cwd is on the server, never look it up here.
         let directories = Dictionary(uniqueKeysWithValues: controller.workspaces.map {
@@ -168,6 +203,10 @@ final class MetadataMonitor {
                     PerfProbe.measure("metadata.claudeLimits") { self?.controller.scanClaudeLimits() }
                     PerfProbe.measure("metadata.resourceUsage") {
                         self?.controller.applyResourceUsage(scan.usage, system: system, processes: scan.processes)
+                    }
+                    if self?.catchingUp == true {
+                        self?.catchingUp = false
+                        self?.onCatchUp?()
                     }
                 }
             }

@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var widgetPublisher: WidgetPublisher?
 
     private var mcpObserver: NSObjectProtocol?
+    private var usageViewerObservers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Temporary videos left by renders cmds was stopped under (#586), off the main thread.
@@ -98,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A hung main thread is sampled into <support dir>/hangs, and pings say it is busy.
         HangWatchdog.shared.start(supportDirectory: CmdsEnv.supportDirectoryURL())
         metadataMonitor = MetadataMonitor(controller: controller)
+        watchForUsageViewers(metadataMonitor)
         metadataMonitor.start()
         apiServer = APIServer(controller: controller)
         apiServer?.start()
@@ -255,6 +257,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `cmds://workspace/<id>` (the widget, #96) opens cmds on that workspace; `cmds://` alone just brings it forward.
     /// Debug builds register `cmds-dev://` instead (#236), so the release's widget never opens a development build.
     /// http(s) URLs (cmds chosen as the default browser, #162) open in a browser split beside the focused pane.
+    // MARK: - Metadata scan pace (#1158)
+
+    /// Someone sees the usage figures and agent states now (`MetadataMonitor.isWatched`): a cmds window at least partly
+    /// on screen (the main window, the Dashboard, any other normal window, or the menu bar's reply panel; not a menu, a
+    /// tooltip or the menu bar item), a connected phone, or the menu bar menu open.
+    private static func usageIsWatched() -> Bool {
+        if SyncServer.shared.hasAuthenticatedClients || MenuBarStatusItem.shared?.menuIsOpen == true { return true }
+        return NSApp.windows.contains(where: showsUsage)
+    }
+
+    /// A window whose being seen counts (`usageIsWatched`).
+    private static func showsUsage(_ window: NSWindow) -> Bool {
+        window.isSeen && ((window.level == .normal && !(window is NSPanel)) || window is ReplyPanelWindow)
+    }
+
+    /// Wires the metadata scan to what tells someone looks again, and the Dashboard to the catch-up scan.
+    private func watchForUsageViewers(_ monitor: MetadataMonitor) {
+        monitor.isWatched = { Self.usageIsWatched() }
+        monitor.onCatchUp = {
+            // Only an open Dashboard (asking `shared` would make one).
+            guard NSApp.windows.contains(where: { $0.identifier?.rawValue == "cmds.dashboard" && $0.isSeen }) else { return }
+            DashboardWindowController.shared.refresh()
+        }
+        let seen: @Sendable (Notification) -> Void = { [weak monitor] note in
+            MainActor.assumeIsolated {
+                // Only a window that counts and came into sight (not a tooltip, a menu or one that went away).
+                if let window = note.object as? NSWindow, !Self.showsUsage(window) { return }
+                monitor?.noteWatched()
+            }
+        }
+        let center = NotificationCenter.default
+        usageViewerObservers = [
+            center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main, using: seen),
+            center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main, using: seen),
+            center.addObserver(forName: MenuBarStatusItem.menuWillOpen, object: nil, queue: .main, using: seen),
+            center.addObserver(forName: SyncServer.clientAuthenticated, object: nil, queue: .main, using: seen),
+        ]
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             switch url.scheme?.lowercased() {

@@ -25,6 +25,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   timer runs both animations, and while cmds is behind other apps the arc turns at the same speed in half as many
   steps. Measured on a test instance with one agent working: roughly 16 % CPU before, roughly 13 % with cmds in front
   and roughly 7 % behind other apps; the icon looks the same.
+- Sidebar (#1158): cmds does less while nobody looks at it. The working pulse and the sliding progress bar rest while
+  the window is covered or cmds is in the background (the bar shows dimmed at full width), and the working spinner and a
+  pane's attention ring rest while the window is covered (the row shows the working dot instead); all move again as soon
+  as the window shows. Rows catch up with CPU, memory and agent figures when the window shows rather than on every
+  sample while covered, and the agent and account-limit tooltips are built again only when what they say changes. When
+  cmds is fully quiet and unseen (no window on screen, no agent working, no Codex, no phone or menu bar menu, no recent
+  request from the `cmds` CLI, an agent's hooks or status line), ports, branches, CPU and memory refresh every 6 seconds
+  instead of 2 and are read again at once when a window shows; with agents at work this rarely happens. The chat view and the usage-limit check read an agent's screen again only
+  after it wrote to its terminal (and at least every 2 seconds).
 
 ### Fixed
 

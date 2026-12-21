@@ -96,6 +96,9 @@ final class AppController {
     var codexPaneDirectories: [String: String?] = [:]
     /// A usage refresh is pending (`scheduleAgentRefresh`, AppController+Agents).
     var agentRefreshScheduled = false
+    /// When the socket API last served a request (system uptime): the CLI, MCP tools, agents' hooks and orchestrators
+    /// polling `list_agents` / `list_ports` keep the metadata scan at its full pace (`needsTimelyScan`, #1158).
+    var lastAPIRequestAt: TimeInterval = -.infinity
     /// Agent usage without updates for this long is marked stale (idle agent).
     static let agentStaleAfter: TimeInterval = 180
     /// Reported usage without a process to watch is dropped after this long without updates.

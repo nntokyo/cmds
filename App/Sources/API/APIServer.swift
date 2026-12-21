@@ -68,6 +68,7 @@ final class APIServer {
 
     private func handle(_ request: RPCRequest, from connection: SocketConnection) {
         guard !connection.closed else { return }
+        controller.lastAPIRequestAt = ProcessInfo.processInfo.systemUptime
         let id = request.id
         if let scope {
             do {

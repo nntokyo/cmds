@@ -111,26 +111,35 @@ extension Pane {
         return agent
     }
 
-    /// The agent's live rows, nil when it is not in the foreground. A terminal scrolled back shows old rows: then
-    /// `scrolled` (nothing is decided on them).
-    private var chatScreen: (agent: AgentKind, rows: [String], runs: [[StyleRun]]?, scrolled: Bool)? {
+    /// The agent's screen as the chat decides on it, nil when it is not in the foreground. A terminal scrolled back
+    /// shows old rows: then `scrolled` (nothing is decided on them).
+    typealias ChatScreen = (agent: AgentKind, rows: [String], runs: [[StyleRun]]?, scrolled: Bool)
+
+    /// The agent's live rows. `reusingScreen`: the chat view's tick, which may take the rows read last while the agent
+    /// wrote nothing to its terminal (`chatScreenCache`, #1158).
+    private func chatScreen(reusingScreen: Bool = false) -> ChatScreen? {
         guard let terminal, let agent = chatAgentInForeground else { return nil }
         if let bar = terminal.scrollbar(), bar.offset + bar.rows < bar.total { return (agent, [], nil, true) }
-        if let styled = terminal.visibleStyledRows() { return (agent, styled.map(\.text), styled.map(\.runs), false) }
+        let styled = reusingScreen ? chatScreenCache.value(terminal) { terminal.visibleStyledRows() } : terminal.visibleStyledRows()
+        if let styled { return (agent, styled.map(\.text), styled.map(\.runs), false) }
         return (agent, terminal.visibleText().components(separatedBy: "\n"), nil, false)
     }
 
     /// The verdict on the agent's screen now (`ChatSendGate`), nil when it is not in the foreground.
-    var chatGateVerdict: ChatSendGate.Verdict? {
-        guard let screen = chatScreen else { return nil }
+    var chatGateVerdict: ChatSendGate.Verdict? { chatGateVerdict(on: chatScreen()) }
+
+    private func chatGateVerdict(on screen: ChatScreen?) -> ChatSendGate.Verdict? {
+        guard let screen else { return nil }
         if screen.scrolled { return .notAtPrompt }
         return ChatSendGate.verdict(rows: screen.rows, runs: screen.runs, agent: screen.agent, columns: terminal?.gridSize?.cols)
     }
 
     /// The agent works on a turn now: its state says so and its screen shows "esc to interrupt" (the state alone can
     /// stay busy for a while after a turn was stopped, and Esc at rest opens Claude Code's rewind menu).
-    var chatAgentWorking: Bool {
-        guard let screen = chatScreen, !screen.scrolled else { return false }
+    var chatAgentWorking: Bool { chatAgentWorking(on: chatScreen()) }
+
+    private func chatAgentWorking(on screen: ChatScreen?) -> Bool {
+        guard let screen, !screen.scrolled else { return false }
         // agy's last line says "esc to cancel" while it works ("? for shortcuts" at rest).
         if screen.agent == .antigravity { return ChatSendGate.antigravityWorking(rows: screen.rows) }
         guard agentActivity == .busy else { return false }
@@ -139,22 +148,23 @@ extension Pane {
 
     /// After the paste: whether Return may send `message` (`ChatSendGate.mayPressReturn`).
     func chatMayPressReturn(_ message: String) -> Bool {
-        guard let screen = chatScreen, !screen.scrolled else { return false }
+        guard let screen = chatScreen(), !screen.scrolled else { return false }
         return ChatSendGate.mayPressReturn(rows: screen.rows, runs: screen.runs, agent: screen.agent, message: message,
                                            columns: terminal?.gridSize?.cols)
     }
 
     /// What the chat's message box may do now: send only at the agent's idle prompt (`ChatSendGate`); its question
-    /// as buttons; Stop while it works.
-    var chatComposerState: ChatComposerView.State {
+    /// as buttons; Stop while it works. One read of the screen; `reusingScreen` as `chatScreen`.
+    func chatComposerState(reusingScreen: Bool = false) -> ChatComposerView.State {
+        let screen = chatScreen(reusingScreen: reusingScreen)
         var state = ChatComposerView.State()
         let name = chatSource?.name ?? chatView?.composer.agentName ?? "Claude Code"
-        guard let verdict = chatGateVerdict else {
+        guard let verdict = chatGateVerdict(on: screen) else {
             state.blocked = String(localized: "\(name) is not running in this pane. Show CLI to start it.",
                                    comment: "chat view (#593): why the message box cannot send; %@ is the agent (Claude Code, Codex)")
             return state
         }
-        state.working = chatAgentWorking
+        state.working = chatAgentWorking(on: screen)
         switch verdict {
         case .ready where state.working && chatSource?.agent == .antigravity:
             // A question it asks during the turn would take the Return (Claude Code and Codex queue the message).
@@ -237,7 +247,7 @@ extension AppController {
         setChatCommands(view, pane, source)
         // Up / Down in the message box: this session's earlier messages (#693).
         view.composer.history = { [weak view] in view?.promptHistory ?? [] }
-        view.composerState = { [weak pane] in pane?.chatComposerState ?? ChatComposerView.State() }
+        view.composerState = { [weak pane] reusingScreen in pane?.chatComposerState(reusingScreen: reusingScreen) ?? ChatComposerView.State() }
         view.turnClock = pane.chatTurnClock
         view.composer.onSend = { [weak self, weak pane, weak view] text in
             guard let self, let pane else { return false }
@@ -252,7 +262,7 @@ extension AppController {
             self.chatStop(pane)
         }
         view.composer.onTyping = { [weak pane] in pane?.terminal?.noteHumanInput() }
-        view.composer.liveState = { [weak pane] in pane?.chatComposerState ?? ChatComposerView.State() }
+        view.composer.liveState = { [weak pane] in pane?.chatComposerState() ?? ChatComposerView.State() }
         view.composer.onScrollTranscript = { [weak view] selector in view?.scrollTranscript(selector) ?? false }
         view.onCancelQuestion = { [weak pane] in
             pane?.terminal?.noteHumanInput()
@@ -325,7 +335,7 @@ extension AppController {
         pane.terminal?.noteHumanInput()
         // One message at a time: another chat view, the phone or the menu bar's reply panel (which checks it too)
         // waits for this one's Return; the box it was typed in beeps and keeps the text.
-        guard !pane.chatSendInFlight, pane.chatComposerState.blocked == nil, let terminal = pane.terminal,
+        guard !pane.chatSendInFlight, pane.chatComposerState().blocked == nil, let terminal = pane.terminal,
               let message = ChatMessageText.pasteable(text) else { return false }
         pane.chatSendInFlight = true
         terminal.pasteText(message)

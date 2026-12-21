@@ -269,7 +269,22 @@ Code: `Workspace/MetadataMonitor.swift`, `SystemSampler.swift`; math in `CmdsCor
 `ProcessAttribution.swift`.
 
 - Every 2 s one background scan finds each workspace's processes and reads their listening ports and
-  `proc_pid_rusage`.
+  `proc_pid_rusage`. The pace drops to every 6 s (`CmdsCore/IdleWork.swift` `ScanPace`, #1158) only while cmds is
+  quiet and unseen: no cmds window on screen (`NSWindow.isSeen`: the main window, the Dashboard, the menu bar's reply
+  panel), no phone connected, the menu bar menu closed (`AppDelegate.usageIsWatched`), no agent working, no Codex in a
+  pane and no socket API request in the last 30 s (`AppController.needsTimelyScan`: the CLI, MCP
+  tools and orchestrating agents polling `list_agents` / `list_ports`). A window showing, cmds becoming active, the menu
+  bar menu opening or a phone signing in scan at once (`MetadataMonitor.noteWatched`); the Dashboard window is
+  refreshed when that scan is applied. In practice the 6 s pace is rare: agents' hooks and status-line reports,
+  CLI/MCP polling and an open Codex pane all keep the 2 s pace; it applies to a Mac where cmds sits unseen with idle
+  agents. A pane running Codex keeps the 2 s pace, so a Codex hook waits for the scan that finds a new Codex no
+  longer than before.
+- While the main window is covered the sidebar rows skip the samples and catch up when it shows
+  (`SidebarViewController.updateRowsIfStale`). The rows' agent and account-limit tooltips are built again only when
+  what they say changes (`Memo`; the limit lines' time-dependent parts from `AgentFormat.limitLinesClock`: whole
+  minutes to the reset, seconds under a minute, the elapsed share), and `AgentFormat.resetTime` reuses its
+  `DateFormatter`s (`DateFormatterCache`). Endless sidebar and ring animations run only while seen
+  (`AnimationVisibility`).
 - A process belongs to a workspace by (1) `CMDS_WORKSPACE_ID` in its environment with our `CMDS_SOCKET_PATH` — macOS
   hides the environment of Apple platform binaries (`/bin/zsh`, `make`, `git`), so this only covers third-party ones
   (node, python…); (2) its controlling tty, found from each pane's pty foreground process group
@@ -350,8 +365,9 @@ Code: `CmdsCore/ClaudeAccount.swift` (accounts, rules, `claude-accounts.json`), 
   Claude Code started over 45 s ago (`PaneProcessProbe.claudeProcess`: start time and `CLAUDE_CONFIG_DIR` from
   `KERN_PROCARGS2`), drops a remembered session older than the process, and offers Set Up once per folder;
   `switchProblem` returns `notReporting` for such a pane.
-- **Limits**: the metadata scan (2 s) calls `scanClaudeLimits`: the visible text of local panes running Claude Code
-  goes through `ClaudeLimitDetector.detect` (last 40 lines, a line must start with a limit message); `agent.report`
+- **Limits**: the metadata scan (2 s, 6 s while quiet and unseen) calls `scanClaudeLimits`: the visible text of local
+  panes running Claude Code (read again only when it may have changed, `ScreenReadCache`, see
+  [terminal-engine.md](terminal-engine.md#the-boundary-that-already-exists)) goes through `ClaudeLimitDetector.detect` (last 40 lines, a line must start with a limit message); `agent.report`
   checks the status-line windows (`hit(fromLimits:)`). Without a reset time a limit lasts 5 h (usage,
   `ClaudeLimitDetector.sessionWindow`) or 15 min (rate, `rateLimitWait`). A hit is handled once per pane, account and
   line until the limit it recorded ends, at least 5 h (`Pane.seenLimitLines`), merged into the account's limit

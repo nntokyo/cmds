@@ -318,19 +318,16 @@ public enum AgentFormat {
     /// `15:30 (in 2h10m)` today or within a day, `Fri 09:00` within a week, else `10/31 09:00`.
     public static func resetTime(_ date: Date, now: Date = Date(), calendar: Calendar = .current,
                                  strings: Strings = .english) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = strings.locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
         let interval = date.timeIntervalSince(now)
+        let format: String
         if calendar.isDate(date, inSameDayAs: now) || (interval >= 0 && interval < 6 * 3600) {
-            formatter.dateFormat = "HH:mm"
+            format = "HH:mm"
         } else if interval >= 0 && interval < 6 * 86400 {
-            formatter.dateFormat = "EEE HH:mm"
+            format = "EEE HH:mm"
         } else {
-            formatter.dateFormat = "M/d HH:mm"
+            format = "M/d HH:mm"
         }
-        var text = formatter.string(from: date)
+        var text = DateFormatterCache.shared.formatter(format: format, locale: strings.locale, calendar: calendar).string(from: date)
         if interval > 0 && interval < 86400 {
             text += strings(.inDuration(duration(milliseconds: Int(interval * 1000), strings: strings)))
         }
@@ -345,5 +342,40 @@ public enum AgentFormat {
         if seconds < 3600 { return strings(.minutesAgo(seconds / 60)) }
         if seconds < 86400 { return strings(.hoursAgo(seconds / 3600)) }
         return strings(.daysAgo(seconds / 86400))
+    }
+}
+
+/// `AgentFormat.resetTime`'s formatters, made once per format, locale and calendar (a new `DateFormatter` per call was
+/// most of the sidebar's work on every usage sample, #1158). `DateFormatter` formats from several threads safely.
+final class DateFormatterCache: @unchecked Sendable {
+    static let shared = DateFormatterCache()
+    private let lock = NSLock()
+    private var formatters: [String: DateFormatter] = [:]
+
+    /// One formatter per format, locale, calendar and time zone: a change of any gets its own.
+    static func key(format: String, locale: Locale, calendar: Calendar) -> String {
+        [format, locale.identifier, "\(calendar.identifier)", calendar.timeZone.identifier,
+         calendar.locale?.identifier ?? "", "\(calendar.firstWeekday)"].joined(separator: "|")
+    }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return formatters.count
+    }
+
+    func formatter(format: String, locale: Locale, calendar: Calendar) -> DateFormatter {
+        let key = Self.key(format: format, locale: locale, calendar: calendar)
+        lock.lock()
+        defer { lock.unlock() }
+        if let formatter = formatters[key] { return formatter }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = format
+        if formatters.count > 64 { formatters.removeAll() }
+        formatters[key] = formatter
+        return formatter
     }
 }

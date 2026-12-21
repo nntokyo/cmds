@@ -97,6 +97,9 @@ protocol TerminalSurface: AnyObject {
     var cursorPosition: (row: Int, col: Int)? { get }
     /// Terminal grid size in cells; nil if unknown.
     var gridSize: (rows: Int, cols: Int)? { get }
+    /// Changes whenever the program wrote output to the terminal (the time of its last write to the pty, in ns since
+    /// 1970); nil when the engine cannot tell. Periodic screen reads skip a screen nothing was written to (#1158).
+    var outputStamp: UInt64? { get }
     /// Foreground process group of the terminal's pty (the shell itself while idle); nil if unknown.
     /// The app maps it to the pty's tty to find every process running in the pane (CPU/memory, ports):
     /// macOS hides the environment of Apple platform binaries such as /bin/zsh, so CMDS_* is not enough.
@@ -150,6 +153,8 @@ protocol TerminalEngine: AnyObject {
 }
 
 extension TerminalSurface {
+    var outputStamp: UInt64? { nil }
+
     /// An instruction for an agent (a schedule's prompt, a queued instruction) as one paste, line breaks kept inside
     /// it; control characters that would act as keys are dropped (`ChatMessageText.pasteable`). Not Return (#762).
     func pastePrompt(_ text: String) {
