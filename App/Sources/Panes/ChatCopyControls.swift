@@ -227,10 +227,12 @@ final class CopyRow: NSView {
         var copied: [String] = []
         let field = content as? ChatReplyField
         field?.layoutSubtreeIfNeeded()
+        field?.showsCodeButtons = true
         for button in [button] + (field?.codeButtons ?? []) {
             button.performClick(nil)
             copied.append(ChatCopyControls.board.string(forType: .string) ?? "")
         }
+        field?.showsCodeButtons = false
         return copied
     }
     #endif
@@ -248,6 +250,8 @@ extension ChatReplyField {
         // Buttons for the blocks there are; none to place without blocks.
         while codeButtons.count > blocks.count { codeButtons.removeLast().removeFromSuperview() }
         guard !blocks.isEmpty, bounds.width > 4 else { return }
+        // Hidden ones wait until they show (setHovered): where they go needs the text laid out once more.
+        guard showsCodeButtons else { return codeButtons.forEach { $0.isHidden = true } }
         // The blocks' tops, laid out as the cell wraps (width − 4 for its insets); kept until the text or width changes.
         let key = CodeLayoutKey(text: text.string, width: bounds.width)
         if codeTops.key != key {
