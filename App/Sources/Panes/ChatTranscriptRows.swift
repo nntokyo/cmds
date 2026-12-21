@@ -11,6 +11,7 @@ enum TranscriptPreview {
     static let maxShownCharacters = 100_000
     static let maxPreviewCharacters = 10_000
 
+    /// The lines of `text`; a CRLF ends a line too.
     static func lines(_ text: String) -> [Substring] { OutputPreview.lines(text) }
 
     /// At most `lines` lines of `text`: a quarter from the start, the rest from the end (where errors and results
