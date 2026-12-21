@@ -320,7 +320,7 @@ extension AppController {
     /// (a permission dialog that came up meanwhile would take Return as Yes; `ChatSendGate.mayPressReturn`).
     /// Otherwise the text stays in the agent's input, unsent, and the chat says so.
     /// `sent`: after the paste, whether Return was pressed (the phone's chat, #593). `from`: the chat view it was typed
-    /// in when not the pane's own (the console's, #1118), which says it too.
+    /// in (the pane's own or the console's, #1118), which says it too.
     func chatSend(_ pane: Pane, _ text: String, from origin: ChatTranscriptView? = nil, sent: ((Bool) -> Void)? = nil) -> Bool {
         pane.terminal?.noteHumanInput()
         // One message at a time: another chat view, the phone or the menu bar's reply panel (which checks it too)

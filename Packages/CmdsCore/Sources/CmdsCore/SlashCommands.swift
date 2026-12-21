@@ -67,10 +67,11 @@ public enum SlashCommands {
         "usage",
     ]
 
-    /// Whether `message` is one of `claudeScreens` alone (`/model`; not `/model sonnet`, which sets it at once).
+    /// Whether `message` is one of `claudeScreens` alone (`/model`; not `/model sonnet`, which sets it at once). Only
+    /// with an ASCII `/`: a full-width `／` reaches Claude Code as a command only after `asciiCommand` made it one.
     public static func opensClaudeScreen(_ message: String) -> Bool {
         let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let name = typedName(in: text) else { return false }
+        guard text.hasPrefix("/"), let name = typedName(in: text) else { return false }
         return claudeScreens.contains(name.lowercased())
     }
 
