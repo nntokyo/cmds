@@ -81,13 +81,20 @@ public enum OutputCut {
         }
         // No terminal escape sequence cut in two: the start ends before one it would cut, the end begins after it
         // (else an unfinished colour or link could take the marker and the lines after it when drawn or copied).
-        if let escape = lastEscape(in: text, before: headEnd, after: text.startIndex),
-           sequenceEnd(text, from: escape) > headEnd {
+        // Again until none is cut: a start cut between an ST's ESC and its backslash moves to the ST, then to its opener.
+        while let escape = lastEscape(in: text, before: headEnd, after: text.startIndex),
+              sequenceEnd(text, from: escape) > headEnd {
             headKept -= text.distance(from: escape, to: headEnd)
             headEnd = escape
         }
         if let escape = lastEscape(in: text, before: tailStart, after: headEnd) {
-            let end = sequenceEnd(text, from: escape)
+            var end = sequenceEnd(text, from: escape)
+            // Never past the first line break (a sequence before a progress bar's CR runs on to the next LF); one that
+            // stopped at a line break (unfinished) leaves it out too, as the snap above does.
+            if end > tailStart {
+                let through = end < text.endIndex ? text.index(after: end) : end
+                if let lineBreak = text[tailStart..<through].firstIndex(where: \.isNewline) { end = text.index(after: lineBreak) }
+            }
             if end > tailStart {
                 tailKept -= text.distance(from: tailStart, to: end)
                 tailStart = end
@@ -98,13 +105,16 @@ public enum OutputCut {
         return String(text[..<headEnd]) + "\n" + marker(omitted(gap: gap, count: count - headKept - tailKept)) + "\n" + String(text[tailStart...])
     }
 
-    /// Longest escape sequence looked at around a cut (a link's address can be long).
-    static let escapeWindow = 2048
+    /// Longest escape sequence looked at around a cut: a clipboard copy (OSC 52) or an inline image is base64 on one
+    /// line, often longer than a link.
+    static let escapeWindow = 65_536
 
-    /// The last ESC in the `escapeWindow` characters before `end` (not before `start`).
+    /// The last ESC in the `escapeWindow` characters before `end` (not before `start`) on the line `end` is in: a
+    /// sequence ends at a line break (`ChatStyledText.escapeEnd`), so one before the last line break cuts nothing.
     private static func lastEscape(in text: String, before end: String.Index, after start: String.Index) -> String.Index? {
         let from = text.index(end, offsetBy: -escapeWindow, limitedBy: start) ?? start
-        return text[from..<end].lastIndex(of: "\u{1b}")
+        let line = text[from..<end].lastIndex(where: { $0 == "\n" || $0 == "\r\n" }).map { text.index(after: $0) } ?? from
+        return text[line..<end].lastIndex(of: "\u{1b}")
     }
 
     /// Where the escape sequence at `start` ends, as `ChatStyledText` reads it (at most `escapeWindow` scalars on).
@@ -174,5 +184,60 @@ public enum OutputCut {
     /// `text` with its markers as plain English lines, without the sentinels (an export, a copy for elsewhere).
     public static func plainMarkers(_ text: String) -> String {
         replacingMarkers(in: text) { "… \($0)\(words)" }
+    }
+}
+
+/// What the chat view shows of a program's output before Show All (#685, #1028): its first lines, at most a number of
+/// characters, and which button (if any) shows more.
+public struct OutputPreview: Equatable {
+    public enum More: Equatable {
+        /// Nothing more to show.
+        case none
+        /// Show all `lines` lines of an output the chat holds whole.
+        case all(lines: Int)
+        /// Show all `lines` lines the chat kept of a long output (its start and end).
+        case kept(lines: Int)
+        /// Show `shown` of `lines` lines (too many to draw); `kept`: the chat holds only the output's start and end.
+        case some(shown: Int, lines: Int, kept: Bool)
+    }
+
+    /// The first lines (and "…" when there are more or a line is cut).
+    public let text: String
+    /// Lines of the output, without a final line break's empty one.
+    public let lines: Int
+    public let more: More
+
+    /// `output`'s first `shownLines` lines, at most `maxCharacters` characters of them; `omitted`: characters the
+    /// chat left out of it (`OutputCut.omitted`); `maxLines`: the most lines Show All shows.
+    public init(_ output: String, omitted: Int, shownLines: Int, maxLines: Int, maxCharacters: Int) {
+        var text = Self.firstLines(output, shownLines)
+        let charactersCut = text.count > maxCharacters
+        if charactersCut { text = String(text.prefix(maxCharacters)) + "\n…" }
+        self.text = text
+        // UTF-8 bytes: quick on a long output (a CRLF counts once, as its LF).
+        var lines = 1 + output.utf8.reduce(0) { $0 + ($1 == 10 ? 1 : 0) }
+        if output.hasSuffix("\n") || output.hasSuffix("\r\n") { lines -= 1 }
+        self.lines = lines
+        more = if lines <= shownLines && !charactersCut {
+            .none
+        } else if lines > maxLines {
+            .some(shown: maxLines, lines: lines, kept: omitted > 0)
+        } else if omitted > 0 {
+            .kept(lines: lines)
+        } else {
+            .all(lines: lines)
+        }
+    }
+
+    /// The lines of `text`; a CRLF ends a line too (one Character in Swift, so not "\n").
+    public static func lines(_ text: String) -> [Substring] {
+        text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
+    }
+
+    /// At most `count` lines of `text` (and "…" when cut).
+    public static func firstLines(_ text: String, _ count: Int) -> String {
+        let all = lines(text)
+        guard all.count > count else { return text }
+        return all.prefix(count).joined(separator: "\n") + "\n…"
     }
 }

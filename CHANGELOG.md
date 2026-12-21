@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat view (#1143): a long output cut to its start and end no longer shows the raw base64 of a clipboard copy (OSC 52)
+  or an inline image at the start of its kept end, no longer ends its kept start inside a link, and progress output
+  (lines ended by a carriage return) no longer loses up to 2,000 more characters at the cut. Past 1,000 kept lines,
+  the button reads "Show 1,000 of N Kept Lines", so it says that the middle was left out.
+
 ## [0.163.0] - 2026-12-20
 
 ### Changed

@@ -15065,6 +15065,17 @@
         }
       }
     },
+    "Show %lld of %lld Kept Lines": {
+      "comment": "chat view (#1143): shows as much as it can of the lines the chat kept of a long output (its start and end)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保持部分 %2$lld 行のうち %1$lld 行を表示"
+          }
+        }
+      }
+    },
     "Show %lld of %lld Lines": {
       "comment": "chat view (#685): shows as much of a very long output as the chat holds",
       "localizations": {

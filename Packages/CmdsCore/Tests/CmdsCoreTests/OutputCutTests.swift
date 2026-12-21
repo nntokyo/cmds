@@ -188,4 +188,99 @@ final class OutputCutTests: XCTestCase {
         let shown = output.filter { $0 == "y" }.count
         XCTAssertEqual(OutputCut.omitted(in: output) + shown, 40_001, "every character shown or counted (the joining line break too)")
     }
+
+    // MARK: Long and unfinished escape sequences (#1143)
+
+    /// Limit 4,039: 4,000 kept, the first 1,000 from the start and 3,000 from the end.
+    private let limit = 4_039
+
+    /// An OSC 52 copy longer than a link (base64 on one line) cut on the end's side: the end begins after it, not
+    /// in its base64.
+    func testTailInsideLongClipboardSequence() {
+        let base64 = String(repeating: "Q", count: 10_000)
+        let ends = String(repeating: "t", count: 2_000)
+        for terminator in ["\u{07}", "\u{1b}\\", ""] {
+            let text = String(repeating: "h", count: 1_500) + "\n\u{1b}]52;c;" + base64 + terminator + "after\n" + ends
+            let cut = OutputCut.keepingEnds(text, limit)
+            XCTAssertLessThanOrEqual(cut.count, limit)
+            guard let (head, omitted, tail) = parts(cut) else { return }
+            XCTAssertFalse(tail.contains("Q"), "no base64 shown as text (terminator \(terminator.debugDescription))")
+            XCTAssertEqual(tail, terminator.isEmpty ? ends : "after\n" + ends)
+            XCTAssertEqual(head.count + omitted + tail.count, text.count)
+        }
+    }
+
+    /// A start cut between an ST's ESC and its backslash ends before the link's opener, not inside the link.
+    func testHeadCutOnStringTerminator() {
+        let opener = "\u{1b}]8;;https://example.com/page"
+        let prefix = String(repeating: "x", count: 999 - opener.count)
+        // The ST's ESC is character 999, its backslash character 1,000: where the start is cut.
+        let text = prefix + opener + "\u{1b}\\" + "link\u{1b}]8;;\u{1b}\\ " + String(repeating: "y", count: 20_000) + " END"
+        XCTAssertEqual(Array(text)[999], "\u{1b}")
+        let cut = OutputCut.keepingEnds(text, limit)
+        guard let (head, omitted, tail) = parts(cut) else { return }
+        XCTAssertEqual(head, prefix, "the start ends before the link it would cut")
+        XCTAssertTrue(tail.hasSuffix(" END"))
+        XCTAssertEqual(head.count + omitted + tail.count, text.count)
+    }
+
+    /// Progress output (lines ended by CR only) after an unfinished title: the end begins at most one CR on, not at
+    /// the next LF thousands of characters later.
+    func testTailNeverPassesTheNextLineBreak() {
+        let steps = (0..<300).map { "\rprogress \(String(format: "%05d", $0))%" }.joined() // 16 characters each
+        let text = String(repeating: "h", count: 1_500) + "\n\u{1b}]0;title" + steps + "\nDONE"
+        let cut = OutputCut.keepingEnds(text, limit)
+        guard let (head, omitted, tail) = parts(cut) else { return }
+        XCTAssertTrue(tail.hasSuffix("\nDONE"))
+        XCTAssertGreaterThan(tail.count, 3_000 - 2 * 16 - 1, "the end moves to a CR near the cut, no further")
+        XCTAssertTrue(tail.hasPrefix("progress "))
+        XCTAssertEqual(head.count + omitted + tail.count, text.count)
+    }
+
+    // MARK: What the chat view shows before Show All (#1143)
+
+    private func preview(_ output: String, omitted: Int = 0) -> OutputPreview {
+        OutputPreview(output, omitted: omitted, shownLines: 40, maxLines: 1_000, maxCharacters: 10_000)
+    }
+
+    private func numbered(_ count: Int) -> String { (1...count).map { "line \($0)" }.joined(separator: "\n") }
+
+    func testPreviewOfShortOutputHasNoButton() {
+        XCTAssertEqual(preview("a\nb\nc").more, .none)
+        XCTAssertEqual(preview("a\nb\nc").text, "a\nb\nc")
+        XCTAssertEqual(preview(numbered(40)).more, .none, "40 lines: all shown")
+        XCTAssertEqual(preview(numbered(40) + "\n").lines, 40, "a final line break adds no line")
+        XCTAssertEqual(preview("a\r\nb\r\n").lines, 2, "CRLF counts once, the final one adds no line")
+    }
+
+    func testPreviewOfLongOutputShowsFirstLines() {
+        let p = preview(numbered(41))
+        XCTAssertEqual(p.more, .all(lines: 41))
+        XCTAssertEqual(p.text, numbered(40) + "\n…")
+        XCTAssertEqual(preview(numbered(100), omitted: 7).more, .kept(lines: 100), "a cut output says its lines are the kept ones")
+    }
+
+    func testPreviewOfLongLinesIsCutByCharacters() {
+        let p = preview(String(repeating: "w", count: 20_000) + "\nshort")
+        XCTAssertEqual(p.lines, 2)
+        XCTAssertEqual(p.more, .all(lines: 2), "few lines, but too long to show at once")
+        XCTAssertEqual(p.text.count, 10_000 + 2)
+        XCTAssertTrue(p.text.hasSuffix("\n…"))
+    }
+
+    func testPreviewOfVeryLongOutputSaysHowMuchItShows() {
+        XCTAssertEqual(preview(numbered(1_500)).more, .some(shown: 1_000, lines: 1_500, kept: false))
+        XCTAssertEqual(preview(numbered(1_500), omitted: 9).more, .some(shown: 1_000, lines: 1_500, kept: true),
+                       "over 1,000 kept lines: the label says both")
+    }
+
+    /// The chat view holds at most 100,000 characters of an output (a diff is not cut when read).
+    func testChatViewCapKeepsStartAndEnd() {
+        let diff = (1...20_000).map { "+ added line \($0)" }.joined(separator: "\n")
+        let cut = OutputCut.keepingEnds(diff, 100_000)
+        XCTAssertLessThanOrEqual(cut.count, 100_000)
+        XCTAssertTrue(cut.hasPrefix("+ added line 1\n"))
+        XCTAssertTrue(cut.hasSuffix("+ added line 20000"))
+        XCTAssertEqual(OutputCut.omitted(in: cut) + cut.count - OutputCut.marker(OutputCut.omitted(in: cut)).count - 2, diff.count)
+    }
 }
