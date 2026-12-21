@@ -171,6 +171,36 @@ final class ClaudeStatusLineTests: XCTestCase {
         XCTAssertNil(ClaudeStatusLine.usage(from: .array([.number(1)])))
         XCTAssertNil(ClaudeStatusLine.usage(from: .string("x")))
     }
+
+    /// The app reads `agent.claude_status` from the parsed request (#1165): the same usage as the JSON it was parsed
+    /// from, encoded again, gave before.
+    func testParsedInputGivesTheSameUsageAsItsJSON() throws {
+        let inputs = [
+            #"""
+            {"session_id":"a\"b\\c","model":{"id":"claude-opus","display_name":"Opus \u00e9 ✳\n",
+             "extra":{"x":[1,null]}},
+             "effort":{"level":null},"context_window":{"context_window_size":200000.0,"total_input_tokens":0,
+             "used_percentage":"40.5"},"exceeds_200k_tokens":"false","cost":{"total_cost_usd":0.1,
+             "total_duration_ms":12.75,"total_api_duration_ms":-1,"total_lines_added":null,"total_lines_removed":"3"},
+             "prompt_cache":{"hit_ratio":98,"warm":0},"workspace":{"current_dir":"/tmp","nested":{"deep":{"a":[{}]}}},
+             "rate_limits":{"five_hour":{"used_percentage":40,"resets_at":1793258595000},
+                            "seven_day":{"used_percentage":null,"resets_at":"2026-11-02T00:00:00.250Z"},
+                            "spend_limit":{"used_usd":12.5,"limit_usd":50,"period":"monthly"},
+                            "other_window":{"used_percentage":"7","window_minutes":60.0},"bad":3}}
+            """#,
+            #"{"model":"Sonnet","cost":{"total_cost_usd":1e-7},"rate_limits":null}"#,
+            #"{"model":{"id":7},"context_window":{"context_window_size":1e300}}"#,
+            #"{"session_id":null,"cost":{}}"#,
+        ]
+        let now = Date(timeIntervalSince1970: 1_793_250_000)
+        for json in inputs {
+            let parsed = try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))
+            let old = ClaudeStatusLine.usage(fromJSON: try JSONEncoder().encode(parsed), now: now)
+            XCTAssertEqual(ClaudeStatusLine.usage(from: parsed, now: now), old, json)
+        }
+        let first = try JSONDecoder().decode(JSONValue.self, from: Data(inputs[0].utf8))
+        XCTAssertNotNil(ClaudeStatusLine.usage(from: first))
+    }
 }
 
 final class CodexRolloutTests: XCTestCase {

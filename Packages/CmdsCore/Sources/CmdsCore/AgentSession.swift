@@ -194,7 +194,8 @@ public enum AgentResume {
         return id.unicodeScalars.allSatisfy(sessionIDCharacters.contains)
     }
 
-    private static let sessionIDCharacters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
+    private static let sessionIDCharacters =
+        CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
 
     /// The command line typed into the pane's shell (without the trailing Return):
     /// `cd '<cwd>' && claude --resume <id>` / `cd '<cwd>' && codex resume <id>` / `cd '<cwd>' && agy --resume <id>`

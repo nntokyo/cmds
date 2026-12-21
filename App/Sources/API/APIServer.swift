@@ -556,10 +556,11 @@ final class APIServer {
             return try .from(controller.subagentList(paneID: try params.string("pane"),
                                                      workspaceID: try params.string("workspace")))
         case "agent.report":
-            guard let raw = params.value?["usage"], case .object = raw else {
+            // Decoded from the parsed request directly (#1165), not encoded to JSON and decoded again.
+            guard let raw = params.value?["usage"], case .object = raw,
+                  let usage = try? JSONValueDecoder.decode(AgentUsage.self, from: raw) else {
                 throw RPCError.invalidParams("usage must be an AgentUsage object")
             }
-            let usage = try controller.reportedUsage(raw, paneID: try params.string("pane"))
             let pid = try params.int("pid")
             try controller.reportAgentUsage(paneID: try params.string("pane"), usage: usage,
                                             pid: pid.flatMap { $0 > 0 && $0 <= Int(Int32.max) ? Int32($0) : nil },

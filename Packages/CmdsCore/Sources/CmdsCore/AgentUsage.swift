@@ -529,6 +529,6 @@ extension KeyedDecodingContainer {
     /// Drops malformed entries instead of failing the whole array.
     func lenientLimits(_ key: Key) -> [UsageLimit] {
         guard let values = try? decodeIfPresent([JSONValue].self, forKey: key) else { return [] }
-        return values.compactMap { try? $0.decode(UsageLimit.self) }
+        return values.compactMap { try? JSONValueDecoder.decode(UsageLimit.self, from: $0) }
     }
 }

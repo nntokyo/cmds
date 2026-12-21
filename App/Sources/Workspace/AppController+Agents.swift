@@ -76,7 +76,7 @@ extension AppController {
         pane.agentSource = .report(process: process)
         agentTurnReported(pane, usage: usage, now: now)
         // Only the pane's own agent may move it toward an automatic compaction (#865).
-        pane.agentReportIsOwn = peer.map { reportIsOwn(pane, peer: $0, usage: usage, pid: pid) } ?? false
+        pane.agentReportIsOwn = peer.map { PaneProcessProbe.runs($0, inTerminalOf: pane) } ?? false
         pane.agentSignals.hasUsage = true
         rememberAgentSession(pane, usage: usage)
         noteStatusLineLimits(pane, usage: usage, now: now)
@@ -84,35 +84,6 @@ extension AppController {
         if appeared { emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id)) }
         scheduleAgentRefresh()
         restoreChatIfWanted(pane)
-    }
-
-    /// `PaneProcessProbe.runs` for a report's sender, kept for `AgentReportMemo.ownFor` while the same session reports
-    /// with the same agent process in front of the same terminal (#1165): a sender outside the pane is walked up to
-    /// its oldest parent with one sysctl per process, on every report. Another session reporting here, another agent
-    /// process or another foreground process looks again.
-    private func reportIsOwn(_ pane: Pane, peer: pid_t, usage: AgentUsage, pid: Int32?) -> Bool {
-        guard pane.ssh == nil, let group = pane.terminal?.foregroundProcessGroupID else { return false }
-        let key = AgentReportMemo.OwnKey(sessionID: usage.sessionID, agent: usage.agent, group: group, pid: pid)
-        let now = ProcessInfo.processInfo.systemUptime
-        if let known = pane.reportMemo.own, known.key == key, now - known.at < AgentReportMemo.ownFor { return known.verdict }
-        let verdict = PaneProcessProbe.runs(peer, inTerminalOf: pane)
-        pane.reportMemo.own = (key, verdict, now)
-        return verdict
-    }
-
-    /// `agent.report`'s usage: decoded again only when it differs from the pane's last report apart from `updatedAt`
-    /// (#1165), which the CLI stamps on each one and `reportAgentUsage` replaces anyway.
-    func reportedUsage(_ raw: JSONValue, paneID: String?) throws -> AgentUsage {
-        guard case .object(var fields) = raw else { throw RPCError.invalidParams("usage must be an AgentUsage object") }
-        fields["updatedAt"] = nil
-        let key = JSONValue.object(fields)
-        let pane = try? resolvePane(paneID)
-        if let known = pane?.reportMemo.usage, known.raw == key { return known.usage }
-        guard let usage = try? raw.decode(AgentUsage.self) else {
-            throw RPCError.invalidParams("usage must be an AgentUsage object")
-        }
-        pane?.reportMemo.usage = (key, usage)
-        return usage
     }
 
     /// The figures moved between two status-line reports: the agent called the model (reports are also sent when
@@ -412,38 +383,5 @@ extension AppController {
                 self?.usageSubject.send()
             }
         }
-    }
-}
-
-/// What a pane's status reports repeat, worked out once (#1165): Claude Code reports about once a second per agent,
-/// mostly with the same figures, session, title and account.
-struct AgentReportMemo {
-    struct OwnKey: Equatable {
-        var sessionID: String?
-        var agent: AgentKind
-        var group: pid_t
-        var pid: Int32?
-    }
-
-    /// How long a sender's `PaneProcessProbe.runs` verdict is kept for the same `OwnKey`.
-    static let ownFor: TimeInterval = 10
-    /// How long the account found for a config directory is kept (`ClaudeAccounts.account(forConfigDir:)` resolves
-    /// symbolic links on disk).
-    static let accountFor: TimeInterval = 60
-
-    /// `agent.report`'s usage as sent (without `updatedAt`) and decoded.
-    var usage: (raw: JSONValue, usage: AgentUsage)?
-    var own: (key: OwnKey, verdict: Bool, at: TimeInterval)?
-    /// The pane title and `AgentResume.cleanTitle` of it.
-    var title: (raw: String, clean: String?)?
-    /// The config directory reported, the accounts then, and the account name found for it.
-    var account: (configDir: String, accounts: [ClaudeAccount], name: String?, at: TimeInterval)?
-
-    /// `AgentResume.cleanTitle(title)`, worked out again only when the title changed.
-    mutating func cleanTitle(_ title: String) -> String? {
-        if let known = self.title, known.raw == title { return known.clean }
-        let clean = AgentResume.cleanTitle(title)
-        self.title = (title, clean)
-        return clean
     }
 }

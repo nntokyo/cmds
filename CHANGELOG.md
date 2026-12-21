@@ -9,12 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Agent status reports (#1165): cmds does much less with each status-line report, which Claude Code sends about once
-  a second for every agent. A report is read once instead of twice. What the last report already settled is not
-  worked out again: its figures, the pane's title for Recent Agent Sessions, the account it runs under, and whether it
-  came from the pane's own agent. Rows, notifications, resume data and the phone show the same as before. Measured
-  on a test instance with 20 agents reporting every second: about 1 ms of main-thread work per report before, about
-  0.3 ms after (0.5 ms when the figures change with every report). The app's CPU went from about 3.4 % to 2.7 %.
+- Agent status reports (#1165): cmds does less with each status-line report, which Claude Code sends about once a
+  second for every agent. Reports from SSH panes are read once instead of twice, and a local report is decoded
+  directly. The account a pane's report names, and that account's folder, are looked up again only when they change.
+  Rows, notifications, resume data and the phone show the same as before. Measured on a test instance with 20
+  agents reporting every second through their accounts: about 0.85 ms of main-thread work per report before and
+  about 0.4 ms after. The app's CPU went from about 3.3 % to 2.9 %.
 
 ## [0.166.0] - 2026-12-21
 
