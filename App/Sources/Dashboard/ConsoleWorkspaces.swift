@@ -337,8 +337,8 @@ struct ShellLine: View {
                 .lineLimit(1)
         } else if let at = workspace.lastCommandAt {
             HStack(spacing: 4) {
-                Text(String(localized: "Since the last command", comment: "console workspaces (#1118): followed by the time since a command last finished in a workspace's terminals (2 sec)"))
-                Text(verbatim: ConsoleWorkspaces.shown(at, now: now))
+                Text(String(localized: "Since the last command", comment: "console workspaces (#1118): followed by the time since a command last finished in a workspace's terminals (5m)"))
+                Text(verbatim: DashboardTime.since(at, now: now))
                     .monospacedDigit()
                 if let exit = workspace.lastExit, exit != 0 {
                     Text(verbatim: "exit \(exit)")
@@ -353,56 +353,6 @@ struct ShellLine: View {
 
 @MainActor
 extension ConsoleWorkspaces {
-    /// "5 min", "1 hr, 5 min", "< 1 min": how long since `date` (or, for a time ahead, until it) at `now`, in whole
-    /// minutes (#1156). `now` is the dashboard's read time (`DashboardSnapshot.at`, new once a minute), so the text
-    /// changes only when the read does: a text that counts the seconds by itself laid the whole view out again every
-    /// second.
-    static func shown(_ date: Date, now: Date) -> String {
-        let minutes = Int(min(abs(date.timeIntervalSince(now)) / 60, 1e9))
-        guard minutes >= 1 else {
-            return String(localized: "< 1 min", comment: "dashboard and console (#1156): how long an agent has been in its state, or until a time, when under a minute")
-        }
-        return formatted(minutes, by: shortFormatter, in: &shownTexts)
-    }
-
-    /// "5 minutes", "less than a minute": how long since `date` at `now`, for VoiceOver; in whole minutes as `shown`.
-    static func spoken(since date: Date, now: Date) -> String {
-        let minutes = Int(min(max(0, now.timeIntervalSince(date)) / 60, 1e9))
-        guard minutes >= 1 else {
-            return String(localized: "less than a minute", comment: "dashboard workspaces (#1156): VoiceOver for how long an agent has been in its state, when under a minute")
-        }
-        return formatted(minutes, by: spokenFormatter, in: &spokenTexts)
-    }
-
-    /// The texts made so far, by minutes: every card's time is made again whenever the dashboard is drawn again, and a
-    /// formatter is slow next to a lookup.
-    private static var shownTexts: [Int: String] = [:]
-    private static var spokenTexts: [Int: String] = [:]
-
-    private static func formatted(_ minutes: Int, by formatter: DateComponentsFormatter, in texts: inout [Int: String]) -> String {
-        if let text = texts[minutes] { return text }
-        let text = formatter.string(from: TimeInterval(minutes) * 60) ?? ""
-        if texts.count > 2000 { texts.removeAll() }
-        texts[minutes] = text
-        return text
-    }
-
-    private static let shortFormatter: DateComponentsFormatter = {
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .short
-        formatter.maximumUnitCount = 2
-        formatter.allowedUnits = [.day, .hour, .minute]
-        return formatter
-    }()
-
-    private static let spokenFormatter: DateComponentsFormatter = {
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .full
-        formatter.maximumUnitCount = 1
-        formatter.allowedUnits = [.day, .hour, .minute]
-        return formatter
-    }()
-
     /// When Stop was pressed, by pane (the console's overview and the Dashboard window share it): as the chat's Stop,
     /// hidden for `ChatComposerView.stopAgainAfter` while the Esc takes effect (the screen still says the agent works
     /// for a moment; a second Esc would reach it at rest).

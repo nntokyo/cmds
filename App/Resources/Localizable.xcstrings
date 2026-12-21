@@ -1,8 +1,8 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "< 1 min": {
-      "comment": "dashboard and console (#1156): how long an agent has been in its state, or until a time, when under a minute",
+    "< 1m": {
+      "comment": "dashboard and console (#1156): a time under a minute (since an agent's state began, a command finished, a run failed or an order was sent; until a schedule or a limit's reset)",
       "localizations": {
         "ja": {
           "stringUnit": {
@@ -13,7 +13,7 @@
       }
     },
     "less than a minute": {
-      "comment": "dashboard workspaces (#1156): VoiceOver for how long an agent has been in its state, when under a minute",
+      "comment": "dashboard (#1156): VoiceOver for how long an agent has been in its state, when under a minute",
       "localizations": {
         "ja": {
           "stringUnit": {
@@ -1440,7 +1440,7 @@
       }
     },
     "Since the last command" : {
-      "comment" : "console workspaces (#1118): followed by the time since a command last finished in a workspace's terminals (2 sec)",
+      "comment" : "console workspaces (#1118): followed by the time since a command last finished in a workspace's terminals (5m)",
       "localizations" : {
         "ja" : {
           "stringUnit" : {

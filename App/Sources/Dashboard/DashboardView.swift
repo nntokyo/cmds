@@ -88,7 +88,7 @@ struct DashboardView: View {
                 Text(next.name)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
-                Text(verbatim: ConsoleWorkspaces.shown(next.at, now: snapshot.at))
+                Text(verbatim: DashboardTime.until(next.at, now: snapshot.at))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             } else {
@@ -238,7 +238,8 @@ struct DashboardView: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(alignment: .top, spacing: 18) {
                                     ForEach(account.limits, id: \.id) { limit in
-                                        UsageLimitRing(limit: limit, tint: usageColor(percent: limit.usedPercent), now: snapshot.at)
+                                        UsageLimitRing(limit: limit, tint: usageColor(percent: limit.usedPercent),
+                                                       now: snapshot.at)
                                     }
                                 }
                             }
@@ -308,7 +309,7 @@ struct DashboardView: View {
                                 .foregroundStyle(.red)
                                 .lineLimit(1)
                             Spacer(minLength: 8)
-                            Text(verbatim: ConsoleWorkspaces.shown(failure.at, now: snapshot.at))
+                            Text(verbatim: DashboardTime.since(failure.at, now: snapshot.at))
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
@@ -377,7 +378,7 @@ struct DashboardView: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Spacer(minLength: 8)
-                        Text(verbatim: ConsoleWorkspaces.shown(order.at, now: snapshot.at))
+                        Text(verbatim: DashboardTime.since(order.at, now: snapshot.at))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -603,13 +604,13 @@ private struct MacTile: View {
             HStack(spacing: 12) {
                 MetricRing(
                     label: String(localized: "CPU"),
-                    percent: load.cpuPercent,
-                    tint: usageColor(percent: load.cpuPercent)
+                    percent: load.value.cpuPercent,
+                    tint: usageColor(percent: load.value.cpuPercent)
                 )
                 MetricRing(
                     label: String(localized: "Mem"),
-                    percent: load.memoryPercent,
-                    tint: usageColor(percent: load.memoryPercent, pressure: load.memoryPressure)
+                    percent: load.value.memoryPercent,
+                    tint: usageColor(percent: load.value.memoryPercent, pressure: load.value.memoryPressure)
                 )
             }
         }
@@ -670,7 +671,7 @@ private struct NeedsYouCard: View {
                         .lineLimit(1)
                         .layoutPriority(1)
                     Spacer(minLength: 4)
-                    Text(verbatim: ConsoleWorkspaces.shown(agent.since, now: now))
+                    Text(verbatim: DashboardTime.since(agent.since, now: now))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -730,7 +731,7 @@ private struct AgentCard: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(color)
                     Spacer(minLength: 4)
-                    Text(verbatim: ConsoleWorkspaces.shown(agent.since, now: now))
+                    Text(verbatim: DashboardTime.since(agent.since, now: now))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -872,7 +873,8 @@ private struct DashboardWorkspaceCard: View {
             }
             startState
             ForEach(Array(zip(workspace.agents, agents)), id: \.0.id) { line, agent in
-                WorkspaceAgentRow(agent: agent, line: line, workspaceTitle: workspace.title, actions: actions, now: now) {
+                WorkspaceAgentRow(agent: agent, line: line, workspaceTitle: workspace.title, actions: actions,
+                                  now: now) {
                     onSelectPane(agent.id)
                 }
             }
@@ -1036,7 +1038,7 @@ private struct WorkspaceAgentRow: View {
 
     /// "Claude 2 in api, Asks, 5 minutes, account work".
     private var accessibilityLabel: String {
-        let label = String(localized: "\(line.name) in \(workspaceTitle), \(agent.state.label), \(ConsoleWorkspaces.spoken(since: agent.since, now: now))", comment: "dashboard workspaces (#1152): VoiceOver for an agent in its workspace's card: its name there, the workspace, its state and for how long (5 minutes)")
+        let label = String(localized: "\(line.name) in \(workspaceTitle), \(agent.state.label), \(DashboardTime.spoken(since: agent.since, now: now))", comment: "dashboard workspaces (#1152): VoiceOver for an agent in its workspace's card: its name there, the workspace, its state and for how long (5 minutes)")
         guard let who = agent.who else { return label }
         return String(localized: "\(label), \(who)", comment: "dashboard workspaces (#1152): VoiceOver for an agent, then its account or local model")
     }
@@ -1080,7 +1082,7 @@ private struct WorkspaceAgentRow: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize()
                         }
-                        Text(verbatim: ConsoleWorkspaces.shown(agent.since, now: now))
+                        Text(verbatim: DashboardTime.since(agent.since, now: now))
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -1338,8 +1340,9 @@ private struct UsageLimitRing: View {
             .tint(tint)
             Text(shortLabel)
                 .font(.caption.weight(.medium))
-            if let resetsAt = limit.resetsAt, resetsAt > now {
-                Text(verbatim: ConsoleWorkspaces.shown(resetsAt, now: now))
+            // Shown while the reset is ahead (the clock now, not the read's), counted down from the read.
+            if let resetsAt = limit.resetsAt, resetsAt > Date() {
+                Text(verbatim: DashboardTime.until(resetsAt, now: now))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

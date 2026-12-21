@@ -151,7 +151,7 @@ final class ConsoleViewController: NSViewController {
         view = root
         // The chat stays in the view, hidden while another tab shows (its conversation reads nothing then); the
         // overview and the timeline are put in when their tab is chosen (`select`).
-        place(chat)
+        attach(chat)
         select(Tab(saved: AppSettings.shared.defaults.integer(forKey: Self.tabDefaultsKey)), persist: false)
         // Shown again (unminimized, another Space): current at once, not at the next tick.
         occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
@@ -240,16 +240,19 @@ final class ConsoleViewController: NSViewController {
         tabs.selectedSegment = tab.index
         if tab != .chat { chat.giveBackKeyboard() }
         if tab != .timeline { giveBackTimelineKeyboard() }
-        if let overview { place(overview, shown: tab == .overview) }
-        if let timelineView { place(timelineView, shown: tab == .timeline) }
+        if let overview {
+            if tab == .overview { attach(overview) } else { overview.removeFromSuperview() }
+        }
+        if let timelineView {
+            if tab == .timeline { attach(timelineView) } else { timelineView.removeFromSuperview() }
+        }
         chat.isHidden = tab != .chat
         if persist { AppSettings.shared.defaults.set(tab.rawValue, forKey: Self.tabDefaultsKey) }
         if isShown { refresh() }
     }
 
-    /// A tab's content put in the console below the tabs, filling it (`shown`), or taken out of it.
-    private func place(_ content: NSView, shown: Bool = true) {
-        guard shown else { return content.removeFromSuperview() }
+    /// A tab's content put in the console below the tabs, filling it (when it is not in it already).
+    private func attach(_ content: NSView) {
         guard content.superview == nil, let root = viewIfLoaded else { return }
         root.addSubview(content)
         NSLayoutConstraint.activate([
@@ -456,8 +459,8 @@ struct ConsoleView: View {
 
     var body: some View {
         if let snapshot = model.snapshot {
-            DashboardView(snapshot: snapshot, workspaces: model.workspaces, load: model.load, actions: actions, onSelectPane: onSelectPane,
-                          compact: true)
+            DashboardView(snapshot: snapshot, workspaces: model.workspaces, load: model.load, actions: actions,
+                          onSelectPane: onSelectPane, compact: true)
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel(String(localized: "Reading the console", comment: "console (#1118): VoiceOver while its first read is pending"))

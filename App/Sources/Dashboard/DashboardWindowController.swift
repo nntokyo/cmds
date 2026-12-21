@@ -230,18 +230,14 @@ final class DashboardModel: ObservableObject {
     }
 }
 
-/// The Mac's CPU and memory as the dashboard shows them (#1156): they change at almost every read, so they are kept
-/// out of the snapshot's comparison and only the Mac tile follows them.
+/// The Mac's CPU and memory as the dashboard shows them (#1156): kept out of the snapshot's comparison
+/// (`DashboardSnapshot.Load`), so only the Mac tile follows them.
 @MainActor
 final class DashboardLoad: ObservableObject {
-    @Published private(set) var cpuPercent: Double?
-    @Published private(set) var memoryPercent: Double?
-    @Published private(set) var memoryPressure: Int?
+    @Published private(set) var value = DashboardSnapshot.Load()
 
     func update(from snapshot: DashboardSnapshot) {
-        if cpuPercent != snapshot.cpuPercent { cpuPercent = snapshot.cpuPercent }
-        if memoryPercent != snapshot.memoryPercent { memoryPercent = snapshot.memoryPercent }
-        if memoryPressure != snapshot.memoryPressure { memoryPressure = snapshot.memoryPressure }
+        if value != snapshot.load { value = snapshot.load }
     }
 }
 
@@ -253,8 +249,8 @@ private struct DashboardHost: View {
 
     var body: some View {
         if let snapshot = model.snapshot {
-            DashboardView(snapshot: snapshot, workspaces: model.workspaces, load: model.load, actions: actions, onSelectPane: onSelectPane,
-                          compact: compact)
+            DashboardView(snapshot: snapshot, workspaces: model.workspaces, load: model.load, actions: actions,
+                          onSelectPane: onSelectPane, compact: compact)
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }

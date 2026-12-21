@@ -59,6 +59,24 @@ public enum AgentFormat {
         return strings(.durationMinutes(minutes))
     }
 
+    /// Whole minutes from `date` to `now`, rounded down: 0 under a minute, for a date ahead of `now`, or for a
+    /// time that is not a number (#1156: the dashboard's "for how long", which changes once a minute). Capped at a
+    /// billion.
+    public static func wholeMinutes(since date: Date, now: Date) -> Int {
+        let seconds = now.timeIntervalSince(date)
+        guard seconds.isFinite, seconds >= 60 else { return 0 }
+        return Int(min(seconds / 60, 1e9))
+    }
+
+    /// Whole minutes from `now` to `date`, rounded up (a countdown never shows less than is left): 0 under a
+    /// minute, for a date already past, or for a time that is not a number (#1156: the dashboard's next schedule and
+    /// limit resets). Capped at a billion.
+    public static func wholeMinutes(until date: Date, now: Date) -> Int {
+        let seconds = date.timeIntervalSince(now)
+        guard seconds.isFinite, seconds >= 60 else { return 0 }
+        return Int(min((seconds / 60).rounded(.up), 1e9))
+    }
+
     /// `$0.42`, `$117.99`, `$1234` (no cents from $1000).
     public static func usd(_ value: Double) -> String {
         guard value.isFinite else { return "–" }
