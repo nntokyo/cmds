@@ -20,7 +20,11 @@ final class ChatReplyField: NSTextField {
     /// The code blocks' line tops for a text and width (layoutCodeButtons).
     var codeTops: (key: CodeLayoutKey?, tops: [CGFloat]) = (nil, [])
     var showsCodeButtons = false {
-        didSet { codeButtons.forEach { $0.isHidden = !showsCodeButtons } }
+        didSet {
+            codeButtons.forEach { $0.isHidden = !showsCodeButtons }
+            // Laid out only while shown (#1028): a resize does not lay out every reply's text a second time.
+            if showsCodeButtons, showsCodeButtons != oldValue { layoutCodeButtons() }
+        }
     }
 
     override var attributedStringValue: NSAttributedString {

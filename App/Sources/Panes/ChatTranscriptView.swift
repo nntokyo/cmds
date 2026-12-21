@@ -916,14 +916,18 @@ final class ChatTranscriptView: NSView {
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
+    /// The shown items drawn again (zoom): nothing in them is new.
+    private var redrawing = false
+
     private func show(_ newItems: [ChatTranscript.Item]) {
         let oldCount = items.count
         let oldLast = items.last
         defer {
-            if wasShown, newItems.count > oldCount, oldCount > 0, !isScrolledToBottom { hasNew = true }
+            if wasShown, !redrawing, newItems.count > oldCount, oldCount > 0, !isScrolledToBottom { hasNew = true }
             updateJumpButton()
-            // Only items added after the ones shown (not a transcript replaced by a longer one).
-            if wasShown, oldCount > 0, newItems.count > oldCount, newItems[oldCount - 1] == oldLast {
+            // Only items added after the ones shown (not a transcript replaced by a longer one, nor the same ones
+            // drawn again at a new size).
+            if wasShown, !redrawing, oldCount > 0, newItems.count > oldCount, newItems[oldCount - 1] == oldLast {
                 announceReply(in: newItems[oldCount...])
             }
         }
@@ -1677,12 +1681,17 @@ extension ChatTranscriptView: TextSizeActions {
         workingLabel.font = .monospacedDigitSystemFont(ofSize: Self.scaled(NSFont.smallSystemFontSize), weight: .regular)
         // Not read yet (a session just switched to): the first read draws at the new size.
         guard loaded else { return composer.applyTextSize() }
-        let anchor = isScrolledToBottom ? nil : topAnchor()
+        let atBottom = isScrolledToBottom
+        let anchor = atBottom ? nil : topAnchor()
         let all = items
+        // At the bottom only the last page is drawn again, not every item Show Earlier drew, to be trimmed (#1028).
+        if atBottom, let first = firstShown { firstShown = max(first, all.count - Self.pageSize) }
         itemViews.forEach { $0.removeFromSuperview() }
         itemViews = []
         items = Array(all.prefix(firstShown ?? 0))
+        redrawing = true
         show(all)
+        redrawing = false
         composer.applyTextSize()
         if let anchor { scroll(toAnchor: anchor) }
     }

@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat view (#1028): changing the text size at the bottom of a long chat draws only the last page again (not every
+  message Show Earlier had shown, then trimmed), and a resize no longer lays out every reply with code a second time
+  for its hidden copy buttons. A text-size change no longer reads a reply out to VoiceOver as new.
+
 ## [0.164.0] - 2026-12-21
 
 ### Changed
