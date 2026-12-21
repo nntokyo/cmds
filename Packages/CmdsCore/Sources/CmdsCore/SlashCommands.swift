@@ -59,6 +59,22 @@ public enum SlashCommands {
         return found.filter { seen.insert($0.name).inserted }.sorted { $0.name < $1.name }
     }
 
+    /// Claude Code's commands that open a screen of their own when sent without arguments (a picker, a dialog, the
+    /// settings): the chat view cannot show or answer it, so the pane shows the CLI for it (#1028).
+    public static let claudeScreens: Set<String> = [
+        "agents", "bug", "config", "doctor", "export", "feedback", "help", "hooks", "ide", "login", "mcp", "memory",
+        "model", "output-style", "permissions", "plugin", "plugins", "resume", "rewind", "settings", "status", "theme",
+        "usage",
+    ]
+
+    /// Whether `message` is one of `claudeScreens` alone (`/model`; not `/model sonnet`, which sets it at once). Only
+    /// with an ASCII `/`: a full-width `／` reaches Claude Code as a command only after `asciiCommand` made it one.
+    public static func opensClaudeScreen(_ message: String) -> Bool {
+        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasPrefix("/"), let name = typedName(in: text) else { return false }
+        return claudeScreens.contains(name.lowercased())
+    }
+
     /// The commands whose name starts with `typed` (after its slash; case-insensitive), then those containing it.
     public static func matching(_ typed: String, in all: [Command]) -> [Command] {
         let query = typed.lowercased()

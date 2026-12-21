@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ opens in the CLI. The chat comes back when it closes.": {
+      "comment": "chat view (#1028): VoiceOver, after a command that opens a screen of its own; %@ is the command",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ は CLI で開きます。閉じるとチャットに戻ります。"
+          }
+        }
+      }
+    },
     "About %lld more in earlier messages; Return or ⌘G at the oldest match shows them": {
       "comment": "chat view (#1028): find bar count tooltip; hits in messages behind Show Earlier",
       "localizations": {

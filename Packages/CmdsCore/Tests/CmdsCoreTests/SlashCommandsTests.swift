@@ -173,4 +173,16 @@ final class SlashCommandsTests: XCTestCase {
         XCTAssertNil(problem("/compact keep\nthe task"))
         XCTAssertNil(problem("/"))
     }
+
+    /// Commands that open a screen of their own in Claude Code: the chat shows the CLI for them (#1028).
+    func testOpensClaudeScreen() {
+        for message in ["/model", "/resume", " /config\n", "/MCP"] {
+            XCTAssertTrue(SlashCommands.opensClaudeScreen(message), message)
+        }
+        for message in ["/model sonnet", "/export notes.md", "/compact", "/clear", "model", "/modelx", "hi /model", "",
+                        "\u{FF0F}theme"] {
+            XCTAssertFalse(SlashCommands.opensClaudeScreen(message), message)
+        }
+        XCTAssertTrue(Set(SlashCommands.claudeBuiltIns.map(\.name)).isSuperset(of: ["model", "resume", "config", "status"]))
+    }
 }

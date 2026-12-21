@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Chat view (#1028): a Claude Code command that opens a screen of its own (`/model`, `/resume`, `/config`, `/status`,
+  `/mcp` and the like, without arguments) sent from the chat now shows the CLI for it instead of leaving the chat with
+  "not at its prompt"; the chat comes back once the session waits at its empty prompt again.
+
 ### Added
 
 - Chat view (#1028): right-click a message for "Copy From Here to the End" and "Copy Conversation", which copy several

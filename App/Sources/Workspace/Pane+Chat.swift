@@ -320,7 +320,7 @@ extension AppController {
     /// (a permission dialog that came up meanwhile would take Return as Yes; `ChatSendGate.mayPressReturn`).
     /// Otherwise the text stays in the agent's input, unsent, and the chat says so.
     /// `sent`: after the paste, whether Return was pressed (the phone's chat, #593). `from`: the chat view it was typed
-    /// in when not the pane's own (the console's, #1118), which says it too.
+    /// in (the pane's own or the console's, #1118), which says it too.
     func chatSend(_ pane: Pane, _ text: String, from origin: ChatTranscriptView? = nil, sent: ((Bool) -> Void)? = nil) -> Bool {
         pane.terminal?.noteHumanInput()
         // One message at a time: another chat view, the phone or the menu bar's reply panel (which checks it too)
@@ -339,9 +339,46 @@ extension AppController {
             if mayPress { pane.terminal?.sendText("\r") }
             for view in Self.chatViews(of: pane, and: origin) { view.updateComposer() }
             if !mayPress { (origin ?? pane.chatView)?.composer.showUnsent(message) }
+            // Typed in the pane's own chat (not the console's, not the phone's).
+            if mayPress, sent == nil, let origin, origin === pane.chatView { self.showCLIForScreen(pane, message) }
             sent?(mayPress)
         }
         return true
+    }
+
+    /// A command sent from the pane's own chat that opens a screen of its own in Claude Code (`/model`, `/resume`,
+    /// `SlashCommands.opensClaudeScreen`): the CLI is shown for it, and the chat comes back once the session waits at
+    /// its empty prompt again (`chatWanted`, `restoreChatIfWanted`); another session there (`/resume`) keeps the CLI.
+    private func showCLIForScreen(_ pane: Pane, _ message: String) {
+        guard pane.chatView != nil, case .claude(let session)? = pane.chatSource,
+              SlashCommands.opensClaudeScreen(message) else { return }
+        try? setChatShown(pane, false)
+        let name = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: String(localized: "\(name) opens in the CLI. The chat comes back when it closes.",
+                                  comment: "chat view (#1028): VoiceOver, after a command that opens a screen of its own; %@ is the command"),
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+        // Ask for the chat back only once the screen came up (right after Return the empty prompt still shows and
+        // would bring the chat straight back); looked at five times a second for up to 10 s.
+        let id = session.sessionID
+        // By the clock: timers in a window behind others fire late.
+        let deadline = Date().addingTimeInterval(10)
+        func check() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak pane] in
+                guard let self, let pane, pane.chatView == nil, pane.chatWanted == nil else { return }
+                guard case .claude(let now)? = pane.chatSource, now.sessionID == id else { return }
+                // Also after 10 s without seeing it (a screen closed between two looks): the chat back at the prompt.
+                if pane.chatGateVerdict != .ready || Date() >= deadline {
+                    pane.chatWanted = id
+                    self.scheduleSave()
+                    self.restoreChatIfWanted(pane)
+                } else {
+                    check()
+                }
+            }
+        }
+        check()
     }
 
     /// Every chat view of the pane (its own, the console's) and `other`, each once.
