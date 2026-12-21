@@ -19,8 +19,10 @@ final class AgentTurnsWindowController: NSWindowController, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.identifier = NSUserInterfaceItemIdentifier("cmds.agentTurns")
         window.minSize = NSSize(width: 560, height: 300)
-        if !window.setFrameUsingName("cmds.agentTurns") { window.center() }
-        window.setFrameAutosaveName("cmds.agentTurns")
+        // Isolated instances keep no frame (#1163).
+        let frameName = CmdsEnv.autosaveName("cmds.agentTurns")
+        if frameName.isEmpty || !window.setFrameUsingName(frameName) { window.center() }
+        window.setFrameAutosaveName(frameName)
         super.init(window: window)
         window.delegate = self
         window.contentView = NSHostingView(rootView: AgentTurnsView(model: model, onOpen: { paneID in

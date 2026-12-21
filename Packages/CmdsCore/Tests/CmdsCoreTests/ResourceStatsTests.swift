@@ -413,6 +413,14 @@ final class CmdsEnvTests: XCTestCase {
                        ((cwd as NSString).appendingPathComponent("rel/dir") as NSString).standardizingPath)
     }
 
+    /// Isolated instances autosave no window frames or columns (#1163): normal launches keep the same names, so
+    /// the user's saved frames stay where they are.
+    func testAutosaveNameOnlyWhenNotIsolated() {
+        XCTAssertEqual(CmdsEnv.autosaveName("cmds.dashboard", environment: [:]), "cmds.dashboard")
+        XCTAssertEqual(CmdsEnv.autosaveName("Transfers", environment: ["CMDS_SUPPORT_DIR": "  "]), "Transfers")
+        XCTAssertEqual(CmdsEnv.autosaveName("cmds.dashboard", environment: ["CMDS_SUPPORT_DIR": "/tmp/cmds-test"]), "")
+    }
+
     /// Debug builds keep their own support folder (#247): the Info.plist key names it, anything odd falls back to cmds.
     func testSupportFolderNameFromInfoPlist() {
         XCTAssertEqual(CmdsEnv.folderName(infoDictionary: nil), "cmds")

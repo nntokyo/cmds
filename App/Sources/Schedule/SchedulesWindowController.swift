@@ -90,8 +90,10 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         super.init(window: window)
         window.delegate = self
         buildContent()
-        restoredFrame = window.setFrameUsingName(Self.frameName)
-        window.setFrameAutosaveName(Self.frameName)
+        // Isolated instances keep no frame (#1163).
+        let frameName = CmdsEnv.autosaveName(Self.frameName)
+        restoredFrame = !frameName.isEmpty && window.setFrameUsingName(frameName)
+        window.setFrameAutosaveName(frameName)
     }
 
     private static let frameName = "cmds.schedules"
@@ -167,8 +169,9 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         table.target = self
         table.doubleAction = #selector(editSchedule)
         table.setAccessibilityIdentifier("cmds.schedules.table")
-        table.autosaveName = "cmds.schedules.table"
-        table.autosaveTableColumns = true
+        let tableName = CmdsEnv.autosaveName("cmds.schedules.table")
+        table.autosaveName = tableName.isEmpty ? nil : tableName
+        table.autosaveTableColumns = !tableName.isEmpty  // with no name AppKit would save them as "(null)"
         // Keys in the list (#1045): Return edits, Delete removes, Space turns on or off, ⌘N adds, ⌘D duplicates.
         table.onKey = { [weak self] key in
             guard let self else { return false }
@@ -200,8 +203,9 @@ final class SchedulesWindowController: NSWindowController, NSWindowDelegate, NST
         historyTable.usesAlternatingRowBackgroundColors = true
         historyTable.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         historyTable.setAccessibilityIdentifier("cmds.schedules.history")
-        historyTable.autosaveName = "cmds.schedules.history"
-        historyTable.autosaveTableColumns = true
+        let historyName = CmdsEnv.autosaveName("cmds.schedules.history")
+        historyTable.autosaveName = historyName.isEmpty ? nil : historyName
+        historyTable.autosaveTableColumns = !historyName.isEmpty
 
         addRemove.segmentCount = 2
         addRemove.setImage(NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "Add Schedule")), forSegment: 0)

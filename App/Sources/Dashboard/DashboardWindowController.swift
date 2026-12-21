@@ -23,9 +23,10 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.identifier = NSUserInterfaceItemIdentifier("cmds.dashboard")
         window.minSize = NSSize(width: 640, height: 480)
-        // Where it was last time; centred the first time.
-        if !window.setFrameUsingName("cmds.dashboard") { window.center() }
-        window.setFrameAutosaveName("cmds.dashboard")
+        // Where it was last time; centred the first time. Isolated instances keep no frame (#1163).
+        let frameName = CmdsEnv.autosaveName("cmds.dashboard")
+        if frameName.isEmpty || !window.setFrameUsingName(frameName) { window.center() }
+        window.setFrameAutosaveName(frameName)
         super.init(window: window)
         window.delegate = self
         window.contentView = NSHostingView(rootView: DashboardHost(model: model, actions: Self.actions) { paneID in
