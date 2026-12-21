@@ -35,7 +35,7 @@ final class ChatTranscriptView: NSView {
 
     private let header = NSView()
     private let scroll = NSScrollView()
-    private var stack = NSStackView()
+    private let stack = NSStackView()
     private let earlier = NSButton()
     private let emptyLabel = NSTextField(labelWithString: "")
     private let queue = DispatchQueue(label: "tokyo.n-n.cmds.chat-transcript", qos: .utility)
@@ -143,7 +143,8 @@ final class ChatTranscriptView: NSView {
         composer.sessionChanged()
         // A control or selected text in the old items had the keys: the message box gets them.
         let hadKeys = hasKeyFocus
-        removeAllItemViews()
+        itemViews.forEach { $0.removeFromSuperview() }
+        itemViews = []
         items = []
         times = []
         transcriptTurn = TranscriptTurn()
@@ -468,8 +469,16 @@ final class ChatTranscriptView: NSView {
         scroll.autohidesScrollers = true
         let document = FlippedView()
         document.translatesAutoresizingMaskIntoConstraints = false
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: Self.stackBottomInset, right: 16)
+        // Anything wider than the chat is cut at its edge rather than widening it: below the console's hold on its
+        // width (480, #1118). A pane's chat is as wide as its pane anyway.
+        stack.setClippingResistancePriority(.init(470), for: .horizontal)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(stack)
         scroll.documentView = document
-        install(stack, bottom: Self.stackBottomInset)
         addSubview(scroll)
         addSubview(composer)
         earlier.title = String(localized: "Show Earlier", comment: "chat view (#593): show older messages")
@@ -492,52 +501,11 @@ final class ChatTranscriptView: NSView {
             document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             // The clip view does not hold its document's width by itself: without this a long line widens the chat.
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-        ])
-    }
-
-    /// `stack` set up as the scroll's document content.
-    private func install(_ stack: NSStackView, bottom: CGFloat) {
-        guard let document = scroll.documentView else { return }
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: bottom, right: 16)
-        // Anything wider than the chat is cut at its edge rather than widening it: below the console's hold on its
-        // width (480, #1118). A pane's chat is as wide as its pane anyway.
-        stack.setClippingResistancePriority(.init(470), for: .horizontal)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        document.addSubview(stack)
-        NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: document.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: document.trailingAnchor),
             stack.topAnchor.constraint(equalTo: document.topAnchor),
             stack.bottomAnchor.constraint(equalTo: document.bottomAnchor),
         ])
-    }
-
-    /// Every item view gone at once (#1028): a new, empty stack in place of the old one. Taking hundreds of views out
-    /// of the stack one by one costs time that grows with the square of their number (each removal scans the
-    /// stack's constraints), seconds for a long chat.
-    private func removeAllItemViews() {
-        itemViews = []
-        guard stack.arrangedSubviews.contains(where: { $0 !== earlier && $0 !== emptyLabel }) else { return }
-        // A text (or Show Earlier) the keys were in goes with the old stack: the window has them, as when it alone was
-        // taken out (a session switch then gives them to the message box).
-        var responder = window?.firstResponder as? NSView
-        if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView { responder = field }
-        if responder?.isDescendant(of: stack) == true { window?.makeFirstResponder(nil) }
-        let old = stack
-        let hadEarlier = earlier.superview === old, hadEmpty = emptyLabel.superview === old
-        earlier.removeFromSuperview()
-        emptyLabel.removeFromSuperview()
-        let frame = old.frame
-        old.removeFromSuperview()
-        stack = NSStackView()
-        install(stack, bottom: old.edgeInsets.bottom)
-        // The old one's width until the next layout: replies drawn right away are laid out for it (tables).
-        stack.frame = frame
-        if hadEarlier { stack.addArrangedSubview(earlier) }
-        if hadEmpty { stack.addArrangedSubview(emptyLabel) }
     }
 
     @objc private func showCLI() { onShowCLI?() }
@@ -977,27 +945,19 @@ final class ChatTranscriptView: NSView {
         if newItems.count < items.count || first > newItems.count {
             // A replaced transcript: start again (thinking is known by its index, which now means another one).
             openTools = openTools.filter { !$0.hasPrefix("thinking-") }
-            removeAllItemViews()
+            itemViews.forEach { $0.removeFromSuperview() }
+            itemViews = []
             items = []
             firstShown = max(0, newItems.count - Self.pageSize)
             show(newItems)
             return
         }
-        guard var firstShown else {
+        guard let firstShown else {
             items = newItems
             loaded = true
             updateChrome()
             if find.isOpen { find.search(keepPosition: true) }
             return
-        }
-        // Back at the bottom after Show Earlier drew pages more (or as many came): only the last page is drawn, all at
-        // once, rather than drawing them and taking the oldest out one by one (seconds for a long chat; #1028). Not
-        // while the conversation has the keys (a selection, a focused row): its views stay.
-        if atBottom, newItems.count - firstShown > Self.pageSize * 2, !conversationHasKeys {
-            firstShown = newItems.count - Self.pageSize
-            self.firstShown = firstShown
-            removeAllItemViews()
-            items = Array(newItems.prefix(firstShown))
         }
         let shown = Array(newItems[firstShown...])
         let old = items.count > firstShown ? Array(items[firstShown...]) : []
@@ -1724,9 +1684,10 @@ extension ChatTranscriptView: TextSizeActions {
         let atBottom = isScrolledToBottom
         let anchor = atBottom ? nil : topAnchor()
         let all = items
-        // At the bottom only the last page is drawn again (not every item Show Earlier drew, then trimmed: #1028).
+        // At the bottom only the last page is drawn again, not every item Show Earlier drew, to be trimmed (#1028).
         if atBottom, let first = firstShown { firstShown = max(first, all.count - Self.pageSize) }
-        removeAllItemViews()
+        itemViews.forEach { $0.removeFromSuperview() }
+        itemViews = []
         items = Array(all.prefix(firstShown ?? 0))
         redrawing = true
         show(all)
