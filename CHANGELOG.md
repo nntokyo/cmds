@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.166.0] - 2026-12-21
+
 ### Changed
 
 - Dashboard (#1152): the dashboard is now where you manage all workspaces; it shows in the Dashboard window and in

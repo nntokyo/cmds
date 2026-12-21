@@ -7,26 +7,38 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.165.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.165.0</link>
-      <sparkle:version>189</sparkle:version>
-      <sparkle:shortVersionString>0.165.0</sparkle:shortVersionString>
+      <title>cmds 0.166.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.166.0</link>
+      <sparkle:version>190</sparkle:version>
+      <sparkle:shortVersionString>0.166.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Mon, 21 Dec 2026 06:12:49 GMT</pubDate>
+      <pubDate>Mon, 21 Dec 2026 09:51:09 GMT</pubDate>
       <description><![CDATA[
+<h3>変更</h3>
+<ul>
+<li>ダッシュボード（#1152）：すべてのワークスペースをダッシュボードで管理できるようになりました。ダッシュボードウィンドウ（⇧⌘0）とコンソールの概要に、サイドバーの順・グループごとにワークスペースをカードで表示します。カードにはフォルダ、ペイン、エージェント（状態・アカウント・費用・経過時間・質問や最後の行。対応待ちを先頭に）が並び、… メニューから移動・名前変更・グループ移動・Claude Code / Codex の起動・閉じるができます。対応待ちのあるワークスペースは赤い枠で示します。コンソールの「ワークスペース」タブは概要に統合しました。</li>
+<li>メニューバー（#1157）：エージェント作業中のスピナーの負荷を減らしました。各コマを一度だけ描いて使い回し、cmds が背面のときはコマ数を半分にします（同じ速さで回ります）。見た目は変わりません。</li>
+<li>サイドバー（#1158）：見えていないときの処理を減らしました。ウィンドウが隠れているときや cmds が背面のときはアニメーションを止め、行の数値は表示されたときにまとめて更新します。何も動いていない完全に静かなときだけ、ポート・ブランチ・CPU の更新を 2 秒ごとから 6 秒ごとにします（エージェント作業中や CLI・MCP の利用中は 2 秒のまま）。</li>
+</ul>
 <h3>修正</h3>
 <ul>
-<li>チャット表示（#1028）：長い会話の最下部で文字サイズを変えると、最後の 1 ページだけを描き直します（「以前を表示」で出していたすべてを描き直してから削ることがなくなり、1,000 件表示で約 8 秒が約 2 秒に）。コードブロックのコピーボタンは表示するときだけ配置するので、幅を変えたときも速くなりました。文字サイズの変更で返信が新着として VoiceOver に読み上げられることもなくなりました。</li>
+<li>ダッシュボードとコンソール（#1156）：何も変わらないのに Mac を忙しくさせていた毎秒の再描画をなくしました。経過時間・残り時間は分単位（「5分」「1時間5分」「1分未満」）で毎分切り替わり、隠れているタブや折りたたんだコンソールは描きません。エージェント 54 件の試験で CPU 約 13% → 約 3%。</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>Dashboard (#1152): the dashboard is now where you manage all workspaces. The Dashboard window (⇧⌘0) and the console's Overview show every workspace as a card, in the sidebar's order under its group, with its folder, panes and agents (state, account, cost, for how long, the question or last line; the ones that need you first), and a … menu to go to it, rename it, move it to a group, start Claude Code or Codex, or close it. A workspace with an agent that needs you is framed in red. The console's Workspaces tab is merged into the Overview.</li>
+<li>Menu bar item (#1157): the spinner costs much less while agents work: each frame is drawn once and reused, and while cmds is behind other apps it turns at the same speed in half as many steps. It looks the same.</li>
+<li>Sidebar (#1158): cmds does less while nobody looks at it: animations rest while the window is covered or cmds is in the background, and rows catch up when the window shows. Only when cmds is fully quiet and unseen do ports, branches and CPU refresh every 6 seconds instead of 2 (with agents at work or the CLI or MCP in use they stay at 2).</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Chat view (#1028): changing the text size at the bottom of a long chat draws only the last page again (not every message Show Earlier had shown, then trimmed: about 2 s instead of 8 s with 1,000 shown), and a resize no longer lays out every reply with code a second time for its hidden copy buttons. A text-size change no longer reads a reply out to VoiceOver as new.</li>
+<li>Dashboard and console (#1156): no more redrawing every second while nothing changes. Times show in whole minutes ("5m", "1h 5m", "&lt; 1m") and change once a minute, and hidden tabs and a collapsed console are not drawn. With 54 agents: about 13 % CPU before, about 3 % now.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.165.0/cmds-0.165.0.dmg" length="25461441" type="application/octet-stream" sparkle:edSignature="/ek2ne58HdCsLMEHTgdas+eZ/KZlSsJQyXTW6kGEjmg7QvOT1EDS/lzpWk8x1rcRRbT/aM+RISgGQ65eqOihBw=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.166.0/cmds-0.166.0.dmg" length="25577912" type="application/octet-stream" sparkle:edSignature="rs0IxK+0b9ISRH17C2ktuwixlom3NEGln9ybso6KhZDNGWgYCtcILjuHecyrOAraWiFXVutZwD7fwWEBwDwzCw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: W+RnBtSkosTunoOGtw3y1DX3ouzmIsfxyh+QL56ztfTLYGOzO6hLMuOFZS7RaVu/Lc/YtTSXClZSLWKYaUdHCg==
-length: 2249
+edSignature: dXy8cOzD85sgEj1s3JZ5hFN9W2t9C2f8Y1FghD8daUHDDJgJK74C8jbIMeMT6onAkKmHZZoeNmRKm2AtUUmKBw==
+length: 4766
 -->
