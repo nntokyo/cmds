@@ -387,7 +387,8 @@ extension AppController {
                    pasteFiles: [String]? = nil, pastePNG: String? = nil,
                    width: Int? = nil, top: Bool = false, copyTexts: Bool = false, showAll: Bool = false, textSize: String? = nil,
                    findText: String? = nil, findNext: Int = 0, keys: String? = nil,
-                   copyButtons: Bool = false, hover: Bool = false, exportPath: String? = nil) async throws -> JSONValue {
+                   copyButtons: Bool = false, hover: Bool = false, exportPath: String? = nil,
+                   contextMenu: Int? = nil, contextPick: String? = nil) async throws -> JSONValue {
         let pane = try resolvePane(paneID)
         if let show { try setChatShown(pane, show) }
         // The session check of the view's timer (which waits while the window is not on screen, as in tests).
@@ -433,6 +434,15 @@ extension AppController {
         if let exportPath {
             try Data(view.exportMarkdown().utf8).write(to: URL(fileURLWithPath: exportPath), options: .atomic)
         }
+        var contextResult: JSONValue?
+        if let contextMenu {
+            let general = ChatCopyControls.board
+            ChatCopyControls.board = NSPasteboard(name: NSPasteboard.Name("tokyo.n-n.cmds.debug-copy"))
+            let (titles, copied) = view.debugContextMenu(shown: contextMenu, pick: contextPick)
+            contextResult = .object(["titles": .array(titles.map(JSONValue.string)), "copied": copied.map(JSONValue.string) ?? .null])
+            ChatCopyControls.board.releaseGlobally()
+            ChatCopyControls.board = general
+        }
         var pressedCopies: [String]?
         if copyButtons {
             let general = ChatCopyControls.board
@@ -453,6 +463,7 @@ extension AppController {
         guard case .object(var state) = view.debugState() else { return .null }
         if let textSizeTaken { state["text_size_taken"] = .bool(textSizeTaken) }
         if let pressedCopies { state["copy_buttons"] = .array(pressedCopies.map(JSONValue.string)) }
+        if let contextResult { state["context_menu"] = contextResult }
         if let pressedLive { state["pressed_show_all"] = .number(Double(pressedLive)) }
         state["shown"] = .bool(true)
         state["text_zoom"] = .number(AppSettings.shared.chatZoom)

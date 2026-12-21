@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Copy From Here to the End": {
+      "comment": "chat view (#1028): copies this message and all after it as Markdown",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここから最後までコピー"
+          }
+        }
+      }
+    },
+    "Copy Conversation": {
+      "comment": "chat view (#1028): copies the whole conversation as Markdown",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会話全体をコピー"
+          }
+        }
+      }
+    },
     "… %@ characters not kept: the chat keeps the start and end of long output …": {
       "comment": "chat view (#1028): in place of the middle of a long tool or command output; %@ is how many characters",
       "localizations": {
