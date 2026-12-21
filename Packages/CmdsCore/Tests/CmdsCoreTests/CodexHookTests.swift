@@ -115,7 +115,33 @@ final class CodexHookTests: XCTestCase {
         daemon[0].holdsOwnFiles = false
         XCTAssertEqual(CodexHook.targetPane(sessionID: "new", cwd: "/w", envPane: nil, panes: daemon), "p2")
         // The last try after waiting ignores known panes.
-        XCTAssertEqual(CodexHook.lastTryPane(cwd: "/w", arrivedAt: Date(), panes: holding), "p2")
+        XCTAssertEqual(CodexHook.lastTryPane(cwd: "/w", envPane: nil, arrivedAt: Date(), panes: holding), "p2")
+    }
+
+    func testLastTryTakesTheEnvironmentPaneAmongNewPanesAsMasterDid() {
+        let arrived = Date(timeIntervalSince1970: 6_000)
+        let x = CodexHook.Pane(paneID: "x", cwd: "/w", sessionID: nil, started: arrived.addingTimeInterval(-5))
+        let y = CodexHook.Pane(paneID: "y", cwd: "/w", sessionID: nil, started: arrived.addingTimeInterval(-4))
+        let known = CodexHook.Pane(paneID: "k", cwd: "/w", sessionID: "s1", started: arrived.addingTimeInterval(-60))
+        let late = CodexHook.Pane(paneID: "late", cwd: "/w", sessionID: nil, started: arrived.addingTimeInterval(1))
+        XCTAssertEqual(CodexHook.lastTryPane(cwd: "/w", envPane: "x", arrivedAt: arrived, panes: [x, y, known]), "x")
+        // Not a pane with a known session, nor one started after the event: then the only-new-pane rule.
+        XCTAssertNil(CodexHook.lastTryPane(cwd: "/w", envPane: "k", arrivedAt: arrived, panes: [x, y, known]))
+        XCTAssertEqual(CodexHook.lastTryPane(cwd: "/w", envPane: "late", arrivedAt: arrived, panes: [x, late]), "x")
+    }
+
+    func testEnvironmentPaneWithAKnownSessionOnTheDaemonIsNotTrusted() {
+        // A daemon just respawned from y (not yet among the service panes): y runs a known session on the daemon, so
+        // its CMDS_PANE_ID does not pull other panes' new sessions onto it.
+        let panes: [CodexHook.Pane] = [
+            .init(paneID: "x", cwd: "/w", sessionID: nil),
+            .init(paneID: "y", cwd: "/w", sessionID: "s-y"),
+        ]
+        XCTAssertNotEqual(CodexHook.targetPane(sessionID: "new", cwd: "/w", envPane: "y", envPaneIsOwn: true, panes: panes), "y")
+        // Holding its own files, y's variable is its own Codex's (`/new` in y).
+        var own = panes
+        own[1].holdsOwnFiles = true
+        XCTAssertEqual(CodexHook.targetPane(sessionID: "new", cwd: "/w", envPane: "y", envPaneIsOwn: true, panes: own), "y")
     }
 
     func testLastTryNeedsOneNewPaneStartedBeforeTheEvent() {
@@ -123,18 +149,18 @@ final class CodexHookTests: XCTestCase {
         let early = CodexHook.Pane(paneID: "early", cwd: "/w", sessionID: nil, started: arrived.addingTimeInterval(-9))
         let late = CodexHook.Pane(paneID: "late", cwd: "/w", sessionID: nil, started: arrived.addingTimeInterval(1))
         let other = CodexHook.Pane(paneID: "other", cwd: "/x", sessionID: nil, started: arrived.addingTimeInterval(-9))
-        XCTAssertEqual(CodexHook.lastTryPane(cwd: "/w", arrivedAt: arrived, panes: [early, late, other]), "early")
-        XCTAssertNil(CodexHook.lastTryPane(cwd: "/w", arrivedAt: arrived, panes: [late, other]))
+        XCTAssertEqual(CodexHook.lastTryPane(cwd: "/w", envPane: nil, arrivedAt: arrived, panes: [early, late, other]), "early")
+        XCTAssertNil(CodexHook.lastTryPane(cwd: "/w", envPane: nil, arrivedAt: arrived, panes: [late, other]))
         var second = early
         second.paneID = "second"
-        XCTAssertNil(CodexHook.lastTryPane(cwd: "/w", arrivedAt: arrived, panes: [early, second]))
+        XCTAssertNil(CodexHook.lastTryPane(cwd: "/w", envPane: nil, arrivedAt: arrived, panes: [early, second]))
     }
 
     func testEnvironmentPaneOnlyWithoutADaemon() {
         let panes: [CodexHook.Pane] = [
             .init(paneID: "a", cwd: "/w", sessionID: nil),
             .init(paneID: "b", cwd: "/w", sessionID: nil),
-            .init(paneID: "c", cwd: "/w", sessionID: "s1"),
+            .init(paneID: "c", cwd: "/w", sessionID: "s1", holdsOwnFiles: true),
         ]
         // A shared daemon runs: its CMDS_PANE_ID is the pane that started it, not the hook's. Two candidates: none.
         XCTAssertNil(CodexHook.targetPane(sessionID: "new", cwd: "/w", envPane: "a", envPaneIsOwn: false, panes: panes))
@@ -189,6 +215,6 @@ final class CodexHookTests: XCTestCase {
             .init(paneID: "Q", cwd: "/w", sessionID: nil, started: started.addingTimeInterval(-0.5)),
         ]
         XCTAssertNil(CodexHook.targetPane(sessionID: "fresh", cwd: "/w", envPane: nil, arrivedAt: arrived, panes: panes))
-        XCTAssertNil(CodexHook.lastTryPane(cwd: "/w", arrivedAt: arrived, panes: panes))
+        XCTAssertNil(CodexHook.lastTryPane(cwd: "/w", envPane: nil, arrivedAt: arrived, panes: panes))
     }
 }

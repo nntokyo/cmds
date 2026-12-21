@@ -322,18 +322,20 @@ Code: `CmdsCore/AgentUsage.swift`, `AgentFormat.swift`, `ClaudeStatusLine.swift`
   file is matched to it and that usage is older than its Codex (`CodexHook.knownSession`: a restarted Codex). The event goes to (1) the pane whose session
   it names; (2) its `CMDS_PANE_ID` pane in its folder, unless a running Codex service (the app-server daemon) was
   started from that pane (`CodexWatchResult.servicePanes`): hooks of TUIs on the shared daemon carry the daemon's
-  variable; a daemon started outside cmds carries none; (3) the only pane in its folder without a known session,
+  variable; a daemon started outside cmds carries none; and only when that pane has no known session or holds its own
+  session files; (3) the only pane in its folder without a known session,
   unless a pane there that holds its own session files runs a known session (that one may have run `/new`; on the
   daemon a new session file goes to the newest pane anyway). Otherwise it is parked and retried after each scan with
   its own arrival time, then applied with that time (hook, working and notification dates). After 10 s it gets a
-  last try with the rule from before (`CodexHook.lastTryPane`: the only pane in its folder without a known session
-  that started before it) and is dropped only if that fails too. Of parked events only the state that still holds
+  last try with the rule from before (`CodexHook.lastTryPane`: among the panes in its folder without a known
+  session that started before it, its `CMDS_PANE_ID` pane, else the only one) and is dropped only if that fails too. Of parked events only the state that still holds
   is applied: none older than a later event of the same session (parked, or applied at once) or on the same pane;
   superseded working events still count as work (`workingHookAt`); a parked `PermissionRequest` / `Stop` does not
   notify when the user typed into the pane more than a second after it arrived or the pane shows work more than
   3 s after it (`AgentSignals.notificationHolds`: Codex runs these hooks while its spinner still turns). Parking asks
   for no scan (the 2 s pace while a Codex pane exists, or a socket request in the last 30 s, bounds the wait); at
-  most 32 events wait (events for a folder with no Codex pane go first), with no ignore list. Events whose pane is
+  most 32 events wait (first out: events for a folder with no Codex pane, then ones a later event of their session
+  supersedes, then working events, then the oldest), with no ignore list. Events whose pane is
   known are applied at once, never parked; one for a pane closed since the scan is dropped.
 - Codex account limits (#227): `token_count` events whose windows are null keep the known ones; a `task_complete`
   / `error` event with `codex_error_info: usage_limit_exceeded` (lines found by that marker) sets

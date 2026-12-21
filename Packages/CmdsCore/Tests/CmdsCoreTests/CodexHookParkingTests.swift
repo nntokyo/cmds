@@ -206,6 +206,39 @@ final class CodexHookParkingTests: XCTestCase {
         XCTAssertEqual(full.parked.first?.payload.sessionID, "s1")
     }
 
+    func testDaemonPanesPermissionRequestReachesItsPaneAtMaxAge() {
+        // A daemon started from x; x and y are new Codex panes in one folder whose sessions never become known. x's
+        // PermissionRequest carries CMDS_PANE_ID=x: not trusted while waiting, master's rule at maxAge.
+        var parking = CodexHookParking()
+        parking.park(hook("PermissionRequest", session: "sx", env: "x", at: 0))
+        let panes = [pane("x", started: -6), pane("y", started: -5)]
+        XCTAssertTrue(deliveries(&parking, panes, servicePanes: ["x"], now: 2).isEmpty)
+        XCTAssertTrue(deliveries(&parking, panes, servicePanes: ["x"], now: CodexHookParking.maxAge).isEmpty)
+        let last = deliveries(&parking, panes, servicePanes: ["x"], now: CodexHookParking.maxAge + 1)
+        XCTAssertEqual(last.map(\.paneID), ["x"])
+        XCTAssertEqual(last.first?.hook.payload.eventName, "PermissionRequest")
+    }
+
+    func testFullListKeepsNotificationsOverSupersededAndWorkingEvents() {
+        let panes = [pane("p1", started: -100)]
+        var parking = CodexHookParking()
+        parking.park(hook("PermissionRequest", session: "a", at: 0), panes: panes)
+        parking.park(hook("Stop", session: "b", at: 0.1), panes: panes)
+        parking.park(hook("PermissionRequest", session: "b", at: 0.15), panes: panes) // supersedes b's Stop
+        for i in 0..<(CodexHookParking.capacity - 3) {
+            parking.park(hook("PreToolUse", session: "w\(i)", at: 0.2 + Double(i) * 0.01), panes: panes)
+        }
+        XCTAssertEqual(parking.parked.count, CodexHookParking.capacity)
+        // Over the cap: b's superseded Stop goes first, then working events, never a's PermissionRequest.
+        parking.park(hook("PreToolUse", session: "w-last", at: 1), panes: panes)
+        XCTAssertFalse(parking.parked.contains { $0.payload.sessionID == "b" && $0.payload.eventName == "Stop" })
+        parking.park(hook("Stop", session: "c", at: 1.1), panes: panes)
+        XCTAssertEqual(parking.parked.count, CodexHookParking.capacity)
+        XCTAssertEqual(parking.parked.first?.payload.sessionID, "a")
+        XCTAssertFalse(parking.parked.contains { $0.payload.sessionID == "w0" }, "the oldest working event went")
+        XCTAssertTrue(parking.parked.contains { $0.payload.sessionID == "c" })
+    }
+
     func testNotificationHoldsUnlessThePaneWorkedOrWasAnsweredClearlyAfter() {
         var signals = AgentSignals()
         signals.hookBusyFollowsSpinner = true

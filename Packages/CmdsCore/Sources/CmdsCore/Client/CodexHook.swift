@@ -142,7 +142,8 @@ public enum CodexHook {
     /// 1. The pane whose known session it is.
     /// 2. `envPane` (`CMDS_PANE_ID`) when `envPaneIsOwn` (no Codex service such as the shared app-server daemon was
     ///    started from that pane, so the variable is the hook's own Codex's) and that pane runs Codex in the event's
-    ///    directory.
+    ///    directory with no known session or with its own session files (a daemon just started from a pane is not
+    ///    in `servicePanes` until the next scan).
     /// 3. For a session no pane is known to have (a new one): the only pane in the directory without a known session,
     ///    unless a pane there that holds its own session files runs a known session (it may have run `/new`).
     /// nil when it cannot be told (the event is parked by `CodexHookParking`, rather than shown on another pane).
@@ -151,15 +152,21 @@ public enum CodexHook {
         let live = startedBefore(arrivedAt, panes)
         if let sessionID, let pane = live.first(where: { $0.sessionID == sessionID }) { return pane.paneID }
         let inDirectory = live.filter { CodexSessionMatcher.sameDirectory($0.cwd, cwd) }
-        if envPaneIsOwn, let envPane, inDirectory.contains(where: { $0.paneID == envPane }) { return envPane }
+        if envPaneIsOwn, let envPane,
+           inDirectory.contains(where: { $0.paneID == envPane && ($0.sessionID == nil || $0.holdsOwnFiles) }) {
+            return envPane
+        }
         guard !inDirectory.contains(where: { $0.sessionID != nil && $0.holdsOwnFiles }) else { return nil }
         return onlyNewPane(inDirectory)
     }
 
-    /// The last try for an event that waited `CodexHookParking.maxAge` (master's rule before #1162, with start
-    /// times): the only pane in its directory without a known session whose Codex started before the event.
-    public static func lastTryPane(cwd: String?, arrivedAt: Date, panes: [Pane]) -> String? {
-        onlyNewPane(startedBefore(arrivedAt, panes).filter { CodexSessionMatcher.sameDirectory($0.cwd, cwd) })
+    /// The last try for an event that waited `CodexHookParking.maxAge` (the rule from before #1162, with start
+    /// times): among the panes in its directory without a known session whose Codex started before the event,
+    /// `envPane` if it is one of them (whether or not a daemon was started from it), else the only one.
+    public static func lastTryPane(cwd: String?, envPane: String?, arrivedAt: Date, panes: [Pane]) -> String? {
+        let inDirectory = startedBefore(arrivedAt, panes).filter { CodexSessionMatcher.sameDirectory($0.cwd, cwd) }
+        if let envPane, inDirectory.contains(where: { $0.paneID == envPane && $0.sessionID == nil }) { return envPane }
+        return onlyNewPane(inDirectory)
     }
 
     private static func startedBefore(_ arrivedAt: Date?, _ panes: [Pane]) -> [Pane] {

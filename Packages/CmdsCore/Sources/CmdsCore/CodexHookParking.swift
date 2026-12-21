@@ -67,8 +67,9 @@ public struct CodexHookParking: Sendable {
         parked.removeAll { $0.payload.sessionID == sessionID && $0.arrivedAt <= date }
     }
 
-    /// An event no pane can be told for yet. `panes`: the Codex panes of the last scan; over `capacity`, events for a
-    /// directory none of them is in go first.
+    /// An event no pane can be told for yet. `panes`: the Codex panes of the last scan. Over `capacity` go first:
+    /// events for a directory none of them is in, then events a later parked one of the same session supersedes,
+    /// then working events (a `PermissionRequest` / `Stop` is kept longest), then the oldest.
     public mutating func park(_ hook: Hook, panes: [CodexHook.Pane] = []) {
         parked.append(hook)
         while parked.count > Self.capacity {
@@ -76,7 +77,12 @@ public struct CodexHookParking: Sendable {
                 guard let cwd = hook.payload.cwd else { return true }
                 return !panes.contains { $0.cwd != nil && CodexSessionMatcher.sameDirectory($0.cwd, cwd) }
             }
-            parked.remove(at: orphan ?? 0)
+            let superseded = parked.indices.first { index in
+                guard let session = parked[index].payload.sessionID else { return false }
+                return parked[(index + 1)...].contains { $0.payload.sessionID == session }
+            }
+            let working = parked.firstIndex { $0.payload.event == .working }
+            parked.remove(at: orphan ?? superseded ?? working ?? 0)
         }
     }
 
@@ -98,7 +104,8 @@ public struct CodexHookParking: Sendable {
                 return pane
             }
             guard expired[index] else { return nil }
-            return CodexHook.lastTryPane(cwd: hook.payload.cwd, arrivedAt: hook.arrivedAt, panes: panes)
+            return CodexHook.lastTryPane(cwd: hook.payload.cwd, envPane: hook.envPane, arrivedAt: hook.arrivedAt,
+                                         panes: panes)
         }
         var replay = Replay()
         // `parked` is in arrival order, so the deliveries are too.
