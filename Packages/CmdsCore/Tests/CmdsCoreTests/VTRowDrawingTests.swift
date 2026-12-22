@@ -35,7 +35,8 @@ final class VTRowDrawingTests: XCTestCase {
         let (builder, _) = try builder()
         func first(_ codes: String, _ scheme: VTColorScheme) -> (RGB, UInt8, RGB, UInt8) {
             let drawing = builder.draw(row(codes + "a"), colors: scheme)
-            return (drawing.glyphs[0].color, drawing.glyphs[0].alpha, drawing.backgrounds[0].color, drawing.backgrounds[0].alpha)
+            let glyph = drawing.glyphs[0], back = drawing.backgrounds[0]
+            return (glyph.color, glyph.alpha, back.color, back.alpha)
         }
         XCTAssertTrue(first(redText + blueBack, scheme) == (red, 255, blue, 255))
         XCTAssertTrue(first(redText + blueBack + "\u{1B}[7m", scheme) == (blue, 255, red, 255))
@@ -147,8 +148,8 @@ final class VTRowDrawingTests: XCTestCase {
         let (builder, cache) = try builder()
         let row = row(redText + blueBack + "a水")
         var cursor = try XCTUnwrap(builder.cursor(.block, at: 0, in: row, colors: scheme))
-        XCTAssertEqual(cursor.glyph, .init(column: 0, glyph: try XCTUnwrap(cache.glyph(for: VTSpecialSprite.cursorRect)),
-                                           color: text, alpha: 255))
+        let block = try XCTUnwrap(cache.glyph(for: VTSpecialSprite.cursorRect))
+        XCTAssertEqual(cursor.glyph, .init(column: 0, glyph: block, color: text, alpha: 255))
         XCTAssertEqual(cursor.text?.columns, 0...0)
         XCTAssertEqual(cursor.text?.color, screen)
         // On either cell of a wide character it covers both.
@@ -185,7 +186,8 @@ final class VTRowDrawingTests: XCTestCase {
     // MARK: Composing
 
     func testComposedText() {
-        func compose(_ text: String, at column: Int, over cells: String = "", columns: Int = 6) -> ([String], Range<Int>?) {
+        func compose(_ text: String, at column: Int, over cells: String = "",
+                     columns: Int = 6) -> ([String], Range<Int>?) {
             var row = row(cells, columns: columns)
             let range = row.compose(text, at: column)
             XCTAssertEqual(row.cells.count, columns)

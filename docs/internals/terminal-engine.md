@@ -344,7 +344,18 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    the first column alone also ends a run; a run is looked up by its text, not by a hash alone, and the cache is
    limited by characters too. The first use of a character no font here has yet can take many milliseconds (font
    discovery), which the renderer has to keep off its frames.
-   Not yet: `font-thicken`, `font-feature` and `font-shaping-break` from the config, and the Metal passes.
+   The passes are in too, and still nothing in the app uses them: `VTRowBuilder` turns a row of cells, its selection,
+   search hits and hovered link into a background a cell and the glyphs over them (`VTRowDrawing`, `rebuildRow` of
+   `renderer/generic.zig`: the order of lines and text, inverse, faint, invisible, `bold-color`, the selection and
+   search colours of `VTColorScheme`), and places the cursor; `VTMetalRenderer` draws them, one triangle for the
+   backgrounds and one rectangle a glyph, with libghostty's shaders for its macOS defaults (`alpha-blending = native`,
+   sRGB colours shown as Display P3) and `minimum-contrast`. Tests draw into a texture and check the pixels against
+   the atlas and Core Graphics' colour conversion. Equal rows have equal drawings, so the view keeps a row's until it
+   changes. Differences: the input method's text is put into the row's cells (`Row.compose`), so it is shaped and
+   coloured like text there, moves left at the edge and shows its end when wider than the row; the shaders are compiled
+   when the first renderer is made (half a second the first time on a Mac, so not on the main thread). Not yet: background images and opacity, `window-padding-color`,
+   `window-colorspace`, linear blending, images (Kitty graphics) and custom shaders.
+   Not yet either: `font-thicken`, `font-feature` and `font-shaping-break` from the config.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;
