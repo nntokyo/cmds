@@ -117,4 +117,15 @@ final class VTColorTests: XCTestCase {
         t.defaultColors.cursor = .cellForeground
         XCTAssertEqual(replies(&t, "\u{1B}]12;?\u{07}"), "\u{1B}]12;rgb:0101/0202/0303\u{07}")
     }
+
+    func testTheAppearanceIsReported() throws {
+        var t = terminal()
+        XCTAssertEqual(replies(&t, "\u{1B}[?996n"), "\u{1B}[?997;2n")
+        t.isDark = true
+        XCTAssertEqual(replies(&t, "\u{1B}[?996n\u{1B}[?2031h\u{1B}[?2031$p"), "\u{1B}[?997;1n|\u{1B}[?2031;1$y")
+        XCTAssertTrue(t.reportsColorScheme)
+        _ = replies(&t, "\u{1B}c")
+        XCTAssertFalse(t.reportsColorScheme)
+        XCTAssertTrue(t.isDark, "the view's, not the program's")
+    }
 }

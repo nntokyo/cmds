@@ -1,0 +1,185 @@
+import Foundation
+
+/// What the own engine (#1047) takes from the user's Ghostty config. Each key as `config/Config.zig` parses it; a value
+/// that is wrong changes nothing, an empty one gives the default back.
+public struct VTUserConfig: Equatable, Sendable {
+    public typealias RGB = VTColorScheme.RGB
+
+    /// `window-padding-x` and `-y`, in points.
+    public struct Padding: Equatable, Sendable {
+        public var left = 2, right = 2, top = 2, bottom = 2
+    }
+
+    /// `window-padding-balance`: what is left beside the grid goes to all sides; `true` keeps the first row near the top.
+    public enum Balance: Equatable, Sendable {
+        case none, balanced, equal
+    }
+
+    /// `font-family`: the first is the terminal's font.
+    public var fontFamilies: [String] = []
+    public var fontSize = 13.0
+    /// The palette is as written; `drawnColors` has the generated one.
+    public var colors = VTUserConfig.standardColors
+    /// The palette's colours the user set.
+    var paletteKeys: Set<UInt8> = []
+    var generatesPalette = false
+    var isPaletteHarmonious = false
+    public var cursorStyle = VTCursorStyle.block
+    /// `cursor-style-blink`, nil when it is not set.
+    public var cursorBlinks: Bool?
+    public var minimumContrast = 1.0
+    public var padding = Padding()
+    public var balance = Balance.none
+
+    static let standardColors = VTColorScheme(foreground: RGB(0xFF, 0xFF, 0xFF), background: RGB(0x28, 0x2C, 0x34))
+
+    public init() {}
+
+    init(_ entries: [VTConfigFile.Entry]) {
+        for entry in entries { set(entry.key, entry.value) }
+    }
+
+    /// The colours with the palette `palette-generate` makes of the first 16; without a colour of the user's it stays.
+    public var drawnColors: VTColorScheme {
+        guard generatesPalette, !paletteKeys.isEmpty else { return colors }
+        var colors = colors
+        colors.palette = VTPaletteGenerator.palette(colors, keeping: paletteKeys, isHarmonious: isPaletteHarmonious)
+        return colors
+    }
+
+    /// `value` nil: a line without `=`, which only switches something on.
+    mutating func set(_ key: String, _ value: String?) {
+        let standard = VTUserConfig(), isEmpty = value?.isEmpty == true
+
+        func change<T>(_ path: WritableKeyPath<VTUserConfig, T>, _ parse: (String) -> T?) {
+            if isEmpty {
+                self[keyPath: path] = standard[keyPath: path]
+            } else if let value, let parsed = parse(value) {
+                self[keyPath: path] = parsed
+            }
+        }
+        func change(_ path: WritableKeyPath<VTUserConfig, Bool>) {
+            if isEmpty { self[keyPath: path] = standard[keyPath: path] }
+            else if let on = Self.bool(value ?? "true") { self[keyPath: path] = on }
+        }
+        /// Keys of older versions, which only ever set something.
+        var isOn: Bool { !isEmpty && Self.bool(value ?? "true") == true }
+
+        switch key {
+        case "font-family":
+            if isEmpty { fontFamilies = [] } else if let value { fontFamilies.append(value) }
+        case "font-size": change(\.fontSize) { Double($0).flatMap { $0.isFinite ? min(max($0, 1), 255) : nil } }
+        case "foreground": change(\.colors.foreground, Self.color)
+        case "background": change(\.colors.background, Self.color)
+        case "palette": setPalette(value)
+        case "palette-generate": change(\.generatesPalette)
+        case "palette-harmonious": change(\.isPaletteHarmonious)
+        case "cursor-color": change(\.colors.cursor, Self.choice)
+        case "cursor-text": change(\.colors.cursorText, Self.choice)
+        case "cursor-invert-fg-bg":
+            if isOn { (colors.cursor, colors.cursorText) = (.cellForeground, .cellBackground) }
+        case "cursor-style":
+            change(\.cursorStyle) {
+                ["block": .block, "bar": .bar, "underline": .underline, "block_hollow": .hollowBlock][$0]
+            }
+        case "cursor-style-blink":
+            if isEmpty { cursorBlinks = nil } else if let blinks = Self.bool(value ?? "true") { cursorBlinks = blinks }
+        case "selection-foreground": change(\.colors.selectionForeground, Self.choice)
+        case "selection-background": change(\.colors.selectionBackground, Self.choice)
+        case "selection-invert-fg-bg":
+            if isOn { (colors.selectionForeground, colors.selectionBackground) = (.cellBackground, .cellForeground) }
+        case "search-foreground": change(\.colors.searchForeground, Self.choice)
+        case "search-background": change(\.colors.searchBackground, Self.choice)
+        case "search-selected-foreground": change(\.colors.searchSelectedForeground, Self.choice)
+        case "search-selected-background": change(\.colors.searchSelectedBackground, Self.choice)
+        case "bold-color": change(\.colors.bold) { $0 == "bright" ? .bright : Self.color($0).map { .color($0) } }
+        case "bold-is-bright": if isOn { colors.bold = .bright }
+        case "faint-opacity":
+            change(\.colors.faintAlpha) {
+                Double($0).flatMap { $0.isNaN ? nil : UInt8((min(max($0, 0), 1) * 255).rounded(.up)) }
+            }
+        case "minimum-contrast":
+            change(\.minimumContrast) { Double($0).flatMap { $0.isNaN ? nil : min(max($0, 1), 21) } }
+        case "window-padding-x":
+            change(\.padding.x, Self.pair)
+        case "window-padding-y":
+            change(\.padding.y, Self.pair)
+        case "window-padding-balance":
+            change(\.balance) { ["false": Balance.none, "true": .balanced, "equal": .equal][$0] }
+        default: break
+        }
+    }
+
+    /// `index=colour`; the index may be written as 0x, 0o or 0b.
+    private mutating func setPalette(_ value: String?) {
+        guard let value else { return }
+        guard !value.isEmpty else {
+            (colors.palette, paletteKeys) = (VTColorScheme.standardPalette, [])
+            return
+        }
+        guard let equals = value.firstIndex(of: "=") else { return }
+        let index = value[..<equals].trimmingCharacters(in: Self.blanks).lowercased()
+        let radix = ["0x": 16, "0o": 8, "0b": 2][String(index.prefix(2))]
+        guard let number = UInt8(radix == nil ? index : String(index.dropFirst(2)), radix: radix ?? 10),
+              let color = Self.color(String(value[value.index(after: equals)...])) else { return }
+        colors.palette[Int(number)] = color
+        paletteKeys.insert(number)
+    }
+
+    private static let blanks = CharacterSet(charactersIn: " \t")
+
+    private static func bool(_ value: String) -> Bool? {
+        ["1": true, "t": true, "T": true, "true": true, "0": false, "f": false, "F": false, "false": false][value]
+    }
+
+    private static func color(_ value: String) -> RGB? { VTColorSpec.parse(value.utf8) }
+
+    private static func choice(_ value: String) -> VTColorScheme.Choice? {
+        switch value {
+        case "cell-foreground": .cellForeground
+        case "cell-background": .cellBackground
+        default: color(value).map { .color($0) }
+        }
+    }
+
+    /// One number for both sides, or two with a comma. (Larger ones than a screen leave no grid either way.)
+    private static func pair(_ value: String) -> [Int]? {
+        let parts = value.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
+            .map { UInt32($0.trimmingCharacters(in: blanks)).map { Int(min($0, 100_000)) } }
+        guard let first = parts[0], let last = parts[parts.count - 1] else { return nil }
+        return [first, last]
+    }
+}
+
+extension VTUserConfig.Padding {
+    fileprivate var x: [Int] {
+        get { [left, right] }
+        set { (left, right) = (newValue[0], newValue[1]) }
+    }
+    fileprivate var y: [Int] {
+        get { [top, bottom] }
+        set { (top, bottom) = (newValue[0], newValue[1]) }
+    }
+}
+
+/// Where the grid is in a view, in pixels (`renderer/size.zig`).
+public struct VTGridLayout: Equatable, Sendable {
+    public var columns: Int, rows: Int
+    public var left: Int, top: Int
+
+    /// Nil when not one cell fits.
+    public init?(width: Int, height: Int, cellWidth: Int, cellHeight: Int, scale: Double, config: VTUserConfig) {
+        guard cellWidth > 0, cellHeight > 0 else { return nil }
+        func pixels(_ points: Int) -> Int { Int((Double(points) * scale).rounded(.down)) }
+        let padding = config.padding, (left, right) = (pixels(padding.left), pixels(padding.right))
+        columns = (width - left - right) / cellWidth
+        rows = (height - pixels(padding.top) - pixels(padding.bottom)) / cellHeight
+        guard columns > 0, rows > 0 else { return nil }
+        (self.left, top) = (left, pixels(padding.top))
+        guard config.balance != .none else { return }
+        self.left = (width - columns * cellWidth) / 2
+        top = (height - rows * cellHeight) / 2
+        // The first row stays near the top; the rest of the space goes below the grid.
+        if config.balance == .balanced { top = min(top, (left + right + cellWidth) / 2) }
+    }
+}

@@ -40,6 +40,10 @@ public struct VTTerminal: Sendable {
     public private(set) var modifyOtherKeysState2 = false
     public private(set) var bracketedPaste = false
     public private(set) var focusReporting = false
+    /// Mode 2031: the program is told when the colours or the appearance change.
+    public private(set) var reportsColorScheme = false
+    /// The appearance the view has, for that report.
+    public var isDark = false
     public private(set) var cursorVisible = true
     public private(set) var synchronizedOutput = false
     /// How often it was set, for the time it may hold the screen (`VTSession`).
@@ -66,7 +70,7 @@ public struct VTTerminal: Sendable {
         didSet { if cursorShape == 0, cursorBlinkDefault != oldValue { cursorBlinking = cursorBlinkDefault ?? true } }
     }
     /// The user's colours, and those the program set in their place.
-    public var defaultColors = VTColorScheme(foreground: .init(0xFF, 0xFF, 0xFF), background: .init(0x28, 0x2C, 0x34))
+    public var defaultColors = VTUserConfig.standardColors
     public internal(set) var programColors = VTProgramColors()
     /// OSC 0/2.
     public internal(set) var title = ""
@@ -143,6 +147,9 @@ public struct VTTerminal: Sendable {
         guard focusReporting else { return [] }
         return [0x1B, UInt8(ascii: "["), UInt8(ascii: focused ? "I" : "O")]
     }
+
+    /// CSI ? 997 ; 1 n on a dark appearance, 2 on a light one.
+    public var colorSchemeReport: [UInt8] { Array("\u{1B}[?997;\(isDark ? 1 : 2)n".utf8) }
 
     /// The kitty keyboard flags of the shown screen (0: legacy keys).
     public var keyboardFlags: Int { keyboardStack.last ?? 0 }
@@ -251,6 +258,7 @@ public struct VTTerminal: Sendable {
                 let (row, column) = reportedCursor()
                 events.append(.reply(Array("\u{1B}[?\(row);\(column)R".utf8)))  // as xterm and libghostty
             }
+            if selector == 996 { events.append(.reply(colorSchemeReport)) }
         case (UInt8(ascii: "?"), [], UInt8(ascii: "u")):
             events.append(.reply(Array("\u{1B}[?\(keyboardFlags)u".utf8)))
         case (UInt8(ascii: ">"), [], UInt8(ascii: "m")):
@@ -424,6 +432,7 @@ public struct VTTerminal: Sendable {
         case 1004: focusReporting = on
         case 1007: alternateScroll = on
         case 2004: bracketedPaste = on
+        case 2031: reportsColorScheme = on
         case 2026:
             synchronizedOutput = on
             if on { synchronizedOutputStarts += 1 }
@@ -451,6 +460,7 @@ public struct VTTerminal: Sendable {
         case 1004: return focusReporting
         case 1007: return alternateScroll
         case 2004: return bracketedPaste
+        case 2031: return reportsColorScheme
         case 2026: return synchronizedOutput
         default: return nil
         }
@@ -490,7 +500,7 @@ public struct VTTerminal: Sendable {
     /// RIS: everything back to the start (both screens, scrollback, modes, keyboard flags).
     private mutating func reset() {
         let screen = self.screen, hostNames = localHostNames, blink = cursorBlinkDefault, starts = synchronizedOutputStarts
-        var colors = (defaults: defaultColors, program: programColors)
+        var colors = (defaults: defaultColors, program: programColors, isDark: isDark)
         self = VTTerminal(rows: screen.rows, columns: screen.columns, scrollbackLimit: screen.scrollbackLimit)
         // The host's settings, not the program's.
         localHostNames = hostNames
@@ -499,6 +509,6 @@ public struct VTTerminal: Sendable {
         // As libghostty (and xterm for DECSTR): the palette is the user's again, the text's, the background's and the
         // cursor's colours stay.
         colors.program.palette = [:]
-        (defaultColors, programColors) = colors
+        (defaultColors, programColors, isDark) = colors
     }
 }

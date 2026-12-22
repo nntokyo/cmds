@@ -45,7 +45,10 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private var renderer: VTScreenRenderer?
     /// Shows the last image at the view's top left, in its own size, also while the view's size changes.
     private let imageLayer = CALayer()
-    private var configuration = GhosttyRuntime.shared.vtConfiguration()
+    private var configuration = VTUserConfig()
+    /// `configuration.drawnColors`.
+    private var colors = VTUserConfig().drawnColors
+    private var isDark = false
     private var settingsObserver: NSObjectProtocol?
     /// Runs while a blinking cursor is shown and the view is focused.
     private var blinkTimer: Timer?
@@ -56,8 +59,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
     /// The cell in points (libghostty's metrics are in pixels at the window's scale).
     private var cell = CGSize(width: 8, height: 16)
     private var scale: CGFloat = 0
-    /// libghostty's `window-padding-x` and `-y`, which its config cannot be asked for: their default.
-    private let padding: CGFloat = 2
+    /// Where the grid starts, in points.
+    private var origin = CGPoint.zero
     private var markedText = NSMutableAttributedString()
     private var markedSelection = NSRange(location: 0, length: 0)
     /// The key being handled by `keyDown`, for the text the input method commits from it.
@@ -103,8 +106,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         settingsObserver = NotificationCenter.default.addObserver(
             forName: AppSettings.didChange, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.settingsChanged() } }
-        session.setCursorBlinkDefault(configuration.cursorBlinks)
-        session.setDefaultColors(configuration.colors)
+        updateConfiguration()
         updateFont()
     }
 
@@ -121,8 +123,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private func updateFont() {
         let settings = AppSettings.shared
         fontSettings = (settings.terminalFontFamily, settings.terminalFontSize)
-        fontPoints = settings.terminalFontSize ?? GhosttyRuntime.shared.defaultFontSize
-        fontFamily = settings.terminalFontFamilyName
+        fontPoints = settings.terminalFontSize ?? configuration.fontSize
+        fontFamily = settings.terminalFontFamilyName ?? configuration.fontFamilies.first
         // Out of a window the scale it had stays.
         scale = window?.backingScaleFactor ?? (scale > 0 ? scale : NSScreen.main?.backingScaleFactor ?? 2)
         let metrics = VTFontMetrics(family: fontFamily, points: fontPoints, scale: scale, builtIn: Self.builtInFonts)
@@ -135,16 +137,29 @@ final class VTTerminalView: NSView, NSTextInputClient {
     /// Any setting may have changed: the font and the colours are read again only when they did.
     private func settingsChanged() {
         guard !closed else { return }
-        let settings = AppSettings.shared, new = GhosttyRuntime.shared.vtConfiguration()
-        if new != configuration {
-            configuration = new
-            session.setCursorBlinkDefault(new.cursorBlinks)
-            session.setDefaultColors(new.colors)
-            needsDisplay = true
-        }
-        if settings.terminalFontSize != fontSettings.points || settings.terminalFontFamily != fontSettings.family {
+        let settings = AppSettings.shared
+        let changed = updateConfiguration()
+        if changed || settings.terminalFontSize != fontSettings.points
+            || settings.terminalFontFamily != fontSettings.family {
             updateFont()
         }
+    }
+
+    /// The user's config for the view's appearance; whether it is another one than before.
+    @discardableResult
+    private func updateConfiguration() -> Bool {
+        isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let new = VTConfiguration.current(isDark: isDark), changed = new != configuration
+        configuration = new
+        if changed { colors = new.drawnColors }
+        session.setCursorBlinkDefault(new.cursorBlinks)
+        session.setDefaultColors(colors, isDark: isDark)
+        return changed
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if !closed, updateConfiguration() { updateFont() }
     }
 
     override func viewDidChangeBackingProperties() {
@@ -161,14 +176,16 @@ final class VTTerminalView: NSView, NSTextInputClient {
     /// Rows and columns that fit the view, to the session and the program (SIGWINCH) when they or the cell's pixel
     /// size change. A view too small for one cell (a pane being laid out or collapsed) changes nothing.
     private func resizeGrid() {
-        guard !closed, cell.width > 0, cell.height > 0,
-              bounds.width >= cell.width + 2 * padding, bounds.height >= cell.height + 2 * padding else { return }
-        let columns = Int((bounds.width - 2 * padding) / cell.width)
-        let rows = Int((bounds.height - 2 * padding) / cell.height)
-        let size = (rows: rows, columns: columns, width: Int(cell.width * scale), height: Int(cell.height * scale))
+        let pixels = (width: Int((bounds.width * scale).rounded()), height: Int((bounds.height * scale).rounded()))
+        let width = Int((cell.width * scale).rounded()), height = Int((cell.height * scale).rounded())
+        guard !closed, let layout = VTGridLayout(width: pixels.width, height: pixels.height, cellWidth: width,
+                                                 cellHeight: height, scale: Double(scale), config: configuration)
+        else { return }
+        origin = CGPoint(x: CGFloat(layout.left) / scale, y: CGFloat(layout.top) / scale)
+        let size = (rows: layout.rows, columns: layout.columns, width: width, height: height)
         if let sentSize, sentSize == size { return }
         sentSize = size
-        session.resize(rows: rows, columns: columns, cellWidth: size.width, cellHeight: size.height)
+        session.resize(rows: size.rows, columns: size.columns, cellWidth: size.width, cellHeight: size.height)
         needsDisplay = true
     }
 
@@ -176,7 +193,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         let grid = session.gridSize
         guard row >= 0, row < grid.rows, column >= 0, column < grid.cols else { return nil }
         // `cellRect` is in the view's coordinates, which are flipped here.
-        return NSRect(x: padding + CGFloat(column) * cell.width, y: padding + CGFloat(row) * cell.height,
+        return NSRect(x: origin.x + CGFloat(column) * cell.width, y: origin.y + CGFloat(row) * cell.height,
                       width: cell.width * CGFloat(max(width, 1)), height: cell.height)
     }
 
@@ -186,7 +203,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     /// AppKit calls this at most once a frame of the display: asks for an image of the screen as it is now.
     override func updateLayer() {
-        if layer?.backgroundColor == nil { showBackground(configuration.colors.background) }
+        if layer?.backgroundColor == nil { showBackground(colors.background) }
         // Nothing is made for a window nobody sees; `didChangeOcclusionState` draws it once it shows.
         guard isSeen else { return }
         // Shown again: with an image at once, not empty until the next one is made.
@@ -216,13 +233,13 @@ final class VTTerminalView: NSView, NSTextInputClient {
         var options = VTScreenRenderer.Options(width: Int((bounds.width * scale).rounded()),
                                                height: Int((bounds.height * scale).rounded()), fontFamily: fontFamily,
                                                fontPoints: fontPoints, scale: Double(scale),
-                                               colors: configuration.colors)
+                                               colors: colors)
         options.builtInFonts = Self.builtInFonts
         options.metrics = metrics
-        options.left = Int(padding * scale)
-        options.top = Int(padding * scale)
+        options.left = Int((origin.x * scale).rounded())
+        options.top = Int((origin.y * scale).rounded())
         options.cursorStyle = configuration.cursorStyle
-        options.minimumContrast = configuration.minimumContrast
+        options.minimumContrast = Float(configuration.minimumContrast)
         options.isFocused = isFocused
         options.isBlinkOn = isBlinkOn
         options.composing = markedText.string
@@ -340,8 +357,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private func viewportPoint(_ point: NSPoint) -> VTSelection.Point {
         let grid = session.gridSize
         guard cell.width > 0, cell.height > 0 else { return VTSelection.Point(row: 0, column: 0) }
-        let column = Int(((point.x - padding) / cell.width).rounded(.down))
-        let row = Int(((point.y - padding) / cell.height).rounded(.down))
+        let column = Int(((point.x - origin.x) / cell.width).rounded(.down))
+        let row = Int(((point.y - origin.y) / cell.height).rounded(.down))
         return VTSelection.Point(row: min(max(row, 0), max(grid.rows - 1, 0)),
                                  column: min(max(column, 0), max(grid.cols - 1, 0)))
     }
@@ -358,13 +375,13 @@ final class VTTerminalView: NSView, NSTextInputClient {
         var geometry = VTMouseGeometry(width: UInt32(max(bounds.width * scale, 0)),
                                        height: UInt32(max(bounds.height * scale, 0)),
                                        cellWidth: cellWidth, cellHeight: cellHeight)
-        let pad = UInt32(padding * scale)
-        geometry.paddingLeft = pad
-        geometry.paddingTop = pad
+        let left = UInt32((origin.x * scale).rounded()), top = UInt32((origin.y * scale).rounded())
+        geometry.paddingLeft = left
+        geometry.paddingTop = top
         // The rest of the view past the grid, so the encoder's grid is the session's.
         let gridWidth = UInt32(grid.cols) * cellWidth, gridHeight = UInt32(grid.rows) * cellHeight
-        geometry.paddingRight = geometry.width > pad + gridWidth ? geometry.width - pad - gridWidth : 0
-        geometry.paddingBottom = geometry.height > pad + gridHeight ? geometry.height - pad - gridHeight : 0
+        geometry.paddingRight = geometry.width > left + gridWidth ? geometry.width - left - gridWidth : 0
+        geometry.paddingBottom = geometry.height > top + gridHeight ? geometry.height - top - gridHeight : 0
         let mouseEvent = VTMouseEvent(action: action, button: button, mods: Self.mods(event.modifierFlags),
                                       x: Float(pixel.x), y: Float(pixel.y))
         session.mouse(mouseEvent, geometry: geometry, anyButtonPressed: !capturedButtons.isEmpty)
@@ -430,7 +447,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     private var selectionGeometry: VTSelectionGesture.Geometry {
         VTSelectionGesture.Geometry(columns: session.gridSize.cols, cellWidth: Int(cell.width * scale),
-                                    paddingLeft: Int(padding * scale), screenHeight: Int(bounds.height * scale))
+                                    paddingLeft: Int((origin.x * scale).rounded()), screenHeight: Int(bounds.height * scale))
     }
 
     // MARK: Autoscroll

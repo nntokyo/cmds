@@ -195,9 +195,13 @@ public final class VTSession: @unchecked Sendable {
         updateTerminal { $0.cursorBlinkDefault = blinks }
     }
 
-    /// The user's colours, for a program that asks for them.
-    public func setDefaultColors(_ colors: VTColorScheme) {
-        updateTerminal { $0.defaultColors = colors }
+    /// The user's colours and the view's appearance, for a program that asks for them or wants to be told (mode 2031).
+    public func setDefaultColors(_ colors: VTColorScheme, isDark: Bool) {
+        lock.withLock {
+            guard terminal.defaultColors != colors || terminal.isDark != isDark else { return }
+            (terminal.defaultColors, terminal.isDark) = (colors, isDark)
+            if terminal.reportsColorScheme { _ = enqueueWrite(terminal.colorSchemeReport) }
+        }
     }
 
     /// A new size for the terminal and the pty (the program gets SIGWINCH). Both change under the lock, so two
