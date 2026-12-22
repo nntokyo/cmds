@@ -49,11 +49,11 @@ extension VTTerminal {
         var fields = rest.split(separator: UInt8(ascii: ";"))[...]
         var reply = "", replies = 0
         func answer(_ key: Key, _ prefix: String) {
-            guard replies < Self.maxColorReplies else { return }
+            guard replies < Self.maxColorReplies, colorReplies != .none else { return }
             replies += 1
             // The cursor has the text's colour when it has none.
             let color = color(key) ?? colors.foreground
-            reply += "\u{1B}]\(prefix);\(Self.rgb(color, isWide: true))" + (bell ? "\u{07}" : "\u{1B}\\")
+            reply += "\u{1B}]\(prefix);\(Self.rgb(color, isWide: colorReplies == .wide))" + (bell ? "\u{07}" : "\u{1B}\\")
         }
         switch command {
         case 4:

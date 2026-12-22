@@ -84,6 +84,11 @@ final class VTColorTests: XCTestCase {
         XCTAssertEqual(replies(&t, "\u{1B}]010;?\u{07}\u{1B}]0104\u{07}"), "", "no commands")
         // Other colours do nothing.
         XCTAssertEqual(replies(&t, "\u{1B}]5;0;?\u{07}\u{1B}]13;?\u{07}\u{1B}]17;?\u{07}\u{1B}]4;256;?\u{07}\u{1B}]105\u{07}"), "")
+        t.colorReplies = .narrow
+        XCTAssertEqual(replies(&t, "\u{1B}]11;?\u{07}"), "\u{1B}]11;rgb:04/05/06\u{07}")
+        t.colorReplies = .none
+        XCTAssertEqual(replies(&t, "\u{1B}c\u{1B}]11;?\u{07}"), "", "the user's setting, also after a reset")
+        t.colorReplies = .wide
         // A sequence does not make a flood of replies.
         let flood = replies(&t, "\u{1B}]4" + String(repeating: ";0;?", count: 5000) + "\u{07}")
         XCTAssertEqual(flood.components(separatedBy: "rgb:").count - 1, VTTerminal.maxColorReplies)

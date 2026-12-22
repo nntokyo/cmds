@@ -28,6 +28,8 @@ public struct VTUserConfig: Equatable, Sendable {
     /// `cursor-style-blink`, nil when it is not set.
     public var cursorBlinks: Bool?
     public var minimumContrast = 1.0
+    /// `osc-color-report-format`.
+    public var colorReplies = VTTerminal.ColorReplies.wide
     public var padding = Padding()
     public var balance = Balance.none
 
@@ -100,6 +102,8 @@ public struct VTUserConfig: Equatable, Sendable {
             }
         case "minimum-contrast":
             change(\.minimumContrast) { Double($0).flatMap { $0.isNaN ? nil : min(max($0, 1), 21) } }
+        case "osc-color-report-format":
+            change(\.colorReplies) { ["none": VTTerminal.ColorReplies.none, "8-bit": .narrow, "16-bit": .wide][$0] }
         case "window-padding-x":
             change(\.padding.x, Self.pair)
         case "window-padding-y":

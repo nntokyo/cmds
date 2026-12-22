@@ -58,6 +58,7 @@ final class VTUserConfigTests: XCTestCase {
         window-padding-x = 4
         window-padding-y = 5, 6
         window-padding-balance = equal
+        osc-color-report-format = 8-bit
         """)
         var e = VTUserConfig()
         e.fontFamilies = ["One", "Two"]
@@ -82,12 +83,14 @@ final class VTUserConfigTests: XCTestCase {
         e.minimumContrast = 3
         (e.padding.left, e.padding.right, e.padding.top, e.padding.bottom) = (4, 4, 5, 6)
         e.balance = .equal
+        e.colorReplies = .narrow
         XCTAssertEqual(c, e)
         // Wrong values change nothing, empty ones give the default back.
         let keys = ["font-size", "foreground", "background", "palette", "cursor-color", "cursor-text", "cursor-style",
                     "cursor-style-blink", "selection-foreground", "selection-background", "search-foreground",
                     "search-background", "search-selected-foreground", "search-selected-background", "bold-color",
-                    "faint-opacity", "minimum-contrast", "window-padding-x", "window-padding-y", "window-padding-balance"]
+                    "faint-opacity", "minimum-contrast", "window-padding-x", "window-padding-y", "window-padding-balance",
+                    "osc-color-report-format"]
         var changed = c
         for key in keys { changed.set(key, "wrong!") }
         changed.set("palette", "256=red")

@@ -72,6 +72,9 @@ public struct VTTerminal: Sendable {
     /// The user's colours, and those the program set in their place.
     public var defaultColors = VTUserConfig.standardColors
     public internal(set) var programColors = VTProgramColors()
+    /// `osc-color-report-format`: how OSC 4 and 10 to 12 are answered.
+    public enum ColorReplies: Sendable { case none, narrow, wide }
+    public var colorReplies = ColorReplies.wide
     /// OSC 0/2.
     public internal(set) var title = ""
     /// OSC 7 (a path on this Mac).
@@ -500,7 +503,7 @@ public struct VTTerminal: Sendable {
     /// RIS: everything back to the start (both screens, scrollback, modes, keyboard flags).
     private mutating func reset() {
         let screen = self.screen, hostNames = localHostNames, blink = cursorBlinkDefault, starts = synchronizedOutputStarts
-        var colors = (defaults: defaultColors, program: programColors, isDark: isDark)
+        var colors = (defaults: defaultColors, program: programColors, isDark: isDark, replies: colorReplies)
         self = VTTerminal(rows: screen.rows, columns: screen.columns, scrollbackLimit: screen.scrollbackLimit)
         // The host's settings, not the program's.
         localHostNames = hostNames
@@ -509,6 +512,6 @@ public struct VTTerminal: Sendable {
         // As libghostty (and xterm for DECSTR): the palette is the user's again, the text's, the background's and the
         // cursor's colours stay.
         colors.program.palette = [:]
-        (defaultColors, programColors, isDark) = colors
+        (defaultColors, programColors, isDark, colorReplies) = colors
     }
 }

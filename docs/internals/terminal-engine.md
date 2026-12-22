@@ -373,8 +373,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    The session's lock lets whoever waits go before the reader of the output (`VTSessionLock`), or a flood would hold up
    the renderer and the main thread. Terminals with the same font share its glyphs. The cursor blinks (0.6 s a half, as
    there) only in the focused view of the key window, and stays on while output comes. A terminal nobody sees frees its
-   images; shown again, it draws one before it appears. `VTConfiguration` reads the colours, `minimum-contrast` and the cursor's style from the user's
-   Ghostty config through libghostty until stage 5.
+   images; shown again, it draws one before it appears.
 
    `scripts/vt/compare-engine-images.py` shows the same output in both engines in isolated background instances and
    compares the images (what the layer is given, not its place on the screen). In Menlo, 9 of the 15 corpus cases are the same to the pixel; the others differ in the edges of
@@ -394,9 +393,15 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    libghostty sends none when they outgrow its buffer (about 25). It also drops an OSC 4, 10 to 12 or 21 longer than 2048
    bytes, which is applied here.
 
-   Not yet in the view: `font-family` of the config (only the family of cmds' settings), colours of the config that its C
-   interface does not give (the cursor's, the selection's, the search's, `bold-color`), themes for light and dark with their
-   reports (mode 2031), and `window-padding`.
+   The config is read by cmds itself: `VTConfigFile` reads the files libghostty reads, those they include and the theme
+   under them (one, or one for each appearance), `VTUserConfig` the keys as `Config.zig` parses them: fonts' family and
+   size, colours with `palette-generate`, the cursor, the selection, the search, `minimum-contrast`, `window-padding-x`,
+   `-y` and `-balance` (`VTGridLayout`), `osc-color-report-format`. It is read again when the terminal settings of cmds
+   change. A program that asks (CSI ? 996 n) or wants to be told (mode 2031) learns the appearance. With three configs, the
+   images of both engines are the same to the pixel (`CONFIG=` of the comparison script).
+
+   Not yet in the view: more than one `font-family` and those for bold and italic, `window-padding-color`,
+   `cursor-opacity`.
 
    Not yet in the renderer: `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `cursor-opacity`,
    `window-padding-color`, `window-colorspace`, linear blending, images (Kitty graphics), custom shaders and the lock
