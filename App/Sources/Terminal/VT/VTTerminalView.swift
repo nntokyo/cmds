@@ -25,20 +25,32 @@ final class VTTerminalView: NSView, NSTextInputClient {
                 stopAutoscroll()
                 watchModifiers(false)
                 setLinkHover(nil)
+                blink(false)
+                if let settingsObserver { NotificationCenter.default.removeObserver(settingsObserver) }
+                settingsObserver = nil
             }
         }
     }
 
     private let session: VTSession
-    private var font: NSFont
-    private var boldFont: NSFont
-    private var italicFont: NSFont
+    private var fontFamily = "Menlo"
+    private var fontPoints = 13.0
+    /// The settings they were made from.
+    private var fontSettings: (family: String?, points: Double?) = (nil, nil)
+    /// Makes the images of the screen off the main thread; nil without a GPU (nothing is drawn then).
+    private var renderer: VTScreenRenderer?
+    /// Shows the last image at the view's top left, in its own size, also while the view's size changes.
+    private let imageLayer = CALayer()
+    private var configuration = GhosttyRuntime.shared.vtConfiguration()
+    private var settingsObserver: NSObjectProtocol?
+    /// Runs while a blinking cursor is shown and the view is focused.
+    private var blinkTimer: Timer?
+    private var isBlinkOn = true
     /// The cell in points (libghostty's metrics are in pixels at the window's scale).
     private var cell = CGSize(width: 8, height: 16)
-    /// From the cell's top to the text's baseline, in points.
-    private var baselineFromTop: CGFloat = 12
     private var scale: CGFloat = 0
-    private let padding: CGFloat = 4
+    /// libghostty's `window-padding-x` and `-y`, which its config cannot be asked for: their default.
+    private let padding: CGFloat = 2
     private var markedText = NSMutableAttributedString()
     private var markedSelection = NSRange(location: 0, length: 0)
     /// The key being handled by `keyDown`, for the text the input method commits from it.
@@ -67,16 +79,22 @@ final class VTTerminalView: NSView, NSTextInputClient {
     private var linkHoverSelection: VTSelection?
     /// Modifier changes reach only the focused view: this sees them for every pane under the pointer.
     private var modifierMonitor: Any?
-    private var resignKeyObserver: NSObjectProtocol?
+    private var keyObservers: [NSObjectProtocol] = []
     /// The cell and modifiers the link under the pointer was last looked up for (libghostty's `mouse.link_point`).
     private var linkLookup: (point: VTSelection.Point, flags: NSEvent.ModifierFlags)?
 
     init(session: VTSession) {
         self.session = session
-        font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-        boldFont = .monospacedSystemFont(ofSize: 13, weight: .bold)
-        italicFont = font
         super.init(frame: NSRect(x: 0, y: 0, width: 640, height: 400))
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        imageLayer.anchorPoint = .zero
+        imageLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        layer?.addSublayer(imageLayer)
+        renderer = VTScreenRenderer(session: session) { [weak self] in self?.show($0) }
+        settingsObserver = NotificationCenter.default.addObserver(
+            forName: AppSettings.didChange, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.settingsChanged() } }
         updateFont()
     }
 
@@ -92,18 +110,28 @@ final class VTTerminalView: NSView, NSTextInputClient {
     /// cell as `VTFontMetrics` computes it.
     private func updateFont() {
         let settings = AppSettings.shared
-        let points = settings.terminalFontSize ?? GhosttyRuntime.shared.defaultFontSize
-        let family = settings.terminalFontFamily.flatMap { $0.isEmpty ? nil : $0 } ?? "Menlo"
+        fontSettings = (settings.terminalFontFamily, settings.terminalFontSize)
+        fontPoints = settings.terminalFontSize ?? GhosttyRuntime.shared.defaultFontSize
+        let wanted = settings.terminalFontFamily.flatMap { $0.isEmpty ? nil : $0 } ?? "Menlo"
+        fontFamily = NSFontManager.shared.font(withFamily: wanted, traits: [], weight: 5, size: 12)?.familyName ?? "Menlo"
         scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        let manager = NSFontManager.shared
-        font = manager.font(withFamily: family, traits: [], weight: 5, size: points)
-            ?? NSFont(name: family, size: points) ?? .monospacedSystemFont(ofSize: points, weight: .regular)
-        boldFont = manager.convert(font, toHaveTrait: .boldFontMask)
-        italicFont = manager.convert(font, toHaveTrait: .italicFontMask)
-        let metrics = VTFontMetrics(family: font.familyName ?? family, points: points, scale: scale)
+        let metrics = VTFontMetrics(family: fontFamily, points: fontPoints, scale: scale)
         cell = CGSize(width: CGFloat(metrics.cellWidth) / scale, height: CGFloat(metrics.cellHeight) / scale)
-        baselineFromTop = CGFloat(metrics.cellHeight - metrics.cellBaseline) / scale
         resizeGrid()
+        needsDisplay = true
+    }
+
+    /// Any setting may have changed: the font and the colours are read again only when they did.
+    private func settingsChanged() {
+        guard !closed else { return }
+        let settings = AppSettings.shared, new = GhosttyRuntime.shared.vtConfiguration()
+        if new != configuration {
+            configuration = new
+            needsDisplay = true
+        }
+        if settings.terminalFontSize != fontSettings.points || settings.terminalFontFamily != fontSettings.family {
+            updateFont()
+        }
     }
 
     override func viewDidChangeBackingProperties() {
@@ -140,130 +168,76 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     // MARK: Drawing
 
-    override func draw(_ dirtyRect: NSRect) {
-        let background = NSColor.textBackgroundColor, foreground = NSColor.textColor
-        background.setFill()
-        dirtyRect.fill()
-        // Rows, selection and search hits from one read of the screen, so they agree.
-        let frame = session.visibleFrame()
-        let rows = frame.rows
-        let selected = Dictionary(frame.selection.map { ($0.row, $0.columns) }) { first, _ in first }
-        // The selected hit last, so it stays whole where hits overlap.
-        let hits = Dictionary(grouping: frame.hits.sorted { !$0.selected && $1.selected }, by: \.row)
-        let highlight = window?.firstResponder === self && window?.isKeyWindow == true && NSApp.isActive
-            ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor
-        // The link under the pointer, underlined (looked up again: the output may have moved under it; gone, the hover
-        // ends, so the pointer is no longer a hand over plain text).
-        let linkUnderline = linkHover.flatMap { session.linkHighlight(atViewport: $0) }
-        if linkHover != nil, linkUnderline == nil {
-            DispatchQueue.main.async { [weak self] in self?.setLinkHover(nil, setCursor: false) }
-        }
-        let hovered = linkUnderline.map { Dictionary($0.rows.map { ($0.row, $0.columns) }) { first, _ in first } } ?? [:]
-        for (index, row) in rows.enumerated() {
-            let y = padding + CGFloat(index) * cell.height
-            guard y < dirtyRect.maxY, y + cell.height > dirtyRect.minY else { continue }
-            // Backgrounds of the runs, then the text cell by cell.
-            for run in row.runs {
-                let colors = colors(run.style, foreground: foreground, background: background)
-                if let fill = colors.background {
-                    fill.setFill()
-                    NSRect(x: padding + CGFloat(run.column) * cell.width, y: y,
-                           width: CGFloat(run.length) * cell.width, height: cell.height).fill()
-                }
-            }
-            // Search hits as libghostty draws them by default: their own background, black text.
-            let rowHits = hits[index] ?? []
-            // Which columns are on a hit and not under the selection (those keep the selection's text colour).
-            var onHit: [Bool] = []
-            if !rowHits.isEmpty {
-                onHit = Array(repeating: false, count: rowHits.map(\.columns.upperBound).max() ?? 0)
-                for hit in rowHits {
-                    (hit.selected ? Self.searchSelectedBackground : Self.searchBackground).setFill()
-                    NSRect(x: padding + CGFloat(hit.columns.lowerBound) * cell.width, y: y,
-                           width: CGFloat(hit.columns.count) * cell.width, height: cell.height).fill()
-                    for column in hit.columns { onHit[column] = true }
-                }
-                if let columns = selected[index] {
-                    for column in columns where column < onHit.count { onHit[column] = false }
-                }
-            }
-            // The selection over the backgrounds, under the text.
-            if let columns = selected[index] {
-                highlight.setFill()
-                NSRect(x: padding + CGFloat(columns.lowerBound) * cell.width, y: y,
-                       width: CGFloat(columns.count) * cell.width, height: cell.height).fill(using: .sourceOver)
-            }
-            var column = 0, runIndex = 0
-            for character in row.text {
-                let width = TerminalCells.width(of: character)
-                while runIndex < row.runs.count, row.runs[runIndex].end <= column { runIndex += 1 }
-                var style = runIndex < row.runs.count && row.runs[runIndex].column <= column
-                    ? row.runs[runIndex].style : .plain
-                if hovered[index]?.contains(column) == true { style.attributes.insert(.underline) }
-                let lined = !style.attributes.isDisjoint(with: [.underline, .strikethrough])
-                if character != " " || lined {
-                    let hitColor = column < onHit.count && onHit[column]
-                    draw(String(character), style: style, at: column, y: y,
-                         color: hitColor ? Self.searchForeground
-                             : colors(style, foreground: foreground, background: background).foreground)
-                }
-                column += width
-            }
-        }
-        drawCursor(foreground, at: frame.cursor)
+    override var wantsUpdateLayer: Bool { true }
+
+    /// AppKit calls this at most once a frame of the display: asks for an image of the screen as it is now.
+    override func updateLayer() {
+        let colors = configuration.colors
+        layer?.backgroundColor = CGColor(srgbRed: CGFloat(colors.background.r) / 255,
+                                         green: CGFloat(colors.background.g) / 255,
+                                         blue: CGFloat(colors.background.b) / 255, alpha: 1)
+        // Nothing is made for a window nobody sees; `didChangeOcclusionState` draws it once it shows.
+        guard window?.occlusionState.contains(.visible) == true else { return }
+        drawImage()
     }
 
-    /// libghostty's defaults for `search-background`, `search-selected-background` and their foregrounds.
-    private static let searchBackground = NSColor(srgbRed: 0xFF / 255, green: 0xE0 / 255, blue: 0x82 / 255, alpha: 1)
-    private static let searchSelectedBackground = NSColor(srgbRed: 0xF2 / 255, green: 0xA5 / 255, blue: 0x7E / 255,
-                                                          alpha: 1)
-    private static let searchForeground = NSColor.black
-
-    /// Text on the row's baseline (whatever font Core Text falls back to for it).
-    private func draw(_ text: String, style: TerminalStyle, at column: Int, y: CGFloat, color: NSColor) {
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: style.attributes.contains(.bold) ? boldFont : style.attributes.contains(.italic) ? italicFont : font,
-            .foregroundColor: color,
-            .underlineStyle: style.attributes.contains(.underline) ? NSUnderlineStyle.single.rawValue : 0,
-            .strikethroughStyle: style.attributes.contains(.strikethrough) ? NSUnderlineStyle.single.rawValue : 0,
-        ]
-        // Without `.usesLineFragmentOrigin` the rectangle's origin is the baseline.
-        NSAttributedString(string: text, attributes: attributes).draw(
-            with: NSRect(x: padding + CGFloat(column) * cell.width, y: y + baselineFromTop, width: 0, height: 0),
-            options: [])
+    /// `updateLayer` for a window that shows; the DEBUG API also uses it for one that does not.
+    func drawImage() {
+        guard !closed, let renderer else { return }
+        let colors = configuration.colors
+        var options = VTScreenRenderer.Options(width: Int((bounds.width * scale).rounded()),
+                                               height: Int((bounds.height * scale).rounded()), fontFamily: fontFamily,
+                                               fontPoints: fontPoints, scale: Double(scale), colors: colors)
+        options.left = Int(padding * scale)
+        options.top = Int(padding * scale)
+        options.cursorStyle = configuration.cursorStyle
+        options.minimumContrast = configuration.minimumContrast
+        options.isFocused = isFocused
+        options.isBlinkOn = isBlinkOn
+        options.composing = markedText.string
+        options.pointer = linkHover
+        renderer.draw(options)
     }
 
-    private func colors(_ style: TerminalStyle, foreground: NSColor, background: NSColor)
-        -> (foreground: NSColor, background: NSColor?) {
-        style.colors(foreground: foreground, background: background,
-                     color: { Self.color($0) }, faint: { $0.withAlphaComponent(TerminalStyle.faintOpacity) })
+    private var isFocused: Bool { window?.firstResponder === self && window?.isKeyWindow == true }
+
+    private func show(_ image: VTScreenRenderer.Image) {
+        guard !closed else { return }
+        imageLayer.contentsScale = scale
+        imageLayer.bounds = CGRect(x: 0, y: 0, width: CGFloat(image.surface.width) / scale,
+                                   height: CGFloat(image.surface.height) / scale)
+        imageLayer.position = .zero
+        imageLayer.contents = image.surface
+        blink(image.cursorBlinks && isFocused)
+        // The output may have moved the link away from under the pointer: no hand over plain text then.
+        if linkHover != nil, image.pointer == linkHover, !image.pointerIsOnLink { setLinkHover(nil, setCursor: false) }
     }
 
-    private static func color(_ color: TerminalColor) -> NSColor {
-        let rgb = TerminalPalette.rgb(color)
-        return NSColor(srgbRed: CGFloat(rgb.r) / 255, green: CGFloat(rgb.g) / 255, blue: CGFloat(rgb.b) / 255, alpha: 1)
-    }
-
-    /// The cursor blended over its cell (outlined while the view is not focused), and the input method's marked
-    /// text at the cursor, underlined.
-    private func drawCursor(_ color: NSColor, at cursor: (row: Int, col: Int)?) {
-        // Not drawn while the viewport is scrolled back past it; taken with the rows, so it sits on them.
-        guard let cursor,
-              let rect = cellRect(row: cursor.row, column: cursor.col, width: 1) else { return }
-        if hasMarkedText() {
-            let text = markedText.string
-            let width = CGFloat(max(TerminalCells.width(of: text), 1)) * cell.width
-            NSColor.textBackgroundColor.setFill()
-            NSRect(x: rect.minX, y: rect.minY, width: width, height: rect.height).fill()
-            draw(text, style: TerminalStyle(attributes: .underline), at: cursor.col, y: rect.minY, color: color)
-            return
+    /// Starts or stops the cursor's blinking, 0.6 s a half as libghostty's.
+    private func blink(_ blinks: Bool) {
+        guard blinks != (blinkTimer != nil) else { return }
+        blinkTimer?.invalidate()
+        blinkTimer = nil
+        isBlinkOn = true
+        guard blinks else { return }
+        let timer = Timer(timeInterval: 0.6, repeats: true) { [weak self] timer in
+            guard let self else { return timer.invalidate() }
+            MainActor.assumeIsolated {
+                self.isBlinkOn.toggle()
+                self.needsDisplay = true
+            }
         }
-        color.withAlphaComponent(0.5).setFill()
-        if window?.firstResponder === self {
-            rect.fill(using: .sourceOver)
-        } else {
-            rect.frame(withWidth: 1, using: .sourceOver)
-        }
+        timer.tolerance = 0.05
+        RunLoop.main.add(timer, forMode: .common)
+        blinkTimer = timer
+    }
+
+    /// The cursor shows at once, and a whole half longer (a key was pressed, or the focus came).
+    private func restartBlinking() {
+        blinkTimer?.fireDate = Date(timeIntervalSinceNow: 0.6)
+        guard !isBlinkOn else { return }
+        isBlinkOn = true
+        needsDisplay = true
     }
 
     // MARK: Focus
@@ -273,6 +247,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         if accepted, !closed {
             session.focus(true)
             owner?.viewDidBecomeFocused()
+            restartBlinking()
             needsDisplay = true
         }
         return accepted
@@ -615,9 +590,9 @@ final class VTTerminalView: NSView, NSTextInputClient {
     /// (a local monitor: `flagsChanged` goes to the focused view only); leaving the key window hides it.
     private func watchModifiers(_ on: Bool) {
         if let modifierMonitor { NSEvent.removeMonitor(modifierMonitor) }
-        if let resignKeyObserver { NotificationCenter.default.removeObserver(resignKeyObserver) }
+        keyObservers.forEach(NotificationCenter.default.removeObserver)
         modifierMonitor = nil
-        resignKeyObserver = nil
+        keyObservers = []
         guard on, let window else { return }
         modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             if let self, let window = self.window, event.window === window, !self.closed {
@@ -626,9 +601,20 @@ final class VTTerminalView: NSView, NSTextInputClient {
             }
             return event
         }
-        resignKeyObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,
-                                                                   object: window, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.setLinkHover(nil, setCursor: false) }
+        // The cursor is an outline while the window is not key. Each change draws again.
+        let changes: [(NSNotification.Name, (VTTerminalView) -> Void)] = [
+            (NSWindow.didBecomeKeyNotification, { $0.restartBlinking() }),
+            (NSWindow.didChangeOcclusionStateNotification, { _ in }),
+            (NSWindow.didResignKeyNotification, { $0.setLinkHover(nil, setCursor: false) }),
+        ]
+        keyObservers = changes.map { name, change in
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    change(self)
+                    self.needsDisplay = true
+                }
+            }
         }
     }
 
@@ -748,6 +734,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         }
         lastKeyDownAt = Date()
         lastKeyWasReturn = (event.keyCode == 0x24 || event.keyCode == 0x4C) && !hasMarkedText()
+        restartBlinking()
         owner?.viewDidReceiveKeyInput()
         // Control combinations and keys without text (arrows, function keys) are encoded from the key; the rest,
         // dead keys (no characters yet) included, goes through the input method, which commits text with

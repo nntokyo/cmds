@@ -48,22 +48,21 @@ public final class VTScreenRenderer: @unchecked Sendable {
         public let surface: IOSurface
         /// The cursor is shown and blinks: ask for a frame when its half is over.
         public let cursorBlinks: Bool
-        /// `Options.pointer` is over a link.
+        /// `Options.pointer`, and whether it is over a link.
+        public let pointer: VTSelection.Point?
         public let pointerIsOnLink: Bool
     }
 
     /// A font at one size with its glyphs, for every terminal that uses it.
     private final class Fonts {
         let builder: VTRowBuilder
-        let glyphs: VTGlyphCache
         let renderer: VTMetalRenderer
 
         init?(_ key: Key, device: MTLDevice) {
             guard let resolver = VTFontResolver(family: key.family, points: key.points, scale: key.scale),
                   let renderer = try? VTMetalRenderer(device: device) else { return nil }
-            glyphs = VTGlyphCache(resolver: resolver, metrics: VTFontMetrics(family: key.family, points: key.points,
-                                                                             scale: key.scale))
-            builder = VTRowBuilder(shaper: VTShaper(resolver: resolver), glyphs: glyphs)
+            builder = VTRowBuilder(resolver: resolver, metrics: VTFontMetrics(family: key.family, points: key.points,
+                                                                              scale: key.scale))
             self.renderer = renderer
         }
 
@@ -154,12 +153,12 @@ public final class VTScreenRenderer: @unchecked Sendable {
                                               colors: options.colors) {
             frame.cursor = (cursor.row, drawing)
         }
-        guard fonts.renderer.draw(frame, glyphs: fonts.glyphs, to: target.texture, in: buffer) else { return nil }
+        guard fonts.renderer.draw(frame, glyphs: fonts.builder.glyphs, to: target.texture, in: buffer) else { return nil }
         last = target.surface
         return (Image(surface: target.surface,
                       cursorBlinks: screen.cursor != nil && screen.cursorVisible && screen.cursorBlinking
                           && options.isFocused && options.composing.isEmpty,
-                      pointerIsOnLink: screen.rows.contains { $0.link != nil }), buffer)
+                      pointer: options.pointer, pointerIsOnLink: screen.rows.contains { $0.link != nil }), buffer)
     }
 
     private func fonts(_ key: Fonts.Key) -> Fonts? {

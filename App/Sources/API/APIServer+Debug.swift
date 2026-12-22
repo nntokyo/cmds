@@ -677,6 +677,29 @@ extension APIServer {
             if try params.bool("reconnect") == true { (pane.container.banner as? SSHNoAnswerBannerView)?.onReconnect?() }
             connection.reply(id: id, result: .object(["noAnswerBar": .bool(pane.container.banner is SSHNoAnswerBannerView),
                                                       "watching": .bool(pane.sshAnswer.since != nil)]))
+        case "debug.terminal_image":
+            // Tests only (#1047): draws a terminal of either engine once, also in a window nobody sees, and writes its
+            // image to `path` as a PNG (Display P3).
+            guard let pane = controller.pane(id: try params.required("pane")), let terminal = pane.terminal,
+                  let layer = terminal.view.layer else { throw RPCError.invalidParams("not a terminal pane") }
+            let url = URL(fileURLWithPath: try params.required("path"))
+            let surface = (terminal.view as? GhosttySurfaceView)?.surface
+            if let surface { ghostty_surface_set_occlusion(surface, true) }
+            (terminal.view as? VTTerminalView)?.drawImage()
+            Task { @MainActor in
+                await respond(id, to: connection) {
+                    try await Task.sleep(for: .milliseconds(400))
+                    if let surface, terminal.view.window?.occlusionState.contains(.visible) != true {
+                        ghostty_surface_set_occlusion(surface, false)
+                    }
+                    let shown = ([layer] + (layer.sublayers ?? [])).lazy.compactMap { $0.contents as? IOSurface }.first
+                    guard let shown else { throw RPCError.invalidParams("no image yet") }
+                    let image = CIImage(ioSurface: unsafeBitCast(shown, to: IOSurfaceRef.self))
+                    try CIContext().writePNGRepresentation(of: image, to: url, format: .RGBA8,
+                                                           colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!)
+                    return .object(["width": .number(Double(shown.width)), "height": .number(Double(shown.height))])
+                }
+            }
         case "debug.terminal_mouse":
             // Tests only (#1047): a mouse event at a terminal cell of the cmds engine through its view's own handlers
             // (`action`: "move", "down", "up", "flags" (modifiers changed with the pointer there) or "rightdown" (the

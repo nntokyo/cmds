@@ -31,8 +31,7 @@ extension VTSession {
             if let search, search.rowsAreValid(in: screen) {
                 let hits = Self.rowHighlights(of: search, layout: (VTSearch.firstRow(of: screen), top, screen.rows,
                                                                    screen.columns))
-                // The selected hit first, so it stays whole where hits overlap.
-                for hit in hits.filter(\.selected) + hits.filter({ !$0.selected }) {
+                for hit in hits {
                     rows[hit.row].hits.append(.init(columns: hit.columns, isSelected: hit.selected))
                 }
             }
