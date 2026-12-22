@@ -18,8 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Terminal (#1198): a theme for each appearance in the Ghostty config (`theme = light:NAME,dark:NAME`) follows the
-  appearance. Terminals always had the light one, also in Dark mode.
+- Terminal (#1198): with a theme for each appearance in the Ghostty config (`theme = light:NAME,dark:NAME`), terminals
+  have the dark one, as cmds' window is always dark. They always had the light one. A program that asks for the
+  appearance is told "dark" from the start.
 
 ## [0.168.0] - 2026-12-22
 

@@ -1121,7 +1121,8 @@ most the screen, with the settings centred in a wider window. No full screen. A 
 
 - **Terminal font and size**: a font family (installed monospaced fonts) and a custom size in points. Both are
   layered over your Ghostty config (`~/.config/ghostty/config`): left at **Ghostty Default** / unchecked, the config
-  (or Ghostty's default) decides. Changing them also re-reads that config.
+  (or Ghostty's default) decides. Changing them also re-reads that config. Of `theme = light:NAME,dark:NAME` in it,
+  terminals take the dark one, as cmds' window is always dark.
 - **Bigger / Smaller / Actual Size** (View menu, ⌘+ / ⌘− / ⌘0) change only the focused pane: a terminal's font size
   (Ghostty's own font-size keys), a browser or preview pane's page zoom; in a pane shown as a chat, the text size of
   all chats (kept across launches). A terminal zoomed this way keeps its size

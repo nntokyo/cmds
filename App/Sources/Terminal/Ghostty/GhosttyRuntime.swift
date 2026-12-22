@@ -70,6 +70,9 @@ final class GhosttyRuntime {
         }
         self.app = app
         ghostty_app_set_focus(app, NSApp?.isActive ?? false)
+        // The main window is always dark: surfaces start with the dark theme of `theme = light:…,dark:…`, also those
+        // made for a workspace that is not shown yet (#1198).
+        ghostty_app_set_color_scheme(app, GHOSTTY_COLOR_SCHEME_DARK)
 
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { _ in
@@ -253,13 +256,6 @@ final class GhosttyRuntime {
             let title = n.title.map { String(cString: $0) } ?? ""
             let body = n.body.map { String(cString: $0) } ?? ""
             view.owner?.handleNotification(title: title, body: body)
-            return true
-
-        case GHOSTTY_ACTION_RELOAD_CONFIG:
-            // Soft: the surface learned the appearance and takes its theme (`theme = light:…,dark:…`) from the config
-            // again (#1198).
-            guard action.action.reload_config.soft, let config = shared.config else { return false }
-            ghostty_surface_update_config(target.target.surface, config)
             return true
 
         case GHOSTTY_ACTION_MOUSE_SHAPE:
