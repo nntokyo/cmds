@@ -584,7 +584,9 @@ Baseline on an M-series Mac, 30 panes (0.75.0 + PerfProbe): about 6.7 % CPU, mai
 Claude usage-limit screen scan was 14 ms/s before #689's quick check (2.5 ms/s after).
 
 Background instances (#1158): an instance started with `open -g` sits behind other windows, often fully covered. Then
-its sidebar rows skip usage samples until the window shows (`debug.sidebar_row` brings them up to date first), endless
+its sidebar rows skip usage samples and state changes until the window shows (`debug.sidebar_row`, `debug.sidebar_port`,
+`debug.sidebar_account` and `debug.offscreen_snapshot {what: "sidebar", as_is: true}` bring them up to date first;
+without `as_is` the sidebar snapshot reloads every row before drawing), endless
 animations rest (the progress strip shows a dimmed full-width bar, a working row the accent dot instead of the spinner),
 and the metadata scan runs every 6 s instead of 2 when nothing else keeps its pace. Any socket request keeps the full
 pace for 30 s, so a test that talks to the instance (agent reports, `debug.*`) sees the 2 s pace; to measure the quiet

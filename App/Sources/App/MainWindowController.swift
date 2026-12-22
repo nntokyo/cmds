@@ -81,7 +81,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         controller.window = window
 
-        subscription = controller.changes.sink { [weak self] _ in self?.refresh() }
+        subscription = controller.changes.sink { [weak self] change in self?.refresh(change) }
         // Usage samples only touch the usage labels and the footer, never a full sidebar reload.
         usageSubscription = controller.usageChanges.sink { [weak self] in self?.sidebar.updateUsage() }
         installMouseMonitor()
@@ -90,7 +90,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         controller.visibleWorkspaceOrder = { [weak self] in self?.sidebar.visibleWorkspaceIDs ?? [] }
         sidebar.onRowsChanged = { [weak self] in self?.controller.tileSourceDidChange() }
         controller.currentTileShape = { [weak self] in self?.content.tileGridShape ?? [] }
-        refresh()
+        refresh(nil)
         if Self.storedCompact { setCompactSidebar(true, persist: false) }
         // Collapsed or expanded by the menu, its divider or AppKit: the console reads only while shown and the
         // workspace beside it keeps its narrowest width.
@@ -335,18 +335,27 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    func refresh() {
-        PerfProbe.measure("window.sidebarReload") { sidebar.reload() }
+    /// After a state change (nil: at the start). The sidebar collects the changes and shows them once per run-loop
+    /// turn while the window is seen (#1170); the workspace's panes and the title follow at once.
+    func refresh(_ change: StateChange?) {
+        if let change {
+            sidebar.noteChange(change)
+        } else {
+            PerfProbe.measure("window.sidebarReload") { sidebar.reload() }
+        }
         PerfProbe.measure("window.contentRender") { content.render() }
         paneButtons?.setNeedsRefresh()  // state changes that come without an event (an SSH drop, a resume offer)
+        let title: String, subtitle: String
         if let workspace = controller.selectedWorkspace {
-            window?.title = workspace.displayTitle
+            title = workspace.displayTitle
             // An agent's title without its spinner glyph (glyph-only title changes are not emitted).
-            window?.subtitle = workspace.focusedPane.map { $0.agentTopic ?? DefaultTitle.localized($0.title) } ?? ""
+            subtitle = workspace.focusedPane.map { $0.agentTopic ?? DefaultTitle.localized($0.title) } ?? ""
         } else {
-            window?.title = "cmds"
-            window?.subtitle = ""
+            title = "cmds"
+            subtitle = ""
         }
+        if window?.title != title { window?.title = title }
+        if window?.subtitle != subtitle { window?.subtitle = subtitle }
     }
 
     /// Puts the focused pane's command buttons at the right of the title bar (#953); after the main menu is built,
@@ -665,7 +674,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         controller.windowDidBecomeKey()
     }
 
-    /// Seen again: the sidebar rows catch up with the samples taken while covered (#1158).
+    /// Seen again: the sidebar rows catch up with the state changes and samples that came while covered (#1158, #1170).
     func windowDidChangeOcclusionState(_ notification: Notification) {
         if window?.isSeen == true { sidebar.updateRowsIfStale() }
     }

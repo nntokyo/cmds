@@ -4,10 +4,20 @@ import CmdsCore
 /// How a workspace's agent state looks in the sidebar (full rows and the compact rail).
 @MainActor
 enum AgentActivityStyle {
-    enum Badge: Equatable {
+    enum Badge: Hashable {
         case working, needsInput, done, idle, stopped
 
-        var text: String {
+        /// Looked up once per state (#1170: the sidebar asks on every refresh).
+        @MainActor var text: String {
+            if let text = Self.texts[self] { return text }
+            let text = localizedText
+            Self.texts[self] = text
+            return text
+        }
+
+        @MainActor private static var texts: [Badge: String] = [:]
+
+        private var localizedText: String {
             switch self {
             case .working: return String(localized: "Working", comment: "sidebar agent state: the agent is busy")
             case .needsInput: return String(localized: "Needs Input", comment: "sidebar agent state: waiting for the user's answer or permission")

@@ -22,6 +22,7 @@ final class WorkspaceCellView: NSTableCellView {
     /// Extra space at the left (a group member: `groupIndent`).
     var indent: CGFloat = 0 {
         didSet {
+            guard indent != oldValue else { return }
             stackLeading.constant = Self.horizontalInset + indent
             stripLeading.constant = Self.horizontalInset + indent
         }
@@ -255,12 +256,13 @@ final class WorkspaceCellView: NSTableCellView {
     required init?(coder: NSCoder) { fatalError() }
 
     /// Attributed strings are built when the cell may not be in the window yet (other appearance); rebuild them
-    /// on the next sample once it is.
+    /// once it is (right after the table put it there: rows are no longer filled in again on every state change, #1170).
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         agentKey = nil
         usageKey = nil
         spinnerVisibility.follow(window)
+        if window != nil { scheduleReapply() }
     }
 
     /// The spinner while the agent works and the window is seen. Unseen, the working (accent) dot takes its place, as
@@ -284,6 +286,7 @@ final class WorkspaceCellView: NSTableCellView {
         super.viewDidChangeEffectiveAppearance()
         agentKey = nil
         usageKey = nil
+        if window != nil { scheduleReapply() }
     }
 
     // MARK: Hover
@@ -346,62 +349,224 @@ final class WorkspaceCellView: NSTableCellView {
     var debugPortsLabel: PortsLabel? { portsLabel.isHidden ? nil : portsLabel }
     #endif
 
+    /// The sidebar settings a row depends on (Settings › Sidebar, Show Subagents, the text size), read once per
+    /// refresh by the sidebar instead of once per row and line (#1170).
+    struct Settings: Equatable {
+        var directory: Bool
+        var branch: Bool
+        var ports: Bool
+        var pullRequest: Bool
+        var notification: Bool
+        var agentUsage: Bool
+        var workspaceUsage: Bool
+        var subagents: Bool
+        var scale: CGFloat
+
+        @MainActor
+        static var current: Settings {
+            let settings = AppSettings.shared
+            return Settings(directory: settings.sidebar(.directory), branch: settings.sidebar(.branch),
+                            ports: settings.sidebar(.ports), pullRequest: settings.sidebar(.pullRequest),
+                            notification: settings.sidebar(.notification), agentUsage: settings.sidebar(.agentUsage),
+                            workspaceUsage: SidebarPreferences.showsWorkspaceUsage,
+                            subagents: settings.showSubagents != .off, scale: SidebarTextSize.scale)
+        }
+    }
+
+    /// What a row shows apart from its usage and agent lines (`updateUsage`, which keep keys of their own), with
+    /// everything it is made from (#1170). Made on every refresh; only what differs from the model applied last is set
+    /// again, so a row that did not change keeps its labels, attributed strings, images and tooltips as they are.
+    struct Model: Equatable {
+        struct Host: Equatable {
+            var label: String
+            var otherHosts: Int
+            var connected: Bool
+        }
+
+        /// The branch line and its tooltip.
+        struct Branch: Equatable {
+            var name: String?
+            var isRemote: Bool
+            var summary: GitSummary?
+            /// nil with the pull request line off (Settings › Sidebar).
+            var pullRequest: PullRequestSummary?
+            var overlaps: [GitOverlap]
+            var overlapTitles: [String: String]
+        }
+
+        var scale: CGFloat
+        var title: String
+        var shortcut: String
+        var badge: AgentActivityStyle.Badge?
+        var working: Bool
+        var attention: Bool
+        var activity: AgentActivity
+        var subagents: Int
+        var topic: String?
+        var directory: String?
+        var showsDirectory: Bool
+        var host: Host?
+        var branch: Branch
+        var showsBranch: Bool
+        var progress: TerminalProgress?
+        var ports: [Int]
+        var showsPorts: Bool
+        var showsUsage: Bool
+        var showsAgent: Bool
+        var showsStatusRow: Bool
+        var notification: String?
+        var notificationLevel: NotificationLevel
+    }
+
     @MainActor
-    func configure(with workspace: Workspace, index: Int) {
+    static func model(for workspace: Workspace, index: Int, settings: Settings) -> Model {
+        let badge = AgentActivityStyle.badge(for: workspace)
+        let topic = workspace.agentTopic
+        let subagents = subagentCount(workspace, settings)
+        // A remote path is shown as is (`~` abbreviation is for this Mac's home).
+        let directory = workspace.isRemote ? workspace.workingDirectory : workspace.workingDirectory?.abbreviatingHome
+        let ssh = workspace.sshPanes
+        var host: Model.Host?
+        if let shown = ssh.first(where: { $0.id == workspace.focusedPaneID }) ?? ssh.first, let session = shown.ssh {
+            let others = Set(ssh.compactMap { $0.ssh?.launch.host }).subtracting([session.launch.host]).count
+            host = Model.Host(label: session.launch.label, otherHosts: others, connected: session.connected)
+        }
+        let branch = Model.Branch(name: workspace.gitBranch, isRemote: workspace.isRemote, summary: workspace.gitSummary,
+                                  pullRequest: settings.pullRequest ? workspace.pullRequest : nil,
+                                  overlaps: workspace.gitOverlaps,
+                                  overlapTitles: workspace.gitOverlaps.isEmpty ? [:] : workspace.gitOverlapTitles)
+        return Model(scale: settings.scale, title: workspace.displayTitle, shortcut: index < 9 ? "⌘\(index + 1)" : "",
+                     badge: badge, working: AgentActivityStyle.isWorking(workspace), attention: workspace.attention,
+                     activity: workspace.agentActivity, subagents: subagents, topic: topic, directory: directory,
+                     showsDirectory: settings.directory, host: host, branch: branch,
+                     showsBranch: showsBranch(workspace, settings), progress: workspace.progress, ports: workspace.ports,
+                     showsPorts: showsPorts(workspace, settings), showsUsage: showsUsage(workspace, settings),
+                     showsAgent: showsAgent(workspace, settings),
+                     showsStatusRow: badge != nil || topic != nil || (workspace.workingDirectory != nil && settings.directory)
+                        || subagents > 0,
+                     notification: notificationText(workspace, settings), notificationLevel: workspace.notificationLevel)
+    }
+
+    /// The model last applied (nil: set everything on the next `configure`).
+    private var applied: Model?
+    /// The ⌘N index of the last `configure`, for a re-apply of its own (`reapply`).
+    private var appliedIndex = 0
+    private var reapplyScheduled = false
+
+    /// `usage`: also the usage and agent lines (their workspace changed, or every row is refreshed); other rows get
+    /// those with the next usage sample, or now when their model changed. Returns whether it did.
+    @MainActor @discardableResult
+    func configure(with workspace: Workspace, index: Int, settings: Settings? = nil, usage: Bool = true) -> Bool {
+        let settings = settings ?? .current
         applyTextSize()
         workspaceID = workspace.id
-        titleLabel.stringValue = workspace.displayTitle
-        shortcutLabel.stringValue = index < 9 ? "⌘\(index + 1)" : ""
-        applyState(workspace)
+        appliedIndex = index
+        let model = Self.model(for: workspace, index: index, settings: settings)
+        let old = applied
+        let changed = model != old
+        if changed {
+            applied = model
+            apply(model, old: old, workspace: workspace)
+        }
+        if usage || changed { updateUsage(with: workspace) }
+        return changed
+    }
 
-        let directory = (workspace.isRemote ? workspace.workingDirectory : workspace.workingDirectory?.abbreviatingHome)
-        let topic = workspace.agentTopic
-        topicLabel.isHidden = topic == nil
-        topicLabel.stringValue = topic ?? ""
-        topicLabel.toolTip = [topic, directory].compactMap { $0 }.joined(separator: "\n")
-        hostLabel.isHidden = workspace.sshPanes.isEmpty
-        hostLabel.attributedStringValue = Self.hostText(workspace)
-        branchLabel.isHidden = !Self.showsBranch(workspace)
-        progressStrip.progress = workspace.progress
-        progressStrip.toolTip = workspace.progress.map(Self.progressToolTip)
-        branchLabel.attributedStringValue = Self.branchText(workspace)
-        branchLabel.toolTip = Self.branchToolTip(workspace)
-        // A remote path is shown as is (`~` abbreviation is for this Mac's home). The agent's task takes its place
-        // (the cwd is then in the task's tooltip).
-        directoryLabel.path = directory ?? ""
-        directoryLabel.toolTip = directory
-        directoryLabel.isHidden = directory == nil || topic != nil || !AppSettings.shared.sidebar(.directory)
-        statusRow.isHidden = !Self.showsStatusRow(workspace)
-        portsLabel.isHidden = !Self.showsPorts(workspace)
-        portsLabel.ports = workspace.ports
-        usageLabel.isHidden = !Self.showsUsage(workspace)
-        agentLabel.isHidden = !Self.showsAgent(workspace)
-        agentNameLabel.isHidden = agentLabel.isHidden
-        agentRow.isHidden = agentLabel.isHidden
-        agentKey = nil // reloads (selection changes) redraw the coloured runs for the row's new background
-        updateUsage(with: workspace)
-        notificationLabel.isHidden = Self.notificationText(workspace) == nil
-        notificationLabel.stringValue = Self.notificationText(workspace) ?? ""
-        notificationColor = Self.notificationColor(workspace)
-        applyNotificationColor()
+    /// Sets everything again from the workspace: the row's background or appearance changed, or it moved to a window
+    /// (attributed strings and colours are made again for it).
+    @MainActor
+    private func reapply() {
+        applied = nil
+        agentKey = nil
+        usageKey = nil
+        accountKey = nil
+        guard let workspaceID, let workspace = AppController.shared.workspace(id: workspaceID) else { return }
+        configure(with: workspace, index: appliedIndex)
+    }
+
+    /// `reapply` once, after what is going on now (a table reload putting the row in its window).
+    private func scheduleReapply() {
+        guard !reapplyScheduled else { return }
+        reapplyScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.reapplyScheduled = false
+                if self.window != nil { self.reapply() }
+            }
+        }
+    }
+
+    /// Sets what differs between `model` and `old` (all of it without `old`).
+    @MainActor
+    private func apply(_ model: Model, old: Model?, workspace: Workspace) {
+        func changed<T: Equatable>(_ path: KeyPath<Model, T>) -> Bool {
+            old.map { $0[keyPath: path] != model[keyPath: path] } ?? true
+        }
+        if changed(\.title) { titleLabel.stringValue = model.title }
+        if changed(\.shortcut) { shortcutLabel.stringValue = model.shortcut }
+        if changed(\.badge) || changed(\.working) || changed(\.attention) || changed(\.activity) || changed(\.subagents) {
+            applyState(workspace, model)
+        }
+        if changed(\.topic) || changed(\.directory) {
+            topicLabel.isHidden = model.topic == nil
+            topicLabel.stringValue = model.topic ?? ""
+            topicLabel.toolTip = [model.topic, model.directory].compactMap { $0 }.joined(separator: "\n")
+        }
+        if changed(\.host) || changed(\.scale) {
+            hostLabel.isHidden = model.host == nil
+            hostLabel.attributedStringValue = Self.hostText(model.host)
+        }
+        if changed(\.showsBranch) { branchLabel.isHidden = !model.showsBranch }
+        if changed(\.progress) {
+            progressStrip.progress = model.progress
+            progressStrip.toolTip = model.progress.map(Self.progressToolTip)
+        }
+        if changed(\.branch) || changed(\.scale) {
+            branchLabel.attributedStringValue = Self.branchText(model.branch)
+            branchLabel.toolTip = Self.branchToolTip(model.branch)
+        }
+        // The agent's task takes the directory's place (the cwd is then in the task's tooltip).
+        if changed(\.directory) || changed(\.topic) || changed(\.showsDirectory) {
+            directoryLabel.path = model.directory ?? ""
+            directoryLabel.toolTip = model.directory
+            directoryLabel.isHidden = model.directory == nil || model.topic != nil || !model.showsDirectory
+        }
+        if changed(\.showsStatusRow) { statusRow.isHidden = !model.showsStatusRow }
+        if changed(\.showsPorts) { portsLabel.isHidden = !model.showsPorts }
+        portsLabel.ports = model.ports // sets its text only when they differ
+        if changed(\.showsUsage) { usageLabel.isHidden = !model.showsUsage }
+        if changed(\.showsAgent) {
+            agentLabel.isHidden = !model.showsAgent
+            agentNameLabel.isHidden = agentLabel.isHidden
+            agentRow.isHidden = agentLabel.isHidden
+        }
+        if changed(\.notification) {
+            notificationLabel.isHidden = model.notification == nil
+            notificationLabel.stringValue = model.notification ?? ""
+        }
+        if changed(\.notificationLevel) || changed(\.attention) {
+            notificationColor = Self.notificationColor(level: model.notificationLevel, attention: model.attention)
+            applyNotificationColor()
+        }
     }
 
     /// Dot / spinner and the state text. The spinner runs only while the agent works.
     @MainActor
-    private func applyState(_ workspace: Workspace) {
-        spinnerWanted = AgentActivityStyle.isWorking(workspace)
+    private func applyState(_ workspace: Workspace, _ model: Model) {
+        spinnerWanted = model.working
         dotColor = AgentActivityStyle.dotColor(for: workspace)
         applySpinner()
-        let badge = AgentActivityStyle.badge(for: workspace)
+        let badge = model.badge
         self.badge = badge
         stateLabel.isHidden = badge == nil
         if let badge {
             if stateLabel.stringValue != badge.text { stateLabel.stringValue = badge.text }
             applyBadgeColor()
         }
-        indicator.setAccessibilityElement(badge != nil || workspace.attention)
+        indicator.setAccessibilityElement(badge != nil || model.attention)
         indicator.setAccessibilityLabel(badge?.text)
-        let subagents = Self.subagentCount(workspace)
+        let subagents = model.subagents
         subagentLabel.isHidden = subagents == 0
         subagentLabel.stringValue = subagents == 0 ? "" : String(localized: "Sub \(subagents)", comment: "sidebar: running subagents")
         subagentLabel.toolTip = subagents == 0 ? nil : String(localized: "\(subagents) subagents running")
@@ -409,8 +574,8 @@ final class WorkspaceCellView: NSTableCellView {
 
     /// Running subagents, 0 with Show Subagents off.
     @MainActor
-    private static func subagentCount(_ workspace: Workspace) -> Int {
-        AppSettings.shared.showSubagents == .off ? 0 : workspace.runningSubagentCount
+    private static func subagentCount(_ workspace: Workspace, _ settings: Settings) -> Int {
+        settings.subagents ? workspace.runningSubagentCount : 0
     }
 
     private var badge: AgentActivityStyle.Badge?
@@ -424,6 +589,9 @@ final class WorkspaceCellView: NSTableCellView {
             topicLabel.textColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor
                 : .labelColor.dynamicAlpha(0.85)
             progressStrip.emphasized = backgroundStyle == .emphasized
+            // The coloured runs are made again for the row's new background (#1170: a row is no longer filled in again
+            // on every state change, which did this before).
+            if backgroundStyle != oldValue { reapply() }
         }
     }
 
@@ -440,15 +608,16 @@ final class WorkspaceCellView: NSTableCellView {
     }
 
     @MainActor
-    static func height(for workspace: Workspace, width: CGFloat) -> CGFloat {
+    static func height(for workspace: Workspace, width: CGFloat, settings: Settings? = nil) -> CGFloat {
+        let settings = settings ?? .current
         var lines: [CGFloat] = [titleHeight]
-        if showsStatusRow(workspace) { lines.append(detailHeight) }
+        if showsStatusRow(workspace, settings) { lines.append(detailHeight) }
         if !workspace.sshPanes.isEmpty { lines.append(detailHeight) }
-        if showsBranch(workspace) { lines.append(detailHeight) }
-        if showsPorts(workspace) { lines.append(detailHeight) }
-        if showsUsage(workspace) { lines.append(detailHeight) }
-        if showsAgent(workspace) { lines += [detailHeight, detailHeight] }
-        if let text = notificationText(workspace) {
+        if showsBranch(workspace, settings) { lines.append(detailHeight) }
+        if showsPorts(workspace, settings) { lines.append(detailHeight) }
+        if showsUsage(workspace, settings) { lines.append(detailHeight) }
+        if showsAgent(workspace, settings) { lines += [detailHeight, detailHeight] }
+        if let text = notificationText(workspace, settings) {
             let available = max(width - 2 * horizontalInset - 24, 40) // source-list rows are inset
             let bounds = (text as NSString).boundingRect(
                 with: NSSize(width: available, height: .greatestFiniteMagnitude),
@@ -460,36 +629,40 @@ final class WorkspaceCellView: NSTableCellView {
 
     /// Second line: agent state + task, else the cwd.
     @MainActor
-    private static func showsStatusRow(_ workspace: Workspace) -> Bool {
+    private static func showsStatusRow(_ workspace: Workspace, _ settings: Settings) -> Bool {
         AgentActivityStyle.badge(for: workspace) != nil || workspace.agentTopic != nil
-            || (workspace.workingDirectory != nil && AppSettings.shared.sidebar(.directory)) || subagentCount(workspace) > 0
+            || (workspace.workingDirectory != nil && settings.directory) || subagentCount(workspace, settings) > 0
     }
 
     // Lines the user can hide in Settings › Sidebar (#107).
     @MainActor
-    private static func showsBranch(_ workspace: Workspace) -> Bool {
-        workspace.gitBranch != nil && AppSettings.shared.sidebar(.branch)
+    private static func showsBranch(_ workspace: Workspace, _ settings: Settings) -> Bool {
+        workspace.gitBranch != nil && settings.branch
     }
 
     @MainActor
-    private static func showsPorts(_ workspace: Workspace) -> Bool {
-        !workspace.ports.isEmpty && AppSettings.shared.sidebar(.ports)
+    private static func showsPorts(_ workspace: Workspace, _ settings: Settings) -> Bool {
+        !workspace.ports.isEmpty && settings.ports
     }
 
     /// A success, warning or error in its colour (#174 G21); other text brighter while the ring is lit.
     @MainActor
     static func notificationColor(_ workspace: Workspace) -> NSColor {
-        switch workspace.notificationLevel {
+        notificationColor(level: workspace.notificationLevel, attention: workspace.attention)
+    }
+
+    static func notificationColor(level: NotificationLevel, attention: Bool) -> NSColor {
+        switch level {
         case .success: return .systemGreen
         case .warning: return .systemOrange
         case .error: return .systemRed
-        case .info: return workspace.attention ? .labelColor : .secondaryLabelColor
+        case .info: return attention ? .labelColor : .secondaryLabelColor
         }
     }
 
     @MainActor
-    private static func notificationText(_ workspace: Workspace) -> String? {
-        AppSettings.shared.sidebar(.notification) ? workspace.notificationText.map(workspace.notificationLevel.decorate) : nil
+    private static func notificationText(_ workspace: Workspace, _ settings: Settings) -> String? {
+        settings.notification ? workspace.notificationText.map(workspace.notificationLevel.decorate) : nil
     }
 
     /// The usage line depends only on structure (a terminal exists), never on sampled values, so new
@@ -499,13 +672,23 @@ final class WorkspaceCellView: NSTableCellView {
     /// The rail's tooltip lists it under the same condition.
     @MainActor
     static func showsUsage(_ workspace: Workspace) -> Bool {
-        workspace.hasTerminal && workspace.remoteHost == nil && SidebarPreferences.showsWorkspaceUsage
+        showsUsage(workspace, workspaceUsage: SidebarPreferences.showsWorkspaceUsage)
+    }
+
+    @MainActor
+    private static func showsUsage(_ workspace: Workspace, _ settings: Settings) -> Bool {
+        showsUsage(workspace, workspaceUsage: settings.workspaceUsage)
+    }
+
+    @MainActor
+    private static func showsUsage(_ workspace: Workspace, workspaceUsage: Bool) -> Bool {
+        workspaceUsage && workspace.hasTerminal && workspace.remoteHost == nil
     }
 
     /// The agent line appears/disappears only with structural changes (an agent pane appears or goes away).
     @MainActor
-    private static func showsAgent(_ workspace: Workspace) -> Bool {
-        !workspace.agentPanes.isEmpty && AppSettings.shared.sidebar(.agentUsage)
+    private static func showsAgent(_ workspace: Workspace, _ settings: Settings) -> Bool {
+        settings.agentUsage && !workspace.agentPanes.isEmpty
     }
 
     /// Agent line: the focused (else latest) agent pane's model, context and cost; account limits (tooltip only)
@@ -660,6 +843,12 @@ final class WorkspaceCellView: NSTableCellView {
     @MainActor
     func updateUsage(with workspace: Workspace) {
         updateAgent(with: workspace)
+        // Per-workspace usage is off by default (`showsUsage`): nothing to make for a hidden line; it is made when the
+        // line shows again (`configure` after a settings change).
+        guard !usageLabel.isHidden else {
+            usageKey = nil
+            return
+        }
         let cpu = workspace.cpuPercent.map(ResourceFormat.percent) ?? "–"
         let memory = workspace.memoryBytes.map(ResourceFormat.bytes) ?? "–"
         let busy = workspace.isCPUBusy
@@ -669,7 +858,7 @@ final class WorkspaceCellView: NSTableCellView {
         usageKey = key
         usageLabel.attributedStringValue = Self.usageText(cpu: cpu, memory: memory, busy: busy)
         if workspace.memoryBytes == nil {
-            usageLabel.toolTip = String(localized: "CPU and memory of the processes in this workspace's terminals (measuring…)")
+            usageLabel.toolTip = Self.measuringToolTip
         } else {
             let count = workspace.processCount
             let precise = workspace.cpuPercent.map { String(format: "%.1f%%", $0) } ?? "–"
@@ -681,6 +870,8 @@ final class WorkspaceCellView: NSTableCellView {
                     + top.map { "\n   " + $0 }.joined())
         }
     }
+
+    private static let measuringToolTip = String(localized: "CPU and memory of the processes in this workspace's terminals (measuring…)")
 
     private static func usageText(cpu: String, memory: String, busy: Bool) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
@@ -701,32 +892,32 @@ final class WorkspaceCellView: NSTableCellView {
 
     /// `⌁ ssh home` for the focused SSH pane (else the first), `+N` for more hosts, orange "disconnected" while down.
     @MainActor
-    private static func hostText(_ workspace: Workspace) -> NSAttributedString {
-        let panes = workspace.sshPanes
-        guard let shown = panes.first(where: { $0.id == workspace.focusedPaneID }) ?? panes.first,
-              let ssh = shown.ssh else { return NSAttributedString() }
-        let otherHosts = Set(panes.compactMap { $0.ssh?.launch.host }).subtracting([ssh.launch.host]).count
-        let text = symbolText("network", ssh.launch.label + (otherHosts > 0 ? "  +\(otherHosts)" : "")).mutableCopy() as! NSMutableAttributedString
-        if !ssh.connected {
-            text.append(NSAttributedString(string: String(localized: " · disconnected"), attributes: [
+    private static func hostText(_ host: Model.Host?) -> NSAttributedString {
+        guard let host else { return NSAttributedString() }
+        let text = symbolText("network", host.label + (host.otherHosts > 0 ? "  +\(host.otherHosts)" : "")).mutableCopy() as! NSMutableAttributedString
+        if !host.connected {
+            text.append(NSAttributedString(string: disconnectedText, attributes: [
                 .font: detailFont, .foregroundColor: NSColor.systemOrange]))
         }
         return text
     }
 
+    private static let disconnectedText = String(localized: " · disconnected")
+
     /// `⑂ main  ±3 ↑1 ↓2`: the branch, then uncommitted changes and commits ahead / behind (orange: changes).
-    private static func branchText(_ workspace: Workspace) -> NSAttributedString {
-        let text = NSMutableAttributedString(attributedString: symbolText("arrow.triangle.branch", workspace.gitBranch ?? ""))
+    @MainActor
+    private static func branchText(_ workspace: Model.Branch) -> NSAttributedString {
+        let text = NSMutableAttributedString(attributedString: symbolText("arrow.triangle.branch", workspace.name ?? ""))
         guard !workspace.isRemote else { return text }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
-        if let summary = workspace.gitSummary, !summary.badge.isEmpty {
+        if let summary = workspace.summary, !summary.badge.isEmpty {
             text.append(NSAttributedString(string: "  " + summary.badge, attributes: [
                 .font: monoFont, .paragraphStyle: paragraph,
                 .foregroundColor: summary.changes > 0 ? NSColor.systemOrange : NSColor.secondaryLabelColor,
             ]))
         }
-        if AppSettings.shared.sidebar(.pullRequest), let pr = workspace.pullRequest {
+        if let pr = workspace.pullRequest {
             let color: NSColor
             switch (pr.state, pr.checks) {
             case (.merged, _): color = .systemPurple
@@ -740,9 +931,9 @@ final class WorkspaceCellView: NSTableCellView {
                 .font: monoFont, .paragraphStyle: paragraph, .foregroundColor: color]))
         }
         // Files another worktree of the repository changed too: they will conflict when the branches meet.
-        let shared = Set(workspace.gitOverlaps.flatMap(\.files)).count
+        let shared = Set(workspace.overlaps.flatMap(\.files)).count
         if shared > 0 {
-            text.append(NSAttributedString(string: "  ⚠︎\(max(shared, workspace.gitOverlaps.map(\.count).max() ?? 0))",
+            text.append(NSAttributedString(string: "  ⚠︎\(max(shared, workspace.overlaps.map(\.count).max() ?? 0))",
                                            attributes: [.font: monoFont, .paragraphStyle: paragraph,
                                                         .foregroundColor: NSColor.systemRed]))
         }
@@ -763,10 +954,10 @@ final class WorkspaceCellView: NSTableCellView {
         }
     }
 
-    private static func branchToolTip(_ workspace: Workspace) -> String? {
-        guard !workspace.isRemote, let summary = workspace.gitSummary else { return nil }
+    private static func branchToolTip(_ workspace: Model.Branch) -> String? {
+        guard !workspace.isRemote, let summary = workspace.summary else { return nil }
         var lines: [String] = []
-        if AppSettings.shared.sidebar(.pullRequest), let pr = workspace.pullRequest {
+        if let pr = workspace.pullRequest {
             let state: String
             switch pr.state {
             case .open: state = String(localized: "open", comment: "pull request state in the sidebar tooltip")
@@ -781,8 +972,8 @@ final class WorkspaceCellView: NSTableCellView {
             }
             lines.append(line)
         }
-        for overlap in workspace.gitOverlaps {
-            let title = overlap.workspaces.map { "“\(workspace.gitOverlapTitles[$0] ?? $0)”" }.joined(separator: ", ")
+        for overlap in workspace.overlaps {
+            let title = overlap.workspaces.map { "“\(workspace.overlapTitles[$0] ?? $0)”" }.joined(separator: ", ")
             var files = overlap.files.joined(separator: ", ")
             if overlap.count > overlap.files.count { files += " (+\(overlap.count - overlap.files.count))" }
             lines.append(String(localized: "Also changed in \(title): \(files)",
@@ -799,10 +990,24 @@ final class WorkspaceCellView: NSTableCellView {
         return lines.joined(separator: "\n")
     }
 
+    /// The SF Symbols of the host and branch lines at a text size (`symbolText`), made once (#1170).
+    @MainActor private static var symbolImages: [String: NSImage] = [:]
+
+    @MainActor
+    private static func symbolImage(_ symbol: String) -> NSImage? {
+        let size = SidebarTextSize.size(9)
+        let key = "\(symbol)@\(size)"
+        if let image = symbolImages[key] { return image }
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: size, weight: .regular))
+        symbolImages[key] = image
+        return image
+    }
+
+    @MainActor
     private static func symbolText(_ symbol: String, _ text: String) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: SidebarTextSize.size(9), weight: .regular)) {
+        if let image = symbolImage(symbol) {
             let attachment = NSTextAttachment()
             attachment.image = image
             result.append(NSAttributedString(attachment: attachment))

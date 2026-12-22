@@ -23,10 +23,16 @@ final class SystemUsageView: NSView {
     /// Grows for longer translations ("メモリ").
     /// Both follow the sidebar text size (cmds › Settings…).
     static var titleWidth: CGFloat {
-        max((26 * SidebarTextSize.scale).rounded(),
-            MeterRow.measuredTitleWidth([String(localized: "CPU", comment: "sidebar meter title"),
-                                         String(localized: "Mem", comment: "sidebar meter title (memory)")]))
+        // Measured once per text size (#1170: asked on every footer refresh); the titles' language is the app's, which
+        // changes only with a restart.
+        let scale = SidebarTextSize.scale
+        return titleWidths.value(for: scale) {
+            max((26 * scale).rounded(),
+                MeterRow.measuredTitleWidth([String(localized: "CPU", comment: "sidebar meter title"),
+                                             String(localized: "Mem", comment: "sidebar meter title (memory)")]))
+        }
     }
+    private static var titleWidths = Memo<CGFloat, CGFloat>()
     static var agentTitleWidth: CGFloat { max((34 * SidebarTextSize.scale).rounded(), titleWidth) }
 
     /// After the sidebar text size changed: new fonts for CPU/Mem and the awake button; agent rows are rebuilt by
@@ -110,6 +116,7 @@ final class SystemUsageView: NSView {
 
     /// Settings › Sidebar › Footer › CPU and memory (#107).
     func setShowsSystem(_ shows: Bool) {
+        guard cpuRow.isHidden == shows else { return }
         cpuRow.isHidden = !shows
         memoryRow.isHidden = !shows
     }
@@ -122,7 +129,12 @@ final class SystemUsageView: NSView {
         NextScheduleIndicator.apply(hint, to: scheduleButton)
     }
 
+    /// The sample last shown: a footer refresh without a new sample (an agent report) sets nothing (#1170).
+    private var shownSample: SystemSample??
+
     func update(sample: SystemSample?) {
+        guard shownSample != .some(sample) else { return }
+        shownSample = .some(sample)
         guard let sample else {
             cpuRow.set(value: "–", fraction: 0, color: Self.cpuColor)
             memoryRow.set(value: "–", fraction: 0, color: Self.color(for: .unknown))
@@ -137,7 +149,8 @@ final class SystemUsageView: NSView {
                       fraction: stats.memoryFraction, color: Self.color(for: pressure),
                       valueColor: pressure == .warning || pressure == .critical ? Self.color(for: pressure) : nil)
         let memory = ResourceFormat.memory(used: stats.memoryUsedBytes, total: stats.memoryTotalBytes)
-        setAccessibilityValue(String(localized: "CPU \(ResourceFormat.wholePercent(stats.cpuPercent)), memory \(memory), pressure \(pressure.localizedName)"))
+        let value = String(localized: "CPU \(ResourceFormat.wholePercent(stats.cpuPercent)), memory \(memory), pressure \(pressure.localizedName)")
+        if accessibilityValue() as? String != value { setAccessibilityValue(value) }
         setTooltip(Self.tooltip(for: sample))
     }
 
@@ -218,7 +231,11 @@ final class CompactUsageView: NSView {
         ])
     }
 
+    private var shownSample: SystemSample??
+
     func update(sample: SystemSample?) {
+        guard shownSample != .some(sample) else { return }
+        shownSample = .some(sample)
         if let stats = sample?.stats {
             cpuMeter.set(fraction: stats.cpuPercent / 100, color: .controlAccentColor)
             let pressure = stats.pressure

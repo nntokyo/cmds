@@ -28,7 +28,15 @@ extension AppController {
 
     /// Leftover processes (heaviest first) and their total memory, for the sidebar row.
     func leftoverProcesses() -> ProcessList {
-        processList(ProcessListRequest(limit: ProcessListRequest.maxLimit, leftover: true))
+        sidebarProcessList(ProcessListRequest(limit: ProcessListRequest.maxLimit, leftover: true))
+    }
+
+    /// `processList` for the sidebar, kept until the next scan or state change (#1170).
+    private func sidebarProcessList(_ request: ProcessListRequest) -> ProcessList {
+        if let list = sidebarProcessLists[request] { return list }
+        let list = processList(request)
+        sidebarProcessLists[request] = list
+        return list
     }
 
     /// `system.kill_process`: SIGTERM (SIGKILL with `force`) to a process the latest scan attributed to our terminals.
@@ -78,7 +86,7 @@ extension AppController {
 
     /// Workspace tooltip: its top `count` processes, one line each (`node server.js  1.2 GB`).
     func topProcessLines(workspaceID: String, count: Int = 3) -> [String] {
-        processList(ProcessListRequest(limit: count, workspace: workspaceID)).processes.map { process in
+        sidebarProcessList(ProcessListRequest(limit: count, workspace: workspaceID)).processes.map { process in
             return "\(process.shortCommand())  \(ResourceFormat.bytes(process.memoryBytes))"
                 + (process.isLeftover ? " " + String(localized: "(leftover)", comment: "process whose pane was closed") : "")
         }

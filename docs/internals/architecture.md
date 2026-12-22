@@ -279,8 +279,16 @@ Code: `Workspace/MetadataMonitor.swift`, `SystemSampler.swift`; math in `CmdsCor
   CLI/MCP polling and an open Codex pane all keep the 2 s pace; it applies to a Mac where cmds sits unseen with idle
   agents. A pane running Codex keeps the 2 s pace, so a Codex hook waits for the scan that finds a new Codex no
   longer than before (see "Codex hooks" under Agent usage).
-- While the main window is covered the sidebar rows skip the samples and catch up when it shows
-  (`SidebarViewController.updateRowsIfStale`). The rows' agent and account-limit tooltips are built again only when
+- While the main window is covered the sidebar rows and its footer skip the samples and catch up when it shows
+  (`SidebarViewController.updateRowsIfStale`). State changes reach the sidebar once per run-loop turn (#1170,
+  `CmdsCore/SidebarRefresh.swift`): `noteChange` collects the workspaces that changed (`SidebarDirtyRows`; a change to
+  the list, order or selection: every row) and `SidebarRefreshGate` applies them at the end of the turn while the
+  window is seen, else when it is seen again; a change to which rows there are (add, close, move, group) reloads the
+  table at once, seen or not. A row compares a model of what it shows (`WorkspaceCellView.Model`, with the sidebar
+  settings read once per refresh) with the one it applied and sets only the labels, attributed strings and tooltips
+  that differ; the usage and agent lines and the row heights are made again only for the rows whose workspace changed
+  (the others follow the next usage sample). A row is filled in again in full when its background (selection), its
+  appearance or its window changes. The rows' agent and account-limit tooltips are built again only when
   what they say changes (`Memo`; the limit lines' time-dependent parts from `AgentFormat.limitLinesClock`: whole
   minutes to the reset, seconds under a minute, the elapsed share), and `AgentFormat.resetTime` reuses its
   `DateFormatter`s (`DateFormatterCache`). Endless sidebar and ring animations run only while seen

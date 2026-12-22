@@ -128,7 +128,7 @@ public struct ProcessList: Codable, Equatable, Sendable {
 }
 
 /// Params of `system.processes`: `{limit?, workspace?, pane?, leftover?}`.
-public struct ProcessListRequest: Equatable, Sendable {
+public struct ProcessListRequest: Hashable, Sendable {
     public static let defaultLimit = 20
     public static let maxLimit = 500
 
