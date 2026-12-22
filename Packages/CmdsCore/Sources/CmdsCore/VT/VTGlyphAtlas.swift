@@ -36,6 +36,9 @@ public struct VTGlyphAtlas {
     public private(set) var modified = 0
     /// Counts up with every change of the size: the texture has to be made again.
     public private(set) var resized = 0
+    /// What `set` wrote since the atlas was made, grown or cleared, in order: a texture that has the first ones takes
+    /// only the rest.
+    public private(set) var written: [Region] = []
     private var nodes: [Node] = []
 
     /// The largest side: every Mac GPU's texture limit is at least this.
@@ -130,6 +133,7 @@ public struct VTGlyphAtlas {
             }
         }
         modified += 1
+        written.append(region)
     }
 
     /// Makes the texture larger, up to `maximumSize`; what is in it stays where it is.
@@ -144,6 +148,7 @@ public struct VTGlyphAtlas {
         nodes.append(Node(x: oldSize - 1, y: 1, width: newSize - oldSize))
         merge()
         resized += 1
+        written = []
     }
 
     /// Empties the texture at its size.
@@ -151,5 +156,7 @@ public struct VTGlyphAtlas {
         data = [UInt8](repeating: 0, count: data.count)
         nodes = [Node(x: 1, y: 1, width: size - 2)]
         modified += 1
+        resized += 1 // a texture of what was there is of no use either
+        written = []
     }
 }
