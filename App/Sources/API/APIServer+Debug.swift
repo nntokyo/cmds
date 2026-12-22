@@ -919,9 +919,11 @@ extension APIServer {
                                                                controller: controller, dark: try params.bool("dark") ?? false,
                                                                screenHeight: try params.int("screenHeight").map { CGFloat($0) })
             case "sidebar":
-                // The sidebar's rows (#525: group headers), drawn off screen (`dark`: in the dark appearance).
+                // The sidebar's rows (#525: group headers), drawn off screen (`dark`: in the dark appearance; `as_is`:
+                // without reloading every row first, as the state changes left them, #1170).
                 let sidebar = (controller.window?.windowController as? MainWindowController)?.sidebar
-                png = sidebar?.debugRowsSnapshot(dark: try params.bool("dark") ?? false)
+                png = sidebar?.debugRowsSnapshot(dark: try params.bool("dark") ?? false,
+                                                 asIs: try params.bool("as_is") ?? false)
             default:
                 throw RPCError.invalidParams("what must be settings, schedule_editor, passwords, profiles, claude_accounts, share_config, copy_settings, own_status_line, menubar_reply or sidebar")
             }

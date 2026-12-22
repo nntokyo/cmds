@@ -116,17 +116,34 @@ private final class NamedGroupHeaderView: NSTableCellView {
 
     @objc private func toggled() { onToggle?() }
 
+    /// What the header shows (#1170: set again only when it changes).
+    private struct Shown: Equatable {
+        var name: String
+        var collapsed: Bool
+        var hidesSelection: Bool
+        var shown: Bool
+        var count: Int
+        var waiting: Int
+        var working: Bool
+        var scale: CGFloat
+    }
+    private var applied: Shown?
+
     /// `shown`: the tiled view shows exactly this group (a click on the header did, #543).
     func configure(name: String, collapsed: Bool, members: [Workspace], selectedID: String?, shown: Bool = false) {
-        disclosure.state = collapsed ? .off : .on
         let hidesSelection = collapsed && members.contains { $0.id == selectedID }
+        let waiting = members.filter { AgentActivityStyle.needsUser($0) }.count
+        let working = members.contains { AgentActivityStyle.isWorking($0) }
+        let shownState = Shown(name: name, collapsed: collapsed, hidesSelection: hidesSelection, shown: shown,
+                          count: members.count, waiting: waiting, working: working, scale: SidebarTextSize.scale)
+        guard shownState != applied else { return }
+        applied = shownState
+        disclosure.state = collapsed ? .off : .on
         label.stringValue = name
         label.font = .systemFont(ofSize: SidebarTextSize.size(11), weight: shown ? .bold : .semibold)
         label.textColor = hidesSelection || shown ? .controlAccentColor : .secondaryLabelColor
         let font = NSFont.systemFont(ofSize: SidebarTextSize.size(10), weight: .medium)
         let text = NSMutableAttributedString()
-        let waiting = members.filter { AgentActivityStyle.needsUser($0) }.count
-        let working = members.contains { AgentActivityStyle.isWorking($0) }
         if collapsed {
             if waiting > 0 {
                 text.append(NSAttributedString(string: "● \(waiting)  ", attributes: [.font: font, .foregroundColor: NSColor.systemOrange]))
@@ -280,6 +297,9 @@ final class SidebarViewController: NSViewController {
         // Accounts added, removed, reordered or limited: the account buttons at once, not at the next sample (#296).
         NotificationCenter.default.addObserver(self, selector: #selector(accountsChanged),
                                                name: AppController.accountsDidChange, object: nil)
+        // The accent colour changed (System Settings): the working dots and other layer colours are resolved again.
+        NotificationCenter.default.addObserver(self, selector: #selector(systemColorsChanged),
+                                               name: NSColor.systemColorsDidChangeNotification, object: nil)
         let column = NSTableColumn(identifier: .init("workspace"))
         tableView.addTableColumn(column)
         tableView.headerView = nil
@@ -485,6 +505,15 @@ final class SidebarViewController: NSViewController {
         updateUsage()
     }
 
+    @objc private func systemColorsChanged() {
+        guard isViewLoaded else { return }
+        // A row whose model did not change sets nothing again: every row (also one recycled later) re-applies in full
+        // once for the new accent, with the colours resolved into layers (working dot, progress strip). The rail's
+        // rows set their dot on every configure.
+        WorkspaceCellView.colorGeneration += 1
+        reload()
+    }
+
     @objc private func compactClicked() {
         onToggleCompact?()
     }
@@ -571,8 +600,46 @@ final class SidebarViewController: NSViewController {
         controller.workspaces.firstIndex { $0 === workspace } ?? 0
     }
 
+    /// Brings every row up to date now (settings, filter, grouping, mode; a reader of the rows): seen or not.
     func reload() {
-        let newRows = computeRows()
+        _ = refreshGate.flush(seen: true)
+        refresh(SidebarDirtyRows.everything)
+    }
+
+    /// State changes not yet shown (#1170): collected by `noteChange` and applied once per run-loop turn while the
+    /// window is seen.
+    private var refreshGate = SidebarRefreshGate()
+
+    /// A state change (`AppController.changes`): its rows are brought up to date at the end of this run-loop turn,
+    /// together with every other change in it, or when the window is seen again (#1170).
+    func noteChange(_ change: StateChange) {
+        let id: String? = if case .workspaces = change { nil } else { change.workspaceID }
+        guard refreshGate.note(id) else { return }
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.runScheduledRefresh() }
+        }
+    }
+
+    /// Someone may see the rows: the window is on screen and not covered (no window yet: as seen).
+    private var isSeen: Bool { view.window?.isSeen ?? true }
+
+    private func runScheduledRefresh() {
+        PerfProbe.measure("window.sidebarReload") {
+            let newRows = computeRows()
+            switch refreshGate.run(seen: isSeen, structural: newRows != rows) {
+            case .apply(let dirty): refresh(dirty, newRows: newRows)
+            // Covered: the rows wait, but the selection and its scroll position follow at once, as before (cheap).
+            case .wait: syncSelection(scroll: true)
+            case .idle: break
+            }
+        }
+    }
+
+    /// Brings the rows up to date. A change to which rows there are reloads the table; otherwise every row's model is
+    /// compared, also of rows not in `dirty` (a row sets only what changed, `WorkspaceCellView.configure`), and the
+    /// usage and agent lines and heights are made again only for `dirty`'s rows and rows whose model changed.
+    private func refresh(_ dirty: SidebarDirtyRows, newRows: [Row]? = nil) {
+        let newRows = newRows ?? computeRows()
         if newRows != rows {
             let visibleChanged = newRows.compactMap(\.workspaceID) != rows.compactMap(\.workspaceID)
             rows = newRows
@@ -583,18 +650,34 @@ final class SidebarViewController: NSViewController {
                 DispatchQueue.main.async { [weak self] in self?.onRowsChanged?() }
             }
         } else {
+            let settings = WorkspaceCellView.Settings.current
+            let width = tableView.bounds.width
+            var indexes: [ObjectIdentifier: Int] = [:]
+            for (index, workspace) in controller.workspaces.enumerated() {
+                indexes[ObjectIdentifier(workspace)] = index
+            }
             var changed = IndexSet()
             for (row, item) in rows.enumerated() {
                 if case .named(let name) = item {
-                    (tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NamedGroupHeaderView).map { configureHeader($0, name) }
+                    let header = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NamedGroupHeaderView
+                    header.map { configureHeader($0, name) }
                     continue
                 }
                 guard let id = item.workspaceID, let workspace = controller.workspace(id: id) else { continue }
                 let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false)
-                (cell as? WorkspaceCellView)?.indent = indent(of: workspace)
-                (cell as? WorkspaceCellView)?.configure(with: workspace, index: globalIndex(of: workspace))
-                (cell as? CompactWorkspaceCellView)?.configure(with: workspace, index: globalIndex(of: workspace))
-                if !isCompact, rowHeights[id] != WorkspaceCellView.height(for: workspace, width: tableView.bounds.width - indent(of: workspace)) {
+                let index = indexes[ObjectIdentifier(workspace)] ?? 0
+                var isDirty = dirty.contains(id)
+                if let cell = cell as? WorkspaceCellView {
+                    cell.indent = indent(of: workspace)
+                    // A row whose model changed without a change of its own is measured again too.
+                    if cell.configure(with: workspace, index: index, settings: settings, usage: isDirty) {
+                        isDirty = true
+                    }
+                } else if let cell = cell as? CompactWorkspaceCellView, isDirty {
+                    cell.configure(with: workspace, index: index)
+                }
+                if isDirty, !isCompact, rowHeights[id] != WorkspaceCellView.height(
+                    for: workspace, width: width - indent(of: workspace), settings: settings) {
                     changed.insert(row)
                 }
             }
@@ -631,21 +714,37 @@ final class SidebarViewController: NSViewController {
     /// height changes (the usage line's visibility does not depend on the values), selection untouched. While the window
     /// is covered or off screen the rows wait (`updateRowsIfStale`, when it shows again, #1158).
     func updateUsage() {
-        if let window = view.window, !window.isSeen {
+        // The footer too (#1170): agent reports refresh it up to 4 times a second.
+        if !isSeen {
             rowsStale = true
-        } else {
-            updateRowUsage()
+            footerStale = true
+            return
         }
+        // Seen: also the state changes that waited while it was not, should the occlusion notification have come
+        // before the window was visible again.
+        applyPendingChanges()
+        updateRowUsage()
         updateFooterUsage()
     }
 
-    /// Rows not brought up to date while the window was not seen (`updateUsage`).
+    /// Rows not brought up to date while the window was not seen (`updateUsage`). Samples are kept apart from the
+    /// state changes' `refreshGate`: a sample touches every row's usage line and the footer, never a row's model.
     private var rowsStale = false
+    /// The footer, likewise.
+    private var footerStale = false
 
-    /// The window shows again (`MainWindowController`), or a debug reader is about to read a row.
+    /// The window shows again (`MainWindowController`), or a debug reader is about to read a row: the state changes
+    /// and samples that came while it was not seen.
     func updateRowsIfStale() {
-        guard rowsStale else { return }
-        updateRowUsage()
+        applyPendingChanges()
+        if rowsStale { updateRowUsage() }
+        if footerStale { updateFooterUsage() }
+    }
+
+    private func applyPendingChanges() {
+        if case .apply(let dirty) = refreshGate.flush(seen: true) {
+            PerfProbe.measure("window.sidebarReload") { refresh(dirty) }
+        }
     }
 
     private func updateRowUsage() {
@@ -659,6 +758,7 @@ final class SidebarViewController: NSViewController {
     }
 
     private func updateFooterUsage() {
+        footerStale = false
         let limits = AppSettings.shared.sidebar(.footerLimits) ? controller.activeAgentLimits() : []
         usageFooter.setShowsSystem(AppSettings.shared.sidebar(.footerSystem))
         let keepAwake = KeepAwakeManager.shared.status
@@ -784,9 +884,10 @@ final class SidebarViewController: NSViewController {
     /// The row's × and the context menu: asks first while an agent is still around in the workspace, and offers to
     /// remove a worktree cmds created for it (WorktreeCloseAlert).
     #if DEBUG
-    /// For `debug.offscreen_snapshot` `sidebar`: the table of rows as drawn now.
-    func debugRowsSnapshot(dark: Bool) -> Data? {
-        reload()
+    /// For `debug.offscreen_snapshot` `sidebar`: the table of rows as drawn now, after a reload of every row
+    /// (`asIs`: as the state changes left them, with only what waits for the window to be seen applied, #1170).
+    func debugRowsSnapshot(dark: Bool, asIs: Bool = false) -> Data? {
+        if asIs { updateRowsIfStale() } else { reload() }
         tableView.layoutSubtreeIfNeeded()
         let saved = (tableView.appearance, view.window?.appearance)
         defer { tableView.appearance = saved.0; view.window?.appearance = saved.1 }
@@ -803,6 +904,7 @@ final class SidebarViewController: NSViewController {
 
     /// For `debug.sidebar_port`: clicks port `index` in the workspace's row (expanded sidebar). Returns the port opened.
     func debugClickPort(workspaceID: String, index: Int) -> Int? {
+        updateRowsIfStale()
         guard let row = rows.firstIndex(where: { $0.workspaceID == workspaceID }),
               let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: true) as? WorkspaceCellView else { return nil }
         return cell.debugPortsLabel?.debugClick(index: index)
@@ -814,6 +916,7 @@ final class SidebarViewController: NSViewController {
     /// returned); with `cancel` Cancel Switch for that pane. The title and items are read after either.
     func debugAccount(workspaceID: String, paneID: String?, choose: String?, cancel: Bool)
         -> (button: String?, compact: Bool, items: [String], problem: String?)? {
+        updateRowsIfStale()
         guard let workspace = controller.workspace(id: workspaceID),
               let row = rows.firstIndex(where: { $0.workspaceID == workspaceID }) else { return nil }
         let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: true)

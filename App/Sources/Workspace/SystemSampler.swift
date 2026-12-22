@@ -3,7 +3,7 @@ import Foundation
 import CmdsCore
 
 /// Machine-wide usage: what goes on the wire (`stats`) plus the breakdown shown in the sidebar tooltip.
-struct SystemSample: Sendable {
+struct SystemSample: Equatable, Sendable {
     var stats: SystemStats
     var appMemoryBytes: UInt64
     var wiredBytes: UInt64

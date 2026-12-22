@@ -78,7 +78,12 @@ final class AppController {
     /// `systemStats` plus the memory breakdown (sidebar tooltip).
     private(set) var systemSample: SystemSample?
     /// Processes started from our terminals, from the latest scan (`system.processes`, AppController+Processes, #193).
-    private(set) var scannedProcesses: [ScannedProcess] = []
+    private(set) var scannedProcesses: [ScannedProcess] = [] {
+        didSet { sidebarProcessLists = [:] }
+    }
+    /// The sidebar's process lists (leftovers, each row's heaviest), made once per scan and state change rather than
+    /// for every row and footer refresh (#1170). Emptied when the scan or the panes change (`emitNow`).
+    var sidebarProcessLists: [ProcessListRequest: ProcessList] = [:]
     /// When to post the "memory is short" notification (AppController+Processes).
     var memoryAlarm = MemoryPressureAlarm()
 
@@ -1390,6 +1395,8 @@ final class AppController {
     }
 
     private func emitNow(_ change: StateChange) {
+        // Which panes and workspaces are live decides what is a leftover.
+        sidebarProcessLists = [:]
         subject.send(change)
         var userInfo: [String: Any] = ["change": change]
         if let id = change.workspaceID { userInfo["workspaceID"] = id }

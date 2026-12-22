@@ -81,10 +81,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         controller.window = window
 
-        subscription = controller.changes.sink { [weak self] _ in self?.refresh() }
+        subscription = controller.changes.sink { [weak self] change in self?.refresh(change) }
         // Usage samples only touch the usage labels and the footer, never a full sidebar reload.
         usageSubscription = controller.usageChanges.sink { [weak self] in self?.sidebar.updateUsage() }
         installMouseMonitor()
+        NotificationCenter.default.addObserver(self, selector: #selector(appDidUnhide(_:)),
+                                               name: NSApplication.didUnhideNotification, object: nil)
         sidebar.onToggleCompact = { [weak self] in self?.toggleCompactSidebar() }
         // The tiled view follows the sidebar's order and filter.
         controller.visibleWorkspaceOrder = { [weak self] in self?.sidebar.visibleWorkspaceIDs ?? [] }
@@ -335,18 +337,33 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    /// At the start: every sidebar row, the workspace's panes and the title.
     func refresh() {
         PerfProbe.measure("window.sidebarReload") { sidebar.reload() }
+        refreshContent()
+    }
+
+    /// After a state change. The sidebar collects the changes and shows them once per turn of the event loop while
+    /// the window is seen (#1170); the workspace's panes and the title follow at once.
+    func refresh(_ change: StateChange) {
+        sidebar.noteChange(change)
+        refreshContent()
+    }
+
+    private func refreshContent() {
         PerfProbe.measure("window.contentRender") { content.render() }
         paneButtons?.setNeedsRefresh()  // state changes that come without an event (an SSH drop, a resume offer)
+        let title: String, subtitle: String
         if let workspace = controller.selectedWorkspace {
-            window?.title = workspace.displayTitle
+            title = workspace.displayTitle
             // An agent's title without its spinner glyph (glyph-only title changes are not emitted).
-            window?.subtitle = workspace.focusedPane.map { $0.agentTopic ?? DefaultTitle.localized($0.title) } ?? ""
+            subtitle = workspace.focusedPane.map { $0.agentTopic ?? DefaultTitle.localized($0.title) } ?? ""
         } else {
-            window?.title = "cmds"
-            window?.subtitle = ""
+            title = "cmds"
+            subtitle = ""
         }
+        if window?.title != title { window?.title = title }
+        if window?.subtitle != subtitle { window?.subtitle = subtitle }
     }
 
     /// Puts the focused pane's command buttons at the right of the title bar (#953); after the main menu is built,
@@ -663,9 +680,28 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         controller.windowDidBecomeKey()
+        sidebarCatchUp()
     }
 
-    /// Seen again: the sidebar rows catch up with the samples taken while covered (#1158).
+    // The window may be seen again (#1170): the occlusion notification can come before the window is visible again
+    // (un-minimize, unhide, a window ordered front), so these catch up too, at once and after what is going on now.
+    func windowDidBecomeMain(_ notification: Notification) { sidebarCatchUp() }
+    func windowDidDeminiaturize(_ notification: Notification) { sidebarCatchUp() }
+    func windowDidEnterFullScreen(_ notification: Notification) { sidebarCatchUp() }
+    func windowDidExitFullScreen(_ notification: Notification) { sidebarCatchUp() }
+    @objc private func appDidUnhide(_ notification: Notification) { sidebarCatchUp() }
+
+    private func sidebarCatchUp() {
+        if window?.isSeen == true { sidebar.updateRowsIfStale() }
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.window?.isSeen == true else { return }
+                self.sidebar.updateRowsIfStale()
+            }
+        }
+    }
+
+    /// Seen again: the sidebar rows catch up with the state changes and samples that came while covered (#1158, #1170).
     func windowDidChangeOcclusionState(_ notification: Notification) {
         if window?.isSeen == true { sidebar.updateRowsIfStale() }
     }
