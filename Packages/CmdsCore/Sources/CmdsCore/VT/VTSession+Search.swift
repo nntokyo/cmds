@@ -98,7 +98,7 @@ extension VTSession {
         return (frame.rows, frame.selection, Self.rowHighlights(of: search, layout: layout), frame.cursor)
     }
 
-    private static func rowHighlights(of search: VTSearch,
+    static func rowHighlights(of search: VTSearch,
                                       layout: (first: Int, viewportTop: Int, rows: Int, columns: Int))
         -> [VTSearchRowHighlight] {
         guard layout.rows > 0, layout.columns > 0 else { return [] }

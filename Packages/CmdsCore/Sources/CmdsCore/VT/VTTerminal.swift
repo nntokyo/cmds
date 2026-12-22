@@ -42,6 +42,8 @@ public struct VTTerminal: Sendable {
     public private(set) var focusReporting = false
     public private(set) var cursorVisible = true
     public private(set) var synchronizedOutput = false
+    /// How often it was set, for the time it may hold the screen (`VTSession`).
+    private(set) var synchronizedOutputStarts = 0
     /// LNM: LF, VT and FF also return the carriage.
     public private(set) var newLineMode = false
     /// 9 X10, 1000 press/release, 1002 with drags, 1003 any motion; nil: off. Only its own number switches it off.
@@ -53,6 +55,12 @@ public struct VTTerminal: Sendable {
     public private(set) var mouseEncoding: Int?
     /// DECSCUSR (CSI Ps SP q).
     public private(set) var cursorShape = 0
+    /// Mode 12 and DECSCUSR's odd shapes: the cursor blinks.
+    public private(set) var cursorBlinking = true
+    /// `cursor-style-blink`; nil: on, and mode 12 may change it. Set, only DECSCUSR changes it, as in libghostty.
+    public var cursorBlinkDefault: Bool? {
+        didSet { if cursorShape == 0, cursorBlinkDefault != oldValue { cursorBlinking = cursorBlinkDefault ?? true } }
+    }
     /// OSC 0/2.
     public internal(set) var title = ""
     /// OSC 7 (a path on this Mac).
@@ -268,7 +276,10 @@ public struct VTTerminal: Sendable {
             if stack.isEmpty { stack.append(updated) } else { stack[stack.count - 1] = updated }
             keyboardStack = stack
         case (nil, [UInt8(ascii: " ")], UInt8(ascii: "q")):
-            if (0...6).contains(selector) { cursorShape = selector }               // DECSCUSR
+            if (0...6).contains(selector) {                                        // DECSCUSR
+                cursorShape = selector
+                cursorBlinking = selector == 0 ? cursorBlinkDefault ?? true : selector % 2 == 1
+            }
         case (nil, [UInt8(ascii: "!")], UInt8(ascii: "p")):
             softReset()                                                            // DECSTR
         case (nil, [], _):
@@ -369,6 +380,7 @@ public struct VTTerminal: Sendable {
         case 67: backarrowKeyMode = on
         case 1035: ignoreKeypadWithNumlock = on
         case 1036: altEscPrefix = on
+        case 12: if cursorBlinkDefault == nil { cursorBlinking = on }
         case 25: cursorVisible = on
         case 47:
             screen.switchScreen(alternate: on)
@@ -398,7 +410,9 @@ public struct VTTerminal: Sendable {
         case 1004: focusReporting = on
         case 1007: alternateScroll = on
         case 2004: bracketedPaste = on
-        case 2026: synchronizedOutput = on
+        case 2026:
+            synchronizedOutput = on
+            if on { synchronizedOutputStarts += 1 }
         default: break
         }
     }
@@ -414,6 +428,7 @@ public struct VTTerminal: Sendable {
         case 67: return backarrowKeyMode
         case 1035: return ignoreKeypadWithNumlock
         case 1036: return altEscPrefix
+        case 12: return cursorBlinking
         case 25: return cursorVisible
         case 47, 1047, 1049: return screen.onAlternateScreen
         case 9, 1000, 1001, 1002, 1003: return mouseTracking == mode
@@ -425,6 +440,9 @@ public struct VTTerminal: Sendable {
         default: return nil
         }
     }
+
+    /// A program that set mode 2026 and did not unset it in time: the screen is shown again.
+    mutating func endSynchronizedOutput() { synchronizedOutput = false }
 
     // MARK: Resets
 
@@ -448,8 +466,11 @@ public struct VTTerminal: Sendable {
 
     /// RIS: everything back to the start (both screens, scrollback, modes, keyboard flags).
     private mutating func reset() {
-        let screen = self.screen, hostNames = localHostNames
+        let screen = self.screen, hostNames = localHostNames, blink = cursorBlinkDefault, starts = synchronizedOutputStarts
         self = VTTerminal(rows: screen.rows, columns: screen.columns, scrollbackLimit: screen.scrollbackLimit)
-        localHostNames = hostNames // the host's setting, not the program's
+        // The host's settings, not the program's.
+        localHostNames = hostNames
+        cursorBlinkDefault = blink
+        synchronizedOutputStarts = starts
     }
 }

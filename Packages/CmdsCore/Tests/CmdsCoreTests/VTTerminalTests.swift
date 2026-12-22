@@ -214,4 +214,26 @@ final class VTTerminalTests: XCTestCase {
         feed(&t, "\u{1B}[1;1Hx\u{1B}[1;1;1;1;1T")
         XCTAssertEqual(t.screen.grid[0].text, "x")
     }
+
+    func testCursorBlinking() {
+        var terminal = VTTerminal(rows: 2, columns: 10)
+        func feed(_ text: String) -> Bool {
+            terminal.feed(Data(text.utf8))
+            return terminal.cursorBlinking
+        }
+        XCTAssertTrue(terminal.cursorBlinking)
+        XCTAssertEqual((0...6).map { feed("\u{1B}[\($0) q") }, [true, true, false, true, false, true, false])
+        XCTAssertTrue(feed("\u{1B}[?12h"))
+        XCTAssertFalse(feed("\u{1B}[?12l"))
+        XCTAssertEqual(terminal.feed(Data("\u{1B}[?12$p".utf8)), [.reply(Array("\u{1B}[?12;2$y".utf8))])
+        XCTAssertTrue(feed("\u{1B}[0 q"))
+        // A default of the host's: mode 12 does not change it, DECSCUSR does, a reset returns to it.
+        terminal.cursorBlinkDefault = false
+        XCTAssertFalse(terminal.cursorBlinking)
+        XCTAssertFalse(feed("\u{1B}[?12h"))
+        XCTAssertTrue(feed("\u{1B}[5 q"))
+        XCTAssertFalse(feed("\u{1B}c"))
+        terminal.cursorBlinkDefault = nil
+        XCTAssertTrue(terminal.cursorBlinking)
+    }
 }

@@ -1,0 +1,220 @@
+#if canImport(Metal)
+import CoreVideo
+import Foundation
+import IOSurface
+import Metal
+
+/// Turns a session's screen into images (#1047 stage 4 step 4). Reading the screen, finding fonts, shaping and
+/// encoding happen on a queue of its own, as on libghostty's renderer thread; the caller only shows the surfaces
+/// (`CALayer.contents`), so the main thread waits for none of it.
+///
+/// One frame is made at a time: what is asked for meanwhile becomes one more frame, of the screen as it is then.
+public final class VTScreenRenderer: @unchecked Sendable {
+    /// Everything but the screen itself. Sizes are in pixels.
+    public struct Options: Equatable, Sendable {
+        public var width: Int
+        public var height: Int
+        /// Where the grid starts.
+        public var left = 0
+        public var top = 0
+        public var fontFamily: String
+        public var fontPoints: Double
+        public var scale: Double
+        public var colors: VTColorScheme
+        /// The cursor of a program that asked for none (`cursor-style`).
+        public var cursorStyle = VTCursorStyle.block
+        public var minimumContrast: Float = 1
+        public var isFocused = false
+        /// A blinking cursor is in its visible half.
+        public var isBlinkOn = true
+        /// What an input method is composing at the cursor.
+        public var composing = ""
+        /// The viewport cell whose link is underlined.
+        public var pointer: VTSelection.Point?
+
+        public init(width: Int, height: Int, fontFamily: String, fontPoints: Double, scale: Double,
+                    colors: VTColorScheme) {
+            self.width = width
+            self.height = height
+            self.fontFamily = fontFamily
+            self.fontPoints = fontPoints
+            self.scale = scale
+            self.colors = colors
+        }
+    }
+
+    public struct Image: @unchecked Sendable {
+        /// Display P3, as large as the options asked. Drawn into again once neither the caller nor the screen uses it.
+        public let surface: IOSurface
+        /// The cursor is shown and blinks: ask for a frame when its half is over.
+        public let cursorBlinks: Bool
+        /// `Options.pointer` is over a link.
+        public let pointerIsOnLink: Bool
+    }
+
+    /// A font at one size with its glyphs, for every terminal that uses it.
+    private final class Fonts {
+        let builder: VTRowBuilder
+        let glyphs: VTGlyphCache
+        let renderer: VTMetalRenderer
+
+        init?(_ key: Key, device: MTLDevice) {
+            guard let resolver = VTFontResolver(family: key.family, points: key.points, scale: key.scale),
+                  let renderer = try? VTMetalRenderer(device: device) else { return nil }
+            glyphs = VTGlyphCache(resolver: resolver, metrics: VTFontMetrics(family: key.family, points: key.points,
+                                                                             scale: key.scale))
+            builder = VTRowBuilder(shaper: VTShaper(resolver: resolver), glyphs: glyphs)
+            self.renderer = renderer
+        }
+
+        struct Key: Hashable {
+            var family: String
+            var points: Double
+            var scale: Double
+        }
+    }
+
+    private struct WeakFonts { weak var fonts: Fonts? }
+
+    /// All terminals draw on this queue: the glyphs are shared, and a frame takes a few milliseconds at most once its
+    /// characters' fonts are found.
+    private static let queue = DispatchQueue(label: "cmds.vt.renderer", qos: .userInteractive,
+                                             autoreleaseFrequency: .workItem)
+    // On the queue only.
+    nonisolated(unsafe) private static var shared: [Fonts.Key: WeakFonts] = [:]
+
+    private let session: VTSession
+    private let commands: MTLCommandQueue
+    private let deliver: @MainActor (Image) -> Void
+
+    private let lock = NSLock()
+    private var wanted: Options?
+    private var isBusy = false
+
+    // On the queue only.
+    private var fonts: (key: Fonts.Key, fonts: Fonts)?
+    private var surfaces: [(surface: IOSurface, texture: MTLTexture)] = []
+    private var last: IOSurface?
+    private var drawn: (colors: VTColorScheme, rows: [VTRowBuilder.Row], drawings: [VTRowDrawing])?
+
+    /// `deliver` gets each image on the main thread. Nil without a GPU.
+    public init?(session: VTSession, deliver: @escaping @MainActor (Image) -> Void) {
+        guard let device = MTLCreateSystemDefaultDevice(), let commands = device.makeCommandQueue() else { return nil }
+        self.session = session
+        self.commands = commands
+        self.deliver = deliver
+    }
+
+    /// Asks for an image of the screen. While one is being made only the last request counts.
+    public func draw(_ options: Options) {
+        let starts = lock.withLock {
+            wanted = options
+            defer { isBusy = true }
+            return !isBusy
+        }
+        if starts { Self.queue.async { self.drawWanted() } }
+    }
+
+    private func drawWanted() {
+        let options = lock.withLock {
+            defer { wanted = nil }
+            if wanted == nil { isBusy = false }
+            return wanted
+        }
+        guard let options else { return }
+        guard let (image, buffer) = encode(options) else { return Self.queue.async { self.drawWanted() } }
+        buffer.addCompletedHandler { buffer in
+            let isDone = buffer.status == .completed
+            DispatchQueue.main.async {
+                // Shown before the next frame starts, so frames are not made faster than they are taken.
+                if isDone { MainActor.assumeIsolated { self.deliver(image) } }
+                Self.queue.async { self.drawWanted() }
+            }
+        }
+        buffer.commit()
+    }
+
+    /// Nil when nothing can be shown: the program holds the screen, there is no such font, or no memory is left.
+    private func encode(_ options: Options) -> (Image, MTLCommandBuffer)? {
+        let key = Fonts.Key(family: options.fontFamily, points: options.fontPoints, scale: options.scale)
+        guard options.width > 0, options.height > 0, let fonts = fonts(key),
+              let screen = session.screenContents(pointer: options.pointer, composing: options.composing),
+              let target = target(width: options.width, height: options.height),
+              let buffer = commands.makeCommandBuffer() else { return nil }
+
+        var frame = VTMetalRenderer.Frame(columns: screen.columns, rows: drawings(screen.rows, options.colors, fonts),
+                                          background: options.colors.background)
+        (frame.left, frame.top, frame.minimumContrast) = (options.left, options.top, options.minimumContrast)
+        // While text is composed it stands in for the cursor.
+        if let cursor = screen.cursor, options.composing.isEmpty,
+           let style = VTCursorStyle(shape: screen.cursorShape, standard: options.cursorStyle,
+                                     isVisible: screen.cursorVisible, isBlinking: screen.cursorBlinking,
+                                     isFocused: options.isFocused, isBlinkOn: options.isBlinkOn),
+           let drawing = fonts.builder.cursor(style, at: cursor.column, in: screen.rows[cursor.row],
+                                              colors: options.colors) {
+            frame.cursor = (cursor.row, drawing)
+        }
+        guard fonts.renderer.draw(frame, glyphs: fonts.glyphs, to: target.texture, in: buffer) else { return nil }
+        last = target.surface
+        return (Image(surface: target.surface,
+                      cursorBlinks: screen.cursor != nil && screen.cursorVisible && screen.cursorBlinking
+                          && options.isFocused && options.composing.isEmpty,
+                      pointerIsOnLink: screen.rows.contains { $0.link != nil }), buffer)
+    }
+
+    private func fonts(_ key: Fonts.Key) -> Fonts? {
+        if let fonts, fonts.key == key { return fonts.fonts }
+        drawn = nil
+        fonts = nil
+        Self.shared = Self.shared.filter { $0.value.fonts != nil }
+        guard let found = Self.shared[key]?.fonts ?? Fonts(key, device: commands.device) else { return nil }
+        Self.shared[key] = WeakFonts(fonts: found)
+        fonts = (key, found)
+        return found
+    }
+
+    /// Only rows that changed are drawn again; when the screen scrolled, they are found where they were.
+    private func drawings(_ rows: [VTRowBuilder.Row], _ colors: VTColorScheme, _ fonts: Fonts) -> [VTRowDrawing] {
+        let old = drawn?.colors == colors ? drawn : nil
+        let shift = old.flatMap { old in
+            rows.first.flatMap { first in old.rows.firstIndex(of: first) }
+        } ?? 0
+        let drawings = rows.enumerated().map { index, row -> VTRowDrawing in
+            if let old {
+                for place in [index + shift, index] where place < old.rows.count && old.rows[place] == row {
+                    return old.drawings[place]
+                }
+            }
+            return fonts.builder.draw(row, colors: colors)
+        }
+        drawn = (colors, rows, drawings)
+        return drawings
+    }
+
+    /// A surface nothing shows any more, or a new one.
+    private func target(width: Int, height: Int) -> (surface: IOSurface, texture: MTLTexture)? {
+        surfaces.removeAll { $0.surface.width != width || $0.surface.height != height }
+        if let free = surfaces.first(where: { $0.surface !== last && !$0.surface.isInUse }) { return free }
+        // The screen keeps at most two; more in use means someone holds on to them.
+        if surfaces.count >= 4 { surfaces.removeFirst() }
+        let device = commands.device
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: VTMetalRenderer.pixelFormat, width: width,
+                                                                  height: height, mipmapped: false)
+        descriptor.usage = [.renderTarget, .shaderRead]
+        #if os(macOS)
+        descriptor.storageMode = device.hasUnifiedMemory ? .shared : .managed
+        #else
+        descriptor.storageMode = .shared
+        #endif
+        guard width <= 16384, height <= 16384,
+              let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4,
+                                                   .pixelFormat: kCVPixelFormatType_32BGRA]),
+              let texture = device.makeTexture(descriptor: descriptor, iosurface: surface, plane: 0) else { return nil }
+        if let space = CGColorSpace(name: CGColorSpace.displayP3)?.copyPropertyList() {
+            IOSurfaceSetValue(surface, kIOSurfaceColorSpace, space)
+        }
+        surfaces.append((surface, texture))
+        return (surface, texture)
+    }
+}
+#endif

@@ -103,15 +103,18 @@ public final class VTSession: @unchecked Sendable {
             lock.withLock { source }?.cancel()
             return false
         }
-        let others: [VTEvent] = lock.withLock {
+        let (others, held): ([VTEvent], Int?) = lock.withLock {
             var others: [VTEvent] = []
+            let starts = terminal.synchronizedOutputStarts
             for event in terminal.feed(buffer[0..<count]) {
                 // Queued under the lock, so a reply goes out before input encoded after the bytes that asked.
                 if case .reply(let bytes) = event { enqueueWrite(bytes) } else { others.append(event) }
             }
-            return others
+            let now = terminal.synchronizedOutputStarts
+            return (others, terminal.synchronizedOutput && now != starts ? now : nil)
         }
         searchRunner.screenChanged(self)
+        if let held { endSynchronizedOutputLater(held) }
         delegateQueue.async { [weak self] in
             guard let self else { return }
             let (onEvents, onOutput) = lock.withLock { (self._onEvents, self._onOutput) }
@@ -119,6 +122,19 @@ public final class VTSession: @unchecked Sendable {
             onOutput?()
         }
         return true
+    }
+
+    /// Mode 2026 holds the screen for a second at most from when it was last set (libghostty's `sync_reset_ms`).
+    private func endSynchronizedOutputLater(_ start: Int) {
+        readQueue.asyncAfter(deadline: .now() + .seconds(1)) { [weak self] in
+            guard let self else { return }
+            let ended = updateTerminal { terminal in
+                guard terminal.synchronizedOutput, terminal.synchronizedOutputStarts == start else { return false }
+                terminal.endSynchronizedOutput()
+                return true
+            }
+            if ended { deliver { [weak self] in self?.onOutput?() } }
+        }
     }
 
     /// The program's process ended (or a check found it ended): its output so far is read, then `onExit`.

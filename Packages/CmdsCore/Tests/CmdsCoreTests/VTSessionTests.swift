@@ -13,6 +13,18 @@ final class VTSessionTests: XCTestCase {
         return VTSession(pty: pty, rows: 6, columns: 30, delegateQueue: DispatchQueue(label: "test.delegate"))
     }
 
+    /// A program that sets mode 2026 and never unsets it holds the screen for a second.
+    func testSynchronizedOutputEnds() throws {
+        let session = try session("printf '\\033[?2026hheld'; sleep 5")
+        defer { session.close() }
+        session.start()
+        waitForScreen(session, "held")
+        XCTAssertTrue(session.withTerminal(\.synchronizedOutput))
+        let shown = expectation(description: "shown again")
+        session.onOutput = { if !session.withTerminal(\.synchronizedOutput) { shown.fulfill() } }
+        wait(for: [shown], timeout: 4)
+    }
+
     private func waitForScreen(_ session: VTSession, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let deadline = Date().addingTimeInterval(10)
         while Date() < deadline {
