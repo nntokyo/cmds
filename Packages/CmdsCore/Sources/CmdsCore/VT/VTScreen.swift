@@ -389,6 +389,7 @@ public struct VTScreen: Sendable {
 
     /// After `width` cells were written at `column` of a whole row: only the cells beside them can have lost a half.
     /// Every printed character comes here, so the rest of the row is not looked at.
+    /// Printing no longer mends the rest: every other edit of cells has to leave its rows whole (`repairWide(row:)`).
     private mutating func repairWide(row: Int, around column: Int, width: Int = 1) {
         repairWide(row: row, in: max(column - 1, 0)..<min(column + width + 1, columns))
     }

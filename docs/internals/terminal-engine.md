@@ -265,9 +265,10 @@ recorded outside cmds and replayed into both engines, so the app does not change
   `emoji-variation-sequences.txt`, kept in `scripts/vt/data/`).
   With grapheme clustering on (mode 2027, libghostty's default) a zero-width character that does not join the
   grapheme before it is dropped, not stored in the previous cell: format controls (ZWSP, LRM, BOM, WJ…) and Hangul
-  medial or final jamo outside a syllable. So is a mark at a row's start or after an empty cell, which has nothing to
-  join. The synthetic `graphemes-edge` case holds these and the emoji sequences a
+  medial or final jamo outside a syllable. The synthetic `graphemes-edge` case holds these and the emoji sequences a
   review expected to differ (skin tones after VS16, ZWJ without VS16): libghostty and the own engine agree on all.
+  A mark at a row's start or after an empty cell has nothing to join and is dropped too (`Terminal.zig` `print`; compared
+  with libghostty-vt on random input, not part of that case).
   Known differences: a grapheme continued after an SGR or a cursor move (libghostty joins it by what the cell before
   holds; here only marks and joiners join there, so an emoji sequence split that way takes other cells), the widths of
   some spacing marks and Indic conjuncts, prepended characters (U+0600–0605 and the like: zero width here, a cell of
