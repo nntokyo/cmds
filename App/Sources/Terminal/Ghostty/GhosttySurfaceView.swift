@@ -30,6 +30,11 @@ final class GhosttySurfaceView: NSView {
     private var windowObservers: [NSObjectProtocol] = []
     private var cursor: NSCursor = .iBeam
     private var alertShowing = false
+    /// What libghostty was last told about this surface's visibility (`ghostty_surface_set_occlusion`; a new
+    /// surface starts visible).
+    private var shownToRenderer = true
+    /// Set when the surface becomes visible: the next layout draws a frame at once (`layout`).
+    private var drawsAtLayout = false
 
     /// While set (the find bar is open), the terminal never takes the keyboard: it refuses first responder and a click
     /// on it focuses this view instead, so no key reaches the program.
@@ -86,6 +91,11 @@ final class GhosttySurfaceView: NSView {
         // libghostty starts a surface as focused; until this view becomes first responder in the key window it
         // is not, and programs using focus reporting (e.g. agents that only notify while unfocused) must see that.
         ghostty_surface_set_focus(created, false)
+        // Nor is it visible while it is in no window. A pane made in a workspace that is not shown (opened in the
+        // background, restored at launch, a tab behind another) would otherwise keep drawing at its first size and
+        // hold a full set of GPU frames (3 × 7 MB) until it is first shown (#1171). Checked at the next turn, as
+        // for a surface leaving its window: a pane made on screen is in its window by then.
+        hideIfOutOfWindowAtNextTurn()
 
         updateTrackingAreas()
         registerForDraggedTypes([.fileURL, .string])
@@ -171,7 +181,10 @@ final class GhosttySurfaceView: NSView {
         // back in (workspace switch, tiled view) must not believe it still has the keyboard and steal the focus.
         isFirstResponderFlag = window != nil && window?.firstResponder === self
         guard let window else {
-            if let surface { ghostty_surface_set_occlusion(surface, false) }
+            // Rebuilding a workspace's split tree (a split, a close, zoom) takes every pane out of the window and
+            // puts it back in the same turn: only a surface still out of a window at the next turn is hidden, so the
+            // others keep their frame instead of having it freed and drawn again (#1171).
+            hideIfOutOfWindowAtNextTurn()
             updateFocus()
             return
         }
@@ -214,8 +227,37 @@ final class GhosttySurfaceView: NSView {
     }
 
     private func updateOcclusion() {
-        guard let surface, let window else { return }
-        ghostty_surface_set_occlusion(surface, window.occlusionState.contains(.visible))
+        guard let window else { return }
+        setShownToRenderer(window.occlusionState.contains(.visible))
+    }
+
+    private func hideIfOutOfWindowAtNextTurn() {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.window == nil else { return }
+                self.setShownToRenderer(false)
+            }
+        }
+    }
+
+    /// Hidden, libghostty frees the surface's GPU frames; shown again, it rebuilds its cells and draws on its own
+    /// thread, and the frame reaches the layer a main-thread turn or more later: until then the layer would show
+    /// nothing (its last frame was freed). So a surface that becomes visible also draws its last cells here, in this
+    /// layout pass, at its new size: the workspace never appears with empty terminals (#1171).
+    private func setShownToRenderer(_ shown: Bool) {
+        guard let surface else { return }
+        if shown == shownToRenderer { return }
+        shownToRenderer = shown
+        ghostty_surface_set_occlusion(surface, shown)
+        drawsAtLayout = shown
+        if shown { needsLayout = true }
+    }
+
+    override func layout() {
+        super.layout()
+        guard drawsAtLayout, let surface, window != nil, bounds.width > 0, bounds.height > 0 else { return }
+        drawsAtLayout = false
+        ghostty_surface_draw(surface)
     }
 
     private func updateDisplayID() {

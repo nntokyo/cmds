@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Memory (#1171): terminal panes in workspaces you have not opened since cmds started (restored at launch, opened
+  in the background, a tab behind another) no longer keep drawing and no longer hold graphics memory; they draw when
+  you first show them. Measured on a test instance with 19 terminals in 9 workspaces, right after a restart that
+  restored them: memory 666 MB before, 233 MB after (graphics surfaces 413 MB → 39 MB). With four of those terminals
+  printing all the time in unopened workspaces, cmds's CPU went from about 2.3 % to 0.6 %. Showing a workspace, a
+  split, zoom, a tab change, moving or closing a pane no longer leave its terminals empty for a moment before they
+  draw: a terminal shows its last screen at once and updates from there. Switching workspaces takes about 3 ms more
+  per terminal shown for that first picture (a two-terminal workspace: 23 ms → 29 ms in the median).
+
 ### Fixed
 
 - Codex (#1162): a Codex approval request or finished turn that came right after Codex started, or right after
