@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.168.0] - 2026-12-22
+
 ### Changed
 
 - Claude limits (#1179): looking for limit messages on the screens of Claude Code panes, every 2 seconds while agents
