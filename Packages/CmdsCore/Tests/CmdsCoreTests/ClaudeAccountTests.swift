@@ -818,6 +818,95 @@ extension ClaudeAccountTests {
         XCTAssertEqual(ClaudeLimitDetector.hitLines(screen: "nothing here"), [])
     }
 
+    /// #1179: the screen read in one go serves when it gives the answers the rows would; else the rows are read.
+    func testScreenToScanReadsRowsOnlyWhenNeeded() {
+        var rowReads = 0
+        let rows = ["⏺ Update(src/a.swift)", "  ⎿  You've hit your limit · resets 3pm (Asia/Tokyo)", "", "> "]
+        let exact = rows.joined(separator: "\n")
+        func scan(_ quick: String, rows count: Int) -> String {
+            ClaudeLimitDetector.screenToScan(quick: quick, rows: count) {
+                rowReads += 1
+                return exact
+            }
+        }
+        // One line per row: the rows themselves.
+        XCTAssertEqual(scan(exact, rows: 4), exact)
+        XCTAssertEqual(rowReads, 0)
+        // A soft wrap joined two rows (or blank rows at the end were left out) and the text mentions a limit: by row.
+        let joined = "⏺ Update(src/a.swift)  ⎿  You've hit your limit · resets 3pm (Asia/Tokyo)\n\n> "
+        XCTAssertEqual(scan(joined, rows: 4), exact)
+        XCTAssertEqual(rowReads, 1)
+        XCTAssertEqual(scan("⏺ Update(src/a.swift)\n  ⎿  Rate limit exceeded", rows: 6), exact)
+        XCTAssertEqual(rowReads, 2)
+        // Rows joined, but no "limit" / "429" anywhere: no row has them, nothing to find, no row read.
+        let quiet = "✻ Working… (12s · esc to interrupt)  ⏺ Update(src/a.swift)"
+        XCTAssertEqual(scan(quiet, rows: 5), quiet)
+        XCTAssertEqual(rowReads, 2)
+        XCTAssertNil(ClaudeLimitDetector.detect(screen: quiet))
+        XCTAssertEqual(ClaudeLimitDetector.hitLines(screen: quiet), [])
+        XCTAssertEqual(ClaudeLimitDetector.lineCount(""), 1)
+        XCTAssertEqual(ClaudeLimitDetector.lineCount("a\n\nb"), 3)
+        XCTAssertEqual(ClaudeLimitDetector.lineCount("a\n"), 2)
+    }
+
+    /// #1179: only the rows that end up among the last 40 are cleaned; the lines are the ones cleaning every row gave.
+    func testLastLinesAreTheLastNonEmptyOnes() {
+        var rows: [String] = []
+        for index in 0..<150 {
+            switch index % 5 {
+            case 0: rows.append("")
+            case 1: rows.append("  ⎿  ")
+            case 2: rows.append("│ row \(index) │")
+            case 3: rows.append("⏺ It’s row \(index)")
+            default: rows.append("> ")
+            }
+        }
+        for count in [0, 3, 30, 60, 90, 150] {
+            let screen = rows.prefix(count).joined(separator: "\n")
+            let expected = screen.components(separatedBy: "\n").map(ClaudeLimitDetector.clean).filter { !$0.isEmpty }
+                .suffix(ClaudeLimitDetector.scannedLines)
+            let memo = ClaudeLimitLineMemo()
+            XCTAssertEqual(ClaudeLimitDetector.lastLines(screen, memo: memo).map(\.text), Array(expected), "\(count) rows")
+            guard count == 150 else { continue }
+            // More lines than are scanned: the rows above the last 40 lines are not looked at.
+            XCTAssertEqual(expected.count, ClaudeLimitDetector.scannedLines)
+            XCTAssertNotNil(memo.rows["│ row 147 │"])
+            XCTAssertNil(memo.rows["│ row 2 │"])
+        }
+        // A limit message among many other lines, with its reset time wrapped onto the next row.
+        let screen = (rows + ["⎿  You've hit your limit · resets 3pm", "(Asia/Tokyo)", "> "]).joined(separator: "\n")
+        XCTAssertEqual(ClaudeLimitDetector.detect(screen: screen, now: now, timeZone: tokyo)?.resetsAt, tokyoDate(11, 2, 15))
+    }
+
+    /// #1179: with a pane's memo the answers are the ones without it, screen after screen, and the memo keeps only the
+    /// rows of the last screen.
+    func testLineMemoGivesTheSameAnswers() {
+        let memo = ClaudeLimitLineMemo()
+        var rows = (0..<45).map { "⏺ Update(src/RateLimiter\($0).swift)\n  ⎿  let limit = \($0)" }
+        let hit = "⎿  You've hit your limit · resets 3pm (Asia/Tokyo)"
+        let screens = [rows.joined(separator: "\n"),
+                       (rows + [hit, "", "> "]).joined(separator: "\n"),
+                       (rows + [hit, "Usage limit reset · Continuing automatically", "> "]).joined(separator: "\n"),
+                       (rows + [hit, "> "]).joined(separator: "\n"),
+                       "nothing here"]
+        for (index, screen) in screens.enumerated() {
+            for ignoring in [Set<String>(), [String(hit.dropFirst(3))]] {
+                XCTAssertEqual(ClaudeLimitDetector.detect(screen: screen, now: now, timeZone: tokyo, ignoring: ignoring, memo: memo),
+                               ClaudeLimitDetector.detect(screen: screen, now: now, timeZone: tokyo, ignoring: ignoring), "\(index)")
+            }
+            XCTAssertEqual(ClaudeLimitDetector.hitLines(screen: screen, memo: memo), ClaudeLimitDetector.hitLines(screen: screen))
+        }
+        XCTAssertNotNil(ClaudeLimitDetector.detect(screen: screens[3], now: now, timeZone: tokyo, memo: memo))
+        XCTAssertNil(ClaudeLimitDetector.detect(screen: screens[2], now: now, timeZone: tokyo, memo: memo))
+        // Only the rows the last scan went through.
+        rows = ["a", "b limit"]
+        _ = ClaudeLimitDetector.hitLines(screen: rows.joined(separator: "\n"), memo: memo)
+        XCTAssertEqual(Set(memo.rows.keys), ["a", "b limit"])
+        // A row the memo has is taken from it, not matched again.
+        memo.rows["b limit"] = ClaudeLimitDetector.ScannedLine(row: hit)
+        XCTAssertEqual(ClaudeLimitDetector.hitLines(screen: rows.joined(separator: "\n"), memo: memo), [String(hit.dropFirst(3))])
+    }
+
     func testOnlyAWholeAccountLimitMovesEveryPane() {
         let at = Date(timeIntervalSince1970: 1_800_000_000)
         func limit(_ kind: ClaudeLimitKind, _ message: String?) -> ClaudeAccountLimit {

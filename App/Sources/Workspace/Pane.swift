@@ -64,6 +64,8 @@ final class Pane {
         old?.count == new?.count && zip(old ?? [], new ?? []).allSatisfy { $0.text == $1.text && $0.runs == $1.runs }
     }
     let limitScreenCache = ScreenReadCache<String>(same: ==)
+    /// The limit scan's rows of the last screen it read, cleaned and matched (#1179).
+    let limitLineMemo = ClaudeLimitLineMemo()
     /// Hook events, title glyphs and reports of the agent here; `agentActivity` is derived from them
     /// (`AppController.updateAgentActivity`).
     var agentSignals = AgentSignals()

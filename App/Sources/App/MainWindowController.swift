@@ -83,7 +83,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
         subscription = controller.changes.sink { [weak self] change in self?.refresh(change) }
         // Usage samples only touch the usage labels and the footer, never a full sidebar reload.
-        usageSubscription = controller.usageChanges.sink { [weak self] in self?.sidebar.updateUsage() }
+        usageSubscription = controller.usageChanges.sink { [weak self] in
+            PerfProbe.measure("usage.sidebar") { self?.sidebar.updateUsage() }
+        }
         installMouseMonitor()
         NotificationCenter.default.addObserver(self, selector: #selector(appDidUnhide(_:)),
                                                name: NSApplication.didUnhideNotification, object: nil)
