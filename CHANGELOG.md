@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Agent activity (#1173): a busy agent's animated title and its status reports take less of the app's main
+  thread. Measured with Debug builds on a test instance with 9 workspaces, 19 panes and 6 agents reporting once a
+  second with an animated title (medians of three 60-second runs): main thread busy 1.14 % → 0.78 %, main-thread
+  work per report 0.34 ms → 0.30 ms.
 - Sidebar (#1170): an agent starting or finishing work no longer rebuilds every row of the sidebar. Changes are
   batched per turn of the event loop, only the rows that changed get the costlier work, and a row sets only the
   text, colours and tooltips that differ. While the window is covered or minimized the rows and the footer wait

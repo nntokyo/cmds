@@ -26,7 +26,9 @@ The app shell uses the engine only through `App/Sources/Terminal/TerminalSurface
   it. A screen change without a write to the pty (the terminal's own clear, a reflow) is missed for up to those 2 s.
 - `TerminalSurfaceDelegate` reports title, working directory, bell, notifications (OSC 9/777), focus, close, child
   exit, link clicks, key input, search requests and results, command end (OSC 133;D), shell exit and progress
-  (OSC 9;4).
+  (OSC 9;4). These arrive asynchronously on the main queue, except `tookSpinnerFrame` (#1173): asked synchronously
+  during libghostty's tick for a title where only an agent's spinner glyph moved, it returns true when the delegate
+  took the frame in place (no `didChangeTitle` follows) and must not call into the engine.
 
 Everything libghostty-specific lives in `App/Sources/Terminal/Ghostty/`: 6 files, about 2,700 lines, 50 distinct
 `ghostty_*` calls. A new engine implements the same two protocols. Nothing outside `Terminal/` needs to change, apart

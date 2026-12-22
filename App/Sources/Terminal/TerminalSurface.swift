@@ -18,6 +18,10 @@ struct TerminalLaunchConfig {
 @MainActor
 protocol TerminalSurfaceDelegate: AnyObject {
     func terminalSurface(_ surface: TerminalSurface, didChangeTitle title: String)
+    /// A title change as the engine receives it, before it is passed on (#1173): true when the delegate took it in
+    /// place (a spinner frame that changes nothing else), so `didChangeTitle` is not sent for it. Must not call into
+    /// the terminal engine.
+    func terminalSurface(_ surface: TerminalSurface, tookSpinnerFrame title: String) -> Bool
     func terminalSurface(_ surface: TerminalSurface, didChangeWorkingDirectory path: String)
     func terminalSurfaceDidRingBell(_ surface: TerminalSurface)
     /// OSC 9 / OSC 777 desktop notification from the program running in the terminal.
@@ -50,6 +54,7 @@ protocol TerminalSurfaceDelegate: AnyObject {
 }
 
 extension TerminalSurfaceDelegate {
+    func terminalSurface(_ surface: TerminalSurface, tookSpinnerFrame title: String) -> Bool { false }
     func terminalSurfaceChildDidExit(_ surface: TerminalSurface) {}
     func terminalSurfaceDidReceiveKeyInput(_ surface: TerminalSurface) {}
     func terminalSurface(_ surface: TerminalSurface, openLink link: String) -> Bool { false }
