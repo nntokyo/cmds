@@ -534,6 +534,8 @@ final class WorkspaceContentViewController: NSViewController {
     private struct OffscreenInputs: Equatable {
         var size: NSSize
         var stripHeight: CGFloat
+        /// Per tile: its strip follows `hasSubagents` only at the next render, which may come after a pass.
+        var tileStripHeights: [String: CGFloat]
         var showSubagents: SubagentDisplay
         /// What is on screen: the workspace, or the tiles, their grid and the zoomed one.
         var rendered: String?
@@ -557,6 +559,7 @@ final class WorkspaceContentViewController: NSViewController {
             }
         }
         return OffscreenInputs(size: host.bounds.size, stripHeight: singleSubagentStripHeight.constant,
+                               tileStripHeights: tileViews.mapValues(\.stripHeight),
                                showSubagents: AppSettings.shared.showSubagents, rendered: renderedKey,
                                tiled: controller.isTiling ? controller.tiledWorkspaces.map(\.id) : [],
                                workspaces: inputs)

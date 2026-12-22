@@ -290,9 +290,9 @@ Code: `Workspace/MetadataMonitor.swift`, `ProcessScanner.swift`, `SystemSampler.
   agents. A pane running Codex keeps the 2 s pace, so a Codex hook waits for the scan that finds a new Codex no
   longer than before (see "Codex hooks" under Agent usage).
 - While the main window is covered the sidebar rows and its footer skip the samples and catch up when it shows
-  (`SidebarViewController.updateRowsIfStale`), except what can set the sidebar's narrowest width: the footer's "Awake"
-  line follows at once, and the footer is filled once with the first CPU and memory sample, so a window covered at
-  launch starts at the width it has when seen (#1181). State changes reach the sidebar once per run-loop turn (#1170,
+  (`SidebarViewController.updateRowsIfStale`), except for the sidebar's narrowest width at a covered launch (#1181): the
+  footer's "Awake" line follows at once, and the rest of the footer is filled once, with the first CPU and memory
+  sample (figures that get wider after that wait; they matter only with a large sidebar text size). State changes reach the sidebar once per run-loop turn (#1170,
   `CmdsCore/SidebarRefresh.swift`): `noteChange` collects the workspaces that changed (`SidebarDirtyRows`; a change to
   the list, order or selection: every row) and `SidebarRefreshGate` applies them at the end of the turn while the window
   is seen, else when it is seen again (the occlusion change, becoming key or main, un-minimize, unhide, full screen, or

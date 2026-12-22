@@ -462,6 +462,7 @@ final class SidebarViewController: NSViewController {
         rowHeights = [:]
         tableView.reloadData()
         syncSelection(scroll: false)
+        footerFilled = false  // the other footer shows now
         updateUsage()
     }
 
@@ -741,7 +742,7 @@ final class SidebarViewController: NSViewController {
     private var rowsStale = false
     /// The footer, likewise.
     private var footerStale = false
-    /// The footer has shown a CPU and memory sample.
+    /// The footer in use (full or compact) has shown a CPU and memory sample.
     private var footerFilled = false
 
     /// The window shows again (`MainWindowController`), or a debug reader is about to read a row: the state changes
