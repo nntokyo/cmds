@@ -48,7 +48,7 @@ public struct VTGlyphConstraint: Hashable, Sendable {
     public var relativeWidth = 1.0, relativeHeight = 1.0, relativeX = 0.0, relativeY = 0.0
     /// The widest a stretched glyph gets for its height.
     public var maxXYRatio: Double?
-    /// At most this many cells are used.
+    /// At most this many cells are used (1 or 2).
     public var maxCells = 2
     public var height = Height.cell
 
@@ -93,7 +93,7 @@ public struct VTGlyphConstraint: Hashable, Sendable {
     private func inner(_ glyph: Box, _ metrics: VTFontMetrics, _ available: Int) -> Box {
         // A very wide face never stretches a glyph over two cells.
         let cells = size == .stretch && metrics.faceWidth > 0.9 * metrics.faceHeight
-            ? 1 : max(min(maxCells, available), 1)
+            ? 1 : max(min(maxCells, available, 2), 1)
         // The rules are worked out for the group's box, then applied to the glyph.
         let groupWidth = glyph.width / relativeWidth, groupHeight = glyph.height / relativeHeight
         var group = Box(width: groupWidth, height: groupHeight, x: glyph.x - groupWidth * relativeX,

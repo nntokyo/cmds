@@ -46,6 +46,9 @@ final class VTGlyphAtlasTests: XCTestCase {
         let region = try XCTUnwrap(atlas.reserve(width: 2, height: 2))
         atlas.set(region, from: [1, 2, 3], sourceWidth: 2)
         atlas.set(region, from: [1, 2, 3, 4], sourceWidth: 1)
+        atlas.set(region, from: [1, 2, 3, 4], sourceWidth: 2, sourceY: .max)
+        atlas.set(region, from: [1, 2, 3, 4], sourceWidth: 2, sourceX: .max)
+        atlas.set(.init(x: .max, y: 1, width: 2, height: 2), from: [1, 2, 3, 4], sourceWidth: 2)
         XCTAssertEqual(atlas.modified, 0)
         XCTAssertFalse(atlas.data.contains { $0 != 0 })
     }
@@ -71,6 +74,15 @@ final class VTGlyphAtlasTests: XCTestCase {
             XCTAssertNotNil(atlas.reserve(width: 2, height: 1))
             XCTAssertNil(atlas.reserve(width: 1, height: 1))
         }
+    }
+
+    func testHugeSizesAreRefusedAndTheSizeIsLimited() {
+        var atlas = VTGlyphAtlas(size: 32, format: .grayscale)
+        XCTAssertNil(atlas.reserve(width: .max, height: 1))
+        XCTAssertNil(atlas.reserve(width: 1, height: .max))
+        atlas.grow(to: .max)
+        XCTAssertEqual(atlas.size, VTGlyphAtlas.maximumSize)
+        XCTAssertEqual(VTGlyphAtlas(size: .max, format: .grayscale).size, VTGlyphAtlas.maximumSize)
     }
 
     func testClearMakesRoomAgain() throws {

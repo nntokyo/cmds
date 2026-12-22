@@ -41,8 +41,10 @@ final class VTGlyphCacheTests: XCTestCase {
 
     func testDrawnOnce() throws {
         let cache = try menlo()
-        let first = cache.glyph(for: 0x41), modified = cache.grayscale.modified
+        let first = try XCTUnwrap(cache.glyph(for: 0x41)), modified = cache.grayscale.modified
         XCTAssertEqual(cache.glyph(for: 0x41), first)
+        // Room and width change nothing without a constraint.
+        XCTAssertEqual(cache.glyph(for: 0x41, cells: 2, room: .max), first)
         XCTAssertEqual(cache.grayscale.modified, modified)
     }
 
@@ -86,9 +88,24 @@ final class VTGlyphCacheTests: XCTestCase {
         }
     }
 
+    /// The box drawing is drawn here whatever presentation is asked for.
+    func testASpriteWhateverThePresentation() throws {
+        let cache = try menlo()
+        let line = try XCTUnwrap(cache.glyph(for: 0x2500))
+        XCTAssertEqual(cache.glyph(for: 0x2500, presentation: .emoji), line)
+        XCTAssertEqual(cache.glyph(for: 0x2500, presentation: .text), line)
+    }
+
     func testASymbolTooWideIsScaledIntoItsCell() throws {
-        let cache = try menlo(), m = cache.metrics
-        // U+2B24 BLACK LARGE CIRCLE is wider than a cell in every font.
+        let font = CTFontCreateWithName("Menlo-Regular" as CFString, 26, nil)
+        let wide = CTFontCreateWithName("STIXTwoMath-Regular" as CFString, 26, nil)
+        try XCTSkipUnless((CTFontCopyPostScriptName(font) as String) == "Menlo-Regular"
+            && (CTFontCopyPostScriptName(wide) as String) == "STIXTwoMath-Regular", "fonts not installed")
+        // U+2B24 BLACK LARGE CIRCLE from this font, where it is wider than a cell, whatever else is installed.
+        let resolver = VTFontResolver(primary: font, points: 13)
+        resolver.discover = { _, _, _ in [CTFontCopyFontDescriptor(wide)] }
+        let cache = VTGlyphCache(resolver: resolver, metrics: VTFontMetrics(VTFaceMetrics(font: font)))
+        let m = cache.metrics
         let free = try XCTUnwrap(cache.glyph(for: 0x2B24))
         let fitted = try XCTUnwrap(cache.glyph(for: 0x2B24, constraint: .symbol))
         let two = try XCTUnwrap(cache.glyph(for: 0x2B24, constraint: .symbol, room: 2))

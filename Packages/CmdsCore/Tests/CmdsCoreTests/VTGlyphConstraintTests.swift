@@ -55,6 +55,22 @@ final class VTGlyphConstraintTests: XCTestCase {
         XCTAssertEqual(c.constrain(flame, metrics: metrics, cells: 2).width, 11, accuracy: 1e-6)
     }
 
+    /// U+EA61 with its entry of `nerd_font_tables.zig`: scaled and placed as part of its group's larger box.
+    func testAnIconInItsGroup() {
+        var c = VTGlyphConstraint()
+        c.size = .fitCover1
+        c.height = .icon
+        c.alignHorizontal = .center1
+        c.alignVertical = .center1
+        c.relativeWidth = 0.7513020833333334
+        c.relativeHeight = 0.9291573452647278
+        c.relativeX = 0.0846354166666667
+        c.relativeY = 0.0708426547352722
+        let bulb = Box(width: 9.015625, height: 13.015625, x: 3.015625, y: 3.76525)
+        check(c, bulb, cells: 1, Box(width: 7.2125, height: 10.4125, x: 0.8125, y: 5.950695224719102))
+        check(c, bulb, cells: 2, Box(width: 9.015625, height: 13.015625, x: 1.015625, y: 4.7483690308988775))
+    }
+
     func testAnIconKeepsItsSizeWithRoomForTwoCells() {
         var c = VTGlyphConstraint()
         c.size = .fitCover1

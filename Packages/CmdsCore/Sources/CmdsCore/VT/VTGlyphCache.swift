@@ -21,22 +21,33 @@ public struct VTGlyph: Equatable, Sendable {
 
 /// Rasterized glyphs for one font at one size and scale (#1047 stage 4 step 4), as `font/SharedGrid.zig` keeps them:
 /// each is drawn once into the grayscale or the colour atlas, which doubles when full. The box drawing, block and
-/// powerline characters come from `VTSprite`, everything else from the font `VTFontResolver` picks. Not
-/// thread-safe: one renderer owns it.
+/// powerline characters come from `VTSprite`, everything else from the font `VTFontResolver` picks.
+///
+/// Not thread-safe: one renderer owns it and its resolver. Glyphs touch each other in the atlas, so the renderer reads
+/// whole texels (libghostty's shader samples the nearest), and it divides by the atlas's size only after it has asked
+/// for all of a frame's glyphs, as any of them may grow it. A glyph that finds no room at `VTGlyphAtlas.maximumSize`
+/// stays missing; a new cache starts empty.
 public final class VTGlyphCache {
     public let metrics: VTFontMetrics
     public private(set) var grayscale: VTGlyphAtlas
     public private(set) var color: VTGlyphAtlas
     private let resolver: VTFontResolver
     private var glyphs: [Key: VTGlyph?] = [:]
+    /// What was asked for before, so a cell drawn again asks neither Core Text nor the resolver.
+    private var characters: [Request: VTGlyph?] = [:]
+
+    private struct Request: Hashable {
+        let codepoint: UInt32
+        let presentation: VTPresentation?
+        let cells: Int
+        let constraint: VTGlyphConstraint
+        let room: Int
+    }
 
     private enum Key: Hashable {
         case sprite(UInt32, cells: Int)
         case glyph(CGGlyph, face: Int, constraint: VTGlyphConstraint, cells: Int)
     }
-
-    /// The largest side of an atlas: every Mac GPU's texture limit is at least this.
-    static let maximumAtlasSize = 8192
 
     public init(resolver: VTFontResolver, metrics: VTFontMetrics, atlasSize: Int = 512) {
         self.resolver = resolver
@@ -46,15 +57,26 @@ public final class VTGlyphCache {
     }
 
     /// The glyph of `codepoint` in a character `cells` wide. `constraint` applies to text glyphs (emoji have their
-    /// own), with room for `room` cells (`cells` when nil). Nil when no font has it or the atlas is at its limit.
+    /// own), with room for `room` cells (`cells` when nil). Nil when no font has it or the atlas is at its limit; empty
+    /// when there is nothing to draw, or when it is over 4096 pixels a side.
     public func glyph(for codepoint: UInt32, presentation: VTPresentation? = nil, cells: Int = 1,
                       constraint: VTGlyphConstraint = .none, room: Int? = nil) -> VTGlyph? {
-        // `CodepointResolver.getIndex`: a sprite unless emoji presentation is asked for.
-        if presentation != .emoji, VTSprite.draws(codepoint) {
-            return cached(.sprite(codepoint, cells: cells)) { drawSprite(codepoint, cells: cells) }
+        // A terminal character is one or two cells wide.
+        let cells = min(max(cells, 1), 2)
+        let key = Request(codepoint: codepoint, presentation: presentation, cells: cells, constraint: constraint,
+                          room: Self.room(room ?? cells))
+        if let known = characters[key] { return known }
+        let made: VTGlyph?
+        // `CodepointResolver.getIndex`: a sprite whatever presentation is asked for.
+        if VTSprite.draws(codepoint) {
+            made = cached(.sprite(codepoint, cells: cells)) { drawSprite(codepoint, cells: cells) }
+        } else if let found = resolver.resolve(codepoint, presentation: presentation) {
+            made = glyph(found.glyph, face: found.faceIndex, constraint: constraint, room: key.room)
+        } else {
+            made = nil
         }
-        guard let found = resolver.resolve(codepoint, presentation: presentation) else { return nil }
-        return glyph(found.glyph, face: found.faceIndex, constraint: constraint, room: room ?? cells)
+        characters.updateValue(made, forKey: key)
+        return made
     }
 
     /// A glyph of one of the resolver's faces (what shaping gives).
@@ -63,10 +85,15 @@ public final class VTGlyphCache {
         guard resolver.faces.indices.contains(index) else { return nil }
         let face = resolver.faces[index]
         let constraint = face.isColorGlyph(glyph) ? .emoji : constraint
+        // Without a constraint the room changes nothing: drawn once.
+        let room = constraint == .none ? 1 : Self.room(room)
         return cached(.glyph(glyph, face: index, constraint: constraint, cells: room)) {
             draw(glyph, face, constraint, room: room)
         }
     }
+
+    /// libghostty's `constraint_width` holds 1 or 2.
+    private static func room(_ cells: Int) -> Int { min(max(cells, 1), 2) }
 
     private func cached(_ key: Key, _ make: () -> VTGlyph?) -> VTGlyph? {
         if let known = glyphs[key] { return known }
@@ -85,7 +112,7 @@ public final class VTGlyphCache {
                 atlas.set(region, from: pixels, sourceWidth: sourceWidth, sourceX: x, sourceY: y)
                 return region
             }
-            guard atlas.size * 2 <= maximumAtlasSize else { return nil }
+            guard atlas.size < VTGlyphAtlas.maximumSize else { return nil }
             atlas.grow(to: atlas.size * 2)
         }
     }
@@ -135,7 +162,7 @@ public final class VTGlyphCache {
             box.y = box.y.rounded()
         }
         let left = box.x.rounded(.down), bottom = box.y.rounded(.down)
-        let width = (box.width + box.x - left).rounded(.up), height = (box.height + box.y - bottom).rounded(.up)
+        let width = (box.width + (box.x - left)).rounded(.up), height = (box.height + (box.y - bottom)).rounded(.up)
         guard width >= 1, height >= 1, width <= 4096, height <= 4096, abs(left) < 1e6, abs(bottom) < 1e6 else {
             return .empty
         }

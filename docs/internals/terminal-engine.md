@@ -315,9 +315,12 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    the texture upload), `VTGlyphConstraint` is `font/Glyph.zig`'s sizing (symbols scaled down to their cells, emoji
    covering two; tested with its numbers), and `VTGlyphCache` rasterizes each glyph once, as `face/coretext.zig` does,
    into a grayscale or a Display P3 colour atlas, the box drawing and other sprites from `VTSprite`. Differences: an
-   atlas stops at 8192 pixels a side (then the glyph is not drawn), and a sprite with nothing in it takes no room.
-   Not yet: bold and italic faces, the Nerd Font table (`nerd_font_attributes.zig`), which cells a symbol may use
-   (`constraintWidth`), shaping, and the Metal passes.
+   atlas stops at 8192 pixels a side (a glyph that finds no room then stays missing, where libghostty tries again) and
+   grows as often as one glyph needs, not once; a glyph over 4096 pixels a side is not drawn; two characters that share
+   a glyph but not a constraint are drawn separately (libghostty's key leaves the constraint out); the counters start
+   at 0 and a glyph's place in a grown atlas can differ, which no pixel shows. Not yet: bold and italic faces, the
+   Nerd Font table (`nerd_font_attributes.zig`), which cells a symbol may use (`constraintWidth`), `font-thicken`,
+   underlines and the other decorations and cursors as sprites, shaping, and the Metal passes.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;

@@ -31,15 +31,19 @@ public struct VTGlyphAtlas {
     public private(set) var size: Int
     /// Row-major, `size × size × format.depth`.
     public private(set) var data: [UInt8]
-    /// Counts up with every change of the bytes: the texture has to be sent again.
+    /// Counts up with every change of the bytes: the texture has to be sent again. Starts at 0 with an empty texture,
+    /// which has to be sent once too.
     public private(set) var modified = 0
     /// Counts up with every change of the size: the texture has to be made again.
     public private(set) var resized = 0
     private var nodes: [Node] = []
 
-    /// `size` includes the border (at least 3, so there is a pixel to use).
+    /// The largest side: every Mac GPU's texture limit is at least this.
+    public static let maximumSize = 8192
+
+    /// `size` includes the border (3 to `maximumSize`, so there is a pixel to use).
     public init(size: Int, format: Format) {
-        self.size = max(size, 3)
+        self.size = min(max(size, 3), Self.maximumSize)
         self.format = format
         data = [UInt8](repeating: 0, count: self.size * self.size * format.depth)
         nodes = [Node(x: 1, y: 1, width: self.size - 2)]
@@ -48,6 +52,7 @@ public struct VTGlyphAtlas {
     /// Room for `width × height` pixels; nil when it does not fit (`grow` makes more). An empty size takes no room.
     public mutating func reserve(width: Int, height: Int) -> Region? {
         guard width > 0, height > 0 else { return Region(x: 0, y: 0, width: max(width, 0), height: max(height, 0)) }
+        guard width <= size - 2, height <= size - 2 else { return nil }
         var best: (index: Int, y: Int, bottom: Int, nodeWidth: Int)?
         for index in nodes.indices {
             guard let y = fit(index, width: width, height: height) else { continue }
@@ -109,9 +114,11 @@ public struct VTGlyphAtlas {
                              sourceY: Int = 0) {
         let depth = format.depth
         guard region.width > 0, region.height > 0, region.x >= 0, region.y >= 0, sourceX >= 0, sourceY >= 0,
-              region.x + region.width <= size, region.y + region.height <= size,
-              sourceX + region.width <= sourceWidth,
-              (sourceY + region.height) * sourceWidth * depth <= source.count else { return }
+              region.width <= size, region.x <= size - region.width,
+              region.height <= size, region.y <= size - region.height,
+              region.width <= sourceWidth, sourceX <= sourceWidth - region.width,
+              // Whole rows of the source, divided rather than multiplied: no overflow.
+              source.count / depth / sourceWidth - region.height >= sourceY else { return }
         let bytes = region.width * depth
         data.withUnsafeMutableBytes { target in
             source.withUnsafeBytes { from in
@@ -125,8 +132,9 @@ public struct VTGlyphAtlas {
         modified += 1
     }
 
-    /// Makes the texture larger; what is in it stays where it is.
+    /// Makes the texture larger, up to `maximumSize`; what is in it stays where it is.
     public mutating func grow(to newSize: Int) {
+        let newSize = min(newSize, Self.maximumSize)
         guard newSize > size else { return }
         let old = data, oldSize = size
         size = newSize
