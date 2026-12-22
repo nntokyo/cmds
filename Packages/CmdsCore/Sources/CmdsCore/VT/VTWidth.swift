@@ -53,7 +53,8 @@ public enum VTWidth {
     public static func extends(_ scalar: Unicode.Scalar, cluster: [Unicode.Scalar]) -> Bool {
         guard let first = cluster.first, let last = cluster.last, cluster.count < maxScalars else { return false }
         let v = scalar.value
-        if isControl(scalar) { return false }
+        // ASCII never does, and most text is ASCII: no table is looked up for it.
+        if v < 0x7F || isControl(scalar) { return false }
         // A skin-tone modifier only right after a modifier base (not after a ZWJ).
         if isModifier(scalar) { return contains(VTWidthTables.emojiModifierBase, last.value) }
         // A pictograph after a ZWJ, when the cluster started with one (GB11).
