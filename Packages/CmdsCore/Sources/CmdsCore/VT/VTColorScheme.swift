@@ -38,7 +38,13 @@ public struct VTColorScheme: Equatable, Sendable {
         self.palette = palette
     }
 
-    public static let standardPalette = (0...255).map { TerminalPalette.rgb(.palette(UInt8($0))) }
+    /// libghostty's default (`color.zig`): its own 16, then xterm's cube and greys.
+    public static let standardPalette: [RGB] = [
+        RGB(0x1D, 0x1F, 0x21), RGB(0xCC, 0x66, 0x66), RGB(0xB5, 0xBD, 0x68), RGB(0xF0, 0xC6, 0x74),
+        RGB(0x81, 0xA2, 0xBE), RGB(0xB2, 0x94, 0xBB), RGB(0x8A, 0xBE, 0xB7), RGB(0xC5, 0xC8, 0xC6),
+        RGB(0x66, 0x66, 0x66), RGB(0xD5, 0x4E, 0x53), RGB(0xB9, 0xCA, 0x4A), RGB(0xE7, 0xC5, 0x47),
+        RGB(0x7A, 0xA6, 0xDA), RGB(0xC3, 0x97, 0xD8), RGB(0x70, 0xC0, 0xB1), RGB(0xEA, 0xEA, 0xEA),
+    ] + (16...255).map { TerminalPalette.rgb(.palette(UInt8($0))) }
 
     func indexed(_ index: UInt8) -> RGB {
         palette.indices.contains(Int(index)) ? palette[Int(index)] : TerminalPalette.rgb(.palette(index))

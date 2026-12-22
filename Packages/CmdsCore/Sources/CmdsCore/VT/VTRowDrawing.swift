@@ -43,7 +43,8 @@ public enum VTCursorStyle: Sendable {
     case block, hollowBlock, bar, underline
 
     /// The style for DECSCUSR's `shape` (0: `standard`), nil when it is not drawn. Not focused it is always the
-    /// outline; `isBlinkOn` is whether a blinking cursor is in its visible half.
+    /// outline; `isBlinkOn` is whether a blinking cursor is in its visible half. No cursor is drawn while an input
+    /// method composes at it (`Row.compose`): the caller leaves it out then.
     public init?(shape: Int, standard: VTCursorStyle = .block, isVisible: Bool, isBlinking: Bool, isFocused: Bool,
                  isBlinkOn: Bool) {
         guard isVisible else { return nil }
@@ -75,12 +76,15 @@ public final class VTRowBuilder {
         public var cells: [VTCell]
         /// Selected columns.
         public var selection: ClosedRange<Int>?
-        /// Search hits; the first of overlapping ones counts.
+        /// Search hits; where they overlap the selected one counts.
         public var hits: [Hit] = []
         /// The columns of the link under the pointer.
         public var link: ClosedRange<Int>?
-        /// The cursor's column while the cursor is drawn: no ligature runs over it.
+        /// The cursor's column while it is in the viewport, drawn or not: no ligature runs over it, so none joins
+        /// and splits as it blinks.
         public var cursor: Int?
+        /// Columns of text being composed: no selection, hit or link shows there.
+        private(set) var composed: Range<Int>?
 
         public struct Hit: Equatable, Sendable {
             public var columns: Range<Int>
@@ -117,9 +121,15 @@ public final class VTRowBuilder {
             let first = min(max(column, 0), cells.count - composed.count)
             let range = first..<first + composed.count
             // No half of a wide character beside it.
-            if first > 0, cells[first].isWideTail { cells[first - 1] = .blank }
-            if range.upperBound < cells.count, cells[range.upperBound].isWideTail { cells[range.upperBound] = .blank }
+            func blank(_ column: Int) {
+                var blank = VTCell.blank
+                blank.style.background = cells[column].style.background
+                cells[column] = blank
+            }
+            if first > 0, cells[first].isWideTail { blank(first - 1) }
+            if range.upperBound < cells.count, cells[range.upperBound].isWideTail { blank(range.upperBound) }
             cells.replaceSubrange(range, with: composed.reversed())
+            self.composed = range
             return range
         }
     }
@@ -163,7 +173,7 @@ public final class VTRowBuilder {
                 drawing.glyphs.append(.init(column: column, glyph: glyph, color: color, alpha: alpha))
             }
             // A link under the pointer is underlined, twice when it is underlined already.
-            let isLink = row.link?.contains(column) ?? false
+            let isLink = row.link?.contains(column) ?? false && !(row.composed?.contains(column) ?? false)
             let underline = isLink ? (style.underline == .single ? .double : .single) : style.underline
             // Under the text, so a coloured line does not cross the letters.
             if let sprite = VTSpecialSprite(underline) {
@@ -212,9 +222,14 @@ public final class VTRowBuilder {
     }
 
     private static func mark(_ column: Int, _ row: Row) -> Mark {
+        if row.composed?.contains(column) ?? false { return .none }
         if row.selection?.contains(column) ?? false { return .selection }
-        guard let hit = row.hits.first(where: { $0.columns.contains(column) }) else { return .none }
-        return hit.isSelected ? .selectedHit : .hit
+        var mark = Mark.none
+        for hit in row.hits where hit.columns.contains(column) {
+            if hit.isSelected { return .selectedHit }
+            mark = .hit
+        }
+        return mark
     }
 
     private static func colors(_ style: VTStyle, _ codepoint: UInt32, _ mark: Mark, _ colors: VTColorScheme)
