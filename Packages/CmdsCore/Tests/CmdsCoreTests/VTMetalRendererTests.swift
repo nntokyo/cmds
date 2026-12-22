@@ -7,7 +7,7 @@ import XCTest
 final class VTMetalRendererTests: XCTestCase {
     private typealias RGB = VTColorScheme.RGB
     private let scheme = VTColorScheme(foreground: RGB(220, 220, 220), background: RGB(20, 24, 30))
-    private var glyphs: VTGlyphCache!
+    private var glyphs: VTGlyphCache { builder.glyphs }
     private var builder: VTRowBuilder!
     private var renderer: VTMetalRenderer!
     private var queue: MTLCommandQueue!
@@ -16,11 +16,14 @@ final class VTMetalRendererTests: XCTestCase {
 
     override func setUpWithError() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("no GPU") }
-        let resolver = try XCTUnwrap(VTFontResolver(family: "Menlo", points: 13, scale: 2))
-        glyphs = VTGlyphCache(resolver: resolver, metrics: VTFontMetrics(family: "Menlo", points: 13, scale: 2))
-        builder = VTRowBuilder(shaper: VTShaper(resolver: resolver), glyphs: glyphs)
+        try makeBuilder()
         renderer = try VTMetalRenderer(device: device)
         queue = device.makeCommandQueue()
+    }
+
+    private func makeBuilder() throws {
+        builder = VTRowBuilder(resolver: try XCTUnwrap(VTFontResolver(family: "Menlo", points: 13, scale: 2)),
+                               metrics: VTFontMetrics(family: "Menlo", points: 13, scale: 2))
     }
 
     private struct Image {
@@ -73,7 +76,15 @@ final class VTMetalRendererTests: XCTestCase {
         for (a, b) in zip(pixel, color) { XCTAssertEqual(Double(a), b, accuracy: accuracy, note, line: line) }
     }
 
+    /// Where Metal puts the fields of the structures in VTMetalShaders.
     func testLayoutMatchesTheShaders() {
+        typealias Uniforms = VTMetalRenderer.Uniforms
+        typealias Instance = VTMetalRenderer.Instance
+        XCTAssertEqual([\Uniforms.screenSize, \.cellSize, \.padding, \.gridSize, \.cursorPosition, \.cursorText,
+                        \.background, \.minimumContrast, \.cursorCells].map { MemoryLayout<Uniforms>.offset(of: $0) },
+                       [0, 8, 16, 24, 28, 32, 36, 40, 44])
+        XCTAssertEqual([\Instance.position, \.size, \.bearings, \.cell, \.color, \.flags]
+            .map { MemoryLayout<Instance>.offset(of: $0) }, [0, 4, 8, 12, 16, 20])
         XCTAssertEqual(MemoryLayout<VTMetalRenderer.Instance>.stride, 24)
         XCTAssertEqual(MemoryLayout<VTMetalRenderer.Uniforms>.stride, 48)
     }
@@ -101,8 +112,15 @@ final class VTMetalRendererTests: XCTestCase {
 
     /// Every pixel of a letter is its mask between the background and the text colour.
     func testAGlyphIsItsMask() throws {
-        let frame = frame([" g"])
-        let image = try render(frame)
+        var frame = frame([" g"])
+        let plain = try render(frame)
+        // The padding moves it as it is.
+        (frame.left, frame.top) = (3, 7)
+        let moved = try render(frame)
+        for y in 0..<height {
+            for x in 0..<4 * width { XCTAssertEqual(moved[x + 3, y + 7], plain[x, y]) }
+        }
+        let image = plain
         let glyph = frame.rows[0].glyphs[0].glyph
         let text = try shown(scheme.foreground), screen = try shown(scheme.background)
         var covered = 0
@@ -128,6 +146,19 @@ final class VTMetalRendererTests: XCTestCase {
         let middle = image[width, height / 2]
         XCTAssertGreaterThan(middle[0], 150)
         XCTAssertGreaterThan(middle[0], middle[2] + 60)
+        // Its edge as Core Graphics blended it into the atlas.
+        let glyph = builder.draw(row("😀", columns: 4), colors: scheme).glyphs[0].glyph, atlas = glyphs.color
+        var edge = 0
+        for y in 0..<glyph.region.height {
+            for x in 0..<glyph.region.width {
+                let at = ((glyph.region.y + y) * atlas.size + glyph.region.x + x) * 4
+                let alpha = Double(atlas.data[at + 3]) / 255
+                edge += alpha > 0.1 && alpha < 0.9 ? 1 : 0
+                assertPixel(image[glyph.offsetX + x, height - glyph.offsetY + y],
+                            (0..<3).map { Double(atlas.data[at + 2 - $0]) + screen[$0] * (1 - alpha) })
+            }
+        }
+        XCTAssertGreaterThan(edge, 20)
         // At its corner the background.
         assertPixel(image[0, 0], screen)
         // Faint: half of the text's colour.
@@ -161,6 +192,18 @@ final class VTMetalRendererTests: XCTestCase {
         assertPixel(bar[2 + width / 2, height / 2], text)
         assertPixel(try cursor(.bar, 0)[1, height / 2], red, "in the padding")
         frame.left = 0
+        // The line under both cells of a wide character has the cursor's text colour, that in the row below its own.
+        let lined = self.row("\u{1B}[4m水", columns: 4)
+        frame.rows = Array(repeating: builder.draw(lined, colors: colors), count: 2)
+        frame.left = 0
+        frame.cursor = (0, try XCTUnwrap(builder.cursor(.block, at: 0, in: lined, colors: colors)))
+        let line = try XCTUnwrap(frame.rows[0].glyphs.first).glyph, two = try render(frame)
+        for x in [1, 2 * width - 2] {
+            assertPixel(two[x, height - line.offsetY], try shown(RGB(0, 0, 255)))
+            assertPixel(two[x, 2 * height - line.offsetY], text)
+        }
+        frame.rows = [builder.draw(row, colors: scheme)]
+        frame.cursor = (0, try XCTUnwrap(builder.cursor(.bar, at: 0, in: row, colors: colors)))
         // Past the rows: not drawn.
         frame.cursor?.row = 1
         assertPixel(try render(frame)[0, height / 2], text)
@@ -182,6 +225,12 @@ final class VTMetalRendererTests: XCTestCase {
         let faint = try render(frame)
         assertPixel(faint[2, y], try shown(RGB(130, 130, 130)))
         assertPixel(faint[width + 2, y], [255, 255, 255])
+        // The limit itself: this red has 3.3 on black.
+        for (minimum, color) in [(3.2, try shown(RGB(200, 0, 0))), (3.4, [255, 255, 255])] {
+            frame = self.frame(["\u{1B}[48;2;0;0;0;38;2;200;0;0;4m "])
+            frame.minimumContrast = Float(minimum)
+            assertPixel(try render(frame)[2, y], color, "\(minimum)")
+        }
         // Box drawing and blocks keep theirs.
         assertPixel(image[2, height - 1], try shown(RGB(30, 34, 40)))
     }
@@ -213,9 +262,7 @@ final class VTMetalRendererTests: XCTestCase {
         }
         XCTAssertLessThan(difference, 4)
         // Another cache starts over.
-        let resolver = try XCTUnwrap(VTFontResolver(family: "Menlo", points: 13, scale: 2))
-        glyphs = VTGlyphCache(resolver: resolver, metrics: VTFontMetrics(family: "Menlo", points: 13, scale: 2))
-        builder = VTRowBuilder(shaper: VTShaper(resolver: resolver), glyphs: glyphs)
+        try makeBuilder()
         XCTAssertEqual(try render(frame(["g"], columns: 80)).bytes, first.bytes)
     }
 

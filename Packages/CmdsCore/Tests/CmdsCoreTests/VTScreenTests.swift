@@ -428,7 +428,8 @@ final class VTScreenTests: XCTestCase {
     }
 
     private func assertNoHalves(_ screen: VTScreen, file: StaticString = #filePath, line: UInt = #line) {
-        for (r, row) in screen.grid.enumerated() {
+        // A single column has no room for the other half.
+        for (r, row) in screen.grid.enumerated() where row.cells.count > 1 {
             for (c, cell) in row.cells.enumerated() {
                 if cell.isWideTail {
                     XCTAssertTrue(c > 0 && row.cells[c - 1].width == 2, "tail alone at \(r),\(c)", file: file, line: line)
@@ -437,6 +438,58 @@ final class VTScreenTests: XCTestCase {
                     XCTAssertTrue(c + 1 < row.cells.count && row.cells[c + 1].isWideTail, "head alone at \(r),\(c)",
                                   file: file, line: line)
                 }
+            }
+        }
+    }
+
+    private func firstRow(_ text: String, columns: Int = 4) -> [String] {
+        var terminal = VTTerminal(rows: 3, columns: columns)
+        terminal.feed(Data(text.utf8))
+        return terminal.screen.grid[0].cells.map(\.text)
+    }
+
+    /// A zero-width mark has nothing to join after an empty cell or at a row's start: dropped, as in libghostty.
+    func testAMarkWithNothingBeforeItIsDropped() {
+        XCTAssertEqual(firstRow("\u{1B}[2C\u{301}"), ["", "", "", ""])
+        XCTAssertEqual(firstRow("\u{1B}[2C\u{301}b"), ["", "", "b", ""])
+        XCTAssertEqual(firstRow("\u{301}a"), ["a", "", "", ""])
+        // The start of a wrapped row: not the end of the row before.
+        XCTAssertEqual(firstRow("abcde\r\u{301}"), ["a", "b", "c", "d"])
+    }
+
+    func testAMarkJoinsTheCharacterBeforeIt() {
+        // Moved to, or just printed.
+        XCTAssertEqual(firstRow("ab\u{1B}[1;2H\u{301}"), ["a\u{301}", "b", "", ""])
+        XCTAssertEqual(firstRow("水\u{1B}[1;3H\u{301}"), ["水\u{301}", "", "", ""])
+        XCTAssertEqual(firstRow("abcd\u{301}"), ["a", "b", "c", "d\u{301}"])
+        // Without autowrap the cursor stays on the last column; while that is empty the mark joins the one before.
+        XCTAssertEqual(firstRow("\u{1B}[?7labcd\u{1B}[m\u{301}"), ["a", "b", "c", "d\u{301}"])
+        XCTAssertEqual(firstRow("abc\u{1B}[?7l\u{301}"), ["a", "b", "c\u{301}", ""])
+        XCTAssertEqual(firstRow("\u{1B}[?7labcd\u{1B}[K\u{301}"), ["a", "b", "c\u{301}", ""])
+        XCTAssertEqual(firstRow("\u{1B}[?7labc水\u{301}"), ["a", "b", "c\u{301}", ""])
+        // The same at a right margin.
+        XCTAssertEqual(firstRow("\u{1B}[?69h\u{1B}[1;4s\u{1B}[?7labcd\u{1B}[m\u{301}", columns: 8),
+                       ["a", "b", "c", "d\u{301}", "", "", "", ""])
+    }
+
+    /// Printing repairs only the cells beside it: whatever was done before, no half of a wide character is left.
+    func testNoHalfOfAWideCharacterIsEverLeft() {
+        let text = ["a", "bc", "水", "火x", "👍🏽", "✌\u{FE0F}", "e\u{301}", "\u{301}", "\u{FE0E}", "\u{FE0F}", "🏽"]
+        let codes = ["K", "1K", "J", "1J", "2J", "3@", "2P", "2X", "4h", "4l", "?7l", "?7h", "?69h", "?69l", "3;8s", "4;5s",
+                     "L", "M", "2S", "2T", "1;2r", "r", "?6h", "?6l", "3b", "41m", "?1049h", "?1049l"]
+        let pieces = text + ["\r", "\n", "\t", "\u{8}", "\u{1B}M", "\u{1B}7", "\u{1B}8"] + codes.map { "\u{1B}[" + $0 }
+        for seed in 0..<400 {
+            var random = SeededGenerator(seed: UInt64(seed))
+            var terminal = VTTerminal(rows: 3, columns: .random(in: 1...12, using: &random))
+            for _ in 0..<60 {
+                let move = "\u{1B}[\(Int.random(in: 1...4, using: &random));\(Int.random(in: 1...12, using: &random))H"
+                let piece = Int.random(in: 0..<4, using: &random) == 0 ? move : pieces.randomElement(using: &random)!
+                terminal.feed(Data(piece.utf8))
+                if Int.random(in: 0..<30, using: &random) == 0 {
+                    terminal.resize(rows: 3, columns: .random(in: 1...12, using: &random))
+                }
+                assertNoHalves(terminal.screen)
+                if testRun?.failureCount ?? 0 > 0 { return XCTFail("seed \(seed), after \(piece.debugDescription)") }
             }
         }
     }

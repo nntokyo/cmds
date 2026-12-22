@@ -315,7 +315,7 @@ public struct VTScreen: Sendable {
         if width == 2, columns > 1, rightLimit - leftMargin <= 1 {
             let at = (row: cursorRow, column: cursorColumn)
             grid[cursorRow].cells[cursorColumn] = blankCell()
-            repairWide(row: cursorRow)
+            repairWide(row: cursorRow, around: cursorColumn)
             lastPrinted = (grapheme, width)
             advance(by: 1, limit: rightLimit)
             return at
@@ -325,7 +325,7 @@ public struct VTScreen: Sendable {
             guard autowrap else { return nil }
             // The last column is left blank, as in xterm.
             grid[cursorRow].cells[cursorColumn] = blankCell()
-            repairWide(row: cursorRow)
+            repairWide(row: cursorRow, around: cursorColumn)
             softWrap()
         }
         let at = (row: cursorRow, column: cursorColumn)
@@ -334,7 +334,7 @@ public struct VTScreen: Sendable {
         if width == 2, cursorColumn + 1 < columns {
             grid[cursorRow].cells[cursorColumn + 1] = VTCell(text: "", style: style, width: 0, link: link, semantic: semantic)
         }
-        repairWide(row: cursorRow)
+        repairWide(row: cursorRow, around: cursorColumn, width: width)
         lastPrinted = (grapheme, width)
         advance(by: width, limit: rightLimit)
         return at
@@ -370,35 +370,39 @@ public struct VTScreen: Sendable {
     }
 
     private mutating func appendToPrevious(_ mark: String) {
-        // Without autowrap the cursor stays on the last column it wrote.
-        let stayed = pendingWrap || (!autowrap && cursorColumn == columns - 1)
-        var row = cursorRow, column = stayed ? cursorColumn : cursorColumn - 1
-        if column < 0 {
-            guard row > 0, grid[row - 1].wrapped else { return }
-            row -= 1
-            column = columns - 1
-        }
-        if grid[row].cells[column].isWideTail, column > 0 { column -= 1 }
+        // Without autowrap the cursor stays on the last column (or the right margin) once it wrote there.
+        let last = cursorColumn > rightMargin ? columns - 1 : rightMargin
+        let stayed = pendingWrap
+            || (!autowrap && cursorColumn == last && !grid[cursorRow].cells[cursorColumn].text.isEmpty)
+        var column = stayed ? cursorColumn : cursorColumn - 1
+        // At the row's start, or after an empty cell, it has nothing to join and is dropped, as libghostty does.
+        guard column >= 0 else { return }
+        if grid[cursorRow].cells[column].isWideTail, column > 0 { column -= 1 }
+        let text = grid[cursorRow].cells[column].text
         // Bounded like a cluster: marks past `VTWidth.maxScalars` are dropped.
-        guard grid[row].cells[column].text.unicodeScalars.count < VTWidth.maxScalars else { return }
-        grid[row].cells[column].text += mark
+        guard !text.isEmpty, text.unicodeScalars.count < VTWidth.maxScalars else { return }
+        grid[cursorRow].cells[column].text += mark
     }
 
     /// Blanks half of a wide character left by an edit: a tail without its head, or a head without its tail.
-    private mutating func repairWide(row: Int) {
-        var cells = grid[row].cells
-        var changed = false
-        for column in 0..<columns {
-            let cell = cells[column]
-            if cell.isWideTail, column == 0 || cells[column - 1].width != 2 {
-                cells[column] = blankCell()
-                changed = true
-            } else if cell.width == 2, columns > 1, column + 1 == columns || !cells[column + 1].isWideTail {
-                cells[column] = blankCell()
-                changed = true
+    private mutating func repairWide(row: Int) { repairWide(row: row, in: 0..<columns) }
+
+    /// After `width` cells were written at `column` of a whole row: only the cells beside them can have lost a half.
+    /// Every printed character comes here, so the rest of the row is not looked at.
+    /// Printing no longer mends the rest: every other edit of cells has to leave its rows whole (`repairWide(row:)`).
+    private mutating func repairWide(row: Int, around column: Int, width: Int = 1) {
+        repairWide(row: row, in: max(column - 1, 0)..<min(column + width + 1, columns))
+    }
+
+    private mutating func repairWide(row: Int, in range: Range<Int>) {
+        for column in range {
+            let width = grid[row].cells[column].width
+            if width == 0, column == 0 || grid[row].cells[column - 1].width != 2 {
+                grid[row].cells[column] = blankCell()
+            } else if width == 2, columns > 1, column + 1 == columns || grid[row].cells[column + 1].width != 0 {
+                grid[row].cells[column] = blankCell()
             }
         }
-        if changed { grid[row].cells = cells }
     }
 
     /// Blanks both halves of a wide character whose tail is at `column` on the cursor's row.

@@ -267,6 +267,12 @@ recorded outside cmds and replayed into both engines, so the app does not change
   grapheme before it is dropped, not stored in the previous cell: format controls (ZWSP, LRM, BOM, WJ…) and Hangul
   medial or final jamo outside a syllable. The synthetic `graphemes-edge` case holds these and the emoji sequences a
   review expected to differ (skin tones after VS16, ZWJ without VS16): libghostty and the own engine agree on all.
+  A mark at a row's start or after an empty cell has nothing to join and is dropped too (`Terminal.zig` `print`; compared
+  with libghostty-vt on random input, not part of that case).
+  Known differences: a grapheme continued after an SGR or a cursor move (libghostty joins it by what the cell before
+  holds; here only marks and joiners join there, so an emoji sequence split that way takes other cells), the widths of
+  some spacing marks and Indic conjuncts, prepended characters (U+0600–0605 and the like: zero width here, a cell of
+  their own there), and marks on a screen one column wide (dropped there).
 - **Reading libghostty**: `scripts/vt/read-libghostty-screens.py APP` starts a DEBUG build as an isolated instance and
   calls `debug.vt_replay` per case: an off-screen surface runs `/bin/sh` with the pty in raw mode and writes the parts
   with `cat`, the app sizing the surface before each part (the login banner is cleared first). The screen is read once it stays
@@ -350,13 +356,18 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    search colours of `VTColorScheme`), and places the cursor; `VTMetalRenderer` draws them, one triangle for the
    backgrounds and one rectangle a glyph, with libghostty's shaders for its macOS defaults (`alpha-blending = native`,
    sRGB colours shown as Display P3) and `minimum-contrast`. Tests draw into a texture and check the pixels against
-   the atlas and Core Graphics' colour conversion. Equal rows have equal drawings, so the view keeps a row's until it
-   changes. Differences: the input method's text is put into the row's cells (`Row.compose`), so it is shaped and
-   coloured like text there, moves left at the edge and shows its end when wider than the row; the shaders are compiled
-   when the first renderer is made (half a second the first time on a Mac, so not on the main thread). Not yet: background images and opacity, `cursor-opacity`,
+   the atlas and Core Graphics' colour conversion. One builder draws equal rows with equal colours alike, so a row's
+   drawing can be kept until it changes. Differences:
+   - The input method's text is put into the row's cells (`Row.compose`), so it is shaped like text there, moves left
+     at the edge and shows its end when wider than the row.
+   - The edges of emoji are as Core Graphics blended them; the libghostty in use here converts them once too often,
+     which darkens them.
+   - The shaders are compiled when the first renderer is made (half a second the first time on a Mac, so not on the
+     main thread).
+
+   Not yet: `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `cursor-opacity`,
    `window-padding-color`, `window-colorspace`, linear blending, images (Kitty graphics), custom shaders and the lock
    cursor of a password prompt (the normal cursor shows there).
-   Not yet either: `font-thicken`, `font-feature` and `font-shaping-break` from the config.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;

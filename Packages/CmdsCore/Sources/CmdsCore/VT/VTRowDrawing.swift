@@ -30,11 +30,12 @@ public struct VTRowDrawing: Equatable, Sendable {
 /// The cursor over its row (`addCursor`).
 public struct VTCursorDrawing: Equatable, Sendable {
     public var glyph: VTRowDrawing.Glyph
-    /// Under a block: these columns' glyphs are drawn in this colour.
-    public var text: (columns: ClosedRange<Int>, color: VTColorScheme.RGB)?
+    /// Under a block: how the glyphs of the cells it covers are drawn.
+    public var text: Text?
 
-    public static func == (a: Self, b: Self) -> Bool {
-        a.glyph == b.glyph && a.text?.columns == b.text?.columns && a.text?.color == b.text?.color
+    public struct Text: Equatable, Sendable {
+        public var columns: ClosedRange<Int>
+        public var color: VTColorScheme.RGB
     }
 }
 
@@ -71,7 +72,8 @@ public enum VTCursorStyle: Sendable {
 /// Turns rows of cells into colours and glyphs, as `renderer/generic.zig` `rebuildRow` does. Not thread-safe: it
 /// asks the glyph cache and the shaper, which belong to one renderer.
 public final class VTRowBuilder {
-    /// A row and what lies over it. Equal rows look the same, so a renderer keeps the drawing until this changes.
+    /// A row and what lies over it. One builder draws equal rows with equal colours alike, so a drawing can be kept
+    /// until the row changes. Another builder (another font or scale) has another atlas: drop the drawings then.
     public struct Row: Equatable, Sendable {
         public var cells: [VTCell]
         /// Selected columns.
@@ -99,7 +101,8 @@ public final class VTRowBuilder {
 
         /// Puts the text an input method is composing at `column`, underlined, over the cells there; returns the
         /// columns it takes. It moves left when it would pass the row's end, and loses its start when it is wider
-        /// than the row. (libghostty keeps it right of the cursor, so near the edge only its end shows.)
+        /// than the row. Call it once `cells` is as it will be drawn. (libghostty keeps it right of the cursor, so near
+        /// the edge only its end shows.)
         @discardableResult
         public mutating func compose(_ text: String, at column: Int) -> Range<Int>? {
             guard !cells.isEmpty, !text.isEmpty else { return nil }
@@ -135,12 +138,12 @@ public final class VTRowBuilder {
     }
 
     private let shaper: VTShaper
-    private let glyphs: VTGlyphCache
+    /// Where the glyphs of its drawings are.
+    public let glyphs: VTGlyphCache
 
-    /// `glyphs` and `shaper` must be of the same resolver.
-    public init(shaper: VTShaper, glyphs: VTGlyphCache) {
-        self.shaper = shaper
-        self.glyphs = glyphs
+    public init(resolver: VTFontResolver, metrics: VTFontMetrics) {
+        shaper = VTShaper(resolver: resolver)
+        glyphs = VTGlyphCache(resolver: resolver, metrics: metrics)
     }
 
     private enum Mark { case none, selection, hit, selectedHit }
@@ -203,8 +206,8 @@ public final class VTRowBuilder {
         let color = colors.cursor.map { colors.resolve($0, cell.style) } ?? colors.foreground
         var drawing = VTCursorDrawing(glyph: .init(column: first, glyph: glyph, color: color, alpha: 255))
         if style == .block {
-            drawing.text = (first...(isWide ? first + 1 : first),
-                            colors.cursorText.map { colors.resolve($0, cell.style) } ?? colors.background)
+            drawing.text = .init(columns: first...(isWide ? first + 1 : first),
+                                 color: colors.cursorText.map { colors.resolve($0, cell.style) } ?? colors.background)
         }
         return drawing
     }
