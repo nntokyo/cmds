@@ -28,7 +28,9 @@ The app shell uses the engine only through `App/Sources/Terminal/TerminalSurface
   not joined). `visibleTextInOneRead` (#1179) reads the viewport with one rectangle selection, about ten times
   cheaper, but libghostty's text reader joins soft-wrapped rows and leaves out blank rows at the end; it returns the
   row count so a caller can tell (`ClaudeLimitDetector.screenToScan`). Engines that read the screen at once anyway
-  return `visibleText()`.
+  return `visibleText()`. After an update of `vendor/ghostty`, check that its text reader (`src/terminal/formatter.zig`)
+  still writes at most one line break per row and none for blank rows at the end: `screenToScan` relies on it, and a
+  change would make the usage-limit scan miss messages without an error.
 - `TerminalSurfaceDelegate` reports title, working directory, bell, notifications (OSC 9/777), focus, close, child
   exit, link clicks, key input, search requests and results, command end (OSC 133;D), shell exit and progress
   (OSC 9;4). These arrive asynchronously on the main queue, except `tookSpinnerFrame` (#1173): asked synchronously

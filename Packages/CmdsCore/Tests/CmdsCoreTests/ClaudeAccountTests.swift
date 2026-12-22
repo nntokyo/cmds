@@ -850,9 +850,9 @@ extension ClaudeAccountTests {
     }
 
     /// #1179: only the rows that end up among the last 40 are cleaned; the lines are the ones cleaning every row gave.
-    func testRecentLinesAreTheLastNonEmptyOnes() {
+    func testLastLinesAreTheLastNonEmptyOnes() {
         var rows: [String] = []
-        for index in 0..<90 {
+        for index in 0..<150 {
             switch index % 5 {
             case 0: rows.append("")
             case 1: rows.append("  ⎿  ")
@@ -861,11 +861,17 @@ extension ClaudeAccountTests {
             default: rows.append("> ")
             }
         }
-        for count in [0, 3, 30, 60, 90] {
+        for count in [0, 3, 30, 60, 90, 150] {
             let screen = rows.prefix(count).joined(separator: "\n")
             let expected = screen.components(separatedBy: "\n").map(ClaudeLimitDetector.clean).filter { !$0.isEmpty }
                 .suffix(ClaudeLimitDetector.scannedLines)
-            XCTAssertEqual(Array(ClaudeLimitDetector.recentLines(screen)), Array(expected), "\(count) rows")
+            let memo = ClaudeLimitLineMemo()
+            XCTAssertEqual(ClaudeLimitDetector.lastLines(screen, memo: memo).map(\.text), Array(expected), "\(count) rows")
+            guard count == 150 else { continue }
+            // More lines than are scanned: the rows above the last 40 lines are not looked at.
+            XCTAssertEqual(expected.count, ClaudeLimitDetector.scannedLines)
+            XCTAssertNotNil(memo.rows["│ row 147 │"])
+            XCTAssertNil(memo.rows["│ row 2 │"])
         }
         // A limit message among many other lines, with its reset time wrapped onto the next row.
         let screen = (rows + ["⎿  You've hit your limit · resets 3pm", "(Asia/Tokyo)", "> "]).joined(separator: "\n")
@@ -896,6 +902,9 @@ extension ClaudeAccountTests {
         rows = ["a", "b limit"]
         _ = ClaudeLimitDetector.hitLines(screen: rows.joined(separator: "\n"), memo: memo)
         XCTAssertEqual(Set(memo.rows.keys), ["a", "b limit"])
+        // A row the memo has is taken from it, not matched again.
+        memo.rows["b limit"] = ClaudeLimitDetector.ScannedLine(row: hit)
+        XCTAssertEqual(ClaudeLimitDetector.hitLines(screen: rows.joined(separator: "\n"), memo: memo), [String(hit.dropFirst(3))])
     }
 
     func testOnlyAWholeAccountLimitMovesEveryPane() {

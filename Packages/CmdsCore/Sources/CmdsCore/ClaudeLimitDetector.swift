@@ -57,7 +57,7 @@ public enum ClaudeLimitDetector {
     public static func detect(screen: String, now: Date = Date(), timeZone: TimeZone = .current,
                               ignoring: Set<String> = [], memo: ClaudeLimitLineMemo? = nil) -> ClaudeLimitHit? {
         guard mayHaveLimit(screen) else { return nil }
-        let recent = scannedLines(screen, memo: memo)
+        let recent = lastLines(screen, memo: memo)
         for index in recent.indices.reversed() {
             let scanned = recent[index]
             if scanned.resetNotice { return nil }
@@ -81,7 +81,7 @@ public enum ClaudeLimitDetector {
     /// Every limit message line on `screen` (as `ClaudeLimitHit.line`), e.g. the ones a resumed session shows again.
     public static func hitLines(screen: String, memo: ClaudeLimitLineMemo? = nil) -> Set<String> {
         guard mayHaveLimit(screen) else { return [] }
-        return Set(scannedLines(screen, memo: memo).filter { $0.kind != nil }.map(\.text))
+        return Set(lastLines(screen, memo: memo).filter { $0.kind != nil }.map(\.text))
     }
 
     /// The screen text `detect` and `hitLines` are to read (#1179): `quick` when that gives the same answers, else
@@ -141,7 +141,7 @@ public enum ClaudeLimitDetector {
 
     /// The last `scannedLines` non-empty lines, cleaned and matched; the rows above them are left alone, and rows the
     /// `memo` has from the last screen are taken from it (#1179).
-    static func scannedLines(_ screen: String, memo: ClaudeLimitLineMemo? = nil) -> ArraySlice<ScannedLine> {
+    static func lastLines(_ screen: String, memo: ClaudeLimitLineMemo? = nil) -> ArraySlice<ScannedLine> {
         var lines: [ScannedLine] = []
         lines.reserveCapacity(scannedLines)
         var seen: [String: ScannedLine] = [:]
@@ -154,11 +154,6 @@ public enum ClaudeLimitDetector {
         }
         memo?.rows = seen
         return ArraySlice(lines.reversed())
-    }
-
-    /// `scannedLines`' texts.
-    static func recentLines(_ screen: String) -> ArraySlice<String> {
-        ArraySlice(scannedLines(screen).map(\.text))
     }
 
     /// A status-line window (5-hour, 7-day, spend) at 100 %: the account is limited until the latest such reset.
