@@ -17,12 +17,10 @@ struct ProcessScan: Sendable {
 }
 
 /// Finds the processes running in this app's terminals and reports their TCP listening ports and CPU/memory
-/// per workspace. Processes come from one read of the kernel's process table (`ProcessTable`, #1172). Attribution
-/// (`ProcessAttributor`): `CMDS_WORKSPACE_ID` from the environment where macOS shows it (`KERN_PROCARGS2`, read once
-/// per program a process runs: `ProcessFactsCache`), else the pane tty found through each pane's foreground process
-/// group, else the nearest attributed ancestor. Sockets come from `proc_pidfdinfo`, usage from `proc_pid_rusage`
-/// (turned into percentages by `ProcessUsageAccountant`); only for our workspaces' processes. Not thread-safe: use one
-/// queue.
+/// per workspace. Attribution (`ProcessAttributor`): `CMDS_WORKSPACE_ID` from the environment where macOS
+/// shows it (`KERN_PROCARGS2`, cached per pid + start time), else the pane tty found through each pane's
+/// foreground process group, else the nearest attributed ancestor. Sockets come from `proc_pidfdinfo`, usage
+/// from `proc_pid_rusage` (turned into percentages by `ProcessUsageAccountant`). Not thread-safe: use one queue.
 final class ProcessScanner: @unchecked Sendable {
     /// A process across pid reuse: pid + start time (µs since 1970).
     private typealias ProcessKey = ProcessOrigins.Key
@@ -37,6 +35,8 @@ final class ProcessScanner: @unchecked Sendable {
         /// Executable and arguments (`ScannedProcess.command`), one character longer than `ProcessEntry.maxCommandLength`
         /// at most so that `ProcessList.build` still sees it was cut.
         var command: String?
+        /// The process name when this was read (`processName`); another name means the process ran another program.
+        var name: String?
     }
 
     /// One of our user's processes in this scan (`ScannedProcess`, pane attribution).
@@ -51,13 +51,11 @@ final class ProcessScanner: @unchecked Sendable {
     /// Arguments read for `ProcessFacts.command`.
     private static let commandArguments = 32
 
-    /// Name and `KERN_PROCARGS2` facts per process, read once per program it runs (#1172).
-    private var factsCache = ProcessFactsCache<ProcessFacts>()
-    private let processTable = ProcessTable()
+    private var environmentByProcess: [ProcessKey: ProcessFacts] = [:]
     /// Where each process was first seen (#193): detached processes keep their pane after it closed.
     private var origins = ProcessOrigins()
     private var argumentBuffer = [UInt8]()
-    /// Descriptor list buffer for `listeningPorts` (grows to the largest list seen).
+    /// Descriptor list buffer for `listeningPorts` (grows to the largest list seen, #1172).
     private var fdBuffer = [proc_fdinfo](repeating: proc_fdinfo(), count: 256)
     private let uid = getuid()
     private let ownPID = getpid()
@@ -82,40 +80,46 @@ final class ProcessScanner: @unchecked Sendable {
     ///   - paneWorkspaces: every open pane → its workspace now (a moved pane's processes follow it, #218).
     func scan(foregroundGroups: [pid_t: String], paneGroups: [pid_t: String] = [:],
               paneWorkspaces: [String: String] = [:]) -> ProcessScan {
-        guard let table = processTable.read() else { return ProcessScan() }
+        let pids = Self.allPIDs()
         var identities: [ProcessIdentity] = []
-        identities.reserveCapacity(table.count)
+        identities.reserveCapacity(pids.count)
+        var seen = Set<ProcessKey>()
         var codexCandidates: [(pid: pid_t, start: UInt64, tty: UInt32?, facts: ProcessFacts)] = []
         var paneByTTY: [UInt32: String] = [:]
         var details: [pid_t: ProcessDetail] = [:]
-        factsCache.beginScan()
-        for process in table {
-            // The processes `proc_pidinfo` describes to us (#1172: one table read instead of a call per process): our
-            // user's (effective user, as the kernel checks it), not exited. Others are never attributed.
-            guard process.uid == uid, !process.isZombie else { continue }
-            let pid = process.pid
-            let ownUser = pid != ownPID
+        for pid in pids {
+            var info = proc_bsdinfo()
+            let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { continue }
+            let ownUser = info.pbi_uid == uid && pid != ownPID
             var environment = EnvironmentTag.unknown
-            if let tty = process.tty, let group = process.ttyForegroundGroup, let pane = paneGroups[group] {
-                paneByTTY[tty] = pane
-            }
+            let hasTTY = info.e_tdev != UInt32.max && info.e_tdev != 0 // NODEV: no controlling terminal
+            if hasTTY, let pane = paneGroups[pid_t(bitPattern: info.e_tpgid)] { paneByTTY[info.e_tdev] = pane }
             if ownUser {
-                let start = process.startMicroseconds
+                let start = info.startMicroseconds
+                let key = ProcessKey(pid: pid, start: start)
+                seen.insert(key)
+                let name = processName(info)
+                var facts: ProcessFacts
                 // Read again after an exec (same pid and start, another program): a shell that forked and then ran
                 // `python3 …` would otherwise keep the shell's command line.
-                guard let (name, facts) = factsCache.lookup(ProcessKey(pid: pid, start: start),
-                                                            shortName: process.shortName,
-                                                            readName: { Self.processName(pid: pid) },
-                                                            readFacts: { processFacts(pid: pid) }) else { continue }
+                if let cached = environmentByProcess[key], cached.name == name {
+                    facts = cached
+                } else {
+                    facts = processFacts(pid: pid)
+                    facts.name = name
+                    environmentByProcess[key] = facts
+                }
                 environment = facts.environment
                 details[pid] = ProcessDetail(start: start, name: name, facts: facts)
-                if facts.codexRole != nil { codexCandidates.append((pid, start, process.tty, facts)) }
+                if facts.codexRole != nil { codexCandidates.append((pid, start, hasTTY ? info.e_tdev : nil, facts)) }
             }
-            identities.append(ProcessIdentity(pid: pid, parentPID: process.parentPID, tty: process.tty,
-                                              ttyForegroundGroup: process.ttyForegroundGroup,
+            identities.append(ProcessIdentity(pid: pid, parentPID: pid_t(bitPattern: info.pbi_ppid),
+                                              tty: hasTTY ? info.e_tdev : nil,
+                                              ttyForegroundGroup: hasTTY ? pid_t(bitPattern: info.e_tpgid) : nil,
                                               isOwnUser: ownUser, environment: environment))
         }
-        factsCache.endScan()
+        environmentByProcess = environmentByProcess.filter { seen.contains($0.key) }
         let knownPanes = Set(paneGroups.values)
         var codexProcesses: [CodexProcess] = []
         for candidate in codexCandidates {
@@ -152,7 +156,7 @@ final class ProcessScanner: @unchecked Sendable {
             let listening = Self.listeningPorts(pid: identity.pid, buffer: &fdBuffer)
             if !listening.isEmpty { ports[workspace, default: []].formUnion(listening) }
         }
-        origins.keep { factsCache.contains($0) }
+        origins.keep(only: seen)
         // Listed after every sample was read: a sampled process missing here was reaped during the scan.
         let alive = Set(Self.allPIDs())
         let usage = accountant.update(samples: samples, alivePIDs: alive, now: nanoseconds(mach_absolute_time()))
@@ -163,7 +167,7 @@ final class ProcessScanner: @unchecked Sendable {
                                   memoryBytes: sample.memoryBytes, cpuPercent: accountant.processCPUPercent[sample.pid])
         }
         return ProcessScan(ports: ports.mapValues { $0.sorted() }, usage: usage,
-                           listedProcesses: table.count, workspaceProcesses: samples.count,
+                           listedProcesses: pids.count, workspaceProcesses: samples.count,
                            codexProcesses: codexProcesses, processes: processes)
     }
 
@@ -197,18 +201,14 @@ final class ProcessScanner: @unchecked Sendable {
         return result
     }
 
-    /// The process's name as Activity Monitor shows it (`pbi_name`, else the 16-character `pbi_comm`); nil when it is
-    /// gone or not ours to read.
-    private static func processName(pid: pid_t) -> String? {
-        var info = proc_bsdinfo()
-        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+    /// The process's name as Activity Monitor shows it (`pbi_name`, else the 16-character `pbi_comm`).
+    private func processName(_ info: proc_bsdinfo) -> String {
         let name = cString(info.pbi_name)
         return name.isEmpty ? cString(info.pbi_comm) : name
     }
 
     /// A NUL-terminated string in one of the fixed-size char arrays of the `proc_*info` structs.
-    private static func cString<Chars>(_ chars: Chars) -> String {
+    private func cString<Chars>(_ chars: Chars) -> String {
         var chars = chars
         return withUnsafeBytes(of: &chars) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
     }
@@ -240,7 +240,7 @@ final class ProcessScanner: @unchecked Sendable {
         var info = proc_vnodepathinfo()
         let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
-        let path = Self.cString(info.pvi_cdir.vip_path)
+        let path = cString(info.pvi_cdir.vip_path)
         return path.isEmpty ? nil : path
     }
 
@@ -251,7 +251,7 @@ final class ProcessScanner: @unchecked Sendable {
             var info = vnode_fdinfowithpath()
             let size = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
             guard proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDVNODEPATHINFO, &info, size) == size else { continue }
-            let path = Self.cString(info.pvip.vip_path)
+            let path = cString(info.pvip.vip_path)
             if CodexRollout.isRolloutPath(path), !result.contains(path) { result.append(path) }
         }
         return result

@@ -1,8 +1,8 @@
 import XCTest
 @testable import CmdsCore
 
-/// Branch and roots per folder, read again only when `.git`/`HEAD` change (#1172): every answer must match `GitInfo`'s
-/// uncached ones.
+/// Branch and roots per folder, read again only when `.git`/`HEAD` change (#1172): every answer must match the uncached
+/// walk and the three separate walks `GitInfo` had before (`LegacyGitInfo`).
 final class GitInfoCacheTests: XCTestCase {
     private var root: URL!
 
@@ -49,12 +49,15 @@ final class GitInfoCacheTests: XCTestCase {
     /// The cache's answer, checked against the uncached functions.
     @discardableResult
     private func check(_ cache: GitInfoCache, _ relative: String, file: StaticString = #filePath,
-                       line: UInt = #line) -> GitInfoCache.Info {
+                       line: UInt = #line) -> GitInfo.Info {
         let folder = path(relative)
         let info = cache.info(at: folder)
-        XCTAssertEqual(info.branch, GitInfo.branch(at: folder), "branch", file: file, line: line)
-        XCTAssertEqual(info.projectRoot, GitInfo.projectRoot(at: folder), "projectRoot", file: file, line: line)
-        XCTAssertEqual(info.worktreeRoot, GitInfo.worktreeRoot(at: folder), "worktreeRoot", file: file, line: line)
+        // The cached answer, the uncached one and the walks from before #1172 agree.
+        XCTAssertEqual(info, GitInfo.resolve(at: folder).info, file: file, line: line)
+        XCTAssertEqual(info.branch, LegacyGitInfo.branch(at: folder), "branch", file: file, line: line)
+        XCTAssertEqual(info.projectRoot, LegacyGitInfo.projectRoot(at: folder), "projectRoot", file: file, line: line)
+        XCTAssertEqual(info.worktreeRoot, LegacyGitInfo.worktreeRoot(at: folder), "worktreeRoot", file: file,
+                       line: line)
         return info
     }
 
@@ -187,5 +190,73 @@ final class GitInfoCacheTests: XCTestCase {
         cache.keep(only: [])
         check(cache, "repo")
         XCTAssertEqual(cache.reads, 2)
+    }
+}
+
+/// `GitInfo` as it was before #1172 (three walks with `FileManager`), the reference the one-walk version must match.
+private enum LegacyGitInfo {
+    static func branch(at path: String) -> String? {
+        let fileManager = FileManager.default
+        var directory = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+        while true {
+            let dotGit = directory.appendingPathComponent(".git")
+            var isDirectory: ObjCBool = false
+            if fileManager.fileExists(atPath: dotGit.path, isDirectory: &isDirectory) {
+                guard let gitDir = isDirectory.boolValue ? dotGit : resolveGitFile(dotGit, base: directory) else { return nil }
+                return headName(gitDir: gitDir)
+            }
+            let parent = directory.deletingLastPathComponent()
+            if parent.path == directory.path { return nil }
+            directory = parent
+        }
+    }
+
+    static func projectRoot(at path: String) -> String? {
+        let fileManager = FileManager.default
+        var directory = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+        while true {
+            let dotGit = directory.appendingPathComponent(".git")
+            var isDirectory: ObjCBool = false
+            if fileManager.fileExists(atPath: dotGit.path, isDirectory: &isDirectory) {
+                if !isDirectory.boolValue, let gitDir = resolveGitFile(dotGit, base: directory),
+                   let range = gitDir.path.range(of: "/.git/worktrees/") {
+                    return String(gitDir.path[..<range.lowerBound])
+                }
+                return directory.path
+            }
+            let parent = directory.deletingLastPathComponent()
+            if parent.path == directory.path { return nil }
+            directory = parent
+        }
+    }
+
+    static func worktreeRoot(at path: String) -> String? {
+        let fileManager = FileManager.default
+        var directory = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+        while true {
+            if fileManager.fileExists(atPath: directory.appendingPathComponent(".git").path) { return directory.path }
+            let parent = directory.deletingLastPathComponent()
+            if parent.path == directory.path { return nil }
+            directory = parent
+        }
+    }
+
+    private static func resolveGitFile(_ file: URL, base: URL) -> URL? {
+        guard let contents = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        for line in contents.split(whereSeparator: \.isNewline) where line.hasPrefix("gitdir:") {
+            let path = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces)
+            return path.hasPrefix("/") ? URL(fileURLWithPath: path) : base.appendingPathComponent(path).standardizedFileURL
+        }
+        return nil
+    }
+
+    private static func headName(gitDir: URL) -> String? {
+        guard let head = try? String(contentsOf: gitDir.appendingPathComponent("HEAD"), encoding: .utf8) else { return nil }
+        let trimmed = head.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("ref:") {
+            let ref = trimmed.dropFirst(4).trimmingCharacters(in: .whitespaces)
+            return ref.hasPrefix("refs/heads/") ? String(ref.dropFirst("refs/heads/".count)) : ref
+        }
+        return trimmed.isEmpty ? nil : String(trimmed.prefix(7))
     }
 }
