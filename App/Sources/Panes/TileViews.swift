@@ -43,6 +43,8 @@ final class WorkspaceTileView: NSView, NSDraggingSource {
     /// Cards of the workspace's subagents under the terminal (collapsed when there are none or they are off).
     private let subagentStrip = SubagentStripView()
     private var subagentStripHeight: NSLayoutConstraint!
+    /// The subagent strip's height as set, laid out or not.
+    var stripHeight: CGFloat { subagentStripHeight.constant }
     /// Header click: give this tile the keyboard. Double-click / zoom button: show it alone (or back).
     var onActivate: (() -> Void)?
     var onToggleZoom: (() -> Void)?

@@ -462,6 +462,7 @@ final class SidebarViewController: NSViewController {
         rowHeights = [:]
         tableView.reloadData()
         syncSelection(scroll: false)
+        footerFilled = false  // the other footer shows now
         updateUsage()
     }
 
@@ -497,6 +498,12 @@ final class SidebarViewController: NSViewController {
 
     @objc private func keepAwakeChanged() {
         guard isViewLoaded else { return }
+        // At once, covered or not: "Awake (lid closed OK)" can be the widest thing in the sidebar, so it sets its
+        // narrowest width. Shown only when a window covered at launch was first seen, it widened a narrow sidebar
+        // then and resized the terminals beside it (#1181).
+        let status = KeepAwakeManager.shared.status
+        compactFooter.update(keepAwake: status)
+        usageFooter.update(keepAwake: status)
         updateUsage()
     }
 
@@ -718,6 +725,9 @@ final class SidebarViewController: NSViewController {
         if !isSeen {
             rowsStale = true
             footerStale = true
+            // Once with the first CPU and memory sample: with a large sidebar text size its figures too can set the
+            // narrowest width (#1181).
+            if !footerFilled, controller.systemSample != nil { updateFooterUsage() }
             return
         }
         // Seen: also the state changes that waited while it was not, should the occlusion notification have come
@@ -732,6 +742,8 @@ final class SidebarViewController: NSViewController {
     private var rowsStale = false
     /// The footer, likewise.
     private var footerStale = false
+    /// The footer in use (full or compact) has shown a CPU and memory sample.
+    private var footerFilled = false
 
     /// The window shows again (`MainWindowController`), or a debug reader is about to read a row: the state changes
     /// and samples that came while it was not seen.
@@ -759,6 +771,7 @@ final class SidebarViewController: NSViewController {
 
     private func updateFooterUsage() {
         footerStale = false
+        if controller.systemSample != nil { footerFilled = true }
         let limits = AppSettings.shared.sidebar(.footerLimits) ? controller.activeAgentLimits() : []
         usageFooter.setShowsSystem(AppSettings.shared.sidebar(.footerSystem))
         let keepAwake = KeepAwakeManager.shared.status
