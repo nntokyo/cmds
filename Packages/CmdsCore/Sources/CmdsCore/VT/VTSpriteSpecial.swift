@@ -21,6 +21,7 @@ public enum VTSpecialSprite: CaseIterable, Sendable {
         }
     }
 
+    var isCursor: Bool { isCursorBox || self == .cursorUnderline }
     var isCursorBox: Bool { self == .cursorRect || self == .cursorHollowRect || self == .cursorBar }
 }
 

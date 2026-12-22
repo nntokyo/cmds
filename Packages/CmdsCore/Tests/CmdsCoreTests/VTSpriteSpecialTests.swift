@@ -69,7 +69,7 @@ final class VTSpriteSpecialTests: XCTestCase {
     // MARK: In the atlas
 
     private func cache(_ change: (inout VTFontMetrics) -> Void = { _ in }) throws -> VTGlyphCache {
-        var metrics = try XCTUnwrap(VTFontMetrics(family: "Menlo", points: 13, scale: 2))
+        var metrics = VTFontMetrics(family: "Menlo", points: 13, scale: 2)
         metrics.cellWidth = 16
         metrics.cellHeight = 32
         metrics.cursorHeight = 32
@@ -102,6 +102,9 @@ final class VTSpriteSpecialTests: XCTestCase {
         XCTAssertEqual(cache.grayscale.modified, modified)
         XCTAssertEqual(cache.glyph(for: VTSpecialSprite.cursorRect, cells: 2)?.region.width, 32)
         XCTAssertEqual(cache.glyph(for: VTSpecialSprite.cursorBar)?.offsetX, -1)
+        // A line is drawn cell by cell.
+        XCTAssertEqual(cache.glyph(for: VTSpecialSprite.underlineCurly, cells: 2),
+                       cache.glyph(for: VTSpecialSprite.underlineCurly))
     }
 
     func testUnderlineStyles() {

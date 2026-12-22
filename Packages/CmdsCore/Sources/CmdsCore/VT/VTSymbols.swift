@@ -11,7 +11,7 @@ public enum VTSymbols {
     }
 
     /// How many cells the glyph of the cell at `column` may use: a wide character's two; for a symbol also the next
-    /// cell when that is empty and the one before is not an icon too (icons in a row keep one size).
+    /// cell when that is empty and the one before is not a symbol too, Powerline aside (icons in a row keep one size).
     public static func room(in cells: [VTCell], at column: Int) -> Int {
         guard cells.indices.contains(column) else { return 1 }
         if cells[column].width > 1 { return 2 }
@@ -26,7 +26,7 @@ public enum VTSymbols {
         }
     }
 
-    /// Private use characters and the blocks of arrows, dingbats, emoji and other pictures.
+    /// Private use characters and the blocks of arrows, enclosed letters and digits, dingbats, emoji and other pictures.
     static func isSymbol(_ codepoint: UInt32) -> Bool {
         switch codepoint {
         case 0x2190...0x21FF, 0x2460...0x24FF, 0x2600...0x27BF, 0xE000...0xF8FF, 0x1F100...0x1F1FF,
@@ -35,8 +35,7 @@ public enum VTSymbols {
         }
     }
 
-    /// Characters that draw lines and areas: box drawing, blocks, legacy computing and Powerline. Their colour is
-    /// also never changed for contrast.
+    /// Characters that draw lines and areas: box drawing, blocks, legacy computing and Powerline.
     static func isGraphics(_ codepoint: UInt32) -> Bool {
         switch codepoint {
         case 0x2500...0x259F, 0xE0B0...0xE0D7, 0x1CC00...0x1CEBF, 0x1FB00...0x1FBFF: true
@@ -60,7 +59,7 @@ public enum VTSymbols {
         var constraints: [VTGlyphConstraint] = []
         for line in VTNerdFontTable.rules.split(separator: "\n") {
             let parts = line.split(separator: ":")
-            guard parts.count == 2 else { continue }
+            guard parts.count == 2 else { assertionFailure("rule: \(line)"); continue }
             for range in parts[1].split(separator: " ") {
                 let ends = range.split(separator: "-").compactMap { UInt32($0, radix: 16) }
                 guard let first = ends.first, let last = ends.last else { continue }
@@ -84,7 +83,7 @@ public enum VTSymbols {
                 case "cover": c.size = .cover
                 case "fit_cover1": c.size = .fitCover1
                 case "stretch": c.size = .stretch
-                default: break
+                default: assertionFailure("size: \(pair[1])")
                 }
             case "height": c.height = pair[1] == "icon" ? .icon : .cell
             case "ah": c.alignHorizontal = align(pair[1])
@@ -99,7 +98,7 @@ public enum VTSymbols {
             case "rh": c.relativeHeight = number ?? 1
             case "rx": c.relativeX = number ?? 0
             case "ry": c.relativeY = number ?? 0
-            default: break
+            default: assertionFailure("field: \(field)")
             }
         }
         return c

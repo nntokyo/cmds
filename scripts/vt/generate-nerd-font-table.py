@@ -32,6 +32,8 @@ def rules(source):
 
 
 args = [a for a in sys.argv[1:] if a != "--expand"]
+if len(args) != 1:
+    sys.exit(__doc__)
 source = open(args[0]).read()
 stage1, stage2, stage3 = numbers(source, "stage1"), numbers(source, "stage2"), rules(source)
 ranges = {}

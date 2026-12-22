@@ -58,7 +58,7 @@ public final class VTGlyphCache {
         color = VTGlyphAtlas(size: atlasSize, format: .bgra)
     }
 
-    /// The glyph of `codepoint` in a character `cells` wide. `constraint` applies to text glyphs (emoji have their
+    /// The glyph of `codepoint` in a character `cells` wide. `constraint` (`VTSymbols` has a cell's) applies to text glyphs (emoji have their
     /// own), with room for `room` cells (`cells` when nil). Nil when no font has it or the atlas is at its limit; empty
     /// when there is nothing to draw, or when it is over 4096 pixels a side.
     public func glyph(for codepoint: UInt32, style: VTFontStyle = .regular, presentation: VTPresentation? = nil,
@@ -81,9 +81,10 @@ public final class VTGlyphCache {
         return made
     }
 
-    /// A line or cursor over a character `cells` wide; nil when the atlas is at its limit.
+    /// A cursor over a character `cells` wide, or a line over one cell: as in libghostty, lines are drawn cell by cell,
+    /// under both cells of a wide character, so waves and dashes keep their size. Nil when the atlas is at its limit.
     public func glyph(for sprite: VTSpecialSprite, cells: Int = 1) -> VTGlyph? {
-        let cells = min(max(cells, 1), 2)
+        let cells = sprite.isCursor ? min(max(cells, 1), 2) : 1
         return cached(.special(sprite, cells: cells)) {
             store(VTSprite.render(sprite, metrics: metrics, cells: cells))
         }

@@ -51,6 +51,24 @@ final class VTSymbolsTests: XCTestCase {
         menu.maxCells = 1
         (menu.padLeft, menu.padRight, menu.padTop, menu.padBottom) = (0.05, 0.05, 0.05, 0.05)
         XCTAssertEqual(VTSymbols.constraint(for: 0x2630), menu)
+        // Written out, with every field that has a side: a rule read into the wrong field shows.
+        var left = VTGlyphConstraint()
+        left.size = .stretch
+        left.maxCells = 1
+        left.alignHorizontal = .end
+        left.alignVertical = .center1
+        (left.padLeft, left.padRight, left.padTop, left.padBottom) = (-0.03, -0.03, -0.005, -0.005)
+        left.maxXYRatio = 0.7
+        XCTAssertEqual(VTSymbols.constraint(for: 0xE0B2), left)
+        var bracket = VTGlyphConstraint()
+        bracket.size = .cover
+        bracket.maxCells = 1
+        bracket.alignHorizontal = .center1
+        bracket.alignVertical = .center1
+        (bracket.padTop, bracket.padBottom) = (0.15, 0.15)
+        (bracket.relativeWidth, bracket.relativeHeight) = (0.7142857142857143, 0.8910614525139665)
+        (bracket.relativeX, bracket.relativeY) = (0.1428571428571428, 0.0349162011173184)
+        XCTAssertEqual(VTSymbols.constraint(for: 0x276C), bracket)
         // Without a rule: symbols fit their cells, text is as it is.
         XCTAssertEqual(VTSymbols.constraint(for: 0x2190), .symbol)
         XCTAssertEqual(VTSymbols.constraint(for: 0x1F600), .symbol)
@@ -59,7 +77,17 @@ final class VTSymbolsTests: XCTestCase {
         }
     }
 
-    /// The whole table against `generate-nerd-font-table.py --expand`, when `CMDS_NERD_FONT_RULES` names its output.
+    func testSymbolBlocks() {
+        let blocks: [ClosedRange<UInt32>] = [0x2190...0x21FF, 0x2460...0x24FF, 0x2600...0x27BF, 0xE000...0xF8FF,
+                                            0x1F100...0x1F1FF, 0x1F300...0x1F64F, 0x1F680...0x1F6FF,
+                                            0xF0000...0xFFFFD, 0x100000...0x10FFFD]
+        for block in blocks {
+            XCTAssertTrue(VTSymbols.isSymbol(block.lowerBound) && VTSymbols.isSymbol(block.upperBound))
+            XCTAssertFalse(VTSymbols.isSymbol(block.lowerBound - 1) || VTSymbols.isSymbol(block.upperBound + 1))
+        }
+    }
+
+    /// Which rule each character of the whole table gets, against `generate-nerd-font-table.py --expand`, when `CMDS_NERD_FONT_RULES` names its output.
     func testEveryRuleAgainstTheOriginal() throws {
         guard let path = ProcessInfo.processInfo.environment["CMDS_NERD_FONT_RULES"] else { throw XCTSkip("no file") }
         var expected: [UInt32: Substring] = [:]
