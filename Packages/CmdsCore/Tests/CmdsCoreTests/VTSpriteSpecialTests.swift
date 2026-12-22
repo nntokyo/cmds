@@ -65,4 +65,51 @@ final class VTSpriteSpecialTests: XCTestCase {
         let tiny = VTSpriteTests.metrics(1, 1, 0, 1)
         for sprite in VTSpecialSprite.allCases { _ = VTSprite.render(sprite, metrics: tiny) }
     }
+
+    // MARK: In the atlas
+
+    private func cache(_ change: (inout VTFontMetrics) -> Void = { _ in }) throws -> VTGlyphCache {
+        var metrics = VTFontMetrics(family: "Menlo", points: 13, scale: 2)
+        metrics.cellWidth = 16
+        metrics.cellHeight = 32
+        metrics.cursorHeight = 32
+        metrics.underlinePosition = 27
+        metrics.cursorThickness = 2
+        change(&metrics)
+        let resolver = try XCTUnwrap(VTFontResolver(family: "Menlo", points: 13, scale: 2))
+        return VTGlyphCache(resolver: resolver, metrics: metrics)
+    }
+
+    /// libghostty's "full height cursor sprites respect cursor height metric".
+    func testCursorsOfAnotherHeightAreCentredInTheCell() throws {
+        for (height, top) in [(24, 28), (32, 32), (40, 36)] {
+            let cache = try cache { $0.cursorHeight = height }
+            for cursor in [VTSpecialSprite.cursorRect, .cursorHollowRect, .cursorBar] {
+                let glyph = try XCTUnwrap(cache.glyph(for: cursor))
+                XCTAssertEqual(glyph.region.height, height, "\(cursor)")
+                XCTAssertEqual(glyph.offsetY, top, "\(cursor)")
+            }
+            XCTAssertEqual(cache.glyph(for: VTSpecialSprite.underline)?.offsetY, 32 - 27)
+        }
+    }
+
+    func testDrawnOnceInTheGrayscaleAtlas() throws {
+        let cache = try cache()
+        let first = VTSpecialSprite.allCases.map { cache.glyph(for: $0) }
+        XCTAssertTrue(first.allSatisfy { $0?.isEmpty == false && $0?.isColor == false })
+        let modified = cache.grayscale.modified
+        XCTAssertEqual(VTSpecialSprite.allCases.map { cache.glyph(for: $0) }, first)
+        XCTAssertEqual(cache.grayscale.modified, modified)
+        XCTAssertEqual(cache.glyph(for: VTSpecialSprite.cursorRect, cells: 2)?.region.width, 32)
+        XCTAssertEqual(cache.glyph(for: VTSpecialSprite.cursorBar)?.offsetX, -1)
+        // A line is drawn cell by cell.
+        XCTAssertEqual(cache.glyph(for: VTSpecialSprite.underlineCurly, cells: 2),
+                       cache.glyph(for: VTSpecialSprite.underlineCurly))
+    }
+
+    func testUnderlineStyles() {
+        XCTAssertNil(VTSpecialSprite(.none))
+        XCTAssertEqual([.single, .double, .curly, .dotted, .dashed].map { VTSpecialSprite($0) },
+                       [.underline, .underlineDouble, .underlineCurly, .underlineDotted, .underlineDashed])
+    }
 }
