@@ -13,8 +13,14 @@ private final class ContentDropView: NSView {
     var onUpdate: ((NSDraggingInfo) -> NSDragOperation)?
     var onExit: (() -> Void)?
     var onPerform: ((NSDraggingInfo) -> Bool)?
+    var onEndLiveResize: (() -> Void)?
 
     override var isFlipped: Bool { true }
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        onEndLiveResize?()
+    }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { onUpdate?(sender) ?? [] }
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { onUpdate?(sender) ?? [] }
@@ -58,6 +64,7 @@ final class WorkspaceContentViewController: NSViewController {
             self?.clearTabDropMarks()
         }
         view.onPerform = { [weak self] info in self?.performDrop(info) ?? false }
+        view.onEndLiveResize = { [weak self] in self?.sizeOffscreenPanesSoon() }
         view.wantsLayer = true
         view.layer?.backgroundColor = NSColor(calibratedWhite: 0.09, alpha: 1).cgColor
         host.translatesAutoresizingMaskIntoConstraints = false
@@ -234,6 +241,7 @@ final class WorkspaceContentViewController: NSViewController {
         defer {
             updateTabBars()
             updateSubagents()
+            sizeOffscreenPanesSoon()
         }
         if controller.isTiling {
             renderTiles()
@@ -405,6 +413,66 @@ final class WorkspaceContentViewController: NSViewController {
             return (id, distance, offset)
         }
         return candidates.min { ($0.distance, $0.offset) < ($1.distance, $1.offset) }?.id
+    }
+
+    // MARK: - Panes not on screen (#1175)
+
+    /// The content size the panes off screen were last sized for.
+    private var offscreenSizedFor: NSSize = .zero
+    private var offscreenSizingQueued = false
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        if host.bounds.size != offscreenSizedFor { sizeOffscreenPanesSoon() }
+    }
+
+    /// `sizeOffscreenPanes` once at the next turn, however many changes come in this one; not during a live resize
+    /// of the window (at its end).
+    private func sizeOffscreenPanesSoon() {
+        guard !offscreenSizingQueued else { return }
+        offscreenSizingQueued = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.offscreenSizingQueued = false
+                guard !self.view.inLiveResize else { return }
+                PerfProbe.measure("window.offscreenPaneSizing") { self.sizeOffscreenPanes() }
+            }
+        }
+    }
+
+    /// Gives every terminal pane that is in no window the size it will have when shown (`PaneContainerView
+    /// .sizeOffscreen`): only the selected workspace (or the tiles) is installed, so a workspace not shown since
+    /// launch or creation would keep its panes' init size, and one shown before the size it had then. A pane takes its
+    /// place in its workspace's split tree at the current content size (`SplitLayout.paneFrames`, the frames the split
+    /// and tab views lay out; a tab behind another, its group's place). In the tiled view a tile's background tab takes
+    /// the size of its group's shown tab; the other panes of a zoomed tile are left as they are.
+    private func sizeOffscreenPanes() {
+        let size = host.bounds.size
+        guard size.width > 0, size.height > 0 else { return }
+        offscreenSizedFor = size
+        let tiling = controller.isTiling
+        let shownIDs = tiling ? Set(tileViews.keys) : Set([controller.selectedWorkspaceID].compactMap { $0 })
+        for workspace in controller.workspaces {
+            guard let root = workspace.root else { continue }
+            let shown = shownIDs.contains(workspace.id)
+            var frames: [String: CGRect]?
+            for pane in workspace.panes.values where pane.terminal != nil && pane.container.window == nil {
+                if shown && tiling {
+                    if let front = root.leaf(for: pane.id)?.paneID.flatMap({ workspace.panes[$0] }),
+                       front.container.window != nil {
+                        pane.container.sizeOffscreen(front.container.bounds.size)
+                    }
+                    continue
+                }
+                if frames == nil {
+                    frames = SplitLayout.paneFrames(root, in: CGRect(origin: .zero, size: size),
+                                                    zoomedPaneID: workspace.zoomedPaneID, gap: SplitContainerView.gap,
+                                                    tabBarHeight: TabBarView.height)
+                }
+                if let frame = frames?[pane.id] { pane.container.sizeOffscreen(frame.size) }
+            }
+        }
     }
 
     // MARK: - Tab bars

@@ -28,6 +28,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Terminals (#1175): terminals in workspaces you have not opened since cmds started (restored at launch, opened in
+  the background) and tabs behind other tabs now have the width and height they will have when you show them. Before,
+  they used a small default size (about 49 columns by 17 rows) until first shown, so programs and agents started there
+  wrapped their output at that width and redrew when you opened the workspace. Resizing the window or the sidebar
+  while a workspace is not shown now resizes its terminals too, so they no longer resize when you switch to it.
 - Terminals (#1171): showing a workspace, a split, zoom, a tab change, or moving or closing a pane no longer leaves
   its terminals empty for a moment before they draw, for up to four terminals at a time; when more appear at once
   (the tiled view), the others still show empty for a moment. A terminal first shows the screen it last drew, then updates:

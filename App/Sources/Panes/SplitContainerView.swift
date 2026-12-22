@@ -46,22 +46,16 @@ final class SplitContainerView: NSView {
 
     override func layout() {
         super.layout()
-        let gap = Self.gap
-        let grab: CGFloat = 6
-        let ratio = CGFloat(node.ratio)
+        let grab: CGFloat = 6, middle = Self.gap / 2 - grab / 2
+        // The same frames as `SplitLayout.paneFrames`, which sizes panes that are not on screen (#1175).
+        let (firstFrame, secondFrame) = SplitLayout.split(bounds, axis: axis, ratio: node.ratio, gap: Self.gap)
+        first.frame = firstFrame
+        second.frame = secondFrame
         switch axis {
         case .horizontal:
-            let available = max(bounds.width - gap, 0)
-            let firstWidth = (available * ratio).rounded()
-            first.frame = NSRect(x: 0, y: 0, width: firstWidth, height: bounds.height)
-            second.frame = NSRect(x: firstWidth + gap, y: 0, width: available - firstWidth, height: bounds.height)
-            divider.frame = NSRect(x: firstWidth + gap / 2 - grab / 2, y: 0, width: grab, height: bounds.height)
+            divider.frame = NSRect(x: firstFrame.maxX + middle, y: 0, width: grab, height: bounds.height)
         case .vertical:
-            let available = max(bounds.height - gap, 0)
-            let firstHeight = (available * ratio).rounded()
-            first.frame = NSRect(x: 0, y: 0, width: bounds.width, height: firstHeight)
-            second.frame = NSRect(x: 0, y: firstHeight + gap, width: bounds.width, height: available - firstHeight)
-            divider.frame = NSRect(x: 0, y: firstHeight + gap / 2 - grab / 2, width: bounds.width, height: grab)
+            divider.frame = NSRect(x: 0, y: firstFrame.maxY + middle, width: bounds.width, height: grab)
         }
     }
 

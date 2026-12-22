@@ -111,6 +111,16 @@ final class PaneContainerView: NSView {
         addSubview(view, positioned: .above, relativeTo: content)
     }
 
+    /// A pane that is not on screen (its workspace not shown, a tab behind another) takes the size it will have when
+    /// shown, and its content follows at once: a terminal's columns and rows are right before it is ever shown, so
+    /// nothing wraps at a wrong width or redraws on show (#1175). Nothing is drawn: the view is in no window.
+    func sizeOffscreen(_ size: NSSize) {
+        guard window == nil, size.width > 0, size.height > 0 else { return }
+        if frame.size != size { setFrameSize(size) }
+        if content.frame.size != bounds.size { needsLayout = true }
+        if needsLayout { layoutSubtreeIfNeeded() }
+    }
+
     private func pin(_ view: NSView, below sibling: NSView? = nil) {
         view.translatesAutoresizingMaskIntoConstraints = false
         if let sibling, sibling.superview === self {
