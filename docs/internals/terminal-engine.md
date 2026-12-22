@@ -371,7 +371,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    second at most), finds fonts, shapes, and draws into an `IOSurface`; the main thread only sets it as a layer's
    contents. One frame is made at a time and what comes meanwhile becomes one more, `updateLayer` asks at most once a
    display frame and not for a window nobody sees, and a row is drawn again only when it changed, also after it scrolled.
-   Terminals with the same font share its glyphs. The cursor blinks (0.6 s a half, as there) only in the focused view
+   The session's lock lets whoever waits go before the reader of the output (`VTSessionLock`), or a flood would hold up
+   the renderer and the main thread. Terminals with the same font share its glyphs. The cursor blinks (0.6 s a half, as there) only in the focused view
    of the key window. `VTConfiguration` reads the colours, `minimum-contrast` and the cursor's style from the user's
    Ghostty config through libghostty until stage 5.
 

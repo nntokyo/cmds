@@ -32,13 +32,16 @@ public final class VTSession: @unchecked Sendable {
         set { lock.withLock { _optionAsAlt = newValue } }
     }
 
-    private let lock = NSLock()
+    private let lock = VTSessionLock()
     private var terminal: VTTerminal
     private var mouse = VTMouseEncoder()
     private var _optionAsAlt = VTKeyOptions.OptionAsAlt.no
     private var _onEvents: (([VTEvent]) -> Void)?
     private var _onExit: ((VTPTY.ExitStatus) -> Void)?
     private var _onOutput: (() -> Void)?
+    /// Events the delegate queue has not been given yet, and whether a call for them (and `onOutput`) is on its way.
+    private var undelivered: [VTEvent] = []
+    private var notified = false
     private let readQueue = DispatchQueue(label: "cmds.vt.session.read")
     private let writeQueue = DispatchQueue(label: "cmds.vt.session.write")
     /// Serial, so callbacks keep their order even when the caller's queue is concurrent.
@@ -103,22 +106,27 @@ public final class VTSession: @unchecked Sendable {
             lock.withLock { source }?.cancel()
             return false
         }
-        let (others, held): ([VTEvent], Int?) = lock.withLock {
-            var others: [VTEvent] = []
+        let (notifies, held): (Bool, Int?) = lock.withLockAfterOthers {
             let starts = terminal.synchronizedOutputStarts
             for event in terminal.feed(buffer[0..<count]) {
                 // Queued under the lock, so a reply goes out before input encoded after the bytes that asked.
-                if case .reply(let bytes) = event { enqueueWrite(bytes) } else { others.append(event) }
+                if case .reply(let bytes) = event { enqueueWrite(bytes) } else { undelivered.append(event) }
             }
             let now = terminal.synchronizedOutputStarts
-            return (others, terminal.synchronizedOutput && now != starts ? now : nil)
+            defer { notified = true }
+            return (!notified, terminal.synchronizedOutput && now != starts ? now : nil)
         }
         searchRunner.screenChanged(self)
         if let held { endSynchronizedOutputLater(held) }
+        guard notifies else { return true }
+        // One call for all the output that comes until it runs, so a flood does not pile up on the main thread.
         delegateQueue.async { [weak self] in
             guard let self else { return }
-            let (onEvents, onOutput) = lock.withLock { (self._onEvents, self._onOutput) }
-            if !others.isEmpty { onEvents?(others) }
+            let (events, onEvents, onOutput) = lock.withLock {
+                defer { (self.undelivered, self.notified) = ([], false) }
+                return (self.undelivered, self._onEvents, self._onOutput)
+            }
+            if !events.isEmpty { onEvents?(events) }
             onOutput?()
         }
         return true

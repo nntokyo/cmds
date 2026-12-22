@@ -70,8 +70,8 @@ final class VTScreenRendererTests: XCTestCase {
 
     /// Rows kept from the frame before look as if drawn anew, whatever happened to them.
     func testKeptRowsAreTheRightOnes() async throws {
-        let steps = ["one\r\ntwo\r\nthree\r\nfour", "\r\nfive", "\r\n\r\n", "\u{1B}[2;2H\u{1B}[41mx", "\u{1B}[L", "\u{1B}[2J",
-                     "same\r\nsame\r\nsame", "\u{1B}[H\u{1B}[M"]
+        let steps = ["one\r\ntwo\r\nthree\r\nfour", "\r\nfive", "\r\n\r\n", "\u{1B}[2;2H\u{1B}[41mx", "\u{1B}[L",
+                     "\u{1B}[2J", "same\r\nsame\r\nsame", "\u{1B}[H\u{1B}[M"]
         for step in steps {
             feed(step)
             let kept = try await draw()
@@ -138,6 +138,30 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertFalse(images[2].pointerIsOnLink)
         options.pointer = .init(row: 90, column: 6)
         try await draw()
+    }
+
+    func testTheSelectionAndSearchHits() async throws {
+        feed("one two\r\ntwo")
+        let plain = try await draw()
+        session.updateTerminal {
+            $0.screen.selection = VTSelection(start: .init(row: 0, column: 4), end: .init(row: 1, column: 0))
+        }
+        let selected = try await draw()
+        XCTAssertNotEqual(selected, plain)
+        session.updateTerminal { $0.screen.selection = nil }
+        let cleared = try await draw()
+        XCTAssertEqual(cleared, plain)
+        let found = expectation(description: "found")
+        found.assertForOverFulfill = false
+        session.onSearchUpdate = { total, _ in if total == 2 { found.fulfill() } }
+        session.search("two")
+        await fulfillment(of: [found], timeout: 5)
+        // Drawn as the same cells with the hit's colours written out.
+        let hits = try await draw()
+        session.endSearch()
+        feed("\u{1B}[H\u{1B}[2J\u{1B}[mone \u{1B}[38;2;0;0;0;48;2;255;224;130mtwo\r\ntwo\u{1B}[m")
+        let written = try await draw()
+        XCTAssertEqual(hits, written)
     }
 
     func testSizes() async throws {

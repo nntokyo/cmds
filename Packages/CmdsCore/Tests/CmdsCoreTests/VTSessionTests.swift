@@ -25,6 +25,40 @@ final class VTSessionTests: XCTestCase {
         wait(for: [shown], timeout: 4)
     }
 
+    /// Whoever holds the lock most of the time still lets the others in.
+    func testAFloodOfOutputLetsOthersIn() {
+        let lock = VTSessionLock(), done = DispatchSemaphore(value: 0)
+        let stop = UnsafeMutablePointer<Bool>.allocate(capacity: 1)
+        stop.initialize(to: false)
+        defer { stop.deallocate() }
+        Thread.detachNewThread {
+            var stops = false
+            while !stops { lock.withLockAfterOthers { usleep(2_000); stops = stop.pointee } }
+            done.signal()
+        }
+        usleep(20_000)
+        let start = Date()
+        for _ in 0..<100 { lock.withLock {} }
+        // Each waits for one or two of the 2 ms the other holds it.
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+        lock.withLock { stop.pointee = true }
+        done.wait()
+    }
+
+    /// Every event is delivered once and in order, and `onOutput` after the last output, though calls are gathered.
+    func testEventsDuringAFlood() throws {
+        let session = try session("i=0; while [ $i -lt 3000 ]; do i=$((i+1)); printf '\\033]0;%d\\007' $i; done; printf end")
+        defer { session.close() }
+        let ended = expectation(description: "the last output")
+        ended.assertForOverFulfill = false
+        var titles: [String] = []
+        session.onEvents = { for case .title(let title) in $0 { titles.append(title) } }
+        session.onOutput = { if session.withTerminal({ $0.screen.text.contains("end") }) { ended.fulfill() } }
+        session.start()
+        wait(for: [ended], timeout: 10)
+        XCTAssertEqual(titles, (1...3000).map(String.init))
+    }
+
     private func waitForScreen(_ session: VTSession, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let deadline = Date().addingTimeInterval(10)
         while Date() < deadline {
