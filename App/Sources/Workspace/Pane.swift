@@ -64,6 +64,10 @@ final class Pane {
         old?.count == new?.count && zip(old ?? [], new ?? []).allSatisfy { $0.text == $1.text && $0.runs == $1.runs }
     }
     let limitScreenCache = ScreenReadCache<String>(same: ==)
+    /// The title as a remembered session's name (`AgentResume.cleanTitle`), worked out again only when it changed
+    /// other than by a spinner frame (#1173).
+    private var titleCleaner = AgentResume.TitleCleaner()
+    func cleanedTitle() -> String? { titleCleaner.clean(title) }
     /// Hook events, title glyphs and reports of the agent here; `agentActivity` is derived from them
     /// (`AppController.updateAgentActivity`).
     var agentSignals = AgentSignals()
@@ -464,20 +468,16 @@ extension Pane: TerminalSurfaceDelegate {
         let previous = AgentTitle.parse(self.title)
         self.title = title
         let now = Date()
-        if parsed.glyph != nil {
-            let lastChange = agentSignals.titleChangedAt
-            agentSignals.titleGlyph = parsed.glyph
-            agentSignals.titleChangedAt = now
+        if let glyph = parsed.glyph {
             if previous.glyph != nil, previous.topic == parsed.topic {
-                // Only the glyph changed: the spinner animates (its frames may include the idle glyph, so a quick
-                // change counts too). No pane change (that would rebuild the sidebar for every frame); the activity
-                // is re-derived instead.
-                if parsed.glyph == .busy || lastChange.map({ now.timeIntervalSince($0) < 1.5 }) == true {
-                    agentSignals.titleAnimatedAt = now
-                }
+                // Only the glyph changed: the spinner animates. No pane change (that would rebuild the sidebar for
+                // every frame); the activity is re-derived instead.
+                agentSignals.noteSpinnerFrame(glyph, at: now)
                 controller?.updateAgentActivity(self, now: now)
                 return
             }
+            agentSignals.titleGlyph = glyph
+            agentSignals.titleChangedAt = now
         } else if agentSignals.titleGlyph != nil {
             // The agent's title is gone: the shell took the terminal back, the agent exited.
             agentSignals.titleGlyph = nil
@@ -487,6 +487,24 @@ extension Pane: TerminalSurfaceDelegate {
         agentTopic = parsed.topic
         controller?.updateAgentActivity(self, now: now, emitChange: false)
         controller?.paneDidChange(self)
+    }
+
+    /// A spinner frame taken during libghostty's tick (#1173): what `didChangeTitle` does with it, when that is only
+    /// noting the frame. The agent is busy and stays so (`AgentSignals.isSpinning`), so `updateAgentActivity` would
+    /// change nothing, unless a notice of this pane is up (which it may clear): that frame, any other title and a
+    /// spinner of a pane not busy yet go the usual way.
+    func terminalSurface(_ surface: TerminalSurface, tookSpinnerFrame title: String) -> Bool {
+        guard surface === terminal, !title.isEmpty, title != self.title, agentActivity == .busy, !attention,
+              let glyph = AgentTitle.spinnerFrame(from: self.title, to: title) else { return false }
+        let now = Date()
+        var signals = agentSignals
+        signals.noteSpinnerFrame(glyph, at: now)
+        guard signals.isSpinning(at: now), controller?.workspace(id: workspaceID)?.notificationPaneID != id else {
+            return false
+        }
+        agentSignals = signals
+        self.title = title
+        return true
     }
 
     /// A new shell replaced one cut off under its agent (#942): the agent's title and topic went with the old one.

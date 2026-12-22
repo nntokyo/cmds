@@ -34,6 +34,8 @@ final class GhosttyTerminalSurface: TerminalSurface {
     }
     func noteHumanInput() { surfaceView.noteHumanInput() }
     private(set) var title: String
+    /// Titles handed to the main queue and not delivered yet (`handleTitle`).
+    private var pendingTitles = 0
     private(set) var workingDirectory: String?
     private var closed = false
 
@@ -362,9 +364,20 @@ final class GhosttyTerminalSurface: TerminalSurface {
     // Delivered asynchronously on main so delegates never re-enter libghostty mid-callback.
 
     func handleTitle(_ newTitle: String) {
+        // An agent's spinner frame (only the glyph moved) is taken here, during libghostty's tick, when it changes
+        // nothing but the agent's signals (#1173): no main-queue hop for each of several frames a second. Only while no
+        // earlier title is still on its way, so titles keep their order.
+        if pendingTitles == 0, !closed, title != newTitle,
+           delegate?.terminalSurface(self, tookSpinnerFrame: newTitle) == true {
+            title = newTitle
+            return
+        }
+        pendingTitles += 1
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, !self.closed, self.title != newTitle else { return }
+                guard let self else { return }
+                self.pendingTitles -= 1
+                guard !self.closed, self.title != newTitle else { return }
                 self.title = newTitle
                 self.delegate?.terminalSurface(self, didChangeTitle: newTitle)
             }

@@ -50,18 +50,29 @@ public enum AgentTitle {
 
     public static func parse(_ title: String) -> Parsed {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let first = trimmed.first else { return Parsed() }
-        let glyph: Glyph?
-        if idleGlyphs.contains(first) {
-            glyph = .idle
-        } else if busyGlyphs.contains(first) || isBraille(first) {
-            glyph = .busy
-        } else {
-            return Parsed()
-        }
+        guard let first = trimmed.first, let glyph = glyph(of: first) else { return Parsed() }
         let rest = String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces)
         let topic = rest.isEmpty || genericTopics.contains(rest.lowercased()) ? nil : rest
         return Parsed(glyph: glyph, glyphCharacter: first, topic: topic)
+    }
+
+    /// A spinner frame (#1173): `new`'s glyph when `old` and `new` both have one and the same topic (only the glyph
+    /// moved), else nil. The same as comparing `parse` of both; titles that differ only in their first character, a
+    /// glyph in each, are told without parsing (an agent's title changes this way several times a second).
+    public static func spinnerFrame(from old: String, to new: String) -> Glyph? {
+        if let oldFirst = old.first, let newFirst = new.first, glyph(of: oldFirst) != nil,
+           let glyph = glyph(of: newFirst), old.dropFirst() == new.dropFirst() {
+            return glyph
+        }
+        let parsed = parse(new), previous = parse(old)
+        guard let glyph = parsed.glyph, previous.glyph != nil, previous.topic == parsed.topic else { return nil }
+        return glyph
+    }
+
+    private static func glyph(of character: Character) -> Glyph? {
+        if idleGlyphs.contains(character) { return .idle }
+        if busyGlyphs.contains(character) || isBraille(character) { return .busy }
+        return nil
     }
 
     private static func isBraille(_ character: Character) -> Bool {
@@ -129,6 +140,9 @@ public struct AgentSignals: Equatable, Sendable {
         let reportAt = valid(reportChangedAt)
         let titleGlyph = titleAt == nil ? nil : titleGlyph
         guard hasUsage || titleGlyph != nil || hookAt != nil else { return .none }
+        // A spinning title means working right now, unless a notification / stop came after the last frame. (Spinner
+        // frames can include the idle glyph `✳`; once the frames stop, the glyph left in the title decides.)
+        if Self.spins(animatedAt: animatedAt, hook: hook, hookAt: hookAt, at: now) { return .busy }
 
         // Latest evidence wins.
         var best: (date: Date, activity: AgentActivity, timeout: TimeInterval)?
@@ -157,15 +171,35 @@ public struct AgentSignals: Equatable, Sendable {
                 consider(reportAt, .busy, timeout: Self.reportBusyTimeout)
             }
         }
-        // A spinning title means working right now, unless a notification / stop came after the last frame. (Spinner
-        // frames can include the idle glyph `✳`; once the frames stop, the glyph left in the title decides.)
-        if let animatedAt, now.timeIntervalSince(animatedAt) < Self.animationWindow,
-           hook == .busy || hookAt.map({ animatedAt > $0 }) ?? true {
-            return .busy
-        }
         guard let best else { return .idle }
         if best.activity == .busy, titleGlyph != .busy, now.timeIntervalSince(best.date) > best.timeout { return .idle }
         return best.activity
+    }
+
+    /// `activity(at:)` is busy because the title spins (a spinner frame less than `animationWindow` ago, after the
+    /// last hook unless that was a busy one).
+    private static func spins(animatedAt: Date?, hook: HookState?, hookAt: Date?, at now: Date) -> Bool {
+        guard let animatedAt, now.timeIntervalSince(animatedAt) < animationWindow else { return false }
+        return hook == .busy || hookAt.map { animatedAt > $0 } ?? true
+    }
+
+    /// A title change where only the spinner glyph moved (`AgentTitle.spinnerFrame`), at `now`: the glyph is the
+    /// title's and the spinner animates (its frames may include the idle glyph, so a quick change counts too).
+    public mutating func noteSpinnerFrame(_ glyph: AgentTitle.Glyph, at now: Date) {
+        let lastChange = titleChangedAt
+        titleGlyph = glyph
+        titleChangedAt = now
+        if glyph == .busy || lastChange.map({ now.timeIntervalSince($0) < 1.5 }) == true {
+            titleAnimatedAt = now
+        }
+    }
+
+    /// `activity(at: now)` is `.busy` because the title spins, told without weighing the other evidence (#1173: a
+    /// spinner frame that changes nothing else).
+    public func isSpinning(at now: Date) -> Bool {
+        let titleAt = valid(titleChangedAt), hookAt = valid(hookAt)
+        guard hasUsage || (titleAt != nil && titleGlyph != nil) || hookAt != nil else { return false }
+        return Self.spins(animatedAt: valid(titleAnimatedAt), hook: hook, hookAt: hookAt, at: now)
     }
 
     /// The agent was seen working after `date`, even if the turn has ended since (a schedule run's prompt).

@@ -46,8 +46,9 @@ enum AgentResumeSettings {
 extension AppController {
     // MARK: Remembering
 
-    /// Called for each usage update of a pane's agent.
-    func rememberAgentSession(_ pane: Pane, usage: AgentUsage) {
+    /// Called for each usage update of a pane's agent. `foregroundGroup`: the terminal's foreground process group when
+    /// the caller has just read it (`.none`: read here when needed).
+    func rememberAgentSession(_ pane: Pane, usage: AgentUsage, foregroundGroup: pid_t?? = .none) {
         guard pane.kind == .terminal, AgentResume.supports(usage.agent),
               let id = usage.sessionID, AgentResume.isValidSessionID(id) else { return }
         // A local model's conversation (#1121) is never remembered: not saved, offered, listed, continued by a
@@ -63,7 +64,7 @@ extension AppController {
             return
         }
         let host = pane.ssh?.launch.host
-        let title = AgentResume.cleanTitle(pane.title)
+        let title = pane.cleanedTitle()
         var record: AgentSession
         let isNew: Bool
         var flagsChanged = false
@@ -71,7 +72,7 @@ extension AppController {
             existing.lastSeen = max(existing.lastSeen, usage.updatedAt)
             existing.model = usage.model ?? existing.model
             existing.title = title ?? existing.title
-            if let flags = launchFlagsIfNewProcess(pane, agent: usage.agent) {
+            if let flags = launchFlagsIfNewProcess(pane, agent: usage.agent, group: foregroundGroup) {
                 let now = flags.isEmpty ? nil : flags
                 flagsChanged = now != existing.flags
                 existing.flags = now
@@ -79,7 +80,7 @@ extension AppController {
             record = existing
             isNew = false
         } else {
-            let flags = launchFlagsIfNewProcess(pane, agent: usage.agent, force: true)
+            let flags = launchFlagsIfNewProcess(pane, agent: usage.agent, force: true, group: foregroundGroup)
             record = AgentSession(agent: usage.agent, sessionID: id, cwd: pane.workingDirectory, host: host, title: title,
                                   model: usage.model, lastSeen: usage.updatedAt, flags: flags.flatMap { $0.isEmpty ? nil : $0 })
             isNew = true
@@ -107,9 +108,10 @@ extension AppController {
 
     /// The options the pane's agent process was started with, for the resume command (#919), when that process is not
     /// the one they were last read from (or `force`); [] when it has none, nil when nothing is to change (the same
-    /// process, an SSH pane, no process found).
-    private func launchFlagsIfNewProcess(_ pane: Pane, agent: AgentKind, force: Bool = false) -> [String]? {
-        guard pane.ssh == nil, let group = pane.terminal?.foregroundProcessGroupID,
+    /// process, an SSH pane, no process found). `group`: as in `rememberAgentSession`.
+    private func launchFlagsIfNewProcess(_ pane: Pane, agent: AgentKind, force: Bool = false,
+                                         group: pid_t?? = .none) -> [String]? {
+        guard pane.ssh == nil, let group = group ?? pane.terminal?.foregroundProcessGroupID,
               let started = PaneProcessProbe.startDate(of: group) else { return nil }
         if !force, let last = pane.agentFlagsProcess, last.pid == group, last.startedAt == started { return nil }
         guard let flags = PaneProcessProbe.launchFlags(onTerminalOf: group, agent: agent) else {
