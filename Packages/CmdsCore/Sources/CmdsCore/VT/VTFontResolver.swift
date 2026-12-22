@@ -7,13 +7,29 @@ public enum VTPresentation: Sendable {
     case text, emoji
 }
 
+/// The face a cell asks for (libghostty `font.Style`).
+public enum VTFontStyle: Hashable, Sendable, CaseIterable {
+    case regular, bold, italic, boldItalic
+
+    public init(bold: Bool, italic: Bool) {
+        self = bold ? (italic ? .boldItalic : .bold) : italic ? .italic : .regular
+    }
+
+    var isBold: Bool { self == .bold || self == .boldItalic }
+    var isItalic: Bool { self == .italic || self == .boldItalic }
+}
+
 /// Which font draws a character (#1047 stage 4 step 1), chosen as libghostty's `font/CodepointResolver.zig` chooses
-/// for the regular style: the faces already in the collection in the order they were added (the primary font first),
+/// for a style. A bold or italic character first tries the family's face of that style. Then, and for the regular
+/// style, come the faces already in the collection in the order they were added (the primary font, Apple Color Emoji),
 /// then a fallback found as `font/discovery.zig` finds one on macOS — for the CJK unified ideographs the font Core
 /// Text picks with `CTFontCreateForString` (it follows the system's languages), otherwise every installed font that
 /// has the character, ranked as libghostty ranks them, and Core Text's pick only when no font has it (never
 /// LastResort). A fallback face is sized so its ideograph width (else its x height, cap height or line height)
 /// matches the primary font's, as `Collection.scaleFactor` does with `.ic_width`.
+///
+/// A family without a bold or italic face gets one made (`Collection.completeStyles`): italic by slanting the regular
+/// face, bold by stroking its outlines when it is drawn, bold italic from the real bold or else the italic face.
 ///
 /// The presentation is the character's own (emoji presentation from Unicode) unless one is asked for (VS15/VS16);
 /// the primary font has a character whatever its presentation, a fallback only in the right one; when nothing has it
@@ -23,6 +39,8 @@ public final class VTFontResolver {
     public struct Face {
         public let font: CTFont
         public let isFallback: Bool
+        /// The outlines are stroked this wide (in pixels) to make them bold; nil for a face drawn as it is.
+        public var syntheticBold: Double?
         fileprivate let color: ColorState?
 
         /// Whether the face draws `glyph` in colour (`isColorGlyph`).
@@ -39,6 +57,10 @@ public final class VTFontResolver {
 
     public private(set) var faces: [Face]
     private var cache: [Key: Int?] = [:]
+    /// The faces of the font family for the styles looked for so far, each made when first asked for.
+    private var styled: [VTFontStyle: (face: Int, isReal: Bool)] = [:]
+    /// The family to look for bold and italic faces in; nil: they are made from the primary font.
+    private let family: String?
     private let primaryMetrics: VTFaceMetrics
     private let points: Double
     /// Finds fallback fonts; replaceable in tests.
@@ -47,36 +69,115 @@ public final class VTFontResolver {
     private struct Key: Hashable {
         let codepoint: UInt32
         let presentation: VTPresentation?
+        let style: VTFontStyle
+    }
+
+    /// The best regular face of `family` (`discovery.zig` with the family alone) at `points` × `scale` pixels, and its
+    /// other styles; nil when no such family is installed.
+    public convenience init?(family: String, points: Double, scale: Double) {
+        guard let found = Self.matching(family: family, style: .regular, size: points).first else { return nil }
+        self.init(primary: CTFontCreateWithFontDescriptor(found, CGFloat(points * scale), nil), points: points,
+                  family: family)
     }
 
     /// `primary` made at its pixel size; `points` is the size the user chose (discovery asks for fonts at it).
-    public init(primary: CTFont, points: Double) {
+    /// `family` is where its bold and italic faces are looked for.
+    public init(primary: CTFont, points: Double, family: String? = nil) {
         self.points = points
+        self.family = family
         faces = [Face(font: primary, isFallback: false, color: ColorState(font: primary))]
         primaryMetrics = VTFaceMetrics(font: primary)
         discover = VTFontResolver.discoverFallback
+        // Always there, at the primary's size (`SharedGridSet.collection`): preferred to other emoji fonts, and what a
+        // character without any text glyph is drawn with whatever was drawn before.
+        let emoji = CTFontCreateWithName("Apple Color Emoji" as CFString, CTFontGetSize(primary), nil)
+        if (CTFontCopyFamilyName(emoji) as String) == "Apple Color Emoji" {
+            faces.append(Face(font: emoji, isFallback: true, color: ColorState(font: emoji)))
+        }
     }
 
-    /// The face for `codepoint` (its index in `faces`) and the glyph there; nil when no font has it.
-    public func resolve(_ codepoint: UInt32, presentation: VTPresentation? = nil) -> Resolved? {
-        let key = Key(codepoint: codepoint, presentation: presentation)
+    /// The face for `codepoint` (its index in `faces`) and the glyph there; nil when no font has it. A character the
+    /// style's own face does not have is drawn as in the regular style: a regular glyph of a font already here is
+    /// better than another font's bold.
+    public func resolve(_ codepoint: UInt32, style: VTFontStyle = .regular,
+                        presentation: VTPresentation? = nil) -> Resolved? {
+        let key = Key(codepoint: codepoint, presentation: presentation, style: style)
         let index: Int?
         if let cached = cache[key] {
             index = cached
         } else {
-            index = find(codepoint, presentation: presentation)
+            index = style == .regular ? find(codepoint, presentation: presentation)
+                : findStyled(codepoint, style, presentation: presentation)
             cache[key] = index
         }
         guard let index, let glyph = Self.glyph(faces[index].font, codepoint) else { return nil }
         return Resolved(faceIndex: index, glyph: glyph)
     }
 
+    private func findStyled(_ codepoint: UInt32, _ style: VTFontStyle, presentation: VTPresentation?) -> Int? {
+        let face = styledFace(style).face
+        let mode = Self.mode(codepoint, presentation)
+        if has(faces[face], codepoint, mode) { return face }
+        return resolve(codepoint, presentation: presentation)?.faceIndex
+    }
+
+    /// The family's face for `style`, found as `SharedGridSet.collection` finds it, else made as
+    /// `Collection.completeStyles` makes it (`font-synthetic-style` is on by default).
+    private func styledFace(_ style: VTFontStyle) -> (face: Int, isReal: Bool) {
+        if style == .regular { return (0, true) }
+        if let known = styled[style] { return known }
+        let made: (face: Int, isReal: Bool)
+        if let family, let found = Self.matching(family: family, style: style, size: points).first {
+            let font = CTFontCreateWithFontDescriptor(found, CTFontGetSize(faces[0].font), nil)
+            made = (add(Face(font: font, isFallback: false, color: ColorState(font: font))), true)
+        } else if faces[0].color != nil, Self.glyph(faces[0].font, 0x41) == nil {
+            // An emoji font without letters is not made bold or italic.
+            made = (0, false)
+        } else {
+            switch style {
+            case .regular: made = (0, true)
+            case .italic: made = (add(Self.slanted(faces[0])), false)
+            case .bold: made = (add(emboldened(faces[0])), false)
+            case .boldItalic:
+                // From a real bold face when there is one, else from the italic one, real or made.
+                let bold = styledFace(.bold)
+                made = (add(bold.isReal ? Self.slanted(faces[bold.face])
+                    : emboldened(faces[styledFace(.italic).face])), false)
+            }
+        }
+        styled[style] = made
+        return made
+    }
+
+    private func add(_ face: Face) -> Int {
+        faces.append(face)
+        return faces.count - 1
+    }
+
+    /// `coretext.zig` `syntheticItalic`: slanted by about 15°.
+    private static func slanted(_ face: Face) -> Face {
+        var skew = CGAffineTransform(a: 1, b: 0, c: 0.267949, d: 1, tx: 0, ty: 0)
+        let font = CTFontCreateCopyWithAttributes(face.font, 0, &skew, nil)
+        return Face(font: font, isFallback: false, color: ColorState(font: font))
+    }
+
+    /// `coretext.zig` `syntheticBold`: a line wider with the size in points, at least a pixel.
+    private func emboldened(_ face: Face) -> Face {
+        var face = face
+        face.syntheticBold = points.isFinite ? max(points / 14, 1) : 1
+        return face
+    }
+
     private enum Mode {
         case explicit(VTPresentation), byDefault(VTPresentation), any
     }
 
+    private static func mode(_ codepoint: UInt32, _ presentation: VTPresentation?) -> Mode {
+        presentation.map { .explicit($0) } ?? .byDefault(defaultPresentation(codepoint))
+    }
+
     private func find(_ codepoint: UInt32, presentation: VTPresentation?) -> Int? {
-        let mode: Mode = presentation.map { .explicit($0) } ?? .byDefault(Self.defaultPresentation(codepoint))
+        let mode = Self.mode(codepoint, presentation)
         if let index = collectionIndex(codepoint, mode) { return index }
         let wanted: VTPresentation
         switch mode {
@@ -97,9 +198,9 @@ public final class VTFontResolver {
         return collectionIndex(codepoint, .any)
     }
 
-    /// The first face that has `codepoint` in `mode`.
+    /// The first face of the regular style that has `codepoint` in `mode` (not the family's bold and italic ones).
     private func collectionIndex(_ codepoint: UInt32, _ mode: Mode) -> Int? {
-        faces.indices.first { has(faces[$0], codepoint, mode) }
+        faces.indices.first { ($0 == 0 || faces[$0].isFallback) && has(faces[$0], codepoint, mode) }
     }
 
     private func has(_ face: Face, _ codepoint: UInt32, _ mode: Mode) -> Bool {
@@ -162,9 +263,7 @@ public final class VTFontResolver {
 
     /// Fallback candidates for `codepoint`, best first.
     static func discoverFallback(_ codepoint: UInt32, _ primary: CTFont, _ points: Double) -> [CTFontDescriptor] {
-        if (0x4E00...0x9FFF).contains(codepoint) {
-            return forString(codepoint, primary).map { [$0] } ?? []
-        }
+        if (0x4E00...0x9FFF).contains(codepoint), let pick = forString(codepoint, primary) { return [pick] }
         let found = matching(codepoint, size: points)
         if found.isEmpty { return forString(codepoint, primary).map { [$0] } ?? [] }
         return found
@@ -176,6 +275,24 @@ public final class VTFontResolver {
         guard let scalar = Unicode.Scalar(codepoint) else { return [] }
         var attributes: [CFString: Any] = [:]
         attributes[kCTFontCharacterSetAttribute] = CharacterSet(charactersIn: scalar...scalar)
+        return matching(attributes, size: size) { Score(codepoint: codepoint, descriptor: $0) }
+    }
+
+    /// The installed fonts of `family` for `style`, best first; none when the family has no such face.
+    static func matching(family: String, style: VTFontStyle, size: Double) -> [CTFontDescriptor] {
+        var attributes: [CFString: Any] = [kCTFontFamilyNameAttribute: family]
+        var traits = CTFontSymbolicTraits(rawValue: 0)
+        if style.isBold { traits.insert(.traitBold) }
+        if style.isItalic { traits.insert(.traitItalic) }
+        if traits.rawValue != 0 {
+            attributes[kCTFontTraitsAttribute] = [kCTFontSymbolicTrait: NSNumber(value: traits.rawValue)]
+        }
+        return matching(attributes, size: size) { Score(codepoint: nil, descriptor: $0, style: style) }
+    }
+
+    private static func matching(_ attributes: [CFString: Any], size: Double,
+                                 score: (CTFontDescriptor) -> Score) -> [CTFontDescriptor] {
+        var attributes = attributes
         if size.isFinite, size > 0 {
             attributes[kCTFontSizeAttribute] = NSNumber(value: Int32(min(size.rounded(), Double(Int32.max))))
         }
@@ -184,7 +301,7 @@ public final class VTFontResolver {
         guard let list = CTFontCollectionCreateMatchingFontDescriptors(collection) as? [CTFontDescriptor] else {
             return []
         }
-        let scored = list.map { (descriptor: $0, score: Score(codepoint: codepoint, descriptor: $0)) }
+        let scored = list.map { (descriptor: $0, score: score($0)) }
         // Stable for equal scores (libghostty's sort is unstable; equal scores are fonts it does not tell apart).
         return scored.enumerated().sorted { a, b in
             a.element.score != b.element.score ? a.element.score > b.element.score : a.offset < b.offset
@@ -200,7 +317,7 @@ public final class VTFontResolver {
         return CTFontCopyFontDescriptor(font)
     }
 
-    /// `discovery.zig` `Score` for a regular face: has the character, monospace, exact style, italic and bold
+    /// `discovery.zig` `Score`: has the character, monospace, exact style, italic and bold
     /// matching, fuzzy style, glyph count — in that order of weight (packed into one integer there).
     struct Score: Comparable {
         var codepoint = false
@@ -223,10 +340,11 @@ public final class VTFontResolver {
             return value
         }
 
-        init(codepoint: UInt32, descriptor: CTFontDescriptor) {
+        /// `codepoint` nil: none is asked for.
+        init(codepoint: UInt32?, descriptor: CTFontDescriptor, style wanted: VTFontStyle = .regular) {
             let font = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
             glyphCount = UInt16(clamping: CTFontGetGlyphCount(font))
-            self.codepoint = VTFontResolver.glyph(font, codepoint) != nil
+            self.codepoint = codepoint.map { VTFontResolver.glyph(font, $0) != nil } ?? false
             var symbolic = CTFontSymbolicTraits(rawValue: 0)
             if let traits = CTFontDescriptorCopyAttribute(descriptor, kCTFontTraitsAttribute) as? [CFString: Any],
                let number = traits[kCTFontSymbolicTrait] as? NSNumber {
@@ -234,12 +352,18 @@ public final class VTFontResolver {
             }
             monospace = symbolic.contains(.traitMonoSpace)
             let (isBold, isItalic) = Self.boldItalic(font, symbolic)
-            bold = !isBold
-            italic = !isItalic
+            bold = isBold == wanted.isBold
+            italic = isItalic == wanted.isItalic
             // libghostty copies the name into a 128-byte C string: a longer one counts as none.
             var style = CTFontDescriptorCopyAttribute(descriptor, kCTFontStyleNameAttribute) as? String ?? ""
             if style.utf8.count > 127 { style = "" }
-            let desired = ["regular", "upright"]
+            let desired: [String]
+            switch wanted {
+            case .regular: desired = ["regular", "upright"]
+            case .bold: desired = ["bold", "upright"]
+            case .italic: desired = ["italic", "regular", "oblique"]
+            case .boldItalic: desired = ["bold italic", "bold", "italic", "oblique"]
+            }
             exactStyle = style.caseInsensitiveCompare(desired[0]) == .orderedSame
             var fuzzy = style.utf8.count
             for s in desired where style.range(of: s, options: .caseInsensitive) != nil {

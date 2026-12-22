@@ -38,6 +38,7 @@ public final class VTGlyphCache {
 
     private struct Request: Hashable {
         let codepoint: UInt32
+        let style: VTFontStyle
         let presentation: VTPresentation?
         let cells: Int
         let constraint: VTGlyphConstraint
@@ -59,18 +60,18 @@ public final class VTGlyphCache {
     /// The glyph of `codepoint` in a character `cells` wide. `constraint` applies to text glyphs (emoji have their
     /// own), with room for `room` cells (`cells` when nil). Nil when no font has it or the atlas is at its limit; empty
     /// when there is nothing to draw, or when it is over 4096 pixels a side.
-    public func glyph(for codepoint: UInt32, presentation: VTPresentation? = nil, cells: Int = 1,
-                      constraint: VTGlyphConstraint = .none, room: Int? = nil) -> VTGlyph? {
+    public func glyph(for codepoint: UInt32, style: VTFontStyle = .regular, presentation: VTPresentation? = nil,
+                      cells: Int = 1, constraint: VTGlyphConstraint = .none, room: Int? = nil) -> VTGlyph? {
         // A terminal character is one or two cells wide.
         let cells = min(max(cells, 1), 2)
-        let key = Request(codepoint: codepoint, presentation: presentation, cells: cells, constraint: constraint,
-                          room: Self.room(room ?? cells))
+        let key = Request(codepoint: codepoint, style: style, presentation: presentation, cells: cells,
+                          constraint: constraint, room: Self.room(room ?? cells))
         if let known = characters[key] { return known }
         let made: VTGlyph?
         // `CodepointResolver.getIndex`: a sprite whatever presentation is asked for.
         if VTSprite.draws(codepoint) {
             made = cached(.sprite(codepoint, cells: cells)) { drawSprite(codepoint, cells: cells) }
-        } else if let found = resolver.resolve(codepoint, presentation: presentation) {
+        } else if let found = resolver.resolve(codepoint, style: style, presentation: presentation) {
             made = glyph(found.glyph, face: found.faceIndex, constraint: constraint, room: key.room)
         } else {
             made = nil
@@ -141,10 +142,14 @@ public final class VTGlyphCache {
     private func draw(_ glyph: CGGlyph, _ face: VTFontResolver.Face, _ constraint: VTGlyphConstraint,
                       room: Int) -> VTGlyph? {
         var glyph = glyph
-        let rect = CTFontGetBoundingRectsForGlyphs(face.font, .horizontal, &glyph, nil, 1)
+        var rect = CTFontGetBoundingRectsForGlyphs(face.font, .horizontal, &glyph, nil, 1)
+        let isColor = face.isColorGlyph(glyph)
+        // The stroke of a made bold adds half its width on each edge; bitmaps are not stroked, and there is none
+        // around nothing (libghostty stores a blank bitmap for a made bold space).
+        let stroke = rect.isEmpty || isColor && face.hasBitmapGlyphs ? nil : face.syntheticBold
+        if let stroke { rect = rect.insetBy(dx: -stroke / 2, dy: -stroke / 2) }
         // No outline, or one too small to show.
         guard rect.width >= 0.25, rect.height >= 0.25, rect.width.isFinite, rect.height.isFinite else { return .empty }
-        let isColor = face.isColorGlyph(glyph)
         var box = constraint.constrain(.init(width: rect.width, height: rect.height, x: rect.minX,
                                              y: rect.minY + Double(metrics.cellBaseline)),
                                        metrics: metrics, cells: room)
@@ -186,8 +191,14 @@ public final class VTGlyphCache {
             context.setShouldAntialias(true)
             if isColor {
                 context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+                context.setStrokeColor(red: 1, green: 1, blue: 1, alpha: 1)
             } else {
                 context.setFillColor(gray: 1, alpha: 1)
+                context.setStrokeColor(gray: 1, alpha: 1)
+            }
+            if let stroke {
+                context.setTextDrawingMode(.fillStroke)
+                context.setLineWidth(stroke)
             }
             context.translateBy(x: box.x - left, y: box.y - bottom)
             context.scaleBy(x: box.width / rect.width, y: box.height / rect.height)
