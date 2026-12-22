@@ -4,9 +4,11 @@
     python3 -I scripts/vt/compare-engine-images.py /path/to/Debug/cmds.app OUT [FILE ...]
 
 Starts APP (a DEBUG build, never the installed cmds) twice as isolated background instances, one with each engine, writes
-each FILE (raw terminal output; without one a built-in page of styles) to a terminal in both, and saves the images as
-OUT/NAME-ghostty.png and OUT/NAME-cmds.png (in the family FONT, Menlo without it). Prints how many pixels differ by more than 3 of 255, per cell row; with
-Pillow installed only (without it, compare the files yourself). The instances are stopped and their folders removed.
+each FILE to a terminal in both, and saves the images as OUT/NAME-ghostty.png and OUT/NAME-cmds.png. FILE is raw terminal
+output, or the output.rec of a corpus case (Packages/CmdsCore/Tests/CmdsCoreTests/VTCorpus/NAME/output.rec, written at the
+window's size); without one a built-in page of styles is shown. The environment variable FONT names the font family (Menlo
+without it, the engines' default when empty). Prints how many pixels differ by more than 3 of 255, in bands of 32 pixels;
+with Pillow installed only (without it, compare the files yourself). The instances are stopped and their folders removed.
 """
 import hashlib
 import importlib.util
@@ -49,8 +51,7 @@ def domains(support):
         yield "tokyo.n-n.cmds.isolated." + hashlib.sha256(path.encode()).hexdigest()[:16]
 
 
-def start(app, engine):
-    support = tempfile.mkdtemp(prefix="cmds-vt-")
+def start(app, engine, support):
     # The same font in both: libghostty's own default is built into it.
     for domain in domains(support):
         subprocess.run(["defaults", "write", domain, "TerminalFontFamily", os.environ.get("FONT", "Menlo")], check=True)
@@ -60,9 +61,45 @@ def start(app, engine):
     path = os.path.join(support, "cmds.sock")
     for _ in range(60):
         if os.path.exists(path) and (pid := screens.holder(path, app)):
-            return support, path, pid
+            return path
         time.sleep(0.5)
     raise RuntimeError(f"the {engine} instance did not start")
+
+
+def clean_up(app, support):
+    """Stops the instance, also one that came up late, and removes what it left."""
+    path = os.path.join(support, "cmds.sock")
+    for _ in range(20):
+        if os.path.exists(path):
+            break
+        time.sleep(0.5)
+    if pid := screens.holder(path, app):
+        screens.stop(pid)
+    for domain in domains(support):
+        subprocess.run(["defaults", "delete", domain], capture_output=True)
+    shutil.rmtree(support, ignore_errors=True)
+
+
+def inputs(paths, folder):
+    """NAME to the file with its raw output."""
+    files = {}
+    for path in paths:
+        path = os.path.abspath(path)
+        name = os.path.basename(path)
+        if name == "output.rec":
+            name = os.path.basename(os.path.dirname(path))
+            raw = os.path.join(folder, name)
+            with open(raw, "wb") as f:
+                f.write(screens.output_records(path))
+            path = raw
+        if name in files:
+            raise SystemExit(f"two files are called {name}")
+        files[name] = path
+    if not files:
+        files["styles"] = os.path.join(folder, "styles")
+        with open(files["styles"], "w", newline="") as f:
+            f.write(STYLES)
+    return files
 
 
 def show(sock_path, pane, files, scratch, name):
@@ -115,16 +152,12 @@ def main():
     os.makedirs(out, exist_ok=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     page = tempfile.mkdtemp(prefix="cmds-vt-page-")
-    files = {os.path.basename(p): os.path.abspath(p) for p in sys.argv[3:]}
-    if not files:
-        files["styles"] = os.path.join(page, "styles")
-        with open(files["styles"], "w", newline="") as f:
-            f.write(STYLES)
-    started, scratches = [], [page]
+    supports, scratches = [], [page]
     try:
+        files = inputs(sys.argv[3:], page)
         for engine in ("ghostty", "cmds"):
-            support, sock_path, pid = start(app, engine)
-            started.append((support, pid))
+            supports.append(tempfile.mkdtemp(prefix="cmds-vt-"))
+            sock_path = start(app, engine, supports[-1])
             time.sleep(2)
             panes = screens.rpc(sock_path, "pane.list", {})
             panes = panes.get("panes", panes) if isinstance(panes, dict) else panes
@@ -139,11 +172,11 @@ def main():
         for name in files:
             compare(*(os.path.join(out, f"{name}-{engine}.png") for engine in ("ghostty", "cmds")), name)
     finally:
-        for support, pid in started:
-            screens.stop(pid)
-            for domain in domains(support):
-                subprocess.run(["defaults", "delete", domain], capture_output=True)
-            shutil.rmtree(support, ignore_errors=True)
+        for support in supports:
+            try:
+                clean_up(app, support)
+            except Exception as e:  # the other instance is still to be stopped
+                print(f"{support}: {e}", file=sys.stderr)
         for path in scratches:
             shutil.rmtree(path, ignore_errors=True)
     return 0

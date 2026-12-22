@@ -87,8 +87,11 @@ final class VTScreenRendererTests: XCTestCase {
         for _ in 0..<50 { renderer.draw(options) }
         feed("last")
         renderer.draw(options)
-        try await Task.sleep(nanoseconds: 700_000_000)
-        XCTAssertLessThanOrEqual(images.count, 2)
+        try await wait(for: 2)
+        // A third would be on the queue before this image, and delivered before the task goes on.
+        _ = renderer.image(options)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(images.count, 2)
         let shown = bytes(try XCTUnwrap(images.last).surface)
         let now = try await draw()
         XCTAssertEqual(shown, now)
@@ -98,7 +101,8 @@ final class VTScreenRendererTests: XCTestCase {
         let before = try await draw()
         feed("\u{1B}[?2026hhalf")
         renderer.draw(options)
-        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertNil(renderer.image(options)) // after the request before it
+        try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(images.count, 1)
         feed(" done\u{1B}[?2026l")
         let after = try await draw()
@@ -122,6 +126,9 @@ final class VTScreenRendererTests: XCTestCase {
         options.composing = "に"
         let composing = try await draw()
         XCTAssertNotEqual(composing, outline)
+        options.isFocused = true
+        let composingFocused = try await draw()
+        XCTAssertEqual(composingFocused, composing, "no cursor besides the composed text")
         XCTAssertTrue(session.withTerminal { $0.screen.text }.allSatisfy(\.isWhitespace), "the screen keeps its cells")
     }
 
@@ -158,6 +165,13 @@ final class VTScreenRendererTests: XCTestCase {
         await fulfillment(of: [found], timeout: 5)
         // Drawn as the same cells with the hit's colours written out.
         let hits = try await draw()
+        let selectedHit = expectation(description: "selected")
+        selectedHit.assertForOverFulfill = false
+        session.onSearchUpdate = { _, selected in if selected != nil { selectedHit.fulfill() } }
+        session.navigateSearch(next: true)
+        await fulfillment(of: [selectedHit], timeout: 5)
+        let withSelected = try await draw()
+        XCTAssertNotEqual(withSelected, hits)
         session.endSearch()
         feed("\u{1B}[H\u{1B}[2J\u{1B}[mone \u{1B}[38;2;0;0;0;48;2;255;224;130mtwo\r\ntwo\u{1B}[m")
         let written = try await draw()
@@ -170,10 +184,116 @@ final class VTScreenRendererTests: XCTestCase {
         options.fontFamily = nil
         options.builtInFonts = VTBuiltInFonts(folder: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../../App/Resources/Fonts").standardizedFileURL)
-        let start = Date()
         let builtIn = try await draw()
-        print("BUILTIN", Date().timeIntervalSince(start))
         XCTAssertNotEqual(menlo, builtIn)
+    }
+
+    /// The image of a new renderer, which kept nothing.
+    private func fresh() throws -> [UInt8] {
+        bytes(try XCTUnwrap(try XCTUnwrap(newRenderer()).image(options)).surface)
+    }
+
+    private func image() throws -> [UInt8] { bytes(try XCTUnwrap(renderer.image(options)).surface) }
+
+    func testUnchangedRowsAreNotDrawnAgain() throws {
+        feed("one\r\ntwo\r\nthree\r\nfour")
+        func drawn(_ text: String) throws -> Int {
+            feed(text)
+            let before = renderer.rowsDrawn
+            _ = try image()
+            return renderer.rowsDrawn - before
+        }
+        XCTAssertEqual(try drawn(""), 4)
+        XCTAssertEqual(try drawn(""), 0)
+        XCTAssertEqual(try drawn("x"), 1)
+        XCTAssertEqual(try drawn("\r\nfive"), 2, "the new row and the one the cursor left")
+    }
+
+    func testAnotherFontKeepsNothing() throws {
+        feed("text \u{6F22} \u{1F600}")
+        _ = try image()
+        options.fontPoints = 9 // glyphs lie elsewhere in its atlas
+        XCTAssertEqual(try image(), try fresh())
+        options.scale = 1
+        XCTAssertEqual(try image(), try fresh())
+    }
+
+    func testTerminalsWithTheSameFontShareIt() throws {
+        let other = try XCTUnwrap(newRenderer())
+        _ = try image()
+        _ = other.image(options)
+        XCTAssertTrue(renderer.sharesFonts(with: other))
+        options.fontPoints = 14
+        _ = other.image(options)
+        XCTAssertFalse(renderer.sharesFonts(with: other))
+    }
+
+    func testScrolledBack() throws {
+        feed("1\r\n2 two\r\n3\r\n4\r\n5\r\n6")
+        let bottom = try image()
+        XCTAssertTrue(session.scrollViewport(.top))
+        let top = try image()
+        XCTAssertNotEqual(top, bottom)
+        XCTAssertEqual(top, try fresh())
+        // The same rows on a screen without history; the cursor is not in the viewport.
+        feed("\u{1B}c1\r\n2 two\r\n3\r\n4\u{1B}[?25l")
+        XCTAssertEqual(try image(), top)
+    }
+
+    func testTheOptionsReachTheFrame() throws {
+        feed("\u{1B}[38;2;30;30;30mtext")
+        var images = [try image()]
+        func changes(_ what: String) throws {
+            let new = try image()
+            XCTAssertFalse(images.contains(new), what)
+            images.append(new)
+        }
+        options.left = 3
+        try changes("left")
+        options.top = 5
+        try changes("top")
+        options.minimumContrast = 4
+        try changes("contrast")
+        options.cursorStyle = .bar
+        try changes("cursor style")
+        let surface = try XCTUnwrap(renderer.image(options)).surface
+        XCTAssertNotNil(IOSurfaceCopyValue(unsafeBitCast(surface, to: IOSurfaceRef.self), kIOSurfaceColorSpace))
+    }
+
+    func testAnImageInUseIsNotDrawnInto() throws {
+        feed("first")
+        let first = try XCTUnwrap(renderer.image(options)).surface, content = bytes(first)
+        first.incrementUseCount()
+        defer { first.decrementUseCount() }
+        for i in 0..<3 {
+            feed("\r\(i)")
+            XCTAssertFalse(try XCTUnwrap(renderer.image(options)).surface === first)
+        }
+        XCTAssertEqual(bytes(first), content)
+    }
+
+    func testReverseVideo() async throws {
+        feed("text")
+        options.isBlinkOn = false
+        let plain = try await draw()
+        let colors = options.colors
+        (options.colors.foreground, options.colors.background) = (colors.background, colors.foreground)
+        let swapped = try await draw()
+        XCTAssertNotEqual(plain, swapped)
+        feed("\u{1B}[?5h")
+        let reversed = try await draw()
+        XCTAssertEqual(reversed, plain)
+    }
+
+    func testAnImageAtOnce() async throws {
+        feed("text")
+        let drawn = try await draw()
+        renderer.releaseImages()
+        let image = try XCTUnwrap(renderer.image(options))
+        XCTAssertEqual(bytes(image.surface), drawn)
+        XCTAssertEqual(image.scale, 2)
+        feed("\u{1B}[?2026h")
+        XCTAssertNil(renderer.image(options))
     }
 
     func testSizes() async throws {

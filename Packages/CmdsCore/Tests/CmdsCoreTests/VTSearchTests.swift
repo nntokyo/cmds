@@ -450,6 +450,7 @@ final class VTSessionSearchTests: XCTestCase {
             while Date() < deadline, lock.withLock({ updates.last }) != expected { usleep(10_000) }
             XCTAssertEqual(lock.withLock { updates.last }, expected)
         }
+        func hits() -> [[VTRowBuilder.Row.Hit]]? { session.screenContents(pointer: nil, composing: "")?.rows.map(\.hits) }
         session.search("fizz")
         waitFor([2, nil])
         session.navigateSearch(next: true)
@@ -458,8 +459,7 @@ final class VTSessionSearchTests: XCTestCase {
         XCTAssertEqual(session.searchHighlights(screenRows: 2..<3).map(\.match.start),
                        [VTSearchPoint(row: 2, column: 0)])
         // The grid shows "Fizz" and "Bang": the newest hit, selected, on its top row.
-        XCTAssertEqual(session.visibleSearchHighlights(),
-                       [VTSearchRowHighlight(row: 0, columns: 0..<4, selected: true)])
+        XCTAssertEqual(hits(), [[.init(columns: 0..<4, isSelected: true)], []])
         var redraws = 0
         session.onSearchHighlightsChange = { lock.withLock { redraws += 1 } }
         session.navigateSearch(next: true)
@@ -468,8 +468,7 @@ final class VTSessionSearchTests: XCTestCase {
         XCTAssertEqual(session.scrollbar().offset, 0)
         XCTAssertFalse(session.viewportIsActive)
         XCTAssertEqual(session.visibleText(), "Fizz\nBuzz")
-        XCTAssertEqual(session.visibleSearchHighlights(),
-                       [VTSearchRowHighlight(row: 0, columns: 0..<4, selected: true)])
+        XCTAssertEqual(hits(), [[.init(columns: 0..<4, isSelected: true)], []])
         let deadline2 = Date().addingTimeInterval(5)
         while Date() < deadline2, lock.withLock({ redraws }) == 0 { usleep(10_000) }
         XCTAssertGreaterThan(lock.withLock { redraws }, 0, "a new selected hit asks for a redraw")

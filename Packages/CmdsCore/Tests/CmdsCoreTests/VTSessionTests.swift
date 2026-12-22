@@ -6,11 +6,11 @@ import XCTest
 /// A session end to end (#1047 stage 3): /bin/sh on a pty, its output on the own terminal, keys typed through the
 /// key encoder, replies answered by the terminal.
 final class VTSessionTests: XCTestCase {
-    private func session(_ script: String) throws -> VTSession {
+    private func session(_ script: String, queue: DispatchQueue = .init(label: "test.delegate")) throws -> VTSession {
         let pty = try VTPTY(executable: "/bin/sh", arguments: ["sh", "-c", script],
                             environment: ["PATH=/usr/bin:/bin", "LANG=en_US.UTF-8"], workingDirectory: nil,
                             size: VTPTYSize(rows: 6, columns: 30))
-        return VTSession(pty: pty, rows: 6, columns: 30, delegateQueue: DispatchQueue(label: "test.delegate"))
+        return VTSession(pty: pty, rows: 6, columns: 30, delegateQueue: queue)
     }
 
     /// A program that sets mode 2026 and never unsets it holds the screen for a second.
@@ -23,6 +23,19 @@ final class VTSessionTests: XCTestCase {
         let shown = expectation(description: "shown again")
         session.onOutput = { if !session.withTerminal(\.synchronizedOutput) { shown.fulfill() } }
         wait(for: [shown], timeout: 4)
+    }
+
+    /// The second is counted from the last time the program set the mode.
+    func testSynchronizedOutputSetAgain() throws {
+        let session = try session("printf '\\033[?2026hheld'; sleep 0.7; printf '\\033[?2026h'; sleep 5")
+        defer { session.close() }
+        session.start()
+        waitForScreen(session, "held")
+        let start = Date(), shown = expectation(description: "shown again")
+        shown.assertForOverFulfill = false
+        session.onOutput = { if !session.withTerminal(\.synchronizedOutput) { shown.fulfill() } }
+        wait(for: [shown], timeout: 5)
+        XCTAssertGreaterThan(Date().timeIntervalSince(start), 1.3)
     }
 
     /// Whoever holds the lock most of the time still lets the others in.
@@ -47,16 +60,26 @@ final class VTSessionTests: XCTestCase {
 
     /// Every event is delivered once and in order, and `onOutput` after the last output, though calls are gathered.
     func testEventsDuringAFlood() throws {
-        let session = try session("i=0; while [ $i -lt 3000 ]; do i=$((i+1)); printf '\\033]0;%d\\007' $i; done; printf end")
+        let queue = DispatchQueue(label: "test.delegate")
+        let session = try session("i=0; while [ $i -lt 3000 ]; do i=$((i+1)); printf '\\033]0;%d\\007' $i; done; printf end",
+                                  queue: queue)
         defer { session.close() }
         let ended = expectation(description: "the last output")
         ended.assertForOverFulfill = false
-        var titles: [String] = []
+        var titles: [String] = [], calls = 0
         session.onEvents = { for case .title(let title) in $0 { titles.append(title) } }
-        session.onOutput = { if session.withTerminal({ $0.screen.text.contains("end") }) { ended.fulfill() } }
+        session.onOutput = {
+            calls += 1
+            if session.withTerminal({ $0.screen.text.contains("end") }) { ended.fulfill() }
+        }
+        // The queue is busy meanwhile: all the output becomes one call.
+        queue.suspend()
         session.start()
+        for _ in 0..<1000 where !session.withTerminal({ $0.screen.text.contains("end") }) { usleep(10_000) }
+        queue.resume()
         wait(for: [ended], timeout: 10)
         XCTAssertEqual(titles, (1...3000).map(String.init))
+        XCTAssertEqual(calls, 1)
     }
 
     private func waitForScreen(_ session: VTSession, _ text: String, file: StaticString = #filePath, line: UInt = #line) {

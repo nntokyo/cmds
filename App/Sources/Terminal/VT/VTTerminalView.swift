@@ -1,8 +1,8 @@
 import AppKit
 import CmdsCore
 
-/// The own engine's view for stage 4 step 2: the screen drawn with Core Text cell by cell, keys and input methods
-/// to the session. Step 4 replaces the drawing with the Metal renderer, step 5 the keys with the full input view.
+/// The own engine's view (stage 4): shows the images `VTScreenRenderer` makes of the screen, and sends keys and input
+/// methods to the session (step 5 replaces that with the full input view).
 /// Step 6: the mouse selects text as libghostty's `Surface.zig` does (`VTSelectionGesture`), or goes to the program
 /// while it reports the mouse (Shift selects anyway). The wheel scrolls the viewport through the history, reports
 /// to a program that reports the mouse, or sends cursor keys on the alternate screen (`Surface.scrollCallback`).
@@ -23,7 +23,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
             if closed {
                 dismissConfirmation()
                 stopAutoscroll()
-                watchModifiers(false)
+                watchWindow(false)
                 setLinkHover(nil)
                 blink(false)
                 if let settingsObserver { NotificationCenter.default.removeObserver(settingsObserver) }
@@ -49,6 +49,9 @@ final class VTTerminalView: NSView, NSTextInputClient {
     /// Runs while a blinking cursor is shown and the view is focused.
     private var blinkTimer: Timer?
     private var isBlinkOn = true
+    private var blinkRestarted = Date.distantPast
+    /// The view's size when an image was last asked for.
+    private var drawnSize = CGSize.zero
     /// The cell in points (libghostty's metrics are in pixels at the window's scale).
     private var cell = CGSize(width: 8, height: 16)
     private var scale: CGFloat = 0
@@ -90,6 +93,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         self.session = session
         super.init(frame: NSRect(x: 0, y: 0, width: 640, height: 400))
         wantsLayer = true
+        clipsToBounds = true // the last image may be larger than a view that just shrank
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         imageLayer.anchorPoint = .zero
         imageLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
@@ -98,6 +102,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         settingsObserver = NotificationCenter.default.addObserver(
             forName: AppSettings.didChange, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.settingsChanged() } }
+        session.setCursorBlinkDefault(configuration.cursorBlinks)
         updateFont()
     }
 
@@ -116,7 +121,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
         fontSettings = (settings.terminalFontFamily, settings.terminalFontSize)
         fontPoints = settings.terminalFontSize ?? GhosttyRuntime.shared.defaultFontSize
         fontFamily = settings.terminalFontFamily
-        scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        // Out of a window the scale it had stays.
+        scale = window?.backingScaleFactor ?? (scale > 0 ? scale : NSScreen.main?.backingScaleFactor ?? 2)
         let metrics = VTFontMetrics(family: fontFamily, points: fontPoints, scale: scale, builtIn: Self.builtInFonts)
         cell = CGSize(width: CGFloat(metrics.cellWidth) / scale, height: CGFloat(metrics.cellHeight) / scale)
         resizeGrid()
@@ -129,6 +135,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         let settings = AppSettings.shared, new = GhosttyRuntime.shared.vtConfiguration()
         if new != configuration {
             configuration = new
+            session.setCursorBlinkDefault(new.cursorBlinks)
             needsDisplay = true
         }
         if settings.terminalFontSize != fontSettings.points || settings.terminalFontFamily != fontSettings.family {
@@ -144,6 +151,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
     override func layout() {
         super.layout()
         resizeGrid()
+        if bounds.size != drawnSize { needsDisplay = true }
     }
 
     /// Rows and columns that fit the view, to the session and the program (SIGWINCH) when they or the cell's pixel
@@ -179,17 +187,35 @@ final class VTTerminalView: NSView, NSTextInputClient {
                                          green: CGFloat(colors.background.g) / 255,
                                          blue: CGFloat(colors.background.b) / 255, alpha: 1)
         // Nothing is made for a window nobody sees; `didChangeOcclusionState` draws it once it shows.
-        guard window?.occlusionState.contains(.visible) == true else { return }
+        guard isSeen else { return }
+        // Shown again: with an image at once, not empty until the next one is made.
+        if imageLayer.contents == nil, let image = renderer?.image(options()) { show(image) }
         drawImage()
+    }
+
+    private var isSeen: Bool { window?.occlusionState.contains(.visible) == true }
+
+    /// A terminal nobody sees keeps no images, tens of megabytes each time (libghostty frees its frames too), and no
+    /// timer.
+    private func freeIfUnseen() {
+        guard !isSeen else { return }
+        blink(false)
+        imageLayer.contents = nil
+        renderer?.releaseImages()
     }
 
     /// `updateLayer` for a window that shows; the DEBUG API also uses it for one that does not.
     func drawImage() {
-        guard !closed, let renderer else { return }
-        let colors = configuration.colors
+        guard !closed else { return }
+        renderer?.draw(options())
+    }
+
+    private func options() -> VTScreenRenderer.Options {
+        drawnSize = bounds.size
         var options = VTScreenRenderer.Options(width: Int((bounds.width * scale).rounded()),
                                                height: Int((bounds.height * scale).rounded()), fontFamily: fontFamily,
-                                               fontPoints: fontPoints, scale: Double(scale), colors: colors)
+                                               fontPoints: fontPoints, scale: Double(scale),
+                                               colors: configuration.colors)
         options.builtInFonts = Self.builtInFonts
         options.left = Int(padding * scale)
         options.top = Int(padding * scale)
@@ -199,19 +225,19 @@ final class VTTerminalView: NSView, NSTextInputClient {
         options.isBlinkOn = isBlinkOn
         options.composing = markedText.string
         options.pointer = linkHover
-        renderer.draw(options)
+        return options
     }
 
     private var isFocused: Bool { window?.firstResponder === self && window?.isKeyWindow == true }
 
     private func show(_ image: VTScreenRenderer.Image) {
         guard !closed else { return }
-        imageLayer.contentsScale = scale
-        imageLayer.bounds = CGRect(x: 0, y: 0, width: CGFloat(image.surface.width) / scale,
-                                   height: CGFloat(image.surface.height) / scale)
+        imageLayer.contentsScale = image.scale
+        imageLayer.bounds = CGRect(x: 0, y: 0, width: CGFloat(image.surface.width) / image.scale,
+                                   height: CGFloat(image.surface.height) / image.scale)
         imageLayer.position = .zero
         imageLayer.contents = image.surface
-        blink(image.cursorBlinks && isFocused)
+        blink(image.cursorBlinks && isFocused && isSeen)
         // The output may have moved the link away from under the pointer: no hand over plain text then.
         if linkHover != nil, image.pointer == linkHover, !image.pointerIsOnLink { setLinkHover(nil, setCursor: false) }
     }
@@ -243,6 +269,14 @@ final class VTTerminalView: NSView, NSTextInputClient {
         needsDisplay = true
     }
 
+    /// New output: the cursor stays on while a program writes (`Termio.zig`, at most every half second).
+    func outputArrived() {
+        needsDisplay = true
+        guard blinkTimer != nil, Date().timeIntervalSince(blinkRestarted) > 0.5 else { return }
+        blinkRestarted = Date()
+        restartBlinking()
+    }
+
     // MARK: Focus
 
     override func becomeFirstResponder() -> Bool {
@@ -260,6 +294,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         let resigned = super.resignFirstResponder()
         if resigned, !closed {
             session.focus(false)
+            blink(false)
             needsDisplay = true
         }
         return resigned
@@ -586,12 +621,22 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        watchModifiers(window != nil && !closed)
+        watchWindow(window != nil && !closed)
+        guard !closed else { return }
+        if let window {
+            if window.backingScaleFactor != scale { updateFont() }
+            needsDisplay = true
+        } else {
+            // Rebuilding a split tree takes every pane out and back in one turn (#1171).
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { if let self, self.window == nil { self.freeIfUnseen() } }
+            }
+        }
     }
 
-    /// ⌘ pressed or let go over a link shows or hides its underline without a move, in whichever pane the pointer is
+    /// Follows the window while the view is in one. ⌘ pressed or let go over a link shows or hides its underline without a move, in whichever pane the pointer is
     /// (a local monitor: `flagsChanged` goes to the focused view only); leaving the key window hides it.
-    private func watchModifiers(_ on: Bool) {
+    private func watchWindow(_ on: Bool) {
         if let modifierMonitor { NSEvent.removeMonitor(modifierMonitor) }
         keyObservers.forEach(NotificationCenter.default.removeObserver)
         modifierMonitor = nil
@@ -607,8 +652,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
         // The cursor is an outline while the window is not key. Each change draws again.
         let changes: [(NSNotification.Name, (VTTerminalView) -> Void)] = [
             (NSWindow.didBecomeKeyNotification, { $0.restartBlinking() }),
-            (NSWindow.didChangeOcclusionStateNotification, { _ in }),
-            (NSWindow.didResignKeyNotification, { $0.setLinkHover(nil, setCursor: false) }),
+            (NSWindow.didChangeOcclusionStateNotification, { $0.freeIfUnseen() }),
+            (NSWindow.didResignKeyNotification, { $0.blink(false); $0.setLinkHover(nil, setCursor: false) }),
         ]
         keyObservers = changes.map { name, change in
             NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in

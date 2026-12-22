@@ -46,8 +46,11 @@ public final class VTScreenRenderer: @unchecked Sendable {
     }
 
     public struct Image: @unchecked Sendable {
-        /// Display P3, as large as the options asked. Drawn into again once neither the caller nor the screen uses it.
+        /// Display P3, as large as the options asked. Give it to a layer or copy it before the next one comes:
+        /// it is drawn into again once no process uses it (`isInUse`; a mere reference does not count).
         public let surface: IOSurface
+        /// `Options.scale`.
+        public let scale: Double
         /// The cursor is shown and blinks: ask for a frame when its half is over.
         public let cursorBlinks: Bool
         /// `Options.pointer`, and whether it is over a link.
@@ -100,6 +103,12 @@ public final class VTScreenRenderer: @unchecked Sendable {
     private var last: IOSurface?
     private var drawn: (colors: VTColorScheme, rows: [VTRowBuilder.Row], drawings: [VTRowDrawing])?
 
+    /// For tests: rows that were not kept.
+    private(set) var rowsDrawn = 0
+    func sharesFonts(with other: VTScreenRenderer) -> Bool {
+        Self.queue.sync { fonts != nil && fonts?.fonts === other.fonts?.fonts }
+    }
+
     /// `deliver` gets each image on the main thread. Nil without a GPU.
     public init?(session: VTSession, deliver: @escaping @MainActor (Image) -> Void) {
         guard let device = MTLCreateSystemDefaultDevice(), let commands = device.makeCommandQueue() else { return nil }
@@ -116,6 +125,22 @@ public final class VTScreenRenderer: @unchecked Sendable {
             return !isBusy
         }
         if starts { Self.queue.async { self.drawWanted() } }
+    }
+
+    /// An image at once, for a view that shows again and has none left (as cmds does with libghostty, #1171): waits for
+    /// it. Nil when nothing can be shown.
+    public func image(_ options: Options) -> Image? {
+        Self.queue.sync {
+            guard let (image, buffer) = encode(options) else { return nil }
+            buffer.commit()
+            buffer.waitUntilCompleted()
+            return buffer.status == .completed ? image : nil
+        }
+    }
+
+    /// Lets go of the images and the kept rows of a terminal nobody sees.
+    public func releaseImages() {
+        Self.queue.async { (self.surfaces, self.last, self.drawn) = ([], nil, nil) }
     }
 
     private func drawWanted() {
@@ -145,21 +170,22 @@ public final class VTScreenRenderer: @unchecked Sendable {
               let target = target(width: options.width, height: options.height),
               let buffer = commands.makeCommandBuffer() else { return nil }
 
-        var frame = VTMetalRenderer.Frame(columns: screen.columns, rows: drawings(screen.rows, options.colors, fonts),
-                                          background: options.colors.background)
+        var colors = options.colors
+        if screen.reverseColors { swap(&colors.foreground, &colors.background) }
+        var frame = VTMetalRenderer.Frame(columns: screen.columns, rows: drawings(screen.rows, colors, fonts),
+                                          background: colors.background)
         (frame.left, frame.top, frame.minimumContrast) = (options.left, options.top, options.minimumContrast)
         // While text is composed it stands in for the cursor.
         if let cursor = screen.cursor, options.composing.isEmpty,
            let style = VTCursorStyle(shape: screen.cursorShape, standard: options.cursorStyle,
                                      isVisible: screen.cursorVisible, isBlinking: screen.cursorBlinking,
                                      isFocused: options.isFocused, isBlinkOn: options.isBlinkOn),
-           let drawing = fonts.builder.cursor(style, at: cursor.column, in: screen.rows[cursor.row],
-                                              colors: options.colors) {
+           let drawing = fonts.builder.cursor(style, at: cursor.column, in: screen.rows[cursor.row], colors: colors) {
             frame.cursor = (cursor.row, drawing)
         }
         guard fonts.renderer.draw(frame, glyphs: fonts.builder.glyphs, to: target.texture, in: buffer) else { return nil }
         last = target.surface
-        return (Image(surface: target.surface,
+        return (Image(surface: target.surface, scale: options.scale,
                       cursorBlinks: screen.cursor != nil && screen.cursorVisible && screen.cursorBlinking
                           && options.isFocused && options.composing.isEmpty,
                       pointer: options.pointer, pointerIsOnLink: screen.rows.contains { $0.link != nil }), buffer)
@@ -188,6 +214,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
                     return old.drawings[place]
                 }
             }
+            rowsDrawn += 1
             return fonts.builder.draw(row, colors: colors)
         }
         drawn = (colors, rows, drawings)
