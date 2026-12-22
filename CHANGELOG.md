@@ -13,6 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   thread. Measured with Debug builds on a test instance with 9 workspaces, 19 panes and 6 agents reporting once a
   second with an animated title (medians of three 60-second runs): main thread busy 1.14 % → 0.78 %, main-thread
   work per report 0.34 ms → 0.30 ms.
+- Background scan (#1172): the scan behind the sidebar's ports, CPU and memory, branch names, leftover processes and
+  Codex detection (every 2 seconds while an agent works) does less each time. It reads the list of processes in one
+  call instead of one call per process (a process's full name only when it may have changed), and looks at a
+  folder's branch again only when its `.git` files change. What it finds is the same as before. Measured with Debug
+  builds on a test instance with 9 workspaces, 19 panes and 8 working agents (5 runs of 60 s each): the process part
+  of a scan took 5.6 ms instead of 6.9 ms (median), a folder's branch 0.02–0.03 ms instead of 0.2–0.3 ms, and cmds's
+  CPU went from 2.85 % to 2.62 %.
 - Sidebar (#1170): an agent starting or finishing work no longer rebuilds every row of the sidebar. Changes are
   batched per turn of the event loop, only the rows that changed get the costlier work, and a row sets only the
   text, colours and tooltips that differ. While the window is covered or minimized the rows and the footer wait

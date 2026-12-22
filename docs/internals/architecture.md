@@ -268,8 +268,8 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
 
 ### Resource usage
 
-Code: `Workspace/MetadataMonitor.swift`, `SystemSampler.swift`; math in `CmdsCore/ResourceSampling.swift`,
-`ProcessAttribution.swift`.
+Code: `Workspace/MetadataMonitor.swift`, `ProcessScanner.swift`, `SystemSampler.swift`; math in
+`CmdsCore/ResourceSampling.swift`, `ProcessAttribution.swift`, `ProcessTable.swift`, `GitInfo.swift`.
 
 - Every 2 s one background scan finds each workspace's processes and reads their listening ports and
   `proc_pid_rusage`. The pace drops to every 6 s (`CmdsCore/IdleWork.swift` `ScanPace`, #1158) only while cmds is
@@ -301,6 +301,13 @@ Code: `Workspace/MetadataMonitor.swift`, `SystemSampler.swift`; math in `CmdsCor
   hides the environment of Apple platform binaries (`/bin/zsh`, `make`, `git`), so this only covers third-party ones
   (node, python…); (2) its controlling tty, found from each pane's pty foreground process group
   (`TerminalSurface.foregroundProcessGroupID`); (3) its nearest attributed ancestor (detached children).
+- What a scan costs (#1172): the processes come from one `sysctl` (`KERN_PROC_ALL`, `CmdsCore/ProcessTable.swift`)
+  instead of a `proc_pidinfo` call per process; only our user's processes that have not exited are used (the ones
+  `proc_pidinfo` describes to us). A process's full name and `KERN_PROCARGS2` facts are read once per program it runs
+  (`ProcessFactsCache`, per pid + start time): again when its short name (`p_comm`) changes, and its full name is read
+  every scan while the short name fills all 16 bytes (it may be cut). Ports and usage are still read every scan, only
+  for our workspaces' processes. Branch, project and worktree root per folder come from `GitInfoCache`: a `stat` of
+  each `.git` entry `GitInfo` tries and of the `HEAD` it leads to, and a full read only when one of them changed.
 - Workspace CPU = growth of own + reaped-children CPU time (catches processes that start and exit between scans) over
   wall time, Activity Monitor style (100 % = one core, capped at all cores); memory = sum of `ri_phys_footprint`.
 - Mac-wide: `host_statistics` CPU ticks (0–100 % of all cores); memory used = app (internal − purgeable) + wired +

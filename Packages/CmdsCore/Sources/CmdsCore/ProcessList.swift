@@ -309,6 +309,13 @@ public struct ProcessOrigins: Sendable {
         origins = origins.filter { alive.contains($0.key) }
     }
 
+    /// Forgets processes that no longer exist (`isAlive` false).
+    public mutating func keep(where isAlive: (Key) -> Bool) {
+        if origins.keys.contains(where: { !isAlive($0) }) {
+            origins = origins.filter { isAlive($0.key) }
+        }
+    }
+
     public var count: Int { origins.count }
 }
 
