@@ -316,7 +316,11 @@ Code: `Workspace/MetadataMonitor.swift`, `ProcessScanner.swift`, `SystemSampler.
   compressed pages (Activity Monitor's "Memory Used"); pressure = `kern.memorystatus_vm_pressure_level` (1 normal,
   2 warning, 4 critical).
 - Updates go through `AppController.usageChanges`, not `changes`: only the usage labels redraw (no reloads, session
-  saves or socket events).
+  saves or socket events). Measured for #1179 (20 workspaces with working stand-in agents, PerfProbe `usage.*`):
+  applying a sample costs about 0.01 ms, the consumers about 0.05 ms per sample while the sidebar is not seen (the
+  phone, the Dashboard and the menu bar menu only act while connected or open). While the sidebar is seen its rows
+  take about 3–4 ms per sample, almost all of it the agent tooltips (`WorkspaceCellView.updateAgent`), which change
+  with every status report; left for a follow-up (built when shown instead of per sample).
 
 ### Agent usage
 

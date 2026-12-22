@@ -9,6 +9,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Claude limits (#1179): looking for limit messages on the screens of Claude Code panes, every 2 seconds while agents
+  work, takes much less of the app's main thread. A screen is read in one go instead of row by row where that gives
+  the same answer, and each pane remembers the lines it already checked, so only new lines are looked at. The same
+  messages are found at the same time as before. Measured with Debug builds (optimised) on a test instance with 20
+  workspaces, each with a stand-in agent printing a working line 4 times a second (medians of three 60-second runs,
+  the builds alternated, range in brackets; this Mac was busy with other builds, which the ranges show): per scan,
+  6.3 ms → 2.4 ms (5.3–12.8 → 1.7–3.1) when the screens never mention a limit, and 47 ms → 14 ms (21–139 → 5.6–38)
+  when they show lines with the word "limit" in them (code, tool output), which before matched every such line
+  against the limit messages on every scan. Applying the CPU and memory figures was already cheap (about 0.1 ms per
+  scan) and is unchanged.
 - Agent activity (#1173): a busy agent's animated title and its status reports take less of the app's main
   thread. Measured with Debug builds on a test instance with 9 workspaces, 19 panes and 6 agents reporting once a
   second with an animated title (medians of three 60-second runs): main thread busy 1.14 % → 0.78 %, main-thread
