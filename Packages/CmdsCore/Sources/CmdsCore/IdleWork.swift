@@ -1,6 +1,6 @@
 import Foundation
 
-/// A value made again only when what it is made from changes (#1158: the sidebar's agent and limits tooltips).
+/// A value made again only when what it is made from changes (#1158: the sidebar footer's limits tooltip).
 public struct Memo<Key: Equatable, Value> {
     private var key: Key?
     private var value: Value?
