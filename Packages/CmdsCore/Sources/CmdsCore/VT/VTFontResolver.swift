@@ -20,16 +20,16 @@ public enum VTFontStyle: Hashable, Sendable, CaseIterable {
 }
 
 /// Which font draws a character (#1047 stage 4 step 1), chosen as libghostty's `font/CodepointResolver.zig` chooses
-/// for a style: that style's faces of the font family, then, as for the regular style, the faces already in the
-/// collection in the order they were added (the primary font first),
+/// for a style. A bold or italic character first tries the family's face of that style. Then, and for the regular
+/// style, come the faces already in the collection in the order they were added (the primary font, Apple Color Emoji),
 /// then a fallback found as `font/discovery.zig` finds one on macOS — for the CJK unified ideographs the font Core
 /// Text picks with `CTFontCreateForString` (it follows the system's languages), otherwise every installed font that
 /// has the character, ranked as libghostty ranks them, and Core Text's pick only when no font has it (never
 /// LastResort). A fallback face is sized so its ideograph width (else its x height, cap height or line height)
 /// matches the primary font's, as `Collection.scaleFactor` does with `.ic_width`.
 ///
-/// A family without a bold or italic face gets one made from its regular face (`Collection.completeStyles`): italic by
-/// slanting it, bold by stroking its outlines when it is drawn.
+/// A family without a bold or italic face gets one made (`Collection.completeStyles`): italic by slanting the regular
+/// face, bold by stroking its outlines when it is drawn, bold italic from the real bold or else the italic face.
 ///
 /// The presentation is the character's own (emoji presentation from Unicode) unless one is asked for (VS15/VS16);
 /// the primary font has a character whatever its presentation, a fallback only in the right one; when nothing has it
@@ -88,6 +88,12 @@ public final class VTFontResolver {
         faces = [Face(font: primary, isFallback: false, color: ColorState(font: primary))]
         primaryMetrics = VTFaceMetrics(font: primary)
         discover = VTFontResolver.discoverFallback
+        // Always there, at the primary's size (`SharedGridSet.collection`): preferred to other emoji fonts, and what a
+        // character without any text glyph is drawn with whatever was drawn before.
+        let emoji = CTFontCreateWithName("Apple Color Emoji" as CFString, CTFontGetSize(primary), nil)
+        if (CTFontCopyFamilyName(emoji) as String) == "Apple Color Emoji" {
+            faces.append(Face(font: emoji, isFallback: true, color: ColorState(font: emoji)))
+        }
     }
 
     /// The face for `codepoint` (its index in `faces`) and the glyph there; nil when no font has it. A character the
@@ -110,7 +116,7 @@ public final class VTFontResolver {
 
     private func findStyled(_ codepoint: UInt32, _ style: VTFontStyle, presentation: VTPresentation?) -> Int? {
         let face = styledFace(style).face
-        let mode: Mode = presentation.map { .explicit($0) } ?? .byDefault(Self.defaultPresentation(codepoint))
+        let mode = Self.mode(codepoint, presentation)
         if has(faces[face], codepoint, mode) { return face }
         return resolve(codepoint, presentation: presentation)?.faceIndex
     }
@@ -166,8 +172,12 @@ public final class VTFontResolver {
         case explicit(VTPresentation), byDefault(VTPresentation), any
     }
 
+    private static func mode(_ codepoint: UInt32, _ presentation: VTPresentation?) -> Mode {
+        presentation.map { .explicit($0) } ?? .byDefault(defaultPresentation(codepoint))
+    }
+
     private func find(_ codepoint: UInt32, presentation: VTPresentation?) -> Int? {
-        let mode: Mode = presentation.map { .explicit($0) } ?? .byDefault(Self.defaultPresentation(codepoint))
+        let mode = Self.mode(codepoint, presentation)
         if let index = collectionIndex(codepoint, mode) { return index }
         let wanted: VTPresentation
         switch mode {
@@ -253,9 +263,7 @@ public final class VTFontResolver {
 
     /// Fallback candidates for `codepoint`, best first.
     static func discoverFallback(_ codepoint: UInt32, _ primary: CTFont, _ points: Double) -> [CTFontDescriptor] {
-        if (0x4E00...0x9FFF).contains(codepoint) {
-            return forString(codepoint, primary).map { [$0] } ?? []
-        }
+        if (0x4E00...0x9FFF).contains(codepoint), let pick = forString(codepoint, primary) { return [pick] }
         let found = matching(codepoint, size: points)
         if found.isEmpty { return forString(codepoint, primary).map { [$0] } ?? [] }
         return found

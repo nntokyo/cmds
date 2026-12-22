@@ -258,7 +258,9 @@ public struct VTFontMetrics: Equatable, Sendable {
     /// The metrics of the regular face of `family` (as Settings › Terminal font names it) at `points` × `scale`
     /// pixels.
     public init(family: String, points: Double, scale: Double) {
-        let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
+        // The face the resolver draws with.
+        let descriptor = VTFontResolver.matching(family: family, style: .regular, size: points).first
+            ?? CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
         self.init(VTFaceMetrics(font: CTFontCreateWithFontDescriptor(descriptor, CGFloat(points * scale), nil)))
     }
 }

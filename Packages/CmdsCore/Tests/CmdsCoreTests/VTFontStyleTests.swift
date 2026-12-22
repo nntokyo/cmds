@@ -16,12 +16,13 @@ final class VTFontStyleTests: XCTestCase {
     func testAFamilyWithEveryStyle() throws {
         let r = try resolver("Menlo")
         XCTAssertEqual(try name(r, 0x41, .regular), "Menlo-Regular")
-        XCTAssertEqual(r.faces.count, 1, "other styles are looked for when needed")
+        XCTAssertEqual(r.faces.count, 2, "with the emoji face; other styles are looked for when needed")
         XCTAssertEqual(try name(r, 0x41, .bold), "Menlo-Bold")
         XCTAssertEqual(try name(r, 0x41, .italic), "Menlo-Italic")
         XCTAssertEqual(try name(r, 0x41, .boldItalic), "Menlo-BoldItalic")
-        XCTAssertEqual(r.faces.count, 4)
-        XCTAssertTrue(r.faces.allSatisfy { $0.syntheticBold == nil && !$0.isFallback })
+        XCTAssertEqual(r.faces.count, 5)
+        XCTAssertTrue(r.faces.allSatisfy { $0.syntheticBold == nil })
+        XCTAssertEqual(r.faces.map(\.isFallback), [false, true, false, false, false])
         XCTAssertTrue(r.faces.allSatisfy { CTFontGetSize($0.font) == 26 })
     }
 
@@ -39,7 +40,7 @@ final class VTFontStyleTests: XCTestCase {
     }
 
     func testBoldItalicIsMadeFromARealBold() throws {
-        // Andale Mono has only a regular face; PT Mono a bold one but no italic.
+        // PT Mono has a bold face but no italic one.
         let r = try resolver("PT Mono")
         try XCTSkipUnless(try name(r, 0x41, .bold) == "PTMono-Bold", "PT Mono Bold not installed")
         let found = try XCTUnwrap(r.resolve(0x41, style: .boldItalic)), face = r.faces[found.faceIndex]
@@ -54,17 +55,39 @@ final class VTFontStyleTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(r.faces[found.faceIndex].syntheticBold), 2, accuracy: 1e-9)
     }
 
-    /// A character the family lacks comes from the same regular fallback in every style, and the family's bold face
-    /// is never taken for a regular character.
+    /// A character the family lacks comes from the same regular fallback in every style.
     func testFallbackIsTheRegularOne() throws {
         let r = try resolver("Menlo")
         _ = r.resolve(0x41, style: .bold)
-        let smile = r.resolve(0x1F600)?.faceIndex, kanji = r.resolve(0x6C34)?.faceIndex
+        let smile = try XCTUnwrap(r.resolve(0x1F600)).faceIndex, kanji = try XCTUnwrap(r.resolve(0x6C34)).faceIndex
+        XCTAssertTrue(r.faces[smile].isFallback && r.faces[kanji].isFallback)
         for style in VTFontStyle.allCases {
             XCTAssertEqual(r.resolve(0x1F600, style: style)?.faceIndex, smile)
             XCTAssertEqual(r.resolve(0x6C34, style: style)?.faceIndex, kanji)
         }
-        XCTAssertEqual(r.resolve(0x42)?.faceIndex, 0)
+    }
+
+    /// A character only the style's face has is not drawn with it in the regular style.
+    func testAStyledFaceIsNotUsedForRegularText() throws {
+        // Monaco with Menlo's bold: a character Menlo Bold has and Monaco and the emoji font lack.
+        let monaco = CTFontCreateWithName("Monaco" as CFString, 26, nil)
+        let bold = CTFontCreateWithName("Menlo-Bold" as CFString, 26, nil)
+        let r = VTFontResolver(primary: monaco, points: 13, family: "Menlo")
+        r.discover = { _, _, _ in [] }
+        let only = try XCTUnwrap((UInt32(0x2100)...0x2BFF).first { codepoint in
+            VTFontResolver.glyph(bold, codepoint) != nil
+                && r.faces.allSatisfy { VTFontResolver.glyph($0.font, codepoint) == nil }
+        })
+        XCTAssertEqual(try name(r, only, .bold), "Menlo-Bold")
+        XCTAssertNil(r.resolve(only))
+    }
+
+    func testMetricsAreOfTheFaceDrawn() throws {
+        for family in ["Menlo", "Monaco", "PT Mono", "Courier New"] {
+            let r = try resolver(family)
+            XCTAssertEqual(VTFontMetrics(family: family, points: 13, scale: 2),
+                           VTFontMetrics(VTFaceMetrics(font: r.faces[0].font)), family)
+        }
     }
 
     func testUnknownFamily() {
@@ -85,6 +108,9 @@ final class VTFontStyleTests: XCTestCase {
         XCTAssertGreaterThan(Double(ink(bold)), Double(ink(regular)) * 1.2)
         XCTAssertGreaterThan(italic.region.width, regular.region.width)
         XCTAssertEqual(Double(ink(italic)), Double(ink(regular)), accuracy: Double(ink(regular)) * 0.1)
+        for style in VTFontStyle.allCases {
+            XCTAssertEqual(cache.glyph(for: 0x20, style: style)?.isEmpty, true, "a space in \(style)")
+        }
         // A sprite is the same in every style.
         XCTAssertEqual(cache.glyph(for: 0x2500, style: .bold), cache.glyph(for: 0x2500))
     }

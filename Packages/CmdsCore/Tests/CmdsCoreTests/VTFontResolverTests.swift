@@ -20,7 +20,7 @@ final class VTFontResolverTests: XCTestCase {
         // A text-presentation character the primary font has, even when emoji is asked for: the primary font has a
         // character in any presentation only by default; asked explicitly, Menlo's glyph is not a colour glyph.
         XCTAssertEqual(r.resolve(0x2502)?.faceIndex, 0, "box drawing is in Menlo")
-        XCTAssertEqual(r.faces.count, 1)
+        XCTAssertEqual(r.faces.count, 2, "and Apple Color Emoji, there from the start")
     }
 
     func testEmojiFromAColourFont() throws {
@@ -71,13 +71,12 @@ final class VTFontResolverTests: XCTestCase {
 
     func testDiscoveredFaceMustHaveThePresentation() throws {
         let r = try menlo()
-        // Discovery offers only the emoji font for a text request: it is skipped, and with no face for any
-        // presentation the character has none.
+        // Discovery offers only an emoji font for a text request: it is skipped, and the character is drawn in any
+        // presentation, by Apple Color Emoji, whatever was asked for before.
         let emojiFont = CTFontCreateWithName("AppleColorEmoji" as CFString, 12, nil)
         r.discover = { _, _, _ in [CTFontCopyFontDescriptor(emojiFont)] }
-        XCTAssertNil(r.resolve(0x2B50, presentation: .text))
-        XCTAssertEqual(r.faces.count, 1)
-        // Asked for emoji, it is taken; after that the text request falls back to any presentation and finds it.
+        XCTAssertEqual(r.resolve(0x2B50, presentation: .text)?.faceIndex, 1)
+        XCTAssertEqual(r.faces.count, 2)
         XCTAssertEqual(r.resolve(0x2B50, presentation: .emoji)?.faceIndex, 1)
         XCTAssertEqual(r.resolve(0x1F680, presentation: .text)?.faceIndex, 1, "U+1F680 in no text face here")
     }

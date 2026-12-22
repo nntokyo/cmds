@@ -179,15 +179,19 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      with the character ranked by libghostty's `Score` (has it, monospace, style, glyph count) and Core Text's pick
      only when none has it, never LastResort; then any presentation. Emoji presentation comes from Unicode unless
      VS15/VS16 asks; colour glyphs are an `sbix` table or the glyphs in `SVG `. A fallback face is sized so its
-     ideograph width (else x height, cap height, line height) matches the primary font's in ems. Not yet: codepoint
-     overrides from the config.
+     ideograph width (else x height, cap height, line height) matches the primary font's in ems; Apple Color Emoji
+     is there from the start at the primary's size, before any other emoji font. Different from libghostty: an
+     explicit presentation is checked on the glyph also in a face not used yet, not on the font's colour trait. Not
+     yet: codepoint overrides from the config.
      Bold, italic and bold italic cells (`VTFontStyle`) use the family's own face of that style, the best of those
      Core Text lists for it by the same `Score`, looked for when first needed. A family without one gets it made as
      `Collection.completeStyles` makes it: italic slanted by about 15°, bold by stroking the outlines (points / 14
      pixels, at least 1), bold italic from the real bold face or else from the italic one. A character the style's
      face does not have is drawn in the regular style. Different from libghostty: its built-in fonts (JetBrains Mono
-     and the Nerd Font symbols, tried after the family) are not in cmds, and `font-synthetic-style`,
-     `font-style-*` and the per-style families of the config are not read.
+     and the Nerd Font symbols, tried after the family) are not in cmds; `font-synthetic-style`, `font-style-*`,
+     `font-variation*` and the per-style families of the config are not read; a made bold space is empty rather than
+     a blank bitmap; an emoji family without letters is used as it is for bold and italic. As in libghostty, sharp
+     corners of a made bold can be cut by a fraction of a pixel at the bitmap's edge from about 15 pt up.
 5. **Switch-over**: Settings › Advanced › Terminal engine (libghostty | cmds, experimental), for new panes. Both
    engines run side by side in daily use. Once there is a week without a regression, the new engine becomes the
    default; one release after that, GhosttyKit and `vendor/ghostty` are removed.

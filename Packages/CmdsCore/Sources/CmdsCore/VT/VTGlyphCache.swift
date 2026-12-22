@@ -144,8 +144,9 @@ public final class VTGlyphCache {
         var glyph = glyph
         var rect = CTFontGetBoundingRectsForGlyphs(face.font, .horizontal, &glyph, nil, 1)
         let isColor = face.isColorGlyph(glyph)
-        // The stroke of a made bold adds half its width on each edge; bitmaps are not stroked.
-        let stroke = isColor && face.hasBitmapGlyphs ? nil : face.syntheticBold
+        // The stroke of a made bold adds half its width on each edge; bitmaps are not stroked, and there is none
+        // around nothing (libghostty stores a blank bitmap for a made bold space).
+        let stroke = rect.isEmpty || isColor && face.hasBitmapGlyphs ? nil : face.syntheticBold
         if let stroke { rect = rect.insetBy(dx: -stroke / 2, dy: -stroke / 2) }
         // No outline, or one too small to show.
         guard rect.width >= 0.25, rect.height >= 0.25, rect.width.isFinite, rect.height.isFinite else { return .empty }
