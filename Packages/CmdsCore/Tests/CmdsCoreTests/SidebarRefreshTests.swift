@@ -59,7 +59,7 @@ final class SidebarRefreshTests: XCTestCase {
         expected.note("w2")
         XCTAssertEqual(gate.flush(seen: true), .apply(expected))
         // Nothing left after.
-        XCTAssertEqual(gate.flush(seen: true), SidebarRefreshGate.Action.none)
+        XCTAssertEqual(gate.flush(seen: true), SidebarRefreshGate.Action.idle)
     }
 
     func testStructuralChangeAppliesEvenUnseen() {
@@ -78,7 +78,7 @@ final class SidebarRefreshTests: XCTestCase {
 
     func testNothingPendingDoesNothing() {
         var gate = SidebarRefreshGate()
-        XCTAssertEqual(gate.flush(seen: true), SidebarRefreshGate.Action.none)
-        XCTAssertEqual(gate.flush(seen: false), SidebarRefreshGate.Action.none)
+        XCTAssertEqual(gate.flush(seen: true), SidebarRefreshGate.Action.idle)
+        XCTAssertEqual(gate.flush(seen: false), SidebarRefreshGate.Action.idle)
     }
 }

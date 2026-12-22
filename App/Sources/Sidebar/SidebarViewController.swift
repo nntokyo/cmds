@@ -297,6 +297,9 @@ final class SidebarViewController: NSViewController {
         // Accounts added, removed, reordered or limited: the account buttons at once, not at the next sample (#296).
         NotificationCenter.default.addObserver(self, selector: #selector(accountsChanged),
                                                name: AppController.accountsDidChange, object: nil)
+        // The accent colour changed (System Settings): the working dots and other layer colours are resolved again.
+        NotificationCenter.default.addObserver(self, selector: #selector(systemColorsChanged),
+                                               name: NSColor.systemColorsDidChangeNotification, object: nil)
         let column = NSTableColumn(identifier: .init("workspace"))
         tableView.addTableColumn(column)
         tableView.headerView = nil
@@ -502,6 +505,12 @@ final class SidebarViewController: NSViewController {
         updateUsage()
     }
 
+    @objc private func systemColorsChanged() {
+        guard isViewLoaded else { return }
+        tableView.reloadData()
+        syncSelection(scroll: false)
+    }
+
     @objc private func compactClicked() {
         onToggleCompact?()
     }
@@ -614,15 +623,18 @@ final class SidebarViewController: NSViewController {
     private func runScheduledRefresh() {
         PerfProbe.measure("window.sidebarReload") {
             let newRows = computeRows()
-            if case .apply(let dirty) = refreshGate.run(seen: isSeen, structural: newRows != rows) {
-                refresh(dirty, newRows: newRows)
+            switch refreshGate.run(seen: isSeen, structural: newRows != rows) {
+            case .apply(let dirty): refresh(dirty, newRows: newRows)
+            // Covered: the rows wait, but the selection and its scroll position follow at once, as before (cheap).
+            case .wait: syncSelection(scroll: true)
+            case .idle: break
             }
         }
     }
 
-    /// Brings `dirty`'s rows up to date. A change to which rows there are reloads the table; otherwise every row's
-    /// model is compared (a row sets only what changed, `WorkspaceCellView.configure`) and the usage and agent lines
-    /// and heights are made again only for the rows of the workspaces that changed.
+    /// Brings the rows up to date. A change to which rows there are reloads the table; otherwise every row's model is
+    /// compared, also of rows not in `dirty` (a row sets only what changed, `WorkspaceCellView.configure`), and the
+    /// usage and agent lines and heights are made again only for `dirty`'s rows and rows whose model changed.
     private func refresh(_ dirty: SidebarDirtyRows, newRows: [Row]? = nil) {
         let newRows = newRows ?? computeRows()
         if newRows != rows {
@@ -638,11 +650,14 @@ final class SidebarViewController: NSViewController {
             let settings = WorkspaceCellView.Settings.current
             let width = tableView.bounds.width
             var indexes: [ObjectIdentifier: Int] = [:]
-            for (index, workspace) in controller.workspaces.enumerated() { indexes[ObjectIdentifier(workspace)] = index }
+            for (index, workspace) in controller.workspaces.enumerated() {
+                indexes[ObjectIdentifier(workspace)] = index
+            }
             var changed = IndexSet()
             for (row, item) in rows.enumerated() {
                 if case .named(let name) = item {
-                    (tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NamedGroupHeaderView).map { configureHeader($0, name) }
+                    let header = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NamedGroupHeaderView
+                    header.map { configureHeader($0, name) }
                     continue
                 }
                 guard let id = item.workspaceID, let workspace = controller.workspace(id: id) else { continue }
@@ -652,11 +667,14 @@ final class SidebarViewController: NSViewController {
                 if let cell = cell as? WorkspaceCellView {
                     cell.indent = indent(of: workspace)
                     // A row whose model changed without a change of its own is measured again too.
-                    if cell.configure(with: workspace, index: index, settings: settings, usage: isDirty) { isDirty = true }
+                    if cell.configure(with: workspace, index: index, settings: settings, usage: isDirty) {
+                        isDirty = true
+                    }
                 } else if let cell = cell as? CompactWorkspaceCellView, isDirty {
                     cell.configure(with: workspace, index: index)
                 }
-                if isDirty, !isCompact, rowHeights[id] != WorkspaceCellView.height(for: workspace, width: width - indent(of: workspace), settings: settings) {
+                if isDirty, !isCompact, rowHeights[id] != WorkspaceCellView.height(
+                    for: workspace, width: width - indent(of: workspace), settings: settings) {
                     changed.insert(row)
                 }
             }
@@ -699,17 +717,15 @@ final class SidebarViewController: NSViewController {
             footerStale = true
             return
         }
+        // Seen: also the state changes that waited while it was not, should the occlusion notification have come
+        // before the window was visible again.
+        applyPendingChanges()
         updateRowUsage()
         updateFooterUsage()
     }
 
-    private struct NextRunKey: Equatable {
-        var schedules: [Schedule]
-        var second: Int
-    }
-    private var nextRunHints = Memo<NextRunKey, ScheduleText.NextRunHint?>()
-
-    /// Rows not brought up to date while the window was not seen (`updateUsage`).
+    /// Rows not brought up to date while the window was not seen (`updateUsage`). Samples are kept apart from the
+    /// state changes' `refreshGate`: a sample touches every row's usage line and the footer, never a row's model.
     private var rowsStale = false
     /// The footer, likewise.
     private var footerStale = false
@@ -717,11 +733,15 @@ final class SidebarViewController: NSViewController {
     /// The window shows again (`MainWindowController`), or a debug reader is about to read a row: the state changes
     /// and samples that came while it was not seen.
     func updateRowsIfStale() {
+        applyPendingChanges()
+        if rowsStale { updateRowUsage() }
+        if footerStale { updateFooterUsage() }
+    }
+
+    private func applyPendingChanges() {
         if case .apply(let dirty) = refreshGate.flush(seen: true) {
             PerfProbe.measure("window.sidebarReload") { refresh(dirty) }
         }
-        if rowsStale { updateRowUsage() }
-        if footerStale { updateFooterUsage() }
     }
 
     private func updateRowUsage() {
@@ -741,12 +761,7 @@ final class SidebarViewController: NSViewController {
         let keepAwake = KeepAwakeManager.shared.status
         compactFooter.update(keepAwake: keepAwake)
         usageFooter.update(keepAwake: keepAwake)
-        let schedules = controller.scheduleRunner.schedules, now = Date()
-        // Its text changes with the schedules and the time (to the second at most).
-        let hint = nextRunHints.value(for: NextRunKey(schedules: schedules, second: Int(now.timeIntervalSince1970))) {
-            ScheduleText.nextRunHint(schedules, now: now)
-        }
-        usageFooter.update(nextSchedule: hint)
+        usageFooter.update(nextSchedule: ScheduleText.nextRunHint(controller.scheduleRunner.schedules))
         usageFooter.update(leftovers: controller.leftoverProcesses())
         if isCompact {
             compactFooter.update(sample: controller.systemSample)
@@ -866,8 +881,8 @@ final class SidebarViewController: NSViewController {
     /// The row's × and the context menu: asks first while an agent is still around in the workspace, and offers to
     /// remove a worktree cmds created for it (WorktreeCloseAlert).
     #if DEBUG
-    /// For `debug.offscreen_snapshot` `sidebar`: the table of rows as drawn now, after a reload of every row (`asIs`: as
-    /// the state changes left them, with only what waits for the window to be seen applied, #1170).
+    /// For `debug.offscreen_snapshot` `sidebar`: the table of rows as drawn now, after a reload of every row
+    /// (`asIs`: as the state changes left them, with only what waits for the window to be seen applied, #1170).
     func debugRowsSnapshot(dark: Bool, asIs: Bool = false) -> Data? {
         if asIs { updateRowsIfStale() } else { reload() }
         tableView.layoutSubtreeIfNeeded()

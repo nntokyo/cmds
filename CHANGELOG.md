@@ -10,13 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Sidebar (#1170): an agent starting or finishing work no longer rebuilds every row of the sidebar. Changes are
-  gathered and shown once per screen update, only the rows that changed are touched, and a row sets only the text,
-  colours and tooltips that differ. While the window is covered or minimized the rows and the footer wait and catch
-  up as soon as it shows. The sidebar looks the same as before in Light and Dark. Measured on a test instance with
-  9 workspaces, 19 panes and 6 agents changing state about 6 times a second: the sidebar's main-thread work per
-  change went from about 3.8 ms to 0.3 ms with the window in view and to almost nothing while covered; the app's
-  main thread was busy 2.5 % instead of 5.2 % (1.1 % instead of 5.2 % while covered), and its CPU went from about
-  7 % to 5.5 % (3.3 % while covered).
+  batched per turn of the event loop, only the rows that changed get the costlier work, and a row sets only the
+  text, colours and tooltips that differ. While the window is covered or minimized the rows and the footer wait
+  (the selection still follows) and catch up as soon as it shows. In off-screen comparisons the sidebar draws the
+  same as before in Light and Dark. Measured on a test instance with 9 workspaces, 19 panes and 6 agents changing
+  state about 6 times a second: the sidebar's main-thread work per change went from about 3.8 ms to 0.3 ms with the
+  window in view and to almost nothing while covered; the app's main thread was busy 2.5 % instead of 5.2 % (1.1 %
+  instead of 5.2 % while covered), and its CPU went from about 7 % to 5.5 % (3.3 % while covered).
 
 ### Fixed
 

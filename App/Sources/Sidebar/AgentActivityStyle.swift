@@ -4,28 +4,27 @@ import CmdsCore
 /// How a workspace's agent state looks in the sidebar (full rows and the compact rail).
 @MainActor
 enum AgentActivityStyle {
-    enum Badge: Hashable {
+    enum Badge: Equatable {
         case working, needsInput, done, idle, stopped
 
-        /// Looked up once per state (#1170: the sidebar asks on every refresh).
-        @MainActor var text: String {
-            if let text = Self.texts[self] { return text }
-            let text = localizedText
-            Self.texts[self] = text
-            return text
-        }
-
-        @MainActor private static var texts: [Badge: String] = [:]
-
-        private var localizedText: String {
+        /// Looked up once (#1170: the sidebar asks on every refresh).
+        var text: String {
             switch self {
-            case .working: return String(localized: "Working", comment: "sidebar agent state: the agent is busy")
-            case .needsInput: return String(localized: "Needs Input", comment: "sidebar agent state: waiting for the user's answer or permission")
-            case .done: return String(localized: "Done", comment: "an agent or subagent finished")
-            case .idle: return String(localized: "Idle", comment: "sidebar agent state: waiting for the next prompt")
-            case .stopped: return String(localized: "Stopped", comment: "sidebar agent state: the agent exited")
+            case .working: return Self.workingText
+            case .needsInput: return Self.needsInputText
+            case .done: return Self.doneText
+            case .idle: return Self.idleText
+            case .stopped: return Self.stoppedText
             }
         }
+
+        private static let workingText = String(localized: "Working", comment: "sidebar agent state: the agent is busy")
+        private static let needsInputText = String(localized: "Needs Input",
+                                                   comment: "sidebar agent state: waiting for the user's answer or permission")
+        private static let doneText = String(localized: "Done", comment: "an agent or subagent finished")
+        private static let idleText = String(localized: "Idle",
+                                             comment: "sidebar agent state: waiting for the next prompt")
+        private static let stoppedText = String(localized: "Stopped", comment: "sidebar agent state: the agent exited")
 
         var color: NSColor {
             switch self {

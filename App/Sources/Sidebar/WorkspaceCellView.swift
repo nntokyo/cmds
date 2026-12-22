@@ -256,14 +256,22 @@ final class WorkspaceCellView: NSTableCellView {
     required init?(coder: NSCoder) { fatalError() }
 
     /// Attributed strings are built when the cell may not be in the window yet (other appearance); rebuild them
-    /// once it is (right after the table put it there: rows are no longer filled in again on every state change, #1170).
+    /// once it is (right after the table put it there: rows are no longer filled in again on every state change,
+    /// #1170).
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         agentKey = nil
         usageKey = nil
         spinnerVisibility.follow(window)
-        if window != nil { scheduleReapply() }
+        // Only a window it was not filled in for (its first, or another one, with another appearance): a cell the
+        // table recycles within its window was just filled in by `tableView(_:viewFor:)`.
+        if let window, window !== appliedWindow {
+            appliedWindow = window
+            scheduleReapply()
+        }
     }
+
+    private weak var appliedWindow: NSWindow?
 
     /// The spinner while the agent works and the window is seen. Unseen, the working (accent) dot takes its place, as
     /// in a picture of the row (`debug.sidebar_row`); the dot of the other states otherwise.
@@ -431,7 +439,8 @@ final class WorkspaceCellView: NSTableCellView {
             let others = Set(ssh.compactMap { $0.ssh?.launch.host }).subtracting([session.launch.host]).count
             host = Model.Host(label: session.launch.label, otherHosts: others, connected: session.connected)
         }
-        let branch = Model.Branch(name: workspace.gitBranch, isRemote: workspace.isRemote, summary: workspace.gitSummary,
+        let branch = Model.Branch(name: workspace.gitBranch, isRemote: workspace.isRemote,
+                                  summary: workspace.gitSummary,
                                   pullRequest: settings.pullRequest ? workspace.pullRequest : nil,
                                   overlaps: workspace.gitOverlaps,
                                   overlapTitles: workspace.gitOverlaps.isEmpty ? [:] : workspace.gitOverlapTitles)
@@ -439,12 +448,13 @@ final class WorkspaceCellView: NSTableCellView {
                      badge: badge, working: AgentActivityStyle.isWorking(workspace), attention: workspace.attention,
                      activity: workspace.agentActivity, subagents: subagents, topic: topic, directory: directory,
                      showsDirectory: settings.directory, host: host, branch: branch,
-                     showsBranch: showsBranch(workspace, settings), progress: workspace.progress, ports: workspace.ports,
+                     showsBranch: showsBranch(workspace, settings), progress: workspace.progress,
+                     ports: workspace.ports,
                      showsPorts: showsPorts(workspace, settings), showsUsage: showsUsage(workspace, settings),
                      showsAgent: showsAgent(workspace, settings),
-                     showsStatusRow: badge != nil || topic != nil || (workspace.workingDirectory != nil && settings.directory)
-                        || subagents > 0,
-                     notification: notificationText(workspace, settings), notificationLevel: workspace.notificationLevel)
+                     showsStatusRow: showsStatusRow(workspace, settings),
+                     notification: notificationText(workspace, settings),
+                     notificationLevel: workspace.notificationLevel)
     }
 
     /// The model last applied (nil: set everything on the next `configure`).
@@ -473,7 +483,8 @@ final class WorkspaceCellView: NSTableCellView {
     }
 
     /// Sets everything again from the workspace: the row's background or appearance changed, or it moved to a window
-    /// (attributed strings and colours are made again for it).
+    /// (attributed strings and colours are made again for it). About as much as a row's share of master's reload on
+    /// every state change, but only on a selection, appearance or window change of this row.
     @MainActor
     private func reapply() {
         applied = nil
@@ -505,7 +516,8 @@ final class WorkspaceCellView: NSTableCellView {
         }
         if changed(\.title) { titleLabel.stringValue = model.title }
         if changed(\.shortcut) { shortcutLabel.stringValue = model.shortcut }
-        if changed(\.badge) || changed(\.working) || changed(\.attention) || changed(\.activity) || changed(\.subagents) {
+        if changed(\.badge) || changed(\.working) || changed(\.attention) || changed(\.activity)
+            || changed(\.subagents) {
             applyState(workspace, model)
         }
         if changed(\.topic) || changed(\.directory) {
@@ -646,11 +658,6 @@ final class WorkspaceCellView: NSTableCellView {
     }
 
     /// A success, warning or error in its colour (#174 G21); other text brighter while the ring is lit.
-    @MainActor
-    static func notificationColor(_ workspace: Workspace) -> NSColor {
-        notificationColor(level: workspace.notificationLevel, attention: workspace.attention)
-    }
-
     static func notificationColor(level: NotificationLevel, attention: Bool) -> NSColor {
         switch level {
         case .success: return .systemGreen
@@ -871,7 +878,8 @@ final class WorkspaceCellView: NSTableCellView {
         }
     }
 
-    private static let measuringToolTip = String(localized: "CPU and memory of the processes in this workspace's terminals (measuring…)")
+    private static let measuringToolTip =
+        String(localized: "CPU and memory of the processes in this workspace's terminals (measuring…)")
 
     private static func usageText(cpu: String, memory: String, busy: Bool) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
@@ -894,7 +902,8 @@ final class WorkspaceCellView: NSTableCellView {
     @MainActor
     private static func hostText(_ host: Model.Host?) -> NSAttributedString {
         guard let host else { return NSAttributedString() }
-        let text = symbolText("network", host.label + (host.otherHosts > 0 ? "  +\(host.otherHosts)" : "")).mutableCopy() as! NSMutableAttributedString
+        let label = host.label + (host.otherHosts > 0 ? "  +\(host.otherHosts)" : "")
+        let text = NSMutableAttributedString(attributedString: symbolText("network", label))
         if !host.connected {
             text.append(NSAttributedString(string: disconnectedText, attributes: [
                 .font: detailFont, .foregroundColor: NSColor.systemOrange]))
@@ -907,7 +916,8 @@ final class WorkspaceCellView: NSTableCellView {
     /// `⑂ main  ±3 ↑1 ↓2`: the branch, then uncommitted changes and commits ahead / behind (orange: changes).
     @MainActor
     private static func branchText(_ workspace: Model.Branch) -> NSAttributedString {
-        let text = NSMutableAttributedString(attributedString: symbolText("arrow.triangle.branch", workspace.name ?? ""))
+        let text = NSMutableAttributedString(attributedString: symbolText("arrow.triangle.branch",
+                                                                          workspace.name ?? ""))
         guard !workspace.isRemote else { return text }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail

@@ -129,12 +129,15 @@ final class SystemUsageView: NSView {
         NextScheduleIndicator.apply(hint, to: scheduleButton)
     }
 
-    /// The sample last shown: a footer refresh without a new sample (an agent report) sets nothing (#1170).
-    private var shownSample: SystemSample??
+    /// The sample last shown (`showsSample`: one was): a footer refresh without a new sample (an agent report) sets
+    /// nothing (#1170).
+    private var shownSample: SystemSample?
+    private var showsSample = false
 
     func update(sample: SystemSample?) {
-        guard shownSample != .some(sample) else { return }
-        shownSample = .some(sample)
+        guard !showsSample || shownSample != sample else { return }
+        showsSample = true
+        shownSample = sample
         guard let sample else {
             cpuRow.set(value: "–", fraction: 0, color: Self.cpuColor)
             memoryRow.set(value: "–", fraction: 0, color: Self.color(for: .unknown))
@@ -149,7 +152,8 @@ final class SystemUsageView: NSView {
                       fraction: stats.memoryFraction, color: Self.color(for: pressure),
                       valueColor: pressure == .warning || pressure == .critical ? Self.color(for: pressure) : nil)
         let memory = ResourceFormat.memory(used: stats.memoryUsedBytes, total: stats.memoryTotalBytes)
-        let value = String(localized: "CPU \(ResourceFormat.wholePercent(stats.cpuPercent)), memory \(memory), pressure \(pressure.localizedName)")
+        let cpu = ResourceFormat.wholePercent(stats.cpuPercent)
+        let value = String(localized: "CPU \(cpu), memory \(memory), pressure \(pressure.localizedName)")
         if accessibilityValue() as? String != value { setAccessibilityValue(value) }
         setTooltip(Self.tooltip(for: sample))
     }
@@ -231,11 +235,14 @@ final class CompactUsageView: NSView {
         ])
     }
 
-    private var shownSample: SystemSample??
+    /// As in `SystemUsageView` (#1170).
+    private var shownSample: SystemSample?
+    private var showsSample = false
 
     func update(sample: SystemSample?) {
-        guard shownSample != .some(sample) else { return }
-        shownSample = .some(sample)
+        guard !showsSample || shownSample != sample else { return }
+        showsSample = true
+        shownSample = sample
         if let stats = sample?.stats {
             cpuMeter.set(fraction: stats.cpuPercent / 100, color: .controlAccentColor)
             let pressure = stats.pressure
