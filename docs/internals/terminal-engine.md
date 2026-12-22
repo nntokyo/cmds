@@ -28,7 +28,7 @@ The app shell uses the engine only through `App/Sources/Terminal/TerminalSurface
   exit, link clicks, key input, search requests and results, command end (OSC 133;D), shell exit and progress
   (OSC 9;4).
 
-Everything libghostty-specific lives in `App/Sources/Terminal/Ghostty/`: 6 files, about 2,500 lines, 59 distinct
+Everything libghostty-specific lives in `App/Sources/Terminal/Ghostty/`: 6 files, about 2,700 lines, 50 distinct
 `ghostty_*` calls. A new engine implements the same two protocols. Nothing outside `Terminal/` needs to change, apart
 from where an outside file still reaches into Ghostty types; the inventory below lists those.
 
@@ -43,7 +43,7 @@ Outside `Terminal/Ghostty/`, only these reach libghostty, and each moves behind 
 | `Panes/TerminalFind.swift` | Plain search runs in libghostty; case and regex searches read rows | Both go through `TerminalSurface`; the cmds engine searches its own screen model |
 | `App/MenuBarReplyPanel+Input.swift` | Comment on `GhosttySendText` key bytes | None (comment only) |
 
-The 59 `ghostty_*` calls, by `TerminalSurface` role:
+The 50 `ghostty_*` calls, by `TerminalSurface` role:
 
 | Role | Calls |
 | --- | --- |

@@ -223,9 +223,9 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   active tile. Pane containers are re-parented, never recreated; `GhosttySurfaceView.viewDidMoveToWindow` re-reads
   size, scale, occlusion and whether it really is first responder. A surface still out of a window at the next
   main-thread turn, and a new one never put in a window, is reported occluded, so libghostty frees its swap chain; on
-  becoming visible its `layout()` draws its last cells at once (unless the font, config or scale changed meanwhile; at
-  most four per turn) (#1171). Divider ratios are kept per tiling set and grid shape; `session.json` stores `tiling`
-  and `tileLayouts` (optional, by workspace index).
+  becoming visible its `layout()` draws its last cells at once (unless the font, config, scale or appearance changed
+  meanwhile; at most 4 surfaces or about 12 ms per turn) (#1171). Divider ratios are kept per tiling set and grid
+  shape; `session.json` stores `tiling` and `tileLayouts` (optional, by workspace index).
 - **Moving panes** (`Workspace/AppController+PaneMove.swift`, tree operations and `pane.move` params in
   `CmdsCore/SplitTree.swift` / `PaneMove.swift`, the grip in `Panes/PaneDragHandle.swift`; #218): a move takes the leaf
   out of one tree (its sibling takes the parent's place) and splits the target leaf evenly on a side; a swap exchanges

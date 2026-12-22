@@ -21,7 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Terminals (#1171): showing a workspace, a split, zoom, a tab change, or moving or closing a pane no longer leaves
-  its terminals empty for a moment before they draw. A terminal first shows the screen it last drew, then updates:
+  its terminals empty for a moment before they draw, for up to four terminals at a time; when more appear at once
+  (the tiled view), the others still show empty for a moment. A terminal first shows the screen it last drew, then updates:
   that can be an empty screen for a pane never shown since launch, or older text for a pane that printed while
   hidden. After a font or text size change, or on a screen with another scale, it waits for its new picture instead.
 - Codex (#1162): a Codex approval request or finished turn that came right after Codex started, or right after

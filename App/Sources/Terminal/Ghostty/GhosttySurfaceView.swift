@@ -17,8 +17,14 @@ final class GhosttySurfaceView: NSView {
     /// Cell size in points (libghostty reports pixels via CELL_SIZE).
     private(set) var cellSize: CGSize = .zero
     var cellSizePx: CGSize = .zero {
-        didSet { cellSize = convertFromBacking(cellSizePx) }
+        didSet {
+            cellSize = convertFromBacking(cellSizePx)
+            cellSizeReports += 1
+        }
     }
+    /// libghostty reports the cell size (CELL_SIZE) each time it sets a font size on this surface, also an unchanged
+    /// one and also while hidden (`all:` key bindings run on every surface): a new font grid either way (#1171).
+    private var cellSizeReports = 0
 
     private var markedText = NSMutableAttributedString()
     /// Non-nil while inside keyDown: collects text committed via insertText.
@@ -260,19 +266,28 @@ final class GhosttySurfaceView: NSView {
     }
 
     /// What the renderer's cells and glyph atlas depend on. The cells are rebuilt only while visible, but a config
-    /// (font) change, a font size change or a new scale while hidden swaps the atlas and the uniforms at once: the
-    /// last cells drawn against those would come out garbled or at the wrong scale.
+    /// (font) change, a font size change (this pane's menu items, or an `all:` key binding that reaches hidden
+    /// surfaces too; also one undone again, which still rebuilds the atlas: `cellSizeReports`), a new scale or
+    /// appearance while hidden swaps the atlas and the uniforms at once: the last cells drawn against those would
+    /// come out garbled or at the wrong scale. Not covered, in theory: a font change and the hide handled by the render
+    /// thread in the same mailbox drain, so the cells taken as current were never rebuilt with the new font.
     private struct CellsBasis: Equatable {
         let config: Int
         let fontSizeChanges: Int
+        let cellSizeReports: Int
+        let cellWidth: UInt32
+        let cellHeight: UInt32
         let scale: CGFloat
         let dark: Bool
     }
 
     private var cellsBasis: CellsBasis {
-        CellsBasis(config: GhosttyRuntime.shared.configGeneration, fontSizeChanges: fontSizeChanges,
-                   scale: layer?.contentsScale ?? 0,
-                   dark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        let size = surface.map { ghostty_surface_size($0) }
+        return CellsBasis(config: GhosttyRuntime.shared.configGeneration, fontSizeChanges: fontSizeChanges,
+                          cellSizeReports: cellSizeReports,
+                          cellWidth: size?.cell_width_px ?? 0, cellHeight: size?.cell_height_px ?? 0,
+                          scale: layer?.contentsScale ?? 0,
+                          dark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
     }
 
     override func layout() {
@@ -288,7 +303,8 @@ final class GhosttySurfaceView: NSView {
     }
 
     /// A synchronous draw waits for the GPU (about 3 ms): many terminals shown in one turn (the tiled view, the window
-    /// coming back) draw the first few at once and leave the rest to libghostty's own frames.
+    /// coming back) draw at most 4 surfaces or about 12 ms at once (checked before each draw) and leave the rest to
+    /// libghostty's own frames.
     private static var syncDrawBudget = SyncDrawBudget()
 
     private struct SyncDrawBudget {
