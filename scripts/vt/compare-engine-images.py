@@ -7,7 +7,8 @@ Starts APP (a DEBUG build, never the installed cmds) twice as isolated backgroun
 each FILE to a terminal in both, and saves the images as OUT/NAME-ghostty.png and OUT/NAME-cmds.png. FILE is raw terminal
 output, or the output.rec of a corpus case (Packages/CmdsCore/Tests/CmdsCoreTests/VTCorpus/NAME/output.rec, written at the
 window's size); without one a built-in page of styles is shown. The environment variable FONT names the font family (Menlo
-without it, the engines' default when empty). Prints how many pixels differ by more than 3 of 255, in bands of 32 pixels;
+without it, the engines' default when empty), CONFIG a Ghostty config file both engines read before the user's own in Application Support (its
+theme names are looked up in the folder themes beside it). Prints how many pixels differ by more than 3 of 255, in bands of 32 pixels;
 with Pillow installed only (without it, compare the files yourself). The instances are stopped and their folders removed.
 """
 import hashlib
@@ -57,6 +58,14 @@ def start(app, engine, support):
         subprocess.run(["defaults", "write", domain, "TerminalFontFamily", os.environ.get("FONT", "Menlo")], check=True)
     environment = [f"CMDS_SUPPORT_DIR={support}", "CMDS_SYNC_DISABLED=1", "CMDS_SYNC_NO_BONJOUR=1",
                    "CMDS_SYNC_NO_BLUETOOTH=1", "CMDS_AGENT_RESUME=never", f"CMDS_TERMINAL_ENGINE={engine}"]
+    if config := os.environ.get("CONFIG"):
+        folder = os.path.join(support, "xdg", "ghostty")
+        os.makedirs(folder)
+        shutil.copy(config, os.path.join(folder, "config"))
+        themes = os.path.join(os.path.dirname(os.path.abspath(config)), "themes")
+        if os.path.isdir(themes):
+            shutil.copytree(themes, os.path.join(folder, "themes"))
+        environment.append(f"XDG_CONFIG_HOME={os.path.join(support, 'xdg')}")
     subprocess.run(["open", "-g", "-n"] + [a for e in environment for a in ("--env", e)] + [app], check=True)
     path = os.path.join(support, "cmds.sock")
     for _ in range(60):
