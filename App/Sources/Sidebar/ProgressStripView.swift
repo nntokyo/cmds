@@ -51,6 +51,9 @@ final class ProgressStripView: NSView {
         update()
     }
 
+    /// Resolves its colours again (the system accent colour changed).
+    func refreshColors() { update() }
+
     private func update() {
         isHidden = progress == nil
         guard let progress else {

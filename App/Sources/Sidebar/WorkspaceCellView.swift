@@ -294,7 +294,8 @@ final class WorkspaceCellView: NSTableCellView {
         super.viewDidChangeEffectiveAppearance()
         agentKey = nil
         usageKey = nil
-        if window != nil { scheduleReapply() }
+        // Out of a window: the next window it enters gets a full re-apply.
+        if window != nil { scheduleReapply() } else { appliedWindow = nil }
     }
 
     // MARK: Hover
@@ -457,6 +458,10 @@ final class WorkspaceCellView: NSTableCellView {
                      notificationLevel: workspace.notificationLevel)
     }
 
+    /// Bumped when the system accent colour changes (`SidebarViewController`): each row then re-applies in full.
+    @MainActor static var colorGeneration = 0
+    private var appliedColorGeneration = 0
+
     /// The model last applied (nil: set everything on the next `configure`).
     private var applied: Model?
     /// The ⌘N index of the last `configure`, for a re-apply of its own (`reapply`).
@@ -469,6 +474,15 @@ final class WorkspaceCellView: NSTableCellView {
     func configure(with workspace: Workspace, index: Int, settings: Settings? = nil, usage: Bool = true) -> Bool {
         let settings = settings ?? .current
         applyTextSize()
+        if appliedColorGeneration != Self.colorGeneration {
+            // The system accent colour changed: everything again, with the progress strip's colours.
+            appliedColorGeneration = Self.colorGeneration
+            applied = nil
+            agentKey = nil
+            usageKey = nil
+            accountKey = nil
+            progressStrip.refreshColors()
+        }
         workspaceID = workspace.id
         appliedIndex = index
         let model = Self.model(for: workspace, index: index, settings: settings)

@@ -507,8 +507,11 @@ final class SidebarViewController: NSViewController {
 
     @objc private func systemColorsChanged() {
         guard isViewLoaded else { return }
-        tableView.reloadData()
-        syncSelection(scroll: false)
+        // A row whose model did not change sets nothing again: every row (also one recycled later) re-applies in full
+        // once for the new accent, with the colours resolved into layers (working dot, progress strip). The rail's
+        // rows set their dot on every configure.
+        WorkspaceCellView.colorGeneration += 1
+        reload()
     }
 
     @objc private func compactClicked() {
