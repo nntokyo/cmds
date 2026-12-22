@@ -7,6 +7,8 @@ import GhosttyKit
 struct VTConfiguration: Equatable {
     var colors = VTColorScheme(foreground: .init(0xFF, 0xFF, 0xFF), background: .init(0x28, 0x2C, 0x34))
     var cursorStyle = VTCursorStyle.block
+    /// `cursor-style-blink`, nil when it is not set.
+    var cursorBlinks: Bool?
     var minimumContrast: Float = 1
 
     init() {}
@@ -31,6 +33,8 @@ struct VTConfiguration: Equatable {
         if get("faint-opacity", &faint) { colors.faintAlpha = UInt8((min(max(faint, 0), 1) * 255).rounded(.up)) }
         var contrast = 1.0
         if get("minimum-contrast", &contrast) { minimumContrast = Float(contrast) }
+        var blinks = false
+        if get("cursor-style-blink", &blinks) { cursorBlinks = blinks }
         var name: UnsafePointer<CChar>?
         if get("cursor-style", &name), let name {
             switch String(cString: name) {

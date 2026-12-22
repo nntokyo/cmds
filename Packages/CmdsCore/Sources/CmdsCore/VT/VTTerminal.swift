@@ -55,6 +55,10 @@ public struct VTTerminal: Sendable {
     public private(set) var mouseEncoding: Int?
     /// DECSCUSR (CSI Ps SP q).
     public private(set) var cursorShape = 0
+    /// The primary screen's while the alternate one is shown.
+    private var primaryCursorShape = 0
+    /// DECSCNM (mode 5): the default foreground and background change places.
+    public private(set) var reverseColors = false
     /// Mode 12 and DECSCUSR's odd shapes: the cursor blinks.
     public private(set) var cursorBlinking = true
     /// `cursor-style-blink`; nil: on, and mode 12 may change it. Set, only DECSCUSR changes it, as in libghostty.
@@ -89,6 +93,7 @@ public struct VTTerminal: Sendable {
     /// A new size for both screens (a same-size call does nothing). The parser's state is kept.
     public mutating func resize(rows: Int, columns: Int) {
         screen.resize(rows: rows, columns: columns)
+        synchronizedOutput = false // as libghostty: a program draws anew for the new size
     }
 
     /// What the key encoder needs from the terminal; Option-as-Alt is the person's setting.
@@ -373,6 +378,7 @@ public struct VTTerminal: Sendable {
     private mutating func setPrivateMode(_ mode: Int, _ on: Bool) {
         switch mode {
         case 1: applicationCursorKeys = on
+        case 5: reverseColors = on
         case 6: screen.setOrigin(on)
         case 7: screen.setAutowrap(on)
         case 69: screen.setHorizontalMarginsEnabled(on)
@@ -383,8 +389,10 @@ public struct VTTerminal: Sendable {
         case 12: if cursorBlinkDefault == nil { cursorBlinking = on }
         case 25: cursorVisible = on
         case 47:
+            if on { keepPrimaryCursorShape() }
             screen.switchScreen(alternate: on)
         case 1047:
+            if on { keepPrimaryCursorShape() }
             // Leaving clears the alternate screen first.
             if !on, screen.onAlternateScreen { screen.clearShownScreen() }
             screen.switchScreen(alternate: on)
@@ -394,12 +402,15 @@ public struct VTTerminal: Sendable {
             // The primary screen's cursor is saved, the alternate screen cleared; leaving restores the cursor.
             // As xterm: the save and restore happen even when already on that screen.
             if on {
+                keepPrimaryCursorShape()
                 screen.saveCursor()
                 if !screen.onAlternateScreen {
                     screen.switchScreen(alternate: true)
                     screen.clearShownScreen()
                 }
             } else {
+                // 47 and 1047 take the alternate screen's shape along; blinking is one mode for both screens.
+                if screen.onAlternateScreen { cursorShape = primaryCursorShape }
                 screen.switchScreen(alternate: false)
                 screen.restoreCursor()
             }
@@ -421,6 +432,7 @@ public struct VTTerminal: Sendable {
     private func privateMode(_ mode: Int) -> Bool? {
         switch mode {
         case 1: return applicationCursorKeys
+        case 5: return reverseColors
         case 6: return screen.originMode
         case 7: return screen.autowrap
         case 69: return screen.horizontalMarginsEnabled
@@ -441,6 +453,10 @@ public struct VTTerminal: Sendable {
         }
     }
 
+    private mutating func keepPrimaryCursorShape() {
+        if !screen.onAlternateScreen { primaryCursorShape = cursorShape }
+    }
+
     /// A program that set mode 2026 and did not unset it in time: the screen is shown again.
     mutating func endSynchronizedOutput() { synchronizedOutput = false }
 
@@ -451,6 +467,9 @@ public struct VTTerminal: Sendable {
         let (row, column) = (screen.cursorRow, screen.cursorColumn)
         defer { screen.moveTo(row: row, column: column) } // the cursor stays where it is
         cursorVisible = true
+        cursorShape = 0
+        cursorBlinking = cursorBlinkDefault ?? true
+        modifyOtherKeysState2 = false
         applicationCursorKeys = false
         applicationKeypad = false
         screen.setInsert(false)

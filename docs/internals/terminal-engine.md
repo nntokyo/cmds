@@ -367,20 +367,22 @@ libghostty in an isolated DEBUG instance where it does not (the view).
      main thread).
 
    The view uses them (`VTTerminalView`, DEBUG builds with `CMDS_TERMINAL_ENGINE=cmds`). `VTScreenRenderer` makes the
-   images on a queue of its own: it reads the screen under the session's lock (nothing while mode 2026 holds it, a
+   images on one queue for all terminals: it reads the screen under the session's lock (nothing while mode 2026 holds it, a
    second at most), finds fonts, shapes, and draws into an `IOSurface`; the main thread only sets it as a layer's
    contents. One frame is made at a time and what comes meanwhile becomes one more, `updateLayer` asks at most once a
    display frame and not for a window nobody sees, and a row is drawn again only when it changed, also after it scrolled.
    The session's lock lets whoever waits go before the reader of the output (`VTSessionLock`), or a flood would hold up
    the renderer and the main thread. Terminals with the same font share its glyphs. The cursor blinks (0.6 s a half, as there) only in the focused view
-   of the key window. `VTConfiguration` reads the colours, `minimum-contrast` and the cursor's style from the user's
+   of the key window, and stays on while output comes. A terminal nobody sees frees its images; shown again, it draws one
+   before it appears. `VTConfiguration` reads the colours, `minimum-contrast` and the cursor's style from the user's
    Ghostty config through libghostty until stage 5.
 
    `scripts/vt/compare-engine-images.py` shows the same output in both engines in isolated background instances and
    compares the images. In Menlo, 9 of the 15 corpus cases are the same to the pixel; the others differ in the edges of
    emoji (above), by up to 28 of 255 at the edges of curly lines and slanted separators, and in the widths of #1193.
 
-   Not yet in the view: libghostty's built-in default font (JetBrains Mono; Menlo here), colours of the config that its C
+   Not yet in the view: libghostty's built-in default font (JetBrains Mono; Menlo here), `font-family` of the config (only
+   the family of cmds' settings), colours of the config that its C
    interface does not give (the cursor's, the selection's, the search's, `bold-color`), themes for light and dark,
    `window-padding`, and colours a program sets (OSC 4, 10, 11, 12).
 

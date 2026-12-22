@@ -164,6 +164,30 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertEqual(hits, written)
     }
 
+    func testReverseVideo() async throws {
+        feed("text")
+        options.isBlinkOn = false
+        let plain = try await draw()
+        let colors = options.colors
+        (options.colors.foreground, options.colors.background) = (colors.background, colors.foreground)
+        let swapped = try await draw()
+        XCTAssertNotEqual(plain, swapped)
+        feed("\u{1B}[?5h")
+        let reversed = try await draw()
+        XCTAssertEqual(reversed, plain)
+    }
+
+    func testAnImageAtOnce() async throws {
+        feed("text")
+        let drawn = try await draw()
+        renderer.releaseImages()
+        let image = try XCTUnwrap(renderer.image(options))
+        XCTAssertEqual(bytes(image.surface), drawn)
+        XCTAssertEqual(image.scale, 2)
+        feed("\u{1B}[?2026h")
+        XCTAssertNil(renderer.image(options))
+    }
+
     func testSizes() async throws {
         options.width = 0
         renderer.draw(options)

@@ -177,6 +177,12 @@ public final class VTSession: @unchecked Sendable {
         try lock.withLock { try body(&terminal) }
     }
 
+    /// Whether the cursor blinks when the program does not say (libghostty's `cursor-style-blink`); nil: it does, and
+    /// mode 12 may change it.
+    public func setCursorBlinkDefault(_ blinks: Bool?) {
+        updateTerminal { $0.cursorBlinkDefault = blinks }
+    }
+
     /// A new size for the terminal and the pty (the program gets SIGWINCH). Both change under the lock, so two
     /// resizes cannot leave them different.
     public func resize(rows: Int, columns: Int, cellWidth: Int = 0, cellHeight: Int = 0) {

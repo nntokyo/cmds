@@ -692,7 +692,12 @@ extension APIServer {
                     if let surface, terminal.view.window?.occlusionState.contains(.visible) != true {
                         ghostty_surface_set_occlusion(surface, false)
                     }
-                    let shown = ([layer] + (layer.sublayers ?? [])).lazy.compactMap { $0.contents as? IOSurface }.first
+                    var shown: IOSurface?
+                    for _ in 0..<30 { // the first image of an instance takes longer: the shaders are compiled
+                        shown = ([layer] + (layer.sublayers ?? [])).lazy.compactMap { $0.contents as? IOSurface }.first
+                        if shown != nil { break }
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
                     guard let shown else { throw RPCError.invalidParams("no image yet") }
                     let image = CIImage(ioSurface: unsafeBitCast(shown, to: IOSurfaceRef.self))
                     try CIContext().writePNGRepresentation(of: image, to: url, format: .RGBA8,
