@@ -817,6 +817,7 @@ extension APIServer {
             connection.reply(id: id, result: .object([
                 "branch": shown.branch.map(JSONValue.string) ?? .null,
                 "branchToolTip": shown.branchToolTip.map(JSONValue.string) ?? .null,
+                "agentToolTip": shown.agentToolTip.map(JSONValue.string) ?? .null,
                 "notification": shown.notification.map(JSONValue.string) ?? .null,
                 "png_base64": shown.png.map { .string($0.base64EncodedString()) } ?? .null,
             ]))
