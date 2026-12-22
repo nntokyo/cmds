@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// What a frame shows of a session, read under one hold of its lock.
@@ -51,3 +52,4 @@ extension VTSession {
         }
     }
 }
+#endif

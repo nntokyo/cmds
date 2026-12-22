@@ -1,4 +1,4 @@
-#if canImport(Metal)
+#if os(macOS)
 import CoreVideo
 import Foundation
 import IOSurface
@@ -83,7 +83,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
     private struct WeakFonts { weak var fonts: Fonts? }
 
     /// All terminals draw on this queue: the glyphs are shared, and a frame takes a few milliseconds at most once its
-    /// characters' fonts are found.
+    /// characters' fonts are found. Finding many new ones (a page of rare letters) holds up the others meanwhile.
     private static let queue = DispatchQueue(label: "cmds.vt.renderer", qos: .userInteractive,
                                              autoreleaseFrequency: .workItem)
     // On the queue only.
@@ -101,6 +101,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
     private var fonts: (key: Fonts.Key, fonts: Fonts)?
     private var surfaces: [(surface: IOSurface, texture: MTLTexture)] = []
     private var last: IOSurface?
+    /// Frames in a row the GPU could not make.
+    private var failures = 0
     private var drawn: (colors: VTColorScheme, rows: [VTRowBuilder.Row], drawings: [VTRowDrawing])?
 
     /// For tests: rows that were not kept.
@@ -131,7 +133,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
     /// it. Nil when nothing can be shown.
     public func image(_ options: Options) -> Image? {
         Self.queue.sync {
-            guard let (image, buffer) = encode(options) else { return nil }
+            guard let (image, buffer) = try? encode(options) else { return nil }
             buffer.commit()
             buffer.waitUntilCompleted()
             return buffer.status == .completed ? image : nil
@@ -150,25 +152,50 @@ public final class VTScreenRenderer: @unchecked Sendable {
             return wanted
         }
         guard let options else { return }
-        guard let (image, buffer) = encode(options) else { return Self.queue.async { self.drawWanted() } }
-        buffer.addCompletedHandler { buffer in
-            let isDone = buffer.status == .completed
-            DispatchQueue.main.async {
-                // Shown before the next frame starts, so frames are not made faster than they are taken.
-                if isDone { MainActor.assumeIsolated { self.deliver(image) } }
-                Self.queue.async { self.drawWanted() }
+        do {
+            guard let (image, buffer) = try encode(options) else { return Self.queue.async { self.drawWanted() } }
+            buffer.addCompletedHandler { buffer in
+                guard buffer.status == .completed else { return Self.queue.async { self.drawAgain(options) } }
+                DispatchQueue.main.async {
+                    // Shown before the next frame starts, so frames are not made faster than they are taken.
+                    MainActor.assumeIsolated { self.deliver(image) }
+                    Self.queue.async {
+                        self.failures = 0
+                        self.drawWanted()
+                    }
+                }
             }
+            buffer.commit()
+        } catch {
+            drawAgain(options)
         }
-        buffer.commit()
     }
 
-    /// Nil when nothing can be shown: the program holds the screen, there is no such font, or no memory is left.
-    private func encode(_ options: Options) -> (Image, MTLCommandBuffer)? {
-        let key = Fonts.Key(family: options.fontFamily, builtIn: options.builtInFonts, points: options.fontPoints, scale: options.scale)
+    /// A frame failed (`Failure`): a quiet terminal would keep the old image, so it is made again, a few times.
+    private func drawAgain(_ options: Options) {
+        failures += 1
+        guard failures <= 5 else {
+            failures = 0
+            return drawWanted()
+        }
+        Self.queue.asyncAfter(deadline: .now() + .milliseconds(100)) {
+            self.lock.withLock { self.wanted = self.wanted ?? options }
+            self.drawWanted()
+        }
+    }
+
+    /// The GPU has no memory left or gave an error.
+    private struct Failure: Error {}
+
+    /// Nil when there is nothing to show: the program holds the screen, or there is no such font.
+    private func encode(_ options: Options) throws -> (Image, MTLCommandBuffer)? {
+        let key = Fonts.Key(family: options.fontFamily, builtIn: options.builtInFonts, points: options.fontPoints,
+                            scale: options.scale)
         guard options.width > 0, options.height > 0, let fonts = fonts(key),
-              let screen = session.screenContents(pointer: options.pointer, composing: options.composing),
-              let target = target(width: options.width, height: options.height),
-              let buffer = commands.makeCommandBuffer() else { return nil }
+              let screen = session.screenContents(pointer: options.pointer, composing: options.composing)
+        else { return nil }
+        guard let target = target(width: options.width, height: options.height),
+              let buffer = commands.makeCommandBuffer() else { throw Failure() }
 
         var colors = options.colors
         if screen.reverseColors { swap(&colors.foreground, &colors.background) }
@@ -183,7 +210,9 @@ public final class VTScreenRenderer: @unchecked Sendable {
            let drawing = fonts.builder.cursor(style, at: cursor.column, in: screen.rows[cursor.row], colors: colors) {
             frame.cursor = (cursor.row, drawing)
         }
-        guard fonts.renderer.draw(frame, glyphs: fonts.builder.glyphs, to: target.texture, in: buffer) else { return nil }
+        guard fonts.renderer.draw(frame, glyphs: fonts.builder.glyphs, to: target.texture, in: buffer) else {
+            throw Failure()
+        }
         last = target.surface
         return (Image(surface: target.surface, scale: options.scale,
                       cursorBlinks: screen.cursor != nil && screen.cursorVisible && screen.cursorBlinking
@@ -231,11 +260,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: VTMetalRenderer.pixelFormat, width: width,
                                                                   height: height, mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]
-        #if os(macOS)
         descriptor.storageMode = device.hasUnifiedMemory ? .shared : .managed
-        #else
-        descriptor.storageMode = .shared
-        #endif
         guard width <= 16384, height <= 16384,
               let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4,
                                                    .pixelFormat: kCVPixelFormatType_32BGRA]),
