@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   thread. Measured with Debug builds on a test instance with 9 workspaces, 19 panes and 6 agents reporting once a
   second with an animated title (medians of three 60-second runs): main thread busy 1.14 % → 0.78 %, main-thread
   work per report 0.34 ms → 0.30 ms.
+- Background scan (#1172): the scan behind the sidebar (every 2 seconds while an agent works) looks at a folder's
+  branch again only when its `.git` files change, instead of reading them every time. Checked side by side with the
+  old reading through branch switches, a detached head, new and removed worktrees and a deleted folder: the same
+  branches and folders. Measured with Debug builds on a test instance with 10 workspace folders: 0.02–0.03 ms per
+  folder instead of 0.2–0.3 ms; cmds's CPU changed by less than the run-to-run spread.
 - Sidebar (#1170): an agent starting or finishing work no longer rebuilds every row of the sidebar. Changes are
   batched per turn of the event loop, only the rows that changed get the costlier work, and a row sets only the
   text, colours and tooltips that differ. While the window is covered or minimized the rows and the footer wait
@@ -32,6 +37,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Terminals (#1175): terminals in workspaces you have not opened since cmds started (restored at launch, opened in
+  the background) and tabs behind other tabs now have the width and height they will have when you show them. Before,
+  they used a small default size (about 49 columns by 17 rows) until first shown, so programs and agents started there
+  wrapped their output at that width and redrew when you opened the workspace. Changing the window size or the
+  sidebar width while a workspace is not shown now updates its terminals too (once, about 0.2 seconds after the
+  change ends), so they no longer change size when you switch to it, also when only one of the two workspaces shows
+  subagent cards under its terminals.
 - Terminals (#1171): showing a workspace, a split, zoom, a tab change, or moving or closing a pane no longer leaves
   its terminals empty for a moment before they draw, for up to four terminals at a time; when more appear at once
   (the tiled view), the others still show empty for a moment. A terminal first shows the screen it last drew, then updates:

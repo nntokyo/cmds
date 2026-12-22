@@ -65,9 +65,8 @@ final class TabGroupView: NSView {
 
     override func layout() {
         super.layout()
-        let height = TabBarView.height
-        bar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: height)
-        content.frame = NSRect(x: 0, y: height, width: bounds.width, height: max(bounds.height - height, 0))
+        // As `SplitLayout.paneFrames` sizes the group's tabs that are not shown (#1175).
+        (bar.frame, content.frame) = SplitLayout.tabGroup(bounds, barHeight: TabBarView.height)
     }
 }
 

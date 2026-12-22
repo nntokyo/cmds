@@ -9,7 +9,7 @@ cmds is a native macOS terminal workspace for coding agents. Swift + AppKit, ter
 
 | Path | Contents |
 |---|---|
-| `Packages/CmdsCore` | SwiftPM package shared by the macOS app, the CLI and iOS: RPC wire types, snapshot models, sync protocol, agent usage parsing, preview renderers, keep-awake logic, workspace export bundles. Also the `cmds` CLI executable (`Sources/cmds-cli`) and the unit tests (`CmdsCoreTests`, `CmdsCLITests`). |
+| `Packages/CmdsCore` | SwiftPM package shared by the macOS app, the CLI and iOS: RPC wire types, snapshot models, sync protocol, the split tree and its pane frames (`SplitTree`, `SplitLayout`), agent usage parsing, preview renderers, keep-awake logic, workspace export bundles. Also the `cmds` CLI executable (`Sources/cmds-cli`) and the unit tests (`CmdsCoreTests`, `CmdsCLITests`). |
 | `Packages/CmdsSSH` | SSH client for the companion's remote access (swift-nio-ssh); only the iOS app links it, so the Mac app and CLI do not pull in SwiftNIO. `Scripts/test-relay-sshd.sh` runs a throwaway sshd for its tests. |
 | `App/Sources/App` | App delegate, main window, language menu (`AppLanguage`), keep-awake (`KeepAwake.swift`), settings (`AppSettings`: UserDefaults, own suite for isolated instances; `SettingsWindowController`; the terminal font is a Ghostty config override loaded from a temporary file and pushed with `ghostty_app_update_config`), localized texts for core errors. |
 | `App/Sources/Terminal` | `TerminalSurface.swift` (contract) + `Ghostty/` (libghostty implementation, plus a standalone debug harness). |
@@ -224,7 +224,10 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   size, scale, occlusion and whether it really is first responder. A surface still out of a window at the next
   main-thread turn, and a new one never put in a window, is reported occluded, so libghostty frees its swap chain; on
   becoming visible its `layout()` draws its last cells at once (unless the font, config, scale or appearance changed
-  meanwhile; at most 4 surfaces or about 12 ms per turn) (#1171). Divider ratios are kept per tiling set and grid
+  meanwhile; at most 4 surfaces or about 12 ms per turn) (#1171). Terminal panes in no window are sized for where they
+  will show (`sizeOffscreenPanes`, `CmdsCore/SplitLayout.swift`, #1175): a workspace without a tile gets its
+  single-view layout, a tile's background tabs the size of their shown tab; tiled workspaces without a tile on screen
+  (one tile zoomed, beyond the grid's limit) are left as they are. Divider ratios are kept per tiling set and grid
   shape; `session.json` stores `tiling` and `tileLayouts` (optional, by workspace index).
 - **Moving panes** (`Workspace/AppController+PaneMove.swift`, tree operations and `pane.move` params in
   `CmdsCore/SplitTree.swift` / `PaneMove.swift`, the grip in `Panes/PaneDragHandle.swift`; #218): a move takes the leaf
@@ -245,8 +248,10 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   (`nextFocus`), never a background tab. `structureKey` includes the tabs and the shown one, so switching tabs
   rebuilds the views like a split does: containers of background tabs leave the window (terminals keep running, as in
   a hidden workspace; their surfaces are reported occluded at the next main-thread turn and free their GPU frames,
-  #1171). The tab bar selects on mouse up so a drag can start from any tab; drops on a bar or on the top strip of a
-  pane are `PaneDrop.tab`. A swap exchanges tab slots (a pane taking a background slot stays in the background).
+  #1171), but they are still sized to their group's place (`SplitLayout.paneFrames`, #1175), so a program there has
+  the right columns and rows and nothing resizes when the tab is shown. The tab bar selects on mouse up so a drag can
+  start from any tab; drops on a bar or on the top strip of a pane are `PaneDrop.tab`. A swap exchanges tab slots (a
+  pane taking a background slot stays in the background).
   Restored background browser tabs get `BrowserPane.deferLoad` (`pendingURL`, loaded in `viewDidMoveToWindow` or by
   `AppController.browser(paneID:)`); tab icons come from `Favicon` candidates through `FaviconCache` (in memory, by
   URL and host, also for the bookmarks bar). Agents' tabs: `reuseAgentTab` (same page, by `currentURL` or
@@ -268,8 +273,8 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
 
 ### Resource usage
 
-Code: `Workspace/MetadataMonitor.swift`, `SystemSampler.swift`; math in `CmdsCore/ResourceSampling.swift`,
-`ProcessAttribution.swift`.
+Code: `Workspace/MetadataMonitor.swift`, `ProcessScanner.swift`, `SystemSampler.swift`; branch and roots read in
+`CmdsCore/GitInfo.swift`; math in `CmdsCore/ResourceSampling.swift`, `ProcessAttribution.swift`.
 
 - Every 2 s one background scan finds each workspace's processes and reads their listening ports and
   `proc_pid_rusage`. The pace drops to every 6 s (`CmdsCore/IdleWork.swift` `ScanPace`, #1158) only while cmds is
@@ -301,6 +306,10 @@ Code: `Workspace/MetadataMonitor.swift`, `SystemSampler.swift`; math in `CmdsCor
   hides the environment of Apple platform binaries (`/bin/zsh`, `make`, `git`), so this only covers third-party ones
   (node, python…); (2) its controlling tty, found from each pane's pty foreground process group
   (`TerminalSurface.foregroundProcessGroupID`); (3) its nearest attributed ancestor (detached children).
+- Branch, project and worktree root per folder come from `GitInfoCache` (#1172): `GitInfo.resolve` walks up once,
+  taking a `stat` signature of each `.git` entry it tries and of the `HEAD` it leads to before reading them; on the next
+  scan a folder whose signatures are unchanged costs those `stat`s and nothing else. The scan's `listeningPorts` keeps
+  one descriptor buffer from call to call.
 - Workspace CPU = growth of own + reaped-children CPU time (catches processes that start and exit between scans) over
   wall time, Activity Monitor style (100 % = one core, capped at all cores); memory = sum of `ri_phys_footprint`.
 - Mac-wide: `host_statistics` CPU ticks (0–100 % of all cores); memory used = app (internal − purgeable) + wired +
