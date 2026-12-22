@@ -48,7 +48,7 @@ The 59 `ghostty_*` calls, by `TerminalSurface` role:
 | Role | Calls |
 | --- | --- |
 | App and config | `ghostty_init`, `ghostty_app_new`, `ghostty_app_tick`, `ghostty_app_update_config`, `ghostty_app_set_focus`, `ghostty_app_keyboard_changed`, `ghostty_config_*` (new, load default/recursive/file, finalize, get, diagnostics, free) |
-| Surface life | `ghostty_surface_new`, `ghostty_surface_config_new`, `ghostty_surface_free`, `ghostty_surface_userdata`, `set_size`, `set_content_scale`, `set_display_id`, `set_occlusion`, `set_focus`, `set_color_scheme`, `size` |
+| Surface life | `ghostty_surface_new`, `ghostty_surface_config_new`, `ghostty_surface_free`, `ghostty_surface_userdata`, `set_size`, `set_content_scale`, `set_display_id`, `set_occlusion`, `set_focus`, `set_color_scheme`, `size`, `draw` (a synchronous frame when a surface becomes visible, #1171) |
 | Input | `ghostty_surface_key`, `key_is_binding`, `key_translation_mods`, `text`, `preedit`, `ime_point`, `mouse_button`, `mouse_pos`, `mouse_scroll`, `mouse_pressure`, `binding_action` |
 | Screen reads | `read_text`, `read_text_vt` (cmds patch), `read_selection`, `has_selection`, `free_text`, `scrollbar` (cmds patch), `prompt_state` (cmds patch), `foreground_pid` |
 | Clipboard | `complete_clipboard_request`, `deny_clipboard_request` |

@@ -221,8 +221,11 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   `CmdsCore/TileLayout.swift`): `tileMode` (off / all visible sidebar rows / a chosen set) decides which workspaces
   `WorkspaceContentViewController` shows as `WorkspaceTileView`s in a `TileGridView`; the selected workspace is the
   active tile. Pane containers are re-parented, never recreated; `GhosttySurfaceView.viewDidMoveToWindow` re-reads
-  size, scale, occlusion and whether it really is first responder. Divider ratios are kept per tiling set and grid
-  shape; `session.json` stores `tiling` and `tileLayouts` (optional, by workspace index).
+  size, scale, occlusion and whether it really is first responder. A surface still out of a window at the next
+  main-thread turn, and a new one never put in a window, is reported occluded, so libghostty frees its swap chain; on
+  becoming visible its `layout()` draws its last cells at once (unless the font, config or scale changed meanwhile; at
+  most four per turn) (#1171). Divider ratios are kept per tiling set and grid shape; `session.json` stores `tiling`
+  and `tileLayouts` (optional, by workspace index).
 - **Moving panes** (`Workspace/AppController+PaneMove.swift`, tree operations and `pane.move` params in
   `CmdsCore/SplitTree.swift` / `PaneMove.swift`, the grip in `Panes/PaneDragHandle.swift`; #218): a move takes the leaf
   out of one tree (its sibling takes the parent's place) and splits the target leaf evenly on a side; a swap exchanges
@@ -239,16 +242,16 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   bookkeeping see all panes), `visiblePaneIDs` only the shown ones, and `layoutNode` (wire, iPhone) has the shown tab
   of each leaf; `PaneInfo.tabs` / `background` describe groups. `applyFocus` brings a pane's tab to the front, so the
   focused pane is always on screen; closing or moving a pane picks the next focus among the panes on screen
-  (`nextFocus`), never a background tab. `structureKey` includes the tabs and the shown one, so switching tabs rebuilds
-  the views like a split does: containers of background tabs leave the window (terminals keep running, as in a hidden
-  workspace). The tab bar selects on mouse up so a drag can start from any tab; drops on a bar or on the top strip of
-  a pane are `PaneDrop.tab`. A swap exchanges tab slots (a pane taking a background slot stays in the background).
+  (`nextFocus`), never a background tab. `structureKey` includes the tabs and the shown one, so switching tabs
+  rebuilds the views like a split does: containers of background tabs leave the window (terminals keep running, as in
+  a hidden workspace; their surfaces are reported occluded at the next main-thread turn and free their GPU frames,
+  #1171). The tab bar selects on mouse up so a drag can start from any tab; drops on a bar or on the top strip of a
+  pane are `PaneDrop.tab`. A swap exchanges tab slots (a pane taking a background slot stays in the background).
   Restored background browser tabs get `BrowserPane.deferLoad` (`pendingURL`, loaded in `viewDidMoveToWindow` or by
   `AppController.browser(paneID:)`); tab icons come from `Favicon` candidates through `FaviconCache` (in memory, by
   URL and host, also for the bookmarks bar). Agents' tabs: `reuseAgentTab` (same page, by `currentURL` or
-  `requestedURL`) and `closeOldAgentTabs` (`maxAgentTabs`).
-  `browser.open` (`openBrowser`) adds the page as a tab of the requesting browser or the workspace's browser
-  (`browserTabGroup`) unless `AppSettings.browserOpensTabs` is off.
+  `requestedURL`) and `closeOldAgentTabs` (`maxAgentTabs`). `browser.open` (`openBrowser`) adds the page as a tab of
+  the requesting browser or the workspace's browser (`browserTabGroup`) unless `AppSettings.browserOpensTabs` is off.
 - **Attention / notification ring**: a pane lights up (colored ring border) when its program sends OSC 9/777,
   rings the bell, or `cmds notify` targets it — and the pane is not the focused pane of the key window.
   Focusing the pane clears it. The workspace row in the sidebar shows a dot + the latest notification text.
