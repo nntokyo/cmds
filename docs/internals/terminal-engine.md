@@ -388,9 +388,14 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    lacks, then the icons of Nerd Fonts, both before Apple Color Emoji as in `SharedGridSet.collection`. The page of styles
    in that font differs in 0.04 % of its pixels, in the same places.
 
+   Colours a program sets (OSC 4, 10 to 12 and kitty's 21, their resets, `VTTerminal+Colors`) take the place of the
+   user's in the image and in the answers to its questions, as in `stream_handler.zig`; `VTColorSpec` reads every form of
+   `RGB.parse`, X11's names included. RIS and DECSTR reset only the palette. One sequence gets at most 512 answers;
+   libghostty sends none when they are longer than 1024 bytes.
+
    Not yet in the view: `font-family` of the config (only the family of cmds' settings), colours of the config that its C
-   interface does not give (the cursor's, the selection's, the search's, `bold-color`), themes for light and dark,
-   `window-padding`, and colours a program sets (OSC 4, 10, 11, 12).
+   interface does not give (the cursor's, the selection's, the search's, `bold-color`), themes for light and dark with their
+   reports (mode 2031), and `window-padding`.
 
    Not yet in the renderer: `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `cursor-opacity`,
    `window-padding-color`, `window-colorspace`, linear blending, images (Kitty graphics), custom shaders and the lock

@@ -11,8 +11,9 @@ public enum VTAction: Equatable, Sendable {
     case csi(parameters: [[Int]], marker: UInt8?, intermediates: [UInt8], final: UInt8)
     /// `ESC intermediates final` (not CSI, OSC, DCS, SOS/PM/APC).
     case esc(intermediates: [UInt8], final: UInt8)
-    /// `ESC ] … BEL` or `… ESC \`: the bytes between, as sent (callers split at the first `;`).
-    case osc([UInt8])
+    /// `ESC ] … BEL` or `… ESC \`: the bytes between, as sent (callers split at the first `;`), and whether BEL ended
+    /// it (a reply ends as its question did).
+    case osc([UInt8], bell: Bool)
     /// `ESC P … ESC \`: the CSI-like header, then the data string.
     case dcs(parameters: [[Int]], marker: UInt8?, intermediates: [UInt8], final: UInt8, data: [UInt8])
 }
@@ -114,7 +115,7 @@ public struct VTParser: Sendable {
             if byte < 0x20 { emit(.execute(byte)) } else if (0x40...0x7E).contains(byte) { state = .ground }
         case .oscString:
             // BEL ends it (CAN, SUB and ESC are handled above); other C0 bytes are ignored, as in xterm.
-            if byte == 0x07 { endString(emit) } else if byte >= 0x20 { append(byte) }
+            if byte == 0x07 { endString(emit, bell: true) } else if byte >= 0x20 { append(byte) }
         case .dcsEntry, .dcsParam: dcsParam(byte)
         case .dcsIntermediate:
             if (0x20...0x2F).contains(byte) { if !addIntermediate(byte) { state = .dcsIgnore } }
@@ -339,7 +340,7 @@ public struct VTParser: Sendable {
         state = .dcsPassthrough
     }
 
-    private mutating func endString(_ emit: (VTAction) -> Void, abort: Bool = false) {
+    private mutating func endString(_ emit: (VTAction) -> Void, abort: Bool = false, bell: Bool = false) {
         defer {
             state = .ground
             string.removeAll(keepingCapacity: true)
@@ -347,7 +348,7 @@ public struct VTParser: Sendable {
         }
         guard !abort else { return }
         switch state {
-        case .oscString: emit(.osc(string))
+        case .oscString: emit(.osc(string, bell: bell))
         case .dcsPassthrough:
             if let header = dcsHeader {
                 emit(.dcs(parameters: header.parameters, marker: header.marker, intermediates: header.intermediates,
