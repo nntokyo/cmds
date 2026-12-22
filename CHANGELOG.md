@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Sidebar (#1185): the tooltip on a workspace's agent lines (every agent's figures and the account's limits) is made
   when it is about to show, instead of again with every status report. It says the same as before.
+  Measured with Debug builds (optimised) on a test instance with 20 workspaces, each with an agent reporting once a
+  second (medians of three 60-second runs, the builds alternated, range in brackets; this Mac was busy with other
+  builds, which the ranges show): the app's CPU 3.5 % → 3.0 % (3.3–3.6 → 2.7–3.2), bringing the sidebar's rows up to
+  date 502 ms → 167 ms a minute (202–927 → 118–822).
 
 ## [0.168.0] - 2026-12-22
 
