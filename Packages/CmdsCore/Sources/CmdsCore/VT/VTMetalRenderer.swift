@@ -90,8 +90,7 @@ public final class VTMetalRenderer {
     }
 
     public let device: MTLDevice
-    private let backgroundPipeline: MTLRenderPipelineState
-    private let glyphPipeline: MTLRenderPipelineState
+    private let pipelines: Pipelines
     private let pool = Pool()
     private var grayscale = AtlasTexture()
     private var color = AtlasTexture()
@@ -99,10 +98,28 @@ public final class VTMetalRenderer {
     private var instances: [Instance] = []
     private var backgrounds: [SIMD4<UInt8>] = []
 
-    /// Compiles the shaders: half a second the first time on a Mac (the system keeps the result), so make it on
-    /// another thread before the first frame is due.
+    private struct Pipelines {
+        let background: MTLRenderPipelineState
+        let glyph: MTLRenderPipelineState
+    }
+
+    private static let compiling = NSLock()
+    /// By the device's `registryID`; under `compiling`.
+    nonisolated(unsafe) private static var compiled: [UInt64: Pipelines] = [:]
+
+    /// The first one for a device compiles the shaders: half a second the first time on a Mac (the system keeps the
+    /// result), so make it on another thread before the first frame is due.
     public init(device: MTLDevice) throws {
         self.device = device
+        pipelines = try Self.compiling.withLock {
+            if let made = Self.compiled[device.registryID] { return made }
+            let made = try Self.compile(for: device)
+            Self.compiled[device.registryID] = made
+            return made
+        }
+    }
+
+    private static func compile(for device: MTLDevice) throws -> Pipelines {
         let library = try device.makeLibrary(source: VTMetalShaders.source, options: nil)
         func pipeline(_ vertex: String, _ fragment: String, blends: Bool) throws -> MTLRenderPipelineState {
             let descriptor = MTLRenderPipelineDescriptor()
@@ -118,8 +135,8 @@ public final class VTMetalRenderer {
             target.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             return try device.makeRenderPipelineState(descriptor: descriptor)
         }
-        backgroundPipeline = try pipeline("screen_vertex", "background_fragment", blends: false)
-        glyphPipeline = try pipeline("glyph_vertex", "glyph_fragment", blends: true)
+        return Pipelines(background: try pipeline("screen_vertex", "background_fragment", blends: false),
+                         glyph: try pipeline("glyph_vertex", "glyph_fragment", blends: true))
     }
 
     /// Adds `frame` to `commands`, over all of `target` (a render target in `pixelFormat`). The rows must come from
@@ -170,10 +187,10 @@ public final class VTMetalRenderer {
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
         encoder.setFragmentBuffer(cells, offset: 0, index: 2)
-        encoder.setRenderPipelineState(backgroundPipeline)
+        encoder.setRenderPipelineState(pipelines.background)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         if !instances.isEmpty {
-            encoder.setRenderPipelineState(glyphPipeline)
+            encoder.setRenderPipelineState(pipelines.glyph)
             encoder.setVertexBuffer(rectangles, offset: 0, index: 0)
             encoder.setVertexBuffer(cells, offset: 0, index: 2)
             encoder.setFragmentTexture(grayscale.texture, index: 0)

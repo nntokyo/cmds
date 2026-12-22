@@ -46,6 +46,12 @@ public struct VTCell: Equatable, Sendable {
     public var semantic: VTSemantic = .output
     public static let blank = VTCell(text: "", style: VTStyle(), width: 1, link: 0)
     public var isWideTail: Bool { width == 0 }
+
+    /// The text by its characters: `String` counts U+FA19 as equal to U+795E, which looks different.
+    public static func == (a: VTCell, b: VTCell) -> Bool {
+        a.width == b.width && a.link == b.link && a.semantic == b.semantic && a.style == b.style
+            && a.text.utf8.elementsEqual(b.text.utf8)
+    }
 }
 
 /// A row: its cells and whether it continues on the next row (a soft wrap).

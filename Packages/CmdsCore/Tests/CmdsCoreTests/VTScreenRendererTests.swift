@@ -1,3 +1,4 @@
+#if os(macOS)
 import IOSurface
 import Metal
 import XCTest
@@ -71,7 +72,8 @@ final class VTScreenRendererTests: XCTestCase {
     /// Rows kept from the frame before look as if drawn anew, whatever happened to them.
     func testKeptRowsAreTheRightOnes() async throws {
         let steps = ["one\r\ntwo\r\nthree\r\nfour", "\r\nfive", "\r\n\r\n", "\u{1B}[2;2H\u{1B}[41mx", "\u{1B}[L",
-                     "\u{1B}[2J", "same\r\nsame\r\nsame", "\u{1B}[H\u{1B}[M"]
+                     "\u{1B}[2J", "same\r\nsame\r\nsame", "\u{1B}[H\u{1B}[M",
+                     "\u{1B}[H\u{795E}", "\r\u{FA19}"]
         for step in steps {
             feed(step)
             let kept = try await draw()
@@ -299,3 +301,4 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertEqual(images.last?.surface.height, 1)
     }
 }
+#endif

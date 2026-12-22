@@ -42,6 +42,9 @@ public final class VTSession: @unchecked Sendable {
     /// Events the delegate queue has not been given yet, and whether a call for them (and `onOutput`) is on its way.
     private var undelivered: [VTEvent] = []
     private var notified = false
+    /// When mode 2026 was last set, and whether a check for its end is on its way; on the read queue only.
+    private var heldSince = DispatchTime.now()
+    private var endsHold = false
     private let readQueue = DispatchQueue(label: "cmds.vt.session.read")
     private let writeQueue = DispatchQueue(label: "cmds.vt.session.write")
     /// Serial, so callbacks keep their order even when the caller's queue is concurrent.
@@ -106,7 +109,7 @@ public final class VTSession: @unchecked Sendable {
             lock.withLock { source }?.cancel()
             return false
         }
-        let (notifies, held): (Bool, Int?) = lock.withLockAfterOthers {
+        let (notifies, held): (Bool, Bool) = lock.withLockAfterOthers {
             let starts = terminal.synchronizedOutputStarts
             for event in terminal.feed(buffer[0..<count]) {
                 // Queued under the lock, so a reply goes out before input encoded after the bytes that asked.
@@ -114,10 +117,13 @@ public final class VTSession: @unchecked Sendable {
             }
             let now = terminal.synchronizedOutputStarts
             defer { notified = true }
-            return (!notified, terminal.synchronizedOutput && now != starts ? now : nil)
+            return (!notified, terminal.synchronizedOutput && now != starts)
         }
         searchRunner.screenChanged(self)
-        if let held { endSynchronizedOutputLater(held) }
+        if held {
+            heldSince = .now()
+            if !endsHold { endSynchronizedOutputLater() }
+        }
         guard notifies else { return true }
         // One call for all the output that comes until it runs, so a flood does not pile up on the main thread.
         delegateQueue.async { [weak self] in
@@ -132,15 +138,21 @@ public final class VTSession: @unchecked Sendable {
         return true
     }
 
-    /// Mode 2026 holds the screen for a second at most from when it was last set (libghostty's `sync_reset_ms`).
-    private func endSynchronizedOutputLater(_ start: Int) {
-        readQueue.asyncAfter(deadline: .now() + .seconds(1)) { [weak self] in
+    /// Mode 2026 holds the screen for a second at most from when it was last set (libghostty's `sync_reset_ms`). One
+    /// check is on its way at a time, however often a program sets the mode.
+    private func endSynchronizedOutputLater() {
+        endsHold = true
+        let end = heldSince + .seconds(1)
+        readQueue.asyncAfter(deadline: end) { [weak self] in
             guard let self else { return }
-            let ended = updateTerminal { terminal in
-                guard terminal.synchronizedOutput, terminal.synchronizedOutputStarts == start else { return false }
+            endsHold = false
+            let isLast = heldSince + .seconds(1) <= end
+            let (isHeld, ended) = updateTerminal { terminal -> (Bool, Bool) in
+                guard terminal.synchronizedOutput, isLast else { return (terminal.synchronizedOutput, false) }
                 terminal.endSynchronizedOutput()
-                return true
+                return (false, true)
             }
+            if isHeld { endSynchronizedOutputLater() }
             if ended { deliver { [weak self] in self?.onOutput?() } }
         }
     }
