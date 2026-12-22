@@ -329,9 +329,13 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    atlas stops at 8192 pixels a side (a glyph that finds no room then stays missing, where libghostty tries again) and
    grows as often as one glyph needs, not once; a glyph over 4096 pixels a side is not drawn; two characters that share
    a glyph but not a constraint are drawn separately (libghostty's key leaves the constraint out); the counters start
-   at 0 and a glyph's place in a grown atlas can differ, which no pixel shows. Not yet: the
-   Nerd Font table (`nerd_font_attributes.zig`), which cells a symbol may use (`constraintWidth`), `font-thicken`,
-   underlines and the other decorations and cursors as sprites, and the Metal passes.
+   at 0 and a glyph's place in a grown atlas can differ, which no pixel shows.
+   `VTSymbols` has libghostty's sizes for the icons of Nerd Fonts (`VTNerdFontTable`, generated from its table by
+   `scripts/vt/generate-nerd-font-table.py`; run it again after a libghostty update) and which cells a symbol may use
+   (`constraintWidth`). libghostty also has the icons themselves built in; the own engine draws them only from an
+   installed font.
+   The underlines, strikethrough, overline and cursors (`VTSpecialSprite`) are kept in the grayscale atlas too. The
+   lock cursor (password input) needs the Nerd Font symbols.
    Shaping is in as well: `VTShaper` splits a row into runs as `font/shaper/run.zig` does (by face and by style
    but the background, at the selection's edges, around the cursor, inside "fl", "fi" and "st") and shapes them with
    Core Text as `font/shaper/coretext.zig` does, `liga` on and left to right; tested with its cases. Differences: a
@@ -339,7 +343,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    glyph numbers with its face); a sprite with a joiner or a presentation selector stays the sprite; a selection of
    the first column alone also ends a run; a run is looked up by its text, not by a hash alone, and the cache is
    limited by characters too. The first use of a character no font here has yet can take many milliseconds (font
-   discovery), which the renderer has to keep off its frames. Not yet: `font-feature` and `font-shaping-break` from the config.
+   discovery), which the renderer has to keep off its frames.
+   Not yet: `font-thicken`, `font-feature` and `font-shaping-break` from the config, and the Metal passes.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;

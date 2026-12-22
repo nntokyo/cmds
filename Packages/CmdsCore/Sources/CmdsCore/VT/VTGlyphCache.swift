@@ -47,6 +47,7 @@ public final class VTGlyphCache {
 
     private enum Key: Hashable {
         case sprite(UInt32, cells: Int)
+        case special(VTSpecialSprite, cells: Int)
         case glyph(CGGlyph, face: Int, constraint: VTGlyphConstraint, cells: Int)
     }
 
@@ -57,7 +58,7 @@ public final class VTGlyphCache {
         color = VTGlyphAtlas(size: atlasSize, format: .bgra)
     }
 
-    /// The glyph of `codepoint` in a character `cells` wide. `constraint` applies to text glyphs (emoji have their
+    /// The glyph of `codepoint` in a character `cells` wide. `constraint` (`VTSymbols` has a cell's) applies to text glyphs (emoji have their
     /// own), with room for `room` cells (`cells` when nil). Nil when no font has it or the atlas is at its limit; empty
     /// when there is nothing to draw, or when it is over 4096 pixels a side.
     public func glyph(for codepoint: UInt32, style: VTFontStyle = .regular, presentation: VTPresentation? = nil,
@@ -78,6 +79,15 @@ public final class VTGlyphCache {
         }
         characters.updateValue(made, forKey: key)
         return made
+    }
+
+    /// A cursor over a character `cells` wide, or a line over one cell: as in libghostty, lines are drawn cell by cell,
+    /// under both cells of a wide character, so waves and dashes keep their size. Nil when the atlas is at its limit.
+    public func glyph(for sprite: VTSpecialSprite, cells: Int = 1) -> VTGlyph? {
+        let cells = sprite.isCursor ? min(max(cells, 1), 2) : 1
+        return cached(.special(sprite, cells: cells)) {
+            store(VTSprite.render(sprite, metrics: metrics, cells: cells))
+        }
     }
 
     /// A glyph of one of the resolver's faces (what shaping gives).
@@ -118,9 +128,13 @@ public final class VTGlyphCache {
         }
     }
 
-    /// `sprite/Face.zig` `renderGlyph` with `canvas.zig`'s trim: only the rows and columns with something in them.
     private func drawSprite(_ codepoint: UInt32, cells: Int) -> VTGlyph? {
-        guard let canvas = VTSprite.render(codepoint, metrics: metrics, cells: cells) else { return nil }
+        VTSprite.render(codepoint, metrics: metrics, cells: cells).flatMap(store)
+    }
+
+    /// `sprite/Face.zig` `renderGlyph` with `canvas.zig`'s trim: only the rows and columns with something in them. A
+    /// canvas not as tall as the cell is centred in it.
+    private func store(_ canvas: VTSpriteCanvas) -> VTGlyph? {
         let stride = canvas.stride
         var left = stride, right = -1, top = canvas.rows, bottom = -1
         for y in 0..<canvas.rows {
@@ -135,7 +149,8 @@ public final class VTGlyphCache {
         guard let region = Self.store(canvas.pixels, sourceWidth: stride, x: left, y: top, width: right - left + 1,
                                       height: bottom - top + 1, in: &grayscale) else { return nil }
         return VTGlyph(region: region, offsetX: left - canvas.paddingX,
-                       offsetY: canvas.height + canvas.paddingY - top, isColor: false)
+                       offsetY: canvas.height + canvas.paddingY - top + (metrics.cellHeight - canvas.height) / 2,
+                       isColor: false)
     }
 
     /// `face/coretext.zig` `renderGlyph`, without font thickening (`font-thicken` is off by default).
