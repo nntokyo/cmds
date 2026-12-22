@@ -7,34 +7,46 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates of cmds for macOS</description>
     <language>en</language>
     <item>
-      <title>cmds 0.167.0</title>
-      <link>https://github.com/nntokyo/cmds/releases/tag/v0.167.0</link>
-      <sparkle:version>191</sparkle:version>
-      <sparkle:shortVersionString>0.167.0</sparkle:shortVersionString>
+      <title>cmds 0.168.0</title>
+      <link>https://github.com/nntokyo/cmds/releases/tag/v0.168.0</link>
+      <sparkle:version>192</sparkle:version>
+      <sparkle:shortVersionString>0.168.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Mon, 21 Dec 2026 12:09:31 GMT</pubDate>
+      <pubDate>Tue, 22 Dec 2026 07:42:41 GMT</pubDate>
       <description><![CDATA[
 <h3>変更</h3>
 <ul>
-<li>エージェントの状態報告（#1165）：Claude Code がエージェントごとにほぼ毎秒送る状態報告の処理を軽くしました。SSH ペインの報告は 2 回ではなく 1 回だけ読み、ローカルの報告は直接デコードします。報告が示すアカウントとそのフォルダは、変わったときだけ調べ直します。行・通知・再開データ・iPhone の表示はこれまでと同じです。エージェント 20 件が毎秒報告する試験で、報告 1 件あたりのメインスレッド処理が約 0.85 ms → 約 0.4 ms、アプリの CPU が約 3.3% → 約 2.9% になりました。</li>
+<li>メモリ（#1171）：起動後にまだ開いていないワークスペースの端末や、ほかのタブの後ろにある端末が、画面を描き続けたりグラフィックス用のメモリを持ち続けたりしなくなりました。最初に表示したときに描きます。端末 19 個を復元した直後の試験で、メモリが 666 MB → 233 MB になりました（すべてのワークスペースを一度表示した後は、これまでとほぼ同じです）。</li>
+<li>サイドバー（#1170）：エージェントが作業を始めたり終えたりするたびに、すべての行を作り直さなくなりました。変わった行だけを更新し、ウィンドウが隠れている間は待って、見えたときにまとめて反映します。変更 1 回あたりのメインスレッドの処理は、試験で約 3.8 ms → 0.3 ms です。</li>
+<li>エージェントの動き（#1173）：作業中のエージェントの動くタイトルと状態報告の処理を軽くしました。</li>
+<li>バックグラウンドの確認（#1172）：フォルダのブランチは、<code>.git</code> のファイルが変わったときだけ読み直します。</li>
+<li>Claude の上限（#1179）：上限メッセージを探す処理が、画面を 1 回で読み、新しい行だけを調べるようになりました。見つけるメッセージはこれまでと同じです。ワークスペース 20 個の試験で、1 回あたり約 6.3 ms → 2.4 ms です。</li>
 </ul>
 <h3>修正</h3>
 <ul>
-<li>分離したテスト用インスタンス（#1163）：専用のサポートフォルダ（<code>CMDS_SUPPORT_DIR</code>）で起動したインスタンスが、ダッシュボード・エージェントのターン・スケジュールの各ウィンドウの位置と大きさや、スケジュール表の列を共有設定に保存しなくなりました（これらのウィンドウは中央に開きます）。テストでウィンドウを動かしても、次の通常起動の位置は変わりません。通常の起動では保存した位置をそのまま使います。</li>
+<li>端末の大きさ（#1175）：まだ開いていないワークスペースや、ほかのタブの後ろの端末も、表示したときと同じ幅と高さで動くようになりました。これまでは最初に表示するまで小さい大きさ（約 49 桁 × 17 行）だったため、そこで動くプログラムやエージェントの出力がその幅で折り返されていました。</li>
+<li>端末の表示（#1171）：ワークスペース・分割・タブを切り替えたときに、端末が一瞬空になることを減らしました（一度に 4 つまで）。</li>
+<li>Codex（#1162）：Codex の起動直後や <code>/new</code> の直後に来た承認の依頼と完了の知らせが失われることがありました。最大 10 秒預かり、その Codex を見つけしだい正しいペインに表示します。</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>Agent status reports (#1165): cmds does less with each status-line report, which Claude Code sends about once a second for every agent. Reports from SSH panes are read once instead of twice, and a local report is decoded directly. The account a pane's report names, and that account's folder, are looked up again only when they change. Rows, notifications, resume data and the phone show the same as before. With 20 agents reporting every second: about 0.85 ms of main-thread work per report before and about 0.4 ms after; the app's CPU went from about 3.3 % to 2.9 %.</li>
+<li>Memory (#1171): terminals in workspaces you have not opened since launch, or behind other tabs, no longer keep drawing or hold graphics memory; they draw when you first show them. Right after a restart that restored 19 terminals, memory went from 666 MB to 233 MB in a test (once every workspace has been shown, it is about the same as before).</li>
+<li>Sidebar (#1170): an agent starting or finishing work no longer rebuilds every row. Only the rows that changed are updated, and while the window is covered they wait and catch up when it shows. Main-thread work per change went from about 3.8 ms to 0.3 ms in a test.</li>
+<li>Agent activity (#1173): a busy agent's animated title and its status reports take less work.</li>
+<li>Background scan (#1172): a folder's branch is read again only when its <code>.git</code> files change.</li>
+<li>Claude limits (#1179): looking for limit messages reads a screen in one go and checks only its new lines. The same messages are found. With 20 workspaces, about 6.3 ms per scan before and 2.4 ms after.</li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Isolated test instances (#1163): an instance started with its own support folder (<code>CMDS_SUPPORT_DIR</code>) no longer saves the position and size of the Dashboard, Agent Turns and Schedules windows, or the Schedules table columns, into the app's shared settings, and opens these windows centred; a test that moves one of these windows no longer moves it for the next normal launch. Normal launches keep their saved window positions.</li>
+<li>Terminal size (#1175): terminals in workspaces you have not opened yet, and behind other tabs, now have the width and height they will have when shown. Before, they stayed small (about 49 columns by 17 rows) until first shown, so programs and agents there wrapped their output at that width.</li>
+<li>Terminal display (#1171): switching workspaces, splits or tabs leaves terminals empty for a moment less often (up to four at a time).</li>
+<li>Codex (#1162): an approval request or finished turn that came right after Codex started, or right after <code>/new</code>, could be lost. cmds now holds it for up to 10 seconds and shows it on the right pane as soon as it finds that Codex.</li>
 </ul>
       ]]></description>
-      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.167.0/cmds-0.167.0.dmg" length="25476756" type="application/octet-stream" sparkle:edSignature="FBL+j6ua/SixI9QcxXz9U7mSrn6IKTjSqV6q3fQf3ZxYVywfcR9/EcwtxRLDrWmd/NbRJh/idVBdUTkjhHuFAg=="></enclosure>
+      <enclosure url="https://github.com/nntokyo/cmds/releases/download/v0.168.0/cmds-0.168.0.dmg" length="25533405" type="application/octet-stream" sparkle:edSignature="qQM7LYkNMDHgBtC/Yicf2KRE3o0/BEvi43elSlRNi7B1121fMrPjzQvlmIkxc5ScMTRjrrwFcN9oP1vIaGMDBQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 4qV873uKnVQAO3AUBQk/XPQd+utKnj0Mfyuz1dliIeIKyjy4lyC+IPxQr6XAvPTgdaaBI9cs8wHzLZ1DLuF9Dg==
-length: 3659
+edSignature: PtTt8HioGnusyXOYUcsLuf18/prFSkPMv68fUdR/fXsxMxyAWF2NtproCqpvUSc85leF56Kluj4HmYfrbNv1DA==
+length: 5534
 -->
