@@ -17,7 +17,12 @@ public final class VTScreenRenderer: @unchecked Sendable {
         /// Where the grid starts.
         public var left = 0
         public var top = 0
-        public var fontFamily: String
+        /// nil, or a family that is not installed: the built-in font.
+        public var fontFamily: String?
+        public var builtInFonts: VTBuiltInFonts?
+        /// The cells the view counts with; nil: the font's as it is now. Another font may have the family's name by the
+        /// time a terminal draws (one was installed meanwhile): glyphs are shared only by terminals with the same cells.
+        public var metrics: VTFontMetrics?
         public var fontPoints: Double
         public var scale: Double
         public var colors: VTColorScheme
@@ -32,7 +37,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
         /// The viewport cell whose link is underlined.
         public var pointer: VTSelection.Point?
 
-        public init(width: Int, height: Int, fontFamily: String, fontPoints: Double, scale: Double,
+        public init(width: Int, height: Int, fontFamily: String?, fontPoints: Double, scale: Double,
                     colors: VTColorScheme) {
             self.width = width
             self.height = height
@@ -62,15 +67,17 @@ public final class VTScreenRenderer: @unchecked Sendable {
         let renderer: VTMetalRenderer
 
         init?(_ key: Key, device: MTLDevice) {
-            guard let resolver = VTFontResolver(family: key.family, points: key.points, scale: key.scale),
-                  let renderer = try? VTMetalRenderer(device: device) else { return nil }
-            builder = VTRowBuilder(resolver: resolver, metrics: VTFontMetrics(family: key.family, points: key.points,
-                                                                              scale: key.scale))
+            guard let renderer = try? VTMetalRenderer(device: device) else { return nil }
+            let resolver = VTFontResolver(family: key.family, points: key.points, scale: key.scale, builtIn: key.builtIn)
+            builder = VTRowBuilder(resolver: resolver, metrics: key.metrics
+                ?? VTFontMetrics(family: key.family, points: key.points, scale: key.scale, builtIn: key.builtIn))
             self.renderer = renderer
         }
 
         struct Key: Hashable {
-            var family: String
+            var family: String?
+            var builtIn: VTBuiltInFonts?
+            var metrics: VTFontMetrics?
             var points: Double
             var scale: Double
         }
@@ -183,9 +190,10 @@ public final class VTScreenRenderer: @unchecked Sendable {
     /// The GPU has no memory left or gave an error.
     private struct Failure: Error {}
 
-    /// Nil when there is nothing to show: the program holds the screen, or there is no such font.
+    /// Nil when there is nothing to show: the program holds the screen, or there are no shaders.
     private func encode(_ options: Options) throws -> (Image, MTLCommandBuffer)? {
-        let key = Fonts.Key(family: options.fontFamily, points: options.fontPoints, scale: options.scale)
+        let key = Fonts.Key(family: options.fontFamily, builtIn: options.builtInFonts, metrics: options.metrics,
+                            points: options.fontPoints, scale: options.scale)
         guard options.width > 0, options.height > 0, let fonts = fonts(key),
               let screen = session.screenContents(pointer: options.pointer, composing: options.composing)
         else { return nil }

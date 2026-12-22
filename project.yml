@@ -57,6 +57,11 @@ targets:
       - Shared/Sources
       - path: App/Resources
         optional: true
+        excludes: [Fonts]
+      # The own terminal engine's built-in fonts (#1047), read from their files.
+      - path: App/Resources/Fonts
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: CmdsCore
       - package: Sparkle

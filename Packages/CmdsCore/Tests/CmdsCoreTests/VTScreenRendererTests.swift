@@ -89,14 +89,14 @@ final class VTScreenRendererTests: XCTestCase {
         for _ in 0..<50 { renderer.draw(options) }
         feed("last")
         renderer.draw(options)
-        try await wait(for: 2)
-        // A third would be on the queue before this image, and delivered before the task goes on.
-        _ = renderer.image(options)
+        // One frame, or two when the first had started before the last request.
+        let now = try image()
+        for _ in 0..<1000 where images.last.map({ bytes($0.surface) }) != now {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
         try await Task.sleep(nanoseconds: 100_000_000)
-        XCTAssertEqual(images.count, 2)
-        let shown = bytes(try XCTUnwrap(images.last).surface)
-        let now = try await draw()
-        XCTAssertEqual(shown, now)
+        XCTAssertEqual(images.last.map { bytes($0.surface) }, now)
+        XCTAssertLessThanOrEqual(images.count, 2)
     }
 
     func testNothingIsShownWhileTheProgramHoldsTheScreen() async throws {
@@ -180,6 +180,17 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertEqual(hits, written)
     }
 
+    func testTheBuiltInFont() async throws {
+        feed("text \u{F07B} \u{1B}[1mbold")
+        let menlo = try await draw()
+        options.fontFamily = nil
+        options.builtInFonts = .inRepository
+        let builtIn = try await draw()
+        XCTAssertNotEqual(menlo, builtIn)
+        options.metrics = VTFontMetrics(family: nil, points: 13, scale: 2, builtIn: .inRepository)
+        XCTAssertEqual(try image(), builtIn, "in its own cells")
+    }
+
     /// The image of a new renderer, which kept nothing.
     private func fresh() throws -> [UInt8] {
         bytes(try XCTUnwrap(try XCTUnwrap(newRenderer()).image(options)).surface)
@@ -211,6 +222,7 @@ final class VTScreenRendererTests: XCTestCase {
     }
 
     func testTerminalsWithTheSameFontShareIt() throws {
+        feed("text")
         let other = try XCTUnwrap(newRenderer())
         _ = try image()
         _ = other.image(options)
@@ -218,6 +230,17 @@ final class VTScreenRendererTests: XCTestCase {
         options.fontPoints = 14
         _ = other.image(options)
         XCTAssertFalse(renderer.sharesFonts(with: other))
+        // The view of the other counted with a font that had the family's name before.
+        options.fontPoints = 13
+        options.metrics = VTFontMetrics(family: "Monaco", points: 13, scale: 2)
+        let image = try XCTUnwrap(other.image(options))
+        XCTAssertFalse(renderer.sharesFonts(with: other))
+        XCTAssertNotEqual(bytes(image.surface), try defaultCells(), "its own cells")
+    }
+
+    private func defaultCells() throws -> [UInt8] {
+        options.metrics = nil
+        return try image()
     }
 
     func testScrolledBack() throws {

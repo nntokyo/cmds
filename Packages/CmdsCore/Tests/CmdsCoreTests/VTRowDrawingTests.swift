@@ -7,7 +7,7 @@ final class VTRowDrawingTests: XCTestCase {
     private lazy var scheme = VTColorScheme(foreground: text, background: screen)
 
     private func builder(_ family: String = "Menlo") throws -> (VTRowBuilder, VTGlyphCache) {
-        let builder = VTRowBuilder(resolver: try XCTUnwrap(VTFontResolver(family: family, points: 13, scale: 2)),
+        let builder = VTRowBuilder(resolver: VTFontResolver(family: family, points: 13, scale: 2),
                                    metrics: VTFontMetrics(family: family, points: 13, scale: 2))
         return (builder, builder.glyphs)
     }
@@ -167,7 +167,7 @@ final class VTRowDrawingTests: XCTestCase {
     /// A mark is where shaping puts it, not where its glyph would be alone.
     func testMarksArePlacedByShaping() throws {
         let (builder, cache) = try builder()
-        let resolver = try XCTUnwrap(VTFontResolver(family: "Menlo", points: 13, scale: 2))
+        let resolver = VTFontResolver(family: "Menlo", points: 13, scale: 2)
         let row = row("W\u{308}\u{301}"), shaper = VTShaper(resolver: resolver)
         let run = try XCTUnwrap(shaper.runs(in: row.cells, selection: nil, cursor: nil).first)
         let shaped = shaper.shape(run), drawn = builder.draw(row, colors: scheme).glyphs

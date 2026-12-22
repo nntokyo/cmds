@@ -76,7 +76,7 @@ final class VTSpriteSpecialTests: XCTestCase {
         metrics.underlinePosition = 27
         metrics.cursorThickness = 2
         change(&metrics)
-        let resolver = try XCTUnwrap(VTFontResolver(family: "Menlo", points: 13, scale: 2))
+        let resolver = VTFontResolver(family: "Menlo", points: 13, scale: 2)
         return VTGlyphCache(resolver: resolver, metrics: metrics)
     }
 

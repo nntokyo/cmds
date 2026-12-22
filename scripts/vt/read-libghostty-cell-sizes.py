@@ -22,8 +22,9 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURE = os.path.join("Packages", "CmdsCore", "Tests", "CmdsCoreTests", "VTFixtures", "cell-sizes.json")
-# Families every Mac has, at sizes people use.
-FONTS = [("Menlo", 11), ("Menlo", 13), ("Menlo", 16), ("Monaco", 12), ("Courier New", 14), ("Andale Mono", 13)]
+# Families every Mac has and libghostty's built-in font (""), at sizes people use.
+FONTS = [("Menlo", 11), ("Menlo", 13), ("Menlo", 16), ("Monaco", 12), ("Courier New", 14), ("Andale Mono", 13),
+         ("", 11), ("", 12), ("", 13), ("", 14), ("", 16)]
 
 
 def screens_module():

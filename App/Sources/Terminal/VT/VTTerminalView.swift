@@ -33,7 +33,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
     }
 
     private let session: VTSession
-    private var fontFamily = "Menlo"
+    private static let builtInFonts = Bundle.main.resourceURL.map {
+        VTBuiltInFonts(folder: $0.appendingPathComponent("Fonts"))
+    }
+    private var fontFamily: String?
+    private var metrics: VTFontMetrics?
     private var fontPoints = 13.0
     /// The settings they were made from.
     private var fontSettings: (family: String?, points: Double?) = (nil, nil)
@@ -117,11 +121,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
         let settings = AppSettings.shared
         fontSettings = (settings.terminalFontFamily, settings.terminalFontSize)
         fontPoints = settings.terminalFontSize ?? GhosttyRuntime.shared.defaultFontSize
-        let wanted = settings.terminalFontFamily.flatMap { $0.isEmpty ? nil : $0 } ?? "Menlo"
-        fontFamily = NSFontManager.shared.font(withFamily: wanted, traits: [], weight: 5, size: 12)?.familyName ?? "Menlo"
+        fontFamily = settings.terminalFontFamilyName
         // Out of a window the scale it had stays.
         scale = window?.backingScaleFactor ?? (scale > 0 ? scale : NSScreen.main?.backingScaleFactor ?? 2)
-        let metrics = VTFontMetrics(family: fontFamily, points: fontPoints, scale: scale)
+        let metrics = VTFontMetrics(family: fontFamily, points: fontPoints, scale: scale, builtIn: Self.builtInFonts)
+        self.metrics = metrics
         cell = CGSize(width: CGFloat(metrics.cellWidth) / scale, height: CGFloat(metrics.cellHeight) / scale)
         resizeGrid()
         needsDisplay = true
@@ -212,7 +216,10 @@ final class VTTerminalView: NSView, NSTextInputClient {
         drawnSize = bounds.size
         var options = VTScreenRenderer.Options(width: Int((bounds.width * scale).rounded()),
                                                height: Int((bounds.height * scale).rounded()), fontFamily: fontFamily,
-                                               fontPoints: fontPoints, scale: Double(scale), colors: configuration.colors)
+                                               fontPoints: fontPoints, scale: Double(scale),
+                                               colors: configuration.colors)
+        options.builtInFonts = Self.builtInFonts
+        options.metrics = metrics
         options.left = Int(padding * scale)
         options.top = Int(padding * scale)
         options.cursorStyle = configuration.cursorStyle

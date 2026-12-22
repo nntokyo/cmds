@@ -191,7 +191,7 @@ public struct VTFaceMetrics: Equatable, Sendable {
 /// The grid's metrics in whole pixels, computed from a face as libghostty's `Metrics.calc` does: cell width and
 /// height rounded from the face's (not ceiled), the line gap split above and below, the baseline centring the face
 /// in the rounded height, and the decoration lines placed from the top of the cell.
-public struct VTFontMetrics: Equatable, Sendable {
+public struct VTFontMetrics: Hashable, Sendable {
     public var cellWidth: Int
     public var cellHeight: Int
     /// From the bottom of the cell.
@@ -256,11 +256,9 @@ public struct VTFontMetrics: Equatable, Sendable {
     }
 
     /// The metrics of the regular face of `family` (as Settings › Terminal font names it) at `points` × `scale`
-    /// pixels.
-    public init(family: String, points: Double, scale: Double) {
-        // The face the resolver draws with.
-        let descriptor = VTFontResolver.matching(family: family, style: .regular, size: points).first
-            ?? CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
-        self.init(VTFaceMetrics(font: CTFontCreateWithFontDescriptor(descriptor, CGFloat(points * scale), nil)))
+    /// pixels, or of the font that draws without it.
+    public init(family: String?, points: Double, scale: Double, builtIn: VTBuiltInFonts? = nil) {
+        self.init(VTFaceMetrics(font: VTFontResolver.primary(family: family, points: points, scale: scale,
+                                                             builtIn: builtIn).font))
     }
 }

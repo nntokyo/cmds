@@ -131,6 +131,9 @@ if [ "$DRY_RUN" = 0 ]; then
   [ "$BUILT_VERSION" = "$VERSION" ] || die "built app is $BUILT_VERSION, project.yml says $VERSION (rebuild without --skip-build)"
   [ -d "$APP/Contents/Resources/terminfo" ] && [ -d "$APP/Contents/Resources/ghostty/shell-integration" ] \
     || die "Ghostty's terminfo / shell integration are not in the app (vendor/ghostty/zig-out/share was missing at build time)"
+  for font in JetBrainsMono-Variable JetBrainsMono-Italic-Variable SymbolsNerdFont-Regular; do
+    [ -s "$APP/Contents/Resources/Fonts/$font.ttf" ] || die "the terminal font $font is not in the app"
+  done
 fi
 
 # Inside-out: nested code first (the bundled CLI, Sparkle's helpers and framework), then the app. No --deep: it

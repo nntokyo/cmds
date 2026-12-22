@@ -187,9 +187,9 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      Core Text lists for it by the same `Score`, looked for when first needed. A family without one gets it made as
      `Collection.completeStyles` makes it: italic slanted by about 15°, bold by stroking the outlines (points / 14
      pixels, at least 1), bold italic from the real bold face or else from the italic one. A character the style's
-     face does not have is drawn in the regular style. Different from libghostty: its built-in fonts (JetBrains Mono
-     and the Nerd Font symbols, tried after the family) are not in cmds; `font-synthetic-style`, `font-style-*`,
-     `font-variation*` and the per-style families of the config are not read; a made bold space is empty rather than
+     face does not have is drawn in the regular style. libghostty's built-in fonts are tried after the family (step 4
+     below). Different from libghostty: `font-synthetic-style`, `font-style-*`, `font-variation*`, `adjust-*` (the sizes
+     of cells and lines) and the per-style families of the config are not read; a made bold space is empty rather than
      a blank bitmap; an emoji family without letters is used as it is for bold and italic. As in libghostty, sharp
      corners of a made bold can be cut by a fraction of a pixel at the bitmap's edge from about 15 pt up.
 5. **Switch-over**: Settings › Advanced › Terminal engine (libghostty | cmds, experimental), for new panes. Both
@@ -339,10 +339,9 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    at 0 and a glyph's place in a grown atlas can differ, which no pixel shows.
    `VTSymbols` has libghostty's sizes for the icons of Nerd Fonts (`VTNerdFontTable`, generated from its table by
    `scripts/vt/generate-nerd-font-table.py`; run it again after a libghostty update) and which cells a symbol may use
-   (`constraintWidth`). libghostty also has the icons themselves built in; the own engine draws them only from an
-   installed font.
+   (`constraintWidth`). The icons themselves come from the built-in symbols font.
    The underlines, strikethrough, overline and cursors (`VTSpecialSprite`) are kept in the grayscale atlas too. The
-   lock cursor (password input) needs the Nerd Font symbols.
+   lock cursor (password input) is not drawn yet.
    Shaping is in as well: `VTShaper` splits a row into runs as `font/shaper/run.zig` does (by face and by style
    but the background, at the selection's edges, around the cursor, inside "fl", "fi" and "st") and shapes them with
    Core Text as `font/shaper/coretext.zig` does, `liga` on and left to right; tested with its cases. Differences: a
@@ -384,8 +383,12 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    A program that sets mode 2026 again right after unsetting it, without a pause, shows few of its frames, as there: a
    frame is only made while the mode is off.
 
-   Not yet in the view: libghostty's built-in default font (JetBrains Mono; Menlo here), `font-family` of the config (only
-   the family of cmds' settings), colours of the config that its C
+   The default font is libghostty's (`VTBuiltInFonts`, files in `App/Resources/Fonts` from the archives its build uses):
+   JetBrains Mono when no family is set or the one set is not installed, and in any other family for the characters it
+   lacks, then the icons of Nerd Fonts, both before Apple Color Emoji as in `SharedGridSet.collection`. The page of styles
+   in that font differs in 0.04 % of its pixels, in the same places.
+
+   Not yet in the view: `font-family` of the config (only the family of cmds' settings), colours of the config that its C
    interface does not give (the cursor's, the selection's, the search's, `bold-color`), themes for light and dark,
    `window-padding`, and colours a program sets (OSC 4, 10, 11, 12).
 
