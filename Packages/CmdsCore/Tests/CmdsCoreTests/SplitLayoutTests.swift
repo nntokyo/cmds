@@ -87,4 +87,45 @@ final class SplitLayoutTests: XCTestCase {
         XCTAssertEqual(frames["a"]?.height, 0)
         XCTAssertEqual(frames["c"]?.height, 0)
     }
+
+    // MARK: - Inputs (#1182)
+
+    private func inputs(_ root: SplitNode, wide: String? = nil) -> [SplitLayout.Input] {
+        var inputs: [SplitLayout.Input] = []
+        SplitLayout.appendInputs(of: root, to: &inputs) { id in
+            (CGSize(width: id == wide ? 200 : 100, height: 50), CGSize(width: 90, height: 40))
+        }
+        return inputs
+    }
+
+    private func tree(ratio: Double = 0.3, axis: SplitAxis = .horizontal, shown: String = "b",
+                      tabs: [String] = ["b", "c"]) -> SplitNode {
+        SplitNode(axis: axis, ratio: ratio, first: SplitNode(paneID: "a"),
+                  second: SplitNode(tabs: tabs, selected: shown))
+    }
+
+    func testInputsAreEqualForEqualTreesAndDifferForEveryChange() {
+        let size = CGSize(width: 100, height: 50), terminal = CGSize(width: 90, height: 40)
+        let before = inputs(tree())
+        XCTAssertEqual(before, [.split(.horizontal, ratio: 0.3), .leaf(shown: "a", tabs: 1),
+                                .pane(id: "a", size: size, terminal: terminal), .leaf(shown: "b", tabs: 2),
+                                .pane(id: "b", size: size, terminal: terminal),
+                                .pane(id: "c", size: size, terminal: terminal)])
+        XCTAssertEqual(before, inputs(tree()))
+        XCTAssertNotEqual(before, inputs(tree(ratio: 0.31)))
+        XCTAssertNotEqual(before, inputs(tree(axis: .vertical)))
+        XCTAssertNotEqual(before, inputs(tree(shown: "c")))
+        XCTAssertNotEqual(before, inputs(tree(tabs: ["b"])))
+        XCTAssertNotEqual(before, inputs(tree(tabs: ["c", "b"])))
+        XCTAssertNotEqual(before, inputs(tree(), wide: "c"))
+    }
+
+    func testInputsTellNestingsOfTheSamePanesApart() {
+        func split(_ first: SplitNode, _ second: SplitNode) -> SplitNode {
+            SplitNode(axis: .horizontal, ratio: 0.5, first: first, second: second)
+        }
+        let left = split(split(SplitNode(paneID: "a"), SplitNode(paneID: "b")), SplitNode(paneID: "c"))
+        let right = split(SplitNode(paneID: "a"), split(SplitNode(paneID: "b"), SplitNode(paneID: "c")))
+        XCTAssertNotEqual(inputs(left), inputs(right))
+    }
 }
