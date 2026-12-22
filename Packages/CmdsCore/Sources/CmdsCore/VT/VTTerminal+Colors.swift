@@ -26,12 +26,21 @@ extension VTColorScheme {
 
 /// Colours a program asks for or sets, as `osc/parsers/color.zig`, `kitty/color.zig` and `stream_handler.zig` do it.
 extension VTTerminal {
-    /// Most colours one sequence is told: all of them twice. (libghostty stops at a reply of 1024 bytes and then sends
-    /// none.)
+    /// Most colours one sequence is told: all of them twice. (libghostty sends nothing when the answers outgrow its
+    /// buffer, at about 25 of them.)
     static let maxColorReplies = 512
 
     private enum Key: Equatable {
         case foreground, background, cursor, palette(UInt8)
+
+        var kittyName: String {
+            switch self {
+            case .foreground: "foreground"
+            case .background: "background"
+            case .cursor: "cursor"
+            case .palette(let index): String(index)
+            }
+        }
     }
 
     /// OSC 4, 10 to 12, 104, 110 to 112. The special colours (5, 105, 256 and up in 4) and those of the pointer, of
@@ -44,8 +53,7 @@ extension VTTerminal {
             replies += 1
             // The cursor has the text's colour when it has none.
             let color = color(key) ?? colors.foreground
-            let parts = [color.r, color.g, color.b].map { String(format: "%04x", Int($0) * 257) }
-            reply += "\u{1B}]\(prefix);rgb:\(parts.joined(separator: "/"))" + (bell ? "\u{07}" : "\u{1B}\\")
+            reply += "\u{1B}]\(prefix);\(Self.rgb(color, isWide: true))" + (bell ? "\u{07}" : "\u{1B}\\")
         }
         switch command {
         case 4:
@@ -81,36 +89,68 @@ extension VTTerminal {
         if !reply.isEmpty { events.append(.reply(Array(reply.utf8))) }
     }
 
+    /// Kitty's names of colours that are not kept here (nor in libghostty): known, but without a value.
+    private static let otherKittyKeys: Set<String> = [
+        "selection_foreground", "selection_background", "cursor_text", "visual_bell", "second_transparent_background",
+    ]
+    /// More of them than this in one sequence, and it does nothing (`Kind.max * 2`).
+    static let maxKittyRequests = 526
+
     /// OSC 21, kitty's colours: `key=colour`, `key=?` or `key=` (reset), answered in one reply.
     mutating func kittyColors(_ rest: ArraySlice<UInt8>, bell: Bool, _ events: inout [VTEvent]) {
-        let fields = rest.split(separator: UInt8(ascii: ";"))
-        guard fields.count <= Self.maxColorReplies else { return }
-        var reply = ""
-        for field in fields {
+        enum Request { case ask, set(VTColorScheme.RGB?) }
+        var requests: [(key: Key?, request: Request)] = []
+        for field in rest.split(separator: UInt8(ascii: ";")) {
+            guard requests.count < Self.maxKittyRequests else { return }
             let parts = field.split(separator: UInt8(ascii: "="), maxSplits: 1, omittingEmptySubsequences: false)
-            let name = String(decoding: parts[0], as: UTF8.self)
-            let value = parts.count > 1 ? String(decoding: parts[1], as: UTF8.self).trimmingCharacters(in: [" "]) : ""
-            let key: Key
-            switch name {
-            case "foreground": key = .foreground
-            case "background": key = .background
-            case "cursor": key = .cursor
-            default:
-                guard let index = Self.colorIndex(parts[0]), index < 256 else { continue }
+            var key: Key?
+            if let index = Self.colorIndex(parts[0]), index < 256 {
                 key = .palette(UInt8(index))
+            } else {
+                switch String(decoding: parts[0], as: UTF8.self) {
+                case "foreground": key = .foreground
+                case "background": key = .background
+                case "cursor": key = .cursor
+                case let name where Self.otherKittyKeys.contains(name): break
+                default: continue
+                }
             }
+            let blank = UInt8(ascii: " "), value = parts.count > 1 ? parts[1].drop { $0 == blank } : []
             if value.isEmpty {
-                set(key, nil)
-            } else if value == "?" {
-                let color = color(key).map { String(format: "rgb:%02x/%02x/%02x", Int($0.r), Int($0.g), Int($0.b)) }
-                reply += ";\(name)=\(color ?? "")"
-            } else if let color = VTColorSpec.parse(value.utf8) {
-                set(key, color)
+                requests.append((key, .set(nil)))
+            } else if value.first == UInt8(ascii: "?"), value.dropFirst().allSatisfy({ $0 == blank }) {
+                requests.append((key, .ask))
+            } else if let color = VTColorSpec.parse(value) {
+                requests.append((key, .set(color)))
             }
         }
-        if !reply.isEmpty {
-            events.append(.reply(Array("\u{1B}]21\(reply)\(bell ? "\u{07}" : "\u{1B}\\")".utf8)))
+        var reply: String?
+        for (key, request) in requests {
+            switch request {
+            case .set(let color): if let key { set(key, color) }
+            case .ask:
+                // A colour that is not kept is left out, but the program still gets its reply.
+                reply = reply ?? "\u{1B}]21"
+                guard let key else { continue }
+                reply? += ";\(key.kittyName)=" + (color(key).map { Self.rgb($0, isWide: false) } ?? "")
+            }
         }
+        if let reply { events.append(.reply(Array((reply + (bell ? "\u{07}" : "\u{1B}\\")).utf8))) }
+    }
+
+    private static let hexDigits = Array("0123456789abcdef".unicodeScalars)
+
+    /// `rgb:rr/gg/bb`, or in 16 bits a colour, where a byte is written twice.
+    private static func rgb(_ color: VTColorScheme.RGB, isWide: Bool) -> String {
+        var text = "rgb:"
+        for (index, byte) in [color.r, color.g, color.b].enumerated() {
+            if index > 0 { text += "/" }
+            for _ in 0..<(isWide ? 2 : 1) {
+                text.unicodeScalars.append(hexDigits[Int(byte >> 4)])
+                text.unicodeScalars.append(hexDigits[Int(byte & 15)])
+            }
+        }
+        return text
     }
 
     /// The colours it is drawn with.
