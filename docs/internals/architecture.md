@@ -268,8 +268,8 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
 
 ### Resource usage
 
-Code: `Workspace/MetadataMonitor.swift`, `SystemSampler.swift`; math in `CmdsCore/ResourceSampling.swift`,
-`ProcessAttribution.swift`.
+Code: `Workspace/MetadataMonitor.swift`, `ProcessScanner.swift`, `SystemSampler.swift`; branch and roots read in
+`CmdsCore/GitInfo.swift`; math in `CmdsCore/ResourceSampling.swift`, `ProcessAttribution.swift`.
 
 - Every 2 s one background scan finds each workspace's processes and reads their listening ports and
   `proc_pid_rusage`. The pace drops to every 6 s (`CmdsCore/IdleWork.swift` `ScanPace`, #1158) only while cmds is
@@ -301,6 +301,10 @@ Code: `Workspace/MetadataMonitor.swift`, `SystemSampler.swift`; math in `CmdsCor
   hides the environment of Apple platform binaries (`/bin/zsh`, `make`, `git`), so this only covers third-party ones
   (node, python…); (2) its controlling tty, found from each pane's pty foreground process group
   (`TerminalSurface.foregroundProcessGroupID`); (3) its nearest attributed ancestor (detached children).
+- Branch, project and worktree root per folder come from `GitInfoCache` (#1172): `GitInfo.resolve` walks up once,
+  taking a `stat` signature of each `.git` entry it tries and of the `HEAD` it leads to before reading them; on the next
+  scan a folder whose signatures are unchanged costs those `stat`s and nothing else. The scan's `listeningPorts` keeps
+  one descriptor buffer from call to call.
 - Workspace CPU = growth of own + reaped-children CPU time (catches processes that start and exit between scans) over
   wall time, Activity Monitor style (100 % = one core, capped at all cores); memory = sum of `ri_phys_footprint`.
 - Mac-wide: `host_statistics` CPU ticks (0–100 % of all cores); memory used = app (internal − purgeable) + wired +
