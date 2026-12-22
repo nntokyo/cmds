@@ -179,8 +179,15 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      with the character ranked by libghostty's `Score` (has it, monospace, style, glyph count) and Core Text's pick
      only when none has it, never LastResort; then any presentation. Emoji presentation comes from Unicode unless
      VS15/VS16 asks; colour glyphs are an `sbix` table or the glyphs in `SVG `. A fallback face is sized so its
-     ideograph width (else x height, cap height, line height) matches the primary font's in ems. Not yet: bold and
-     italic faces, codepoint overrides from the config, and the sprite face (step 3).
+     ideograph width (else x height, cap height, line height) matches the primary font's in ems. Not yet: codepoint
+     overrides from the config.
+     Bold, italic and bold italic cells (`VTFontStyle`) use the family's own face of that style, the best of those
+     Core Text lists for it by the same `Score`, looked for when first needed. A family without one gets it made as
+     `Collection.completeStyles` makes it: italic slanted by about 15°, bold by stroking the outlines (points / 14
+     pixels, at least 1), bold italic from the real bold face or else from the italic one. A character the style's
+     face does not have is drawn in the regular style. Different from libghostty: its built-in fonts (JetBrains Mono
+     and the Nerd Font symbols, tried after the family) are not in cmds, and `font-synthetic-style`,
+     `font-style-*` and the per-style families of the config are not read.
 5. **Switch-over**: Settings › Advanced › Terminal engine (libghostty | cmds, experimental), for new panes. Both
    engines run side by side in daily use. Once there is a week without a regression, the new engine becomes the
    default; one release after that, GhosttyKit and `vendor/ghostty` are removed.
@@ -318,7 +325,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    atlas stops at 8192 pixels a side (a glyph that finds no room then stays missing, where libghostty tries again) and
    grows as often as one glyph needs, not once; a glyph over 4096 pixels a side is not drawn; two characters that share
    a glyph but not a constraint are drawn separately (libghostty's key leaves the constraint out); the counters start
-   at 0 and a glyph's place in a grown atlas can differ, which no pixel shows. Not yet: bold and italic faces, the
+   at 0 and a glyph's place in a grown atlas can differ, which no pixel shows. Not yet: the
    Nerd Font table (`nerd_font_attributes.zig`), which cells a symbol may use (`constraintWidth`), `font-thicken`,
    underlines and the other decorations and cursors as sprites, shaping, and the Metal passes.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
