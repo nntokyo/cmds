@@ -381,8 +381,12 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    compares the images (what the layer is given, not its place on the screen). In Menlo, 9 of the 15 corpus cases are the same to the pixel; the others differ in the edges of
    emoji (above), by up to 28 of 255 at the edges of curly lines and slanted separators, and in the widths of #1193.
 
-   Not yet in the view: libghostty's built-in default font (JetBrains Mono; Menlo here), `font-family` of the config (only
-   the family of cmds' settings), colours of the config that its C
+   The default font is libghostty's (`VTBuiltInFonts`, files in `App/Resources/Fonts` from the archives its build uses):
+   JetBrains Mono when no family is set or the one set is not installed, and in any other family for the characters it
+   lacks, then the icons of Nerd Fonts, both before Apple Color Emoji as in `SharedGridSet.collection`. The page of styles
+   in that font differs in 0.04 % of its pixels, in the same places.
+
+   Not yet in the view: `font-family` of the config (only the family of cmds' settings), colours of the config that its C
    interface does not give (the cursor's, the selection's, the search's, `bold-color`), themes for light and dark,
    `window-padding`, and colours a program sets (OSC 4, 10, 11, 12).
 
