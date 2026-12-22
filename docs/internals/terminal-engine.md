@@ -353,8 +353,9 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    the atlas and Core Graphics' colour conversion. Equal rows have equal drawings, so the view keeps a row's until it
    changes. Differences: the input method's text is put into the row's cells (`Row.compose`), so it is shaped and
    coloured like text there, moves left at the edge and shows its end when wider than the row; the shaders are compiled
-   when the first renderer is made (half a second the first time on a Mac, so not on the main thread). Not yet: background images and opacity, `window-padding-color`,
-   `window-colorspace`, linear blending, images (Kitty graphics) and custom shaders.
+   when the first renderer is made (half a second the first time on a Mac, so not on the main thread). Not yet: background images and opacity, `cursor-opacity`,
+   `window-padding-color`, `window-colorspace`, linear blending, images (Kitty graphics), custom shaders and the lock
+   cursor of a password prompt (the normal cursor shows there).
    Not yet either: `font-thicken`, `font-feature` and `font-shaping-break` from the config.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),

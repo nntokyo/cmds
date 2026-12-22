@@ -176,6 +176,12 @@ final class VTMetalRendererTests: XCTestCase {
         let image = try render(frame)
         assertPixel(image[width + 2, y], [255, 255, 255])
         assertPixel(image[2 * width + 2, y], [0, 0, 0])
+        // Faint text counts as dimmer than its colour: this grey has a contrast of 5.5 on black, half of it 3.2.
+        frame = self.frame(["\u{1B}[48;2;0;0;0;38;2;130;130;130;4m \u{1B}[2m "])
+        frame.minimumContrast = 4.5
+        let faint = try render(frame)
+        assertPixel(faint[2, y], try shown(RGB(130, 130, 130)))
+        assertPixel(faint[width + 2, y], [255, 255, 255])
         // Box drawing and blocks keep theirs.
         assertPixel(image[2, height - 1], try shown(RGB(30, 34, 40)))
     }

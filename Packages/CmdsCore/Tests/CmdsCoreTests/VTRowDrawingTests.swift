@@ -87,6 +87,12 @@ final class VTRowDrawingTests: XCTestCase {
         drawing = builder.draw(inverse, colors: colors)
         XCTAssertEqual(drawing.glyphs[1].color, red)
         XCTAssertEqual(drawing.backgrounds[1], .init(color: blue, alpha: 255))
+        // Where hits overlap the selected one shows, whatever their order.
+        for hits in [row.hits, row.hits.reversed()] {
+            row.hits = hits
+            row.hits[row.hits[0].isSelected ? 1 : 0].columns = 2..<6
+            XCTAssertEqual(builder.draw(row, colors: scheme).backgrounds[4].color, RGB(0xF2, 0xA5, 0x7E))
+        }
         // Both cells of a wide character.
         var wide = self.row("水")
         wide.selection = 0...0
@@ -184,6 +190,22 @@ final class VTRowDrawingTests: XCTestCase {
     }
 
     // MARK: Composing
+
+    /// Neither the selection, a hit nor the link shows on it, and a cut character leaves its background.
+    func testComposedTextIsPlain() throws {
+        let (builder, _) = try builder()
+        var row = row(blueBack + "水火cdefgh")
+        row.selection = 0...3
+        row.hits = [.init(columns: 0..<10, isSelected: true)]
+        row.link = 0...9
+        XCTAssertEqual(row.compose("x", at: 1), 1..<2)
+        let drawing = builder.draw(row, colors: scheme)
+        XCTAssertEqual(drawing.backgrounds[1], .init(color: screen, alpha: 0))
+        XCTAssertEqual(drawing.glyphs.filter { $0.column == 1 }.map(\.color), [text, text], "one line and the letter")
+        row.selection = nil
+        row.hits = []
+        XCTAssertEqual(builder.draw(row, colors: scheme).backgrounds[0], .init(color: blue, alpha: 255))
+    }
 
     func testComposedText() {
         func compose(_ text: String, at column: Int, over cells: String = "",

@@ -103,7 +103,8 @@ enum VTMetalShaders {
       if (u.min_contrast > 1.0 && !(in.flags & KEEPS_COLOR)) {
         float4 cell = load(cells[in.cell.y * u.grid_size.x + in.cell.x]);
         float3 behind = mix(load(u.background).rgb, cell.rgb, cell.a);
-        if (contrast(color.rgb, behind) < u.min_contrast) {
+        // Faint text counts by its colour times its alpha, as libghostty's (premultiplied) does.
+        if (contrast(color.rgb * color.a, behind) < u.min_contrast) {
           color = contrast(float3(1), behind) > contrast(float3(0), behind) ? float4(1) : float4(0, 0, 0, 1);
         }
       }
