@@ -6,11 +6,11 @@ import XCTest
 /// A session end to end (#1047 stage 3): /bin/sh on a pty, its output on the own terminal, keys typed through the
 /// key encoder, replies answered by the terminal.
 final class VTSessionTests: XCTestCase {
-    private func session(_ script: String) throws -> VTSession {
+    private func session(_ script: String, queue: DispatchQueue = .init(label: "test.delegate")) throws -> VTSession {
         let pty = try VTPTY(executable: "/bin/sh", arguments: ["sh", "-c", script],
                             environment: ["PATH=/usr/bin:/bin", "LANG=en_US.UTF-8"], workingDirectory: nil,
                             size: VTPTYSize(rows: 6, columns: 30))
-        return VTSession(pty: pty, rows: 6, columns: 30, delegateQueue: DispatchQueue(label: "test.delegate"))
+        return VTSession(pty: pty, rows: 6, columns: 30, delegateQueue: queue)
     }
 
     /// A program that sets mode 2026 and never unsets it holds the screen for a second.
@@ -60,7 +60,9 @@ final class VTSessionTests: XCTestCase {
 
     /// Every event is delivered once and in order, and `onOutput` after the last output, though calls are gathered.
     func testEventsDuringAFlood() throws {
-        let session = try session("i=0; while [ $i -lt 3000 ]; do i=$((i+1)); printf '\\033]0;%d\\007' $i; done; printf end")
+        let queue = DispatchQueue(label: "test.delegate")
+        let session = try session("i=0; while [ $i -lt 3000 ]; do i=$((i+1)); printf '\\033]0;%d\\007' $i; done; printf end",
+                                  queue: queue)
         defer { session.close() }
         let ended = expectation(description: "the last output")
         ended.assertForOverFulfill = false
@@ -70,9 +72,11 @@ final class VTSessionTests: XCTestCase {
             calls += 1
             if session.withTerminal({ $0.screen.text.contains("end") }) { ended.fulfill() }
         }
+        // The queue is busy meanwhile: all the output becomes one call.
+        queue.suspend()
         session.start()
-        // The main thread is busy meanwhile: all the output becomes one call.
         for _ in 0..<1000 where !session.withTerminal({ $0.screen.text.contains("end") }) { usleep(10_000) }
+        queue.resume()
         wait(for: [ended], timeout: 10)
         XCTAssertEqual(titles, (1...3000).map(String.init))
         XCTAssertEqual(calls, 1)
