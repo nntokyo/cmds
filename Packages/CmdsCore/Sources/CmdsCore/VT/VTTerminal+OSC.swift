@@ -17,19 +17,23 @@ extension VTTerminal {
     /// Longest OSC 7 path (bytes, decoded).
     public static let maxPathLength = 4096
 
-    mutating func osc(_ bytes: [UInt8], _ events: inout [VTEvent]) {
-        // The command: ASCII digits only, then `;` (a command without one does nothing).
-        guard let semicolon = bytes.firstIndex(of: UInt8(ascii: ";")), semicolon > bytes.startIndex, semicolon <= 4,
-              bytes[..<semicolon].allSatisfy({ (0x30...0x39).contains($0) }) else { return }
+    mutating func osc(_ bytes: [UInt8], bell: Bool, _ events: inout [VTEvent]) {
+        // The command: ASCII digits only, then `;` (only a colour's reset does something without one).
+        let semicolon = bytes.firstIndex(of: UInt8(ascii: ";")) ?? bytes.endIndex
+        guard (1...4).contains(semicolon), bytes[..<semicolon].allSatisfy({ (0x30...0x39).contains($0) }) else { return }
+        guard semicolon == 1 || bytes[0] != UInt8(ascii: "0") else { return } // 010 is no command
         let command = bytes[..<semicolon].reduce(0) { $0 * 10 + Int($1 - 0x30) }
-        let rest = bytes[(semicolon + 1)...]
+        let rest = bytes[min(semicolon + 1, bytes.endIndex)...]
+        guard semicolon < bytes.endIndex || command >= 104 && command <= 112 else { return }
         switch command {
         case 0, 2:
             title = Self.shown(Self.text(rest), Self.maxTitleLength)
             events.append(.title(title))
+        case 4, 10...12, 104, 110...112: colors(command, rest, bell: bell, &events)
         case 7: workingDirectory(rest, &events)
         case 8: hyperlink(rest)
         case 9: conEmuOrNotification(rest, &events)
+        case 21: kittyColors(rest, bell: bell, &events)
         case 52: clipboard(rest, &events)
         case 133: promptMark(rest, &events)
         case 777:

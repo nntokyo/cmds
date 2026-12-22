@@ -104,6 +104,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
             forName: AppSettings.didChange, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.settingsChanged() } }
         session.setCursorBlinkDefault(configuration.cursorBlinks)
+        session.setDefaultColors(configuration.colors)
         updateFont()
     }
 
@@ -138,6 +139,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         if new != configuration {
             configuration = new
             session.setCursorBlinkDefault(new.cursorBlinks)
+            session.setDefaultColors(new.colors)
             needsDisplay = true
         }
         if settings.terminalFontSize != fontSettings.points || settings.terminalFontFamily != fontSettings.family {
@@ -184,10 +186,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     /// AppKit calls this at most once a frame of the display: asks for an image of the screen as it is now.
     override func updateLayer() {
-        let colors = configuration.colors
-        layer?.backgroundColor = CGColor(srgbRed: CGFloat(colors.background.r) / 255,
-                                         green: CGFloat(colors.background.g) / 255,
-                                         blue: CGFloat(colors.background.b) / 255, alpha: 1)
+        if layer?.backgroundColor == nil { showBackground(configuration.colors.background) }
         // Nothing is made for a window nobody sees; `didChangeOcclusionState` draws it once it shows.
         guard isSeen else { return }
         // Shown again: with an image at once, not empty until the next one is made.
@@ -233,8 +232,15 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     private var isFocused: Bool { window?.firstResponder === self && window?.isKeyWindow == true }
 
+    /// Around the image while the view grows.
+    private func showBackground(_ color: VTColorScheme.RGB) {
+        layer?.backgroundColor = CGColor(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255,
+                                         blue: CGFloat(color.b) / 255, alpha: 1)
+    }
+
     private func show(_ image: VTScreenRenderer.Image) {
         guard !closed else { return }
+        showBackground(image.background)
         imageLayer.contentsScale = image.scale
         imageLayer.bounds = CGRect(x: 0, y: 0, width: CGFloat(image.surface.width) / image.scale,
                                    height: CGFloat(image.surface.height) / image.scale)

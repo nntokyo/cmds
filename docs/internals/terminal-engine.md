@@ -215,10 +215,10 @@ random-input test that checks the grid keeps its size and nothing traps.
    from Unicode East Asian Width and Emoji_Presentation tables generated into a source file. At most 32 scalars per
    cell.
 4. **Screens and modes**: 47, 1047 and 1049 kept apart; per-screen saved cursor, margins, origin mode and keyboard
-   flags; mouse modes switched off only by their own number; multi-parameter SM/RM; RIS resets everything; DA, DSR
+   flags; mouse modes switched off only by their own number; multi-parameter SM/RM; RIS resets everything but the colours of OSC 10 to 12; DA, DSR
    (origin-relative) and DECXCPR replies.
 5. **SGR and OSC** (`VTTerminal`): SGR colours with missing arguments ignored without running them as other codes;
-   OSC 0/2/7 (local host only)/8/9/9;4/52 (target kept; reads asked, never answered silently)/133/777 with field-exact
+   OSC 0/2/4/7 (local host only)/8/9/9;4/10–12/21/52 (target kept; reads asked, never answered silently)/133/777 with field-exact
    parsing and length caps; the link table reference-counted and capped.
 6. **Scrollback and resize**: a ring buffer for the scrollback; same-size resize does nothing; shrinking trims blank
    rows below the cursor first and never evicts the cursor's row; the alternate screen is resized without reflow and
@@ -388,9 +388,15 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    lacks, then the icons of Nerd Fonts, both before Apple Color Emoji as in `SharedGridSet.collection`. The page of styles
    in that font differs in 0.04 % of its pixels, in the same places.
 
+   Colours a program sets (OSC 4, 10 to 12 and kitty's 21, their resets, `VTTerminal+Colors`) take the place of the
+   user's in the image and in the answers to its questions, as in `stream_handler.zig`; `VTColorSpec` reads every form of
+   `RGB.parse`, X11's names included. RIS and DECSTR reset only the palette. One sequence gets at most 512 answers;
+   libghostty sends none when they outgrow its buffer (about 25). It also drops an OSC 4, 10 to 12 or 21 longer than 2048
+   bytes, which is applied here.
+
    Not yet in the view: `font-family` of the config (only the family of cmds' settings), colours of the config that its C
-   interface does not give (the cursor's, the selection's, the search's, `bold-color`), themes for light and dark,
-   `window-padding`, and colours a program sets (OSC 4, 10, 11, 12).
+   interface does not give (the cursor's, the selection's, the search's, `bold-color`), themes for light and dark with their
+   reports (mode 2031), and `window-padding`.
 
    Not yet in the renderer: `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `cursor-opacity`,
    `window-padding-color`, `window-colorspace`, linear blending, images (Kitty graphics), custom shaders and the lock

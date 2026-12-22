@@ -69,6 +69,26 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertFalse(images[1].surface === images[2].surface, "the one shown is not drawn into")
     }
 
+    /// Colours the program sets look as the same ones of the user, also in rows drawn before; reset, all is as it was.
+    func testTheProgramsColours() async throws {
+        feed("a\u{1B}[31mb\u{1B}[44mc\r\n")
+        let before = try await draw()
+        feed("\u{1B}]10;#102030;#405060;#708090\u{07}\u{1B}]4;1;#a0b0c0;4;#d0e0f0\u{07}")
+        let program = try await draw()
+        XCTAssertEqual(images.last?.background, .init(0x40, 0x50, 0x60))
+        feed("\u{1B}]104\u{07}\u{1B}]110\u{07}\u{1B}]111\u{07}\u{1B}]112\u{07}")
+        let after = try await draw()
+        XCTAssertEqual(after, before)
+        XCTAssertNotEqual(program, before)
+        options.colors.foreground = .init(0x10, 0x20, 0x30)
+        options.colors.background = .init(0x40, 0x50, 0x60)
+        options.colors.cursor = .color(.init(0x70, 0x80, 0x90))
+        options.colors.palette[1] = .init(0xA0, 0xB0, 0xC0)
+        options.colors.palette[4] = .init(0xD0, 0xE0, 0xF0)
+        let user = try await draw()
+        XCTAssertEqual(program, user)
+    }
+
     /// Rows kept from the frame before look as if drawn anew, whatever happened to them.
     func testKeptRowsAreTheRightOnes() async throws {
         let steps = ["one\r\ntwo\r\nthree\r\nfour", "\r\nfive", "\r\n\r\n", "\u{1B}[2;2H\u{1B}[41mx", "\u{1B}[L",

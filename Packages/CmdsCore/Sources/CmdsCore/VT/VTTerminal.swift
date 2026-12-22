@@ -65,6 +65,9 @@ public struct VTTerminal: Sendable {
     public var cursorBlinkDefault: Bool? {
         didSet { if cursorShape == 0, cursorBlinkDefault != oldValue { cursorBlinking = cursorBlinkDefault ?? true } }
     }
+    /// The user's colours, and those the program set in their place.
+    public var defaultColors = VTColorScheme(foreground: .init(0xFF, 0xFF, 0xFF), background: .init(0x28, 0x2C, 0x34))
+    public internal(set) var programColors = VTProgramColors()
     /// OSC 0/2.
     public internal(set) var title = ""
     /// OSC 7 (a path on this Mac).
@@ -173,7 +176,7 @@ public struct VTTerminal: Sendable {
         case .execute(let byte): execute(byte, &events)
         case .csi(let params, let marker, let intermediates, let final): csi(params, marker, intermediates, final, &events)
         case .esc(let intermediates, let final): esc(intermediates, final)
-        case .osc(let bytes): osc(bytes, &events)
+        case .osc(let bytes, let bell): osc(bytes, bell: bell, &events)
         case .dcs: break // DECRQSS, sixel, tmux passthrough: later
         }
     }
@@ -481,15 +484,21 @@ public struct VTTerminal: Sendable {
         screen.setHorizontalMarginsEnabled(false)
         screen.charset = VTCharsetState()
         screen.saved = nil
+        programColors.palette = [:]
     }
 
     /// RIS: everything back to the start (both screens, scrollback, modes, keyboard flags).
     private mutating func reset() {
         let screen = self.screen, hostNames = localHostNames, blink = cursorBlinkDefault, starts = synchronizedOutputStarts
+        var colors = (defaults: defaultColors, program: programColors)
         self = VTTerminal(rows: screen.rows, columns: screen.columns, scrollbackLimit: screen.scrollbackLimit)
         // The host's settings, not the program's.
         localHostNames = hostNames
         cursorBlinkDefault = blink
         synchronizedOutputStarts = starts
+        // As libghostty (and xterm for DECSTR): the palette is the user's again, the text's, the background's and the
+        // cursor's colours stay.
+        colors.program.palette = [:]
+        (defaultColors, programColors) = colors
     }
 }

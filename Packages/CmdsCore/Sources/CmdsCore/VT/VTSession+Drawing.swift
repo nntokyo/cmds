@@ -11,6 +11,7 @@ struct VTScreenContents {
     var cursorVisible: Bool
     var cursorBlinking: Bool
     var reverseColors: Bool
+    var programColors: VTProgramColors
 }
 
 extension VTSession {
@@ -48,7 +49,8 @@ extension VTSession {
             }
             return VTScreenContents(columns: screen.columns, rows: rows, cursor: cursor.map { ($0.row, $0.col) },
                                     cursorShape: terminal.cursorShape, cursorVisible: terminal.cursorVisible,
-                                    cursorBlinking: terminal.cursorBlinking, reverseColors: terminal.reverseColors)
+                                    cursorBlinking: terminal.cursorBlinking, reverseColors: terminal.reverseColors,
+                                    programColors: terminal.programColors)
         }
     }
 }

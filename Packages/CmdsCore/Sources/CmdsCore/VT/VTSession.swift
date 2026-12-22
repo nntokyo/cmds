@@ -195,6 +195,11 @@ public final class VTSession: @unchecked Sendable {
         updateTerminal { $0.cursorBlinkDefault = blinks }
     }
 
+    /// The user's colours, for a program that asks for them.
+    public func setDefaultColors(_ colors: VTColorScheme) {
+        updateTerminal { $0.defaultColors = colors }
+    }
+
     /// A new size for the terminal and the pty (the program gets SIGWINCH). Both change under the lock, so two
     /// resizes cannot leave them different.
     public func resize(rows: Int, columns: Int, cellWidth: Int = 0, cellHeight: Int = 0) {

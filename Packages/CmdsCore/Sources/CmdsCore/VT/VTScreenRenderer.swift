@@ -25,6 +25,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
         public var metrics: VTFontMetrics?
         public var fontPoints: Double
         public var scale: Double
+        /// The user's; the program's take their place.
         public var colors: VTColorScheme
         /// The cursor of a program that asked for none (`cursor-style`).
         public var cursorStyle = VTCursorStyle.block
@@ -59,6 +60,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
         /// `Options.pointer`, and whether it is over a link.
         public let pointer: VTSelection.Point?
         public let pointerIsOnLink: Bool
+        /// The program may have set it.
+        public let background: VTColorScheme.RGB
     }
 
     /// A font at one size with its glyphs, for every terminal that uses it.
@@ -200,7 +203,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
         guard let target = target(width: options.width, height: options.height),
               let buffer = commands.makeCommandBuffer() else { throw Failure() }
 
-        var colors = options.colors
+        var colors = options.colors.with(screen.programColors)
         if screen.reverseColors { swap(&colors.foreground, &colors.background) }
         var frame = VTMetalRenderer.Frame(columns: screen.columns, rows: drawings(screen.rows, colors, fonts),
                                           background: colors.background)
@@ -220,7 +223,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
         return (Image(surface: target.surface, scale: options.scale,
                       cursorBlinks: screen.cursor != nil && screen.cursorVisible && screen.cursorBlinking
                           && options.isFocused && options.composing.isEmpty,
-                      pointer: options.pointer, pointerIsOnLink: screen.rows.contains { $0.link != nil }), buffer)
+                      pointer: options.pointer, pointerIsOnLink: screen.rows.contains { $0.link != nil },
+                      background: colors.background), buffer)
     }
 
     private func fonts(_ key: Fonts.Key) -> Fonts? {

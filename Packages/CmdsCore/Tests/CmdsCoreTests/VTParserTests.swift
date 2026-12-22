@@ -51,15 +51,15 @@ final class VTParserTests: XCTestCase {
     }
 
     func testOSCWithBELAndST() {
-        XCTAssertEqual(parse("\u{1B}]0;title\u{07}x"), [.osc(Array("0;title".utf8)), .print("x")])
-        XCTAssertEqual(parse("\u{1B}]7;file:///tmp\u{1B}\\x"), [.osc(Array("7;file:///tmp".utf8)), .print("x")])
+        XCTAssertEqual(parse("\u{1B}]0;title\u{07}x"), [.osc(Array("0;title".utf8), bell: true), .print("x")])
+        XCTAssertEqual(parse("\u{1B}]7;file:///tmp\u{1B}\\x"), [.osc(Array("7;file:///tmp".utf8), bell: false), .print("x")])
         // UTF-8 inside an OSC is kept as bytes.
-        XCTAssertEqual(parse("\u{1B}]2;日本\u{07}"), [.osc(Array("2;日本".utf8))])
+        XCTAssertEqual(parse("\u{1B}]2;日本\u{07}"), [.osc(Array("2;日本".utf8), bell: true)])
     }
 
     func testOSCEndedByAnotherEscapeSequence() {
         // ESC not followed by \ ends the string and starts a new sequence.
-        XCTAssertEqual(parse("\u{1B}]0;t\u{1B}[1A"), [.osc(Array("0;t".utf8)), .csi(parameters: [[1]], marker: nil, intermediates: [], final: 0x41)])
+        XCTAssertEqual(parse("\u{1B}]0;t\u{1B}[1A"), [.osc(Array("0;t".utf8), bell: false), .csi(parameters: [[1]], marker: nil, intermediates: [], final: 0x41)])
     }
 
     func testCancelAbortsSequence() {
@@ -88,7 +88,7 @@ final class VTParserTests: XCTestCase {
         parser.feed(Array("\u{1B}]52;c;".utf8)) { out.append($0) }
         parser.feed(repeatElement(UInt8(ascii: "A"), count: VTParser.maxStringLength + 10)) { out.append($0) }
         parser.feed([0x07]) { out.append($0) }
-        guard case .osc(let bytes)? = out.first else { return XCTFail("no OSC") }
+        guard case .osc(let bytes, _)? = out.first else { return XCTFail("no OSC") }
         XCTAssertEqual(bytes.count, VTParser.maxStringLength)
     }
 
@@ -128,7 +128,7 @@ final class VTParserTests: XCTestCase {
     }
 
     func testC0InsideOSCIsIgnored() {
-        XCTAssertEqual(parse("\u{1B}]0;a\tb\nc\rd\u{00}e\u{07}"), [.osc(Array("0;abcde".utf8))])
+        XCTAssertEqual(parse("\u{1B}]0;a\tb\nc\rd\u{00}e\u{07}"), [.osc(Array("0;abcde".utf8), bell: true)])
         // CAN still aborts, ESC still ends.
         XCTAssertEqual(parse("\u{1B}]0;a\u{1A}x"), [.execute(0x1A), .print("x")])
     }
@@ -172,7 +172,7 @@ final class VTParserTests: XCTestCase {
                     XCTAssertLessThanOrEqual(inter.count, VTParser.maxIntermediates)
                 case .esc(let inter, _):
                     XCTAssertLessThanOrEqual(inter.count, VTParser.maxIntermediates)
-                case .osc(let bytes):
+                case .osc(let bytes, _):
                     XCTAssertLessThanOrEqual(bytes.count, VTParser.maxStringLength)
                     XCTAssertFalse(bytes.contains { $0 < 0x20 })
                 case .print, .execute:
@@ -191,7 +191,7 @@ final class VTParserTests: XCTestCase {
     }
 
     func testDELBetweenESCAndBackslashStillEndsString() {
-        XCTAssertEqual(parse("\u{1B}]0;ab\u{1B}\u{7F}\\x"), [.osc(Array("0;ab".utf8)), .print("x")])
+        XCTAssertEqual(parse("\u{1B}]0;ab\u{1B}\u{7F}\\x"), [.osc(Array("0;ab".utf8), bell: false), .print("x")])
         XCTAssertEqual(parse("\u{1B}Pqab\u{1B}\u{7F}\\"),
                        [.dcs(parameters: [], marker: nil, intermediates: [], final: 0x71, data: Array("ab".utf8))])
     }
