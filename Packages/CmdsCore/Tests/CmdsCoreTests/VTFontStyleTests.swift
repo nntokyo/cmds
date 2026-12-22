@@ -5,7 +5,7 @@ import XCTest
 /// Bold and italic faces as `SharedGridSet.collection` finds them and `Collection.completeStyles` makes them.
 final class VTFontStyleTests: XCTestCase {
     private func resolver(_ family: String) throws -> VTFontResolver {
-        try XCTUnwrap(VTFontResolver(family: family, points: 13, scale: 2), "\(family) comes with macOS")
+        VTFontResolver(family: family, points: 13, scale: 2)
     }
 
     private func name(_ r: VTFontResolver, _ codepoint: UInt32, _ style: VTFontStyle) throws -> String {
@@ -50,7 +50,7 @@ final class VTFontStyleTests: XCTestCase {
     }
 
     func testTheStrokeWidensWithTheSize() throws {
-        let r = try XCTUnwrap(VTFontResolver(family: "Monaco", points: 28, scale: 1))
+        let r = VTFontResolver(family: "Monaco", points: 28, scale: 1)
         let found = try XCTUnwrap(r.resolve(0x41, style: .bold))
         XCTAssertEqual(try XCTUnwrap(r.faces[found.faceIndex].syntheticBold), 2, accuracy: 1e-9)
     }
@@ -91,7 +91,16 @@ final class VTFontStyleTests: XCTestCase {
     }
 
     func testUnknownFamily() {
-        XCTAssertNil(VTFontResolver(family: "No Such Family 1047", points: 13, scale: 2))
+        // Without the built-in fonts too: Menlo, for the cells as well.
+        for family in ["No Such Family 1047", "", nil] {
+            let r = VTFontResolver(family: family, points: 13, scale: 2)
+            XCTAssertEqual(CTFontCopyPostScriptName(r.faces[0].font) as String, "Menlo-Regular")
+            XCTAssertEqual(r.resolve(0x41, style: .bold).map {
+                CTFontCopyPostScriptName(r.faces[$0.faceIndex].font) as String
+            }, "Menlo-Bold")
+            XCTAssertEqual(VTFontMetrics(family: family, points: 13, scale: 2),
+                           VTFontMetrics(family: "Menlo", points: 13, scale: 2))
+        }
     }
 
     func testDrawnBoldAndItalic() throws {

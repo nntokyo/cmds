@@ -2,7 +2,8 @@ import CoreText
 import Foundation
 
 /// The fonts libghostty has built in: JetBrains Mono, which draws when no font is chosen or the chosen one is not
-/// installed and helps out in any other, and the icons of Nerd Fonts. Files, as Core Text cannot use libghostty's.
+/// installed and helps out in any other, and the icons of Nerd Fonts. They
+/// ship as files: libghostty gives no access to the copies inside it.
 public struct VTBuiltInFonts: Hashable, Sendable {
     /// The folder with the three files.
     public let folder: URL
@@ -23,8 +24,18 @@ public struct VTBuiltInFonts: Hashable, Sendable {
 
     /// From the bytes, as libghostty does it: that gives the font's regular weight, its address the list of all named
     /// weights, Thin first.
+    /// Read once: the app may be moved or replaced while it runs.
     private func descriptor(_ file: String) -> CTFontDescriptor? {
-        (try? Data(contentsOf: folder.appendingPathComponent(file), options: .mappedIfSafe))
-            .flatMap { CTFontManagerCreateFontDescriptorFromData($0 as CFData) }
+        let url = folder.appendingPathComponent(file)
+        return Self.lock.withLock {
+            if let known = Self.read[url] { return known }
+            let made = (try? Data(contentsOf: url)).flatMap { CTFontManagerCreateFontDescriptorFromData($0 as CFData) }
+            Self.read[url] = made
+            return made
+        }
     }
+
+    private static let lock = NSLock()
+    /// Under `lock`.
+    nonisolated(unsafe) private static var read: [URL: CTFontDescriptor] = [:]
 }

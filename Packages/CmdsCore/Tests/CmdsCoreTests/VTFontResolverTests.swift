@@ -25,17 +25,15 @@ final class VTFontResolverTests: XCTestCase {
 
     // MARK: Built-in fonts (libghostty `SharedGridSet.collection`)
 
-    private let builtIn = VTBuiltInFonts(folder: URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().appendingPathComponent("../../../../App/Resources/Fonts").standardizedFileURL)
+    private let builtIn = VTBuiltInFonts.inRepository
 
     private func weight(_ font: CTFont) -> Double? {
         (CTFontCopyVariation(font) as? [NSNumber: NSNumber])?[0x7767_6874]?.doubleValue
     }
 
     func testTheBuiltInFontDrawsWithoutAFamily() throws {
-        XCTAssertNil(VTFontResolver(family: nil, points: 13, scale: 2))
         for family in [nil, "No Such Family"] {
-            let r = try XCTUnwrap(VTFontResolver(family: family, points: 13, scale: 2, builtIn: builtIn))
+            let r = VTFontResolver(family: family, points: 13, scale: 2, builtIn: builtIn)
             for style in VTFontStyle.allCases {
                 let a = try XCTUnwrap(r.resolve(0x41, style: style)), face = r.faces[a.faceIndex]
                 XCTAssertEqual(CTFontCopyFamilyName(face.font) as String, "JetBrains Mono")
@@ -44,23 +42,42 @@ final class VTFontResolverTests: XCTestCase {
                 XCTAssertEqual(CTFontGetSymbolicTraits(face.font).contains(.traitItalic), style.isItalic)
                 XCTAssertEqual(weight(face.font) ?? 400, style.isBold ? 700 : 400)
             }
+            // JetBrains Mono has a glyph for it, but is no font the person chose: an emoji stays one.
+            XCTAssertEqual(name(r, r.resolve(0x26A1)), "AppleColorEmoji")
             let metrics = VTFontMetrics(family: family, points: 13, scale: 2, builtIn: builtIn)
             // As libghostty's cells at this size.
             XCTAssertEqual([metrics.cellWidth, metrics.cellHeight], [16, 34])
         }
     }
 
+    func testTheBuiltInFontsAreReadOnce() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cmds-fonts-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: builtIn.folder, to: folder)
+        let copy = VTBuiltInFonts(folder: folder)
+        XCTAssertNotNil(copy.text(.regular))
+        try FileManager.default.removeItem(at: folder)
+        XCTAssertNotNil(copy.text(.regular), "the app was moved")
+        XCTAssertNil(copy.symbols)
+        XCTAssertEqual(VTFontMetrics(family: nil, points: 13, scale: 2, builtIn: .init(folder: folder.appendingPathComponent("x"))),
+                       VTFontMetrics(family: "Menlo", points: 13, scale: 2), "no files")
+    }
+
     func testTheBuiltInFontHelpsOut() throws {
-        let r = try XCTUnwrap(VTFontResolver(family: "Menlo", points: 13, scale: 2, builtIn: builtIn))
+        let r = VTFontResolver(family: "Menlo", points: 13, scale: 2, builtIn: builtIn)
         for style in VTFontStyle.allCases {
             XCTAssertEqual(name(r, r.resolve(0x41, style: style))?.hasPrefix("Menlo"), true)
         }
         // U+20BF BITCOIN SIGN is in JetBrains Mono, not in Menlo. It is drawn in the style, as high as Menlo's letters.
-        let bitcoin = try XCTUnwrap(r.resolve(0x20BF, style: .bold)), bold = r.faces[bitcoin.faceIndex]
-        XCTAssertEqual(CTFontCopyFamilyName(bold.font) as String, "JetBrains Mono")
-        XCTAssertEqual(weight(bold.font), 700)
-        XCTAssertEqual(try XCTUnwrap(VTFaceMetrics(font: bold.font).exHeight),
-                       try XCTUnwrap(VTFaceMetrics(font: r.faces[0].font).exHeight), accuracy: 0.01)
+        for style in VTFontStyle.allCases {
+            let bitcoin = try XCTUnwrap(r.resolve(0x20BF, style: style)), font = r.faces[bitcoin.faceIndex].font
+            XCTAssertEqual(CTFontCopyFamilyName(font) as String, "JetBrains Mono")
+            XCTAssertEqual(weight(font) ?? 400, style.isBold ? 700 : 400)
+            XCTAssertEqual(CTFontGetSymbolicTraits(font).contains(.traitItalic), style.isItalic)
+            XCTAssertEqual(try XCTUnwrap(VTFaceMetrics(font: font).exHeight),
+                           try XCTUnwrap(VTFaceMetrics(font: r.faces[0].font).exHeight), accuracy: 0.01)
+        }
+        // The branch icon is in both built-in fonts: JetBrains Mono comes first.
+        XCTAssertEqual(name(r, r.resolve(0xE0A0))?.hasPrefix("JetBrainsMono"), true)
         // Icons come from the symbols font at the primary's size, also for bold text; emoji still from Apple's.
         for style in VTFontStyle.allCases {
             let icon = try XCTUnwrap(r.resolve(0xF07B, style: style))
@@ -180,4 +197,10 @@ final class VTFontResolverTests: XCTestCase {
         XCTAssertEqual(VTFontResolver.defaultPresentation(0x2764), .text)
         XCTAssertEqual(VTFontResolver.defaultPresentation(0x41), .text)
     }
+}
+
+extension VTBuiltInFonts {
+    /// The app's files.
+    static let inRepository = VTBuiltInFonts(folder: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../App/Resources/Fonts").standardizedFileURL)
 }

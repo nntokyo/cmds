@@ -53,23 +53,18 @@ final class VTFontMetricsTests: XCTestCase {
         XCTAssertEqual(m.faceHeight, 1)
     }
 
-    /// The cell libghostty made for fonts every Mac has (VTFixtures/cell-sizes.json, read from a DEBUG build by
+    /// The cell libghostty made for fonts every Mac has and its built-in one ("") (VTFixtures/cell-sizes.json, read from a DEBUG build by
     /// scripts/vt/read-libghostty-cell-sizes.py).
     func testCellSizeMatchesLibghostty() throws {
         struct Case: Decodable { var family: String; var points: Double; var scale: Double; var cell: [Int] }
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("VTFixtures/cell-sizes.json")
         let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: url))
-        var compared = 0
         for c in cases {
-            let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: c.family] as CFDictionary)
-            let font = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
-            guard (CTFontCopyFamilyName(font) as String) == c.family else { continue } // not installed here
-            let m = VTFontMetrics(family: c.family, points: c.points, scale: c.scale)
+            let m = VTFontMetrics(family: c.family, points: c.points, scale: c.scale, builtIn: .inRepository)
             XCTAssertEqual([m.cellWidth, m.cellHeight], c.cell, "\(c.family) \(c.points) pt at \(c.scale)x")
-            compared += 1
         }
-        XCTAssertEqual(compared, cases.count, "every case's font is on every Mac")
+        XCTAssertGreaterThan(cases.count, 10)
     }
 
     func testValuesThatAreNotFinite() {

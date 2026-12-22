@@ -52,5 +52,50 @@
    16,
    29
   ]
+ },
+ {
+  "family": "",
+  "points": 11,
+  "scale": 2,
+  "cell": [
+   13,
+   29
+  ]
+ },
+ {
+  "family": "",
+  "points": 12,
+  "scale": 2,
+  "cell": [
+   14,
+   32
+  ]
+ },
+ {
+  "family": "",
+  "points": 13,
+  "scale": 2,
+  "cell": [
+   16,
+   34
+  ]
+ },
+ {
+  "family": "",
+  "points": 14,
+  "scale": 2,
+  "cell": [
+   17,
+   37
+  ]
+ },
+ {
+  "family": "",
+  "points": 16,
+  "scale": 2,
+  "cell": [
+   19,
+   42
+  ]
  }
 ]

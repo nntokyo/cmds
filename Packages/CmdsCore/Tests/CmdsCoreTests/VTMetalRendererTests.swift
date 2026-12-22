@@ -22,7 +22,7 @@ final class VTMetalRendererTests: XCTestCase {
     }
 
     private func makeBuilder() throws {
-        builder = VTRowBuilder(resolver: try XCTUnwrap(VTFontResolver(family: "Menlo", points: 13, scale: 2)),
+        builder = VTRowBuilder(resolver: VTFontResolver(family: "Menlo", points: 13, scale: 2),
                                metrics: VTFontMetrics(family: "Menlo", points: 13, scale: 2))
     }
 

@@ -22,10 +22,10 @@ public enum VTFontStyle: Hashable, Sendable, CaseIterable {
 /// Which font draws a character (#1047 stage 4 step 1), chosen as libghostty's `font/CodepointResolver.zig` chooses
 /// for a style. A bold or italic character first tries the family's face of that style. Then, and for the regular
 /// style, come the faces already in the collection in the order they were added (the primary font, the built-in ones,
-/// Apple Color Emoji), then a fallback found as `font/discovery.zig` finds one on macOS — for the CJK unified ideographs the font Core
-/// Text picks with `CTFontCreateForString` (it follows the system's languages), otherwise every installed font that
-/// has the character, ranked as libghostty ranks them, and Core Text's pick only when no font has it (never
-/// LastResort). A fallback face is sized so its ideograph width (else its x height, cap height or line height)
+/// Apple Color Emoji), then a fallback found as `font/discovery.zig` finds one on macOS — for the CJK unified
+/// ideographs the font Core Text picks with `CTFontCreateForString` (it follows the system's languages), otherwise
+/// every installed font that has the character, ranked as libghostty ranks them, and Core Text's pick only when no font
+/// has it (never LastResort). A fallback face is sized so its ideograph width (else its x height, cap height or line height)
 /// matches the primary font's, as `Collection.scaleFactor` does with `.ic_width`.
 ///
 /// A family without a bold or italic face gets one made (`Collection.completeStyles`): italic by slanting the regular
@@ -79,22 +79,23 @@ public final class VTFontResolver {
     }
 
     /// The best regular face of `family` (`discovery.zig` with the family alone) at `points` × `scale` pixels, and its
-    /// other styles; the built-in font without a family or when it is not installed, nil without that too.
-    public convenience init?(family: String?, points: Double, scale: Double, builtIn: VTBuiltInFonts? = nil) {
-        guard let primary = Self.primary(family: family, points: points, scale: scale, builtIn: builtIn) else {
-            return nil
-        }
-        self.init(primary: primary.font, points: points, family: family, builtIn: builtIn,
+    /// other styles; the built-in font without a family or when it is not installed, Menlo without that too (its file
+    /// cannot be read).
+    public convenience init(family: String?, points: Double, scale: Double, builtIn: VTBuiltInFonts? = nil) {
+        let primary = Self.primary(family: family, points: points, scale: scale, builtIn: builtIn)
+        self.init(primary: primary.font, points: points, family: primary.family, builtIn: builtIn,
                   primaryIsBuiltIn: primary.isBuiltIn)
     }
 
     /// The font whose metrics make the cells.
     static func primary(family: String?, points: Double, scale: Double,
-                        builtIn: VTBuiltInFonts?) -> (font: CTFont, isBuiltIn: Bool)? {
-        let found = family.flatMap { matching(family: $0, style: .regular, size: points).first }
-        return (found ?? builtIn?.text(.regular)).map {
-            (CTFontCreateWithFontDescriptor($0, CGFloat(points * scale), nil), found == nil)
+                        builtIn: VTBuiltInFonts?) -> (font: CTFont, family: String?, isBuiltIn: Bool) {
+        let size = CGFloat(points * scale)
+        if let family, let found = matching(family: family, style: .regular, size: points).first {
+            return (CTFontCreateWithFontDescriptor(found, size, nil), family, false)
         }
+        if let text = builtIn?.text(.regular) { return (CTFontCreateWithFontDescriptor(text, size, nil), nil, true) }
+        return (CTFontCreateWithName("Menlo-Regular" as CFString, size, nil), "Menlo", false)
     }
 
     /// `primary` made at its pixel size; `points` is the size the user chose (discovery asks for fonts at it).

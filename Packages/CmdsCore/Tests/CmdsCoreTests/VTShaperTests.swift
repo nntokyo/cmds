@@ -5,9 +5,8 @@ import XCTest
 /// Cases of libghostty's `font/shaper/coretext.zig`, on fonts macOS has.
 final class VTShaperTests: XCTestCase {
     private func shaper(_ family: String = "Menlo", points: Double = 12) throws -> (VTShaper, VTFontResolver) {
-        guard let resolver = VTFontResolver(family: family, points: points, scale: 1) else {
-            throw XCTSkip("\(family) is not installed")
-        }
+        let resolver = VTFontResolver(family: family, points: points, scale: 1)
+        try XCTSkipUnless((CTFontCopyFamilyName(resolver.faces[0].font) as String) == family, "\(family) is not installed")
         return (VTShaper(resolver: resolver), resolver)
     }
 

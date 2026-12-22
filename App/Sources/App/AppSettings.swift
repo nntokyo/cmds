@@ -428,8 +428,7 @@ final class AppSettings: NSObject {
     /// quotes or newlines a config line could not hold.
     var ghosttyOverrides: String {
         var lines: [String] = []
-        if let family = terminalFontFamily?.replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces), !family.isEmpty {
+        if let family = terminalFontFamilyName {
             // An empty value clears the font-family list (the user's config may have several), then ours.
             lines += ["font-family = \"\"", "font-family = \"\(family)\""]
         }
@@ -437,6 +436,13 @@ final class AppSettings: NSObject {
             lines.append("font-size = \(Self.format(size))")
         }
         return lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n"
+    }
+
+    /// `terminalFontFamily` as both terminal engines look it up; nil: their default.
+    var terminalFontFamilyName: String? {
+        let name = terminalFontFamily?.replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces)
+        return name?.isEmpty == true ? nil : name
     }
 
     nonisolated static func format(_ size: Double) -> String {

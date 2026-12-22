@@ -165,6 +165,8 @@ cmdsは[GNU General Public License v3.0](LICENSE)のフリーソフトウェア�
 |---|---|---|
 | [Ghostty](https://github.com/ghostty-org/ghostty)（libghostty、terminfoとシェル統合のリソース。サブモジュール`vendor/ghostty`） | Macアプリ | MIT（[vendor/ghostty/LICENSE](https://github.com/ghostty-org/ghostty/blob/main/LICENSE)）。Ghostty自身の依存関係はGhosttyのリポジトリを参照 |
 | [Sparkle](https://github.com/sparkle-project/Sparkle) 2（自動アップデート） | Macアプリ | MIT（[LICENSE](https://github.com/sparkle-project/Sparkle/blob/2.x/LICENSE)） |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) 2.304（ターミナルの標準フォント。libghosttyにも含まれる） | Macアプリ | SIL OFL 1.1（[ライセンス](App/Resources/Fonts/JetBrainsMono-LICENSE.txt)） |
+| [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts) Symbols 3.4.0（ターミナルのアイコン。libghosttyにも含まれる） | Macアプリ | MIT（[ライセンス](App/Resources/Fonts/SymbolsNerdFont-LICENSE.txt)）とSIL OFL 1.1。[収録アイコン集](https://github.com/ryanoasis/nerd-fonts/blob/v3.4.0/license-audit.md)はMIT、SIL OFL 1.1、CC BY 4.0、Apache-2.0、Unlicense（[通知](App/Resources/Fonts/SymbolsNerdFont-NOTICES.txt)） |
 | [SwiftNIO SSH](https://github.com/apple/swift-nio-ssh)、[SwiftNIO](https://github.com/apple/swift-nio)、[SwiftNIO Transport Services](https://github.com/apple/swift-nio-transport-services)、[Swift Crypto](https://github.com/apple/swift-crypto)と、その依存先のswift-asn1、swift-atomics、swift-collections、swift-system | iOSコンパニオン（`Packages/CmdsSSH`） | Apache-2.0 |
 
 Macアプリが使うのは、libghosttyとSparkleのほかはAppleのフレームワークだけです。CLIはAppleのフレームワークだけを使っています。

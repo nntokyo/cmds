@@ -37,6 +37,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
         VTBuiltInFonts(folder: $0.appendingPathComponent("Fonts"))
     }
     private var fontFamily: String?
+    private var metrics: VTFontMetrics?
     private var fontPoints = 13.0
     /// The settings they were made from.
     private var fontSettings: (family: String?, points: Double?) = (nil, nil)
@@ -120,10 +121,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
         let settings = AppSettings.shared
         fontSettings = (settings.terminalFontFamily, settings.terminalFontSize)
         fontPoints = settings.terminalFontSize ?? GhosttyRuntime.shared.defaultFontSize
-        fontFamily = settings.terminalFontFamily
+        fontFamily = settings.terminalFontFamilyName
         // Out of a window the scale it had stays.
         scale = window?.backingScaleFactor ?? (scale > 0 ? scale : NSScreen.main?.backingScaleFactor ?? 2)
         let metrics = VTFontMetrics(family: fontFamily, points: fontPoints, scale: scale, builtIn: Self.builtInFonts)
+        self.metrics = metrics
         cell = CGSize(width: CGFloat(metrics.cellWidth) / scale, height: CGFloat(metrics.cellHeight) / scale)
         resizeGrid()
         needsDisplay = true
@@ -217,6 +219,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
                                                fontPoints: fontPoints, scale: Double(scale),
                                                colors: configuration.colors)
         options.builtInFonts = Self.builtInFonts
+        options.metrics = metrics
         options.left = Int(padding * scale)
         options.top = Int(padding * scale)
         options.cursorStyle = configuration.cursorStyle
