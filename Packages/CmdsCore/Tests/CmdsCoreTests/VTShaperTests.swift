@@ -77,6 +77,9 @@ final class VTShaperTests: XCTestCase {
         XCTAssertEqual(try count(text, selection: 0...3), 2)
         XCTAssertEqual(try count(text, selection: 1...3), 3)
         XCTAssertEqual(try count(text, selection: 1...1), 3)
+        XCTAssertEqual(try count(text, selection: 0...0), 2)
+        XCTAssertEqual(try count(text, selection: 2...Int.max), 2)
+        XCTAssertEqual(try count(text, selection: Int.min...3), 2)
     }
 
     func testCursorBoundaries() throws {
@@ -85,6 +88,8 @@ final class VTShaperTests: XCTestCase {
         XCTAssertEqual(try count(text, cursor: 0), 2)
         XCTAssertEqual(try count(text, cursor: 1), 3)
         XCTAssertEqual(try count(text, cursor: 9), 2)
+        // A cell with a mark does not end the run.
+        XCTAssertEqual(try count("xn\u{308}y", cursor: 1), 1)
         // An emoji and its skin tone stay together, on either of its cells.
         for cursor in [nil, 0, 1] { XCTAssertEqual(try count("👍🏼", cursor: cursor), 1) }
     }
@@ -115,11 +120,13 @@ final class VTShaperTests: XCTestCase {
 
     func testEmojiAndVariationSelectors() throws {
         let (shaper, resolver) = try shaper()
-        for (text, emoji) in [("👍👍🏽", true), ("✌\u{FE0E}", false), ("✌\u{FE0F}", true), ("👨‍👩‍👧", true), ("🇯🇵", true)] {
+        for (text, emoji) in [("👍👍🏽", true), ("✌\u{FE0E}", false), ("✌\u{FE0F}", true), ("⌚\u{FE0E}", false), ("👨‍👩‍👧", true), ("🇯🇵", true),
+                              ("🧔🏻‍♂️", true)] {
             let runs = shaper.runs(in: row(text))
             XCTAssertEqual(runs.count, 1, text)
             let glyphs = shaper.shape(runs[0])
             XCTAssertEqual(glyphs.count, text.count, text)
+            XCTAssertFalse(runs[0].characters.contains { $0.codepoint & ~1 == 0xFE0E }, text)
             guard case .font(let face) = runs[0].face else { return XCTFail(text) }
             XCTAssertEqual(CTFontCopyPostScriptName(resolver.faces[face].font) as String == "AppleColorEmoji", emoji,
                            text)
@@ -148,8 +155,9 @@ final class VTShaperTests: XCTestCase {
     /// Core Text sets a character with a joiner Menlo or PT Mono lacks in another font, where these characters have
     /// other glyph numbers (letters of ASCII often have the same).
     func testAJoinerTheFaceLacksDoesNotChangeTheGlyphs() throws {
-        for family in ["PT Mono", "Menlo", "Monaco"] {
-            let (shaper, resolver) = try shaper(family)
+        for family in ["PT Mono", "Menlo", "SF Mono", "Monaco"] {
+            // Monaco has the joiner.
+            guard let (shaper, resolver) = try? shaper(family) else { continue }
             let runs = shaper.runs(in: cells(["é\u{200D}", "→\u{200D}", "g"]))
             XCTAssertEqual(runs.count, 1, family)
             let glyphs = shaper.shape(runs[0])
@@ -158,6 +166,54 @@ final class VTShaperTests: XCTestCase {
                                resolver.resolve(codepoint).map { UInt32($0.glyph) }, family)
             }
         }
+    }
+
+    /// The text around a joiner is shaped as without it: accents stay, and the next cells are in their places.
+    func testAJoinerAfterOrBeforeAMark() throws {
+        for family in ["PT Mono", "Menlo", "SF Mono"] {
+            guard let (shaper, resolver) = try? shaper(family) else { continue }
+            guard VTFontResolver.glyph(resolver.faces[0].font, 0x200D) == nil else { continue }
+            func glyphs(_ texts: [String]) -> [VTShapedGlyph] { shaper.runs(in: cells(texts)).flatMap(shaper.shape) }
+            for (with, without) in [("e\u{301}\u{200D}", "e\u{301}"), ("e\u{200D}\u{301}", "e\u{301}"),
+                                    ("n\u{308}\u{200D}", "n\u{308}"), ("q\u{301}\u{200D}", "q\u{301}")] {
+                XCTAssertEqual(glyphs([with, "x", "y"]), glyphs([without, "x", "y"]), "\(family) \(without)")
+                XCTAssertEqual(glyphs([with, "x"]).last?.offsetX, 0, family)
+            }
+        }
+    }
+
+    func testASpriteWithAJoinerOrSelectorIsTheSprite() throws {
+        let (shaper, _) = try shaper()
+        for joined in ["\u{200D}", "\u{FE0E}", "\u{FE0F}"] {
+            let runs = shaper.runs(in: cells(["─" + joined, "─"]))
+            XCTAssertEqual(runs.count, 1)
+            XCTAssertEqual(shaper.shape(runs[0]), [VTShapedGlyph(cell: 0, glyph: 0x2500),
+                                                   VTShapedGlyph(cell: 1, glyph: 0x2500)])
+        }
+    }
+
+    func testSpritesAreOneGlyphACell() throws {
+        let (shaper, _) = try shaper()
+        XCTAssertEqual(shaper.runs(in: row("─│")).flatMap(shaper.shape),
+                       [VTShapedGlyph(cell: 0, glyph: 0x2500), VTShapedGlyph(cell: 1, glyph: 0x2502)])
+        // Two UTF-16 units, one glyph.
+        XCTAssertEqual(shaper.runs(in: row("\u{1FB70}")).flatMap(shaper.shape), [VTShapedGlyph(cell: 0, glyph: 0x1FB70)])
+    }
+
+    func testAnImagePlaceholderIsBlank() throws {
+        let (shaper, resolver) = try shaper()
+        let runs = shaper.runs(in: cells(["\u{10EEEE}\u{305}"]))
+        XCTAssertEqual(runs.flatMap(shaper.shape).map(\.glyph), [try XCTUnwrap(resolver.resolve(0x20)).glyph].map(UInt32.init))
+    }
+
+    /// Always left to right, cell by cell.
+    func testArabicStaysInItsCells() throws {
+        let (shaper, _) = try shaper()
+        let glyphs = shaper.runs(in: cells(["س", "ل", "ا", "م"])).flatMap { run in
+            shaper.shape(run).map { run.column + $0.cell }
+        }
+        XCTAssertEqual(Set(glyphs), glyphs.count == 3 ? [0, 1, 3] : [0, 1, 2, 3], "\(glyphs)")
+        XCTAssertEqual(glyphs, glyphs.sorted())
     }
 
     func testACharacterNoFontHasIsTheReplacement() throws {
@@ -171,7 +227,6 @@ final class VTShaperTests: XCTestCase {
         XCTAssertEqual(drawn[2].1, UInt32(replacement.glyph), "nor one no font has all of")
     }
 
-    /// Core Text gives these glyphs out of order.
     func testDevanagari() throws {
         let (shaper, _) = try shaper("Arial Unicode MS")
         let runs = shaper.runs(in: cells(["अ", "प", "\u{93E}", "र\u{94D}", "ट", "म\u{947}\u{902}", "ट"]))
@@ -185,7 +240,8 @@ final class VTShaperTests: XCTestCase {
         XCTAssertEqual(vowel.count, 1)
         let glyphs = shaper.shape(vowel[0])
         XCTAssertEqual(glyphs.map(\.cell), [0, 0])
-        XCTAssertGreaterThan(glyphs[0].offsetX, 0, "the letter goes after its vowel")
+        let width = try XCTUnwrap(VTFontMetrics(family: "Noto Sans Tai Tham", points: 12, scale: 1)).cellWidth
+        XCTAssertEqual(glyphs[0].offsetX, width, "the letter goes after its vowel")
         XCTAssertEqual(glyphs[1].offsetX, 0)
         XCTAssertEqual(CTFontCopyFamilyName(resolver.faces[0].font) as String, "Noto Sans Tai Tham")
         // The second cell joins the first in a ligature; its vowel is below the line.
@@ -193,7 +249,7 @@ final class VTShaperTests: XCTestCase {
         XCTAssertEqual(letters.count, 1)
         let joined = shaper.shape(letters[0])
         XCTAssertEqual(joined.map(\.cell), [0, 0, 0])
-        XCTAssertEqual(joined.last?.offsetY, -3)
+        XCTAssertEqual(joined.last?.offsetY, -3, "libghostty's value, for macOS's font")
     }
 
     func testJavanese() throws {
@@ -202,7 +258,8 @@ final class VTShaperTests: XCTestCase {
         XCTAssertEqual(runs.count, 1)
         let glyphs = shaper.shape(runs[0])
         XCTAssertEqual(glyphs.map(\.cell), [0, 0, 0])
-        XCTAssertGreaterThan(try XCTUnwrap(glyphs.last).offsetX, 12)
+        let width = try XCTUnwrap(VTFontMetrics(family: "Noto Sans Javanese", points: 12, scale: 1)).cellWidth
+        XCTAssertGreaterThan(try XCTUnwrap(glyphs.last).offsetX, 3 * width)
     }
 
     func testChakmaVowelBeforeItsLetter() throws {
@@ -230,7 +287,27 @@ final class VTShaperTests: XCTestCase {
         let moved = shaper.runs(in: row("水hello"))[1]
         XCTAssertEqual(moved.column, 2)
         XCTAssertEqual(shaper.shape(moved), first)
-        for i in 0..<(VTShaper.cacheLimit * 2 + 10) { _ = shaper.shape(shaper.runs(in: row("\(i)"))[0]) }
+        XCTAssertEqual(shaper.shapedRuns, 1)
+        // Kept while in use, gone after enough others.
+        for i in 0..<VTShaper.cacheLimit { _ = shaper.shape(shaper.runs(in: row("\(i)"))[0]) }
+        let before = shaper.shapedRuns
         XCTAssertEqual(shaper.shape(moved), first)
+        XCTAssertEqual(shaper.shapedRuns, before)
+        for i in 0..<(VTShaper.cacheLimit * 2) { _ = shaper.shape(shaper.runs(in: row("x\(i)"))[0]) }
+        let after = shaper.shapedRuns
+        XCTAssertEqual(shaper.shape(moved), first)
+        XCTAssertEqual(shaper.shapedRuns, after + 1)
+    }
+
+    /// Few long runs fill the cache as many short ones do.
+    func testTheCacheIsLimitedByCharacters() throws {
+        let (shaper, _) = try shaper()
+        func long(_ i: Int) -> VTTextRun { shaper.runs(in: cells(["\(i)"] + Array(repeating: "a", count: 4000)))[0] }
+        for i in 0..<40 { _ = shaper.shape(long(i)) }
+        XCTAssertEqual(shaper.shapedRuns, 40)
+        _ = shaper.shape(long(39))
+        XCTAssertEqual(shaper.shapedRuns, 40)
+        _ = shaper.shape(long(0))
+        XCTAssertEqual(shaper.shapedRuns, 41)
     }
 }

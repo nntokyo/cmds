@@ -332,12 +332,14 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    at 0 and a glyph's place in a grown atlas can differ, which no pixel shows. Not yet: the
    Nerd Font table (`nerd_font_attributes.zig`), which cells a symbol may use (`constraintWidth`), `font-thicken`,
    underlines and the other decorations and cursors as sprites, and the Metal passes.
-   Shaping is in as well: `VTShaper` splits a row into runs as `font/shaper/run.zig` does (by face and style, at the
-   selection's edges, around the cursor, inside "fl", "fi" and "st") and shapes them with Core Text as
-   `font/shaper/coretext.zig` does, `liga` on and left to right; tested with its cases. Differences: where Core Text
-   sets characters in another font because the run's face lacks a joiner, they keep the face's own glyphs (libghostty
-   draws the other font's glyph numbers with its face); a run is looked up by its text, not by a hash alone. Not yet:
-   `font-feature` and `font-shaping-break` from the config.
+   Shaping is in as well: `VTShaper` splits a row into runs as `font/shaper/run.zig` does (by face and by style
+   but the background, at the selection's edges, around the cursor, inside "fl", "fi" and "st") and shapes them with
+   Core Text as `font/shaper/coretext.zig` does, `liga` on and left to right; tested with its cases. Differences: a
+   joiner the run's face lacks is left out (Core Text would change the font, and libghostty draws the other font's
+   glyph numbers with its face); a sprite with a joiner or a presentation selector stays the sprite; a selection of
+   the first column alone also ends a run; a run is looked up by its text, not by a hash alone, and the cache is
+   limited by characters too. The first use of a character no font here has yet can take many milliseconds (font
+   discovery), which the renderer has to keep off its frames. Not yet: `font-feature` and `font-shaping-break` from the config.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;

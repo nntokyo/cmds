@@ -39,9 +39,9 @@ public struct VTShapedGlyph: Equatable, Sendable {
 /// Text to glyphs (#1047 stage 4 step 4): splits a row into runs as `font/shaper/run.zig` does and shapes each with
 /// Core Text as `font/shaper/coretext.zig` does, with ligatures (`liga`) on, always left to right.
 ///
-/// One difference: when the run's face lacks a character that is not looked for when the face is chosen (a joiner),
-/// Core Text sets the text around it in another font. libghostty then draws that font's glyph numbers with the run's
-/// face; here those characters keep the face's own glyphs.
+/// Differences: a joiner (U+200D) the run's face lacks is left out, as Core Text would set the text around it in
+/// another font, and libghostty draws that font's glyph numbers with the run's face; a sprite followed by a joiner or
+/// a presentation selector stays the sprite, not U+FFFD; a selection of the first column alone also ends a run.
 ///
 /// Not thread-safe: the renderer that owns the resolver owns it.
 public final class VTShaper {
@@ -51,8 +51,12 @@ public final class VTShaper {
     /// Shaped runs: the ones used lately, and those before them, dropped when the first are full again.
     private var recent: [Key: [VTShapedGlyph]] = [:]
     private var older: [Key: [VTShapedGlyph]] = [:]
-    /// libghostty keeps 2048 runs.
-    static let cacheLimit = 1024
+    /// The most runs in each of the two (libghostty keeps 2048 in all), and the most characters: a run can be a whole
+    /// row of cells with many marks.
+    static let cacheLimit = 1024, cacheCharacters = 65_536
+    private var recentCharacters = 0
+    /// How many runs Core Text has shaped (for the tests).
+    private(set) var shapedRuns = 0
 
     /// A run wherever it is in its row.
     private struct Key: Hashable {
@@ -64,9 +68,11 @@ public final class VTShaper {
 
     // MARK: Runs (run.zig)
 
-    /// The runs of a row, left to right. A run ends where the face or the style (but the background) changes, at the
-    /// edges of `selection` (columns, inclusive), around the cell of `cursor` so it is seen by itself, and inside
-    /// "fl", "fi" and "st", whose ligatures are hard to read in a grid. Invisible cells are in no run.
+    /// The runs of a row, left to right. A run ends where the face or the style changes (colours and lines too, but
+    /// not the background), at the edges of `selection` (columns, inclusive), before and after the cell of `cursor`, so
+    /// no ligature hides the character there, and inside "fl", "fi" and "st", whose ligatures are hard to read in a
+    /// grid. As in libghostty the run goes on after a cursor on a wide character, and through one on a cell with joined
+    /// characters. Invisible cells are in no run.
     public func runs(in cells: [VTCell], selection: ClosedRange<Int>? = nil, cursor: Int? = nil) -> [VTTextRun] {
         // Erased cells with a background count, as libghostty keeps them.
         let end = (cells.lastIndex { !$0.text.isEmpty || $0.isWideTail || $0.style.background != .default } ?? -1) + 1
@@ -93,8 +99,7 @@ public final class VTShaper {
         while column < end {
             let cell = cells[column]
             if let selection, column > start,
-               selection.lowerBound > 0 && column == selection.lowerBound
-                || selection.upperBound > 0 && column == selection.upperBound + 1 { break }
+               column == selection.lowerBound || column - 1 == selection.upperBound { break }
             if cell.isWideTail {
                 previous = nil
                 column += 1
@@ -105,7 +110,7 @@ public final class VTShaper {
             let isCluster = scalars.count > 1
             if column > start {
                 if !isCluster, let previous, let first, Self.isBadLigature(previous, first) { break }
-                if cell.style != cells[column - 1].style, Self.compared(cell.style) != style { break }
+                if cell.style != cells[start].style, Self.compared(cell.style) != style { break }
             }
             if !isCluster, let cursor {
                 // The cursor's cell alone; characters joined to it stay with it.
@@ -118,8 +123,12 @@ public final class VTShaper {
             if let replacement {
                 characters.append(.init(codepoint: replacement, cell: position))
             } else {
-                for scalar in scalars where !Self.isPresentationSelector(scalar.value) || scalar.value == first {
-                    characters.append(.init(codepoint: scalar.value, cell: position))
+                // The selectors chose the face; a sprite is its first character alone.
+                characters.append(.init(codepoint: first ?? 0x20, cell: position))
+                if found != .sprite {
+                    for scalar in scalars.dropFirst() where !Self.isPresentationSelector(scalar.value) {
+                        characters.append(.init(codepoint: scalar.value, cell: position))
+                    }
                 }
             }
             previous = isCluster ? nil : first
@@ -176,8 +185,8 @@ public final class VTShaper {
         if joined.isEmpty { return primary }
         let needed = joined.filter { !Self.isPresentationSelector($0) && $0 != 0x200D }
         func hasAll(_ face: VTTextRun.Face) -> Bool {
-            // No sprite has a mark: such a cell comes from a font.
-            guard case .font(let index) = face else { return false }
+            // No sprite has a mark: a cell with one comes from a font.
+            guard case .font(let index) = face else { return needed.isEmpty }
             return resolver.has(first, face: index, presentation: presentation)
                 && needed.allSatisfy { resolver.has($0, face: index) }
         }
@@ -204,11 +213,13 @@ public final class VTShaper {
         let key = Key(face: run.face, characters: run.characters)
         if let known = recent[key] { return known }
         let glyphs = older[key] ?? shape(run.characters, font: font(index))
-        if recent.count >= Self.cacheLimit {
+        if recent.count >= Self.cacheLimit || recentCharacters >= Self.cacheCharacters {
             older = recent
             recent = [:]
+            recentCharacters = 0
         }
         recent[key] = glyphs
+        recentCharacters += run.characters.count
         return glyphs
     }
 
@@ -222,12 +233,15 @@ public final class VTShaper {
         return font
     }
 
+    /// The cells of the glyphs never go down.
     private func shape(_ characters: [VTTextRun.Character], font: CTFont) -> [VTShapedGlyph] {
+        shapedRuns += 1
         // Core Text counts in UTF-16 units: the character of each.
         var units: [UInt16] = []
         var owners: [VTTextRun.Character] = []
         for character in characters {
             guard let scalar = Unicode.Scalar(character.codepoint) else { continue }
+            if scalar.value == 0x200D, VTFontResolver.glyph(font, scalar.value) == nil { continue }
             for unit in UTF16.encode(scalar)! {
                 units.append(unit)
                 owners.append(character)
@@ -245,11 +259,9 @@ public final class VTShaper {
         var runX = 0.0, runCell = 0
         /// The cell glyphs are placed in and where it starts.
         var cellX = 0.0, cell = 0
-        var isOrdered = true
         for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
             let count = CTRunGetGlyphCount(run)
             guard count > 0 else { continue }
-            if !CTRunGetStatus(run).isDisjoint(with: [.nonMonotonic, .rightToLeft]) { isOrdered = false }
             var glyphs = [CGGlyph](repeating: 0, count: count)
             var advances = [CGSize](repeating: .zero, count: count)
             var positions = [CGPoint](repeating: .zero, count: count)
@@ -260,6 +272,7 @@ public final class VTShaper {
             CTRunGetPositions(run, all, &positions)
             CTRunGetStringIndices(run, all, &indices)
             let used = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName]
+            // Another font after all: its glyph numbers mean nothing in the run's face.
             let isSubstitute = used.map { !CFEqual($0 as CFTypeRef, font) } ?? false
             for i in 0..<count where owners.indices.contains(indices[i]) {
                 let index = indices[i], owner = owners[index]
@@ -282,11 +295,7 @@ public final class VTShaper {
                 runCell = max(runCell, owner.cell)
             }
         }
-        if isOrdered { return shaped }
-        // Rare (scripts whose vowels go before their consonants): by cell, else in Core Text's order.
-        return shaped.enumerated().sorted { a, b in
-            a.element.cell != b.element.cell ? a.element.cell < b.element.cell : a.offset < b.offset
-        }.map(\.element)
+        return shaped
     }
 
     private static func pixels(_ value: Double) -> Int {
