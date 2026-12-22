@@ -1,0 +1,242 @@
+import CoreGraphics
+import Foundation
+
+/// What one row looks like, ready for the GPU (#1047 stage 4 step 4; libghostty `renderer/cell.zig` `Contents`): a
+/// background a cell, then glyphs over them in order.
+public struct VTRowDrawing: Equatable, Sendable {
+    public typealias RGB = VTColorScheme.RGB
+
+    public struct Background: Equatable, Sendable {
+        public var color: RGB
+        /// 0: the screen's own background shows.
+        public var alpha: UInt8
+    }
+
+    public struct Glyph: Equatable, Sendable {
+        public var column: Int
+        /// Its place in the atlas and in the cell at `column`, shaping included.
+        public var glyph: VTGlyph
+        /// Not used by glyphs with colours of their own.
+        public var color: RGB
+        public var alpha: UInt8
+        /// Lines and areas (box drawing, Powerline): their colour is not changed for contrast.
+        public var keepsColor = false
+    }
+
+    public var backgrounds: [Background] = []
+    public var glyphs: [Glyph] = []
+}
+
+/// The cursor over its row (`addCursor`).
+public struct VTCursorDrawing: Equatable, Sendable {
+    public var glyph: VTRowDrawing.Glyph
+    /// Under a block: these columns' glyphs are drawn in this colour.
+    public var text: (columns: ClosedRange<Int>, color: VTColorScheme.RGB)?
+
+    public static func == (a: Self, b: Self) -> Bool {
+        a.glyph == b.glyph && a.text?.columns == b.text?.columns && a.text?.color == b.text?.color
+    }
+}
+
+/// How the cursor looks (`renderer/cursor.zig`).
+public enum VTCursorStyle: Sendable {
+    case block, hollowBlock, bar, underline
+
+    /// The style for DECSCUSR's `shape` (0: `standard`), nil when it is not drawn. Not focused it is always the
+    /// outline; `isBlinkOn` is whether a blinking cursor is in its visible half.
+    public init?(shape: Int, standard: VTCursorStyle = .block, isVisible: Bool, isBlinking: Bool, isFocused: Bool,
+                 isBlinkOn: Bool) {
+        guard isVisible else { return nil }
+        guard isFocused else { self = .hollowBlock; return }
+        if isBlinking, !isBlinkOn { return nil }
+        switch shape {
+        case 1, 2: self = .block
+        case 3, 4: self = .underline
+        case 5, 6: self = .bar
+        default: self = standard
+        }
+    }
+
+    var sprite: VTSpecialSprite {
+        switch self {
+        case .block: .cursorRect
+        case .hollowBlock: .cursorHollowRect
+        case .bar: .cursorBar
+        case .underline: .cursorUnderline
+        }
+    }
+}
+
+/// Turns rows of cells into colours and glyphs, as `renderer/generic.zig` `rebuildRow` does. Not thread-safe: it
+/// asks the glyph cache and the shaper, which belong to one renderer.
+public final class VTRowBuilder {
+    /// A row and what lies over it. Equal rows look the same, so a renderer keeps the drawing until this changes.
+    public struct Row: Equatable, Sendable {
+        public var cells: [VTCell]
+        /// Selected columns.
+        public var selection: ClosedRange<Int>?
+        /// Search hits; the first of overlapping ones counts.
+        public var hits: [Hit] = []
+        /// The columns of the link under the pointer.
+        public var link: ClosedRange<Int>?
+        /// The cursor's column while the cursor is drawn: no ligature runs over it.
+        public var cursor: Int?
+
+        public struct Hit: Equatable, Sendable {
+            public var columns: Range<Int>
+            public var isSelected: Bool
+            public init(columns: Range<Int>, isSelected: Bool) {
+                self.columns = columns
+                self.isSelected = isSelected
+            }
+        }
+
+        public init(cells: [VTCell]) { self.cells = cells }
+
+        /// Puts the text an input method is composing at `column`, underlined, over the cells there; returns the
+        /// columns it takes. It moves left when it would pass the row's end, and loses its start when it is wider
+        /// than the row. (libghostty keeps it right of the cursor, so near the edge only its end shows.)
+        @discardableResult
+        public mutating func compose(_ text: String, at column: Int) -> Range<Int>? {
+            guard !cells.isEmpty, !text.isEmpty else { return nil }
+            var style = VTStyle()
+            style.underline = .single
+            var composed: [VTCell] = []
+            var start = text.endIndex
+            // From the end, so what does not fit is the start.
+            while start > text.startIndex {
+                let previous = text.index(before: start)
+                let character = text[previous]
+                let width = min(max(VTWidth.width(of: Array(character.unicodeScalars)), 1), 2)
+                guard composed.count + width <= cells.count else { break }
+                if width == 2 { composed.append(VTCell(text: "", style: style, width: 0, link: 0)) }
+                composed.append(VTCell(text: String(character), style: style, width: UInt8(width), link: 0))
+                start = previous
+            }
+            guard !composed.isEmpty else { return nil }
+            let first = min(max(column, 0), cells.count - composed.count)
+            let range = first..<first + composed.count
+            // No half of a wide character beside it.
+            if first > 0, cells[first].isWideTail { cells[first - 1] = .blank }
+            if range.upperBound < cells.count, cells[range.upperBound].isWideTail { cells[range.upperBound] = .blank }
+            cells.replaceSubrange(range, with: composed.reversed())
+            return range
+        }
+    }
+
+    private let shaper: VTShaper
+    private let glyphs: VTGlyphCache
+
+    /// `glyphs` and `shaper` must be of the same resolver.
+    public init(shaper: VTShaper, glyphs: VTGlyphCache) {
+        self.shaper = shaper
+        self.glyphs = glyphs
+    }
+
+    private enum Mark { case none, selection, hit, selectedHit }
+
+    public func draw(_ row: Row, colors: VTColorScheme) -> VTRowDrawing {
+        let cells = row.cells
+        var drawing = VTRowDrawing()
+        drawing.backgrounds.reserveCapacity(cells.count)
+        var text = shaper.runs(in: cells, selection: row.selection, cursor: row.cursor).lazy.flatMap { [shaper] run in
+            shaper.shape(run).lazy.map { (column: run.column + $0.cell, glyph: $0, face: run.face) }
+        }.makeIterator()
+        var next = text.next()
+        for column in cells.indices {
+            let cell = cells[column], style = cell.style
+            // Both halves of a wide character are marked as its first is.
+            let mark = Self.mark(cell.isWideTail && column > 0 ? column - 1 : column, row)
+            let codepoint = cell.text.unicodeScalars.first?.value ?? 0
+            let (foreground, background) = Self.colors(style, codepoint, mark, colors)
+            drawing.backgrounds.append(background)
+            var line: [(column: Int, glyph: VTShapedGlyph, face: VTTextRun.Face)] = []
+            while let found = next, found.column <= column {
+                if found.column == column { line.append(found) }
+                next = text.next()
+            }
+            // Nothing of an invisible cell is drawn, its lines neither.
+            if style.invisible { continue }
+            let alpha = style.faint ? colors.faintAlpha : 255
+            func add(_ sprite: VTSpecialSprite, _ color: VTColorScheme.RGB) {
+                guard let glyph = glyphs.glyph(for: sprite), !glyph.isEmpty else { return }
+                drawing.glyphs.append(.init(column: column, glyph: glyph, color: color, alpha: alpha))
+            }
+            // A link under the pointer is underlined, twice when it is underlined already.
+            let isLink = row.link?.contains(column) ?? false
+            let underline = isLink ? (style.underline == .single ? .double : .single) : style.underline
+            // Under the text, so a coloured line does not cross the letters.
+            if let sprite = VTSpecialSprite(underline) {
+                add(sprite, colors.explicit(style.underlineColor) ?? foreground)
+            }
+            if style.overline { add(.overline, foreground) }
+            for shaped in line {
+                guard var glyph = glyph(shaped.glyph, shaped.face, codepoint, cells, column), !glyph.isEmpty else {
+                    continue
+                }
+                glyph.offsetX += shaped.glyph.offsetX
+                glyph.offsetY += shaped.glyph.offsetY
+                drawing.glyphs.append(.init(column: column, glyph: glyph, color: foreground, alpha: alpha,
+                                            keepsColor: VTSymbols.isGraphics(codepoint)))
+            }
+            if style.strikethrough { add(.strikethrough, foreground) }
+        }
+        return drawing
+    }
+
+    /// The cursor at `column` of `row`, over both cells of a wide character; nil past the row.
+    public func cursor(_ style: VTCursorStyle, at column: Int, in row: Row, colors: VTColorScheme) -> VTCursorDrawing? {
+        guard row.cells.indices.contains(column) else { return nil }
+        let first = row.cells[column].isWideTail && column > 0 ? column - 1 : column
+        let cell = row.cells[first], isWide = cell.width == 2
+        guard let glyph = glyphs.glyph(for: style.sprite, cells: isWide ? 2 : 1) else { return nil }
+        let color = colors.cursor.map { colors.resolve($0, cell.style) } ?? colors.foreground
+        var drawing = VTCursorDrawing(glyph: .init(column: first, glyph: glyph, color: color, alpha: 255))
+        if style == .block {
+            drawing.text = (first...(isWide ? first + 1 : first),
+                            colors.cursorText.map { colors.resolve($0, cell.style) } ?? colors.background)
+        }
+        return drawing
+    }
+
+    private func glyph(_ shaped: VTShapedGlyph, _ face: VTTextRun.Face, _ codepoint: UInt32, _ cells: [VTCell],
+                       _ column: Int) -> VTGlyph? {
+        switch face {
+        case .sprite:
+            return glyphs.glyph(for: shaped.glyph, cells: Int(cells[column].width))
+        case .font(let index):
+            return glyphs.glyph(CGGlyph(truncatingIfNeeded: shaped.glyph), face: index,
+                                constraint: VTSymbols.constraint(for: codepoint),
+                                room: VTSymbols.room(in: cells, at: column))
+        }
+    }
+
+    private static func mark(_ column: Int, _ row: Row) -> Mark {
+        if row.selection?.contains(column) ?? false { return .selection }
+        guard let hit = row.hits.first(where: { $0.columns.contains(column) }) else { return .none }
+        return hit.isSelected ? .selectedHit : .hit
+    }
+
+    private static func colors(_ style: VTStyle, _ codepoint: UInt32, _ mark: Mark, _ colors: VTColorScheme)
+        -> (foreground: VTColorScheme.RGB, background: VTRowDrawing.Background) {
+        let text = colors.foreground(style), own = colors.explicit(style.background)
+        switch mark {
+        case .none:
+            // A full block's background is its colour too: next to the edge it may be carried into the padding.
+            let isSwapped = style.inverse != (codepoint == 0x2588)
+            return (style.inverse ? own ?? colors.background : text,
+                    .init(color: isSwapped ? text : own ?? colors.background,
+                          alpha: style.inverse || own != nil ? 255 : 0))
+        case .selection:
+            return (colors.selectionForeground.map { colors.resolve($0, style) } ?? colors.background,
+                    .init(color: colors.selectionBackground.map { colors.resolve($0, style) } ?? colors.foreground,
+                          alpha: 255))
+        case .hit:
+            return (colors.resolve(colors.searchForeground, style),
+                    .init(color: colors.resolve(colors.searchBackground, style), alpha: 255))
+        case .selectedHit:
+            return (colors.resolve(colors.searchSelectedForeground, style),
+                    .init(color: colors.resolve(colors.searchSelectedBackground, style), alpha: 255))
+        }
+    }
+}
