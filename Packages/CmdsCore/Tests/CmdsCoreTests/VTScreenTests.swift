@@ -457,6 +457,15 @@ final class VTScreenTests: XCTestCase {
         XCTAssertEqual(row("ab\u{1B}[1;2H\u{301}"), ["a\u{301}", "b", "", ""])
         XCTAssertEqual(row("水\u{1B}[1;3H\u{301}"), ["水\u{301}", "", "", ""])
         XCTAssertEqual(row("abcd\u{301}"), ["a", "b", "c", "d\u{301}"])
+        // Without autowrap the cursor stays on the last column; while that is empty the mark joins the one before.
+        XCTAssertEqual(row("\u{1B}[?7labcd\u{1B}[m\u{301}"), ["a", "b", "c", "d\u{301}"])
+        XCTAssertEqual(row("abc\u{1B}[?7l\u{301}"), ["a", "b", "c\u{301}", ""])
+        XCTAssertEqual(row("\u{1B}[?7labcd\u{1B}[K\u{301}"), ["a", "b", "c\u{301}", ""])
+        XCTAssertEqual(row("\u{1B}[?7labc水\u{301}"), ["a", "b", "c\u{301}", ""])
+        // The same at a right margin.
+        var terminal = VTTerminal(rows: 3, columns: 8)
+        terminal.feed(Data("\u{1B}[?69h\u{1B}[1;4s\u{1B}[?7labcd\u{1B}[m\u{301}".utf8))
+        XCTAssertEqual(terminal.screen.grid[0].cells.prefix(5).map(\.text), ["a", "b", "c", "d\u{301}", ""])
     }
 
     /// Printing repairs only the cells beside it: whatever was done before, no half of a wide character is left.

@@ -370,8 +370,10 @@ public struct VTScreen: Sendable {
     }
 
     private mutating func appendToPrevious(_ mark: String) {
-        // Without autowrap the cursor stays on the last column it wrote.
-        let stayed = pendingWrap || (!autowrap && cursorColumn == columns - 1)
+        // Without autowrap the cursor stays on the last column (or the right margin) once it wrote there.
+        let last = cursorColumn > rightMargin ? columns - 1 : rightMargin
+        let stayed = pendingWrap
+            || (!autowrap && cursorColumn == last && !grid[cursorRow].cells[cursorColumn].text.isEmpty)
         var column = stayed ? cursorColumn : cursorColumn - 1
         // At the row's start, or after an empty cell, it has nothing to join and is dropped, as libghostty does.
         guard column >= 0 else { return }
