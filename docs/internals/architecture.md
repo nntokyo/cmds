@@ -323,7 +323,9 @@ Code: `CmdsCore/AgentUsage.swift`, `AgentFormat.swift`, `ClaudeStatusLine.swift`
 
 - Claude Code: its status-line command runs `cmds hook claude-status`, which parses the status-line JSON and sends
   `agent.report` with the Claude process id (nearest ancestor recognised as Claude, else the nearest non-shell).
-  The usage is dropped when that process exits (without a pid: after 30 min without updates).
+  The usage is dropped when that process exits (without a pid: after 30 min without updates). Whether a report comes
+  from the pane's own agent (#865) is checked on every report by the controlling terminal of the socket peer or its
+  parents, read with `proc_pidinfo` and, for a process it cannot read, `kinfo` (#1173); never cached.
 - Codex: the metadata scan finds `codex` processes (exec path / argv; `app-server`/`exec-server`/`mcp-server` are
   services, `login`/`features`… are ignored) and places sessions in panes by `CMDS_PANE_ID` (else pane tty). A
   session process that holds its `rollout-*.jsonl` open owns it. Codex ≥ 0.16x TUIs run their sessions in the shared

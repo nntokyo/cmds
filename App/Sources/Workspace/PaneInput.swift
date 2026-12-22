@@ -77,17 +77,28 @@ enum PaneProcessProbe {
     /// Whether `pid` runs in a local `pane`: it, or one of its parents, has the pane's terminal as its controlling
     /// terminal. A report sent by the pane's own agent (Claude Code starts its status-line command without a terminal,
     /// as a child of itself) or a command it started counts; another pane or a process outside cmds does not (#865).
+    /// Checked on every report and never remembered (#1173): each report comes from a new `cmds` process, and a cache
+    /// keyed on what a request says (pane, session, pid) is what #865 rules out.
     @MainActor
     static func runs(_ pid: pid_t, inTerminalOf pane: Pane) -> Bool {
         guard pane.ssh == nil, let group = pane.terminal?.foregroundProcessGroupID,
-              let paneTTY = kinfo(group)?.kp_eproc.e_tdev, paneTTY != -1 else { return false }
+              let paneTTY = ttyAndParent(group)?.tty, paneTTY != -1 else { return false }
         var current = pid
         for _ in 0..<16 {
-            guard current > 1, let info = kinfo(current) else { return false }
-            if info.kp_eproc.e_tdev == paneTTY { return true }
-            current = info.kp_eproc.e_ppid
+            guard current > 1, let info = ttyAndParent(current) else { return false }
+            if info.tty == paneTTY { return true }
+            current = info.parent
         }
         return false
+    }
+
+    /// A process's controlling terminal (-1: none) and parent, as `kinfo` has them (`e_tdev`, `e_ppid`): from
+    /// `proc_pidinfo`, several times cheaper (#1173); from `kinfo` for a process it cannot read (another user's,
+    /// such as `login`; one that has exited).
+    private static func ttyAndParent(_ pid: pid_t) -> (tty: dev_t, parent: pid_t)? {
+        if let info = bsdInfo(pid) { return (dev_t(bitPattern: info.e_tdev), pid_t(bitPattern: info.pbi_ppid)) }
+        guard let info = kinfo(pid) else { return nil }
+        return (info.kp_eproc.e_tdev, info.kp_eproc.e_ppid)
     }
 
     /// The process group leader `group` is the pane's own shell (#841): the one the terminal started, whose parent is
