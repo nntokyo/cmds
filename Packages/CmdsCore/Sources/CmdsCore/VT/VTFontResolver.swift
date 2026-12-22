@@ -101,24 +101,31 @@ public final class VTFontResolver {
     /// better than another font's bold.
     public func resolve(_ codepoint: UInt32, style: VTFontStyle = .regular,
                         presentation: VTPresentation? = nil) -> Resolved? {
-        let key = Key(codepoint: codepoint, presentation: presentation, style: style)
-        let index: Int?
-        if let cached = cache[key] {
-            index = cached
-        } else {
-            index = style == .regular ? find(codepoint, presentation: presentation)
-                : findStyled(codepoint, style, presentation: presentation)
-            cache[key] = index
-        }
-        guard let index, let glyph = Self.glyph(faces[index].font, codepoint) else { return nil }
+        guard let index = faceIndex(for: codepoint, style: style, presentation: presentation),
+              let glyph = Self.glyph(faces[index].font, codepoint) else { return nil }
         return Resolved(faceIndex: index, glyph: glyph)
+    }
+
+    /// The face alone, looked up once a character.
+    func faceIndex(for codepoint: UInt32, style: VTFontStyle = .regular, presentation: VTPresentation? = nil) -> Int? {
+        let key = Key(codepoint: codepoint, presentation: presentation, style: style)
+        if let cached = cache[key] { return cached }
+        let index = style == .regular ? find(codepoint, presentation: presentation)
+            : findStyled(codepoint, style, presentation: presentation)
+        cache.updateValue(index, forKey: key)
+        return index
+    }
+
+    /// Whether a face has `codepoint`, in `presentation` when one is given (`SharedGrid.hasCodepoint`).
+    func has(_ codepoint: UInt32, face index: Int, presentation: VTPresentation? = nil) -> Bool {
+        has(faces[index], codepoint, presentation.map { .explicit($0) } ?? .any)
     }
 
     private func findStyled(_ codepoint: UInt32, _ style: VTFontStyle, presentation: VTPresentation?) -> Int? {
         let face = styledFace(style).face
         let mode = Self.mode(codepoint, presentation)
         if has(faces[face], codepoint, mode) { return face }
-        return resolve(codepoint, presentation: presentation)?.faceIndex
+        return faceIndex(for: codepoint, presentation: presentation)
     }
 
     /// The family's face for `style`, found as `SharedGridSet.collection` finds it, else made as
