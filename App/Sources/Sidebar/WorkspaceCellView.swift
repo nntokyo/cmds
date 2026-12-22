@@ -695,8 +695,8 @@ final class WorkspaceCellView: NSTableCellView {
         settings.agentUsage && !workspace.agentPanes.isEmpty
     }
 
-    /// Agent line: the focused (else latest) agent pane's model, context and cost; account limits (tooltip only)
-    /// come from the newest report of that agent kind. Touches the label only when its text or colours change.
+    /// Agent line: the focused (else latest) agent pane's model, context and cost. Touches the labels only when
+    /// their text or colours change.
     @MainActor
     private func updateAgent(with workspace: Workspace) {
         guard let primary = workspace.primaryAgent else {
@@ -731,7 +731,8 @@ final class WorkspaceCellView: NSTableCellView {
         }
     }
 
-    /// The agent lines' tooltip (`ToolTipLabel`): each agent pane's figures, then the account's limits.
+    /// The agent lines' tooltip (`ToolTipLabel`): each agent pane's figures, then the account's limits
+    /// from the newest report of that agent kind.
     @MainActor
     private func agentToolTip() -> String? {
         let controller = AppController.shared

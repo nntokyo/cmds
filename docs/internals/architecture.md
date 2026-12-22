@@ -301,8 +301,8 @@ Code: `Workspace/MetadataMonitor.swift`, `ProcessScanner.swift`, `SystemSampler.
   The agent lines' tooltip changes with every status report, so it is made only when it is about to show or VoiceOver
   asks for it (`ToolTipLabel`, #1185); the footer's account-limit tooltips are built again only when what they say
   changes (`Memo`; the limit lines' time-dependent parts from `AgentFormat.limitLinesClock`: whole minutes to the reset,
-  seconds under a minute, the elapsed share), and `AgentFormat.resetTime` reuses its `DateFormatter`s (`DateFormatterCache`). Endless sidebar and
-  ring animations run only while seen (`AnimationVisibility`).
+  seconds under a minute, the elapsed share), and `AgentFormat.resetTime` reuses its `DateFormatter`s
+  (`DateFormatterCache`). Endless sidebar and ring animations run only while seen (`AnimationVisibility`).
 - A process belongs to a workspace by (1) `CMDS_WORKSPACE_ID` in its environment with our `CMDS_SOCKET_PATH` — macOS
   hides the environment of Apple platform binaries (`/bin/zsh`, `make`, `git`), so this only covers third-party ones
   (node, python…); (2) its controlling tty, found from each pane's pty foreground process group
