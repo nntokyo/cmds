@@ -267,6 +267,12 @@ recorded outside cmds and replayed into both engines, so the app does not change
   grapheme before it is dropped, not stored in the previous cell: format controls (ZWSP, LRM, BOM, WJ…) and Hangul
   medial or final jamo outside a syllable. The synthetic `graphemes-edge` case holds these and the emoji sequences a
   review expected to differ (skin tones after VS16, ZWJ without VS16): libghostty and the own engine agree on all.
+  A mark at a row's start or after an empty cell has nothing to join and is dropped too (`Terminal.zig` `print`; compared
+  with libghostty-vt on random input, not part of that case).
+  Known differences: a grapheme continued after an SGR or a cursor move (libghostty joins it by what the cell before
+  holds; here only marks and joiners join there, so an emoji sequence split that way takes other cells), the widths of
+  some spacing marks and Indic conjuncts, prepended characters (U+0600–0605 and the like: zero width here, a cell of
+  their own there), and marks on a screen one column wide (dropped there).
 - **Reading libghostty**: `scripts/vt/read-libghostty-screens.py APP` starts a DEBUG build as an isolated instance and
   calls `debug.vt_replay` per case: an off-screen surface runs `/bin/sh` with the pty in raw mode and writes the parts
   with `cat`, the app sizing the surface before each part (the login banner is cleared first). The screen is read once it stays
