@@ -4,6 +4,34 @@ import CoreGraphics
 /// functions, and panes that are not on screen take their size from `paneFrames` (#1175): a terminal in a workspace
 /// that is not shown gets the columns and rows it will have when shown, so nothing is resized or redrawn then.
 public enum SplitLayout {
+    /// What the sizes of panes that are not on screen follow, one value after the other: equal lists give equal
+    /// sizes, so panes sized for one need no new pass for the other (#1182). A flat list, cheaper to make and compare
+    /// than a text of every tree.
+    public enum Input: Equatable, Sendable {
+        case workspace(id: String, zoomedPaneID: String?, hasSubagents: Bool)
+        case split(SplitAxis, ratio: Double)
+        case leaf(shown: String, tabs: Int)
+        /// The size of a pane's view and of the terminal in it.
+        case pane(id: String, size: CGSize, terminal: CGSize)
+    }
+
+    /// Adds `root` to `inputs` in preorder: its splits, leaves and every pane (background tabs too) with its `sizes`.
+    public static func appendInputs(of root: SplitNode, to inputs: inout [Input],
+                                    sizes: (String) -> (pane: CGSize, terminal: CGSize)) {
+        switch root.content {
+        case .leaf(let shown):
+            inputs.append(.leaf(shown: shown, tabs: root.tabs.count))
+            for id in root.tabs {
+                let size = sizes(id)
+                inputs.append(.pane(id: id, size: size.pane, terminal: size.terminal))
+            }
+        case .split(let axis, let first, let second):
+            inputs.append(.split(axis, ratio: root.ratio))
+            appendInputs(of: first, to: &inputs, sizes: sizes)
+            appendInputs(of: second, to: &inputs, sizes: sizes)
+        }
+    }
+
     /// The two children of a split of `bounds`: `ratio` of the length less the gap to the first (whole points), the
     /// rest after the gap to the second.
     public static func split(_ bounds: CGRect, axis: SplitAxis, ratio: Double, gap: CGFloat) -> (first: CGRect, second: CGRect) {

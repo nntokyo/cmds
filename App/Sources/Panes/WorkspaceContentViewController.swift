@@ -301,7 +301,9 @@ final class WorkspaceContentViewController: NSViewController {
                                     loadRatios: { [weak self] ids, shape in self?.controller.tileRatios(for: ids, shape: shape) },
                                     saveRatios: { [weak self] ratios, ids, shape in
                                         self?.controller.setTileRatios(ratios, for: ids, shape: shape)
-                                        self?.sizeOffscreenPanesSoon()  // tiles' background tabs (#1175)
+                                        // The tiles' background tabs (#1175), after the grid's layout.
+                                        self?.offscreenSizedInputs = nil
+                                        self?.sizeOffscreenPanesSoon()
                                     })
                 self.grid = grid
                 return grid
@@ -421,8 +423,8 @@ final class WorkspaceContentViewController: NSViewController {
 
     /// The content size the panes off screen were last sized for.
     private var offscreenSizedFor: NSSize = .zero
-    /// What the last pass depended on (`offscreenKey`): a pass that would find the same is skipped.
-    private var offscreenSizedKey: String?
+    /// What the last pass depended on: a pass that would find the same is skipped.
+    private var offscreenSizedInputs: OffscreenInputs?
     private var offscreenSizingQueued = false
     /// Restarted by every content size change: a live resize, the sidebar's or the console's animation or the move to
     /// full screen lay out every frame, and each new size would reflow every hidden terminal and signal its program.
@@ -475,14 +477,15 @@ final class WorkspaceContentViewController: NSViewController {
     /// tile is zoomed, those beyond the grid's limit) and the other panes of a zoomed tile are left as they are: their
     /// size depends on the grid.
     private func sizeOffscreenPanes() {
+        // Nothing to do when nothing changed: most passes, so before the layout (#1182).
+        guard offscreenInputs() != offscreenSizedInputs else { return }
         // Frames first: the content height after a subagent strip came or went, the tiles' shown panes that a
-        // background tab copies (entering the tiled view). Nothing to do when nothing changed.
+        // background tab copies (entering the tiled view).
         view.layoutSubtreeIfNeeded()
         let size = host.bounds.size
         guard size.width > 0, size.height > 0 else { return }
         offscreenSizedFor = size
         let tiling = controller.isTiling, scale = view.window?.backingScaleFactor
-        guard offscreenKey() != offscreenSizedKey else { return }
         let tiled = tiling ? Set(controller.tiledWorkspaces.map(\.id)) : []
         for workspace in controller.workspaces {
             guard let root = workspace.root else { continue }
@@ -509,7 +512,7 @@ final class WorkspaceContentViewController: NSViewController {
             }
         }
         // Taken after sizing: the next pass finds the same unless something changed.
-        offscreenSizedKey = offscreenKey()
+        offscreenSizedInputs = offscreenInputs()
     }
 
     /// The single view's content height when `workspace` is shown: the subagent strip under it (Show subagents:
@@ -524,33 +527,42 @@ final class WorkspaceContentViewController: NSViewController {
     }
 
     /// Everything the sizes of `sizeOffscreenPanes` follow: the content size, what is shown or tiled, and per
-    /// workspace its subagent strip, zoom, tree (tabs included), divider ratios and the size of every pane and terminal
-    /// view (a tile's shown panes, a new surface after an SSH reconnect). `render` runs on every state change; most
-    /// change none of these.
-    private func offscreenKey() -> String {
-        let size = host.bounds.size
-        let tiled = controller.isTiling ? controller.tiledWorkspaces.map(\.id) : []
-        let shown = controller.isTiling ? tileViews.keys.sorted() : [controller.selectedWorkspaceID ?? "-"]
-        var key = "\(size.width)x\(size.height)+\(singleSubagentStripHeight.constant)|\(tiled)|\(shown)"
-        func ratios(_ node: SplitNode) -> String {
-            guard case .split(_, let first, let second) = node.content else { return "" }
-            return "\(node.ratio),\(ratios(first))\(ratios(second))"
-        }
+    /// workspace its subagent strip, zoom, tree (tabs and divider ratios included) and the size of every pane and
+    /// terminal view. `render` runs on every state change; most change none of these. Made without a layout: what
+    /// makes one change a frame (the strips, the views on screen) is in it itself, a divider of the tile grid clears
+    /// `offscreenSizedInputs` (#1182).
+    private struct OffscreenInputs: Equatable {
+        var size: NSSize
+        var stripHeight: CGFloat
+        /// Per tile: its strip follows `hasSubagents` only at the next render, which may come after a pass.
+        var tileStripHeights: [String: CGFloat]
+        var showSubagents: SubagentDisplay
+        /// What is on screen: the workspace, or the tiles, their grid and the zoomed one.
+        var rendered: String?
+        var tiled: [String]
+        var workspaces: [SplitLayout.Input]
+    }
+
+    private func offscreenInputs() -> OffscreenInputs {
+        var inputs: [SplitLayout.Input] = []
+        inputs.reserveCapacity(offscreenSizedInputs?.workspaces.count ?? 0)
         for workspace in controller.workspaces {
             guard let root = workspace.root else { continue }
-            key += ";\(workspace.id)|\(showsSubagentStrip(workspace))|\(workspace.zoomedPaneID ?? "-")|"
-                + "\(root.structureKey)|\(ratios(root))|"
-            for id in root.paneIDs {
-                guard let pane = workspace.panes[id] else { continue }
+            let panes = workspace.panes
+            inputs.append(.workspace(id: workspace.id, zoomedPaneID: workspace.zoomedPaneID,
+                                     hasSubagents: panes.values.contains { !$0.subagents.isEmpty }))
+            SplitLayout.appendInputs(of: root, to: &inputs) { id in
                 // Every container (a tile's shown browser that a background terminal tab copies), and the terminal
                 // view inside (a new surface after an SSH reconnect).
-                let container = pane.container.frame.size
-                key += "\(container.width)x\(container.height)"
-                if let view = pane.terminal?.view { key += "/\(view.frame.width)x\(view.frame.height)" }
-                key += ","
+                guard let pane = panes[id] else { return (.zero, .zero) }
+                return (pane.container.frame.size, pane.terminal?.view.frame.size ?? .zero)
             }
         }
-        return key
+        return OffscreenInputs(size: host.bounds.size, stripHeight: singleSubagentStripHeight.constant,
+                               tileStripHeights: tileViews.mapValues(\.stripHeight),
+                               showSubagents: AppSettings.shared.showSubagents, rendered: renderedKey,
+                               tiled: controller.isTiling ? controller.tiledWorkspaces.map(\.id) : [],
+                               workspaces: inputs)
     }
 
     // MARK: - Tab bars

@@ -227,7 +227,9 @@ Targets: `cmds` (Mac app; scheme `CmdsApp`), `cmds-cli` (the CLI, embedded at `c
   meanwhile; at most 4 surfaces or about 12 ms per turn) (#1171). Terminal panes in no window are sized for where they
   will show (`sizeOffscreenPanes`, `CmdsCore/SplitLayout.swift`, #1175): a workspace without a tile gets its
   single-view layout, a tile's background tabs the size of their shown tab; tiled workspaces without a tile on screen
-  (one tile zoomed, beyond the grid's limit) are left as they are. Divider ratios are kept per tiling set and grid
+  (one tile zoomed, beyond the grid's limit) are left as they are. Every render asks for a pass; one that finds the same
+  `OffscreenInputs` (sizes, trees, zoom, subagent strips, what is on screen) as the last ends there, before any layout
+  (#1182). Divider ratios are kept per tiling set and grid
   shape; `session.json` stores `tiling` and `tileLayouts` (optional, by workspace index).
 - **Moving panes** (`Workspace/AppController+PaneMove.swift`, tree operations and `pane.move` params in
   `CmdsCore/SplitTree.swift` / `PaneMove.swift`, the grip in `Panes/PaneDragHandle.swift`; #218): a move takes the leaf
@@ -288,7 +290,9 @@ Code: `Workspace/MetadataMonitor.swift`, `ProcessScanner.swift`, `SystemSampler.
   agents. A pane running Codex keeps the 2 s pace, so a Codex hook waits for the scan that finds a new Codex no
   longer than before (see "Codex hooks" under Agent usage).
 - While the main window is covered the sidebar rows and its footer skip the samples and catch up when it shows
-  (`SidebarViewController.updateRowsIfStale`). State changes reach the sidebar once per run-loop turn (#1170,
+  (`SidebarViewController.updateRowsIfStale`), except for the sidebar's narrowest width at a covered launch (#1181): the
+  footer's "Awake" line follows at once, and the rest of the footer is filled once, with the first CPU and memory
+  sample (figures that get wider after that wait; they matter only with a large sidebar text size). State changes reach the sidebar once per run-loop turn (#1170,
   `CmdsCore/SidebarRefresh.swift`): `noteChange` collects the workspaces that changed (`SidebarDirtyRows`; a change to
   the list, order or selection: every row) and `SidebarRefreshGate` applies them at the end of the turn while the window
   is seen, else when it is seen again (the occlusion change, becoming key or main, un-minimize, unhide, full screen, or
