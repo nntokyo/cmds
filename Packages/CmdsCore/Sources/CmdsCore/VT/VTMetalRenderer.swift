@@ -84,8 +84,9 @@ public final class VTMetalRenderer {
     /// An atlas on the GPU, and the state of the atlas it shows.
     private struct AtlasTexture {
         var texture: MTLTexture?
-        var modified = -1
-        var resized = -1
+        var resized = 0
+        /// How many of the atlas's `written` it has.
+        var written = 0
     }
 
     public let device: MTLDevice
@@ -131,7 +132,7 @@ public final class VTMetalRenderer {
         }
         guard upload(glyphs.grayscale, to: &grayscale), upload(glyphs.color, to: &color) else { return false }
 
-        let columns = max(frame.columns, 0)
+        let columns = min(max(frame.columns, 0), Int(UInt16.max))
         backgrounds.removeAll(keepingCapacity: true)
         instances.removeAll(keepingCapacity: true)
         let cursor = frame.cursor.flatMap { frame.rows.indices.contains($0.row) ? $0 : nil }
@@ -165,7 +166,7 @@ public final class VTMetalRenderer {
             cursorText: Self.pack(block?.color ?? frame.background, 255),
             background: Self.pack(frame.background, 255),
             minimumContrast: frame.minimumContrast,
-            cursorCells: UInt32(block?.columns.count ?? 0))
+            cursorCells: block.map { UInt32(clamping: $0.columns.upperBound &- $0.columns.lowerBound &+ 1) } ?? 0)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
         encoder.setFragmentBuffer(cells, offset: 0, index: 2)
@@ -200,23 +201,29 @@ public final class VTMetalRenderer {
         return buffer
     }
 
-    /// Glyphs already drawn keep their place in the atlas, so a frame the GPU still draws may share the texture; a
-    /// grown atlas gets a new one.
+    /// Sends the glyphs that are new. A frame the GPU still draws may use the same texture: no glyph it shows is
+    /// written again. A grown atlas gets a new texture.
     private func upload(_ atlas: VTGlyphAtlas, to shown: inout AtlasTexture) -> Bool {
-        if shown.texture == nil || shown.resized != atlas.resized {
+        let depth = atlas.format.depth
+        func send(_ region: VTGlyphAtlas.Region, to texture: MTLTexture) {
+            atlas.data.withUnsafeBytes {
+                texture.replace(region: MTLRegionMake2D(region.x, region.y, region.width, region.height), mipmapLevel: 0,
+                                withBytes: $0.baseAddress! + (region.y * atlas.size + region.x) * depth,
+                                bytesPerRow: atlas.size * depth)
+            }
+        }
+        if let texture = shown.texture, shown.resized == atlas.resized, shown.written <= atlas.written.count {
+            for region in atlas.written[shown.written...] { send(region, to: texture) }
+        } else {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: atlas.format == .grayscale ? .r8Unorm : .bgra8Unorm,
                 width: atlas.size, height: atlas.size, mipmapped: false)
             descriptor.usage = .shaderRead
             guard let texture = device.makeTexture(descriptor: descriptor) else { return false }
-            shown = AtlasTexture(texture: texture, modified: -1, resized: atlas.resized)
+            send(.init(x: 0, y: 0, width: atlas.size, height: atlas.size), to: texture)
+            shown = AtlasTexture(texture: texture, resized: atlas.resized)
         }
-        guard shown.modified != atlas.modified else { return true }
-        atlas.data.withUnsafeBytes {
-            shown.texture?.replace(region: MTLRegionMake2D(0, 0, atlas.size, atlas.size), mipmapLevel: 0,
-                                   withBytes: $0.baseAddress!, bytesPerRow: atlas.size * atlas.format.depth)
-        }
-        shown.modified = atlas.modified
+        shown.written = atlas.written.count
         return true
     }
 
