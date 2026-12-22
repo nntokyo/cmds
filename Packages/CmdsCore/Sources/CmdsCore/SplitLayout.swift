@@ -6,7 +6,7 @@ import CoreGraphics
 public enum SplitLayout {
     /// The two children of a split of `bounds`: `ratio` of the length less the gap to the first (whole points), the
     /// rest after the gap to the second.
-    public static func split(_ bounds: CGRect, axis: SplitAxis, ratio: Double, gap: CGFloat) -> (CGRect, CGRect) {
+    public static func split(_ bounds: CGRect, axis: SplitAxis, ratio: Double, gap: CGFloat) -> (first: CGRect, second: CGRect) {
         switch axis {
         case .horizontal:
             let available = max(bounds.width - gap, 0)
@@ -41,9 +41,9 @@ public enum SplitLayout {
                 let content = node.isTabGroup ? tabGroup(rect, barHeight: tabBarHeight).content : rect
                 for id in node.tabs { frames[id] = content }
             case .split(let axis, let first, let second):
-                let (a, b) = split(rect, axis: axis, ratio: node.ratio, gap: gap)
-                place(first, in: a)
-                place(second, in: b)
+                let frames = split(rect, axis: axis, ratio: node.ratio, gap: gap)
+                place(first, in: frames.first)
+                place(second, in: frames.second)
             }
         }
         place(root, in: bounds)

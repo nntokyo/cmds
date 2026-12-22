@@ -43,6 +43,9 @@ final class GhosttySurfaceView: NSView {
     private var drawsOnNextLayout = false
     /// What the surface's last cells were built with, taken when it was hidden (`setShownToRenderer`).
     private var hiddenWith: CellsBasis?
+    /// The backing scale libghostty was last given (`ghostty_surface_set_content_scale`; at first the main screen's):
+    /// out of a window the size in pixels is the size in points times this one, not the main screen's scale (#1175).
+    private var contentScale: CGFloat = NSScreen.main?.backingScaleFactor ?? 2.0
     /// Font size changes of this pane (View › Bigger / Smaller / Actual Size).
     private var fontSizeChanges = 0
 
@@ -66,7 +69,7 @@ final class GhosttySurfaceView: NSView {
         cfg.userdata = userdata
         cfg.platform_tag = GHOSTTY_PLATFORM_MACOS
         cfg.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(nsview: userdata))
-        cfg.scale_factor = Double(NSScreen.main?.backingScaleFactor ?? 2.0)
+        cfg.scale_factor = Double(contentScale)
         cfg.font_size = 0  // inherit from config
         waitsAfterCommand = config.waitAfterCommand
         cfg.wait_after_command = config.waitAfterCommand
@@ -150,7 +153,10 @@ final class GhosttySurfaceView: NSView {
 
     private func updateSurfaceSize() {
         guard let surface else { return }
-        let scaled = convertToBacking(bounds.size)
+        // In no window AppKit converts with the main screen's scale, which need not be the surface's.
+        let scaled = window == nil
+            ? NSSize(width: (bounds.width * contentScale).rounded(), height: (bounds.height * contentScale).rounded())
+            : convertToBacking(bounds.size)
         guard scaled.width > 0, scaled.height > 0 else { return }
         ghostty_surface_set_size(surface, UInt32(scaled.width), UInt32(scaled.height))
     }
@@ -165,6 +171,7 @@ final class GhosttySurfaceView: NSView {
         guard let surface, frame.width > 0, frame.height > 0 else { return }
         let fb = convertToBacking(frame)
         ghostty_surface_set_content_scale(surface, fb.width / frame.width, fb.height / frame.height)
+        if window != nil { contentScale = fb.width / frame.width }
         if cellSizePx != .zero { cellSize = convertFromBacking(cellSizePx) }
         updateSurfaceSize()
     }
@@ -242,6 +249,14 @@ final class GhosttySurfaceView: NSView {
         setShownToRenderer(window.occlusionState.contains(.visible))
     }
 
+    /// Before a pane out of any window is given a new size (`PaneContainerView.sizeOffscreen`, #1175): a surface made
+    /// in this turn is still visible to the renderer until `hideIfOutOfWindowAtNextTurn` runs, and resizing it then
+    /// would make libghostty allocate a full swap chain only to free it a moment later.
+    func prepareForOffscreen() {
+        guard window == nil else { return }
+        setShownToRenderer(false)
+    }
+
     private func hideIfOutOfWindowAtNextTurn() {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
@@ -277,6 +292,9 @@ final class GhosttySurfaceView: NSView {
         let cellSizeReports: Int
         let cellWidth: UInt32
         let cellHeight: UInt32
+        /// The grid: resized while hidden (#1175), the last cells no longer fit the screen.
+        let columns: UInt16
+        let rows: UInt16
         let scale: CGFloat
         let dark: Bool
     }
@@ -286,6 +304,7 @@ final class GhosttySurfaceView: NSView {
         return CellsBasis(config: GhosttyRuntime.shared.configGeneration, fontSizeChanges: fontSizeChanges,
                           cellSizeReports: cellSizeReports,
                           cellWidth: size?.cell_width_px ?? 0, cellHeight: size?.cell_height_px ?? 0,
+                          columns: size?.columns ?? 0, rows: size?.rows ?? 0,
                           scale: layer?.contentsScale ?? 0,
                           dark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
     }

@@ -64,7 +64,7 @@ final class WorkspaceContentViewController: NSViewController {
             self?.clearTabDropMarks()
         }
         view.onPerform = { [weak self] info in self?.performDrop(info) ?? false }
-        view.onEndLiveResize = { [weak self] in self?.sizeOffscreenPanesSoon() }
+        view.onEndLiveResize = { [weak self] in self?.sizeOffscreenPanesAfterResize() }
         view.wantsLayer = true
         view.layer?.backgroundColor = NSColor(calibratedWhite: 0.09, alpha: 1).cgColor
         host.translatesAutoresizingMaskIntoConstraints = false
@@ -419,15 +419,37 @@ final class WorkspaceContentViewController: NSViewController {
 
     /// The content size the panes off screen were last sized for.
     private var offscreenSizedFor: NSSize = .zero
+    /// What the last pass depended on (`offscreenKey`): a pass that would find the same is skipped.
+    private var offscreenSizedKey: String?
     private var offscreenSizingQueued = false
+    /// Restarted by every content size change: a live resize, the sidebar's or the console's animation or the move to
+    /// full screen lay out every frame, and each new size would reflow every hidden terminal and signal its program.
+    private var offscreenResizeTimer: Timer?
+    private static let offscreenResizeDelay: TimeInterval = 0.2
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        if host.bounds.size != offscreenSizedFor { sizeOffscreenPanesSoon() }
+        if host.bounds.size != offscreenSizedFor { sizeOffscreenPanesAfterResize() }
     }
 
-    /// `sizeOffscreenPanes` once at the next turn, however many changes come in this one; not during a live resize
-    /// of the window (at its end).
+    /// After a content size change: `sizeOffscreenPanes` once the size has not changed for 0.2 s (and the window's
+    /// live resize is over: its end calls this again).
+    private func sizeOffscreenPanesAfterResize() {
+        offscreenResizeTimer?.invalidate()
+        let delay = Self.offscreenResizeDelay
+        offscreenResizeTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.offscreenResizeTimer = nil
+                guard !self.view.inLiveResize else { return }
+                PerfProbe.measure("window.offscreenPaneSizing") { self.sizeOffscreenPanes() }
+            }
+        }
+    }
+
+    /// After a render (a new pane or workspace, a split, a tab or pane moved, another workspace shown):
+    /// `sizeOffscreenPanes` once at the next turn, however many renders come in this one. Left to the timer while a
+    /// content size change is settling.
     private func sizeOffscreenPanesSoon() {
         guard !offscreenSizingQueued else { return }
         offscreenSizingQueued = true
@@ -435,7 +457,7 @@ final class WorkspaceContentViewController: NSViewController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.offscreenSizingQueued = false
-                guard !self.view.inLiveResize else { return }
+                guard self.offscreenResizeTimer == nil, !self.view.inLiveResize else { return }
                 PerfProbe.measure("window.offscreenPaneSizing") { self.sizeOffscreenPanes() }
             }
         }
@@ -446,25 +468,34 @@ final class WorkspaceContentViewController: NSViewController {
     /// launch or creation would keep its panes' init size, and one shown before the size it had then. A pane takes its
     /// place in its workspace's split tree at the current content size (`SplitLayout.paneFrames`, the frames the split
     /// and tab views lay out; a tab behind another, its group's place). In the tiled view a tile's background tab takes
-    /// the size of its group's shown tab; the other panes of a zoomed tile are left as they are.
+    /// the size of its group's shown tab; the panes of tiled workspaces without a tile on screen (the others while one
+    /// tile is zoomed, those beyond the grid's limit) and the other panes of a zoomed tile are left as they are: their
+    /// size depends on the grid. Not covered: the subagent strip under the single workspace changes the content height
+    /// with the selected workspace, so a workspace with a strip and one without can still resize once when shown.
     private func sizeOffscreenPanes() {
         let size = host.bounds.size
         guard size.width > 0, size.height > 0 else { return }
         offscreenSizedFor = size
         let tiling = controller.isTiling
+        let tiled = tiling ? Set(controller.tiledWorkspaces.map(\.id)) : []
         let shownIDs = tiling ? Set(tileViews.keys) : Set([controller.selectedWorkspaceID].compactMap { $0 })
+        let key = offscreenKey(size: size, tiled: tiled, shownIDs: shownIDs)
+        guard key != offscreenSizedKey else { return }
+        offscreenSizedKey = key
         for workspace in controller.workspaces {
             guard let root = workspace.root else { continue }
-            let shown = shownIDs.contains(workspace.id)
-            var frames: [String: CGRect]?
-            for pane in workspace.panes.values where pane.terminal != nil && pane.container.window == nil {
-                if shown && tiling {
+            if tiled.contains(workspace.id) {
+                guard shownIDs.contains(workspace.id) else { continue }
+                for pane in workspace.panes.values where pane.terminal != nil && pane.container.window == nil {
                     if let front = root.leaf(for: pane.id)?.paneID.flatMap({ workspace.panes[$0] }),
                        front.container.window != nil {
                         pane.container.sizeOffscreen(front.container.bounds.size)
                     }
-                    continue
                 }
+                continue
+            }
+            var frames: [String: CGRect]?
+            for pane in workspace.panes.values where pane.terminal != nil && pane.container.window == nil {
                 if frames == nil {
                     frames = SplitLayout.paneFrames(root, in: CGRect(origin: .zero, size: size),
                                                     zoomedPaneID: workspace.zoomedPaneID, gap: SplitContainerView.gap,
@@ -473,6 +504,25 @@ final class WorkspaceContentViewController: NSViewController {
                 if let frame = frames?[pane.id] { pane.container.sizeOffscreen(frame.size) }
             }
         }
+    }
+
+    /// Everything the sizes of `sizeOffscreenPanes` follow: the content size, what is shown or tiled, and per
+    /// workspace its zoom, tree (tabs included), divider ratios and terminal views (an SSH pane gets a new one on
+    /// reconnect). `render` runs on every state change; most change none of these.
+    private func offscreenKey(size: NSSize, tiled: Set<String>, shownIDs: Set<String>) -> String {
+        var key = "\(size.width)x\(size.height)|\(tiled.sorted())|\(shownIDs.sorted())"
+        func ratios(_ node: SplitNode) -> String {
+            guard case .split(_, let first, let second) = node.content else { return "" }
+            return "\(node.ratio),\(ratios(first))\(ratios(second))"
+        }
+        for workspace in controller.workspaces {
+            guard let root = workspace.root else { continue }
+            key += ";\(workspace.id)|\(workspace.zoomedPaneID ?? "-")|\(root.structureKey)|\(ratios(root))|"
+            for id in root.paneIDs {
+                if let view = workspace.panes[id]?.terminal?.view { key += "\(ObjectIdentifier(view).hashValue)," }
+            }
+        }
+        return key
     }
 
     // MARK: - Tab bars
