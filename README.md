@@ -164,6 +164,8 @@ cmds is free software under the [GNU General Public License v3.0](LICENSE).
 |---|---|---|
 | [Ghostty](https://github.com/ghostty-org/ghostty) (libghostty, terminfo and shell-integration resources; submodule `vendor/ghostty`) | Mac app | MIT ([vendor/ghostty/LICENSE](https://github.com/ghostty-org/ghostty/blob/main/LICENSE)); Ghostty's own dependencies are listed in its repository |
 | [Sparkle](https://github.com/sparkle-project/Sparkle) 2 (automatic updates) | Mac app | MIT ([LICENSE](https://github.com/sparkle-project/Sparkle/blob/2.x/LICENSE)) |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) (the terminal's default font; also in libghostty) | Mac app | SIL OFL 1.1 ([license](App/Resources/Fonts/JetBrainsMono-LICENSE.txt)) |
+| [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts) Symbols 3.4.0 (icons in the terminal; also in libghostty) | Mac app | MIT ([license](App/Resources/Fonts/SymbolsNerdFont-LICENSE.txt)); the [icon sets in it](https://github.com/ryanoasis/nerd-fonts/blob/master/license-audit.md) have their own |
 | [SwiftNIO SSH](https://github.com/apple/swift-nio-ssh), [SwiftNIO](https://github.com/apple/swift-nio), [SwiftNIO Transport Services](https://github.com/apple/swift-nio-transport-services), [Swift Crypto](https://github.com/apple/swift-crypto), and their dependencies swift-asn1, swift-atomics, swift-collections, swift-system | iOS companion (`Packages/CmdsSSH`) | Apache-2.0 |
 
 The Mac app uses only Apple frameworks besides libghostty and Sparkle; the `cmds` CLI only Apple frameworks.

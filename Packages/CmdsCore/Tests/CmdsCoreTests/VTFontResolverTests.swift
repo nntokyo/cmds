@@ -23,6 +23,53 @@ final class VTFontResolverTests: XCTestCase {
         XCTAssertEqual(r.faces.count, 2, "and Apple Color Emoji, there from the start")
     }
 
+    // MARK: Built-in fonts (libghostty `SharedGridSet.collection`)
+
+    private let builtIn = VTBuiltInFonts(folder: URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().appendingPathComponent("../../../../App/Resources/Fonts").standardizedFileURL)
+
+    private func weight(_ font: CTFont) -> Double? {
+        (CTFontCopyVariation(font) as? [NSNumber: NSNumber])?[0x7767_6874]?.doubleValue
+    }
+
+    func testTheBuiltInFontDrawsWithoutAFamily() throws {
+        XCTAssertNil(VTFontResolver(family: nil, points: 13, scale: 2))
+        for family in [nil, "No Such Family"] {
+            let r = try XCTUnwrap(VTFontResolver(family: family, points: 13, scale: 2, builtIn: builtIn))
+            for style in VTFontStyle.allCases {
+                let a = try XCTUnwrap(r.resolve(0x41, style: style)), face = r.faces[a.faceIndex]
+                XCTAssertEqual(CTFontCopyFamilyName(face.font) as String, "JetBrains Mono")
+                XCTAssertEqual(CTFontGetSize(face.font), 26)
+                XCTAssertNil(face.syntheticBold)
+                XCTAssertEqual(CTFontGetSymbolicTraits(face.font).contains(.traitItalic), style.isItalic)
+                XCTAssertEqual(weight(face.font) ?? 400, style.isBold ? 700 : 400)
+            }
+            let metrics = VTFontMetrics(family: family, points: 13, scale: 2, builtIn: builtIn)
+            // As libghostty's cells at this size.
+            XCTAssertEqual([metrics.cellWidth, metrics.cellHeight], [16, 34])
+        }
+    }
+
+    func testTheBuiltInFontHelpsOut() throws {
+        let r = try XCTUnwrap(VTFontResolver(family: "Menlo", points: 13, scale: 2, builtIn: builtIn))
+        for style in VTFontStyle.allCases {
+            XCTAssertEqual(name(r, r.resolve(0x41, style: style))?.hasPrefix("Menlo"), true)
+        }
+        // U+20BF BITCOIN SIGN is in JetBrains Mono, not in Menlo. It is drawn in the style, as high as Menlo's letters.
+        let bitcoin = try XCTUnwrap(r.resolve(0x20BF, style: .bold)), bold = r.faces[bitcoin.faceIndex]
+        XCTAssertEqual(CTFontCopyFamilyName(bold.font) as String, "JetBrains Mono")
+        XCTAssertEqual(weight(bold.font), 700)
+        XCTAssertEqual(try XCTUnwrap(VTFaceMetrics(font: bold.font).exHeight),
+                       try XCTUnwrap(VTFaceMetrics(font: r.faces[0].font).exHeight), accuracy: 0.01)
+        // Icons come from the symbols font at the primary's size, also for bold text; emoji still from Apple's.
+        for style in VTFontStyle.allCases {
+            let icon = try XCTUnwrap(r.resolve(0xF07B, style: style))
+            XCTAssertEqual(name(r, icon), "SymbolsNF")
+            XCTAssertEqual(CTFontGetSize(r.faces[icon.faceIndex].font), 26)
+        }
+        XCTAssertEqual(name(r, r.resolve(0x1F600)), "AppleColorEmoji")
+    }
+
     func testEmojiFromAColourFont() throws {
         let r = try menlo()
         let smile = r.resolve(0x1F600)

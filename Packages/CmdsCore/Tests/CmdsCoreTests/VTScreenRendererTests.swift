@@ -164,6 +164,18 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertEqual(hits, written)
     }
 
+    func testTheBuiltInFont() async throws {
+        feed("text \u{F07B} \u{1B}[1mbold")
+        let menlo = try await draw()
+        options.fontFamily = nil
+        options.builtInFonts = VTBuiltInFonts(folder: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../App/Resources/Fonts").standardizedFileURL)
+        let start = Date()
+        let builtIn = try await draw()
+        print("BUILTIN", Date().timeIntervalSince(start))
+        XCTAssertNotEqual(menlo, builtIn)
+    }
+
     func testSizes() async throws {
         options.width = 0
         renderer.draw(options)

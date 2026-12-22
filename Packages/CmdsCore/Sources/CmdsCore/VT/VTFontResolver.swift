@@ -21,8 +21,8 @@ public enum VTFontStyle: Hashable, Sendable, CaseIterable {
 
 /// Which font draws a character (#1047 stage 4 step 1), chosen as libghostty's `font/CodepointResolver.zig` chooses
 /// for a style. A bold or italic character first tries the family's face of that style. Then, and for the regular
-/// style, come the faces already in the collection in the order they were added (the primary font, Apple Color Emoji),
-/// then a fallback found as `font/discovery.zig` finds one on macOS — for the CJK unified ideographs the font Core
+/// style, come the faces already in the collection in the order they were added (the primary font, the built-in ones,
+/// Apple Color Emoji), then a fallback found as `font/discovery.zig` finds one on macOS — for the CJK unified ideographs the font Core
 /// Text picks with `CTFontCreateForString` (it follows the system's languages), otherwise every installed font that
 /// has the character, ranked as libghostty ranks them, and Core Text's pick only when no font has it (never
 /// LastResort). A fallback face is sized so its ideograph width (else its x height, cap height or line height)
@@ -56,11 +56,17 @@ public final class VTFontResolver {
     }
 
     public private(set) var faces: [Face]
+    /// The faces of the regular style, in the order they are asked.
+    private var regular = [0]
+    private let builtIn: VTBuiltInFonts?
+    /// JetBrains Mono's faces for the other styles, asked after the family's; nil inside when there is none.
+    private var builtInStyled: [VTFontStyle: Int?] = [:]
     private var cache: [Key: Int?] = [:]
     /// The faces of the font family for the styles looked for so far, each made when first asked for.
     private var styled: [VTFontStyle: (face: Int, isReal: Bool)] = [:]
     /// The family to look for bold and italic faces in; nil: they are made from the primary font.
     private let family: String?
+    private let primaryIsBuiltIn: Bool
     private let primaryMetrics: VTFaceMetrics
     private let points: Double
     /// Finds fallback fonts; replaceable in tests.
@@ -73,26 +79,48 @@ public final class VTFontResolver {
     }
 
     /// The best regular face of `family` (`discovery.zig` with the family alone) at `points` × `scale` pixels, and its
-    /// other styles; nil when no such family is installed.
-    public convenience init?(family: String, points: Double, scale: Double) {
-        guard let found = Self.matching(family: family, style: .regular, size: points).first else { return nil }
-        self.init(primary: CTFontCreateWithFontDescriptor(found, CGFloat(points * scale), nil), points: points,
-                  family: family)
+    /// other styles; the built-in font without a family or when it is not installed, nil without that too.
+    public convenience init?(family: String?, points: Double, scale: Double, builtIn: VTBuiltInFonts? = nil) {
+        guard let primary = Self.primary(family: family, points: points, scale: scale, builtIn: builtIn) else {
+            return nil
+        }
+        self.init(primary: primary.font, points: points, family: family, builtIn: builtIn,
+                  primaryIsBuiltIn: primary.isBuiltIn)
+    }
+
+    /// The font whose metrics make the cells.
+    static func primary(family: String?, points: Double, scale: Double,
+                        builtIn: VTBuiltInFonts?) -> (font: CTFont, isBuiltIn: Bool)? {
+        let found = family.flatMap { matching(family: $0, style: .regular, size: points).first }
+        return (found ?? builtIn?.text(.regular)).map {
+            (CTFontCreateWithFontDescriptor($0, CGFloat(points * scale), nil), found == nil)
+        }
     }
 
     /// `primary` made at its pixel size; `points` is the size the user chose (discovery asks for fonts at it).
     /// `family` is where its bold and italic faces are looked for.
-    public init(primary: CTFont, points: Double, family: String? = nil) {
+    public convenience init(primary: CTFont, points: Double, family: String? = nil, builtIn: VTBuiltInFonts? = nil) {
+        self.init(primary: primary, points: points, family: family, builtIn: builtIn, primaryIsBuiltIn: false)
+    }
+
+    private init(primary: CTFont, points: Double, family: String?, builtIn: VTBuiltInFonts?, primaryIsBuiltIn: Bool) {
         self.points = points
         self.family = family
-        faces = [Face(font: primary, isFallback: false, color: ColorState(font: primary))]
+        self.builtIn = builtIn
+        self.primaryIsBuiltIn = primaryIsBuiltIn
+        faces = [Face(font: primary, isFallback: primaryIsBuiltIn, color: ColorState(font: primary))]
         primaryMetrics = VTFaceMetrics(font: primary)
         discover = VTFontResolver.discoverFallback
+        if !primaryIsBuiltIn, let text = builtIn?.text(.regular) { regular.append(add(makeFallback(text))) }
+        if let symbols = builtIn?.symbols {
+            let font = CTFontCreateWithFontDescriptor(symbols, CTFontGetSize(primary), nil) // not scaled there either
+            regular.append(add(Face(font: font, isFallback: true, color: ColorState(font: font))))
+        }
         // Always there, at the primary's size (`SharedGridSet.collection`): preferred to other emoji fonts, and what a
         // character without any text glyph is drawn with whatever was drawn before.
         let emoji = CTFontCreateWithName("Apple Color Emoji" as CFString, CTFontGetSize(primary), nil)
         if (CTFontCopyFamilyName(emoji) as String) == "Apple Color Emoji" {
-            faces.append(Face(font: emoji, isFallback: true, color: ColorState(font: emoji)))
+            regular.append(add(Face(font: emoji, isFallback: true, color: ColorState(font: emoji))))
         }
     }
 
@@ -122,9 +150,13 @@ public final class VTFontResolver {
     }
 
     private func findStyled(_ codepoint: UInt32, _ style: VTFontStyle, presentation: VTPresentation?) -> Int? {
-        let face = styledFace(style).face
         let mode = Self.mode(codepoint, presentation)
-        if has(faces[face], codepoint, mode) { return face }
+        // A family that is not there has no faces to make bold or italic either (`completeStyles`).
+        if !primaryIsBuiltIn {
+            let face = styledFace(style).face
+            if has(faces[face], codepoint, mode) { return face }
+        }
+        if let face = builtInFace(style), has(faces[face], codepoint, mode) { return face }
         return faceIndex(for: codepoint, presentation: presentation)
     }
 
@@ -154,6 +186,13 @@ public final class VTFontResolver {
         }
         styled[style] = made
         return made
+    }
+
+    private func builtInFace(_ style: VTFontStyle) -> Int? {
+        if let known = builtInStyled[style] { return known }
+        let face = builtIn?.text(style).map { add(makeFallback($0)) }
+        builtInStyled.updateValue(face, forKey: style)
+        return face
     }
 
     private func add(_ face: Face) -> Int {
@@ -199,15 +238,16 @@ public final class VTFontResolver {
             // Discovery cannot ask for a presentation: the face's colour trait has to match.
             let isColor = CTFontGetSymbolicTraits(probe).contains(.traitColorGlyphs)
             guard isColor == (wanted == .emoji), Self.glyph(probe, codepoint) != nil else { continue }
-            faces.append(makeFallback(descriptor))
-            return faces.count - 1
+            let face = add(makeFallback(descriptor))
+            regular.append(face)
+            return face
         }
         return collectionIndex(codepoint, .any)
     }
 
-    /// The first face of the regular style that has `codepoint` in `mode` (not the family's bold and italic ones).
+    /// The first face of the regular style that has `codepoint` in `mode`.
     private func collectionIndex(_ codepoint: UInt32, _ mode: Mode) -> Int? {
-        faces.indices.first { ($0 == 0 || faces[$0].isFallback) && has(faces[$0], codepoint, mode) }
+        regular.first { has(faces[$0], codepoint, mode) }
     }
 
     private func has(_ face: Face, _ codepoint: UInt32, _ mode: Mode) -> Bool {
