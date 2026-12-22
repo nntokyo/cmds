@@ -310,6 +310,14 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    cursor. Frames are drawn only after output or a change; the only timer is the blink of a focused blinking cursor
    (as libghostty's); synchronized output (mode 2026) holds frames. Checked by rendering the same corpus screens in
    both engines off-screen in an isolated DEBUG instance and comparing the images per cell.
+   The glyph side is in (CmdsCore, nothing in the app uses it yet): `VTGlyphAtlas` packs glyphs into a square texture
+   as `font/Atlas.zig` does (skyline, a border of one pixel, doubled when full, `modified` and `resized` counters for
+   the texture upload), `VTGlyphConstraint` is `font/Glyph.zig`'s sizing (symbols scaled down to their cells, emoji
+   covering two; tested with its numbers), and `VTGlyphCache` rasterizes each glyph once, as `face/coretext.zig` does,
+   into a grayscale or a Display P3 colour atlas, the box drawing and other sprites from `VTSprite`. Differences: an
+   atlas stops at 8192 pixels a side (then the glyph is not drawn), and a sprite with nothing in it takes no room.
+   Not yet: bold and italic faces, the Nerd Font table (`nerd_font_attributes.zig`), which cells a symbol may use
+   (`constraintWidth`), shaping, and the Metal passes.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;

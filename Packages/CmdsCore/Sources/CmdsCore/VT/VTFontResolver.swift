@@ -24,6 +24,11 @@ public final class VTFontResolver {
         public let font: CTFont
         public let isFallback: Bool
         fileprivate let color: ColorState?
+
+        /// Whether the face draws `glyph` in colour (`isColorGlyph`).
+        public func isColorGlyph(_ glyph: CGGlyph) -> Bool { color?.isColorGlyph(glyph) ?? false }
+        /// Its colour glyphs are bitmaps (an `sbix` table, as Apple Color Emoji has).
+        var hasBitmapGlyphs: Bool { color?.sbix ?? false }
     }
 
     /// The face and glyph for a character.
