@@ -255,6 +255,13 @@ final class GhosttyRuntime {
             view.owner?.handleNotification(title: title, body: body)
             return true
 
+        case GHOSTTY_ACTION_RELOAD_CONFIG:
+            // Soft: the surface learned the appearance and takes its theme (`theme = light:…,dark:…`) from the config
+            // again (#1198).
+            guard action.action.reload_config.soft, let config = shared.config else { return false }
+            ghostty_surface_update_config(target.target.surface, config)
+            return true
+
         case GHOSTTY_ACTION_MOUSE_SHAPE:
             view.setCursorShape(action.action.mouse_shape)
             return true
