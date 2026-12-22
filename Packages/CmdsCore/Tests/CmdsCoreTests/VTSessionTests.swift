@@ -25,6 +25,19 @@ final class VTSessionTests: XCTestCase {
         wait(for: [shown], timeout: 4)
     }
 
+    /// The second is counted from the last time the program set the mode.
+    func testSynchronizedOutputSetAgain() throws {
+        let session = try session("printf '\\033[?2026hheld'; sleep 0.7; printf '\\033[?2026h'; sleep 5")
+        defer { session.close() }
+        session.start()
+        waitForScreen(session, "held")
+        let start = Date(), shown = expectation(description: "shown again")
+        shown.assertForOverFulfill = false
+        session.onOutput = { if !session.withTerminal(\.synchronizedOutput) { shown.fulfill() } }
+        wait(for: [shown], timeout: 5)
+        XCTAssertGreaterThan(Date().timeIntervalSince(start), 1.3)
+    }
+
     /// Whoever holds the lock most of the time still lets the others in.
     func testAFloodOfOutputLetsOthersIn() {
         let lock = VTSessionLock(), done = DispatchSemaphore(value: 0)
@@ -51,12 +64,18 @@ final class VTSessionTests: XCTestCase {
         defer { session.close() }
         let ended = expectation(description: "the last output")
         ended.assertForOverFulfill = false
-        var titles: [String] = []
+        var titles: [String] = [], calls = 0
         session.onEvents = { for case .title(let title) in $0 { titles.append(title) } }
-        session.onOutput = { if session.withTerminal({ $0.screen.text.contains("end") }) { ended.fulfill() } }
+        session.onOutput = {
+            calls += 1
+            if session.withTerminal({ $0.screen.text.contains("end") }) { ended.fulfill() }
+        }
         session.start()
+        // The main thread is busy meanwhile: all the output becomes one call.
+        for _ in 0..<1000 where !session.withTerminal({ $0.screen.text.contains("end") }) { usleep(10_000) }
         wait(for: [ended], timeout: 10)
         XCTAssertEqual(titles, (1...3000).map(String.init))
+        XCTAssertEqual(calls, 1)
     }
 
     private func waitForScreen(_ session: VTSession, _ text: String, file: StaticString = #filePath, line: UInt = #line) {

@@ -23,7 +23,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
             if closed {
                 dismissConfirmation()
                 stopAutoscroll()
-                watchModifiers(false)
+                watchWindow(false)
                 setLinkHover(nil)
                 blink(false)
                 if let settingsObserver { NotificationCenter.default.removeObserver(settingsObserver) }
@@ -617,7 +617,7 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        watchModifiers(window != nil && !closed)
+        watchWindow(window != nil && !closed)
         guard !closed else { return }
         if let window {
             if window.backingScaleFactor != scale { updateFont() }
@@ -630,9 +630,9 @@ final class VTTerminalView: NSView, NSTextInputClient {
         }
     }
 
-    /// ⌘ pressed or let go over a link shows or hides its underline without a move, in whichever pane the pointer is
+    /// Follows the window while the view is in one. ⌘ pressed or let go over a link shows or hides its underline without a move, in whichever pane the pointer is
     /// (a local monitor: `flagsChanged` goes to the focused view only); leaving the key window hides it.
-    private func watchModifiers(_ on: Bool) {
+    private func watchWindow(_ on: Bool) {
         if let modifierMonitor { NSEvent.removeMonitor(modifierMonitor) }
         keyObservers.forEach(NotificationCenter.default.removeObserver)
         modifierMonitor = nil

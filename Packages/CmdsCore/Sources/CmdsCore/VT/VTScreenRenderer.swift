@@ -44,7 +44,8 @@ public final class VTScreenRenderer: @unchecked Sendable {
     }
 
     public struct Image: @unchecked Sendable {
-        /// Display P3, as large as the options asked. Drawn into again once neither the caller nor the screen uses it.
+        /// Display P3, as large as the options asked. Give it to a layer or copy it before the next one comes:
+        /// it is drawn into again once no process uses it (`isInUse`; a mere reference does not count).
         public let surface: IOSurface
         /// `Options.scale`.
         public let scale: Double
@@ -97,6 +98,12 @@ public final class VTScreenRenderer: @unchecked Sendable {
     private var surfaces: [(surface: IOSurface, texture: MTLTexture)] = []
     private var last: IOSurface?
     private var drawn: (colors: VTColorScheme, rows: [VTRowBuilder.Row], drawings: [VTRowDrawing])?
+
+    /// For tests: rows that were not kept.
+    private(set) var rowsDrawn = 0
+    func sharesFonts(with other: VTScreenRenderer) -> Bool {
+        Self.queue.sync { fonts != nil && fonts?.fonts === other.fonts?.fonts }
+    }
 
     /// `deliver` gets each image on the main thread. Nil without a GPU.
     public init?(session: VTSession, deliver: @escaping @MainActor (Image) -> Void) {
@@ -203,6 +210,7 @@ public final class VTScreenRenderer: @unchecked Sendable {
                     return old.drawings[place]
                 }
             }
+            rowsDrawn += 1
             return fonts.builder.draw(row, colors: colors)
         }
         drawn = (colors, rows, drawings)
