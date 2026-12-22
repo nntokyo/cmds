@@ -93,6 +93,10 @@ protocol TerminalSurface: AnyObject {
     func focus()
     /// Plain text of the visible screen (rows joined by "\n").
     func visibleText() -> String
+    /// The visible screen read in one go, with its number of rows (#1179): cheaper than `visibleText()` where that reads
+    /// row by row, but soft-wrapped rows may be joined and blank rows at the end left out
+    /// (`ClaudeLimitDetector.screenToScan`). nil when it cannot be read.
+    func visibleTextInOneRead() -> (text: String, rows: Int)?
     /// The visible screen row by row with each row's colours and attributes (`StyleRun`, columns as the phone's grid
     /// counts them); the rows' text is `visibleText()`'s, except for trailing spaces where styled blank cells are. nil
     /// when the engine cannot read styles.
@@ -159,6 +163,12 @@ protocol TerminalEngine: AnyObject {
 
 extension TerminalSurface {
     var outputStamp: UInt64? { nil }
+
+    /// Engines that read the screen at once anyway: `visibleText()`, one line per row.
+    func visibleTextInOneRead() -> (text: String, rows: Int)? {
+        let text = visibleText()
+        return (text, text.utf8.reduce(1) { $1 == 0x0A ? $0 + 1 : $0 })
+    }
 
     /// An instruction for an agent (a schedule's prompt, a queued instruction) as one paste, line breaks kept inside
     /// it; control characters that would act as keys are dropped (`ChatMessageText.pasteable`). Not Return (#762).

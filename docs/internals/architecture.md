@@ -320,7 +320,11 @@ Code: `Workspace/MetadataMonitor.swift`, `ProcessScanner.swift`, `SystemSampler.
   compressed pages (Activity Monitor's "Memory Used"); pressure = `kern.memorystatus_vm_pressure_level` (1 normal,
   2 warning, 4 critical).
 - Updates go through `AppController.usageChanges`, not `changes`: only the usage labels redraw (no reloads, session
-  saves or socket events).
+  saves or socket events). Measured for #1179 (20 workspaces with working stand-in agents, PerfProbe `usage.*`):
+  applying a sample costs about 0.01 ms, the consumers about 0.05 ms per sample while the sidebar is not seen (the
+  phone, the Dashboard and the menu bar menu only act while connected or open). While the sidebar is seen its rows
+  take about 3–4 ms per sample, almost all of it the agent tooltips (`WorkspaceCellView.updateAgent`), which change
+  with every status report; left for a follow-up (built when shown instead of per sample).
 
 ### Agent usage
 
@@ -417,7 +421,12 @@ Code: `CmdsCore/ClaudeAccount.swift` (accounts, rules, `claude-accounts.json`), 
 - **Limits**: the metadata scan (2 s, 6 s while quiet and unseen) calls `scanClaudeLimits`: the visible text of local
   panes running Claude Code (read again only when it may have changed, `ScreenReadCache`, see
   [terminal-engine.md](terminal-engine.md#the-boundary-that-already-exists)) goes through `ClaudeLimitDetector.detect` (last 40 lines, a line must start with a limit message); `agent.report`
-  checks the status-line windows (`hit(fromLimits:)`). Without a reset time a limit lasts 5 h (usage,
+  checks the status-line windows (`hit(fromLimits:)`). Main-thread cost per scan (#1179): the screen is read in one
+  libghostty call (`visibleTextInOneRead`) and used as is when its lines are the rows or it has no "limit" / "429"
+  (then no row has, so nothing can be found); otherwise it is read again row by row (`screenToScan`). Each pane keeps
+  the rows of its last screen cleaned and matched (`ClaudeLimitLineMemo`): a busy agent's screen changes every scan,
+  but only its new rows are cleaned, and only rows with "limit" / "429" go through the patterns (all of them need one).
+  Without a reset time a limit lasts 5 h (usage,
   `ClaudeLimitDetector.sessionWindow`) or 15 min (rate, `rateLimitWait`). A hit is handled once per pane, account and
   line until the limit it recorded ends, at least 5 h (`Pane.seenLimitLines`), merged into the account's limit
   (`ClaudeAccounts.merge`) and saved; offers in other panes to continue with that account are worked out again. After

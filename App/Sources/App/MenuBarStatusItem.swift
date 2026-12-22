@@ -102,8 +102,10 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         subscription = controller.changes.sink { [weak self] _ in self?.update() }
         usageSubscription = controller.usageChanges.sink { [weak self] in
             guard let self else { return }
-            self.update()  // the warning dot follows limits and memory pressure
-            if self.menuIsOpen { self.updateDashboard() }
+            PerfProbe.measure("usage.menuBar") {
+                self.update()  // the warning dot follows limits and memory pressure
+                if self.menuIsOpen { self.updateDashboard() }
+            }
         }
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: AppSettings.didChange, object: nil)
         if #available(macOS 26.0, *) {

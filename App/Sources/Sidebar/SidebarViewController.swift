@@ -733,8 +733,8 @@ final class SidebarViewController: NSViewController {
         // Seen: also the state changes that waited while it was not, should the occlusion notification have come
         // before the window was visible again.
         applyPendingChanges()
-        updateRowUsage()
-        updateFooterUsage()
+        PerfProbe.measure("usage.sidebarRows") { updateRowUsage() }
+        PerfProbe.measure("usage.sidebarFooter") { updateFooterUsage() }
     }
 
     /// Rows not brought up to date while the window was not seen (`updateUsage`). Samples are kept apart from the
