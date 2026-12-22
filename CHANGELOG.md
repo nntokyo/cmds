@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Sidebar (#1185): the tooltip on a workspace's agent lines (every agent's figures and the account's limits) is made
+  when it is about to show, instead of again with every status report. It says the same as before.
+
 ## [0.168.0] - 2026-12-22
 
 ### Changed
