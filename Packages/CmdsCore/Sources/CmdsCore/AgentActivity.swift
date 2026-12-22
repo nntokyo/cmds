@@ -139,10 +139,8 @@ public struct AgentSignals: Equatable, Sendable {
         let animatedAt = valid(titleAnimatedAt)
         let reportAt = valid(reportChangedAt)
         let titleGlyph = titleAt == nil ? nil : titleGlyph
-        guard hasUsage || titleGlyph != nil || hookAt != nil else { return .none }
-        // A spinning title means working right now, unless a notification / stop came after the last frame. (Spinner
-        // frames can include the idle glyph `✳`; once the frames stop, the glyph left in the title decides.)
-        if Self.spins(animatedAt: animatedAt, hook: hook, hookAt: hookAt, at: now) { return .busy }
+        guard hasEvidence else { return .none }
+        if isSpinning(at: now) { return .busy }
 
         // Latest evidence wins.
         var best: (date: Date, activity: AgentActivity, timeout: TimeInterval)?
@@ -176,11 +174,9 @@ public struct AgentSignals: Equatable, Sendable {
         return best.activity
     }
 
-    /// `activity(at:)` is busy because the title spins (a spinner frame less than `animationWindow` ago, after the
-    /// last hook unless that was a busy one).
-    private static func spins(animatedAt: Date?, hook: HookState?, hookAt: Date?, at now: Date) -> Bool {
-        guard let animatedAt, now.timeIntervalSince(animatedAt) < animationWindow else { return false }
-        return hook == .busy || hookAt.map { animatedAt > $0 } ?? true
+    /// Some evidence of an agent that has not ended: usage, a glyph in the title or a hook (else `.none`).
+    private var hasEvidence: Bool {
+        hasUsage || (valid(titleChangedAt) != nil && titleGlyph != nil) || valid(hookAt) != nil
     }
 
     /// A title change where only the spinner glyph moved (`AgentTitle.spinnerFrame`), at `now`: the glyph is the
@@ -194,12 +190,14 @@ public struct AgentSignals: Equatable, Sendable {
         }
     }
 
-    /// `activity(at: now)` is `.busy` because the title spins, told without weighing the other evidence (#1173: a
-    /// spinner frame that changes nothing else).
+    /// `activity(at: now)` is `.busy` because the title spins: a spinner frame less than `animationWindow` ago, after
+    /// the last hook unless that was a busy one. Spinner frames can include the idle glyph `✳`; once the frames stop,
+    /// the glyph left in the title decides. `activity(at:)` decides by this first; a spinner frame that changes nothing
+    /// else is told by it alone (#1173).
     public func isSpinning(at now: Date) -> Bool {
-        let titleAt = valid(titleChangedAt), hookAt = valid(hookAt)
-        guard hasUsage || (titleAt != nil && titleGlyph != nil) || hookAt != nil else { return false }
-        return Self.spins(animatedAt: valid(titleAnimatedAt), hook: hook, hookAt: hookAt, at: now)
+        guard hasEvidence, let animatedAt = valid(titleAnimatedAt),
+              now.timeIntervalSince(animatedAt) < Self.animationWindow else { return false }
+        return hook == .busy || valid(hookAt).map { animatedAt > $0 } ?? true
     }
 
     /// The agent was seen working after `date`, even if the turn has ended since (a schedule run's prompt).

@@ -76,12 +76,9 @@ extension AppController {
         pane.agentSource = .report(process: process)
         agentTurnReported(pane, usage: usage, now: now)
         // Only the pane's own agent may move it toward an automatic compaction (#865).
-        // The terminal's foreground group, read once for both (#1173).
-        let group = pane.ssh == nil ? pane.terminal?.foregroundProcessGroupID : nil
-        pane.agentReportIsOwn = peer.map { PaneProcessProbe.runs($0, inTerminalOf: pane, foregroundGroup: group) }
-            ?? false
+        pane.agentReportIsOwn = peer.map { PaneProcessProbe.runs($0, inTerminalOf: pane) } ?? false
         pane.agentSignals.hasUsage = true
-        rememberAgentSession(pane, usage: usage, foregroundGroup: group)
+        rememberAgentSession(pane, usage: usage)
         noteStatusLineLimits(pane, usage: usage, now: now)
         updateAgentActivity(pane, now: now, emitChange: !appeared)
         if appeared { emit(.pane(workspaceID: pane.workspaceID, paneID: pane.id)) }

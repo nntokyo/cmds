@@ -64,10 +64,6 @@ final class Pane {
         old?.count == new?.count && zip(old ?? [], new ?? []).allSatisfy { $0.text == $1.text && $0.runs == $1.runs }
     }
     let limitScreenCache = ScreenReadCache<String>(same: ==)
-    /// The title as a remembered session's name (`AgentResume.cleanTitle`), worked out again only when it changed
-    /// other than by a spinner frame (#1173).
-    private var titleCleaner = AgentResume.TitleCleaner()
-    func cleanedTitle() -> String? { titleCleaner.clean(title) }
     /// Hook events, title glyphs and reports of the agent here; `agentActivity` is derived from them
     /// (`AppController.updateAgentActivity`).
     var agentSignals = AgentSignals()

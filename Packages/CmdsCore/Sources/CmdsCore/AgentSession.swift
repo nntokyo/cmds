@@ -310,35 +310,8 @@ public enum AgentResume {
     /// the shell shows while a command starts, such as a typed resume command, #49).
     public static func cleanTitle(_ title: String?) -> String? {
         guard let title else { return nil }
-        return cleanTrimmedTitle(trimTitle(title))
-    }
-
-    /// `cleanTitle` for one pane's title, again and again (#1173: on every status report): the part after the
-    /// trimming is kept for the trimmed title it was made from, which a spinner's frames do not change.
-    public struct TitleCleaner: Sendable {
-        private var last: (trimmed: String, clean: String?)?
-
-        public init() {}
-
-        public mutating func clean(_ title: String?) -> String? {
-            guard let title else { return nil }
-            let trimmed = AgentResume.trimTitle(title)
-            // Byte for byte (`==` would also take another normalization of the same text, which may clean otherwise).
-            if let last, last.trimmed.utf8.elementsEqual(trimmed.utf8) { return last.clean }
-            let clean = AgentResume.cleanTrimmedTitle(trimmed)
-            last = (trimmed, clean)
-            return clean
-        }
-    }
-
-    private static let titleDecoration = CharacterSet.whitespacesAndNewlines
-        .union(CharacterSet(charactersIn: "✳✻✽✶✢·*⠁⠂⠄⡀⢀⠠⠐⠈⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"))
-
-    private static func trimTitle(_ title: String) -> String {
-        title.trimmingCharacters(in: titleDecoration)
-    }
-
-    private static func cleanTrimmedTitle(_ trimmed: String) -> String? {
+        let trimmed = title.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines
+            .union(CharacterSet(charactersIn: "✳✻✽✶✢·*⠁⠂⠄⡀⢀⠠⠐⠈⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")))
         let lower = trimmed.lowercased()
         guard !trimmed.isEmpty, trimmed != "Terminal", !["claude", "claude code", "codex", "agy", "antigravity"].contains(lower),
               !AgentProcessClassifier.shells.contains(lower), !trimmed.hasPrefix("/"), !trimmed.hasPrefix("~"),

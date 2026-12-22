@@ -44,13 +44,6 @@ public struct AgentSessionHistory: Codable, Equatable, Sendable {
                 entry.model = existing.model ?? session.model
             }
             guard entry != existing else { return false }
-            // Where it would be put back after being taken out is where it is (each status report of a running
-            // agent): replaced in place, without moving the entries after it twice (#1173).
-            if sessions.count <= Self.capacity, sessions[..<index].allSatisfy({ $0.lastSeen >= entry.lastSeen }),
-               index + 1 == sessions.count || sessions[index + 1].lastSeen < entry.lastSeen {
-                sessions[index] = entry
-                return true
-            }
             sessions.remove(at: index)
         }
         let position = sessions.firstIndex { $0.lastSeen < entry.lastSeen } ?? sessions.count

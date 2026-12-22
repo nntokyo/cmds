@@ -361,7 +361,9 @@ final class GhosttyTerminalSurface: TerminalSurface {
     }
 
     // MARK: Events from GhosttyRuntime / GhosttySurfaceView
-    // Delivered asynchronously on main so delegates never re-enter libghostty mid-callback.
+    // Called on main during libghostty's tick; delegates hear of them asynchronously on main, so they never re-enter
+    // libghostty mid-callback. The one exception, `tookSpinnerFrame` in `handleTitle`, is asked synchronously during
+    // the tick and must not call into the engine.
 
     func handleTitle(_ newTitle: String) {
         // An agent's spinner frame (only the glyph moved) is taken here, during libghostty's tick, when it changes

@@ -78,11 +78,10 @@ enum PaneProcessProbe {
     /// terminal. A report sent by the pane's own agent (Claude Code starts its status-line command without a terminal,
     /// as a child of itself) or a command it started counts; another pane or a process outside cmds does not (#865).
     /// Checked on every report and never remembered (#1173): each report comes from a new `cmds` process, and a cache
-    /// keyed on what a request says (pane, session, pid) is what #865 rules out. `foregroundGroup`: the terminal's
-    /// foreground process group when the caller has just read it (`.none`: read it here).
+    /// keyed on what a request says (pane, session, pid) is what #865 rules out.
     @MainActor
-    static func runs(_ pid: pid_t, inTerminalOf pane: Pane, foregroundGroup: pid_t?? = .none) -> Bool {
-        guard pane.ssh == nil, let group = foregroundGroup ?? pane.terminal?.foregroundProcessGroupID,
+    static func runs(_ pid: pid_t, inTerminalOf pane: Pane) -> Bool {
+        guard pane.ssh == nil, let group = pane.terminal?.foregroundProcessGroupID,
               let paneTTY = ttyAndParent(group)?.tty, paneTTY != -1 else { return false }
         var current = pid
         for _ in 0..<16 {
