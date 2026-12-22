@@ -66,32 +66,14 @@ final class WorkspaceCellView: NSTableCellView {
     private let portsLabel = PortsLabel(labelWithString: "")
     private let usageLabel = NSTextField(labelWithString: "")
     /// The workspace's agent pane: `Claude Opus 4.5` over `ctx 53% · $117.99` (account limits are in the footer).
-    private let agentNameLabel = NSTextField(labelWithString: "")
-    private let agentLabel = NSTextField(labelWithString: "")
+    private let agentNameLabel = ToolTipLabel(labelWithString: "")
+    private let agentLabel = ToolTipLabel(labelWithString: "")
     /// The Claude account of the agent's session (`ClaudeAccountMenu`): its colour and name; a click opens the menu
     /// to continue the session with another account.
     private let accountButton = NSButton()
     private var accountKey: String?
     private var agentRow = NSStackView()
     private var agentKey: String?
-    private var agentTooltip: String?
-    /// What the agent tooltip was built from (`updateAgent`, #1158): each agent pane's figures and the age shown, and
-    /// the account's windows with what of them changes with time alone (`AgentFormat.limitLinesClock`).
-    private struct TooltipPane: Equatable {
-        var id: String
-        var usage: AgentUsage
-        var localModel: String?
-        var account: String?
-        var shown: Bool
-        var age: String
-    }
-    private struct TooltipLimits: Equatable {
-        var name: String
-        var windows: [UsageLimit]
-        var clock: [String]
-    }
-    private var paneBlocks = Memo<[TooltipPane], [String]>()
-    private var limitsBlock = Memo<TooltipLimits?, String?>()
     private let notificationLabel = NSTextField(wrappingLabelWithString: "")
     /// The workspace's progress report (OSC 9;4) along the row's bottom edge.
     private let progressStrip = ProgressStripView()
@@ -164,6 +146,7 @@ final class WorkspaceCellView: NSTableCellView {
             label.font = Self.usageFont
             label.lineBreakMode = .byTruncatingTail
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            label.makeToolTip = { [weak self] in self?.agentToolTip() }
         }
         notificationLabel.font = Self.detailFont
         notificationLabel.textColor = .labelColor.withAlphaComponent(0.8)
@@ -746,44 +729,30 @@ final class WorkspaceCellView: NSTableCellView {
             agentNameLabel.attributedStringValue = Self.agentText(name, stale: usage.isStale, others: others)
             agentLabel.attributedStringValue = Self.agentText(figures, stale: usage.isStale, others: 0)
         }
+    }
+
+    /// The agent lines' tooltip (`ToolTipLabel`): each agent pane's figures, then the account's limits.
+    @MainActor
+    private func agentToolTip() -> String? {
+        let controller = AppController.shared
+        guard let id = workspaceID, let workspace = controller.workspace(id: id), let primary = workspace.primaryAgent else { return nil }
         let now = Date()
-        // Built again only when what it says changes (#1158): a pane's figures or their age; the account's windows, the
-        // time to their resets or how much of them has passed.
-        let panes = workspace.agentPanes.compactMap { pane -> TooltipPane? in
+        var blocks = workspace.agentPanes.compactMap { pane -> String? in
             guard let usage = pane.agentUsage else { return nil }
-            return TooltipPane(id: pane.id, usage: usage, localModel: pane.localModel?.launch.model, account: pane.claudeAccount,
-                               shown: pane.id == primary.pane.id,
-                               age: AgentFormat.age(usage.updatedAt, now: now, strings: .localized))
+            let account = pane.localModel.map { [String(localized: "Local model: \($0.launch.model)", comment: "sidebar agent tooltip (#1121)")] }
+                ?? pane.claudeAccount.map { [String(localized: "Account: \($0)")] } ?? []
+            // The last few tool calls (#1096): what the agent is doing, at a glance.
+            let recent = usage.isStale ? [] : (usage.steps ?? []).suffix(4).map(\.summary)
+            let steps = recent.isEmpty ? [] : [String(localized: "Recent steps: \(recent.joined(separator: " → "))",
+                                                      comment: "sidebar agent tooltip (#1096)")]
+            let name = pane.id == primary.pane.id ? String(localized: "Pane \(pane.id) (shown)") : String(localized: "Pane \(pane.id)")
+            return (AgentFormat.detailLines(usage, now: now, strings: .localized) + steps + account + [name]).joined(separator: "\n")
         }
-        let blocks = paneBlocks.value(for: panes) {
-            panes.map { pane in
-                let usage = pane.usage
-                let account = pane.localModel.map { [String(localized: "Local model: \($0)", comment: "sidebar agent tooltip (#1121)")] }
-                    ?? pane.account.map { [String(localized: "Account: \($0)")] } ?? []
-                // The last few tool calls (#1096): what the agent is doing, at a glance.
-                let recent = usage.isStale ? [] : (usage.steps ?? []).suffix(4).map(\.summary)
-                let steps = recent.isEmpty ? [] : [String(localized: "Recent steps: \(recent.joined(separator: " → "))",
-                                                          comment: "sidebar agent tooltip (#1096)")]
-                return (AgentFormat.detailLines(usage, now: now, strings: .localized) + steps + account + [pane.shown ? String(localized: "Pane \(pane.id) (shown)") : String(localized: "Pane \(pane.id)")])
-                    .joined(separator: "\n")
-            }
+        if let limits = controller.accountLimits(of: primary.pane, agent: primary.usage.agent, now: now) {
+            blocks.append(([String(localized: "\(limits.displayName) account")]
+                + AgentFormat.limitLines(limits.limits, now: now, strings: .localized)).joined(separator: "\n"))
         }
-        let limits = AppController.shared.accountLimits(of: primary.pane, agent: usage.agent, now: now)
-        let limitsKey = limits.map {
-            TooltipLimits(name: $0.displayName, windows: $0.limits, clock: AgentFormat.limitLinesClock($0.limits, now: now))
-        }
-        let limitsText = limitsBlock.value(for: limitsKey) {
-            limits.map {
-                ([String(localized: "\($0.displayName) account")] + AgentFormat.limitLines($0.limits, now: now, strings: .localized))
-                    .joined(separator: "\n")
-            }
-        }
-        let tooltip = (blocks + [limitsText].compactMap { $0 }).joined(separator: "\n\n")
-        if tooltip != agentTooltip {
-            agentTooltip = tooltip
-            agentLabel.toolTip = tooltip
-            agentNameLabel.toolTip = tooltip
-        }
+        return blocks.joined(separator: "\n\n")
     }
 
     /// The account button: the account's colour and name ("switching to …" while a switch waits); hidden without
