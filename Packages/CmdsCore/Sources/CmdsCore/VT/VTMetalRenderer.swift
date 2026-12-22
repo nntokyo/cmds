@@ -1,0 +1,234 @@
+#if canImport(Metal)
+import Foundation
+import Metal
+
+/// Draws a terminal's rows with Metal (#1047 stage 4 step 4), as libghostty's `renderer/Metal.zig` does: one pass
+/// with the backgrounds, then every glyph, line and the cursor as rectangles from the glyph atlases.
+///
+/// Used from one thread, the one its glyph cache is used from.
+public final class VTMetalRenderer {
+    /// What a frame shows. Sizes are in pixels.
+    public struct Frame {
+        public var columns: Int
+        /// From the top; a row with fewer backgrounds than `columns` shows the screen's there.
+        public var rows: [VTRowDrawing]
+        public var cursor: (row: Int, drawing: VTCursorDrawing)?
+        public var background: VTColorScheme.RGB
+        /// Where the grid starts, from the target's top left.
+        public var left = 0
+        public var top = 0
+        /// `minimum-contrast`: text, lines and a cursor with less against the background turn black or white. 1: never.
+        public var minimumContrast: Float = 1
+
+        public init(columns: Int, rows: [VTRowDrawing], background: VTColorScheme.RGB) {
+            self.columns = columns
+            self.rows = rows
+            self.background = background
+        }
+    }
+
+    /// The target's format; its colour space is Display P3 (`CGColorSpace.displayP3`).
+    public static let pixelFormat = MTLPixelFormat.bgra8Unorm
+
+    // Both laid out as in VTMetalShaders.
+    struct Uniforms {
+        var screenSize, cellSize, padding: SIMD2<Float>
+        var gridSize, cursorPosition: SIMD2<UInt16>
+        var cursorText, background: SIMD4<UInt8>
+        var minimumContrast: Float
+        /// 0 without a block cursor.
+        var cursorCells: UInt32
+    }
+
+    struct Instance {
+        static let colorAtlas: UInt32 = 1, keepsColor: UInt32 = 2, isCursor: UInt32 = 4
+        var position, size: SIMD2<UInt16>
+        var bearings: SIMD2<Int16>
+        var cell: SIMD2<UInt16>
+        var color: SIMD4<UInt8>
+        var flags: UInt32
+
+        init(_ glyph: VTRowDrawing.Glyph, row: Int, isCursor: Bool = false) {
+            let region = glyph.glyph.region
+            position = SIMD2(UInt16(clamping: region.x), UInt16(clamping: region.y))
+            size = SIMD2(UInt16(clamping: region.width), UInt16(clamping: region.height))
+            bearings = SIMD2(Int16(clamping: glyph.glyph.offsetX), Int16(clamping: glyph.glyph.offsetY))
+            cell = SIMD2(UInt16(clamping: glyph.column), UInt16(clamping: row))
+            color = VTMetalRenderer.pack(glyph.color, glyph.alpha)
+            flags = (glyph.glyph.isColor ? Self.colorAtlas : 0) | (glyph.keepsColor ? Self.keepsColor : 0)
+                | (isCursor ? Self.isCursor : 0)
+        }
+    }
+
+    /// Buffers of frames the GPU is done with, for the next ones.
+    private final class Pool: @unchecked Sendable {
+        private let lock = NSLock()
+        private var free: [MTLBuffer] = []
+
+        func take(_ device: MTLDevice, bytes: Int) -> MTLBuffer? {
+            lock.lock()
+            let found = free.firstIndex { $0.length >= bytes }.map { free.remove(at: $0) }
+            // Too small for the grid now: replaced by a larger one.
+            if found == nil, !free.isEmpty { free.removeFirst() }
+            lock.unlock()
+            return found ?? device.makeBuffer(length: max(bytes + bytes / 2, 4096), options: .storageModeShared)
+        }
+
+        func give(_ buffers: [MTLBuffer]) {
+            lock.lock()
+            free = Array((free + buffers).suffix(6))
+            lock.unlock()
+        }
+    }
+
+    /// An atlas on the GPU, and the state of the atlas it shows.
+    private struct AtlasTexture {
+        var texture: MTLTexture?
+        var resized = 0
+        /// How many of the atlas's `written` it has.
+        var written = 0
+    }
+
+    public let device: MTLDevice
+    private let backgroundPipeline: MTLRenderPipelineState
+    private let glyphPipeline: MTLRenderPipelineState
+    private let pool = Pool()
+    private var grayscale = AtlasTexture()
+    private var color = AtlasTexture()
+    private weak var uploaded: VTGlyphCache?
+    private var instances: [Instance] = []
+    private var backgrounds: [SIMD4<UInt8>] = []
+
+    /// Compiles the shaders: half a second the first time on a Mac (the system keeps the result), so make it on
+    /// another thread before the first frame is due.
+    public init(device: MTLDevice) throws {
+        self.device = device
+        let library = try device.makeLibrary(source: VTMetalShaders.source, options: nil)
+        func pipeline(_ vertex: String, _ fragment: String, blends: Bool) throws -> MTLRenderPipelineState {
+            let descriptor = MTLRenderPipelineDescriptor()
+            descriptor.vertexFunction = library.makeFunction(name: vertex)
+            descriptor.fragmentFunction = library.makeFunction(name: fragment)
+            let target = descriptor.colorAttachments[0]!
+            target.pixelFormat = Self.pixelFormat
+            // Colours are premultiplied.
+            target.isBlendingEnabled = blends
+            target.sourceRGBBlendFactor = .one
+            target.sourceAlphaBlendFactor = .one
+            target.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            target.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            return try device.makeRenderPipelineState(descriptor: descriptor)
+        }
+        backgroundPipeline = try pipeline("screen_vertex", "background_fragment", blends: false)
+        glyphPipeline = try pipeline("glyph_vertex", "glyph_fragment", blends: true)
+    }
+
+    /// Adds `frame` to `commands`, over all of `target` (a render target in `pixelFormat`). The rows must come from
+    /// the builder of `glyphs`. False when the GPU has no memory for it: nothing was added, and the screen still
+    /// has to be drawn.
+    public func draw(_ frame: Frame, glyphs: VTGlyphCache, to target: MTLTexture,
+                     in commands: MTLCommandBuffer) -> Bool {
+        if uploaded !== glyphs {
+            (grayscale, color, uploaded) = (AtlasTexture(), AtlasTexture(), glyphs)
+        }
+        guard upload(glyphs.grayscale, to: &grayscale), upload(glyphs.color, to: &color) else { return false }
+
+        let columns = min(max(frame.columns, 0), Int(UInt16.max))
+        backgrounds.removeAll(keepingCapacity: true)
+        instances.removeAll(keepingCapacity: true)
+        let cursor = frame.cursor.flatMap { frame.rows.indices.contains($0.row) ? $0 : nil }
+        // A block is under the text, the other cursors over it.
+        let block = cursor?.drawing.text
+        if let cursor, block != nil { add(cursor.drawing.glyph, row: cursor.row, columns, isCursor: true) }
+        for (index, row) in frame.rows.enumerated() {
+            for background in row.backgrounds.prefix(columns) {
+                backgrounds.append(Self.pack(background.color, background.alpha))
+            }
+            backgrounds.append(contentsOf: repeatElement(.zero, count: (index + 1) * columns - backgrounds.count))
+            for glyph in row.glyphs { add(glyph, row: index, columns) }
+        }
+        if let cursor, block == nil { add(cursor.drawing.glyph, row: cursor.row, columns, isCursor: true) }
+
+        guard let cells = buffer(backgrounds), let rectangles = buffer(instances) else { return false }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
+            pool.give([cells, rectangles])
+            return false
+        }
+        var uniforms = Uniforms(
+            screenSize: SIMD2(Float(target.width), Float(target.height)),
+            cellSize: SIMD2(Float(glyphs.metrics.cellWidth), Float(glyphs.metrics.cellHeight)),
+            padding: SIMD2(Float(frame.left), Float(frame.top)),
+            gridSize: SIMD2(UInt16(clamping: columns), UInt16(clamping: frame.rows.count)),
+            cursorPosition: SIMD2(UInt16(clamping: block?.columns.lowerBound ?? 0), UInt16(clamping: cursor?.row ?? 0)),
+            cursorText: Self.pack(block?.color ?? frame.background, 255),
+            background: Self.pack(frame.background, 255),
+            minimumContrast: frame.minimumContrast,
+            cursorCells: block.map { UInt32(clamping: $0.columns.upperBound &- $0.columns.lowerBound &+ 1) } ?? 0)
+        encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
+        encoder.setFragmentBuffer(cells, offset: 0, index: 2)
+        encoder.setRenderPipelineState(backgroundPipeline)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        if !instances.isEmpty {
+            encoder.setRenderPipelineState(glyphPipeline)
+            encoder.setVertexBuffer(rectangles, offset: 0, index: 0)
+            encoder.setVertexBuffer(cells, offset: 0, index: 2)
+            encoder.setFragmentTexture(grayscale.texture, index: 0)
+            encoder.setFragmentTexture(color.texture, index: 1)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
+                                   instanceCount: instances.count)
+        }
+        encoder.endEncoding()
+        commands.addCompletedHandler { [pool] _ in pool.give([cells, rectangles]) }
+        return true
+    }
+
+    /// A glyph past the last column belongs to cells the grid no longer has.
+    private func add(_ glyph: VTRowDrawing.Glyph, row: Int, _ columns: Int, isCursor: Bool = false) {
+        guard glyph.column >= 0, glyph.column < columns, !glyph.glyph.isEmpty else { return }
+        instances.append(Instance(glyph, row: row, isCursor: isCursor))
+    }
+
+    private func buffer<T>(_ values: [T]) -> MTLBuffer? {
+        let bytes = values.count * MemoryLayout<T>.stride
+        guard let buffer = pool.take(device, bytes: bytes) else { return nil }
+        values.withUnsafeBytes {
+            if let base = $0.baseAddress { buffer.contents().copyMemory(from: base, byteCount: bytes) }
+        }
+        return buffer
+    }
+
+    /// Sends the glyphs that are new. A frame the GPU still draws may use the same texture: no glyph it shows is
+    /// written again. A grown atlas gets a new texture.
+    private func upload(_ atlas: VTGlyphAtlas, to shown: inout AtlasTexture) -> Bool {
+        let depth = atlas.format.depth
+        func send(_ region: VTGlyphAtlas.Region, to texture: MTLTexture) {
+            atlas.data.withUnsafeBytes {
+                texture.replace(region: MTLRegionMake2D(region.x, region.y, region.width, region.height), mipmapLevel: 0,
+                                withBytes: $0.baseAddress! + (region.y * atlas.size + region.x) * depth,
+                                bytesPerRow: atlas.size * depth)
+            }
+        }
+        if let texture = shown.texture, shown.resized == atlas.resized, shown.written <= atlas.written.count {
+            for region in atlas.written[shown.written...] { send(region, to: texture) }
+        } else {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: atlas.format == .grayscale ? .r8Unorm : .bgra8Unorm,
+                width: atlas.size, height: atlas.size, mipmapped: false)
+            descriptor.usage = .shaderRead
+            guard let texture = device.makeTexture(descriptor: descriptor) else { return false }
+            send(.init(x: 0, y: 0, width: atlas.size, height: atlas.size), to: texture)
+            shown = AtlasTexture(texture: texture, resized: atlas.resized)
+        }
+        shown.written = atlas.written.count
+        return true
+    }
+
+    private static func pack(_ color: VTColorScheme.RGB, _ alpha: UInt8) -> SIMD4<UInt8> {
+        SIMD4(color.r, color.g, color.b, alpha)
+    }
+}
+#endif
