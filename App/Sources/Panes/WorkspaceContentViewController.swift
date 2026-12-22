@@ -113,6 +113,7 @@ final class WorkspaceContentViewController: NSViewController {
         singleSubagentStrip.isHidden = single.isEmpty
         singleSubagentStripHeight.constant = single.isEmpty ? 0 : SubagentStripView.height
         singleSubagentStrip.update(single)
+        sizeOffscreenPanesSoon()  // a workspace's strip coming or going changes its height when shown
     }
 
     // MARK: - Dropping workspaces (tiled view by drag)
@@ -300,6 +301,7 @@ final class WorkspaceContentViewController: NSViewController {
                                     loadRatios: { [weak self] ids, shape in self?.controller.tileRatios(for: ids, shape: shape) },
                                     saveRatios: { [weak self] ratios, ids, shape in
                                         self?.controller.setTileRatios(ratios, for: ids, shape: shape)
+                                        self?.sizeOffscreenPanesSoon()  // tiles' background tabs (#1175)
                                     })
                 self.grid = grid
                 return grid
@@ -466,30 +468,30 @@ final class WorkspaceContentViewController: NSViewController {
     /// Gives every terminal pane that is in no window the size it will have when shown (`PaneContainerView
     /// .sizeOffscreen`): only the selected workspace (or the tiles) is installed, so a workspace not shown since
     /// launch or creation would keep its panes' init size, and one shown before the size it had then. A pane takes its
-    /// place in its workspace's split tree at the current content size (`SplitLayout.paneFrames`, the frames the split
-    /// and tab views lay out; a tab behind another, its group's place). In the tiled view a tile's background tab takes
+    /// place in its workspace's split tree at the content size it will have (`SplitLayout.paneFrames`, the frames the
+    /// split and tab views lay out; a tab behind another, its group's place; less the subagent strip when that
+    /// workspace shows one, `singleViewHeight`). In the tiled view a tile's background tab takes
     /// the size of its group's shown tab; the panes of tiled workspaces without a tile on screen (the others while one
     /// tile is zoomed, those beyond the grid's limit) and the other panes of a zoomed tile are left as they are: their
-    /// size depends on the grid. Not covered: the subagent strip under the single workspace changes the content height
-    /// with the selected workspace, so a workspace with a strip and one without can still resize once when shown.
+    /// size depends on the grid.
     private func sizeOffscreenPanes() {
+        // Frames first: the content height after a subagent strip came or went, the tiles' shown panes that a
+        // background tab copies (entering the tiled view). Nothing to do when nothing changed.
+        view.layoutSubtreeIfNeeded()
         let size = host.bounds.size
         guard size.width > 0, size.height > 0 else { return }
         offscreenSizedFor = size
-        let tiling = controller.isTiling
+        let tiling = controller.isTiling, scale = view.window?.backingScaleFactor
+        guard offscreenKey() != offscreenSizedKey else { return }
         let tiled = tiling ? Set(controller.tiledWorkspaces.map(\.id)) : []
-        let shownIDs = tiling ? Set(tileViews.keys) : Set([controller.selectedWorkspaceID].compactMap { $0 })
-        let key = offscreenKey(size: size, tiled: tiled, shownIDs: shownIDs)
-        guard key != offscreenSizedKey else { return }
-        offscreenSizedKey = key
         for workspace in controller.workspaces {
             guard let root = workspace.root else { continue }
             if tiled.contains(workspace.id) {
-                guard shownIDs.contains(workspace.id) else { continue }
+                guard tileViews[workspace.id] != nil else { continue }
                 for pane in workspace.panes.values where pane.terminal != nil && pane.container.window == nil {
                     if let front = root.leaf(for: pane.id)?.paneID.flatMap({ workspace.panes[$0] }),
                        front.container.window != nil {
-                        pane.container.sizeOffscreen(front.container.bounds.size)
+                        pane.container.sizeOffscreen(front.container.bounds.size, scale: scale)
                     }
                 }
                 continue
@@ -497,29 +499,49 @@ final class WorkspaceContentViewController: NSViewController {
             var frames: [String: CGRect]?
             for pane in workspace.panes.values where pane.terminal != nil && pane.container.window == nil {
                 if frames == nil {
-                    frames = SplitLayout.paneFrames(root, in: CGRect(origin: .zero, size: size),
-                                                    zoomedPaneID: workspace.zoomedPaneID, gap: SplitContainerView.gap,
-                                                    tabBarHeight: TabBarView.height)
+                    let bounds = CGRect(x: 0, y: 0, width: size.width, height: singleViewHeight(of: workspace))
+                    frames = SplitLayout.paneFrames(root, in: bounds, zoomedPaneID: workspace.zoomedPaneID,
+                                                    gap: SplitContainerView.gap, tabBarHeight: TabBarView.height)
                 }
-                if let frame = frames?[pane.id] { pane.container.sizeOffscreen(frame.size) }
+                if let frame = frames?[pane.id] {
+                    pane.container.sizeOffscreen(frame.size, scale: scale)
+                }
             }
         }
+        // Taken after sizing: the next pass finds the same unless something changed.
+        offscreenSizedKey = offscreenKey()
+    }
+
+    /// The single view's content height when `workspace` is shown: the subagent strip under it (Show subagents:
+    /// Everywhere) takes its height from the content, for the selected workspace or any other (`updateSubagents`).
+    private func singleViewHeight(of workspace: Workspace) -> CGFloat {
+        let withoutStrip = host.bounds.height + singleSubagentStripHeight.constant
+        return withoutStrip - (showsSubagentStrip(workspace) ? SubagentStripView.height : 0)
+    }
+
+    private func showsSubagentStrip(_ workspace: Workspace) -> Bool {
+        AppSettings.shared.showSubagents == .everywhere && !workspace.subagents.isEmpty
     }
 
     /// Everything the sizes of `sizeOffscreenPanes` follow: the content size, what is shown or tiled, and per
-    /// workspace its zoom, tree (tabs included), divider ratios and terminal views (an SSH pane gets a new one on
-    /// reconnect). `render` runs on every state change; most change none of these.
-    private func offscreenKey(size: NSSize, tiled: Set<String>, shownIDs: Set<String>) -> String {
-        var key = "\(size.width)x\(size.height)|\(tiled.sorted())|\(shownIDs.sorted())"
+    /// workspace its subagent strip, zoom, tree (tabs included), divider ratios and the size of every terminal view
+    /// (a tile's shown panes, a new surface after an SSH reconnect). `render` runs on every state change; most change
+    /// none of these.
+    private func offscreenKey() -> String {
+        let size = host.bounds.size
+        let tiled = controller.isTiling ? controller.tiledWorkspaces.map(\.id) : []
+        let shown = controller.isTiling ? tileViews.keys.sorted() : [controller.selectedWorkspaceID ?? "-"]
+        var key = "\(size.width)x\(size.height)+\(singleSubagentStripHeight.constant)|\(tiled)|\(shown)"
         func ratios(_ node: SplitNode) -> String {
             guard case .split(_, let first, let second) = node.content else { return "" }
             return "\(node.ratio),\(ratios(first))\(ratios(second))"
         }
         for workspace in controller.workspaces {
             guard let root = workspace.root else { continue }
-            key += ";\(workspace.id)|\(workspace.zoomedPaneID ?? "-")|\(root.structureKey)|\(ratios(root))|"
+            key += ";\(workspace.id)|\(showsSubagentStrip(workspace))|\(workspace.zoomedPaneID ?? "-")|"
+                + "\(root.structureKey)|\(ratios(root))|"
             for id in root.paneIDs {
-                if let view = workspace.panes[id]?.terminal?.view { key += "\(ObjectIdentifier(view).hashValue)," }
+                if let view = workspace.panes[id]?.terminal?.view { key += "\(view.frame.width)x\(view.frame.height)," }
             }
         }
         return key

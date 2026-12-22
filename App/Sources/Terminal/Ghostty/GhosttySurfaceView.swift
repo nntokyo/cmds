@@ -46,6 +46,8 @@ final class GhosttySurfaceView: NSView {
     /// The backing scale libghostty was last given (`ghostty_surface_set_content_scale`; at first the main screen's):
     /// out of a window the size in pixels is the size in points times this one, not the main screen's scale (#1175).
     private var contentScale: CGFloat = NSScreen.main?.backingScaleFactor ?? 2.0
+    /// Set once the surface was first in a window: until then it takes the scale of the window it will show in.
+    private var wasInWindow = false
     /// Font size changes of this pane (View › Bigger / Smaller / Actual Size).
     private var fontSizeChanges = 0
 
@@ -168,10 +170,12 @@ final class GhosttySurfaceView: NSView {
             layer?.contentsScale = window.backingScaleFactor
             CATransaction.commit()
         }
-        guard let surface, frame.width > 0, frame.height > 0 else { return }
+        // Out of a window AppKit converts with the main screen's scale: keep the one the surface has.
+        guard let surface, window != nil, frame.width > 0, frame.height > 0 else { return }
         let fb = convertToBacking(frame)
         ghostty_surface_set_content_scale(surface, fb.width / frame.width, fb.height / frame.height)
-        if window != nil { contentScale = fb.width / frame.width }
+        contentScale = fb.width / frame.width
+        wasInWindow = true
         if cellSizePx != .zero { cellSize = convertFromBacking(cellSizePx) }
         updateSurfaceSize()
     }
@@ -252,9 +256,15 @@ final class GhosttySurfaceView: NSView {
     /// Before a pane out of any window is given a new size (`PaneContainerView.sizeOffscreen`, #1175): a surface made
     /// in this turn is still visible to the renderer until `hideIfOutOfWindowAtNextTurn` runs, and resizing it then
     /// would make libghostty allocate a full swap chain only to free it a moment later.
-    func prepareForOffscreen() {
+    /// A surface never in a window yet starts with the main screen's scale: it takes `scale`, the scale of the
+    /// window it will show in, so its cells and pixels match that window before it is shown.
+    func prepareForOffscreen(scale: CGFloat?) {
         guard window == nil else { return }
         setShownToRenderer(false)
+        if !wasInWindow, let scale, scale > 0, scale != contentScale, let surface {
+            contentScale = scale
+            ghostty_surface_set_content_scale(surface, scale, scale)
+        }
     }
 
     private func hideIfOutOfWindowAtNextTurn() {
