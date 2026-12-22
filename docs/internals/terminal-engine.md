@@ -266,7 +266,8 @@ recorded outside cmds and replayed into both engines, so the app does not change
   With grapheme clustering on (mode 2027, libghostty's default) a zero-width character that does not join the
   grapheme before it is dropped, not stored in the previous cell: format controls (ZWSP, LRM, BOM, WJ…) and Hangul
   medial or final jamo outside a syllable. The synthetic `graphemes-edge` case holds these and the emoji sequences a
-  review expected to differ (skin tones after VS16, ZWJ without VS16): libghostty and the own engine agree on all.
+  review expected to differ (skin tones after VS16, ZWJ without VS16): libghostty and the own engine agree on the
+  text of all. Their widths differ in seven of its rows, which only the image comparison below shows (#1193).
   A mark at a row's start or after an empty cell has nothing to join and is dropped too (`Terminal.zig` `print`; compared
   with libghostty-vt on random input, not part of that case).
   Known differences: a grapheme continued after an SGR or a cursor move (libghostty joins it by what the cell before
@@ -327,8 +328,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    cursor. Frames are drawn only after output or a change; the only timer is the blink of a focused blinking cursor
    (as libghostty's); synchronized output (mode 2026) holds frames. Checked by rendering the same corpus screens in
    both engines off-screen in an isolated DEBUG instance and comparing the images per cell.
-   The glyph side is in (CmdsCore, nothing in the app uses it yet): `VTGlyphAtlas` packs glyphs into a square texture
-   as `font/Atlas.zig` does (skyline, a border of one pixel, doubled when full, `modified` and `resized` counters for
+   The glyph side (CmdsCore): `VTGlyphAtlas` packs glyphs into a square texture
+   as `font/Atlas.zig` does (skyline, a border of one pixel, doubled when full, the regions written listed for
    the texture upload), `VTGlyphConstraint` is `font/Glyph.zig`'s sizing (symbols scaled down to their cells, emoji
    covering two; tested with its numbers), and `VTGlyphCache` rasterizes each glyph once, as `face/coretext.zig` does,
    into a grayscale or a Display P3 colour atlas, the box drawing and other sprites from `VTSprite`. Differences: an
@@ -350,7 +351,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    the first column alone also ends a run; a run is looked up by its text, not by a hash alone, and the cache is
    limited by characters too. The first use of a character no font here has yet can take many milliseconds (font
    discovery), which the renderer has to keep off its frames.
-   The passes are in too, and still nothing in the app uses them: `VTRowBuilder` turns a row of cells, its selection,
+   The passes: `VTRowBuilder` turns a row of cells, its selection,
    search hits and hovered link into a background a cell and the glyphs over them (`VTRowDrawing`, `rebuildRow` of
    `renderer/generic.zig`: the order of lines and text, inverse, faint, invisible, `bold-color`, the selection and
    search colours of `VTColorScheme`), and places the cursor; `VTMetalRenderer` draws them, one triangle for the
@@ -365,7 +366,30 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    - The shaders are compiled when the first renderer is made (half a second the first time on a Mac, so not on the
      main thread).
 
-   Not yet: `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `cursor-opacity`,
+   The view uses them (`VTTerminalView`, DEBUG builds with `CMDS_TERMINAL_ENGINE=cmds`). `VTScreenRenderer` makes the
+   images on one queue for all terminals: it reads the screen under the session's lock (nothing while mode 2026 holds it, a
+   second at most), finds fonts, shapes, and draws into an `IOSurface`; the main thread only sets it as a layer's
+   contents. One frame is made at a time and what comes meanwhile becomes one more, `updateLayer` asks at most once a
+   display frame and not for a window nobody sees, and a row is drawn again only when it changed, also after it scrolled.
+   The session's lock lets whoever waits go before the reader of the output (`VTSessionLock`), or a flood would hold up
+   the renderer and the main thread. Terminals with the same font share its glyphs. The cursor blinks (0.6 s a half, as
+   there) only in the focused view of the key window, and stays on while output comes. A terminal nobody sees frees its
+   images; shown again, it draws one before it appears. `VTConfiguration` reads the colours, `minimum-contrast` and the cursor's style from the user's
+   Ghostty config through libghostty until stage 5.
+
+   `scripts/vt/compare-engine-images.py` shows the same output in both engines in isolated background instances and
+   compares the images (what the layer is given, not its place on the screen). In Menlo, 9 of the 15 corpus cases are the same to the pixel; the others differ in the edges of
+   emoji (above), by up to 28 of 255 at the edges of curly lines and slanted separators, and in the widths of #1193.
+
+   A program that sets mode 2026 again right after unsetting it, without a pause, shows few of its frames, as there: a
+   frame is only made while the mode is off.
+
+   Not yet in the view: libghostty's built-in default font (JetBrains Mono; Menlo here), `font-family` of the config (only
+   the family of cmds' settings), colours of the config that its C
+   interface does not give (the cursor's, the selection's, the search's, `bold-color`), themes for light and dark,
+   `window-padding`, and colours a program sets (OSC 4, 10, 11, 12).
+
+   Not yet in the renderer: `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `cursor-opacity`,
    `window-padding-color`, `window-colorspace`, linear blending, images (Kitty graphics), custom shaders and the lock
    cursor of a password prompt (the normal cursor shows there).
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
@@ -384,7 +408,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    history (ED 3) and a full reset follow the output again, as `PageList` does; each screen keeps its own viewport
    and the alternate screen always follows. `scrollViewport` takes `PageList.Scroll`'s active, top, row, delta_row
    and delta_prompt; the reads (`visibleText`, `visibleStyledRows`, `historyRows`, `scrollbar` with the real offset,
-   `visibleFrame`, the cursor's viewport cell) and the mouse's cells follow it. The wheel goes as
+   `screenContents`, the cursor's viewport cell) and the mouse's cells follow it. The wheel goes as
    `Surface.scrollCallback` sends it: cursor keys on the alternate screen with mode 1007 (on by default) and no mouse
    reporting, wheel buttons 4–7 to a program that reports the mouse, else the viewport, with
    `mouse-scroll-multiplier`'s defaults (precise ×1, discrete ×3, macOS ticks at least one). A key that sends
@@ -457,7 +481,7 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    switch); a hit ending on a wide character also covers its tail column. Selecting a hit scrolls the viewport to it
    when none of its rows is shown, as libghostty does. The find bar drives it through `TerminalSurface.search`/`navigateSearch`/`endSearch`; the view
    draws the hits in libghostty's default `search-background` (#FFE082) and `search-selected-background` (#F2A57E)
-   with black text, reading rows, selection and hits under one hold of the lock (`VTSession.visibleFrame`); every
+   with black text, reading rows, selection and hits under one hold of the lock (`VTSession.screenContents`); every
    select is reported again, as libghostty's search thread does.
 8. **Measurements** before stage 5, each engine in its own isolated instance: CPU-seconds and wall time for fixed
    workloads (`seq 1 2000000`, a fixed `git log`), idle CPU with focus and cursor blink matched (one run with

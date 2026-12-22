@@ -214,4 +214,54 @@ final class VTTerminalTests: XCTestCase {
         feed(&t, "\u{1B}[1;1Hx\u{1B}[1;1;1;1;1T")
         XCTAssertEqual(t.screen.grid[0].text, "x")
     }
+
+    func testCursorBlinking() {
+        var terminal = VTTerminal(rows: 2, columns: 10)
+        func feed(_ text: String) -> Bool {
+            terminal.feed(Data(text.utf8))
+            return terminal.cursorBlinking
+        }
+        XCTAssertTrue(terminal.cursorBlinking)
+        XCTAssertEqual((0...6).map { feed("\u{1B}[\($0) q") }, [true, true, false, true, false, true, false])
+        XCTAssertTrue(feed("\u{1B}[?12h"))
+        XCTAssertFalse(feed("\u{1B}[?12l"))
+        XCTAssertEqual(terminal.feed(Data("\u{1B}[?12$p".utf8)), [.reply(Array("\u{1B}[?12;2$y".utf8))])
+        XCTAssertTrue(feed("\u{1B}[0 q"))
+        // A default of the host's: mode 12 does not change it, DECSCUSR does, a reset returns to it.
+        terminal.cursorBlinkDefault = false
+        XCTAssertFalse(terminal.cursorBlinking)
+        XCTAssertFalse(feed("\u{1B}[?12h"))
+        XCTAssertTrue(feed("\u{1B}[5 q"))
+        XCTAssertFalse(feed("\u{1B}c"))
+        terminal.cursorBlinkDefault = nil
+        XCTAssertTrue(terminal.cursorBlinking)
+    }
+
+    /// libghostty: the shape is each screen's, blinking is not; a soft reset clears both, not reverse video.
+    func testCursorShapeAcrossScreensAndResets() {
+        var terminal = VTTerminal(rows: 2, columns: 10)
+        func shape(_ text: String) -> Int {
+            terminal.feed(Data(text.utf8))
+            return terminal.cursorShape
+        }
+        XCTAssertEqual(shape("\u{1B}[5 q\u{1B}[?1049h"), 5, "taken along")
+        XCTAssertEqual(shape("\u{1B}[2 q\u{1B}[?1049h"), 2)
+        XCTAssertEqual(shape("\u{1B}[?1049l"), 5)
+        XCTAssertFalse(terminal.cursorBlinking)
+        XCTAssertEqual(shape("\u{1B}[?1049l"), 5)
+        XCTAssertEqual(shape("\u{1B}[?47h\u{1B}[3 q\u{1B}[?47l"), 3)
+        XCTAssertEqual(shape("\u{1B}[?1047h\u{1B}[4 q\u{1B}[?1047l"), 4)
+        XCTAssertEqual(shape("\u{1B}[?5h\u{1B}[!p"), 0)
+        XCTAssertTrue(terminal.cursorBlinking)
+        XCTAssertEqual(terminal.feed(Data("\u{1B}[?5$p".utf8)), [.reply(Array("\u{1B}[?5;1$y".utf8))])
+        XCTAssertEqual(shape("\u{1B}[3 q\u{1B}c"), 0)
+        XCTAssertFalse(terminal.reverseColors)
+    }
+
+    func testResizingEndsSynchronizedOutput() {
+        var terminal = VTTerminal(rows: 2, columns: 10)
+        terminal.feed(Data("\u{1B}[?2026h".utf8))
+        terminal.resize(rows: 2, columns: 10)
+        XCTAssertFalse(terminal.synchronizedOutput)
+    }
 }

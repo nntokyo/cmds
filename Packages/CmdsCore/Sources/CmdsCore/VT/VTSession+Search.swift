@@ -72,34 +72,10 @@ extension VTSession {
         return Self.highlights(of: search, first: first, screenRows: rows)
     }
 
-    /// The hits on the rows shown (the viewport), as cell ranges per viewport row, for the view to draw
+    /// The hits on the rows shown (the viewport), as cell ranges per viewport row, for the renderer to draw
     /// (libghostty's `search-background` and `search-selected-background`).
-    public func visibleSearchHighlights() -> [VTSearchRowHighlight] {
-        visibleFrame().hits
-    }
-
-    /// What the view draws, read under one hold of the terminal's lock so the rows, the selection and the hits
-    /// agree (libghostty's renderer takes its frame the same way): the rows shown with their style runs, the
-    /// selected cells per row and the search hits per row.
-    public func visibleFrame() -> (rows: [StyledRow], selection: [(row: Int, columns: ClosedRange<Int>)],
-                                   hits: [VTSearchRowHighlight], cursor: (row: Int, col: Int)?) {
-        let search = searchRunner.published
-        let frame = withTerminal { terminal in
-            let screen = terminal.screen
-            let layout: (first: Int, viewportTop: Int, rows: Int, columns: Int)? = search.flatMap {
-                $0.rowsAreValid(in: screen)
-                    ? (VTSearch.firstRow(of: screen), screen.viewportTop, screen.rows, screen.columns)
-                    : nil
-            }
-            return (rows: screen.viewportStyledRows(), selection: Self.selectionRows(of: screen), layout: layout,
-                    cursor: Self.viewportCursor(of: screen))
-        }
-        guard let search, let layout = frame.layout else { return (frame.rows, frame.selection, [], frame.cursor) }
-        return (frame.rows, frame.selection, Self.rowHighlights(of: search, layout: layout), frame.cursor)
-    }
-
-    private static func rowHighlights(of search: VTSearch,
-                                      layout: (first: Int, viewportTop: Int, rows: Int, columns: Int))
+    static func rowHighlights(of search: VTSearch,
+                              layout: (first: Int, viewportTop: Int, rows: Int, columns: Int))
         -> [VTSearchRowHighlight] {
         guard layout.rows > 0, layout.columns > 0 else { return [] }
         var out: [VTSearchRowHighlight] = []

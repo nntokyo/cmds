@@ -32,13 +32,19 @@ public final class VTSession: @unchecked Sendable {
         set { lock.withLock { _optionAsAlt = newValue } }
     }
 
-    private let lock = NSLock()
+    private let lock = VTSessionLock()
     private var terminal: VTTerminal
     private var mouse = VTMouseEncoder()
     private var _optionAsAlt = VTKeyOptions.OptionAsAlt.no
     private var _onEvents: (([VTEvent]) -> Void)?
     private var _onExit: ((VTPTY.ExitStatus) -> Void)?
     private var _onOutput: (() -> Void)?
+    /// Events the delegate queue has not been given yet, and whether a call for them (and `onOutput`) is on its way.
+    private var undelivered: [VTEvent] = []
+    private var notified = false
+    /// When mode 2026 was last set, and whether a check for its end is on its way; on the read queue only.
+    private var heldSince = DispatchTime.now()
+    private var endsHold = false
     private let readQueue = DispatchQueue(label: "cmds.vt.session.read")
     private let writeQueue = DispatchQueue(label: "cmds.vt.session.write")
     /// Serial, so callbacks keep their order even when the caller's queue is concurrent.
@@ -103,22 +109,52 @@ public final class VTSession: @unchecked Sendable {
             lock.withLock { source }?.cancel()
             return false
         }
-        let others: [VTEvent] = lock.withLock {
-            var others: [VTEvent] = []
+        let (notifies, held): (Bool, Bool) = lock.withLockAfterOthers {
+            let starts = terminal.synchronizedOutputStarts
             for event in terminal.feed(buffer[0..<count]) {
                 // Queued under the lock, so a reply goes out before input encoded after the bytes that asked.
-                if case .reply(let bytes) = event { enqueueWrite(bytes) } else { others.append(event) }
+                if case .reply(let bytes) = event { enqueueWrite(bytes) } else { undelivered.append(event) }
             }
-            return others
+            let now = terminal.synchronizedOutputStarts
+            defer { notified = true }
+            return (!notified, terminal.synchronizedOutput && now != starts)
         }
         searchRunner.screenChanged(self)
+        if held {
+            heldSince = .now()
+            if !endsHold { endSynchronizedOutputLater() }
+        }
+        guard notifies else { return true }
+        // One call for all the output that comes until it runs, so a flood does not pile up on the main thread.
         delegateQueue.async { [weak self] in
             guard let self else { return }
-            let (onEvents, onOutput) = lock.withLock { (self._onEvents, self._onOutput) }
-            if !others.isEmpty { onEvents?(others) }
+            let (events, onEvents, onOutput) = lock.withLock {
+                defer { (self.undelivered, self.notified) = ([], false) }
+                return (self.undelivered, self._onEvents, self._onOutput)
+            }
+            if !events.isEmpty { onEvents?(events) }
             onOutput?()
         }
         return true
+    }
+
+    /// Mode 2026 holds the screen for a second at most from when it was last set (libghostty's `sync_reset_ms`). One
+    /// check is on its way at a time, however often a program sets the mode.
+    private func endSynchronizedOutputLater() {
+        endsHold = true
+        let end = heldSince + .seconds(1)
+        readQueue.asyncAfter(deadline: end) { [weak self] in
+            guard let self else { return }
+            endsHold = false
+            let isLast = heldSince + .seconds(1) <= end
+            let (isHeld, ended) = updateTerminal { terminal -> (Bool, Bool) in
+                guard terminal.synchronizedOutput, isLast else { return (terminal.synchronizedOutput, false) }
+                terminal.endSynchronizedOutput()
+                return (false, true)
+            }
+            if isHeld { endSynchronizedOutputLater() }
+            if ended { deliver { [weak self] in self?.onOutput?() } }
+        }
     }
 
     /// The program's process ended (or a check found it ended): its output so far is read, then `onExit`.
@@ -151,6 +187,12 @@ public final class VTSession: @unchecked Sendable {
     /// Changes the terminal under the session's lock (the selection; output and resizing change it themselves).
     func updateTerminal<T>(_ body: (inout VTTerminal) throws -> T) rethrows -> T {
         try lock.withLock { try body(&terminal) }
+    }
+
+    /// Whether the cursor blinks when the program does not say (libghostty's `cursor-style-blink`); nil: it does, and
+    /// mode 12 may change it.
+    public func setCursorBlinkDefault(_ blinks: Bool?) {
+        updateTerminal { $0.cursorBlinkDefault = blinks }
     }
 
     /// A new size for the terminal and the pty (the program gets SIGWINCH). Both change under the lock, so two

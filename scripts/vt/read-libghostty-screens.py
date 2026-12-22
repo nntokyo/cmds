@@ -110,7 +110,10 @@ def holder(sock_path, app):
 
 def stop(pid):
     """SIGTERM, then SIGKILL if it is still running after 10 s; returns once it is gone."""
-    os.kill(pid, signal.SIGTERM)
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
     for _ in range(100):
         try:
             os.kill(pid, 0)

@@ -61,12 +61,13 @@ final class VTSessionLinkHighlightTests: XCTestCase {
         while Date() < deadline, !session.visibleText().contains("next") { usleep(20_000) }
         defer { session.close() }
 
-        let highlight = session.linkHighlight(atViewport: VTSelection.Point(row: 0, column: 2))
-        XCTAssertEqual(highlight?.link.text, "https://a.example/long")
-        XCTAssertEqual(highlight?.rows.map(\.row), [0], "only the rows on screen")
-        XCTAssertEqual(highlight?.rows.first?.columns, 0...3)
-        XCTAssertNil(session.linkHighlight(atViewport: VTSelection.Point(row: 1, column: 1)))
-        XCTAssertNil(session.linkHighlight(atViewport: VTSelection.Point(row: 2, column: 1)))
+        func underlined(_ row: Int, _ column: Int) -> [ClosedRange<Int>?]? {
+            session.screenContents(pointer: VTSelection.Point(row: row, column: column), composing: "")?.rows.map(\.link)
+        }
+        XCTAssertEqual(session.link(atViewport: VTSelection.Point(row: 0, column: 2))?.text, "https://a.example/long")
+        XCTAssertEqual(underlined(0, 2), [0...3, nil], "only the rows on screen")
+        XCTAssertEqual(underlined(1, 1), [nil, nil])
+        XCTAssertEqual(underlined(2, 1), [nil, nil])
     }
 }
 #endif

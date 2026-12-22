@@ -2,7 +2,7 @@ import AppKit
 import CmdsCore
 
 /// The own terminal engine (#1047, docs/internals/terminal-engine.md stage 4 step 2): `TerminalSurface` over a
-/// `VTSession`, drawn by a simple Core Text view, so the app's paths (agents, schedules, the phone's sync, export)
+/// `VTSession`, drawn by the Metal renderer, so the app's paths (agents, schedules, the phone's sync, export)
 /// run on it. DEBUG builds only, with `CMDS_TERMINAL_ENGINE=cmds` (`TerminalEngineProvider`), until stage 5.
 @MainActor
 final class VTTerminalEngine: TerminalEngine {
@@ -52,7 +52,7 @@ final class VTTerminalSurface: TerminalSurface {
         session.onOutput = { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, !self.closed else { return }
-                self.terminalView.needsDisplay = true
+                self.terminalView.outputArrived()
             }
         }
         session.onSearchUpdate = { [weak self] total, selected in
