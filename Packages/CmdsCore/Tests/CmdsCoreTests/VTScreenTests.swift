@@ -440,4 +440,57 @@ final class VTScreenTests: XCTestCase {
             }
         }
     }
+
+    /// A zero-width mark has nothing to join after an empty cell or at a row's start: dropped, as in libghostty.
+    func testAMarkWithNothingBeforeItIsDropped() {
+        func row(_ text: String, _ row: Int = 0) -> [String] {
+            var terminal = VTTerminal(rows: 3, columns: 4)
+            terminal.feed(Data(text.utf8))
+            return terminal.screen.grid[row].cells.map(\.text)
+        }
+        XCTAssertEqual(row("\u{1B}[2C\u{301}"), ["", "", "", ""])
+        XCTAssertEqual(row("\u{1B}[2C\u{301}b"), ["", "", "b", ""])
+        XCTAssertEqual(row("\u{301}a"), ["a", "", "", ""])
+        // The start of a wrapped row: not the end of the row before.
+        XCTAssertEqual(row("abcde\r\u{301}"), ["a", "b", "c", "d"])
+        // After a character, moved to or just printed, it joins.
+        XCTAssertEqual(row("ab\u{1B}[1;2H\u{301}"), ["a\u{301}", "b", "", ""])
+        XCTAssertEqual(row("水\u{1B}[1;3H\u{301}"), ["水\u{301}", "", "", ""])
+        XCTAssertEqual(row("abcd\u{301}"), ["a", "b", "c", "d\u{301}"])
+    }
+
+    /// Printing repairs only the cells beside it: whatever was done before, no half of a wide character is left.
+    func testNoHalfOfAWideCharacterIsEverLeft() {
+        struct Generator: RandomNumberGenerator {
+            var state: UInt64
+            mutating func next() -> UInt64 {
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return state ^ (state >> 31)
+            }
+        }
+        let pieces = ["a", "bc", "水", "火x", "👍🏽", "✌\u{FE0F}", "e\u{301}", "\r", "\n", "\t", "\u{8}", "\u{1B}M"]
+            + ["K", "1K", "2J", "3@", "2P", "2X", "4h", "4l", "?7l", "?7h", "?69h", "?69l", "3;8s", "4;5s", "2 @",
+               "2 A", "'}", "'~", "L", "M", "3b", "41m", "?1049h", "?1049l"].map { "\u{1B}[" + $0 }
+        for seed in 0..<400 {
+            var random = Generator(state: UInt64(seed))
+            var terminal = VTTerminal(rows: 3, columns: .random(in: 1...12, using: &random))
+            for _ in 0..<60 {
+                let move = "\u{1B}[\(Int.random(in: 1...4, using: &random));\(Int.random(in: 1...12, using: &random))H"
+                let piece = Int.random(in: 0..<4, using: &random) == 0 ? move : pieces.randomElement(using: &random)!
+                terminal.feed(Data(piece.utf8))
+                if Int.random(in: 0..<30, using: &random) == 0 {
+                    terminal.resize(rows: 3, columns: .random(in: 1...12, using: &random))
+                }
+                for row in terminal.screen.grid where row.cells.count > 1 {
+                    for (column, cell) in row.cells.enumerated() {
+                        if cell.width == 2 {
+                            XCTAssertTrue(column + 1 < row.cells.count && row.cells[column + 1].isWideTail, "\(seed)")
+                        } else if cell.isWideTail {
+                            XCTAssertTrue(column > 0 && row.cells[column - 1].width == 2, "\(seed)")
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

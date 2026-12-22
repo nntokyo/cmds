@@ -265,7 +265,8 @@ recorded outside cmds and replayed into both engines, so the app does not change
   `emoji-variation-sequences.txt`, kept in `scripts/vt/data/`).
   With grapheme clustering on (mode 2027, libghostty's default) a zero-width character that does not join the
   grapheme before it is dropped, not stored in the previous cell: format controls (ZWSP, LRM, BOM, WJ…) and Hangul
-  medial or final jamo outside a syllable. The synthetic `graphemes-edge` case holds these and the emoji sequences a
+  medial or final jamo outside a syllable. So is a mark at a row's start or after an empty cell, which has nothing to
+  join. The synthetic `graphemes-edge` case holds these and the emoji sequences a
   review expected to differ (skin tones after VS16, ZWJ without VS16): libghostty and the own engine agree on all.
 - **Reading libghostty**: `scripts/vt/read-libghostty-screens.py APP` starts a DEBUG build as an isolated instance and
   calls `debug.vt_replay` per case: an off-screen surface runs `/bin/sh` with the pty in raw mode and writes the parts
