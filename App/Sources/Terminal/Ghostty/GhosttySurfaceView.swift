@@ -17,8 +17,14 @@ final class GhosttySurfaceView: NSView {
     /// Cell size in points (libghostty reports pixels via CELL_SIZE).
     private(set) var cellSize: CGSize = .zero
     var cellSizePx: CGSize = .zero {
-        didSet { cellSize = convertFromBacking(cellSizePx) }
+        didSet {
+            cellSize = convertFromBacking(cellSizePx)
+            cellSizeReports += 1
+        }
     }
+    /// libghostty reports the cell size (CELL_SIZE) each time it sets a font size on this surface, also an unchanged
+    /// one and also while hidden (`all:` key bindings run on every surface): a new font grid either way (#1171).
+    private var cellSizeReports = 0
 
     private var markedText = NSMutableAttributedString()
     /// Non-nil while inside keyDown: collects text committed via insertText.
@@ -30,6 +36,15 @@ final class GhosttySurfaceView: NSView {
     private var windowObservers: [NSObjectProtocol] = []
     private var cursor: NSCursor = .iBeam
     private var alertShowing = false
+    /// What libghostty was last told about this surface's visibility (`ghostty_surface_set_occlusion`; a new
+    /// surface starts visible).
+    private var shownToRenderer = true
+    /// Set when the surface becomes visible: the next layout draws a frame at once (`layout`), once.
+    private var drawsOnNextLayout = false
+    /// What the surface's last cells were built with, taken when it was hidden (`setShownToRenderer`).
+    private var hiddenWith: CellsBasis?
+    /// Font size changes of this pane (View › Bigger / Smaller / Actual Size).
+    private var fontSizeChanges = 0
 
     /// While set (the find bar is open), the terminal never takes the keyboard: it refuses first responder and a click
     /// on it focuses this view instead, so no key reaches the program.
@@ -86,6 +101,12 @@ final class GhosttySurfaceView: NSView {
         // libghostty starts a surface as focused; until this view becomes first responder in the key window it
         // is not, and programs using focus reporting (e.g. agents that only notify while unfocused) must see that.
         ghostty_surface_set_focus(created, false)
+        // Nor is it visible while it is in no window. A pane made in a workspace that is not shown (opened in the
+        // background, restored at launch, a tab behind another) would otherwise keep drawing and hold a full set of
+        // GPU frames (3 × ~7 MB at the 800×600 pt init size) until it is first shown (#1171); programs using
+        // visibility reports (mode 2033) see such a pane as hidden. Checked at the next turn, as for a surface leaving
+        // its window: a pane made on screen is in its window by then.
+        hideIfOutOfWindowAtNextTurn()
 
         updateTrackingAreas()
         registerForDraggedTypes([.fileURL, .string])
@@ -171,7 +192,10 @@ final class GhosttySurfaceView: NSView {
         // back in (workspace switch, tiled view) must not believe it still has the keyboard and steal the focus.
         isFirstResponderFlag = window != nil && window?.firstResponder === self
         guard let window else {
-            if let surface { ghostty_surface_set_occlusion(surface, false) }
+            // Rebuilding a workspace's split tree (a split, a close, zoom) takes every pane out of the window and
+            // puts it back in the same turn: only a surface still out of a window at the next turn is hidden, so the
+            // others keep their frame instead of having it freed and drawn again (#1171).
+            hideIfOutOfWindowAtNextTurn()
             updateFocus()
             return
         }
@@ -214,8 +238,93 @@ final class GhosttySurfaceView: NSView {
     }
 
     private func updateOcclusion() {
-        guard let surface, let window else { return }
-        ghostty_surface_set_occlusion(surface, window.occlusionState.contains(.visible))
+        guard let window else { return }
+        setShownToRenderer(window.occlusionState.contains(.visible))
+    }
+
+    private func hideIfOutOfWindowAtNextTurn() {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.window == nil else { return }
+                self.setShownToRenderer(false)
+            }
+        }
+    }
+
+    /// Hidden, libghostty frees the surface's GPU frames; shown again, it rebuilds its cells and draws on its own
+    /// thread, and the frame reaches the layer a main-thread turn or more later: until then the layer would show
+    /// nothing (its last frame was freed). So a surface that becomes visible also draws its last cells here, in this
+    /// layout pass, at its new size: the workspace never appears with empty terminals (#1171).
+    private func setShownToRenderer(_ shown: Bool) {
+        guard let surface else { return }
+        if shown == shownToRenderer { return }
+        shownToRenderer = shown
+        if !shown { hiddenWith = cellsBasis }
+        ghostty_surface_set_occlusion(surface, shown)
+        drawsOnNextLayout = shown
+        if shown { needsLayout = true }
+    }
+
+    /// What the renderer's cells and glyph atlas depend on. The cells are rebuilt only while visible, but a config
+    /// (font) change, a font size change (this pane's menu items, or an `all:` key binding that reaches hidden
+    /// surfaces too; also one undone again, which still rebuilds the atlas: `cellSizeReports`), a new scale or
+    /// appearance while hidden swaps the atlas and the uniforms at once: the last cells drawn against those would
+    /// come out garbled or at the wrong scale. Not covered, in theory: a font change and the hide handled by the render
+    /// thread in the same mailbox drain, so the cells taken as current were never rebuilt with the new font.
+    private struct CellsBasis: Equatable {
+        let config: Int
+        let fontSizeChanges: Int
+        let cellSizeReports: Int
+        let cellWidth: UInt32
+        let cellHeight: UInt32
+        let scale: CGFloat
+        let dark: Bool
+    }
+
+    private var cellsBasis: CellsBasis {
+        let size = surface.map { ghostty_surface_size($0) }
+        return CellsBasis(config: GhosttyRuntime.shared.configGeneration, fontSizeChanges: fontSizeChanges,
+                          cellSizeReports: cellSizeReports,
+                          cellWidth: size?.cell_width_px ?? 0, cellHeight: size?.cell_height_px ?? 0,
+                          scale: layer?.contentsScale ?? 0,
+                          dark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+    }
+
+    override func layout() {
+        super.layout()
+        guard drawsOnNextLayout, let surface, window != nil, bounds.width > 0, bounds.height > 0 else { return }
+        drawsOnNextLayout = false
+        // Anything the cells depend on changed while hidden: wait for libghostty's own frame instead.
+        guard hiddenWith == cellsBasis else { return }
+        guard Self.syncDrawBudget.take() else { return }
+        let start = CACurrentMediaTime()
+        ghostty_surface_draw(surface)
+        Self.syncDrawBudget.spent(CACurrentMediaTime() - start)
+    }
+
+    /// A synchronous draw waits for the GPU (about 3 ms): many terminals shown in one turn (the tiled view, the window
+    /// coming back) draw at most 4 surfaces or about 12 ms at once (checked before each draw) and leave the rest to
+    /// libghostty's own frames.
+    private static var syncDrawBudget = SyncDrawBudget()
+
+    private struct SyncDrawBudget {
+        static let maxDraws = 4
+        static let maxSeconds = 0.012
+        private var draws = 0
+        private var seconds = 0.0
+        private var resetQueued = false
+
+        mutating func take() -> Bool {
+            if !resetQueued {
+                resetQueued = true
+                DispatchQueue.main.async { MainActor.assumeIsolated { GhosttySurfaceView.syncDrawBudget = SyncDrawBudget() } }
+            }
+            guard draws < Self.maxDraws, seconds < Self.maxSeconds else { return false }
+            draws += 1
+            return true
+        }
+
+        mutating func spent(_ elapsed: Double) { seconds += elapsed }
     }
 
     private func updateDisplayID() {
@@ -726,9 +835,14 @@ final class GhosttySurfaceView: NSView {
     @objc override func selectAll(_ sender: Any?) { _ = performBinding("select_all") }
 
     // View › Bigger / Smaller / Actual Size: this pane only (Settings sets the default size of all panes).
-    @objc func cmdsTextBigger(_ sender: Any?) { _ = performBinding("increase_font_size:1") }
-    @objc func cmdsTextSmaller(_ sender: Any?) { _ = performBinding("decrease_font_size:1") }
-    @objc func cmdsTextActualSize(_ sender: Any?) { _ = performBinding("reset_font_size") }
+    @objc func cmdsTextBigger(_ sender: Any?) { changeFontSize("increase_font_size:1") }
+    @objc func cmdsTextSmaller(_ sender: Any?) { changeFontSize("decrease_font_size:1") }
+    @objc func cmdsTextActualSize(_ sender: Any?) { changeFontSize("reset_font_size") }
+
+    private func changeFontSize(_ action: String) {
+        fontSizeChanges += 1
+        _ = performBinding(action)
+    }
 
     // MARK: - Drag & drop (files/text → paste)
 
