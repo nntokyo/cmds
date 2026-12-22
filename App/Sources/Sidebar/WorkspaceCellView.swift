@@ -786,8 +786,9 @@ final class WorkspaceCellView: NSTableCellView {
     /// For `debug.sidebar_account`: the account button's title, nil while hidden.
     var debugAccountTitle: String? { accountButton.isHidden ? nil : accountButton.attributedTitle.string }
 
-    /// For `debug.sidebar_row`: the branch line (nil while hidden), its tooltip, and the row drawn as PNG.
-    func debugRow() -> (branch: String?, branchToolTip: String?, notification: String?, png: Data?) {
+    /// For `debug.sidebar_row`: the branch line (nil while hidden), its tooltip, the agent lines' tooltip as the
+    /// pointer gets it (nil while hidden), and the row drawn as PNG.
+    func debugRow() -> (branch: String?, branchToolTip: String?, agentToolTip: String?, notification: String?, png: Data?) {
         layoutSubtreeIfNeeded()
         var png: Data?
         if let rep = bitmapImageRepForCachingDisplay(in: bounds) {
@@ -795,6 +796,7 @@ final class WorkspaceCellView: NSTableCellView {
             png = rep.representation(using: .png, properties: [:])
         }
         return (branchLabel.isHidden ? nil : branchLabel.attributedStringValue.string, branchLabel.toolTip,
+                agentLabel.isHidden ? nil : agentLabel.debugToolTip,
                 notificationLabel.isHidden ? nil : notificationLabel.stringValue, png)
     }
     #endif

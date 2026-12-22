@@ -894,8 +894,8 @@ final class SidebarViewController: NSViewController {
         return OffscreenSnapshot.png(of: tableView, dark: dark)
     }
 
-    /// For `debug.sidebar_row`: the workspace row's branch line, tooltip and picture.
-    func debugRow(workspaceID: String) -> (branch: String?, branchToolTip: String?, notification: String?, png: Data?)? {
+    /// For `debug.sidebar_row`: the workspace row's branch line, tooltips and picture.
+    func debugRow(workspaceID: String) -> (branch: String?, branchToolTip: String?, agentToolTip: String?, notification: String?, png: Data?)? {
         updateRowsIfStale()
         guard let row = rows.firstIndex(where: { $0.workspaceID == workspaceID }),
               let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: true) as? WorkspaceCellView else { return nil }

@@ -22,4 +22,11 @@ final class ToolTipLabel: NSTextField, NSViewToolTipOwner {
 
     /// `NSView` gives `toolTip` as the help text to VoiceOver; the same, made when asked.
     override func accessibilityHelp() -> String? { makeToolTip?() ?? super.accessibilityHelp() }
+
+    #if DEBUG
+    /// What AppKit would show: nil while no tooltip area is set.
+    var debugToolTip: String? {
+        toolTipTag.map { view(self, stringForToolTip: $0, point: .zero, userData: nil) }
+    }
+    #endif
 }
