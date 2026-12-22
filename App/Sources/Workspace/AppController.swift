@@ -890,14 +890,16 @@ final class AppController {
     /// had no live process. `system` is nil until the sampler has two readings. `processes`: every process started
     /// from our terminals (#193).
     func applyResourceUsage(_ usage: [String: ResourceUsage], system: SystemSample?, processes: [ScannedProcess] = []) {
-        for workspace in workspaces { workspace.applyUsage(usage[workspace.id]) }
-        scannedProcesses = processes
-        if let system {
-            systemSample = system
-            systemStats = system.stats
-            checkMemoryPressure(system)
+        PerfProbe.measure("usage.apply") {
+            for workspace in workspaces { workspace.applyUsage(usage[workspace.id]) }
+            scannedProcesses = processes
+            if let system {
+                systemSample = system
+                systemStats = system.stats
+                checkMemoryPressure(system)
+            }
         }
-        usageSubject.send()
+        PerfProbe.measure("usage.send") { usageSubject.send() }
     }
 
     // MARK: - Session

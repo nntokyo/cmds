@@ -128,6 +128,21 @@ final class GhosttyTerminalSurface: TerminalSurface {
         return (0..<rows).map { readRow(surface, GHOSTTY_POINT_VIEWPORT, $0, cols: cols) ?? "" }.joined(separator: "\n")
     }
 
+    /// One rectangle selection over the viewport instead of one per row (#1179): libghostty locks the terminal, finds
+    /// the selection's pins and works out its viewport position once instead of `rows` times. Its text reader joins
+    /// soft-wrapped rows and leaves out the blank rows at the end, so the lines are the rows only when there are `rows`.
+    func visibleTextInOneRead() -> (text: String, rows: Int)? {
+        guard let surface = surfaceView.surface else { return nil }
+        let size = ghostty_surface_size(surface)
+        let rows = Int(size.rows), cols = Int(size.columns)
+        guard rows > 0, cols > 0 else { return nil }
+        let selection = ghostty_selection_s(top_left: Self.cell(GHOSTTY_POINT_VIEWPORT, col: 0, row: 0),
+                                            bottom_right: Self.cell(GHOSTTY_POINT_VIEWPORT, col: cols - 1, row: rows - 1),
+                                            rectangle: true)
+        guard let text = read(surface, selection)?.text else { return nil }
+        return (text, rows)
+    }
+
     /// `visibleText()`'s rows read as VT text (`ghostty_surface_read_text_vt`, from cmds' libghostty patch: SGR with
     /// palette indexes, CUF over blank cells) and split into text and style runs by `TerminalStyledText` (CmdsCore).
     /// One read per row like `visibleText()`, plus the parsing; only the sync server asks, for phones that draw colours.

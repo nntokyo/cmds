@@ -301,9 +301,21 @@ extension AppController {
             guard pane.agentUsage?.agent == .claude || (pane.claudeAccount != nil && pane.agentActivity != .none),
                   let terminal = pane.terminal else { continue }
             // Read again only after Claude Code wrote to its terminal (#1158); what is done with it is the same.
-            let screen = pane.limitScreenCache.value(terminal) { terminal.visibleText() }
-            if carriesLimitLines(pane, screen: screen) { continue }
-            guard let hit = ClaudeLimitDetector.detect(screen: screen, now: now, ignoring: pane.carriedLimitLines) else { continue }
+            // In one read where it gives the same answers, else row by row (#1179).
+            let screen = pane.limitScreenCache.value(terminal) {
+                PerfProbe.measure("claudeLimits.read") {
+                    guard let quick = terminal.visibleTextInOneRead() else { return terminal.visibleText() }
+                    return ClaudeLimitDetector.screenToScan(quick: quick.text, rows: quick.rows) {
+                        PerfProbe.measure("claudeLimits.readRows") { terminal.visibleText() }
+                    }
+                }
+            }
+            let found = PerfProbe.measure("claudeLimits.detect") { () -> ClaudeLimitHit? in
+                if carriesLimitLines(pane, screen: screen) { return nil }
+                return ClaudeLimitDetector.detect(screen: screen, now: now, ignoring: pane.carriedLimitLines,
+                                                  memo: pane.limitLineMemo)
+            }
+            guard let hit = found else { continue }
             handleLimitHit(pane, hit, key: limitKey(.screen, account: currentAccount(of: pane)) + hit.line, now: now)
         }
     }
@@ -316,12 +328,12 @@ extension AppController {
             if pane.agentSignals.workedSince(since) {
                 pane.holdsLimitLinesSince = nil
             } else {
-                pane.carriedLimitLines.formUnion(ClaudeLimitDetector.hitLines(screen: screen))
+                pane.carriedLimitLines.formUnion(ClaudeLimitDetector.hitLines(screen: screen, memo: pane.limitLineMemo))
                 return true
             }
         }
         if !pane.carriedLimitLines.isEmpty {
-            pane.carriedLimitLines.formIntersection(ClaudeLimitDetector.hitLines(screen: screen))
+            pane.carriedLimitLines.formIntersection(ClaudeLimitDetector.hitLines(screen: screen, memo: pane.limitLineMemo))
         }
         return false
     }

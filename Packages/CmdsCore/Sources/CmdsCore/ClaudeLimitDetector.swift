@@ -52,20 +52,22 @@ public enum ClaudeLimitDetector {
         }
     }
 
-    /// The newest limit message on `screen` (rows joined by "\n") whose line is not in `ignoring`, or nil.
+    /// The newest limit message on `screen` (rows joined by "\n") whose line is not in `ignoring`, or nil. With a
+    /// `memo` (one per pane), rows seen in its last screen are not cleaned and matched again.
     public static func detect(screen: String, now: Date = Date(), timeZone: TimeZone = .current,
-                              ignoring: Set<String> = []) -> ClaudeLimitHit? {
+                              ignoring: Set<String> = [], memo: ClaudeLimitLineMemo? = nil) -> ClaudeLimitHit? {
         guard mayHaveLimit(screen) else { return nil }
-        let recent = recentLines(screen)
+        let recent = lastLines(screen, memo: memo)
         for index in recent.indices.reversed() {
-            let line = recent[index]
-            if isResetNotice(line) { return nil }
-            guard !ignoring.contains(line), let kind = kind(of: line) else { continue }
+            let scanned = recent[index]
+            if scanned.resetNotice { return nil }
+            guard !ignoring.contains(scanned.text), let kind = scanned.kind else { continue }
+            let line = scanned.text
             // A long message may wrap: the reset time can be on the next row.
             // A time zone cut by the wrap (`(America/Ne` / `w_York).`) continues on the next row without a space.
             var reset = resetDate(in: line, now: now, timeZone: timeZone)
             if reset == nil, recent.indices.contains(index + 1) {
-                let next = recent[index + 1]
+                let next = recent[index + 1].text
                 reset = resetDate(in: line + next, now: now, timeZone: timeZone)
                     ?? resetDate(in: line + " " + next, now: now, timeZone: timeZone)
             }
@@ -77,9 +79,27 @@ public enum ClaudeLimitDetector {
     }
 
     /// Every limit message line on `screen` (as `ClaudeLimitHit.line`), e.g. the ones a resumed session shows again.
-    public static func hitLines(screen: String) -> Set<String> {
+    public static func hitLines(screen: String, memo: ClaudeLimitLineMemo? = nil) -> Set<String> {
         guard mayHaveLimit(screen) else { return [] }
-        return Set(recentLines(screen).filter { kind(of: $0) != nil })
+        return Set(lastLines(screen, memo: memo).filter { $0.kind != nil }.map(\.text))
+    }
+
+    /// The screen text `detect` and `hitLines` are to read (#1179): `quick` when that gives the same answers, else
+    /// `exact()`.
+    /// `quick` is the viewport of `rows` rows read in one go, cheaper than row by row; libghostty joins soft-wrapped rows
+    /// in such a read and drops the blank rows at the end. With exactly `rows` lines it has neither (each row adds at most
+    /// one line break), so its lines are the rows. Otherwise each row's text is still in it unchanged (a joined row
+    /// can at most gain leading spaces, which `clean` drops), so without "limit" / "429" in it no row has them and
+    /// nothing can be found on the screen.
+    public static func screenToScan(quick: String, rows: Int, exact: () -> String) -> String {
+        if !mayHaveLimit(quick) || lineCount(quick) == rows { return quick }
+        return exact()
+    }
+
+    /// Line breaks + 1.
+    static func lineCount(_ text: String) -> Int {
+        var text = text
+        return text.withUTF8 { bytes in bytes.reduce(1) { $1 == 0x0A ? $0 + 1 : $0 } }
     }
 
     /// Whether any line could be a limit message or the reset notice: each has "limit" or "429" in it (#689). One
@@ -103,9 +123,37 @@ public enum ClaudeLimitDetector {
         }
     }
 
-    /// The last `scannedLines` non-empty lines, cleaned.
-    private static func recentLines(_ screen: String) -> ArraySlice<String> {
-        screen.components(separatedBy: "\n").map(clean).filter { !$0.isEmpty }.suffix(scannedLines)
+    /// A screen line, cleaned, and what the patterns make of it.
+    struct ScannedLine: Equatable {
+        var text: String
+        var kind: ClaudeLimitKind?
+        var resetNotice: Bool
+
+        /// The reset notice and every limit message have "limit" or "429" in them: other lines skip the patterns
+        /// (#1179; matching every line took about 2 ms per screen that mentions a limit anywhere).
+        init(row: String) {
+            text = ClaudeLimitDetector.clean(row)
+            let mayBe = ClaudeLimitDetector.mayHaveLimit(text)
+            kind = mayBe ? ClaudeLimitDetector.kind(of: text) : nil
+            resetNotice = mayBe && ClaudeLimitDetector.isResetNotice(text)
+        }
+    }
+
+    /// The last `scannedLines` non-empty lines, cleaned and matched; the rows above them are left alone, and rows the
+    /// `memo` has from the last screen are taken from it (#1179).
+    static func lastLines(_ screen: String, memo: ClaudeLimitLineMemo? = nil) -> ArraySlice<ScannedLine> {
+        var lines: [ScannedLine] = []
+        lines.reserveCapacity(scannedLines)
+        var seen: [String: ScannedLine] = [:]
+        for row in screen.components(separatedBy: "\n").reversed() {
+            let line = memo?.rows[row] ?? ScannedLine(row: row)
+            if memo != nil { seen[row] = line }
+            guard !line.text.isEmpty else { continue }
+            lines.append(line)
+            if lines.count == scannedLines { break }
+        }
+        memo?.rows = seen
+        return ArraySlice(lines.reversed())
     }
 
     /// A status-line window (5-hour, 7-day, spend) at 100 %: the account is limited until the latest such reset.
@@ -237,4 +285,13 @@ public enum ClaudeLimitDetector {
         // swiftlint:disable:next force_try
         try! NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
     }
+}
+
+/// The rows of a pane's last screen as `ClaudeLimitDetector` cleaned and matched them (#1179). An agent at work changes
+/// its screen every scan, but most rows stay as they were: only new rows are cleaned and matched. Holds the rows of
+/// one screen; not thread-safe.
+public final class ClaudeLimitLineMemo {
+    var rows: [String: ClaudeLimitDetector.ScannedLine] = [:]
+
+    public init() {}
 }

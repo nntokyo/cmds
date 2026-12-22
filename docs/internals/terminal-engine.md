@@ -14,7 +14,7 @@ The app shell uses the engine only through `App/Sources/Terminal/TerminalSurface
 - `TerminalEngine.makeSurface(config:)` makes a surface. `TerminalEngineProvider.shared` picks the engine (today
   always `GhosttyTerminalEngine`).
 - `TerminalSurface` holds the view, input (`sendText`, `typeText`, `pasteText`, `focus`, `keyboardRedirect`) and
-  screen reads: `visibleText`, `visibleStyledRows`, `cursorPosition`, `gridSize`, `scrollbackText`, `scrollbar`,
+  screen reads: `visibleText`, `visibleTextInOneRead` (#1179), `visibleStyledRows`, `cursorPosition`, `gridSize`, `scrollbackText`, `scrollbar`,
   `historyRows`, `historyStyledRows`, `screenRows`, `screenText(ansi:)`, `scroll(toRow:)` and `cellRect`. It also
   covers search (`search`, `navigateSearch`, `endSearch`), process facts (`foregroundProcessGroupID`,
   `shellPromptState`) and person-input facts (`lastKeyDownAt`, `lastKeyWasReturn`, `isComposing`, `noteHumanInput`).
@@ -24,6 +24,13 @@ The app shell uses the engine only through `App/Sources/Terminal/TerminalSurface
   usage-limit scan): a read is reused while the stamp, grid and cursor stay the same, after two identical reads taken at
   least 0.5 s after the last write and for at most 2 s (`CmdsCore/IdleWork.swift` `ScreenReuse`); an agent hook clears
   it. A screen change without a write to the pty (the terminal's own clear, a reflow) is missed for up to those 2 s.
+- `visibleText` reads libghostty row by row (one `ghostty_surface_read_text` per row: rows stay rows, soft wraps are
+  not joined). `visibleTextInOneRead` (#1179) reads the viewport with one rectangle selection, about ten times
+  cheaper, but libghostty's text reader joins soft-wrapped rows and leaves out blank rows at the end; it returns the
+  row count so a caller can tell (`ClaudeLimitDetector.screenToScan`). Engines that read the screen at once anyway
+  return `visibleText()`. After an update of `vendor/ghostty`, check that its text reader (`src/terminal/formatter.zig`)
+  still writes at most one line break per row and none for blank rows at the end: `screenToScan` relies on it, and a
+  change would make the usage-limit scan miss messages without an error.
 - `TerminalSurfaceDelegate` reports title, working directory, bell, notifications (OSC 9/777), focus, close, child
   exit, link clicks, key input, search requests and results, command end (OSC 133;D), shell exit and progress
   (OSC 9;4). These arrive asynchronously on the main queue, except `tookSpinnerFrame` (#1173): asked synchronously
