@@ -111,6 +111,21 @@ final class PaneContainerView: NSView {
         addSubview(view, positioned: .above, relativeTo: content)
     }
 
+    /// Acts only while the pane is in no window (its workspace not shown, a tab behind another): the pane takes the
+    /// size it will have when shown and its content follows at once, so a terminal's columns and rows are right
+    /// before it is ever shown, nothing wraps at a wrong width and nothing is resized on show (#1175). Nothing is
+    /// drawn: a terminal surface is hidden from its renderer first.
+    /// `scale`: the backing scale of the window it will show in (a terminal never shown in a window takes it).
+    func sizeOffscreen(_ size: NSSize, scale: CGFloat? = nil) {
+        guard window == nil, size.width > 0, size.height > 0 else { return }
+        let resizes = frame.size != size || content.frame.size != size
+        guard resizes || needsLayout else { return }
+        if resizes { (content as? GhosttySurfaceView)?.prepareForOffscreen(scale: scale) }
+        if frame.size != size { setFrameSize(size) }
+        if content.frame.size != bounds.size { needsLayout = true }
+        layoutSubtreeIfNeeded()
+    }
+
     private func pin(_ view: NSView, below sibling: NSView? = nil) {
         view.translatesAutoresizingMaskIntoConstraints = false
         if let sibling, sibling.superview === self {
