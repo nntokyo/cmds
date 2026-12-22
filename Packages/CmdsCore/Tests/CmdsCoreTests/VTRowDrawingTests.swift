@@ -6,10 +6,10 @@ final class VTRowDrawingTests: XCTestCase {
     private let text = RGB(200, 200, 200), screen = RGB(10, 10, 10), red = RGB(1, 2, 3), blue = RGB(4, 5, 6)
     private lazy var scheme = VTColorScheme(foreground: text, background: screen)
 
-    private func builder() throws -> (VTRowBuilder, VTGlyphCache) {
-        let resolver = try XCTUnwrap(VTFontResolver(family: "Menlo", points: 13, scale: 2))
-        let cache = VTGlyphCache(resolver: resolver, metrics: VTFontMetrics(family: "Menlo", points: 13, scale: 2))
-        return (VTRowBuilder(shaper: VTShaper(resolver: resolver), glyphs: cache), cache)
+    private func builder(_ family: String = "Menlo") throws -> (VTRowBuilder, VTGlyphCache) {
+        let builder = VTRowBuilder(resolver: try XCTUnwrap(VTFontResolver(family: family, points: 13, scale: 2)),
+                                   metrics: VTFontMetrics(family: family, points: 13, scale: 2))
+        return (builder, builder.glyphs)
     }
 
     private func row(_ text: String, columns: Int = 10) -> VTRowBuilder.Row {
@@ -42,6 +42,7 @@ final class VTRowDrawingTests: XCTestCase {
         XCTAssertTrue(first(redText + blueBack + "\u{1B}[7m", scheme) == (blue, 255, red, 255))
         XCTAssertTrue(first("\u{1B}[7m", scheme) == (screen, 255, text, 255), "inverse of the default colours")
         XCTAssertTrue(first("\u{1B}[2m", scheme) == (text, 128, screen, 0), "faint")
+        XCTAssertTrue(first("\u{1B}[2;4m", scheme) == (text, 128, screen, 0), "a faint line")
         XCTAssertTrue(first("\u{1B}[31m", scheme) == (scheme.palette[1], 255, screen, 0))
         XCTAssertTrue(first("\u{1B}[1;31m", scheme) == (scheme.palette[1], 255, screen, 0))
         // bold-color
@@ -87,6 +88,9 @@ final class VTRowDrawingTests: XCTestCase {
         drawing = builder.draw(inverse, colors: colors)
         XCTAssertEqual(drawing.glyphs[1].color, red)
         XCTAssertEqual(drawing.backgrounds[1], .init(color: blue, alpha: 255))
+        var other = scheme
+        other.searchSelectedForeground = .color(blue)
+        XCTAssertEqual(builder.draw(row, colors: other).glyphs[4].color, blue)
         // Where hits overlap the selected one shows, whatever their order.
         for hits in [row.hits, row.hits.reversed()] {
             row.hits = hits
@@ -145,6 +149,35 @@ final class VTRowDrawingTests: XCTestCase {
         for (text, room) in [("⇒ ", 2), ("⇒a", 1)] {
             XCTAssertEqual(builder.draw(row(text), colors: scheme).glyphs[0].glyph,
                            cache.glyph(for: 0x21D2, constraint: .symbol, room: room), text)
+        }
+    }
+
+    /// Neither the cursor nor a selection's edge has a ligature over it.
+    func testLigaturesBreakAtTheCursorAndTheSelection() throws {
+        let (builder, _) = try builder("Hoefler Text")
+        var row = row("ff")
+        XCTAssertEqual(builder.draw(row, colors: scheme).glyphs.count, 1)
+        row.cursor = 1
+        XCTAssertEqual(builder.draw(row, colors: scheme).glyphs.count, 2)
+        row.cursor = nil
+        row.selection = 1...1
+        XCTAssertEqual(builder.draw(row, colors: scheme).glyphs.count, 2)
+    }
+
+    /// A mark is where shaping puts it, not where its glyph would be alone.
+    func testMarksArePlacedByShaping() throws {
+        let (builder, cache) = try builder()
+        let resolver = try XCTUnwrap(VTFontResolver(family: "Menlo", points: 13, scale: 2))
+        let row = row("W\u{308}\u{301}"), shaper = VTShaper(resolver: resolver)
+        let run = try XCTUnwrap(shaper.runs(in: row.cells, selection: nil, cursor: nil).first)
+        let shaped = shaper.shape(run), drawn = builder.draw(row, colors: scheme).glyphs
+        XCTAssertEqual(shaped.count, drawn.count)
+        XCTAssertTrue(shaped.contains { $0.offsetX != 0 || $0.offsetY != 0 }, "a mark that is moved")
+        guard case .font(let face) = run.face else { return XCTFail("no font") }
+        for (shaped, drawn) in zip(shaped, drawn) {
+            let plain = try XCTUnwrap(cache.glyph(CGGlyph(shaped.glyph), face: face))
+            XCTAssertEqual(drawn.glyph.offsetX, plain.offsetX + shaped.offsetX)
+            XCTAssertEqual(drawn.glyph.offsetY, plain.offsetY + shaped.offsetY)
         }
     }
 

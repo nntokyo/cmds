@@ -124,10 +124,9 @@ enum VTMetalShaders {
                                    texture2d<float> color [[texture(1)]]) {
       constexpr sampler pixels(coord::pixel, address::clamp_to_edge, filter::nearest);
       if (!(in.flags & COLOR_ATLAS)) return in.color * grayscale.sample(pixels, in.texture).r;
-      // Premultiplied, and linear once sampled.
-      float4 c = color.sample(pixels, in.texture);
-      if (c.a == 0) return float4(0);
-      return encode(float4(c.rgb / c.a, c.a));
+      // The atlas has what `encode` gives: gamma encoded Display P3, premultiplied. (libghostty samples it as linear
+      // and encodes it again, which darkens the edges.)
+      return color.sample(pixels, in.texture);
     }
     """
 }

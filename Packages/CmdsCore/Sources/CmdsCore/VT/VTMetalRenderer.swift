@@ -17,7 +17,7 @@ public final class VTMetalRenderer {
         /// Where the grid starts, from the target's top left.
         public var left = 0
         public var top = 0
-        /// `minimum-contrast`: text with less against its background turns black or white. 1: never.
+        /// `minimum-contrast`: text, lines and a cursor with less against the background turn black or white. 1: never.
         public var minimumContrast: Float = 1
 
         public init(columns: Int, rows: [VTRowDrawing], background: VTColorScheme.RGB) {
@@ -121,8 +121,9 @@ public final class VTMetalRenderer {
         glyphPipeline = try pipeline("glyph_vertex", "glyph_fragment", blends: true)
     }
 
-    /// Adds `frame` to `commands`, over all of `target`. The glyphs of its rows must come from `glyphs`. False when
-    /// the GPU has no memory for it: nothing was added.
+    /// Adds `frame` to `commands`, over all of `target` (a render target in `pixelFormat`). The rows must come from
+    /// the builder of `glyphs`. False when the GPU has no memory for it: nothing was added, and the screen still
+    /// has to be drawn.
     public func draw(_ frame: Frame, glyphs: VTGlyphCache, to target: MTLTexture,
                      in commands: MTLCommandBuffer) -> Bool {
         if uploaded !== glyphs {
@@ -204,7 +205,7 @@ public final class VTMetalRenderer {
     private func upload(_ atlas: VTGlyphAtlas, to shown: inout AtlasTexture) -> Bool {
         if shown.texture == nil || shown.resized != atlas.resized {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: atlas.format == .grayscale ? .r8Unorm : .bgra8Unorm_srgb,
+                pixelFormat: atlas.format == .grayscale ? .r8Unorm : .bgra8Unorm,
                 width: atlas.size, height: atlas.size, mipmapped: false)
             descriptor.usage = .shaderRead
             guard let texture = device.makeTexture(descriptor: descriptor) else { return false }
