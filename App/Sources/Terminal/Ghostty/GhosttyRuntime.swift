@@ -102,6 +102,8 @@ final class GhosttyRuntime {
 
     /// The `AppSettings.ghosttyOverrides` the current config was built with.
     private var appliedOverrides = ""
+    /// Counts the configs handed to libghostty: a surface hidden under an older one has a stale glyph atlas (#1171).
+    private(set) var configGeneration = 0
 
     /// Default config + the user's ghostty config files (and their config-file includes), then the overrides from
     /// cmds › Settings… (font family/size) on top. libghostty loads config only from files, so the overrides go
@@ -139,6 +141,7 @@ final class GhosttyRuntime {
         guard let app, overrides != appliedOverrides, let cfg = Self.makeConfig(overrides: overrides) else { return }
         appliedOverrides = overrides
         ghostty_app_update_config(app, cfg) // libghostty clones what it keeps
+        configGeneration += 1
         if let old = config { ghostty_config_free(old) }
         config = cfg
     }

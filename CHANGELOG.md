@@ -7,8 +7,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Memory (#1171): terminal panes in workspaces you have not opened since cmds started (restored at launch, opened
+  in the background, a tab behind another) no longer keep drawing and no longer hold graphics memory; they draw when
+  you first show them. Measured with Debug builds on a test instance with 19 terminals in 9 workspaces, right after a
+  restart that restored them: memory 666 MB before, 233 MB after (graphics surfaces 413 MB → 39 MB). Once every
+  workspace has been shown, memory is about the same as before (220 → 241 MB in the same test). With four of those
+  terminals printing all the time in unopened workspaces, cmds's CPU went from about 2.3 % to 0.6 %. Showing a
+  workspace takes about 3 ms more per terminal for its first picture (a two-terminal workspace: 23 ms → 29 ms in the
+  median); at most four terminals are drawn that way at once, the others draw a moment later as before.
+
 ### Fixed
 
+- Terminals (#1171): showing a workspace, a split, zoom, a tab change, or moving or closing a pane no longer leaves
+  its terminals empty for a moment before they draw, for up to four terminals at a time; when more appear at once
+  (the tiled view), the others still show empty for a moment. A terminal first shows the screen it last drew, then updates:
+  that can be an empty screen for a pane never shown since launch, or older text for a pane that printed while
+  hidden. After a font or text size change, or on a screen with another scale, it waits for its new picture instead.
 - Codex (#1162): a Codex approval request or finished turn that came right after Codex started, or right after
   `/new`, before cmds had seen that Codex, was lost: no "needs you" banner, sound or dock badge. cmds now holds such
   an event for up to 10 seconds and shows it on the right pane as soon as it finds that Codex, usually within
