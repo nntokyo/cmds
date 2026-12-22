@@ -47,6 +47,7 @@ public final class VTGlyphCache {
 
     private enum Key: Hashable {
         case sprite(UInt32, cells: Int)
+        case special(VTSpecialSprite, cells: Int)
         case glyph(CGGlyph, face: Int, constraint: VTGlyphConstraint, cells: Int)
     }
 
@@ -78,6 +79,14 @@ public final class VTGlyphCache {
         }
         characters.updateValue(made, forKey: key)
         return made
+    }
+
+    /// A line or cursor over a character `cells` wide; nil when the atlas is at its limit.
+    public func glyph(for sprite: VTSpecialSprite, cells: Int = 1) -> VTGlyph? {
+        let cells = min(max(cells, 1), 2)
+        return cached(.special(sprite, cells: cells)) {
+            store(VTSprite.render(sprite, metrics: metrics, cells: cells))
+        }
     }
 
     /// A glyph of one of the resolver's faces (what shaping gives).
@@ -118,9 +127,13 @@ public final class VTGlyphCache {
         }
     }
 
-    /// `sprite/Face.zig` `renderGlyph` with `canvas.zig`'s trim: only the rows and columns with something in them.
     private func drawSprite(_ codepoint: UInt32, cells: Int) -> VTGlyph? {
-        guard let canvas = VTSprite.render(codepoint, metrics: metrics, cells: cells) else { return nil }
+        VTSprite.render(codepoint, metrics: metrics, cells: cells).flatMap(store)
+    }
+
+    /// `sprite/Face.zig` `renderGlyph` with `canvas.zig`'s trim: only the rows and columns with something in them. A
+    /// canvas not as tall as the cell is centred in it.
+    private func store(_ canvas: VTSpriteCanvas) -> VTGlyph? {
         let stride = canvas.stride
         var left = stride, right = -1, top = canvas.rows, bottom = -1
         for y in 0..<canvas.rows {
@@ -135,7 +148,8 @@ public final class VTGlyphCache {
         guard let region = Self.store(canvas.pixels, sourceWidth: stride, x: left, y: top, width: right - left + 1,
                                       height: bottom - top + 1, in: &grayscale) else { return nil }
         return VTGlyph(region: region, offsetX: left - canvas.paddingX,
-                       offsetY: canvas.height + canvas.paddingY - top, isColor: false)
+                       offsetY: canvas.height + canvas.paddingY - top + (metrics.cellHeight - canvas.height) / 2,
+                       isColor: false)
     }
 
     /// `face/coretext.zig` `renderGlyph`, without font thickening (`font-thicken` is off by default).

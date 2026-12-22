@@ -9,6 +9,18 @@ public enum VTSpecialSprite: CaseIterable, Sendable {
     case strikethrough, overline
     case cursorRect, cursorHollowRect, cursorBar, cursorUnderline
 
+    /// The line of a cell's underline style; nil for none.
+    public init?(_ underline: VTStyle.Underline) {
+        switch underline {
+        case .none: return nil
+        case .single: self = .underline
+        case .double: self = .underlineDouble
+        case .curly: self = .underlineCurly
+        case .dotted: self = .underlineDotted
+        case .dashed: self = .underlineDashed
+        }
+    }
+
     var isCursorBox: Bool { self == .cursorRect || self == .cursorHollowRect || self == .cursorBar }
 }
 

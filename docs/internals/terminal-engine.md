@@ -331,7 +331,9 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    a glyph but not a constraint are drawn separately (libghostty's key leaves the constraint out); the counters start
    at 0 and a glyph's place in a grown atlas can differ, which no pixel shows. Not yet: the
    Nerd Font table (`nerd_font_attributes.zig`), which cells a symbol may use (`constraintWidth`), `font-thicken`,
-   underlines and the other decorations and cursors as sprites, shaping, and the Metal passes.
+   shaping, and the Metal passes.
+   The underlines, strikethrough, overline and cursors (`VTSpecialSprite`) are kept in the grayscale atlas too. The
+   lock cursor (password input) needs the Nerd Font symbols.
 5. **Input view** (app): the keys of `GhosttySurfaceView` through `VTKeyEncoder` (key codes to `VTKeyEvent` as
    `GhosttyInput` maps them); `lastKeyDownAt`, `lastKeyWasReturn` (Return alone, not an input method's commit),
    `noteHumanInput`, `terminalSurfaceDidReceiveKeyInput` and `didBecomeFocused` kept as today;
