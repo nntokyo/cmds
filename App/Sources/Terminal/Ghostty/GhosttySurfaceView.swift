@@ -257,13 +257,15 @@ final class GhosttySurfaceView: NSView {
     /// in this turn is still visible to the renderer until `hideIfOutOfWindowAtNextTurn` runs, and resizing it then
     /// would make libghostty allocate a full swap chain only to free it a moment later.
     /// A surface never in a window yet starts with the main screen's scale: it takes `scale`, the scale of the
-    /// window it will show in, so its cells and pixels match that window before it is shown.
+    /// window it will show in, so its cells and pixels match that window before it is shown. If the window then moves
+    /// to a display of another scale before the surface is shown, it keeps this scale and reflows once on show.
     func prepareForOffscreen(scale: CGFloat?) {
         guard window == nil else { return }
         setShownToRenderer(false)
         if !wasInWindow, let scale, scale > 0, scale != contentScale, let surface {
             contentScale = scale
             ghostty_surface_set_content_scale(surface, scale, scale)
+            updateSurfaceSize()
         }
     }
 

@@ -520,13 +520,13 @@ final class WorkspaceContentViewController: NSViewController {
     }
 
     private func showsSubagentStrip(_ workspace: Workspace) -> Bool {
-        AppSettings.shared.showSubagents == .everywhere && !workspace.subagents.isEmpty
+        AppSettings.shared.showSubagents == .everywhere && workspace.panes.values.contains { !$0.subagents.isEmpty }
     }
 
     /// Everything the sizes of `sizeOffscreenPanes` follow: the content size, what is shown or tiled, and per
-    /// workspace its subagent strip, zoom, tree (tabs included), divider ratios and the size of every terminal view
-    /// (a tile's shown panes, a new surface after an SSH reconnect). `render` runs on every state change; most change
-    /// none of these.
+    /// workspace its subagent strip, zoom, tree (tabs included), divider ratios and the size of every pane and terminal
+    /// view (a tile's shown panes, a new surface after an SSH reconnect). `render` runs on every state change; most
+    /// change none of these.
     private func offscreenKey() -> String {
         let size = host.bounds.size
         let tiled = controller.isTiling ? controller.tiledWorkspaces.map(\.id) : []
@@ -541,7 +541,13 @@ final class WorkspaceContentViewController: NSViewController {
             key += ";\(workspace.id)|\(showsSubagentStrip(workspace))|\(workspace.zoomedPaneID ?? "-")|"
                 + "\(root.structureKey)|\(ratios(root))|"
             for id in root.paneIDs {
-                if let view = workspace.panes[id]?.terminal?.view { key += "\(view.frame.width)x\(view.frame.height)," }
+                guard let pane = workspace.panes[id] else { continue }
+                // Every container (a tile's shown browser that a background terminal tab copies), and the terminal
+                // view inside (a new surface after an SSH reconnect).
+                let container = pane.container.frame.size
+                key += "\(container.width)x\(container.height)"
+                if let view = pane.terminal?.view { key += "/\(view.frame.width)x\(view.frame.height)" }
+                key += ","
             }
         }
         return key
