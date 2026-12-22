@@ -21,6 +21,7 @@ extension VTTerminal {
         // The command: ASCII digits only, then `;` (only a colour's reset does something without one).
         let semicolon = bytes.firstIndex(of: UInt8(ascii: ";")) ?? bytes.endIndex
         guard (1...4).contains(semicolon), bytes[..<semicolon].allSatisfy({ (0x30...0x39).contains($0) }) else { return }
+        guard semicolon == 1 || bytes[0] != UInt8(ascii: "0") else { return } // 010 is no command
         let command = bytes[..<semicolon].reduce(0) { $0 * 10 + Int($1 - 0x30) }
         let rest = bytes[min(semicolon + 1, bytes.endIndex)...]
         guard semicolon < bytes.endIndex || command >= 104 && command <= 112 else { return }

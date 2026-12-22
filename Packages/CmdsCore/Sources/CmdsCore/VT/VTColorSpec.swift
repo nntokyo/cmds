@@ -14,7 +14,9 @@ enum VTColorSpec {
         if text.first == UInt8(ascii: "#") {
             return [4, 7, 10, 13].contains(text.count) ? digits(text.dropFirst()) : nil
         }
-        if let named = names[String(decoding: text, as: UTF8.self).lowercased()] { return named }
+        // Only ASCII letters have two cases here.
+        let name = text.map { (0x41...0x5A).contains($0) ? $0 + 0x20 : $0 }
+        if let named = names[String(decoding: name, as: UTF8.self)] { return named }
         if text.count == 3 || text.count == 6 { return digits(text) }
         let value: (ArraySlice<UInt8>) -> UInt8?, parts: ArraySlice<UInt8>
         if text.starts(with: "rgbi:".utf8) {

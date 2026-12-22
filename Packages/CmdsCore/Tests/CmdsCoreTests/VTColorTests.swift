@@ -31,7 +31,7 @@ final class VTColorTests: XCTestCase {
         }
         for text in ["", " ", "#", "#12", "#12345", "#ggg", "rgb:1/2", "rgb:1/2/3/4", "rgb:/1/2", "rgb:12345/1/1",
                      "rgb:+1/1/1", "RGB:1/2/3", "rgbi:1.1/0/0", "rgbi:-0.1/0/0", "rgbi:1e0/0/0", "rgbi:./0/0",
-                     "rgbi:1/0/0.0.0", "nocolor", "redd", String(repeating: "a", count: 5000)] {
+                     "rgbi:1/0/0.0.0", "nocolor", "redd", "blac\u{212A}", String(repeating: "a", count: 5000)] {
             XCTAssertNil(parse(text), text)
         }
     }
@@ -81,6 +81,7 @@ final class VTColorTests: XCTestCase {
         _ = replies(&t, "\u{1B}]10;red;nocolor;blue\u{07}")
         XCTAssertEqual(t.programColors.foreground, RGB(255, 0, 0))
         XCTAssertNil(t.programColors.cursor)
+        XCTAssertEqual(replies(&t, "\u{1B}]010;?\u{07}\u{1B}]0104\u{07}"), "", "no commands")
         // Other colours do nothing.
         XCTAssertEqual(replies(&t, "\u{1B}]5;0;?\u{07}\u{1B}]13;?\u{07}\u{1B}]17;?\u{07}\u{1B}]4;256;?\u{07}\u{1B}]105\u{07}"), "")
         // A sequence does not make a flood of replies.
@@ -98,14 +99,27 @@ final class VTColorTests: XCTestCase {
         XCTAssertEqual(t.programColors.palette, [7: RGB(17, 34, 51)])
         XCTAssertEqual(replies(&t, "\u{1B}]21;background=;cursor;7=;cursor=?\u{07}"), "\u{1B}]21;cursor=\u{07}")
         XCTAssertEqual(t.programColors, VTProgramColors())
+        // The number is written anew; a colour that is not kept is answered without a value.
+        XCTAssertEqual(replies(&t, "\u{1B}]21;0005=?\u{07}"), "\u{1B}]21;5=rgb:b2/94/bb\u{07}")
+        XCTAssertEqual(replies(&t, "\u{1B}]21;visual_bell=?;cursor_text=red\u{07}"), "\u{1B}]21\u{07}")
+        XCTAssertEqual(replies(&t, "\u{1B}]21;x=?;cursor_text=red\u{07}"), "")
+        // Unknown names do not count, too many known ones make it do nothing.
+        let limit = VTTerminal.maxKittyRequests
+        _ = replies(&t, "\u{1B}]21;" + String(repeating: "x=red;", count: 1000) + "1=red\u{07}")
+        XCTAssertEqual(t.programColors.palette, [1: RGB(255, 0, 0)])
+        _ = replies(&t, "\u{1B}]21;" + String(repeating: "2=red;", count: limit) + "\u{07}")
+        _ = replies(&t, "\u{1B}]21;" + String(repeating: "3=red;", count: limit + 1) + "\u{07}")
+        XCTAssertEqual(Set(t.programColors.palette.keys), [1, 2])
     }
 
     func testResets() {
         for reset in ["\u{1B}c", "\u{1B}[!p"] {
             var t = terminal()
-            _ = replies(&t, "\u{1B}]10;red\u{07}\u{1B}]4;1;red\u{07}\(reset)")
+            _ = replies(&t, "\u{1B}]10;red;blue;white\u{07}\u{1B}]4;1;red\u{07}\(reset)")
             XCTAssertEqual(t.programColors.palette, [:])
             XCTAssertEqual(t.programColors.foreground, RGB(255, 0, 0), "stays, as in libghostty")
+            XCTAssertEqual(t.programColors.background, RGB(0, 0, 255))
+            XCTAssertEqual(t.programColors.cursor, RGB(255, 255, 255))
             XCTAssertEqual(t.defaultColors.background, RGB(4, 5, 6))
         }
     }
