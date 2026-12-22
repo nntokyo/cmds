@@ -145,14 +145,15 @@ final class VTShaperTests: XCTestCase {
         XCTAssertEqual(shaper.runs(in: row("offx"), cursor: 2).flatMap(shaper.shape).count, 4)
     }
 
-    /// Core Text sets text with a joiner PT Mono lacks in Menlo, whose glyph numbers mean other characters there.
+    /// Core Text sets a character with a joiner Menlo or PT Mono lacks in another font, where these characters have
+    /// other glyph numbers (letters of ASCII often have the same).
     func testAJoinerTheFaceLacksDoesNotChangeTheGlyphs() throws {
         for family in ["PT Mono", "Menlo", "Monaco"] {
             let (shaper, resolver) = try shaper(family)
-            let runs = shaper.runs(in: cells(["k\u{200D}", "g"]))
+            let runs = shaper.runs(in: cells(["é\u{200D}", "→\u{200D}", "g"]))
             XCTAssertEqual(runs.count, 1, family)
             let glyphs = shaper.shape(runs[0])
-            for (cell, codepoint) in [(0, UInt32(0x6B)), (1, 0x67)] {
+            for (cell, codepoint) in [(0, UInt32(0xE9)), (1, 0x2192), (2, 0x67)] {
                 XCTAssertEqual(glyphs.first { $0.cell == cell }?.glyph,
                                resolver.resolve(codepoint).map { UInt32($0.glyph) }, family)
             }
