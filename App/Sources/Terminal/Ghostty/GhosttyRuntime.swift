@@ -70,6 +70,9 @@ final class GhosttyRuntime {
         }
         self.app = app
         ghostty_app_set_focus(app, NSApp?.isActive ?? false)
+        // The main window is always dark: surfaces start with the dark theme of `theme = light:…,dark:…`, also those
+        // made for a workspace that is not shown yet (#1198).
+        ghostty_app_set_color_scheme(app, GHOSTTY_COLOR_SCHEME_DARK)
 
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AppSettings.didChange, object: nil, queue: .main) { _ in
