@@ -87,8 +87,8 @@ public final class VTRowBuilder {
         public var hits: [Hit] = []
         /// The columns of the link under the pointer.
         public var link: ClosedRange<Int>?
-        /// The cursor's column while it is in the viewport, drawn or not: no ligature runs over it, so none joins
-        /// and splits as it blinks.
+        /// The cursor's column while it is in the viewport, drawn or not: no ligature runs over it (unless
+        /// `font-shaping-break` is `no-cursor`), so none joins and splits as it blinks.
         public var cursor: Int?
         /// It is part of a prompt (`VTRowPrompt`).
         public var isPrompt = false
