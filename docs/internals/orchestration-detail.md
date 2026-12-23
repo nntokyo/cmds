@@ -312,7 +312,7 @@ The settings key is `orchestration.recovery`:
 ```
 
 - These are per kind, applied only to kinds with turn error rules: `api` and `network` errors.
-- The line is typed through the queue (so all typing rules apply), once per error. The error's `line`, `since` and pane form its identity.
+- The line is typed through the queue (so all typing rules apply), once per error. The error's `line`, `since` and pane form its identity. As built: `maxPerWindow` 3 an hour and `maxInARow` 6; `Track.inARow` goes back to 0 after `recovered` (30 minutes) without an error or when a person typed after the last line (#1209).
 - The survey dismissal applies only to Claude Code's rating prompt.
 - No rule for terminals.
 - `login` and `limit` are left to account switching.
@@ -331,7 +331,7 @@ Settings, in `UserDefaults` (offered in the app only; not a security boundary, s
 Pure rules in CmdsCore, `ContextWatch`:
 - `isHigh(percent:threshold:)`: `percent >= threshold`; a nil figure is never high, and does not change the crossing state (after `/clear`, or before the first call).
 - `compactCommand(kind:)`: `.claude` → `/compact Keep the current task, decisions, open work and next steps.`; `.codex` → `/compact`; every other kind → nil.
-- `Crossing` per pane (part 2; part 1 keeps only the board's hysteresis, in `TeamBoardSource`, which the stall notice reads): `armed` → `high` (crossed; a `context` notice is queued) → `compacting` (only when the queued command's outcome is delivered) → `armed` again when a compaction is detected, or when the figure is below `threshold - 10` (hysteresis: small drops do not re-notify). A new agent session in the pane also re-arms it.
+- `Crossing` per pane (part 2; part 1 keeps only the board's hysteresis, in `TeamBoardSource`, which the stall notice reads): `armed` → `high` (crossed; a `context` notice is queued) → `compacting` (only when the queued command's outcome is delivered) → `armed` again when a compaction is detected, or when the figure is below `threshold - 10` (hysteresis: small drops do not re-notify). A new agent session in the pane also re-arms it. `attempts` goes back to 0 only with a figure below `threshold - 10` from the pane's own agent; not with a detected compaction (it proves that the command ran, not that it helped), another session, or another process's figure (#1209).
 - Only figures reported by the pane's own agent process move the crossing toward a compaction (part 2: the report's socket peer, or one of its parents, must have the pane's terminal as its controlling terminal; a pid in the parameters proves nothing). The board mark and the notice (part 1) use every figure, as the board already shows them. Another process reporting for that pane is shown on the board but never triggers a notice or a compaction.
 - `shouldCompact`: enabled; a command exists for the kind; state `high`; the state is `idle` from the agent's hooks for at least `compactIdleMinutes` (5); `queued == 0`; no keyboard input in that pane for 5 minutes (tracked per pane); a local pane; not the stall notice's `toTag` pane; no automatic compaction of the pane in the last 2 hours; fewer than 3 attempts this crossing and 30 minutes since the last one.
 

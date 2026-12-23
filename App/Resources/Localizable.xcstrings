@@ -12,6 +12,17 @@
         }
       }
     },
+    "Held after many reloads: does a reload change files in the folder? Then choose one the server does not write to.": {
+      "comment": "browser toolbar (#1209): the page no longer reloads for every file change",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再読み込みが続いたため停止中です。再読み込みでフォルダのファイルが変わる場合は、サーバーが書き込まないフォルダを選んでください。"
+          }
+        }
+      }
+    },
     "less than a minute": {
       "comment": "dashboard (#1156): VoiceOver for how long an agent has been in its state, when under a minute",
       "localizations": {
@@ -52,6 +63,83 @@
           "stringUnit": {
             "state": "translated",
             "value": "状態別のエージェント"
+          }
+        }
+      }
+    },
+    "Not told to continue": {
+      "comment": "notification (#1209): an agent cut off by restarts again and again",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "続きの指示を送っていません"
+          }
+        }
+      }
+    },
+    "cmds restarted %lld times in a row and cut this agent’s work off. Tell it to continue if its work is not what restarts cmds.": {
+      "comment": "notification (#1209)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cmds が続けて %lld 回再起動し、このエージェントの作業が途切れました。作業が再起動の原因でなければ、続けるよう伝えてください。"
+          }
+        }
+      }
+    },
+    "Its scheduled or background jobs ended with the restart.": {
+      "comment": "notification (#1209)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予約した作業やバックグラウンドの作業は、再起動で終了しました。"
+          }
+        }
+      }
+    },
+    "Claude Code’s guide": {
+      "comment": "Settings › Agents › Orchestration: opens Claude Code's page about automatic compaction",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Codeの公式ガイド"
+          }
+        }
+      }
+    },
+    "Codex’s settings": {
+      "comment": "Settings › Agents › Orchestration: opens Codex's configuration reference",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codexの公式設定一覧"
+          }
+        }
+      }
+    },
+    "You normally do not need this: Claude Code compacts by itself, by default at about 367,000 tokens on its current models with a 1M context, and so does Codex at its model’s default threshold. On, cmds can compact earlier, while the agent is idle.": {
+      "comment": "Settings › Agents › Orchestration, under Compact automatically (#1211)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常はオンにする必要はありません。Claude Codeは標準で自動的に圧縮し（コンテキストが100万トークンの現行モデルでは、既定で約36万7千トークン）、Codexもモデルごとの既定値で自動的に圧縮します。オンにすると、エージェントが待機している間に、cmdsがそれより早く圧縮することがあります。"
+          }
+        }
+      }
+    },
+    "Not following the other frames": {
+      "comment": "responsive view (#1209): label while the frames no longer load each other's address",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかの画面との連動を停止中"
           }
         }
       }
@@ -165,6 +253,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "会話全体をコピー"
+          }
+        }
+      }
+    },
+    "Page ended unexpectedly": {
+      "comment": "responsive view (#1209): label of a frame whose page crashed twice",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページが予期せず終了しました"
           }
         }
       }
@@ -2610,13 +2709,13 @@
         }
       }
     },
-    "Claude Code and Codex agents over the threshold get /compact typed in once they have been idle 5 minutes with an empty input box, nothing queued and no typing in their pane: never while they work or ask, never in the stall notice’s pane, at most once in 2 hours each. With the stall notice on, its pane is told to restate the agent’s task afterwards.": {
+    "Claude Code and Codex agents over the threshold get /compact typed in once they have been idle 5 minutes with an empty input box, nothing queued and no typing in their pane: never while they work or ask, never in the stall notice’s pane, at most once in 2 hours each, and no more after 3 that did not bring the context down. With the stall notice on, its pane is told to restate the agent’s task afterwards.": {
       "comment": "Settings › Agents › Orchestration (#865)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "しきい値を超えたClaude CodeとCodexのエージェントに、5分以上待機していて入力欄が空、預けた指示がなく、そのペインでの入力もないときに/compactを打ち込みます。作業中や質問中、詰まり通知のペインには送らず、それぞれ2時間に1回までです。詰まり通知がオンなら、そのあと通知のペインに作業の要点を伝え直すよう知らせます。"
+            "value": "しきい値を超えたClaude CodeとCodexのエージェントに、5分以上待機していて入力欄が空、預けた指示がなく、そのペインでの入力もないときに/compactを打ち込みます。作業中や質問中、詰まり通知のペインには送らず、それぞれ2時間に1回まで、コンテキストが下がらない圧縮が3回続いたらやめます。詰まり通知がオンなら、そのあと通知のペインに作業の要点を伝え直すよう知らせます。"
           }
         }
       }
@@ -18437,13 +18536,13 @@
         }
       }
     },
-    "A Claude Code agent stopped on an API or network error for 3 minutes gets “Please carry on from where you stopped.” typed in, once per error and at most 3 times an hour: only at an empty input box, never over a prompt or while you type. Sign-in errors and limits are left to you and to account switching.": {
+    "A Claude Code agent stopped on an API or network error for 3 minutes gets “Please carry on from where you stopped.” typed in, once per error, at most 3 times an hour and 6 times in a row (until 30 minutes without an error, or you type): only at an empty input box, never over a prompt or while you type. Sign-in errors and limits are left to you and to account switching.": {
       "comment" : "Settings › Agents › Orchestration (#904)",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "API またはネットワークのエラーで 3 分止まっている Claude Code のエージェントに、「Please carry on from where you stopped.」を入力します。1 つのエラーにつき 1 回、1 時間に 3 回までです。入力欄が空のときだけで、確認が出ているときや、あなたが入力しているときには入れません。サインインのエラーと上限は、あなたとアカウントの切り替えに任せます。"
+            "value" : "API またはネットワークのエラーで 3 分止まっている Claude Code のエージェントに、「Please carry on from where you stopped.」を入力します。1 つのエラーにつき 1 回、1 時間に 3 回まで、連続では 6 回までです（30 分間エラーがないか、あなたが入力すると数え直します）。入力欄が空のときだけで、確認が出ているときや、あなたが入力しているときには入れません。サインインのエラーと上限は、あなたとアカウントの切り替えに任せます。"
           }
         }
       }

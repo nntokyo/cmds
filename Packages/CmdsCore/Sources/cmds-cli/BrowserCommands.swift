@@ -156,7 +156,8 @@ extension CLI {
             own files. Changes within \(Int(BrowserWatch.debounce * 1000)) ms of each other reload once. Only local
             pages (file://, localhost, 127.0.0.1, ::1) reload unless --remote is given. The folder is watched only while
             the pane is on screen; what changed meanwhile reloads the page when it is shown again. --off turns it off,
-            --status prints the state without changing it. Not kept across relaunches.
+            --status prints the state without changing it. Reloads that keep causing the next one (a server that writes a
+            log into the folder) are stopped after a few and --status says "held"; turn it on again to start anew. Not kept across relaunches.
             \(browserPaneNote)
             """,
         options: ["pane", "dir"], flags: ["off", "status", "remote", "no-remote"]

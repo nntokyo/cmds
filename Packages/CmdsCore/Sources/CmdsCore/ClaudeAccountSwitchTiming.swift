@@ -32,6 +32,9 @@ public enum ClaudeAccountSwitchTiming {
         agentInForeground && !busy && !subagentRunning && screenUnchangedFor >= idleTime
     }
 
+    /// Another program in front this long after the last attempt: given up too.
+    public static let elsewhereLimit: TimeInterval = 10 * 60
+
     public enum QuitStep: Equatable, Sendable {
         /// Nothing to do yet.
         case wait
@@ -45,6 +48,7 @@ public enum ClaudeAccountSwitchTiming {
     public static func quitStep(attempts: Int, sinceLast: TimeInterval, agentInForeground: Bool) -> QuitStep {
         if agentInForeground, attempts < maxAttempts, sinceLast >= retryGap { return .retry }
         if attempts >= maxAttempts, sinceLast >= giveUpAfter { return .giveUp }
+        if sinceLast >= elsewhereLimit { return .giveUp }
         return .wait
     }
 }

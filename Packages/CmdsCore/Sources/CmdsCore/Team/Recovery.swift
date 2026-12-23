@@ -12,6 +12,10 @@ public enum Recovery {
     /// At most this many lines per pane in `window`: a long outage is not answered again and again.
     public static let maxPerWindow = 3
     public static let window: TimeInterval = 60 * 60
+    /// At most this many in a row: until the pane was `recovered` long without an error, or a person typed into it. An
+    /// hourly rate alone would go on for as long as the outage (#1209).
+    public static let maxInARow = 6
+    public static let recovered: TimeInterval = 30 * 60
     /// A line still waiting in the queue this long is taken back.
     public static let holdLimit: TimeInterval = 10 * 60
     /// No line while a person typed into the pane this recently.
@@ -36,10 +40,18 @@ public enum Recovery {
         public var answered = false
         /// When lines were queued (for `maxPerWindow`).
         public var sent: [Date] = []
+        /// Lines queued in a row (for `maxInARow`), and when the last one was.
+        public var inARow = 0
+        public var lastSentAt: Date?
+        /// Since when no error is seen (nil: there is one).
+        public var clearSince: Date?
         /// The agent process the current error was seen in: another process is another error.
         public var process: Int32?
 
-        public init(errorSince: Date? = nil, answered: Bool = false, sent: [Date] = [], process: Int32? = nil) {
+        public init(errorSince: Date? = nil, answered: Bool = false, sent: [Date] = [], process: Int32? = nil,
+                    inARow: Int = 0, lastSentAt: Date? = nil) {
+            self.inARow = inARow
+            self.lastSentAt = lastSentAt
             self.errorSince = errorSince
             self.answered = answered
             self.sent = sent
@@ -48,15 +60,25 @@ public enum Recovery {
     }
 
     /// Moves the record on with what the board reads now (nil: no error, or one the rule does not answer) and the
-    /// process in front of the pane.
-    public static func observe(_ track: inout Track, error: TurnError.Kind?, process: Int32? = nil, now: Date) {
+    /// process in front of the pane. `typedAt`: when a person last typed into it.
+    /// `readable`: the agent's input box is on screen and it does not work (it may be trying again); else no error seen
+    /// says nothing about the error being over.
+    public static func observe(_ track: inout Track, error: TurnError.Kind?, process: Int32? = nil, typedAt: Date? = nil,
+                               readable: Bool = true, now: Date) {
+        if let typedAt, let last = track.lastSentAt, typedAt > last { track.inARow = 0 }
         track.sent = track.sent.filter { now.timeIntervalSince($0) < window }
         guard let error, answers(error) else {
             track.errorSince = nil
             track.answered = false
             track.process = nil
+            // A limit or a sign-in error is not the end of the trouble either.
+            guard readable, error == nil else { return track.clearSince = nil }
+            let since = track.clearSince ?? now
+            track.clearSince = since
+            if now.timeIntervalSince(since) >= recovered { track.inARow = 0 }
             return
         }
+        track.clearSince = nil
         if track.errorSince == nil || track.process != process {
             track.process = process
             track.errorSince = now
@@ -88,7 +110,7 @@ public enum Recovery {
     /// Whether to queue the line now (the setting is on).
     public static func shouldAnswer(_ track: Track, pane: Pane, now: Date) -> Bool {
         guard pane.kind == .claude, pane.local, pane.workedSinceStart, pane.queued == 0, let since = track.errorSince, !track.answered,
-              now.timeIntervalSince(since) >= afterError,
+              track.inARow < maxInARow, now.timeIntervalSince(since) >= afterError,
               (pane.sinceTyping ?? .infinity) >= noTypingFor else { return false }
         return track.sent.filter { now.timeIntervalSince($0) < window }.count < maxPerWindow
     }
@@ -97,5 +119,7 @@ public enum Recovery {
     public static func answered(_ track: inout Track, at now: Date) {
         track.answered = true
         track.sent.append(now)
+        track.inARow += 1
+        track.lastSentAt = now
     }
 }

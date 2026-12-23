@@ -177,6 +177,7 @@ extension AppController {
             let cutOff = entry.interrupted ?? (session.agent == .claude && session.host == nil
                 ? ClaudeTurnState.cutOff(sessionID: session.sessionID, configDir: session.configDir) ?? false : false)
             if cutOff { pane.resumeInterrupted = true }
+            pane.restartNotes = RestartNotes(inARow: entry.restartNotes ?? 0)
             // Resume Always: nobody may be there to say "continue" (cmds updated while agents worked), nor to create
             // again the jobs the session had scheduled (they died with the old process).
             // A switch that was resuming still says why it moved (its own note was lost with the restart).
@@ -487,6 +488,17 @@ extension AppController {
                     jobs[index].restored = self.restoreWakeUp(jobs[index], pane: pane, session: session)
                 }
                 guard let note = ResumeNote.prompt(reason: reason, cutOff: cutOff, jobs: jobs, stopped: stopped) else { return }
+                if reason == .restart {
+                    guard pane.restartNotes.tell(at: Date()) else {
+                        pane.resumeInterrupted = false
+                        let restarts = pane.restartNotes.inARow + 1  // this one was not told
+                        let lost = jobs.isEmpty ? "" : " " + String(localized: "Its scheduled or background jobs ended with the restart.", comment: "notification (#1209)")
+                        self.raiseAttention(pane: pane, title: String(localized: "Not told to continue", comment: "notification (#1209): an agent cut off by restarts again and again"),
+                                            body: String(localized: "cmds restarted \(restarts) times in a row and cut this agent’s work off. Tell it to continue if its work is not what restarts cmds.", comment: "notification (#1209)") + lost, level: .warning)
+                        return
+                    }
+                    self.scheduleSave()
+                }
                 pane.continueNote = note
                 pane.continueTitle = title
                 pane.continueAfterResume = true

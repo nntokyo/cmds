@@ -53,7 +53,7 @@ public enum ContextWatch {
     public static let noTypingFor: TimeInterval = 5 * 60
     /// At most one automatic compaction of a pane in this time.
     public static let compactGap: TimeInterval = 2 * 3600
-    /// Tries per crossing, and the time between them.
+    /// Tries per crossing (until the pane's own agent reports a figure below `threshold - hysteresis`), and the time between them.
     public static let maxAttempts = 3
     public static let attemptGap: TimeInterval = 30 * 60
     /// A queued command held longer than this is withdrawn and counts as an attempt.
@@ -73,7 +73,7 @@ public enum ContextWatch {
         }
 
         public var state: State = .armed
-        /// The agent session the state is about; another one starts again at `armed`.
+        /// The agent session the state is about; another one starts again at `armed`, with the tries kept.
         public var sessionID: String?
         public var attempts = 0
         public var lastAttemptAt: Date?
@@ -89,22 +89,28 @@ public enum ContextWatch {
                                own: Bool) {
         if let sessionID, sessionID != crossing.sessionID {
             if crossing.sessionID != nil {
-                let last = crossing.lastCompactAt
-                crossing = Crossing()
-                crossing.lastCompactAt = last
+                // The tries stay counted: two sessions reporting in turns are no proof that a compaction helped.
+                crossing.state = .armed
             }
             crossing.sessionID = sessionID
         }
         guard let percent else { return }
+        if percent < Double(threshold) - hysteresis {
+            crossing.state = .armed
+            // The only proof that a compaction helped, from the pane's own agent: the tries start again.
+            if own {
+                crossing.attempts = 0
+                crossing.lastAttemptAt = nil
+            }
+            return
+        }
         switch crossing.state {
         case .armed:
             if own, percent >= Double(threshold) {
                 crossing.state = .high
-                crossing.attempts = 0
-                crossing.lastAttemptAt = nil
             }
         case .high, .compacting:
-            if percent < Double(threshold) - hysteresis { crossing.state = .armed }
+            break
         }
     }
 
@@ -155,12 +161,10 @@ public enum ContextWatch {
         crossing.lastCompactAt = now
     }
 
-    /// The command cmds typed was worked on and the agent is idle again: armed again. (Compactions cmds did not start
-    /// re-arm the pane through the figure falling below `threshold - hysteresis`.)
+    /// The command cmds typed was worked on and the agent is idle again: armed again. The tries stay counted until the
+    /// figure falls below `threshold - hysteresis`: a compaction that does not help must not go on forever (#1209).
     public static func compacted(_ crossing: inout Crossing) {
         crossing.state = .armed
-        crossing.attempts = 0
-        crossing.lastAttemptAt = nil
     }
 }
 

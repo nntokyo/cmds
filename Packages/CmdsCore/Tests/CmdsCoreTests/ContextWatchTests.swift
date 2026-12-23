@@ -107,7 +107,7 @@ final class ContextWatchTests: XCTestCase {
         W.advance(&c, percent: 90, threshold: 80, sessionID: "s2", own: false)
         XCTAssertEqual(c.state, .armed)
         XCTAssertEqual(c.lastCompactAt, now)
-        XCTAssertEqual(c.attempts, 0)
+        XCTAssertEqual(c.attempts, 1)  // kept (#1209): two sessions in turns prove nothing
     }
 
     func testCompactsOnlyAQuietLocalMemberThatCanBeCompacted() {

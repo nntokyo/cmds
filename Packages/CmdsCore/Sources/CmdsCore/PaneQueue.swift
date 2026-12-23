@@ -32,6 +32,9 @@ public struct PaneQueue: Codable, Equatable, Sendable {
         /// Taken out when not typed by then (`lapsed`), by the clock: also across a quit or while the Mac slept. nil:
         /// it waits (a pane not open: `closedPaneLifetime`).
         public var expiresAt: Date?
+        /// Return is pressed for it (saved before the key is sent): never typed again, also when cmds quits before the
+        /// agent is seen starting (#1209).
+        public internal(set) var enteredAt: Date?
 
         public init(id: String, paneTag: String, text: String, createdAt: Date, from: String? = nil, shell: Bool = false,
                     expiresAt: Date? = nil) {
@@ -46,7 +49,7 @@ public struct PaneQueue: Codable, Equatable, Sendable {
 
         /// A shell command is saved as `command`, not `text`: cmds before #841 cannot read a file that holds one (it
         /// sets the file aside and starts empty), so it never types the command into an agent as an instruction.
-        private enum CodingKeys: String, CodingKey { case id, paneTag, text, command, createdAt, from, expiresAt }
+        private enum CodingKeys: String, CodingKey { case id, paneTag, text, command, createdAt, from, expiresAt, enteredAt }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -55,6 +58,7 @@ public struct PaneQueue: Codable, Equatable, Sendable {
             createdAt = try c.decode(Date.self, forKey: .createdAt)
             from = try c.decodeIfPresent(String.self, forKey: .from)
             expiresAt = try c.decodeIfPresent(Date.self, forKey: .expiresAt)
+            enteredAt = try c.decodeIfPresent(Date.self, forKey: .enteredAt)
             if let command = try c.decodeIfPresent(String.self, forKey: .command) {
                 text = command
                 isShellCommand = true
@@ -72,6 +76,7 @@ public struct PaneQueue: Codable, Equatable, Sendable {
             try c.encode(createdAt, forKey: .createdAt)
             try c.encodeIfPresent(from, forKey: .from)
             try c.encodeIfPresent(expiresAt, forKey: .expiresAt)
+            try c.encodeIfPresent(enteredAt, forKey: .enteredAt)
         }
     }
 
@@ -225,6 +230,17 @@ public struct PaneQueue: Codable, Equatable, Sendable {
     /// Instructions whose `expiresAt` has come.
     public func lapsed(now: Date) -> [Item] {
         items.filter { $0.expiresAt.map { $0 <= now } == true }
+    }
+
+    /// Return is about to be pressed for `id`.
+    public mutating func entered(id: String, at now: Date) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].enteredAt = now
+    }
+
+    /// After loading: what had its Return before cmds quit is over. Returns those instructions.
+    public mutating func endEntered(now: Date) -> [Item] {
+        items.filter { $0.enteredAt != nil }.compactMap { end(id: $0.id, .unconfirmed, now: now) }
     }
 
     /// Takes `id` out of the queue and records how it ended. nil when it does not wait.
