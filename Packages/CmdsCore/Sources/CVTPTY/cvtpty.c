@@ -7,9 +7,12 @@
 #include <pthread.h>
 #include <signal.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+int cmds_vt_shm_open(const char *name) { return shm_open(name, O_RDONLY, 0); }
 
 #if TARGET_OS_OSX
 
