@@ -6,11 +6,12 @@ import XCTest
 /// A session end to end (#1047 stage 3): /bin/sh on a pty, its output on the own terminal, keys typed through the
 /// key encoder, replies answered by the terminal.
 final class VTSessionTests: XCTestCase {
-    private func session(_ script: String, queue: DispatchQueue = .init(label: "test.delegate")) throws -> VTSession {
+    private func session(_ script: String, queue: DispatchQueue = .init(label: "test.delegate"),
+                         scrollbackLimit: Int = 10_000) throws -> VTSession {
         let pty = try VTPTY(executable: "/bin/sh", arguments: ["sh", "-c", script],
                             environment: ["PATH=/usr/bin:/bin", "LANG=en_US.UTF-8"], workingDirectory: nil,
                             size: VTPTYSize(rows: 6, columns: 30))
-        return VTSession(pty: pty, rows: 6, columns: 30, delegateQueue: queue)
+        return VTSession(pty: pty, rows: 6, columns: 30, scrollbackLimit: scrollbackLimit, delegateQueue: queue)
     }
 
     /// A program that sets mode 2026 and never unsets it holds the screen for a second.
@@ -194,7 +195,7 @@ final class VTSessionTests: XCTestCase {
             XCTAssertEqual(status, .signaled(SIGTERM))
             exited.fulfill()
         }
-        session.readQueue.sync { session.exitTold() }
+        session.parseQueue.sync { session.exitTold() }
         session.pty.signal(SIGTERM)
         withExtendedLifetime(session) { wait(for: [exited], timeout: 30) }
     }
@@ -208,11 +209,73 @@ final class VTSessionTests: XCTestCase {
         }
         session.start()
         let told = DispatchSemaphore(value: 0)
-        session.readQueue.async { told.signal(); session.exitTold() }
+        session.parseQueue.async { told.signal(); session.exitTold() }
         told.wait()
         XCTAssertTrue(session.send([0x0A]))
         wait(for: [exited], timeout: 30)
         XCTAssertTrue(session.withTerminal { $0.screen.text.contains("bye") }, "its output is shown first")
+    }
+
+    /// Nothing is lost or out of order, and the exit is told after the last of it: line by line (small pieces, parsed as
+    /// they are read) and through cat, which writes in large blocks (full pieces: reading runs ahead of parsing).
+    func testAFloodIsWholeAndParsedBeforeTheExit() throws {
+        for (script, lines) in [("/usr/bin/seq 1 5000; printf last", 5000), ("/usr/bin/seq 1 60000 | /bin/cat; printf last", 60_000)] {
+            let session = try session(script, scrollbackLimit: 70_000), exited = expectation(description: "exited")
+            session.onExit = { _ in exited.fulfill() }
+            session.start()
+            wait(for: [exited], timeout: 60)
+            let shown = session.withTerminal { $0.screen.scrollback.map(\.text) + $0.screen.text.split(separator: "\n").map(String.init) }
+            XCTAssertEqual(shown.count, lines + 1, script)
+            XCTAssertTrue(shown == (1...lines).map(String.init) + ["last"], script)
+        }
+    }
+
+    /// Letting go of a session in the middle of a flood ends it: the reader does not wait for a parser that is gone.
+    func testReleasedDuringAFlood() throws {
+        weak var released: VTSession?
+        try autoreleasepool {
+            let session = try session("exec /usr/bin/yes 0123456789")
+            released = session
+            session.start()
+            waitForScreen(session, "0123456789")
+            session.close()
+        }
+        let start = Date()
+        while released != nil, Date().timeIntervalSince(start) < 20 { usleep(10_000) }
+        XCTAssertNil(released)
+    }
+
+    /// The parser is called for the first piece only, again after it took all; nothing taken comes back.
+    func testArrivedOutputCallsTheParserOncePerTake() {
+        let arrived = VTArrivedOutput()
+        var parsed: [UInt8] = [9]
+        XCTAssertTrue(arrived.append([1]))
+        XCTAssertFalse(arrived.append([2]))
+        arrived.take(into: &parsed)
+        XCTAssertEqual(parsed, [1, 2])
+        XCTAssertTrue(arrived.append([3]))
+        arrived.take(into: &parsed)
+        XCTAssertEqual(parsed, [3])
+        arrived.take(into: &parsed)
+        XCTAssertEqual(parsed, [])
+    }
+
+    func testArrivedOutputKeepsItsOrderAndWaitsWhenFull() {
+        let arrived = VTArrivedOutput(), piece = 1000, pieces = 2000, appended = DispatchSemaphore(value: 0)
+        DispatchQueue(label: "test.reader").async {
+            for i in 0..<pieces { _ = arrived.append([UInt8](repeating: UInt8(i % 251), count: piece)[...]) }
+            appended.signal()
+        }
+        XCTAssertEqual(appended.wait(timeout: .now() + 0.3), .timedOut, "it waits for room")
+        var parsed: [UInt8] = [], all: [UInt8] = []
+        let start = Date()
+        while all.count < piece * pieces, Date().timeIntervalSince(start) < 20 {
+            arrived.take(into: &parsed)
+            XCTAssertLessThan(parsed.count, VTArrivedOutput.limit + piece)
+            all += parsed
+        }
+        XCTAssertEqual(appended.wait(timeout: .now() + 5), .success)
+        XCTAssertTrue(all == (0..<pieces).flatMap { [UInt8](repeating: UInt8($0 % 251), count: piece) })
     }
 
     func testStartTwiceAndCallbacksFromAnyThread() throws {

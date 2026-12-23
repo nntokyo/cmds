@@ -6,9 +6,10 @@ import Foundation
 /// (`VTPTY`), its output fed to a `VTTerminal`, the terminal's replies written back, and the view's input (keys,
 /// mouse, paste, focus) encoded for the program.
 ///
-/// Thread-safe. Output is read on a queue of its own. Replies and input are written on another, in the order they
-/// were made (so a program that is not reading its input never stops the reading, and a caller never waits for the
-/// program). The callbacks run in order on `delegateQueue`.
+/// Thread-safe. Output is read on one queue and parsed on another, so a program that writes a lot goes on writing
+/// meanwhile. Replies and input are written on a third, in the order they were made (so a program that is not reading its
+/// input never stops the reading, and a caller never waits for the program). The callbacks run in order on
+/// `delegateQueue`.
 public final class VTSession: @unchecked Sendable {
     public let pty: VTPTY
     /// Called with what the program asked of the host besides drawing (replies are already answered).
@@ -44,11 +45,14 @@ public final class VTSession: @unchecked Sendable {
     /// Events the delegate queue has not been given yet, and whether a call for them (and `onOutput`) is on its way.
     private var undelivered: [VTEvent] = []
     private var notified = false
-    /// When mode 2026 was last set, and whether a check for its end is on its way; on the read queue only.
+    /// When mode 2026 was last set, and whether a check for its end is on its way; on the parse queue only.
     private var heldSince = DispatchTime.now()
     private var endsHold = false
-    /// Not private: the tests call `exitTold` on it.
-    let readQueue = DispatchQueue(label: "cmds.vt.session.read")
+    /// Reads the pty: macOS hands out 1 KB at a time, and a program that writes a lot waits for each, so parsing is left
+    /// to `parseQueue` then. A smaller piece is all there was, and this waits until it is parsed (`readAvailable`).
+    private let readQueue = DispatchQueue(label: "cmds.vt.session.read")
+    /// Parses what arrived and watches for the program's end. Not private: the tests call `exitTold` on it.
+    let parseQueue = DispatchQueue(label: "cmds.vt.session.parse")
     private let writeQueue = DispatchQueue(label: "cmds.vt.session.write")
     /// Serial, so callbacks keep their order even when the caller's queue is concurrent.
     private let delegateQueue: DispatchQueue
@@ -56,10 +60,15 @@ public final class VTSession: @unchecked Sendable {
     private var processSource: DispatchSourceProcess?
     private var started = false
     /// What was read last; on the read queue only.
-    private var buffer = [UInt8](repeating: 0, count: 65_536)
-    /// The pty reported its end (only read on `readQueue`).
+    private var buffer = [UInt8](repeating: 0, count: 4096)
+    /// The pty reported its end; on the read queue only.
     private var outputEnded = false
-    private var exited = false
+    /// Read and not parsed yet.
+    private let arrived = VTArrivedOutput()
+    /// What is being parsed; on the parse queue only.
+    private var parsing: [UInt8] = []
+    /// The program ended and its last output is being read; on the parse queue only.
+    private var ending = false
     /// The find bar's search (`VTSession+Search.swift`), run on a queue of its own.
     let searchRunner = VTSearchRunner()
 
@@ -83,7 +92,7 @@ public final class VTSession: @unchecked Sendable {
             guard !started else { return nil }
             started = true
             let source = DispatchSource.makeReadSource(fileDescriptor: pty.masterFD, queue: readQueue)
-            let process = DispatchSource.makeProcessSource(identifier: pty.pid, eventMask: .exit, queue: readQueue)
+            let process = DispatchSource.makeProcessSource(identifier: pty.pid, eventMask: .exit, queue: parseQueue)
             self.source = source
             processSource = process
             return (source, process)
@@ -96,7 +105,7 @@ public final class VTSession: @unchecked Sendable {
         source.resume()
         process.resume()
         // It may have ended before the process source was watching.
-        readQueue.async { [weak self] in self?.programEnded() }
+        parseQueue.async { [weak self] in self?.programEnded() }
     }
 
     deinit {
@@ -106,7 +115,8 @@ public final class VTSession: @unchecked Sendable {
 
     // MARK: Output
 
-    /// Reads what is there and feeds it to the terminal; false at the end of the output (or nothing read).
+    /// Reads one piece of what is there for the parser; false at the end of the output (or nothing read). On the read
+    /// queue; waits there while much is still to be parsed, so a program that never stops writing does not fill the memory.
     private func readAvailable() -> Bool {
         guard !outputEnded else { return false }
         let count = read(pty.masterFD, &buffer, buffer.count)
@@ -117,9 +127,38 @@ public final class VTSession: @unchecked Sendable {
             lock.withLock { source }?.cancel()
             return false
         }
+        guard arrived.append(buffer[0..<count]) else { return true }
+        if count < Self.fullPiece {
+            // All there was: the program is not waiting for room. Parsed on this thread, without the cost of waking another.
+            parseQueue.sync { parseArrived() }
+        } else {
+            parseQueue.async { [weak self] in self?.parseArrived() }
+        }
+        return true
+    }
+
+    /// Parses everything that arrived, a piece at a time so that others get the terminal in between. On the parse queue.
+    private func parseArrived() {
+        arrived.take(into: &parsing)
+        var start = 0
+        while start < parsing.count {
+            let end = min(start + Self.parsedAtOnce, parsing.count)
+            parse(parsing[start..<end])
+            start = end
+        }
+        // A flood's memory is not kept by every pane that had one.
+        if parsing.count > Self.parsedAtOnce { parsing = [] }
+    }
+
+    /// The most macOS hands out of a pty at a time; there is more after such a piece.
+    private static let fullPiece = 1024
+    /// Under a millisecond of work under the lock.
+    private static let parsedAtOnce = 65_536
+
+    private func parse(_ bytes: ArraySlice<UInt8>) {
         let (notifies, held): (Bool, Bool) = lock.withLockAfterOthers {
             let starts = terminal.synchronizedOutputStarts
-            for event in terminal.feed(buffer[0..<count]) {
+            for event in terminal.feed(bytes) {
                 // Queued under the lock, so a reply goes out before input encoded after the bytes that asked.
                 if case .reply(let bytes) = event { enqueueWrite(bytes) } else { undelivered.append(event) }
             }
@@ -132,7 +171,7 @@ public final class VTSession: @unchecked Sendable {
             heldSince = .now()
             if !endsHold { endSynchronizedOutputLater() }
         }
-        guard notifies else { return true }
+        guard notifies else { return }
         // One call for all the output that comes until it runs, so a flood does not pile up on the main thread.
         delegateQueue.async { [weak self] in
             guard let self else { return }
@@ -143,7 +182,6 @@ public final class VTSession: @unchecked Sendable {
             if !events.isEmpty { onEvents?(events) }
             onOutput?()
         }
-        return true
     }
 
     /// Mode 2026 holds the screen for a second at most from when it was last set (libghostty's `sync_reset_ms`). One
@@ -151,7 +189,7 @@ public final class VTSession: @unchecked Sendable {
     private func endSynchronizedOutputLater() {
         endsHold = true
         let end = heldSince + .seconds(1)
-        readQueue.asyncAfter(deadline: end) { [weak self] in
+        parseQueue.asyncAfter(deadline: end) { [weak self] in
             guard let self else { return }
             endsHold = false
             let isLast = heldSince + .seconds(1) <= end
@@ -167,29 +205,34 @@ public final class VTSession: @unchecked Sendable {
 
     /// The process source told the end, which it does once, and maybe before the program can be reaped (#1213): a
     /// moment before, or, when it began to watch a program already ending, as long as that program waits for its
-    /// output to be read. That is read on this queue, so this asks again and never waits. On the read queue only.
+    /// output to be read. So this asks again and never waits. On the parse queue only.
     /// Nobody gets `onExit` when something else reaped the program (`VTPTY.isLost`).
     func exitTold(askAgainAfter milliseconds: Int = 5) {
         programEnded()
-        guard !lock.withLock({ exited }), !pty.isLost else { return }
-        readQueue.asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { [weak self] in
+        guard !ending, !pty.isLost else { return }
+        parseQueue.asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { [weak self] in
             self?.exitTold(askAgainAfter: min(milliseconds * 2, 500))
         }
     }
 
-    /// The program's process ended (or a check found it ended): its output so far is read, then `onExit`.
+    /// The program's process ended (or a check found it ended): its output so far is read and parsed, then `onExit`.
     private func programEnded() {
-        guard !lock.withLock({ exited }), let status = pty.exitStatus() else { return }
-        // What it wrote before it ended is still in the pty.
-        while !outputEnded {
-            var pending = pollfd(fd: pty.masterFD, events: Int16(POLLIN), revents: 0)
-            guard poll(&pending, 1, 0) > 0, pending.revents & Int16(POLLIN | POLLHUP) != 0, readAvailable() else { break }
+        guard !ending, let status = pty.exitStatus() else { return }
+        ending = true
+        // Never waited for here: the read queue may be waiting for this one to parse.
+        readQueue.async { [self] in
+            // What it wrote before it ended is still in the pty.
+            while !outputEnded {
+                var pending = pollfd(fd: pty.masterFD, events: Int16(POLLIN), revents: 0)
+                guard poll(&pending, 1, 0) > 0, pending.revents & Int16(POLLIN | POLLHUP) != 0, readAvailable() else { break }
+            }
+            parseQueue.async { [self] in tellExit(status) }
         }
-        let process: DispatchSourceProcess? = lock.withLock {
-            exited = true
-            return processSource
-        }
-        process?.cancel()
+    }
+
+    /// All the program wrote is parsed.
+    private func tellExit(_ status: VTPTY.ExitStatus) {
+        lock.withLock { processSource }?.cancel()
         delegateQueue.async { [weak self] in
             guard let self else { return }
             lock.withLock { self._onExit }?(status)
