@@ -55,7 +55,7 @@ public enum VTWidth {
         return UInt8(lookUpWidth(of: scalar)) | (joins ? 0 : 4)
     }
 
-    private static func lookUpWidth(of scalar: Unicode.Scalar) -> Int {
+    static func lookUpWidth(of scalar: Unicode.Scalar) -> Int {
         let v = scalar.value
         if isControl(scalar) { return 0 }
         if contains(VTWidthTables.zeroWidth, v) { return 0 }
@@ -70,12 +70,17 @@ public enum VTWidth {
         // ASCII never does, and most text is ASCII: no table is looked up for it.
         if v < 0x7F || isControl(scalar) { return false }
         if v < 0x10000, basicPlane[Int(v)] & 4 != 0 { return false }
+        return lookUpExtends(scalar, first: first, last: last, count: cluster.count)
+    }
+
+    static func lookUpExtends(_ scalar: Unicode.Scalar, first: Unicode.Scalar, last: Unicode.Scalar, count: Int) -> Bool {
+        let v = scalar.value
         // A skin-tone modifier only right after a modifier base (not after a ZWJ).
         if isModifier(scalar) { return contains(VTWidthTables.emojiModifierBase, last.value) }
         // A pictograph after a ZWJ, when the cluster started with one (GB11).
         if last.value == 0x200D, isPictograph(scalar) { return isPictograph(first) }
         // The second regional indicator of a flag (GB12/13): only pairs.
-        if isRegional(scalar) { return cluster.count == 1 && isRegional(first) }
+        if isRegional(scalar) { return count == 1 && isRegional(first) }
         // Hangul medial and final jamo only inside a syllable (GB6-GB8).
         if let joins = hangulJoins(scalar, after: last) { return joins }
         // Format characters other than joiners and tags break (GB4/GB5).

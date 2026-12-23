@@ -32,7 +32,55 @@ final class VTPackedRowTests: XCTestCase {
         XCTAssertTrue(_isPOD(VTCell.self), "no reference to count for each cell")
     }
 
-    /// Text in runs is what it is one byte at a time, whatever is under it and wherever the reads are cut.
+    /// A full table knows its clusters still, and takes no new ones.
+    func testAFullTableOfClusters() {
+        let table = VTCellText.Clusters(limit: 2)
+        XCTAssertEqual(table.index(of: ["e", "\u{301}"]), 0)
+        XCTAssertEqual(table.index(of: ["a", "\u{301}"]), 1)
+        XCTAssertNil(table.index(of: ["o", "\u{301}"]))
+        XCTAssertEqual(table.index(of: ["e", "\u{301}"]), 0)
+        XCTAssertEqual(table.text(1), "a\u{301}")
+    }
+
+    /// The table of widths and joining says what looking each character up says.
+    func testTheTableOfWidths() {
+        for value in UInt32(0xA0)..<0x10000 {
+            guard let scalar = Unicode.Scalar(value) else { continue }
+            XCTAssertEqual(VTWidth.width(of: scalar), VTWidth.lookUpWidth(of: scalar), "\(value)")
+            for before in ["a", "\u{AC00}", "\u{1100}", "\u{200D}", "\u{1F468}", "\u{2764}"] as [Unicode.Scalar] {
+                XCTAssertEqual(VTWidth.extends(scalar, cluster: ["\u{2764}", before]),
+                               VTWidth.lookUpExtends(scalar, first: "\u{2764}", last: before, count: 2), "\(value)")
+            }
+        }
+    }
+
+    /// Text in runs is what it is character by character, whatever state the screen is in.
+    func testRunsAreTheirCharacters() {
+        let states = ["", "\u{1B}[3;5H", "\u{1B}[6;11H.", "\u{1B}[?7l\u{1B}[2;9H", "\u{1B}[4h", "\u{1B}(0", "\u{1B}N", "\u{1B}[?69h\u{1B}[3;8s\u{1B}[6;5H",
+                      "\u{1B}[?69h\u{1B}[3;8s\u{1B}[6;10H", "\u{1B}[31;44m\u{1B}]8;;http://a/\u{7}", "\u{1B}]133;A\u{7}\u{1B}[6;8H",
+                      "\u{1B}[H" + String(repeating: "日本", count: 14) + "\u{1B}[1;2H", "\u{1B}[2;5r\u{1B}[5;9H"]
+        for state in states {
+            for text in ["a", "`q~ ", "0123456789", String(repeating: "abcdefg ", count: 12)] {
+                var terminal = VTTerminal(rows: 6, columns: 11, scrollbackLimit: 20)
+                terminal.feed(Array(state.utf8))
+                var run = terminal.screen, single = terminal.screen
+                Array(text.utf8).withUnsafeBufferPointer { run.printASCII($0) }
+                for byte in text.utf8 { single.printScalar(single.charset.map(Unicode.Scalar(byte))) }
+                // What follows depends on what was kept of the last character.
+                run.printScalar("\u{301}")
+                run.repeatLast(2)
+                single.printScalar("\u{301}")
+                single.repeatLast(2)
+                let name = (state + "|" + text).debugDescription
+                XCTAssertEqual(run.grid, single.grid, name)
+                XCTAssertEqual(Array(run.scrollback), Array(single.scrollback), name)
+                XCTAssertEqual([run.cursorRow, run.cursorColumn, run.pendingWrap ? 1 : 0],
+                               [single.cursorRow, single.cursorColumn, single.pendingWrap ? 1 : 0], name)
+            }
+        }
+    }
+
+    /// Text comes out the same wherever the reads are cut.
     func testRunsOfText() {
         let parts = ["\u{1B}[3;1H日本語日本語日本語", "\u{1B}[3;2Hab", "\u{1B}[?7labcdefghijklmnopqrstuvwxyz\u{1B}[?7h", "\r\nabcdefghijklmnopqrstuvwxyz",
                      "\u{1B}[4hins\u{1B}[4l", "\u{1B}(0qqx\u{1B}(Bq\u{1B}Nq", "e\u{301}x\u{301}", "\u{1B}[?69h\u{1B}[3;8sabcdefghijk\u{1B}[?69l", "ab\u{1B}[5b"]

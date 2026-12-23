@@ -8,9 +8,11 @@ background instance, one engine after the other, with CMDS_TERMINAL_MEASURE=1: b
 behind others. One JSON line a run goes to OUT.jsonl, the medians with their ranges are printed. The instances are stopped
 and their folders removed.
 
-  flood, log  wall and CPU seconds of the app until the shell is back and the screen has settled: `seq 1 2000000`, and
-              `git log -p` of 300 commits of this repository with colours, from a file
-  idle        CPU milliseconds a second of a terminal nothing happens in, with a blinking cursor and with a steady one
+  flood, log  seconds until the shell is back, and CPU seconds of the app until a second later: `seq 1 2000000`, and
+              `git log -p` of 300 commits of this repository with colours, from a file; for the first also the images
+              shown a second meanwhile
+  idle        CPU milliseconds a second of a terminal nothing happens in, with a blinking cursor and with a steady one,
+              and the images shown a second (none, or the cursor did blink)
   latency     milliseconds from a key's `keyDown` to other pixels on the view's layer, the program being `cat`
   memory      megabytes of footprint a pane, over 8 panes: empty, and after 20,000 lines of output
 """
@@ -19,6 +21,7 @@ import importlib.util
 import json
 import os
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -104,16 +107,18 @@ def measure(app, engine, only, log, blinks):
             time.sleep(5)
             before = cpu(pid)
             time.sleep(IDLE)
-            result["idle_blinking_ms_per_s" if blinks else "idle_steady_ms_per_s"] = (cpu(pid) - before) / IDLE * 1000
+            name = "idle_blinking" if blinks else "idle_steady"
+            result[f"{name}_ms_per_s"] = (cpu(pid) - before) / IDLE * 1000
+            result[f"{name}_frames_per_s"] = rpc(sock, "debug.terminal_frames", {"pane": pane, "seconds": 5})["frames"] / 5
         if blinks:
             return result
         if "latency" in only:
             type_line(sock, pane, "clear; cat")
             time.sleep(1)
             answer = rpc(sock, "debug.terminal_latency", {"pane": pane, "count": 60, "gap_ms": 100})
-            times = sorted(answer["ms"])
-            result["latency_ms"] = statistics.median(times)
-            result["latency_p95_ms"] = times[int(len(times) * 0.95)]
+            if times := sorted(answer["ms"]):
+                result["latency_ms"] = statistics.median(times)
+                result["latency_p95_ms"] = times[int(len(times) * 0.95)]
             result["latency_missed"] = answer["missed"]
             rpc(sock, "pane.send_text", {"pane": pane, "text": "\n\x04"})
             time.sleep(0.5)
@@ -121,7 +126,9 @@ def measure(app, engine, only, log, blinks):
             if name in only:
                 for key, value in work(sock, pid, pane, command, folder).items():
                     result[f"{name}_{key}"] = value
-                # The frames are counted in a run of their own: looking costs time.
+                if name == "log":
+                    continue  # over too soon to count images
+                # The images are counted in a run of their own: looking costs time.
                 done = os.path.join(folder, "again")
                 type_line(sock, pane, f"for i in 1 2 3 4 5 6 7 8 9; do {command}; done; touch {done}")
                 result[f"{name}_frames_per_s"] = rpc(sock, "debug.terminal_frames", {"pane": pane, "seconds": 2})["frames"] / 2
@@ -162,6 +169,7 @@ def main():
     if why := screens.refuse(app):
         print(why, file=sys.stderr)
         return 2
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # the instances are stopped then too
     folder = tempfile.mkdtemp(prefix="cmds-vt-log-")
     log, results = os.path.join(folder, "log"), {"ghostty": [], "cmds": []}
     try:
@@ -179,10 +187,10 @@ def main():
                     f.write(line + "\n")
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-    for key in dict.fromkeys(k for r in results["ghostty"] for k in r):
+    for key in dict.fromkeys(k for r in results["ghostty"] + results["cmds"] for k in r):
         row = []
         for engine in results:
-            values = [r[key] for r in results[engine] if key in r]
+            values = [r[key] for r in results[engine] if key in r] or [float("nan")]
             row.append(f"{engine} {statistics.median(values):9.2f} ({min(values):.2f}-{max(values):.2f})")
         print(f"{key:24} {'   '.join(row)}")
     return 0
