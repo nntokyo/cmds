@@ -676,7 +676,7 @@ final class VTSessionSelectionTests: XCTestCase {
         XCTAssertEqual(session.selectWord(at: VTSelection.Point(row: 0, column: 7)).map { session.text(of: $0) },
                        "world")
         XCTAssertEqual(session.selectionText(), "world")
-        session.adjustSelection(.down)
+        _ = session.perform(.adjust(.down))
         XCTAssertEqual(session.selectionText(), "world\nsecond line")
         XCTAssertNotNil(session.selectLine(at: VTSelection.Point(row: 1, column: 0)))
         XCTAssertEqual(session.selectionText(), "second line")

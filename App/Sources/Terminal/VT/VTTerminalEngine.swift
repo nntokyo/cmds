@@ -227,6 +227,9 @@ final class VTTerminalSurface: TerminalSurface {
         delegate?.terminalSurfaceDidReceiveKeyInput(self)
     }
 
+    /// ⌘E: the find bar with the selected text.
+    func requestSearch(_ text: String) { delegate?.terminalSurface(self, didRequestSearch: text) }
+
     /// ⌘-click on a link: true when the pane opened it (a file path in a preview pane, a server's localhost).
     func openLink(_ link: String) -> Bool {
         guard !closed else { return false }
