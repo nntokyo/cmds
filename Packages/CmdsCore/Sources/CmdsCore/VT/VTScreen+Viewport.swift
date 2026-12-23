@@ -130,7 +130,7 @@ extension VTScreen {
         return found
     }
 
-    private func prompt(_ row: Int) -> VTRowPrompt { screenRow(row).prompt }
+    private func prompt(_ row: Int) -> VTRowPrompt { rowPrompt(row) }
 
     /// `PromptIterator.nextRightDown` without a limit: the first row of the next prompt at or below `from`, and
     /// where to go on from.
