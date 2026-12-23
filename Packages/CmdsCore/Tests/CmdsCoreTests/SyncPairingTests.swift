@@ -76,4 +76,18 @@ final class SyncPairingTests: XCTestCase {
         XCTAssertEqual(jittered.nextDelay(random: 0), 8, accuracy: 1e-9)
         XCTAssertEqual(jittered.nextDelay(random: 1), 12, accuracy: 1e-9)
     }
+
+    func testAMacThatEndsEachConnectionIsAskedLessOften() {
+        var backoff = SyncBackoff(jitter: 0)
+        var delays: [TimeInterval] = []
+        for _ in 0..<10 {
+            backoff.ended(after: 0.1)
+            delays.append(backoff.nextDelay())
+        }
+        XCTAssertEqual(delays.last, backoff.cap)
+        backoff.ended(after: nil)
+        XCTAssertEqual(backoff.nextDelay(), backoff.cap)
+        backoff.ended(after: SyncBackoff.steadyTime)
+        XCTAssertEqual(backoff.nextDelay(), backoff.base)
+    }
 }

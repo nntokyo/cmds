@@ -847,7 +847,7 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Energy saver shutting down an idle device (`FailedShutdowns`) | 20 minutes without use | 3 shutdowns that failed in a row, 20 minutes apart; the device then stays on, as the device list shows (each failure is in the log) | a device command that uses it |
 | Device live view | a capture that failed | 5 in a row, or the device stopped | Resume, or the file opened again |
 | Update check (`Updater`) | a background check that failed without a network | 8, 15 minutes apart | the next daily check |
-| Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay: for 60 s) |
+| Relay, Bluetooth, phone connection | the connection lost, or advertising failed | no count: the wait grows to 5 minutes, 30 minutes, 30 s | connected (relay, phone: for 60 s) |
 
 Where a count alone does not end it, on purpose: with somebody at the Mac, reloads go on at 3 a minute at most (cmds
 cannot tell the server's writes from an editor's), a page that crashes less than once an hour is loaded again each time, a
