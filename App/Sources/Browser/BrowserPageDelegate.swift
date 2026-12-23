@@ -7,7 +7,28 @@ import CmdsCore
 /// One `PageWindowGuard` for a page and the panes and pop-ups opened from it.
 @MainActor
 final class PageWindowChain {
-    var rule = PageWindowGuard()
+    private var rule = PageWindowGuard()
+    /// The pane that shows that no more windows are opened.
+    private weak var told: BrowserPane?
+
+    /// A page asks for a window, or for another app with a link: whether it may.
+    func opens(_ url: URL?, for pane: BrowserPane?) -> Bool {
+        guard case .refuse(let first) = rule.opens() else { return true }
+        pane?.noteConsole(.dialog, level: .warn, "not opened: this page and those it opened asked for \(PageWindowGuard.maxInARow) "
+                          + "windows in a row by themselves. A click or key in the page, browser.click or browser.navigate allows them again", url: url)
+        if first, let pane, pane.noticeMayGo {
+            pane.showNotice(.windowsHeld)
+            told = pane
+        }
+        return false
+    }
+
+    /// A person, or an agent for them, clicked, typed or loaded an address.
+    func acted() {
+        rule.acted()
+        if case .windowsHeld? = told?.noticeBanner?.notice { told?.showNotice(nil) }
+        told = nil
+    }
 }
 
 /// What a browser pane's pages may ask of the app (#235; docs/guide/workspaces-and-panes.md "Pop-ups, dialogs and
@@ -137,10 +158,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
                                                url: navigationAction.request.url,
                                                paneOnScreen: Self.isOnScreen(webView.window),
                                                canOpenPane: pane?.onOpenInNewPane != nil)
-        if decision != .refuse, case .refuse(let first) = windowChain.rule.opens() {
-            if first { tellWindowsHeld(url: navigationAction.request.url) }
-            return nil
-        }
+        if decision != .refuse, !windowChain.opens(navigationAction.request.url, for: pane) { return nil }
         switch decision {
         case .newPane(let url):
             guard let opened = pane?.onOpenInNewPane?(url) else {
@@ -157,12 +175,6 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         case .popup:
             return openPopup(configuration: configuration, features: windowFeatures, from: webView)
         }
-    }
-
-    private func tellWindowsHeld(url: URL?) {
-        pane?.showNotice(.windowsHeld)
-        pane?.noteConsole(.dialog, level: .warn, "the page opened \(PageWindowGuard.maxInARow) windows in a row without a click; "
-                          + "no more are opened until someone clicks or types in it", url: url)
     }
 
     private func openPopup(configuration: WKWebViewConfiguration, features: WKWindowFeatures,
@@ -354,7 +366,7 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
     /// (a dialog the user opens afterwards shows as usual).
     func agentClicking(for seconds: TimeInterval?) {
         agentClickUntil = seconds.map { Date().addingTimeInterval($0) }
-        if seconds != nil { windowChain.rule.acted() }
+        if seconds != nil { windowChain.acted() }
     }
 
     /// Takes back files waiting for a dialog (the pane closes, a new upload).
@@ -371,7 +383,9 @@ final class BrowserPageDelegate: NSObject, WKUIDelegate, WKNavigationDelegate {
         // `mailto:`, `tel:`…: a link the user follows goes to the app that handles it; WebKit cannot load them (#338).
         if let url = navigationAction.request.url, !BrowserAddress.loadsInPane(url),
            !WKWebView.handlesURLScheme(url.scheme ?? "") {
-            if BrowserAddress.opensExternally(url), navigationAction.navigationType == .linkActivated {
+            // A script can follow such a link too, again and again.
+            if BrowserAddress.opensExternally(url), navigationAction.navigationType == .linkActivated,
+               windowChain.opens(url, for: pane) {
                 NSWorkspace.shared.open(url)
             }
             return decisionHandler(.cancel)

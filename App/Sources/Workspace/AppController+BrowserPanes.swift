@@ -105,6 +105,7 @@ extension AppController {
     func browserNavigate(paneID: String, url: String) async throws -> (problem: String?, url: String?, title: String) {
         let browser = try browser(paneID: paneID)
         let failed = browser.loadFailure
+        browser.pageDelegate.windowChain.acted()
         guard try browser.navigate(to: url) else { return (nil, url, "") }
         // The notice of an earlier failure goes once this load starts (`pageDidStartLoading`); a moment later than this,
         // so it would read as this load's failure.

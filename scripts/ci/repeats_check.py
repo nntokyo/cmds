@@ -33,7 +33,7 @@ GUARDS = [
     ("App/Sources/Browser/BrowserPane+LoadErrors.swift", "record.value.reloads(at:", "testAPageThatCrashesIsNotReloadedForEver"),
     ("App/Sources/Devices/DeviceService.swift", "failedShutdowns.triesAgain(", "testADeviceThatCannotBeShutDownIsLeftAlone"),
     ("App/Sources/Devices/DeviceService.swift", "self.shutdown(id, used: false)", "testADeviceThatCannotBeShutDownIsLeftAlone"),
-    ("App/Sources/Browser/BrowserPageDelegate.swift", "windowChain.rule.opens()", "testAPageThatOpensItselfStops"),
+    ("App/Sources/Browser/BrowserPageDelegate.swift", "rule.opens()", "testAPageThatOpensItselfStops"),
     ("App/Sources/Assistant/AssistantListener.swift", "guard restarts.allow(at:", "testAMicrophoneThatKeepsStoppingIsNotRestartedForEver"),
     ("Packages/CmdsCore/Sources/CmdsCore/Files/S3/S3Client.swift", "pages.next(after:", "testAListThatNeverEndsStops"),
     ("App/Sources/Stall/ContextWatchRunner.swift", "ContextWatch.shouldCompact(", "testCompactionsThatDoNotHelpEnd"),

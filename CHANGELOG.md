@@ -31,7 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Assistant (#1232): a microphone that kept stopping every few seconds was started again without an end, and one that
-  stopped more often was left off without a word. After 10 restarts in a row the assistant pauses and says why.
+  stopped more often was left off without a word. After 5 restarts in 10 seconds, or 10 in a row less than a minute apart,
+  the assistant pauses and Settings › Assistant says why. Resume works after a microphone that could not be started, and
+  the reason goes away with it.
 - S3 (#1232): listing a bucket ends with an error when the server repeats a page of its list; it went on without an end.
 - Waits without an end (#1229, all places in the code that act later or again are now looked at one by one):
   - Converting a GIF in the video editor could wait forever after the writer failed (a full disk), and later exports with it.
@@ -39,7 +41,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - A timer went on after the video editor closed while an export was starting, and after the last SSH files connection.
   - An agent's resume that waits for a prompt is looked at every 2 seconds after the first minute (every 0.4 before).
 - Browser panes (#1230): a page that opened itself in a new window or tab when it loaded could go on without an end. After 10
-  in a row without a click or key in the page, cmds opens no more and says so in the pane; a click allows them again.
+  in a row without a click or key in the page, cmds opens no more and says so in the pane; a click allows them again. Links to other apps
+  (`mailto:`) that a page follows by itself count too.
 - Claude accounts (#1216): a limit message left on the screen of an idle pane was taken for a new limit after 5 hours, and
   its "resets 3pm" for tomorrow's 3 pm: cmds then showed the account as limited, offered another account (or switched to
   it, with automatic switching) and held the pane's queue. A line already handled now counts again only when

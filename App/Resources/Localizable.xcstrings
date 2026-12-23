@@ -3167,7 +3167,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このページは自分で新しいウィンドウを開き続けるため、cmds は開くのを止めました。ページをクリックすると、また開けます。"
+            "value": "このページが自動で新しいウィンドウを開き続けるため、cmds はこれ以上開きません。ページをクリックすると、また開けるようになります。"
           }
         }
       }
@@ -18043,13 +18043,13 @@
         }
       }
     },
-    "The microphone keeps stopping, so cmds no longer starts it by itself. Check the microphone, then resume.": {
+    "The microphone keeps stopping or changing, so cmds no longer starts it by itself. Check the microphone, then resume.": {
       "comment": "assistant problem (#1232)",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マイクが何度も止まるため、cmds は自動で再開するのをやめました。マイクを確認してから再開してください。"
+            "value": "マイクが何度も止まる、または切り替わるため、cmds は自動で再開するのをやめました。マイクを確認してから再開してください。"
           }
         }
       }
