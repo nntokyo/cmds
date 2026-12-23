@@ -122,6 +122,10 @@ public final class VTScreenRenderer: @unchecked Sendable {
         /// Which of `imagesMade` it is.
         var number: Int
     }
+    /// The state is looked at again soon, as the last image shows the lock of a password prompt.
+    private var watchesPrompt = false
+    /// What the last image was made with.
+    private var shownOptions: Options?
     /// Frames in a row the GPU could not make.
     private var failures = 0
     private var drawn: (colors: VTColorScheme, rows: [VTRowBuilder.Row], drawings: [VTRowDrawing])?
@@ -168,7 +172,9 @@ public final class VTScreenRenderer: @unchecked Sendable {
             wanted = nil
             releases += 1
         }
-        Self.queue.async { (self.surfaces, self.last, self.drawn, self.kept) = ([], nil, nil, []) }
+        Self.queue.async {
+            (self.surfaces, self.last, self.drawn, self.kept, self.shownOptions) = ([], nil, nil, [], nil)
+        }
     }
 
     private func drawWanted() {
@@ -208,8 +214,26 @@ public final class VTScreenRenderer: @unchecked Sendable {
                     self.kept.removeAll { $0.state != shown.state || $0.image.surface === shown.image.surface }
                     self.kept = self.kept.suffix(1) + [shown]
                 }
+                if self.lock.withLock({ self.releases == releases }) {
+                    self.shownOptions = shown.options
+                    if shown.state.readsPassword { self.watchPrompt() }
+                }
                 self.drawWanted()
             }
+        }
+    }
+
+    /// A program shows its keys again without a word, and may stay silent: the lock must not stay (`termio/Exec.zig`
+    /// asks as often, all the time).
+    private func watchPrompt() {
+        guard !watchesPrompt else { return }
+        watchesPrompt = true
+        Self.queue.asyncAfter(deadline: .now() + .milliseconds(200)) { [weak self] in
+            guard let self else { return }
+            watchesPrompt = false
+            guard let options = shownOptions else { return }
+            // An image being made may have other options, and may have read the state before it changed.
+            if session.drawingState.readsPassword || lock.withLock({ self.isBusy }) { watchPrompt() } else { draw(options) }
         }
     }
 

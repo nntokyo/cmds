@@ -260,8 +260,11 @@ final class VTScreenRendererTests: XCTestCase {
         feed("\u{1B}[?25l")
         let always = try await draw()
         XCTAssertEqual(always, lock, "not focused, hidden and blinking too")
+        // It goes without a word of the program.
+        let count = images.count
         setEcho(true)
-        let hidden = try await draw()
+        try await wait(for: count + 1)
+        let hidden = bytes(try XCTUnwrap(images.last).surface)
         XCTAssertNotEqual(hidden, lock)
         XCTAssertNotEqual(hidden, block)
     }
@@ -440,6 +443,10 @@ final class VTScreenRendererTests: XCTestCase {
         XCTAssertEqual(try sides(.extend, all + "\u{1B}[H\u{1B}[m "), [true, false, true])
         XCTAssertEqual(try sides(.extend, all + "\u{1B}[4;1H\u{1B}[48;2;20;24;30m "), [true, true, false])
         XCTAssertEqual(try sides(.always, all + "\u{1B}[H\u{1B}[m "), [true, true, true])
+        // Text being composed is not the row's.
+        options.composing = "あ"
+        XCTAssertEqual(try sides(.extend, all + "\u{1B}[4;1H"), [true, true, true])
+        options.composing = ""
         // A prompt, and a Powerline shape.
         XCTAssertEqual(try sides(.extend, all + "\u{1B}[H\u{1B}]133;A\u{07}"), [true, false, true])
         feed("\u{1B}c")

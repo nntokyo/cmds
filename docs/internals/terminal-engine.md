@@ -396,7 +396,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    images of both engines are the same to the pixel (`CONFIG=` of the comparison script).
 
    At a password prompt (the program reads lines and does not show them) the cursor is a lock. That is asked for with
-   each image, not five times a second as there: with a cursor that does not blink, it shows with the next output.
+   each image, and five times a second only while the lock shows: with a cursor that does not blink, it comes with the
+   next output. There it is asked for all the time, but not while the terminal has no focus.
 
    Not yet in the renderer: `font-style`, `font-synthetic-style`, `font-variation`, `font-codepoint-map` and the `adjust-`
    keys, `font-thicken`, `font-feature` and `font-shaping-break`, background images and opacity, `window-colorspace`,

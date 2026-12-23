@@ -94,6 +94,8 @@ public final class VTRowBuilder {
         public var isPrompt = false
         /// Columns of text being composed: no selection, hit or link shows there.
         private(set) var composed: Range<Int>?
+        /// The terminal's own cells, while text is composed over them.
+        fileprivate var terminalCells: [VTCell]?
 
         public struct Hit: Equatable, Sendable {
             public var columns: Range<Int>
@@ -129,7 +131,7 @@ public final class VTRowBuilder {
             }
             guard !composed.isEmpty else { return nil }
             let first = min(max(column, 0), cells.count - composed.count)
-            let range = first..<first + composed.count
+            let range = first..<first + composed.count, original = cells
             // No half of a wide character beside it.
             func blank(_ column: Int) {
                 var blank = VTCell.blank
@@ -139,6 +141,7 @@ public final class VTRowBuilder {
             if first > 0, cells[first].isWideTail { blank(first - 1) }
             if range.upperBound < cells.count, cells[range.upperBound].isWideTail { blank(range.upperBound) }
             cells.replaceSubrange(range, with: composed.reversed())
+            terminalCells = original
             self.composed = range
             return range
         }
@@ -156,7 +159,7 @@ public final class VTRowBuilder {
     /// Whether the padding above or below the grid may have the colours of `row` beside it (`renderer/row.zig`
     /// `neverExtendBg`): not when a cell has the terminal's background, nor for a prompt or a row with Powerline shapes.
     static func extends(_ row: Row, _ colors: VTColorScheme) -> Bool {
-        !row.isPrompt && row.cells.allSatisfy { cell in
+        !row.isPrompt && (row.terminalCells ?? row.cells).allSatisfy { cell in
             switch cell.glyph.firstScalar?.value ?? 0 {
             case 0xE0B0...0xE0C8, 0xE0CA, 0xE0CC...0xE0D2, 0xE0D4: false
             default: colors.explicit(cell.style.background).map { $0 != colors.background } ?? false
