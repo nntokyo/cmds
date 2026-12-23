@@ -65,7 +65,7 @@ final class VTScreenTests: XCTestCase {
     func testBackspaceEndsAPendingWrapAndATabKeepsIt() {
         var screen = VTScreen(rows: 2, columns: 4)
         write(&screen, "abcd")
-        screen.backspace()
+        screen.cursorBackward(1)
         XCTAssertFalse(screen.pendingWrap)
         XCTAssertEqual(screen.cursorColumn, 2)
         write(&screen, "X")
@@ -401,7 +401,7 @@ final class VTScreenTests: XCTestCase {
             case 6: screen.newLine()
             case 7: screen.reverseIndex()
             case 8: screen.carriageReturn()
-            case 9: screen.backspace()
+            case 9: screen.cursorBackward(1)
             case 10: screen.tab(n)
             case 11: screen.backTab(n)
             case 12: screen.moveTo(row: Int(rng.next() % 12) - 2, column: Int(rng.next() % 12) - 2)
@@ -495,5 +495,13 @@ final class VTScreenTests: XCTestCase {
                 if testRun?.failureCount ?? 0 > 0 { return XCTFail("seed \(seed), after \(piece.debugDescription)") }
             }
         }
+    }
+
+    /// A row that is empty but for the cell a wide character had no room in goes to the history too.
+    func testED22CountsTheEdgeOfAWrap() {
+        var terminal = VTTerminal(rows: 3, columns: 5)
+        _ = terminal.feed(Array("\u{1B}[1;5H日\u{1B}[2;2H\u{1B}[K\u{1B}[22J".utf8))
+        XCTAssertEqual(terminal.screen.scrollback.count, 1)
+        XCTAssertEqual(terminal.screen.cursorRow, 0)
     }
 }

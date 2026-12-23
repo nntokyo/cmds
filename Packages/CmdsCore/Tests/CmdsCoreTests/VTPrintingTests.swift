@@ -131,11 +131,12 @@ final class VTPrintingTests: XCTestCase {
                 case 0...7: text += character()
                 case 8: text += pick(["a", "xyz", " ", "日本"])
                 case 9: text += pick(["\u{1B}[1m", "\u{1B}[m", "\u{1B}[41m", "\u{1B}[4:3;7;38;2;1;2;3m", "\u{1B}[49m",
-                                      "\u{1B}]8;;http://a/\u{7}", "\u{1B}]8;;\u{7}", "\r\n", "\r\n", "\r\n", "\u{1B}[C", "\u{1B}[D", "\u{1B}[2D", "\r"])
+                                      "\u{1B}]8;;http://a/\u{7}", "\u{1B}]8;;\u{7}", "\r\n", "\r\n", "\r\n", "\u{1B}[C", "\u{1B}[D", "\u{1B}[2D",
+                                      "\u{1B}[\(1 + next(40))D", "\r"])
                 case 10: text += "\u{1B}[\(1 + next(6));\(1 + next(13))H"
                 case 11: text += pick(["\t", "\u{8}", "\u{1B}M", "\u{1B}D", "\u{1B}E", "\n"])
                 case 12: text += "\u{1B}[\(next(5))b"
-                case 13: text += pick(["\u{1B}[?7l", "\u{1B}[?7h", "\u{1B}[?7h"])
+                case 13: text += pick(["\u{1B}[?7l", "\u{1B}[?7h", "\u{1B}[?7h", "\u{1B}[?45h", "\u{1B}[?1045h", "\u{1B}[?45l", "\u{1B}[?1045l"])
                 case 14: text += pick(["\u{1B}[4h", "\u{1B}[4l", "\u{1B}[4l"])
                 case 15: text += "\u{1B}[?69h\u{1B}[\(1 + next(4));\(4 + next(8))s"
                 case 16: text += "\u{1B}[\(next(4))" + pick(["X", "P", "@", "K", "J", "L", "M", "S", "T", "I", "Z"])

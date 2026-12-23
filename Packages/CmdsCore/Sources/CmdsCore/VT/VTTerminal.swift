@@ -243,7 +243,7 @@ public struct VTTerminal: Sendable {
     private mutating func execute(_ byte: UInt8, _ events: inout [VTEvent]) {
         switch byte {
         case 0x07: events.append(.bell)
-        case 0x08: screen.backspace()
+        case 0x08: screen.cursorBackward(1)
         case 0x09: screen.tab()
         case 0x0A, 0x0B, 0x0C:
             screen.newLine()
@@ -378,11 +378,12 @@ public struct VTTerminal: Sendable {
         case UInt8(ascii: "A"), UInt8(ascii: "k"): screen.cursorUp(count)
         case UInt8(ascii: "B"): screen.cursorDown(count)
         case UInt8(ascii: "C"): screen.cursorForward(count)
-        // VPR and HPR go on past the margins, but for origin mode. By 0 they only end a pending wrap.
+        // VPR and HPR go on past the margins, but for origin mode, where they count from the region's first row or column
+        // when the cursor is before it. By 0 they only end a pending wrap.
         case UInt8(ascii: "e"):
-            screen.moveTo(row: screen.cursorRow - originTop + Self.distance(params), column: screen.cursorColumn - originLeft)
+            screen.moveTo(row: max(screen.cursorRow - originTop, 0) + Self.distance(params), column: screen.cursorColumn - originLeft)
         case UInt8(ascii: "a"):
-            screen.moveTo(row: screen.cursorRow - originTop, column: screen.cursorColumn - originLeft + Self.distance(params))
+            screen.moveTo(row: screen.cursorRow - originTop, column: max(screen.cursorColumn - originLeft, 0) + Self.distance(params))
         case UInt8(ascii: "D"), UInt8(ascii: "j"): screen.cursorBackward(count)
         case UInt8(ascii: "E"): screen.cursorDown(count); screen.carriageReturn()
         case UInt8(ascii: "F"): screen.cursorUp(count); screen.carriageReturn()
@@ -469,6 +470,8 @@ public struct VTTerminal: Sendable {
         case 5: reverseColors = on
         case 6: screen.setOrigin(on)
         case 7: screen.setAutowrap(on)
+        case 45: screen.setReverseWrap(on)
+        case 1045: screen.setExtendedReverseWrap(on)
         case 69: screen.setHorizontalMarginsEnabled(on)
         case 66: applicationKeypad = on
         case 67: backarrowKeyMode = on
@@ -532,6 +535,8 @@ public struct VTTerminal: Sendable {
         case 5: return reverseColors
         case 6: return screen.originMode
         case 7: return screen.autowrap
+        case 45: return screen.reverseWrap
+        case 1045: return screen.extendedReverseWrap
         case 69: return screen.horizontalMarginsEnabled
         case 66: return applicationKeypad
         case 67: return backarrowKeyMode
@@ -577,6 +582,8 @@ public struct VTTerminal: Sendable {
         screen.setInsert(false)
         screen.setOrigin(false)
         screen.setAutowrap(true)
+        screen.setReverseWrap(false)
+        screen.setExtendedReverseWrap(false)
         screen.setStyle(VTStyle())
         screen.setScrollRegion(top: 1, bottom: 0)
         // DECLRMM is off again, so CSI s saves the cursor.

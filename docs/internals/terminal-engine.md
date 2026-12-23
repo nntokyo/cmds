@@ -137,7 +137,8 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      resize; tested with Terminal.zig's margin tests. Character sets were missing too (terminfo `smacs`/`acsc`, the
      line drawing of ncurses and tmux borders): G0–G3 designated with `ESC ( ) * +` and `B`/`A`/`0`, SI/SO,
      LS2/LS3 and SS2/SS3, saved with the cursor and kept across the screens, as `charsets.zig`. Both cases match
-     libghostty's screens. Not yet: reverse wrap (modes 45 and 1045).
+     libghostty's screens. Reverse wrap (modes 45 and 1045) is ported from `Terminal.cursorLeft`, for BS and CUB.
+     Not yet: saving and restoring modes (XTSAVE and XTRESTORE, `CSI ? s` and `CSI ? r`).
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
