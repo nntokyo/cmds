@@ -929,6 +929,40 @@ public struct VTScreen: Sendable {
         repairWide(row: cursorRow)
     }
 
+    /// DECIC: blank columns at the cursor in every row of the scroll region; what passes the right margin is lost.
+    mutating func insertColumns(_ count: Int) { inEachRowOfRegion { $0.insertBlanks(count) } }
+
+    /// DECDC: columns from the cursor on taken out of every row of the scroll region.
+    mutating func deleteColumns(_ count: Int) { inEachRowOfRegion { $0.deleteCharacters(count) } }
+
+    private mutating func inEachRowOfRegion(_ change: (inout VTScreen) -> Void) {
+        guard cursorRow >= scrollTop, cursorRow <= scrollBottom, cursorInsideMargins else { return }
+        let row = cursorRow
+        for each in scrollTop...scrollBottom {
+            cursorRow = each
+            change(&self)
+        }
+        cursorRow = row
+    }
+
+    /// DECBI: one column left; at the left margin the region moves right instead.
+    mutating func backIndex() {
+        pendingWrap = false
+        if cursorColumn == leftMargin { insertColumns(1) } else if cursorColumn > 0 { cursorColumn -= 1 }
+    }
+
+    /// DECFI: one column right; at the right margin the region moves left instead.
+    mutating func forwardIndex() {
+        pendingWrap = false
+        if cursorColumn == rightMargin {
+            cursorColumn = leftMargin
+            deleteColumns(1)
+            cursorColumn = rightMargin
+        } else if cursorColumn < columns - 1 {
+            cursorColumn += 1
+        }
+    }
+
     /// IL: only inside the scroll region.
     mutating func insertLines(_ count: Int) {
         guard cursorRow >= scrollTop, cursorRow <= scrollBottom, cursorInsideMargins else { return }

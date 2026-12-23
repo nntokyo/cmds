@@ -134,7 +134,8 @@ final class VTPrintingTests: XCTestCase {
                                       "\u{1B}]8;;http://a/\u{7}", "\u{1B}]8;;\u{7}", "\r\n", "\r\n", "\r\n", "\u{1B}[C", "\u{1B}[D", "\u{1B}[2D",
                                       "\u{1B}[\(1 + next(40))D", "\r"])
                 case 10: text += "\u{1B}[\(1 + next(6));\(1 + next(13))H"
-                case 11: text += pick(["\t", "\u{8}", "\u{1B}M", "\u{1B}D", "\u{1B}E", "\n"])
+                case 11: text += pick(["\t", "\u{8}", "\u{1B}M", "\u{1B}D", "\u{1B}E", "\n", "\u{1B}6", "\u{1B}9",
+                                       "\u{1B}[" + pick(["", "0", "1", "2", "3", "9", "1;2"]) + pick(["'}", "'~"])])
                 case 12: text += "\u{1B}[\(next(5))b"
                 case 13: text += pick(["\u{1B}[?7l", "\u{1B}[?7h", "\u{1B}[?7h", "\u{1B}[?45h", "\u{1B}[?1045h", "\u{1B}[?45l", "\u{1B}[?1045l",
                                        "\u{1B}[?" + pick(["6", "7", "45", "69", "1045", "6;7;45;69;1045"]) + pick(["s", "r", "r"])])
