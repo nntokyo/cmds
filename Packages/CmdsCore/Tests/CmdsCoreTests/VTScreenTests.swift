@@ -1,6 +1,11 @@
 import XCTest
 @testable import CmdsCore
 
+extension VTScreen {
+    /// Characters as a program prints them; their widths come from the tables.
+    mutating func print(_ text: String, width _: Int) { for scalar in text.unicodeScalars { printScalar(scalar) } }
+}
+
 final class VTScreenTests: XCTestCase {
     private func write(_ screen: inout VTScreen, _ text: String) {
         for character in text {
@@ -35,11 +40,10 @@ final class VTScreenTests: XCTestCase {
         XCTAssertTrue(screen.grid[0].wrapped)
     }
 
-    func testNoPendingWrapWithoutAutowrap() {
+    func testNoWrapWithoutAutowrap() {
         var screen = VTScreen(rows: 2, columns: 4)
         screen.setAutowrap(false)
         write(&screen, "abcdef")
-        XCTAssertFalse(screen.pendingWrap)
         XCTAssertEqual(screen.text, "abcf\n")
         // A wide character that does not fit is dropped.
         screen.moveTo(row: 1, column: 3)
@@ -47,16 +51,18 @@ final class VTScreenTests: XCTestCase {
         XCTAssertEqual(screen.grid[1].text, "")
     }
 
-    func testAutowrapOffClearsPendingWrap() {
+    func testAPendingWrapGoesByTheModeOfTheNextCharacter() {
         var screen = VTScreen(rows: 2, columns: 4)
         write(&screen, "abcd")
         screen.setAutowrap(false)
-        XCTAssertFalse(screen.pendingWrap)
         write(&screen, "x")
         XCTAssertEqual(screen.text, "abcx\n")
+        screen.setAutowrap(true)
+        write(&screen, "y")
+        XCTAssertEqual(screen.text, "abcx\ny")
     }
 
-    func testBackspaceAndTabClearPendingWrap() {
+    func testBackspaceEndsAPendingWrapAndATabKeepsIt() {
         var screen = VTScreen(rows: 2, columns: 4)
         write(&screen, "abcd")
         screen.backspace()
@@ -68,9 +74,8 @@ final class VTScreenTests: XCTestCase {
         var tabbed = VTScreen(rows: 2, columns: 4)
         write(&tabbed, "abcd")
         tabbed.tab()
-        XCTAssertFalse(tabbed.pendingWrap)
         write(&tabbed, "Y")
-        XCTAssertEqual(tabbed.text, "abcY\n")
+        XCTAssertEqual(tabbed.text, "abcd\nY")
     }
 
     func testRestoreCursorKeepsPendingWrapOnlyOnSameColumn() {
@@ -275,9 +280,8 @@ final class VTScreenTests: XCTestCase {
         var screen = VTScreen(rows: 3, columns: 4)
         write(&screen, "x")
         screen.repeatLast(65_535)
-        // At most a screenful (12 cells) more: x, then 12 → the first row scrolled away once.
-        XCTAssertEqual(screen.grid.map(\.text), ["xxxx", "xxxx", "x"])
-        XCTAssertEqual(screen.scrollback.map(\.text), ["xxxx"])
+        // A screenful (12 cells) and 1024 more, not all of them.
+        XCTAssertEqual((screen.scrollback.map(\.text) + screen.grid.map(\.text)).joined().count, 1 + 12 + 1024)
     }
 
     // MARK: Review cases
@@ -343,14 +347,14 @@ final class VTScreenTests: XCTestCase {
         XCTAssertEqual(screen.text, "abc\n日")
     }
 
-    func testRestoreInOriginModeStaysInRegion() {
+    func testARestoredCursorKeepsItsRow() {
         var screen = VTScreen(rows: 10, columns: 10)
         screen.setScrollRegion(top: 5, bottom: 8)
         screen.setOrigin(true)
         screen.saveCursor()
         screen.setScrollRegion(top: 1, bottom: 3)
         screen.restoreCursor()
-        XCTAssertTrue((0...2).contains(screen.cursorRow))
+        XCTAssertEqual(screen.cursorRow, 4, "also outside a region set since")
     }
 
     func testMarkAtLastColumnWithoutAutowrap() {
@@ -422,7 +426,6 @@ final class VTScreenTests: XCTestCase {
             XCTAssertTrue((0..<7).contains(screen.cursorRow))
             XCTAssertTrue((0..<9).contains(screen.cursorColumn))
             XCTAssertLessThanOrEqual(screen.scrollback.count, 20)
-            if screen.pendingWrap { XCTAssertTrue(screen.autowrap) }
             assertNoHalves(screen)
         }
     }

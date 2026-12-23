@@ -275,9 +275,10 @@ public struct VTParser: Sendable {
         current.removeAll(keepingCapacity: true)
     }
 
-    /// The parameters at the final byte: `-1` stands for an omitted one (its default is the command's).
+    /// The parameters at the final byte: `-1` stands for an omitted one (its default is the command's). Nothing after the
+    /// last `;` is no parameter, as in libghostty.
     private mutating func finishParameters() -> [[Int]] {
-        if number != nil || !current.isEmpty || !parameters.isEmpty { endParameter() }
+        if number != nil || !current.isEmpty { endParameter() }
         return parameters
     }
 

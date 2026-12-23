@@ -256,8 +256,7 @@ public struct VTSearch: Sendable {
             let rowIndex = Int32(absolute - rows.lowerBound)
             var cells = current.cells.count
             // The blank left at the edge when a wide character did not fit is not part of the line (a spacer head).
-            if current.wrapped, hasNext, next.cells.first?.width == 2, let last = current.cells.last,
-               VTScreen.isPlainBlank(last) {
+            if hasNext, VTScreen.endsInSpacerHead(current, next: next) {
                 cells -= 1
             }
             for column in 0..<cells {

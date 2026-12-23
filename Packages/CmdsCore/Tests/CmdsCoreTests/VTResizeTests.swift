@@ -163,12 +163,12 @@ final class VTResizeTests: XCTestCase {
         XCTAssertFalse(t.screen.grid[0].wrapped)
     }
 
-    func testStyledEdgeBlankIsKept() {
+    func testAnErasedEdgeEndsTheLine() {
         var t = VTTerminal(rows: 5, columns: 5)
         feed(&t, "abcdあ\u{1B}[1;5H\u{1B}[41m\u{1B}[1X\u{1B}[0m\u{1B}[2;3H")
         t.resize(rows: 5, columns: 10)
         XCTAssertEqual(t.screen.grid[0].cells[4].style.background, .indexed(1))
-        XCTAssertEqual(t.screen.grid[0].cells[5].text, "あ")
+        XCTAssertEqual(t.screen.grid.prefix(2).map(\.text), ["abcd", "あ"])
     }
 
     func testScreenStartAfterAnErasedContinuation() {

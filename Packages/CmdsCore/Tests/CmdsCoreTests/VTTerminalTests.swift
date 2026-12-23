@@ -61,12 +61,12 @@ final class VTTerminalTests: XCTestCase {
         XCTAssertEqual(u.screen.cursorColumn, 3)
     }
 
-    func testEachScreenKeepsItsMarginsAndSavedCursor() {
+    func testTheScreensShareTheMarginsAndEachSavesACursor() {
         var t = terminal(10, 10)
         feed(&t, "\u{1B}[2;5r\u{1B}[4;4H\u{1B}7")
         feed(&t, "\u{1B}[?47h")
-        XCTAssertEqual(t.screen.scrollTop, 0)
-        XCTAssertEqual(t.screen.scrollBottom, 9)
+        XCTAssertEqual(t.screen.scrollTop, 1)
+        XCTAssertEqual(t.screen.scrollBottom, 4)
         feed(&t, "\u{1B}[1;1H\u{1B}7\u{1B}[?47l")
         XCTAssertEqual(t.screen.scrollTop, 1)
         XCTAssertEqual(t.screen.scrollBottom, 4)
@@ -104,15 +104,33 @@ final class VTTerminalTests: XCTestCase {
         XCTAssertTrue(t.newLineMode)
     }
 
+    /// ⌃L: a shell at its prompt clears the screen, and what was on it stays in the history; output alone does not.
+    func testClearingAtAPromptKeepsTheScreen() {
+        for (prompt, history) in [("\u{1B}]133;A\u{7}$ ", ["one", "two", "$"]), ("$ ", [])] {
+            var t = terminal(5, 10)
+            feed(&t, "one\r\ntwo\r\n" + prompt + "\u{1B}[H\u{1B}[2J$ ")
+            XCTAssertEqual(t.screen.scrollback.map(\.text), history)
+            XCTAssertEqual(t.screen.text, "$\n\n\n\n")
+            XCTAssertEqual([t.screen.cursorRow, t.screen.cursorColumn], [0, 2])
+        }
+        // ED 22 always does, and the alternate screen has no history.
+        var t = terminal(5, 10)
+        feed(&t, "one\r\ntwo\u{1B}[22J")
+        XCTAssertEqual(t.screen.scrollback.map(\.text), ["one", "two"])
+        feed(&t, "\u{1B}[?1049hfull\u{1B}[22J")
+        XCTAssertEqual(t.screen.scrollback.count, 2)
+        XCTAssertEqual(t.screen.text, "\n\n\n\n")
+    }
+
     func testRepliesAndOriginRelativeReports() {
         var t = terminal(10, 10)
         XCTAssertEqual(feed(&t, "\u{1B}[c"), [reply("\u{1B}[?62;22c")])
         XCTAssertEqual(feed(&t, "\u{1B}[0c"), [reply("\u{1B}[?62;22c")])
-        XCTAssertEqual(feed(&t, "\u{1B}[1c"), [])
+        XCTAssertEqual(feed(&t, "\u{1B}[1c"), [reply("\u{1B}[?62;22c")])
         XCTAssertEqual(feed(&t, "\u{1B}[>c"), [reply("\u{1B}[>1;10;0c")])
         XCTAssertEqual(feed(&t, "\u{1B}[5n"), [reply("\u{1B}[0n")])
         XCTAssertEqual(feed(&t, "\u{1B}[3;4r\u{1B}[?6h\u{1B}[2;5H\u{1B}[6n"), [reply("\u{1B}[2;5R")])
-        XCTAssertEqual(feed(&t, "\u{1B}[?6n"), [reply("\u{1B}[?2;5R")])
+        XCTAssertEqual(feed(&t, "\u{1B}[?6n"), [reply("\u{1B}[?2;5;1R")])
         XCTAssertEqual(feed(&t, "\u{1B}[?6l\u{1B}[6n"), [reply("\u{1B}[1;1R")])
         XCTAssertEqual(feed(&t, "\u{1B}[?2004$p\u{1B}[?9999$p"), [reply("\u{1B}[?2004;2$y"), reply("\u{1B}[?9999;0$y")])
         XCTAssertEqual(feed(&t, "\u{07}"), [.bell])
@@ -208,7 +226,7 @@ final class VTTerminalTests: XCTestCase {
     func testParameterisedSaveRestoreShapeAndScrollDownIgnored() {
         var t = terminal(24, 80)
         XCTAssertEqual(feed(&t, "\u{1B}[5;5H\u{1B}7\u{1B}[10;10H\u{1B}[1;40s\u{1B}8\u{1B}[6n"), [reply("\u{1B}[5;5R")])
-        XCTAssertEqual(feed(&t, "\u{1B}[10;10H\u{1B}[1u\u{1B}[6n"), [reply("\u{1B}[10;10R")])
+        XCTAssertEqual(feed(&t, "\u{1B}[10;10H\u{1B}[1u\u{1B}[6n"), [reply("\u{1B}[5;5R")])
         feed(&t, "\u{1B}[2 q\u{1B}[99 q")
         XCTAssertEqual(t.cursorShape, 2)
         feed(&t, "\u{1B}[1;1Hx\u{1B}[1;1;1;1;1T")

@@ -26,7 +26,8 @@ final class VTSGROSCTests: XCTestCase {
         XCTAssertEqual(s.foreground, .indexed(1))
         XCTAssertEqual(s.background, .indexed(2))
         XCTAssertEqual(style("1;31;0"), VTStyle())
-        XCTAssertEqual(style("1;31;"), VTStyle()) // a trailing empty parameter is 0
+        XCTAssertEqual(style("1;31;"), style("1;31")) // nothing after the last `;` is no parameter
+        XCTAssertEqual(style("1;31;;4"), style("4"))
         XCTAssertEqual(style("95;105").foreground, .indexed(13))
         XCTAssertEqual(style("4:3").underline, .curly)
         XCTAssertEqual(style("4:0").underline, .none)

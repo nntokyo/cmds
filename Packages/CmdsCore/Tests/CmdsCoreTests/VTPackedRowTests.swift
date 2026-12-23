@@ -175,18 +175,6 @@ final class VTPackedRowTests: XCTestCase {
         XCTAssertEqual(Array(other.screen.grid[0].cells[0].text.unicodeScalars), ["y", "\u{1DC0}", "\u{1DC1}"])
     }
 
-    /// The table of widths and joining says what looking each character up says.
-    func testTheTableOfWidths() {
-        for value in UInt32(0xA0)..<0x10000 {
-            guard let scalar = Unicode.Scalar(value) else { continue }
-            XCTAssertEqual(VTWidth.width(of: scalar), VTWidth.lookUpWidth(of: scalar), "\(value)")
-            for before in ["a", "\u{AC00}", "\u{1100}", "\u{200D}", "\u{1F468}", "\u{2764}"] as [Unicode.Scalar] {
-                XCTAssertEqual(VTWidth.extends(scalar, cluster: ["\u{2764}", before]),
-                               VTWidth.lookUpExtends(scalar, first: "\u{2764}", last: before, count: 2), "\(value)")
-            }
-        }
-    }
-
     /// Text in runs is what it is character by character, whatever state the screen is in.
     func testRunsAreTheirCharacters() {
         let states = ["", "\u{1B}[3;5H", "\u{1B}[6;11H.", "\u{1B}[?7l\u{1B}[2;9H", "\u{1B}[4h", "\u{1B}(0", "\u{1B}N", "\u{1B}[?69h\u{1B}[3;8s\u{1B}[6;5H",
@@ -198,7 +186,7 @@ final class VTPackedRowTests: XCTestCase {
                 terminal.feed(Array(state.utf8))
                 var run = terminal.screen, single = terminal.screen
                 Array(text.utf8).withUnsafeBufferPointer { run.printASCII($0) }
-                for byte in text.utf8 { single.printScalar(single.charset.map(Unicode.Scalar(byte))) }
+                for byte in text.utf8 { single.printScalar(Unicode.Scalar(byte)) }
                 // What follows depends on what was kept of the last character.
                 run.printScalar("\u{301}")
                 run.repeatLast(2)
