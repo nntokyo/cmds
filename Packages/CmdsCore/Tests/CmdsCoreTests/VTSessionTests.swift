@@ -230,6 +230,30 @@ final class VTSessionTests: XCTestCase {
         }
     }
 
+    /// Output that ends with a full piece, then silence: the reader does not wait in read(), so the session can go.
+    func testAFullPieceThenSilenceDoesNotHoldTheReader() throws {
+        weak var released: VTSession?
+        func wait(until done: () -> Bool) {
+            let deadline = Date().addingTimeInterval(20)
+            while !done(), Date() < deadline { usleep(5_000) }
+        }
+        try autoreleasepool {
+            let session = try session("printf '%01024d' 0; exec /bin/sleep 60")
+            released = session
+            // All of it is in the pty before the first read (TIOCOUTQ, a macro Swift does not import).
+            var queued: Int32 = 0
+            wait { ioctl(session.pty.masterFD, 0x4004_7473, &queued) != 0 || queued >= 1024 }
+            XCTAssertEqual(queued, 1024)
+            session.start()
+            func shown() -> Int { session.scrollbackText(maxLines: 100).filter { $0 == "0" }.count }
+            wait { shown() >= 1024 }
+            XCTAssertEqual(shown(), 1024)
+            // No close(): the hangup would end the program and free a reader stuck in read().
+        }
+        wait { released == nil }
+        XCTAssertNil(released, "the reader is stuck in read()")
+    }
+
     /// Letting go of a session in the middle of a flood ends it: the reader does not wait for a parser that is gone.
     func testReleasedDuringAFlood() throws {
         weak var released: VTSession?

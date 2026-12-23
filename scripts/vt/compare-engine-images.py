@@ -86,6 +86,12 @@ def clean_up(app, support):
         screens.stop(pid)
     for domain in domains(support):
         subprocess.run(["defaults", "delete", domain], capture_output=True)
+    # That leaves an empty file, written a moment later.
+    time.sleep(1)
+    for domain in domains(support):
+        path = os.path.expanduser(f"~/Library/Preferences/{domain}.plist")
+        if os.path.exists(path):
+            os.remove(path)
     shutil.rmtree(support, ignore_errors=True)
 
 
