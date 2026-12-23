@@ -131,7 +131,10 @@ final class VTUserConfigTests: XCTestCase {
     /// What a linked file includes is next to the file, not to the link; a file with two names is read once.
     func testIncludesThroughLinks() throws {
         let manager = FileManager.default
-        let folder = manager.temporaryDirectory.appendingPathComponent("vt-config-\(UUID().uuidString)")
+        // By its real path: /var is a link itself.
+        let temporary = try XCTUnwrap(realpath(manager.temporaryDirectory.path, nil))
+        defer { free(temporary) }
+        let folder = URL(fileURLWithPath: String(cString: temporary)).appendingPathComponent("vt-config-\(UUID().uuidString)")
         defer { try? manager.removeItem(at: folder) }
         for name in ["c", "real"] {
             try manager.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
