@@ -258,8 +258,7 @@ extension VTScreen {
             if index == base { (screenStartLine, screenStartOffset) = (lines.count, current.count) }
             var cells = row.cells
             // The blank left at the edge when a wide character did not fit is not part of the line.
-            if row.wrapped, index + 1 < all.count, all[index + 1].cells.first?.width == 2, let last = cells.last,
-               Self.isPlainBlank(last) {
+            if Self.endsInSpacerHead(row, next: index + 1 < all.count ? all[index + 1] : nil) {
                 cells.removeLast()
             }
             for (m, mark) in marks.enumerated() where mark.row == index {

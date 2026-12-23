@@ -208,6 +208,30 @@ public struct VTScreen: Sendable {
     /// How many clusters no terminal showed before this one may still add (`VTCellText`). Then a mark that would make
     /// another is dropped.
     var clusterQuota = 1 << 16
+    /// How far the cluster looked at last goes, so that a long one is not read anew for every scalar.
+    private var lastCluster = ClusterEnd(glyph: .empty, last: " ", count: 0)
+
+    private struct ClusterEnd: Sendable {
+        var glyph: VTCellText
+        var last: Unicode.Scalar
+        var count: Int
+        var breaks = VTGraphemeBreak()
+
+        /// Of a cell's text; nil when it has none.
+        init?(_ glyph: VTCellText) {
+            let scalars = glyph.scalars
+            guard let first = scalars.first else { return nil }
+            self.init(glyph: glyph, last: first, count: scalars.count)
+            for scalar in scalars.dropFirst() {
+                _ = breaks.isBreak(last, scalar)
+                last = scalar
+            }
+        }
+
+        init(glyph: VTCellText, last: Unicode.Scalar, count: Int) {
+            (self.glyph, self.last, self.count) = (glyph, last, count)
+        }
+    }
     /// The cells of a new row as made last (`clearRow`).
     private var blanks: [VTCell] = []
 
@@ -263,9 +287,10 @@ public struct VTScreen: Sendable {
         if column > 0, grid[cursorRow].cells[column].isWideTail { column -= 1 }
         let cell = grid[cursorRow].cells[column]
         guard !cell.glyph.isEmpty else { return false }
-        let scalars = cell.glyph.scalars
-        guard let last = scalars.last, VTWidth.extends(scalar, cluster: scalars) else { return false }
-        switch VTWidth.effect(of: scalar, after: last) {
+        if lastCluster.glyph != cell.glyph { lastCluster = ClusterEnd(cell.glyph) ?? lastCluster }
+        var breaks = lastCluster.breaks
+        guard !breaks.isBreak(lastCluster.last, scalar) else { return false }
+        switch VTWidth.effect(of: scalar, after: lastCluster.last) {
         case .ignored: return true
         case .none: break
         case .wide where cell.width != 2:
@@ -273,7 +298,7 @@ public struct VTScreen: Sendable {
             if column == limit - 1 {
                 // No room for two columns here: it moves to the next row.
                 guard autowrap else { return true }
-                grid[cursorRow].cells[column] = blankCell()
+                grid[cursorRow].cells[column] = edgeBlank()
                 softWrap()
                 column = cursorColumn
                 grid[cursorRow].cells[column] = VTCell(glyph: cell.glyph, style: style, width: 2, link: link, semantic: semantic)
@@ -292,8 +317,10 @@ public struct VTScreen: Sendable {
         case .wide, .narrow: break
         }
         // Bounded: what comes after is dropped.
-        if scalars.count < VTWidth.maxScalars, let glyph = cell.glyph.adding(scalar, quota: &clusterQuota) {
+        if lastCluster.count < VTWidth.maxScalars, let glyph = cell.glyph.adding(scalar, quota: &clusterQuota) {
             grid[cursorRow].cells[column].glyph = glyph
+            lastCluster = ClusterEnd(glyph: glyph, last: scalar, count: lastCluster.count + 1)
+            lastCluster.breaks = breaks
         }
         return true
     }
@@ -331,7 +358,7 @@ public struct VTScreen: Sendable {
         if insertMode, cursorColumn + width < columns { insertBlanks(width) }
         // Margins one column apart leave no room for a wide character: an empty cell takes its place.
         if width == 2, columns > 1, rightLimit - leftMargin <= 1 {
-            grid[cursorRow].cells[cursorColumn] = blankCell()
+            grid[cursorRow].cells[cursorColumn] = edgeBlank()
             repairWide(row: cursorRow, around: cursorColumn)
             advance(by: 1, limit: rightLimit)
             return
@@ -340,7 +367,7 @@ public struct VTScreen: Sendable {
         if width == 2, cursorColumn == rightLimit - 1, columns > 1 {
             guard autowrap else { return }
             // The last column is left blank, as in xterm.
-            grid[cursorRow].cells[cursorColumn] = blankCell()
+            grid[cursorRow].cells[cursorColumn] = edgeBlank()
             repairWide(row: cursorRow, around: cursorColumn)
             softWrap()
         }
@@ -351,6 +378,9 @@ public struct VTScreen: Sendable {
         repairWide(row: cursorRow, around: cursorColumn, width: width)
         advance(by: width, limit: rightLimit)
     }
+
+    /// What a wide character leaves in a cell it has no room in: empty, but in the style of the text.
+    private func edgeBlank() -> VTCell { VTCell(glyph: .empty, style: style, width: 1, link: link, semantic: semantic) }
 
     /// The cursor after a printed character: the next column, or the last before `limit` with a pending wrap.
     private mutating func advance(by width: Int, limit: Int) {
@@ -677,11 +707,12 @@ public struct VTScreen: Sendable {
         repairWide(row: cursorRow)
     }
 
-    /// ECH: `count` cells from the cursor blanked.
+    /// ECH: `count` cells from the cursor blanked; the row no longer goes on in the next (`eraseChars`).
     mutating func eraseCharacters(_ count: Int) {
         pendingWrap = false
         let end = cursorColumn + min(max(count, 1), columns - cursorColumn)
         for column in cursorColumn..<end { grid[cursorRow].cells[column] = blankCell() }
+        grid[cursorRow].wrapped = false
         repairWide(row: cursorRow)
     }
 

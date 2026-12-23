@@ -154,6 +154,27 @@ final class VTWidthTests: XCTestCase {
         }
     }
 
+    /// The cell a wide character has no room in looks like the text around it, and is no part of the line.
+    func testTheBlankAtTheEdge() {
+        for wide in ["日", "\u{2764}\u{FE0F}"] {
+            var t = VTTerminal(rows: 3, columns: 4)
+            t.feed(Array("\u{1B}[7;4;41mabc\(wide)".utf8))
+            XCTAssertEqual(t.screen.grid[0].cells[3].style, t.screen.grid[0].cells[2].style)
+            t.resize(rows: 3, columns: 10)
+            XCTAssertEqual(t.screen.grid[0].text, "abc\(wide)")
+        }
+    }
+
+    /// Joining the same cell over and over, as a few bytes of REP can ask for, reads its text once.
+    func testManyJoinsAreQuick() {
+        var t = VTTerminal(rows: 50, columns: 200)
+        let start = Date()
+        t.feed(Array(("\u{1100}" + String(repeating: "\u{1B}[65535b", count: 100)).utf8))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 20, "a second or two in a debug build; minutes before")
+        XCTAssertEqual(t.screen.grid[0].cells[0].text.unicodeScalars.count, VTWidth.maxScalars)
+        XCTAssertEqual(t.screen.cursorColumn, 2)
+    }
+
     // MARK: Review cases
 
     func testEmojiSequencesAreWide() {

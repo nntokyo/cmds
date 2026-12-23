@@ -141,7 +141,7 @@ extension VTSession {
                 var cells = row.cells[...]
                 // The blank left at the edge when a wide character did not fit is not part of the line (libghostty's
                 // spacer head; the reflow reads it the same way).
-                if next.cells.first?.width == 2, let last = cells.last, VTScreen.isPlainBlank(last) {
+                if VTScreen.endsInSpacerHead(row, next: next) {
                     cells = cells.dropLast()
                 }
                 for cell in cells where !cell.isWideTail { out += cell.glyph.isEmpty ? " " : cell.text }
