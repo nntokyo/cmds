@@ -56,10 +56,13 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     private static let turn: TimeInterval = 1.2
     private static let steps = 8
     private static let pulseSteps = 16
-    /// A frame's time while cmds is in front or the menu is open; behind other apps every other frame is skipped
-    /// (#1157: the same speed, about 3 instead of 7 redraws a second).
+    /// A frame's time while the menu is open, or the assistant's dot pulses with cmds in front; pulsing behind other
+    /// apps, every other frame is skipped (#1157: the same speed, about 3 instead of 7 redraws a second).
     private static let frame: TimeInterval = turn / Double(steps)
     private static let backgroundFrameSkip = 2
+    /// With the menu closed and nothing pulsing the arc moves on by one step a second (#1221): each new image makes
+    /// AppKit draw the whole button again for its copies (`_updateReplicant:`), which no cache of ours saves.
+    private static let closedFrame: TimeInterval = 1
 
     /// What the status bar picture shows (#1157): the frames are drawn again only when this changes.
     private struct Picture: Hashable {
@@ -86,8 +89,14 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
     /// same image object is shown again for the same frame.
     private var frames: [FrameKey: NSImage] = [:]
     private var bitmaps: [BitmapKey: NSBitmapImageRep] = [:]
-    /// The frame stride of the running timer: 1 with cmds in front or the menu open, else `backgroundFrameSkip`.
-    private var animatorStride = 1
+    /// The pace of the running timer.
+    private var animatorPace = Pace(interval: 0, stride: 1)
+
+    /// How often the animation moves on, and by how many steps.
+    private struct Pace: Equatable {
+        var interval: TimeInterval
+        var stride: Int
+    }
 
     /// `showWorkspace` brings the main window forward, on a workspace if one is given, at a pane if one is given (else
     /// at the workspace's pane that waits).
@@ -127,7 +136,8 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
                                                                 object: nil)
         }
         screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0  // launched with the displays off
-        // Fewer frames while cmds is behind other apps (#1157); a new accent colour draws the frames again.
+        // Fewer frames of the assistant's pulse while cmds is behind other apps (#1157); a new accent colour draws the
+        // frames again.
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(activeChanged), name: name, object: nil)
         }
@@ -307,19 +317,22 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
         scheduleAnimator()
     }
 
-    /// Every frame while cmds is in front or the menu is open, every other one otherwise (#1157).
-    private var wantedStride: Int {
+    /// The spinner's own speed with the menu open (its marks turn with it), one step a second with it closed (#1221);
+    /// the assistant's pulse keeps its speed, in fewer frames behind other apps (#1157).
+    private var wantedPace: Pace {
+        var front = NSApp.isActive, open = menuIsOpen
         #if DEBUG
-        let front = debugFront ?? (NSApp.isActive || menuIsOpen)
-        #else
-        let front = NSApp.isActive || menuIsOpen
+        if let debugPace { (front, open) = (debugPace != .back, debugPace == .menu) }
         #endif
-        return front ? 1 : Self.backgroundFrameSkip
+        guard open || pulsing else { return Pace(interval: Self.closedFrame, stride: 1) }
+        let stride = open || front ? 1 : Self.backgroundFrameSkip
+        return Pace(interval: Self.frame * Double(stride), stride: stride)
     }
     #if DEBUG
-    /// `debug.menubar_animation` `front` / `back` (#1157): the frame rate as with cmds in front or behind, without
-    /// activating the test instance; `auto` follows whether cmds is active again.
-    private var debugFront: Bool?
+    /// `debug.menubar_animation` `front` / `back` / `menu` (#1157, #1221): the pace as with cmds in front, behind, or
+    /// the menu open, without activating the test instance; `auto` follows the app again.
+    private enum DebugPace: String { case front, back, menu }
+    private var debugPace: DebugPace?
     #endif
 
     private func scheduleAnimator() {
@@ -328,22 +341,21 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
             animator = nil
             return
         }
-        let stride = wantedStride
-        if animator != nil, stride == animatorStride { return }
+        let pace = wantedPace
+        if animator != nil, pace == animatorPace { return }
         animator?.invalidate()
-        animatorStride = stride
-        let interval = Self.frame * Double(stride)
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+        animatorPace = pace
+        let timer = Timer(timeInterval: pace.interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.advanceAnimation() }
         }
-        timer.tolerance = interval / 10
+        timer.tolerance = pace.interval / 10
         RunLoop.main.add(timer, forMode: .common)  // also while the menu is open
         animator = timer
     }
 
     private func advanceAnimation() {
-        if spinning { spinnerStep = (spinnerStep + animatorStride) % Self.steps }
-        if pulsing { pulseStep = (pulseStep + animatorStride) % Self.pulseSteps }
+        if spinning { spinnerStep = (spinnerStep + animatorPace.stride) % Self.steps }
+        if pulsing { pulseStep = (pulseStep + animatorPace.stride) % Self.pulseSteps }
         drawStatusImage()
         guard spinning else { return }
         for item in workingMenuItems {
@@ -607,16 +619,20 @@ final class MenuBarStatusItem: NSObject, NSMenuDelegate {
 #if DEBUG
 extension MenuBarStatusItem {
     /// `debug.menubar_animation`: whether the spinner and the pulse run; `sleep` / `wake` post the displays'
-    /// notifications as macOS would (#638; nothing on the screen changes); `front` / `back` / `auto` set the frame rate
-    /// (#1157); `compare` with `dir` checks the cached frames (`debugCompare`).
+    /// notifications as macOS would (#638; nothing on the screen changes); `front` / `back` / `menu` / `auto` set the
+    /// pace (#1157, #1221), `open` / `close` are the menu's own calls without showing it; `compare`
+    /// with `dir` checks the cached frames (`debugCompare`).
     func debugAnimation(_ action: String?, dir: String? = nil) -> JSONValue {
         switch action {
         case "compare":
             guard let dir else { return .object(["error": .string("compare needs dir")]) }
             return debugCompare(dir: dir)
-        case "front": debugFront = true; scheduleAnimator()
-        case "back": debugFront = false; scheduleAnimator()
-        case "auto": debugFront = nil; scheduleAnimator()
+        case "front", "back", "menu": debugPace = action.flatMap(DebugPace.init); scheduleAnimator()
+        case "auto": debugPace = nil; scheduleAnimator()
+        case "open", "close":
+            // The menu's own delegate calls, without showing it.
+            guard let menu = item?.menu else { return .object(["error": .string("no item")]) }
+            if action == "open" { menuNeedsUpdate(menu); menuWillOpen(menu) } else { menuDidClose(menu) }
         default: break
         }
         let names: [String: Notification.Name] = ["sleep": NSWorkspace.screensDidSleepNotification,
