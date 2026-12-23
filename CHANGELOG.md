@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Menu bar item (#1236): the arc around the blue number stands still while the menu is closed and turns as before while it
+  is open, so macOS no longer draws the item again every second while agents work. Settings › Menu Bar says so under
+  **Animate while agents work**. The numbers, the red dot and the assistant's dot are as before.
+
 ## [0.170.0] - 2026-12-24
 
 0.169.1 was prepared but not released; its changes are in this version.

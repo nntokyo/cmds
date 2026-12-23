@@ -8,7 +8,7 @@ App/Sources/App/KeepAwake.swift	1	60 s timer, started once, until quit: runs pms
 App/Sources/App/MainWindowController.swift	4	DEBUG only (debug.console): one-shot waits of 0.1 and 0.3 s
 App/Sources/App/MenuBarReplyPanel+Input.swift	2	one shots: Return 0.4 s after a pasted reply; a redraw 0.1 s after input
 App/Sources/App/MenuBarReplyPanel.swift	1	0.25 s timer while the panel is open; ends in close(); one panel at a time
-App/Sources/App/MenuBarStatusItem.swift	1	icon timer while agents work or the assistant listens; none when the bar is unseen
+App/Sources/App/MenuBarStatusItem.swift	1	icon timer while the menu is open and agents work, or the assistant listens; none when the bar is unseen
 App/Sources/App/PaneTitleButtons.swift	1	one pending: buttons redrawn 0.05 s after app events, for the window's life
 App/Sources/App/Updater.swift	1	table: Updater
 App/Sources/App/WidgetPublisher.swift	3	60 s heartbeat until quit; write 2 s after a change, reload once a minute; one pending

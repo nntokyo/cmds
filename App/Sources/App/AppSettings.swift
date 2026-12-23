@@ -36,7 +36,7 @@ enum MenuBarOption: String, OnByDefaultOption {
     case workingBadge = "MenuBarWorkingBadge"
     /// Icon: the red dot for a limit at 95 % or critical memory pressure.
     case warningDot = "MenuBarWarningDot"
-    /// Icon: the arc around the working badge turns.
+    /// Icon: the arc around the working badge turns while the menu is open.
     case animation = "AnimateMenuBar"
     /// Menu: CPU and memory rings.
     case systemRings = "MenuBarSystemRings"

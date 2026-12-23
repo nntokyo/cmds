@@ -2,18 +2,18 @@ import AppKit
 import CmdsCore
 
 /// Drawings of the menu bar item (#95): the status bar icon with its badges, and the state marks of the workspaces in
-/// its menu. `phase` (0..<1) turns the spinners; callers advance it while agents work.
+/// its menu. `phase` (0..<1) turns the spinners; callers advance it while agents work and the menu is open.
 @MainActor
 enum MenuBarIcon {
     private static let height: CGFloat = 18
     private static let glyphWidth: CGFloat = 18
     private static let badgeSize: CGFloat = 13
-    /// The working badge has a turning arc around it.
+    /// The working badge has an arc around it.
     private static let ringSize: CGFloat = 18
     private static let spacing: CGFloat = 2
 
     /// The cmds glyph, an orange badge with how many workspaces need the user and an accent badge with how many work,
-    /// circled by a turning arc. `warning` puts a red dot on the glyph's corner (an account limit at 95 % or more, or
+    /// circled by an arc (at `phase`). `warning` puts a red dot on the glyph's corner (an account limit at 95 % or more, or
     /// critical memory pressure, #105). Drawn when shown, so the glyph follows the menu bar's light or dark look.
     /// `assistant` (#243): a small cyan dot at the glyph's lower corner while the voice assistant is on, its opacity
     /// pulsing gently while it listens (the caller varies `alpha`); hollow while paused.
