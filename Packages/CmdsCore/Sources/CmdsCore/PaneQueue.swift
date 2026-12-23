@@ -375,6 +375,20 @@ public enum PaneQueueTiming {
         }
     }
 
+    /// How often a pane is looked at while its agent reports that it works.
+    public static let busyLookInterval: TimeInterval = 2
+
+    /// Whether this tick looks at the pane (its processes and screen), `sinceLook` after the last look, which said
+    /// `hold`. A Claude Code or Codex that reports it works (`activity`, now) is never typed into, whatever its screen
+    /// shows, so then a look every `busyLookInterval` is enough (#1225); the first tick after its work looks at once.
+    /// The Antigravity CLI reports no turns: only its screen tells.
+    public static func looks(phase: Phase, hold: PaneQueueHold?, agent: AgentKind?, activity: AgentActivity,
+                             sinceLook: TimeInterval?) -> Bool {
+        guard phase == .waiting, hold == .busy, agent == .claude || agent == .codex, activity == .busy,
+              let sinceLook, sinceLook >= 0 else { return true }
+        return sinceLook >= busyLookInterval
+    }
+
     /// The agents whose input box cmds reads, so it knows when to type (#919: others are refused at `add`). The
     /// Antigravity CLI by its screen (`ChatSendGate`, #841): its box, and "esc to cancel" while it works.
     public static func typesInto(_ agent: AgentKind) -> Bool { agent == .claude || agent == .codex || agent == .antigravity }

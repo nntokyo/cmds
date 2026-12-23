@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   does while the assistant listens. Measured with optimised Debug builds on a test instance
   with 6 working agents (medians of three 7-second runs, this Mac busy with other builds): the app's CPU 11.6 % in front
   and 6.3 % behind → 2.4 %; 0.7 % with the arc still.
+- Queue (#1225): while an instruction waits for a Claude Code or Codex that reports it is working, cmds looks at the pane
+  every 2 seconds instead of about 3 times a second. When the work ends it looks at once, as before.
 - Settings › Agents › Orchestration › **Compact automatically** (#1211) says that you normally do not need it, as Claude
   Code and Codex compact by themselves, and links to their pages. It stays off by default. If you turned it on, it stays
   on; since 0.169.0 it stops after 3 tries that did not bring the context down (#1209). The mark and the notice at the
