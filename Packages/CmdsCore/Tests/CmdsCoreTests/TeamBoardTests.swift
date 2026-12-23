@@ -83,45 +83,57 @@ final class TeamBoardTests: XCTestCase {
         o.switching = true
         check(o, misses: 6)
         check(o, pane: "p2", misses: 7)
+        // Claude Code's title says nothing the rules use; another agent's is its `last`.
         o.title = "✳ Fix the tests"
+        check(o, misses: 7)
+        o.kind = .antigravity
         check(o, misses: 8)
-        o = TeamBoard.Observation(kind: .terminal, agentNow: false, foreground: .shell)
+        o.title = "✳ Write the docs"
         check(o, misses: 9)
-        o.lastCommand = FinishedCommand(seq: 1, exitCode: 1, seconds: 2, finishedAt: Date())
+        o = TeamBoard.Observation(kind: .terminal, agentNow: false, foreground: .shell)
         check(o, misses: 10)
+        o.lastCommand = FinishedCommand(seq: 1, exitCode: 1, seconds: 2, finishedAt: Date())
+        check(o, misses: 11)
         // The time only by its threshold.
         o = agent(.agent, activity: .none)
         o.screenOnly = true
         o.screenUnchangedFor = 1
-        check(o, misses: 11)
+        check(o, misses: 12)
         o.screenUnchangedFor = 4
-        check(o, misses: 11)
+        check(o, misses: 12)
         o.screenUnchangedFor = PaneReadiness.codexIdleTime
-        check(o, misses: 12)
-        o.screenUnchangedFor = 60
-        check(o, misses: 12)
-        memo.keep(only: ["p2"])
         check(o, misses: 13)
+        o.screenUnchangedFor = 60
+        check(o, misses: 13)
+        memo.keep(only: ["p2"])
+        check(o, misses: 14)
     }
 
-    func testMemoKeepsTheChoiceWithItsScreen() {
+    func testMemoFillsInTheChoice() {
         var memo = TeamReadingMemo()
         let asking = "Do you trust this folder?\n❯ 1. Yes\n  2. No"
-        XCTAssertTrue(memo.showsChoice(pane: "p1", screen: asking))
-        // Kept while no agent was seen: says nothing about a choice.
+        func choice(_ o: TeamBoard.Observation) -> Bool {
+            var o = o
+            memo.fillChoice(pane: "p1", &o)
+            return o.choiceOnScreen
+        }
+        XCTAssertTrue(choice(agent(screen: asking)))
+        XCTAssertFalse(choice(agent(screen: claude(["⏺ Done."]))))
+        // Not looked at for a working agent, nor without one; what was kept then says nothing about the screen.
         var gone = agent(screen: asking)
         gone.agentNow = false
-        _ = memo.read(pane: "p1", gone)
-        XCTAssertTrue(memo.showsChoice(pane: "p1", screen: asking))
-        _ = memo.read(pane: "p1", agent(screen: asking, choice: true))
-        XCTAssertTrue(memo.showsChoice(pane: "p1", screen: asking))
-        // The kept answer, not worked out again.
+        for unread in [agent(screen: asking, activity: .busy), gone] {
+            XCTAssertFalse(choice(unread))
+            _ = memo.read(pane: "p1", unread)
+            XCTAssertTrue(choice(agent(screen: asking)))
+        }
+        var switching = agent(screen: asking, activity: .busy)
+        switching.switching = true
+        XCTAssertTrue(choice(switching), "a prompt wins over the switch")
+        // The kept answer, not worked out again; another screen is.
         _ = memo.read(pane: "p1", agent(screen: asking, choice: false))
-        XCTAssertFalse(memo.showsChoice(pane: "p1", screen: asking))
-        XCTAssertFalse(memo.showsChoice(pane: "p1", screen: claude(["⏺ Done."])))
-        _ = memo.read(pane: "p1", agent(screen: claude(["⏺ Done."])))
-        XCTAssertFalse(memo.showsChoice(pane: "p1", screen: claude(["⏺ Done."])))
-        XCTAssertTrue(memo.showsChoice(pane: "p1", screen: asking))
+        XCTAssertFalse(choice(agent(screen: asking)))
+        XCTAssertTrue(choice(agent(screen: asking + "\n")))
     }
 
     func testStoppedOnlyWithTheShellInFront() {

@@ -173,18 +173,29 @@ public struct TeamReadingMemo {
 
     public init() {}
 
-    /// `ScheduleRunTiming.showsChoice` of the pane's screen. Used again only if an agent ran at the last sample: without
-    /// one, `choiceOnScreen` was not worked out.
-    public func showsChoice(pane: String, screen: String) -> Bool {
-        if let kept = entries[pane]?.observation, kept.agentNow, kept.kind.isAgent, kept.screen == screen { return kept.choiceOnScreen }
-        return ScheduleRunTiming.showsChoice(screen: screen)
+    /// Whether the rules look at `Observation.choiceOnScreen`: not for a working agent, unless its account switches.
+    static func asksForChoice(_ o: TeamBoard.Observation) -> Bool {
+        o.kind.isAgent && o.agentNow && (o.activity != .busy || o.switching)
+    }
+
+    /// Fills in `choiceOnScreen` (`ScheduleRunTiming.showsChoice`) where the rules look at it: the last sample's answer if
+    /// that one worked it out from the same screen.
+    public func fillChoice(pane: String, _ o: inout TeamBoard.Observation) {
+        guard Self.asksForChoice(o) else { return }
+        if let kept = entries[pane]?.observation, Self.asksForChoice(kept), kept.screen == o.screen {
+            o.choiceOnScreen = kept.choiceOnScreen
+        } else {
+            o.choiceOnScreen = ScheduleRunTiming.showsChoice(screen: o.screen)
+        }
     }
 
     /// `TeamBoard.read` and `TeamBoard.last`, whose answers follow from the observation alone.
     public mutating func read(pane: String, _ observation: TeamBoard.Observation) -> (reading: TeamBoard.Reading, last: String?) {
         var o = observation
-        // It grows while the screen is still; the rules only ask whether it reached this.
-        o.screenUnchangedFor = o.screenUnchangedFor < PaneReadiness.codexIdleTime ? 0 : PaneReadiness.codexIdleTime
+        // What changes without mattering: the time while the screen is still (the rules only ask whether it reached
+        // this, and only for `screenOnly`), and the title's spinner where `last` comes from the screen.
+        o.screenUnchangedFor = o.screenOnly && o.screenUnchangedFor < PaneReadiness.codexIdleTime ? 0 : PaneReadiness.codexIdleTime
+        if o.kind == .claude || o.kind == .codex { o.title = "" }
         if let kept = entries[pane], kept.observation == o { return (kept.reading, kept.last) }
         misses += 1
         let reading = TeamBoard.read(o), last = TeamBoard.last(o, state: reading.state)

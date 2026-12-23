@@ -298,12 +298,12 @@ final class TeamBoardSource {
             kind: kind, agentNow: agentNow, activity: pane.agentActivity, subagentRunning: pane.hasRunningSubagent,
             foreground: foreground,
             screenOnly: kind == .agent && pane.agentActivity == .none, screenUnchangedFor: unchanged,
-            choiceOnScreen: kind.isAgent && agentNow && memo.showsChoice(pane: pane.id, screen: screen),
             screen: screen, title: pane.title,
             program: foreground == .other && !agentNow ? group.flatMap(PaneProcessProbe.name(of:)) : nil,
             lastCommand: pane.lastCommand, handledLimitLines: pane.carriedLimitLines)
         observation.switching = pane.isSwitchingAccount
         if kind == .codex, let usage = pane.agentUsage, usage.agent == .codex { observation.reportedTurnError = usage.turnError }
+        memo.fillChoice(pane: pane.id, &observation)
         let (reading, last) = memo.read(pane: pane.id, observation)
         let since = tracker.update(pane: pane.id, state: reading.state, now: now, watched: watched,
                                    lastWorked: kind.isAgent ? pane.agentSignals.lastWorkedAt : nil)
