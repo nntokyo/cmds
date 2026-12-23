@@ -109,4 +109,13 @@ public struct SyncBackoff: Sendable {
     }
 
     public mutating func reset() { attempt = 0 }
+
+    /// A connection that lasted this long worked: the next delays start from the shortest again. A Mac that ends each
+    /// connection right after `welcome` would else be asked twice a second without an end (#1229).
+    public static let steadyTime: TimeInterval = 60
+
+    /// A connection ended after `lasted` seconds; nil: it never got as far as `welcome`.
+    public mutating func ended(after lasted: TimeInterval?) {
+        if let lasted, lasted >= Self.steadyTime { reset() }
+    }
 }
