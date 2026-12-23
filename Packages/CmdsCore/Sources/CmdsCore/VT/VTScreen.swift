@@ -205,6 +205,9 @@ public struct VTScreen: Sendable {
     /// Designated and invoked character sets (one state for both screens, as libghostty carries it over).
     var charset = VTCharsetState()
     public internal(set) var autowrap = true
+    /// Modes 45 and 1045: BS and CUB go on at the end of the row above (`cursorBackward`).
+    public internal(set) var reverseWrap = false
+    public internal(set) var extendedReverseWrap = false
     public internal(set) var originMode = false
     public internal(set) var insertMode = false
     /// Columns with a tab stop, ascending.
@@ -719,24 +722,43 @@ public struct VTScreen: Sendable {
         cursorColumn = max(min(cursorColumn + min(max(count, 1), columns), right), cursorColumn)
     }
 
-    /// CUB
+    /// CUB, and BS by 1: stops at the left margin when the cursor is at or right of it, else at the first column.
+    ///
+    /// With reverse wrap (mode 45) it goes on at the right margin of the row above when that row wrapped into this one,
+    /// up to the top margin; with the extended one (1045) also when it did not, and from the top margin on to the bottom
+    /// one. Both only with autowrap, and a pending wrap is the first step. With mode 45, at the start of a row above the top
+    /// margin the cursor goes down to that margin. As `Terminal.cursorLeft`.
     mutating func cursorBackward(_ count: Int) {
-        pendingWrap = false
         let left = cursorColumn < leftMargin ? 0 : leftMargin
-        cursorColumn = min(max(cursorColumn - min(max(count, 1), columns), left), cursorColumn)
+        var count = max(count, 1)
+        let wraps = autowrap && (reverseWrap || extendedReverseWrap)
+        if wraps, pendingWrap { count -= 1 }
+        pendingWrap = false
+        if wraps, !extendedReverseWrap, count > 0, cursorColumn == left, cursorRow <= scrollTop {
+            cursorRow = scrollTop
+            return
+        }
+        while true {
+            let step = min(count, cursorColumn - left)
+            cursorColumn -= step
+            count -= step
+            guard wraps, count > 0 else { return }
+            if cursorRow == scrollTop {
+                guard extendedReverseWrap else { return }
+                cursorRow = scrollBottom
+            } else {
+                guard cursorRow > 0, extendedReverseWrap || grid[cursorRow - 1].wrapped else { return }
+                cursorRow -= 1
+            }
+            cursorColumn = rightMargin
+            count -= 1
+        }
     }
 
     /// CR: to the left margin (when the cursor is at or right of it, or in origin mode), else the first column.
     mutating func carriageReturn() {
         pendingWrap = false
         cursorColumn = originMode || cursorColumn >= leftMargin ? leftMargin : 0
-    }
-
-    /// BS: one column left; a pending wrap is cleared too (the cursor leaves the last column).
-    mutating func backspace() {
-        pendingWrap = false
-        let left = cursorColumn < leftMargin ? 0 : leftMargin
-        if cursorColumn > left { cursorColumn -= 1 }
     }
 
     /// HT / CHT: to the next tab stop, or the last column.
@@ -834,7 +856,10 @@ public struct VTScreen: Sendable {
     /// Scrolls the rows up to the last that is not blank off the screen, into the history of the primary one. The cursor
     /// goes with its row, or home when that left (`PageList.scrollClear`).
     private mutating func scrollAway() {
-        let used = (grid.lastIndex { $0.cells.contains { !$0.glyph.isEmpty || $0.isWideTail || $0.style.background != .default } } ?? -1) + 1
+        // The cell a wide character had no room in counts too, though it is empty.
+        let used = (grid.lastIndex { row in
+            row.hasEdge || row.cells.contains { !$0.glyph.isEmpty || $0.isWideTail || $0.style.background != .default }
+        } ?? -1) + 1
         let pruned = scrollback.pruned
         for row in grid[..<used] where !onAlternateScreen { scrollback.append(row) }
         removedRows += onAlternateScreen ? used : scrollback.pruned - pruned
@@ -1054,6 +1079,8 @@ public struct VTScreen: Sendable {
     mutating func setOrigin(_ on: Bool) { originMode = on; moveTo(row: 0, column: 0) }
     /// DECAWM: a pending wrap stays, and is used by the next character as the mode then says.
     mutating func setAutowrap(_ on: Bool) { autowrap = on }
+    mutating func setReverseWrap(_ on: Bool) { reverseWrap = on }
+    mutating func setExtendedReverseWrap(_ on: Bool) { extendedReverseWrap = on }
     /// IRM
     mutating func setInsert(_ on: Bool) { insertMode = on }
     mutating func setStyle(_ newStyle: VTStyle) { style = newStyle }

@@ -11,6 +11,11 @@ the history and the cursor. Prints the shortest inputs that differ (--show); exi
 the first 400 with libghostty's answers to Tests/CmdsCoreTests/VTPrinting/cases.txt, with --resizes to resizes.txt, which
 the unit tests check without libghostty.
 
+Three rare differences are left as they are. A wide character that wraps from past the right margin into margins two
+columns apart ends with a pending wrap in libghostty when it prints runs, not when it prints one by one, as here. libghostty
+takes the style off the empty cell at the end of a row that is already in the history when the wide character after it goes.
+And ED 22 counts here a cell a wide character had no room in before a right margin when it has a background.
+
 Of the inputs with resizes only those both engines agree on are recorded, for two differences are wanted: libghostty keeps
 what ED 22 erased on the alternate screen in a history nobody sees and shows it again on a higher screen, and it joins the
 next line to one that is as wide as the screen when the cursor went on after it. So look at what differs before --update.

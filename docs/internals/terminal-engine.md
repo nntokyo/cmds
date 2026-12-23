@@ -137,7 +137,8 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      resize; tested with Terminal.zig's margin tests. Character sets were missing too (terminfo `smacs`/`acsc`, the
      line drawing of ncurses and tmux borders): G0–G3 designated with `ESC ( ) * +` and `B`/`A`/`0`, SI/SO,
      LS2/LS3 and SS2/SS3, saved with the cursor and kept across the screens, as `charsets.zig`. Both cases match
-     libghostty's screens. Not yet: reverse wrap (modes 45 and 1045).
+     libghostty's screens. Reverse wrap (modes 45 and 1045) is ported from `Terminal.cursorLeft`, for BS and CUB.
+     Not yet: saving and restoring modes (XTSAVE and XTRESTORE, `CSI ? s` and `CSI ? r`).
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
@@ -538,7 +539,9 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    to image 2.8 ms against 24.0. A piece under 1 KB is parsed on the thread that read it: handed over like the others,
    `seq` took 5.71 s of CPU. Then rows were packed and moved faster, and ideographs and kana printed in runs
    (`VTScreen.printWide`): parsing alone 57 → 45 ms for the coloured file and 215 → 49 ms for the Japanese one, which took
-   0.28 s in the app before.
+   0.28 s in the app before. Last, the reader goes on while more output is waiting instead of returning after each piece.
+   Five runs with that, at a load of 53 to 101 (so not in the table): coloured 0.12 s (0.11–0.13) against 0.11
+   (0.10–0.13), Japanese 0.11 (0.09–0.13) against 0.10 (0.09–0.11), with 0.19 and 0.17 s of CPU against 0.29 and 0.23.
 
    ² Measured again, at a load of 14 to 20, after these changes. A history row (`VTPackedRow`) keeps no attributes when it
    has none and is an object of its own instead of an array: 62 bytes less for a row of plain text. And the script lets

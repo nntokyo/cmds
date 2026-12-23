@@ -45,6 +45,14 @@ final class VTMarginTests: XCTestCase {
         XCTAssertEqual(terminal.screen.grid[1].cells[2].width, 2)
     }
 
+    /// The cursor can be before the region in origin mode: ED 22 takes it to the first cell.
+    func testRelativeMovesFromBeforeTheRegionInOriginMode() {
+        let right = run(11, 6, "\(e)[?69h\(e)[3;8s\(e)[?6hq\(e)[22J\(e)[2a").screen
+        XCTAssertEqual([right.cursorRow, right.cursorColumn], [0, 4])
+        let down = run(11, 6, "\(e)[3;6r\(e)[?6hq\(e)[22J\(e)[2e").screen
+        XCTAssertEqual([down.cursorRow, down.cursorColumn], [4, 0])
+    }
+
     func testCarriageReturnAndCursorMoves() {
         let margins = "\(e)[?69h\(e)[3;10s"
         XCTAssertEqual(run(10, 5, margins + "\(e)[1;2H\r").screen.cursorColumn, 0, "left of the margin: column 0")
