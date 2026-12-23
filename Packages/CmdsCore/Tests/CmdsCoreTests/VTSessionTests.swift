@@ -67,6 +67,26 @@ final class VTSessionTests: XCTestCase {
         XCTAssertFalse(other.withTerminal(\.isVisible))
     }
 
+    /// Another number each time output came, the time of it; a new size changes nothing.
+    func testTheOutputStamp() throws {
+        let before = UInt64(Date().timeIntervalSince1970) * 1_000_000_000
+        let session = try session("stty raw -echo; printf ready; exec cat -v")
+        defer { session.close() }
+        XCTAssertEqual(session.outputStamp, 0)
+        session.start()
+        waitForScreen(session, "ready")
+        let first = session.outputStamp
+        XCTAssertGreaterThanOrEqual(first, before)
+        XCTAssertLessThan(first, before + 60_000_000_000)
+        session.resize(rows: 6, columns: 40)
+        XCTAssertEqual(session.outputStamp, first)
+        session.send(Array("x".utf8))
+        waitForScreen(session, "readyx")
+        XCTAssertGreaterThan(session.outputStamp, first)
+        XCTAssertEqual(VTSession.stamp(after: 100, now: 50), 101, "the clock was set back")
+        XCTAssertEqual(VTSession.stamp(after: 100, now: 150), 150)
+    }
+
     /// Mode 5522: a program that wants it is told of a paste; others get the text, line breaks only with a question or in brackets.
     func testPastes() throws {
         let paste = VTClipboardPaste(changeCount: 1, program: nil)

@@ -19,8 +19,8 @@ The app shell uses the engine only through `App/Sources/Terminal/TerminalSurface
   covers search (`search`, `navigateSearch`, `endSearch`), process facts (`foregroundProcessGroupID`,
   `shellPromptState`) and person-input facts (`lastKeyDownAt`, `lastKeyWasReturn`, `isComposing`, `noteHumanInput`).
 - `outputStamp` (#1158) changes whenever the program wrote to its terminal: on libghostty the pty's mtime (`stat` of
-  the tty `ghostty_surface_tty_name` names, looked up again after the child exits); nil on the cmds engine for now
-  (every read is taken). Periodic checks read through `ScreenReadCache` (the chat view's once-a-second tick, the
+  the tty `ghostty_surface_tty_name` names, looked up again after the child exits), on the cmds engine the time output
+  last came. Periodic checks read through `ScreenReadCache` (the chat view's once-a-second tick, the
   usage-limit scan): a read is reused while the stamp, grid and cursor stay the same, after two identical reads taken at
   least 0.5 s after the last write and for at most 2 s (`CmdsCore/IdleWork.swift` `ScreenReuse`); an agent hook clears
   it. A screen change without a write to the pty (the terminal's own clear, a reflow) is missed for up to those 2 s.
@@ -462,6 +462,15 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    (1007); drag and drop of files as quoted paths; focus reports. Mouse events go to the program while it reports
    the mouse, and to selection and links while it does not or with Shift held, as in libghostty. The Japanese input
    method is tested by hand on every change of this PR.
+
+   The keys are in (`VTTerminalView.keyDown`): every key without a binding goes through the input method first.
+   What ends a composition is sent as text, everything else as the key with its text. Option is Alt when `macos-option-as-alt` says so or, without it, on the US
+   layouts (`OptionAsAlt.standard`). Releases and the modifiers themselves go to a program that asks for them (Kitty's
+   keyboard protocol), without those of keys that did something here, and with those of the last key and the held
+   modifiers when the view loses the keyboard (`VTHeldKeys`). ⌘ and ⌃ keys go to the main menu first; ⌘ keys nobody claims go to the program.
+   Dropped files (quoted paths) and text are pasted, and Bigger, Smaller and Actual Size change one pane.
+   `outputStamp` is the time output last came.
+
    Scrolling back is in (`VTScreen+Viewport`, `VTScrollWheel`): the viewport follows the output or is pinned to a
    row kept in absolute rows like the selection, so output keeps the same rows shown and rows pruned away leave it at
    the top; scrolling to or past the grid's top row, a resize that brings the pinned row into the grid, an erased

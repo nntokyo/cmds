@@ -637,8 +637,8 @@ extension APIServer {
             connection.reply(id: id, result: try .from(PerfProbe.report(reset: try params.bool("reset") ?? false)))
         case "debug.terminal_key":
             // Tests only (#919): a key press in a terminal pane through its view's own `keyDown` (`key`: "return",
-            // "tab", "up", "down", "home", "end", "pageup", "pagedown" or one character, with `mods`; none: only
-            // report). Returns whether the SSH no-answer bar is up.
+            // "tab", "up", "down", "left", "right", "home", "end", "pageup", "pagedown" or one character, with `mods`; with
+            // `release` also let go; none: only report). Returns whether the SSH no-answer bar is up.
             guard let pane = controller.pane(id: try params.required("pane")), let terminal = pane.terminal else {
                 throw RPCError.invalidParams("not a terminal pane")
             }
@@ -650,6 +650,8 @@ extension APIServer {
                 // #1047: the viewport keys.
                 case "up": (126, function(NSUpArrowFunctionKey))
                 case "down": (125, function(NSDownArrowFunctionKey))
+                case "left": (123, function(NSLeftArrowFunctionKey))
+                case "right": (124, function(NSRightArrowFunctionKey))
                 case "home": (115, function(NSHomeFunctionKey))
                 case "end": (119, function(NSEndFunctionKey))
                 case "pageup": (116, function(NSPageUpFunctionKey))
@@ -668,10 +670,12 @@ extension APIServer {
                     default: throw RPCError.invalidParams("mods: cmd, shift, ctrl or alt joined with +")
                     }
                 }
-                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-                                                windowNumber: window.windowNumber, context: nil, characters: text,
-                                                charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) {
-                    terminal.view.keyDown(with: event)
+                let releases = try params.bool("release") == true
+                for type in releases ? [NSEvent.EventType.keyDown, .keyUp] : [.keyDown] {
+                    guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       windowNumber: window.windowNumber, context: nil, characters: text,
+                                                       charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) else { continue }
+                    if type == .keyDown { terminal.view.keyDown(with: event) } else { terminal.view.keyUp(with: event) }
                 }
             }
             // `reconnect`: presses the bar's Reconnect.

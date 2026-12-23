@@ -39,6 +39,9 @@ public struct VTUserConfig: Equatable, Sendable {
     /// `window-padding-color`.
     public var paddingColor = VTPaddingColor.background
 
+    /// `macos-option-as-alt`; nil: as `OptionAsAlt.standard` has it.
+    public var optionAsAlt: VTKeyOptions.OptionAsAlt?
+
     static let standardColors = VTColorScheme(foreground: RGB(0xFF, 0xFF, 0xFF), background: RGB(0x28, 0x2C, 0x34))
 
     public init() {}
@@ -124,6 +127,8 @@ public struct VTUserConfig: Equatable, Sendable {
             change(\.balance) { ["false": Balance.none, "true": .balanced, "equal": .equal][$0] }
         case "window-padding-color":
             change(\.paddingColor) { ["background": .background, "extend": .extend, "extend-always": .always][$0] }
+        case "macos-option-as-alt":
+            change(\.optionAsAlt) { ["false": .no, "true": .yes, "left": .left, "right": .right][$0] }
         default: break
         }
     }

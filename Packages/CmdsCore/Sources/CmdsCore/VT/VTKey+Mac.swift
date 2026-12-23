@@ -125,3 +125,76 @@ extension VTKey {
         0x7E: .arrowUp,
     ]
 }
+
+extension VTKey {
+    /// A modifier itself; not Caps Lock, as in libghostty (`Key.modifier`).
+    public var isModifier: Bool {
+        switch self {
+        case .shiftLeft, .shiftRight, .controlLeft, .controlRight, .altLeft, .altRight, .metaLeft, .metaRight: true
+        default: false
+        }
+    }
+
+    /// An arrow that made an input method commit its text also goes to the program, except a bare left one, which the input method
+    /// has used itself.
+    public func goesOnAfterCommit(_ mods: VTKeyMods) -> Bool {
+        switch self {
+        case .arrowUp, .arrowDown, .arrowRight: true
+        case .arrowLeft: !mods.binding.isEmpty
+        default: false
+        }
+    }
+}
+
+extension VTKeyMods {
+    /// `NSEvent.ModifierFlags.rawValue`, whose lower bits say which side a key is on (`NX_DEVICERSHIFTKEYMASK` and the like).
+    public init(macFlags flags: UInt) {
+        let bits: [(UInt, VTKeyMods)] = [(1 << 16, .capsLock), (1 << 17, .shift), (1 << 18, .ctrl), (1 << 19, .alt), (1 << 20, .command),
+                                         (0x4, .rightShift), (0x2000, .rightCtrl), (0x40, .rightAlt), (0x10, .rightCommand)]
+        self = bits.reduce(into: []) { if flags & $1.0 != 0 { $0.insert($1.1) } }
+    }
+}
+
+extension VTKeyEvent {
+    /// A modifier key's own event (`flagsChanged`; `flags` as for `VTKeyMods(macFlags:)`), where macOS says only what is held after it: a
+    /// press if this key is. libghostty takes a left one let go while the right one is held for a press. nil: not a modifier key.
+    public static func modifierKey(macKeyCode: UInt16, flags: UInt) -> VTKeyEvent? {
+        // The modifier, this key's own bit and the one of the other side.
+        let bits: (held: UInt, own: UInt, other: UInt)
+        guard let key = VTKey(macKeyCode: macKeyCode) else { return nil }
+        switch key {
+        case .capsLock: bits = (1 << 16, 0, 0)
+        case .shiftLeft: bits = (1 << 17, 0x2, 0x4)
+        case .shiftRight: bits = (1 << 17, 0x4, 0x2)
+        case .controlLeft: bits = (1 << 18, 0x1, 0x2000)
+        case .controlRight: bits = (1 << 18, 0x2000, 0x1)
+        case .altLeft: bits = (1 << 19, 0x20, 0x40)
+        case .altRight: bits = (1 << 19, 0x40, 0x20)
+        case .metaLeft: bits = (1 << 20, 0x8, 0x10)
+        case .metaRight: bits = (1 << 20, 0x10, 0x8)
+        default: return nil
+        }
+        // An event made by a program may say no side.
+        let isHeld = flags & bits.held != 0 && (flags & bits.own != 0 || flags & bits.other == 0)
+        return VTKeyEvent(action: isHeld ? .press : .release, key: key, mods: VTKeyMods(macFlags: flags))
+    }
+}
+
+extension VTKeyOptions.OptionAsAlt {
+    /// Without `macos-option-as-alt`: Option types characters, except on the US layouts, where hardly anybody needs them
+    /// (`keyboard.zig`, `detectOptionAsAlt`). `layout`: the ID of the keyboard layout.
+    public static func standard(layout: String?) -> Self {
+        layout == "com.apple.keylayout.US" || layout == "com.apple.keylayout.USInternational" ? .yes : .no
+    }
+
+    /// The held Option key is Alt: the text of the key is then that without Option (`Mods.translation`).
+    public func isAlt(_ mods: VTKeyMods) -> Bool {
+        guard mods.contains(.alt) else { return false }
+        switch self {
+        case .no: return false
+        case .yes: return true
+        case .left: return !mods.contains(.rightAlt)
+        case .right: return mods.contains(.rightAlt)
+        }
+    }
+}

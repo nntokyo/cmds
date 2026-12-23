@@ -66,9 +66,13 @@ enum GhosttyInput {
     }
 
     /// ID of the current keyboard input source (used to detect IME source switches).
-    static var keyboardLayoutID: String? {
-        guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-              let ptr = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { return nil }
+    static var keyboardLayoutID: String? { inputSourceID(TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()) }
+
+    /// ID of the layout under it: that of an input method is the one its keys are typed with.
+    static var layoutID: String? { inputSourceID(TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue()) }
+
+    private static func inputSourceID(_ source: TISInputSource?) -> String? {
+        guard let source, let ptr = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { return nil }
         return Unmanaged<CFString>.fromOpaque(ptr).takeUnretainedValue() as String
     }
 

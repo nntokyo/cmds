@@ -33,11 +33,18 @@ public final class VTSession: @unchecked Sendable {
         set { lock.withLock { _optionAsAlt = newValue } }
     }
 
+    /// When output last came, in ns since 1970, and another number each time; 0: none did yet.
+    public var outputStamp: UInt64 { lock.withLock { _outputStamp } }
+
+    /// The clock may be set back.
+    static func stamp(after last: UInt64, now: UInt64) -> UInt64 { max(last + 1, now) }
+
     private let lock = VTSessionLock()
     private var terminal: VTTerminal { didSet { changes &+= 1 } }
     /// How often the terminal was written to: the same number, the same screen (`drawingState`).
     private var changes: UInt64 = 0
     private var mouse = VTMouseEncoder()
+    private var _outputStamp: UInt64 = 0
     private var _optionAsAlt = VTKeyOptions.OptionAsAlt.no
     private var _onEvents: (([VTEvent]) -> Void)?
     private var _onExit: ((VTPTY.ExitStatus) -> Void)?
@@ -174,6 +181,7 @@ public final class VTSession: @unchecked Sendable {
     private func parse(_ bytes: ArraySlice<UInt8>) {
         let (notifies, held): (Bool, Bool) = lock.withLockAfterOthers {
             let starts = terminal.synchronizedOutputStarts
+            _outputStamp = Self.stamp(after: _outputStamp, now: clock_gettime_nsec_np(CLOCK_REALTIME))
             for event in terminal.feed(bytes) {
                 // Queued under the lock, so a reply goes out before input encoded after the bytes that asked.
                 if case .reply(let bytes) = event { enqueueWrite(bytes) } else { undelivered.append(event) }
