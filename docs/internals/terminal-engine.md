@@ -525,8 +525,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    | idle, focused, steady cursor, CPU ms a second | 6.32 (6.27–6.37) | 2.09 (2.04–2.14) |
    | idle, focused, blinking cursor, CPU ms a second | 6.31 (6.20–6.41) | 4.14 (4.09–4.19) |
    | key to image, median ms | 23.1 (22.8–23.3) | 2.7 (2.7–3.1) |
-   | a pane's memory, empty, MB ² | 5.0 (5.0–5.3) | under 1 |
-   | the same after 20,000 lines of 100 characters, MB ² | 6.1 (6.1–6.3) | 5.7 (5.4–5.7) |
+   | a pane's memory, empty, MB ² | 4.8 (4.6–4.9) | under 1 |
+   | the same after 20,000 lines of 100 characters, MB ² | 5.8 (5.7–5.9) | 4.8 (3.4–4.8) |
 
    libghostty makes a frame every 0.6 s also while a focused cursor is steady. The own engine is behind in the numbers in
    bold: some 0.02 s for 5.5 MB of coloured or Japanese text.
@@ -537,14 +537,14 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    to 46 after that the other rows were as far ahead as above: `seq` 2.48 s and 3.98 s of CPU against 3.52 and 7.91, key
    to image 2.8 ms against 24.0. A piece under 1 KB is parsed on the thread that read it: handed over like the others,
    `seq` took 5.71 s of CPU. Then rows were packed and moved faster, and ideographs and kana printed in runs
-   (`VTScreen.printWide`): parsing alone 57 → 48 ms for the coloured file and 215 → 53 ms for the Japanese one, which took
+   (`VTScreen.printWide`): parsing alone 57 → 45 ms for the coloured file and 215 → 49 ms for the Japanese one, which took
    0.28 s in the app before.
 
-   ² Measured again, at a load of 24 to 43, after two changes. A history row of plain text takes 44 bytes less
-   (`VTPackedRow`), 0.8 MB for these 20,000. And the script lets the shown pane draw before its first figure: the images
-   of the one pane that is shown (some 26 MB in the own engine) were counted only at the end, and so as if they belonged
-   to the 8 panes. Before both: 4.7 MB (4.6–5.3) against 6.1 (5.8–6.1); with the smaller rows alone 5.5 (5.0–6.0) against
-   5.8 (5.8–6.0). The own engine drops the images of a hidden pane, so its empty panes come out below 0.
+   ² Measured again, at a load of 14 to 20, after these changes. A history row (`VTPackedRow`) keeps no attributes when it
+   has none and is an object of its own instead of an array: 62 bytes less for a row of plain text. And the script lets
+   the shown pane draw before its first figure: the images of the one pane that is shown (some 26 MB in the own engine)
+   were counted only at the end, and so as if they belonged to the 8 panes. Before all of it: 4.7 MB (4.6–5.3) against 6.1
+   (5.8–6.1). The own engine drops the images of a hidden pane, so its empty panes come out below 0.
 
    The history has libghostty's limits (`scrollback-limit-bytes`, `-lines`, `VTScrollbackLimits`): 50 MB of its pages are
    some 72,000 rows of 80 columns or 29,000 of 200. Differences: a small number of lines is kept as it is (there it is
