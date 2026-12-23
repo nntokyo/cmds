@@ -166,9 +166,25 @@ public struct VTTerminal: Sendable {
     /// continued by the next call.
     @discardableResult
     public mutating func feed<S: Sequence>(_ bytes: S) -> [VTEvent] where S.Element == UInt8 {
+        if let events = bytes.withContiguousStorageIfAvailable({ feed($0) }) { return events }
+        return Array(bytes).withUnsafeBufferPointer { feed($0) }
+    }
+
+    private mutating func feed(_ bytes: UnsafeBufferPointer<UInt8>) -> [VTEvent] {
         var events: [VTEvent] = []
-        var parser = self.parser
-        parser.feed(bytes) { action in handle(action, &events) }
+        var parser = self.parser, i = 0
+        while i < bytes.count {
+            // Runs of ASCII, most of all output, go to the screen as they are.
+            var end = i
+            if parser.isAtText { while end < bytes.count, (0x20...0x7E).contains(bytes[end]) { end += 1 } }
+            if end > i {
+                screen.printASCII(UnsafeBufferPointer(rebasing: bytes[i..<end]))
+                i = end
+            } else {
+                parser.step(bytes[i]) { action in handle(action, &events) }
+                i += 1
+            }
+        }
         self.parser = parser
         return events
     }

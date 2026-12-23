@@ -147,7 +147,7 @@ extension VTSession {
                 if rows[index + 1].cells.first?.width == 2, let last = cells.last, VTScreen.isPlainBlank(last) {
                     cells = cells.dropLast()
                 }
-                for cell in cells where !cell.isWideTail { out += cell.text.isEmpty ? " " : cell.text }
+                for cell in cells where !cell.isWideTail { out += cell.glyph.isEmpty ? " " : cell.text }
             } else {
                 out += row.text
                 if index < rows.endIndex - 1 { out += "\n" }

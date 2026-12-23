@@ -235,9 +235,10 @@ extension VTTerminal {
     /// Drops links no cell on either screen or in the scrollback uses (and not the one being printed).
     private mutating func dropUnusedLinks() {
         var used: Set<Int32> = [screen.link]
-        for row in screen.grid + screen.inactive.grid + Array(screen.scrollback) {
+        for row in screen.grid + screen.inactive.grid {
             for cell in row.cells where cell.link != 0 { used.insert(cell.link) }
         }
+        screen.scrollback.forEachLink { used.insert($0) }
         links = links.filter { used.contains($0.key) }
         namedLinks = namedLinks.filter { links[$0.value] != nil }
     }

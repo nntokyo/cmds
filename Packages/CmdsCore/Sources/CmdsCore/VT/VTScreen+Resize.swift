@@ -142,7 +142,7 @@ extension VTScreen {
     }
 
     static func isPlainBlank(_ cell: VTCell) -> Bool {
-        cell.text.isEmpty && !cell.isWideTail && cell.style.background == .default && cell.link == 0
+        cell.glyph.isEmpty && !cell.isWideTail && cell.style.background == .default && cell.link == 0
     }
 
     // MARK: Primary screen: reflow

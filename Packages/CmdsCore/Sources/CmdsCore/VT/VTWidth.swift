@@ -43,6 +43,20 @@ public enum VTWidth {
     public static func width(of scalar: Unicode.Scalar) -> Int {
         let v = scalar.value
         if v >= 0x20, v < 0x7F { return 1 }
+        return v < 0x10000 ? Int(basicPlane[Int(v)] & 3) : lookUpWidth(of: scalar)
+    }
+
+    /// For each scalar below U+10000 its width, and 4 when it joins no cluster whatever came before: looked up once, as
+    /// Japanese, Chinese and Korean text asks for every character.
+    private static let basicPlane: [UInt8] = (UInt32(0)..<0x10000).map { v in
+        guard let scalar = Unicode.Scalar(v) else { return 0 }
+        let isMark = contains(VTWidthTables.zeroWidth, v) || scalar.properties.generalCategory == .spacingMark
+        let joins = isMark || isPictograph(scalar) || hangulJoins(scalar, after: "a") != nil
+        return UInt8(lookUpWidth(of: scalar)) | (joins ? 0 : 4)
+    }
+
+    private static func lookUpWidth(of scalar: Unicode.Scalar) -> Int {
+        let v = scalar.value
         if isControl(scalar) { return 0 }
         if contains(VTWidthTables.zeroWidth, v) { return 0 }
         if contains(VTWidthTables.wide, v) || contains(VTWidthTables.emojiPresentation, v) { return 2 }
@@ -55,6 +69,7 @@ public enum VTWidth {
         let v = scalar.value
         // ASCII never does, and most text is ASCII: no table is looked up for it.
         if v < 0x7F || isControl(scalar) { return false }
+        if v < 0x10000, basicPlane[Int(v)] & 4 != 0 { return false }
         // A skin-tone modifier only right after a modifier base (not after a ZWJ).
         if isModifier(scalar) { return contains(VTWidthTables.emojiModifierBase, last.value) }
         // A pictograph after a ZWJ, when the cluster started with one (GB11).

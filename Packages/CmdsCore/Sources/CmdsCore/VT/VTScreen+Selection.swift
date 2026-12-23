@@ -29,10 +29,10 @@ extension VTScreen {
         return point.column < cells.count ? cells[point.column] : .blank
     }
 
-    private func hasText(_ point: VTSelection.Point) -> Bool { !cell(point).text.isEmpty }
+    private func hasText(_ point: VTSelection.Point) -> Bool { !cell(point).glyph.isEmpty }
 
     /// The cell's first scalar (libghostty's codepoint), nil when it holds no text.
-    private static func codepoint(_ cell: VTCell) -> Unicode.Scalar? { cell.text.unicodeScalars.first }
+    private static func codepoint(_ cell: VTCell) -> Unicode.Scalar? { cell.glyph.firstScalar }
 
     /// The next cell in reading order (to the next row's first cell at the end of a row), nil past the last.
     private func after(_ p: VTSelection.Point) -> VTSelection.Point? {
@@ -408,7 +408,7 @@ extension VTScreen {
             for x in cells.indices {
                 let cell = cells[x]
                 if cell.isWideTail || (spacerHead && x == columns - 1) { continue }
-                if cell.text.isEmpty || (trim && Self.codepoint(cell) == " ") {
+                if cell.glyph.isEmpty || (trim && Self.codepoint(cell) == " ") {
                     blankCells += 1
                     continue
                 }

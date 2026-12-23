@@ -160,7 +160,7 @@ public final class VTRowBuilder {
             let cell = cells[column], style = cell.style
             // Both halves of a wide character are marked as its first is.
             let mark = Self.mark(cell.isWideTail && column > 0 ? column - 1 : column, row)
-            let codepoint = cell.text.unicodeScalars.first?.value ?? 0
+            let codepoint = cell.glyph.firstScalar?.value ?? 0
             let (foreground, background) = Self.colors(style, codepoint, mark, colors)
             drawing.backgrounds.append(background)
             var line: [(column: Int, glyph: VTShapedGlyph, face: VTTextRun.Face)] = []
