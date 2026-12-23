@@ -61,7 +61,7 @@ struct VTPackedRow: Sendable {
                     for i in 0..<count {
                         let next = Attributes(cells.baseAddress! + i)
                         // Equal cells may differ in unused bytes; the fields decide then.
-                        if next != attributes, !cells[i].sharesAttributes(with: cells[i - 1]) {
+                        if next.differ(from: attributes), !cells[i].sharesAttributes(with: cells[i - 1]) {
                             ends[runs] = UInt32(i)
                             runs += 1
                         }
@@ -103,23 +103,23 @@ struct VTPackedRow: Sendable {
         }
     }
 
-    /// The bytes of a cell between its glyph and its width.
-    private struct Attributes: Equatable {
-        private let words: (UInt32, UInt64, UInt64, UInt64, UInt8)
+    /// A cell's bytes after its glyph but for the width, which changes from cell to cell in wide text.
+    private struct Attributes {
+        private let words: (UInt64, UInt64, UInt64, UInt64)
 
         @inline(__always)
         init(_ cell: UnsafePointer<VTCell>) {
+            assert(MemoryLayout<VTCell>.offset(of: \.style) == 4 && MemoryLayout<VTCell>.offset(of: \.width) == 33
+                && MemoryLayout<VTCell>.stride == 36)
             let raw = UnsafeRawPointer(cell)
-            assert(MemoryLayout<VTCell>.offset(of: \.style) == 4 && MemoryLayout<VTCell>.offset(of: \.width) == 33)
-            words = (raw.load(fromByteOffset: 4, as: UInt32.self), raw.loadUnaligned(fromByteOffset: 8, as: UInt64.self),
-                     raw.loadUnaligned(fromByteOffset: 16, as: UInt64.self),
-                     raw.loadUnaligned(fromByteOffset: 24, as: UInt64.self), raw.load(fromByteOffset: 32, as: UInt8.self))
+            words = (raw.loadUnaligned(fromByteOffset: 4, as: UInt64.self), raw.loadUnaligned(fromByteOffset: 12, as: UInt64.self),
+                     raw.loadUnaligned(fromByteOffset: 20, as: UInt64.self), raw.loadUnaligned(fromByteOffset: 28, as: UInt64.self) & ~(0xFF << 40))
         }
 
+        /// One test for all of them, without a branch for each. (A `SIMD4` compiles to some twenty instructions here.)
         @inline(__always)
-        static func == (a: Attributes, b: Attributes) -> Bool {
-            a.words.0 == b.words.0 && a.words.1 == b.words.1 && a.words.2 == b.words.2 && a.words.3 == b.words.3
-                && a.words.4 == b.words.4
+        func differ(from other: Attributes) -> Bool {
+            (words.0 ^ other.words.0) | (words.1 ^ other.words.1) | (words.2 ^ other.words.2) | (words.3 ^ other.words.3) != 0
         }
     }
 

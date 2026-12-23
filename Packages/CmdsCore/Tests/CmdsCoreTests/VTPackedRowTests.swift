@@ -69,6 +69,73 @@ final class VTPackedRowTests: XCTestCase {
         XCTAssertEqual(links, [linked.cells[0].link])
     }
 
+    private static func row(of count: Int) -> VTRow {
+        VTRow(cells: Array(repeating: VTCell(text: "x", style: VTStyle(), width: 1, link: 0), count: count), used: count,
+              wrapped: false, hasEdge: false, continues: false, prompt: .none)
+    }
+
+    /// Each attribute by itself ends a run, whichever bytes of a cell hold it.
+    func testEveryAttributeEndsARun() {
+        var changes: [(inout VTCell) -> Void] = [
+            { $0.link = 1 }, { $0.link = 1 << 30 }, { $0.semantic = .input }, { $0.semantic = .prompt },
+            { $0.style.bold = true }, { $0.style.faint = true }, { $0.style.italic = true }, { $0.style.underline = .dashed },
+            { $0.style.blink = true }, { $0.style.inverse = true }, { $0.style.invisible = true },
+            { $0.style.strikethrough = true }, { $0.style.overline = true },
+        ]
+        for color in [VTColor.indexed(0), .indexed(255), .rgb(0, 0, 1), .rgb(1, 0, 0)] {
+            changes += [{ $0.style.foreground = color }, { $0.style.background = color }, { $0.style.underlineColor = color }]
+        }
+        let plain = VTPackedRow(Self.row(of: 9))
+        for (n, change) in changes.enumerated() {
+            for column in [0, 4, 8] {
+                var row = Self.row(of: 9)
+                change(&row.cells[column])
+                let packed = VTPackedRow(row)
+                XCTAssertEqual(packed.row, row, "\(n) at \(column)")
+                XCTAssertEqual(packed.size - plain.size, column == 4 ? 120 : 80, "\(n) at \(column)")
+            }
+        }
+    }
+
+    /// Rows scrolled in, up and down, have the background of the time, whatever the ones before had.
+    func testScrolledInRowsHaveTheBackgroundOfTheTime() {
+        var red = VTStyle()
+        red.background = .indexed(1)
+        func grid(_ scroll: String) -> [VTRow] {
+            var t = VTTerminal(rows: 5, columns: 4, scrollbackLimit: 10)
+            t.feed(Array(("1\r\n2\r\n3\r\n4\r\n5\u{1B}[2;4r\u{1B}[41m" + scroll).utf8))
+            XCTAssertEqual(t.screen.scrollback.count, 0)
+            XCTAssertEqual([t.screen.grid[0].text, t.screen.grid[4].text], ["1", "5"])
+            return t.screen.grid
+        }
+        let colored = VTRow(columns: 4, style: red), plain = VTRow(columns: 4)
+        XCTAssertEqual(Array(grid("\u{1B}[2S\u{1B}[m\u{1B}[4;1H\n")[1...3]), [colored, colored, plain])
+        XCTAssertEqual(Array(grid("\u{1B}[2T\u{1B}[m\u{1B}[2;1H\u{1B}M")[1...3]), [plain, colored, colored])
+        XCTAssertEqual(grid("\u{1B}[T").map(\.text), ["1", "", "2", "3", "5"])
+    }
+
+    /// A copy of the terminal (a snapshot) keeps its rows while the other scrolls.
+    func testACopyKeepsItsRows() {
+        var t = VTTerminal(rows: 3, columns: 4, scrollbackLimit: 10)
+        t.feed(Array("a\r\nb\r\nc".utf8))
+        let held = t
+        t.feed(Array("\r\n\r\n\r\n".utf8))
+        XCTAssertEqual(held.screen.grid.map(\.text), ["a", "b", "c"])
+        XCTAssertEqual(held.screen.scrollback.count, 0)
+        XCTAssertEqual(t.screen.grid, Array(repeating: VTRow(columns: 4), count: 3))
+        XCTAssertEqual(t.screen.scrollback.map(\.text), ["a", "b", "c"])
+    }
+
+    /// Text over the halves of two wide characters, between margins: what is left of them gets the background.
+    func testHalvesBesideARunBetweenMargins() {
+        var t = VTTerminal(rows: 2, columns: 8)
+        t.feed(Array("日本語\u{1B}[?69h\u{1B}[2;3s\u{1B}[41m\u{1B}[1;2Hab".utf8))
+        let cells = t.screen.grid[0].cells
+        XCTAssertEqual(cells.map(\.text), ["", "a", "b", "", "語", "", "", ""])
+        XCTAssertEqual(cells.map(\.width), [1, 1, 1, 1, 2, 0, 1, 1])
+        XCTAssertEqual(cells.map { $0.style.background == .indexed(1) }, [true, true, true, true, false, false, false, false])
+    }
+
     /// What a reflow asks of a row.
     func testWhetherARowFits() {
         func rows(_ text: String, columns: Int = 10) -> [VTPackedRow] {

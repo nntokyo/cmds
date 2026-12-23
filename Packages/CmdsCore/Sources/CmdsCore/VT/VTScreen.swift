@@ -36,7 +36,7 @@ public enum VTRowPrompt: UInt8, Sendable { case none, prompt, continuation }
 
 /// One cell of the grid. A wide character fills its cell and leaves a wide tail (width 0) in the next one.
 public struct VTCell: Equatable, Sendable {
-    // The glyph first and the width last: `VTPackedRow` compares the bytes between them.
+    // The glyph first and the width at byte 33: `VTPackedRow` compares the bytes but for these two.
     var glyph: VTCellText
     public var style: VTStyle
     /// OSC 8 link id, 0: none.
@@ -252,7 +252,7 @@ public struct VTScreen: Sendable {
             (self.glyph, self.last, self.count) = (glyph, last, count)
         }
     }
-    /// The cells of a new row as made last (`clearRow`).
+    /// The cells of a new row as made last (`makeBlanks`).
     private var blanks: [VTCell] = []
 
     public init(rows: Int, columns: Int, scrollbackLimit: Int = 10_000) {
@@ -364,7 +364,7 @@ public struct VTScreen: Sendable {
             endEdges(writing: 1)
             if start + count == columns { grid[cursorRow].hasEdge = false }
             grid[cursorRow].write(UnsafeBufferPointer(rebasing: bytes[done..<done + count]), at: start, as: cell)
-            repairWide(row: cursorRow, around: start, width: count)
+            repairWide(row: cursorRow, beside: start..<start + count)
             advance(by: count, limit: limit)
             done += count
         }
@@ -464,10 +464,18 @@ public struct VTScreen: Sendable {
     private mutating func repairWide(row: Int) { repairWide(row: row, in: 0..<columns) }
 
     /// After `width` cells were written at `column` of a whole row: only the cells beside them can have lost a half.
-    /// Every printed character comes here, so the rest of the row is not looked at.
+    /// Every character not printed as a run comes here, so the rest of the row is not looked at.
     /// Printing no longer mends the rest: every other edit of cells has to leave its rows whole (`repairWide(row:)`).
     private mutating func repairWide(row: Int, around column: Int, width: Int = 1) {
         repairWide(row: row, in: max(column - 1, 0)..<min(column + width + 1, columns))
+    }
+
+    /// The same after narrow characters were written in `range`: only a head before them and a tail after them can be left.
+    private mutating func repairWide(row: Int, beside range: Range<Int>) {
+        let headIsLeft = range.lowerBound > 0 && grid[row].cells[range.lowerBound - 1].width == 2
+        let tailIsLeft = range.upperBound < columns && grid[row].cells[range.upperBound].width == 0
+        if headIsLeft { grid[row].cells[range.lowerBound - 1] = blankCell() }
+        if tailIsLeft { grid[row].cells[range.upperBound] = blankCell() }
     }
 
     private mutating func repairWide(row: Int, in range: Range<Int>) {
@@ -548,10 +556,8 @@ public struct VTScreen: Sendable {
         let pruned = scrollback.pruned
         for _ in 0..<n {
             // The history packs a copy; the row's memory becomes the new row.
-            var row = grid.remove(at: scrollTop)
-            if keep { scrollback.append(row) }
-            clearRow(&row)
-            grid.insert(row, at: scrollBottom)
+            if keep { scrollback.append(grid[scrollTop]) }
+            renewRow(scrollTop, at: scrollBottom)
         }
         if keep {
             removedRows += scrollback.pruned - pruned
@@ -566,6 +572,24 @@ public struct VTScreen: Sendable {
         }
     }
 
+    /// Takes the row at `from` out and puts it in at `to` as a new one, in its own memory; those between move by one.
+    private mutating func renewRow(_ from: Int, at to: Int) {
+        makeBlanks()
+        let blanks = blanks, areDefault = style.background == .default
+        grid.withUnsafeMutableBufferPointer { grid in
+            precondition(grid.indices.contains(from) && grid.indices.contains(to))
+            let old = grid.baseAddress! + from, new = grid.baseAddress! + to
+            var row = old.move()
+            row.clear(blanks, areDefault: areDefault)
+            if from <= to {
+                old.moveInitialize(from: old + 1, count: to - from)
+            } else {
+                (new + 1).moveInitialize(from: new, count: from - to)
+            }
+            new.initialize(to: row)
+        }
+    }
+
     /// SD and scrolling at the top of the region.
     mutating func scrollDown(_ count: Int) {
         let n = min(max(count, 1), scrollBottom - scrollTop + 1)
@@ -574,9 +598,7 @@ public struct VTScreen: Sendable {
             return
         }
         for _ in 0..<n {
-            var row = grid.remove(at: scrollBottom)
-            clearRow(&row)
-            grid.insert(row, at: scrollTop)
+            renewRow(scrollBottom, at: scrollTop)
         }
         endWraps(from: scrollTop)
     }
@@ -611,12 +633,10 @@ public struct VTScreen: Sendable {
         }
     }
 
-    /// Makes `row`, taken off the grid, a new one: scrolling needs no memory of its own.
-    private mutating func clearRow(_ row: inout VTRow) {
-        if blanks.count != columns || blanks[0].style.background != style.background {
-            blanks = Array(repeating: blankCell(), count: columns)
-        }
-        row.clear(blanks, areDefault: style.background == .default)
+    /// `blanks` as a new row's cells are now.
+    private mutating func makeBlanks() {
+        guard blanks.count != columns || blanks[0].style.background != style.background else { return }
+        blanks = Array(repeating: blankCell(), count: columns)
     }
 
     // MARK: Cursor
