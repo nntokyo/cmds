@@ -24,6 +24,11 @@ struct VTPackedRow: Sendable {
     var columns: Int
     private static let headerSize = MemoryLayout<Header>.stride, runSize = MemoryLayout<Run>.stride
 
+    static let empty = VTPackedRow(VTRow(columns: 0))
+
+    /// The memory it takes, about: its bytes, the array's own 32 and its place in the history.
+    var size: Int { bytes.count + 32 + MemoryLayout<Self>.stride }
+
     init(_ row: VTRow) {
         columns = row.cells.count
         bytes = row.cells.withUnsafeBufferPointer { cells in

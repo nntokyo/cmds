@@ -555,6 +555,7 @@ public struct VTTerminal: Sendable {
         let screen = self.screen, hostNames = localHostNames, blink = cursorBlinkDefault, starts = synchronizedOutputStarts
         var colors = (defaults: defaultColors, program: programColors, isDark: isDark, replies: colorReplies)
         self = VTTerminal(rows: screen.rows, columns: screen.columns, scrollbackLimit: screen.scrollbackLimit)
+        self.screen.scrollbackLimits = screen.scrollbackLimits
         // The host's settings, not the program's.
         localHostNames = hostNames
         cursorBlinkDefault = blink

@@ -22,6 +22,41 @@ final class VTPackedRowTests: XCTestCase {
         XCTAssertEqual(VTPackedRow(VTRow(columns: columns)).row, VTRow(columns: columns))
     }
 
+    /// libghostty's limits: bytes of its pages, so rows by the width, or lines; and never more bytes than that here.
+    func testTheHistorysLimits() {
+        var limits = VTScrollbackLimits()
+        XCTAssertEqual(limits.rows(columns: 80), 72_916)
+        XCTAssertEqual(limits.rows(columns: 200), 29_384)
+        limits.lines = 20
+        var t = VTTerminal(rows: 4, columns: 20)
+        t.screen.scrollbackLimits = limits
+        func print(_ count: Int, _ line: (Int) -> String) { t.feed(Array((0..<count).map { line($0) + "\r\n" }.joined().utf8)) }
+        print(3_000) { "\($0)" }
+        XCTAssertEqual(t.screen.scrollback.count, 20)
+        XCTAssertEqual(t.screen.scrollback.last?.text, "2996")
+        t.feed(Array("\u{1B}c".utf8))
+        XCTAssertEqual(t.screen.scrollbackLimits, limits, "the user's, not the program's")
+
+        limits.lines = .max
+        limits.bytes = 100_000
+        t.screen.scrollbackLimits = limits
+        XCTAssertEqual(t.screen.scrollbackLimit, 562)
+        print(700) { "\($0)" }
+        XCTAssertEqual(t.screen.scrollback.count, 562)
+        t.resize(rows: 4, columns: 40)
+        XCTAssertEqual(t.screen.scrollback.count, 288, "half as many of twice the width")
+        XCTAssertEqual(t.screen.scrollback.last?.text, "696")
+        // Every cell of another colour.
+        let removed = t.screen.scrollback.pruned
+        print(400) { n in (0..<30).map { "\u{1B}[38;5;\(($0 + n) % 256)mx" }.joined() }
+        XCTAssertLessThanOrEqual(t.screen.scrollback.bytes, 100_000)
+        XCTAssertLessThan(t.screen.scrollback.count, 100)
+        XCTAssertGreaterThan(t.screen.scrollback.pruned, removed)
+        t.resize(rows: 4, columns: 7)
+        XCTAssertLessThanOrEqual(t.screen.scrollback.bytes, 110_000)
+        XCTAssertEqual(t.screen.scrollback.bytes, t.screen.scrollback.indices.reduce(0) { $0 + t.screen.scrollback.packed($1).size })
+    }
+
     /// The history after a resize is what the same text gives at that width from the start: lines that fit, that wrap, that
     /// wrapped before, empty ones, wide characters at the edge.
     func testTheHistoryAtAnotherWidth() {

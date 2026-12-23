@@ -61,10 +61,12 @@ public final class VTSession: @unchecked Sendable {
     let searchRunner = VTSearchRunner()
 
     /// A session for `pty` with a terminal of the pty's size; nothing is read until `start`.
-    public init(pty: VTPTY, rows: Int, columns: Int, scrollbackLimit: Int = 10_000, delegateQueue: DispatchQueue = .main) {
+    public init(pty: VTPTY, rows: Int, columns: Int, scrollbackLimit: Int = 10_000,
+                scrollbackLimits: VTScrollbackLimits? = nil, delegateQueue: DispatchQueue = .main) {
         self.pty = pty
         self.delegateQueue = DispatchQueue(label: "cmds.vt.session.delegate", target: delegateQueue)
         terminal = VTTerminal(rows: rows, columns: columns, scrollbackLimit: scrollbackLimit)
+        terminal.screen.scrollbackLimits = scrollbackLimits
         // Takes some milliseconds the first time: not while the first letter past ASCII waits.
         DispatchQueue.global(qos: .utility).async { _ = VTWidth.basicPlane.count }
     }

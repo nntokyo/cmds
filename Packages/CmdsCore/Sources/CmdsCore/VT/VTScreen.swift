@@ -130,14 +130,22 @@ public struct VTScreen: Sendable {
     public internal(set) var scrollback: VTScrollback
     /// Most rows kept in the scrollback (a negative value counts as 0).
     public var scrollbackLimit: Int {
-        didSet {
-            if scrollbackLimit < 0 { scrollbackLimit = 0 }
+        get { scrollback.limit }
+        set {
             let before = scrollback.count
-            scrollback.setLimit(scrollbackLimit)
+            scrollback.setLimit(newValue)
             // The oldest rows dropped by a smaller limit leave the top of the primary screen's rows.
             if !onAlternateScreen { removedRows += before - scrollback.count }
             else { shiftInactiveViewport(removed: before - scrollback.count) }
             normalizeViewport()
+        }
+    }
+    /// With these the limit follows the width.
+    public var scrollbackLimits: VTScrollbackLimits? {
+        didSet {
+            guard let limits = scrollbackLimits else { return }
+            scrollback.setByteLimit(limits.bytes)
+            scrollbackLimit = limits.rows(columns: columns)
         }
     }
     /// Rows gone from the top of the shown screen's rows (history then grid) so far: evicted from a full history,
@@ -225,7 +233,6 @@ public struct VTScreen: Sendable {
     public init(rows: Int, columns: Int, scrollbackLimit: Int = 10_000) {
         self.rows = max(1, rows)
         self.columns = max(1, columns)
-        self.scrollbackLimit = max(0, scrollbackLimit)
         scrollback = VTScrollback(limit: scrollbackLimit)
         grid = Array(repeating: VTRow(columns: max(1, columns)), count: max(1, rows))
         scrollBottom = max(1, rows) - 1

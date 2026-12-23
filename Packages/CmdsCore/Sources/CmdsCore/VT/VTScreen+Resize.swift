@@ -156,7 +156,7 @@ extension VTScreen {
     mutating func reflow(grid: [VTRow], cursor: Mark, saved: SavedCursor?, rows newRows: Int, columns newColumns: Int,
                          extra: [Position] = [])
         -> (grid: [VTRow], cursor: Mark, saved: SavedCursor?, extra: [Position?]) {
-        let base = scrollback.count
+        let base = scrollback.count, limit = scrollbackLimits?.rows(columns: newColumns) ?? scrollback.limit
         /// The first row of the line that row `end - 1` of the history ends.
         func lineStart(_ end: Int) -> Int {
             var start = end - 1
@@ -173,7 +173,7 @@ extension VTScreen {
         let firstExtra = marks.count, extraBelow = extra.indices.filter { extra[$0].row >= split }
         marks += extraBelow.map { (extra[$0].row - split, extra[$0].column, false) }
         let wrapped = Self.wrap(below, base: base - split, marks: marks, columns: newColumns,
-                                keepRows: scrollback.limit + newRows)
+                                keepRows: limit < .max / 4 ? limit + newRows : .max / 4)
         let (out, dropped, markOut, screenStartRow) = (wrapped.rows, wrapped.dropped, wrapped.marks, wrapped.screenStartRow)
 
         // The screen: blank rows below the cursor are dropped first; the old screen's top stays at the top
@@ -186,23 +186,25 @@ extension VTScreen {
         top = min(max(top, cursorOut - newRows + 1, 0), max(cursorOut, 0))
         var screen = Array(out[top..<min(out.count, top + newRows)])
         while screen.count < newRows { screen.append(VTRow(columns: newColumns)) }
-        let historyStart = max(0, top - scrollback.limit)
+        let historyStart = max(0, top - limit)
         let newest = out[historyStart..<top].map(VTPackedRow.init)
 
         // The lines above, newest first; `above` is their rows from the last to the first.
         var above: [VTPackedRow] = []
-        let room = dropped > 0 ? 0 : scrollback.limit - newest.count
+        let room = dropped > 0 ? 0 : limit - newest.count
         /// Extra points above, as rows counted from the last of `above`.
         var extraAbove: [Int: Position] = [:]
         let marked = extra.indices.filter { extra[$0].row < split }
         above.reserveCapacity(min(room, split))
         var next = split
-        while next > 0, above.count < room {
+        var bytes = newest.reduce(0) { $0 + $1.size }
+        while next > 0, above.count < room, bytes < scrollback.byteLimit {
             let start = lineStart(next), points = marked.filter { (start..<next).contains(extra[$0].row) }
             var first = scrollback.packed(start)
             if points.isEmpty, next - start == 1, first.fits(newColumns) {
                 first.columns = newColumns
                 above.append(first)
+                bytes += first.size
             } else {
                 let line = Self.wrap((start..<next).map { scrollback[$0] }, base: next - start,
                                      marks: points.map { (extra[$0].row - start, extra[$0].column, false) },
@@ -210,12 +212,14 @@ extension VTScreen {
                 for (point, mark) in zip(points, line.marks) {
                     extraAbove[point] = (above.count + line.rows.count - 1 - mark.row, mark.column)
                 }
-                above += line.rows.reversed().map(VTPackedRow.init)
+                let packed = line.rows.reversed().map(VTPackedRow.init)
+                above += packed
+                bytes += packed.reduce(0) { $0 + $1.size }
             }
             next = start
         }
         let kept = min(above.count, room)
-        scrollback.replace(with: above[..<kept].reversed() + newest)
+        scrollback.replace(with: above[..<kept].reversed() + newest, limit: limit)
         // The extra points as rows of the new history and screen.
         var movedExtra: [Position?] = Array(repeating: nil, count: extra.count)
         for (point, position) in extraAbove where position.row < kept {
