@@ -64,7 +64,7 @@ App/Sources/Preview/PreviewPane.swift	4	file watched until closed, hidden too; r
 App/Sources/Schedule/PaneQueueRunner.swift	1	table: queued lines; the timer ends with the queue
 App/Sources/Schedule/ScheduleRunner+KeepAwake.swift	1	one shot, one pending: decides again 10 min before the next run, always in the future
 App/Sources/Schedule/ScheduleRunner+Notice.swift	1	one shot, one pending: the next "starts in 1 minute" notice; once for each firing
-App/Sources/Schedule/ScheduleRunner+Runs.swift	1	0.3 s timer while a run is active; its waits have time limits (20 s to 24 h)
+App/Sources/Schedule/ScheduleRunner+Runs.swift	1	its waits have time limits (3 s to 24 h)
 App/Sources/Schedule/ScheduleRunner.swift	2	one shot for the next firing; 60 s check while a schedule is enabled
 App/Sources/Schedule/SchedulesWindowController.swift	1	30 s refresh while the window is open; ends in windowWillClose
 App/Sources/Shortcuts/CommandRouter.swift	1	one shot, DEBUG menu only: a test notification after 3 s
@@ -90,7 +90,7 @@ App/Sources/Workspace/AppController+AgentTurns.swift	1	20 s timer while an agent
 App/Sources/Workspace/AppController+Agents.swift	1	one shot, one pending: usage labels drawn 0.25 s after a report
 App/Sources/Workspace/AppController+PointAtElement.swift	2	one shots: Return 0.4 s after the text; the "done" notice after 0.3 s
 App/Sources/Workspace/AppController+PromptOptions.swift	1	bounded: up to 7 looks, 0.15 s apart, for the cursor on the option; then Return
-App/Sources/Workspace/AppController+SSHAnswer.swift	2	table: SSH host that does not answer; one shot 5 s
+App/Sources/Workspace/AppController+SSHAnswer.swift	2	table: SSH host that does not answer; a look a second, only reads
 App/Sources/Workspace/AppController+SessionLineage.swift	1	bounded: 5 more reads of the transcript after 1, 2, 4, 8 and 15 s
 App/Sources/Workspace/AppController+Subagents.swift	1	1 s timer while subagents are listed; dropped 20 s after the end or 15 min unseen
 App/Sources/Workspace/AppController+Tabs.swift	1	60 s timer for the app's life, started once: suspends idle background tabs

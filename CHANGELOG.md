@@ -34,8 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Converting a GIF in the video editor could wait forever after the writer failed (a full disk), and later exports with it.
   - The energy saver tried to shut down an idle device again every 20 minutes when that kept failing: now 3 times.
   - A timer went on after the video editor closed while an export was starting, and after the last SSH files connection.
-  - An agent's resume that waits for a prompt, and an SSH pane whose host does not answer, are looked at less often after
-    a while.
+  - An agent's resume that waits for a prompt is looked at every 2 seconds after the first minute (every 0.4 before).
 - Claude accounts (#1216): a limit message left on the screen of an idle pane was taken for a new limit after 5 hours, and
   its "resets 3pm" for tomorrow's 3 pm: cmds then showed the account as limited, offered another account (or switched to
   it, with automatic switching) and held the pane's queue. A line already handled now counts again only when

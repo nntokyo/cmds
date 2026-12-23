@@ -25,9 +25,4 @@ final class SSHAnswerWatchTests: XCTestCase {
         var watch = SSHAnswerWatch()
         XCTAssertEqual(watch.check(screen: "a", at: t0), .waiting)
     }
-
-    func testAHostThatDoesNotAnswerIsLookedAtLessOften() {
-        XCTAssertEqual(SSHAnswerWatch.lookInterval(after: .waiting), 1)
-        XCTAssertEqual(SSHAnswerWatch.lookInterval(after: .noAnswer), 5)
-    }
 }

@@ -66,8 +66,7 @@ final class DeviceService {
     private var lastUse: [String: Date] = [:]
     /// Energy saver: when this run first saw each device cmds started (the idle time counts from it at the latest).
     private var trackedSince: [String: Date] = [:]
-    /// The energy saver's shutdowns of a device that failed in a row since it was last used (#1229).
-    private var failedShutdowns: [String: Int] = [:]
+    private var failedShutdowns = FailedShutdowns()
     private var idleTimer: Timer?
     /// When the idle timer last fired: a longer gap means the Mac slept.
     private var lastIdleTick: Date?
@@ -300,10 +299,11 @@ final class DeviceService {
         return levels
     }
 
-    func resolve(_ query: String) async throws -> DeviceInfo {
+    /// `used`: false for what cmds does by itself, which starts no idle time again.
+    func resolve(_ query: String, used: Bool = true) async throws -> DeviceInfo {
         switch DeviceList.resolve(query, in: await list()) {
         case .one(let device):
-            noteUse(device.id)
+            if used { noteUse(device.id) }
             if resolved.count >= 64 { resolved.removeAll() }
             resolved[query] = device
             return device
@@ -387,8 +387,8 @@ final class DeviceService {
         throw Failure.tool("the emulator did not finish starting in 4 minutes (it keeps starting; cmds device shutdown stops it)")
     }
 
-    func shutdown(_ query: String) async throws -> DeviceInfo {
-        var device = try await resolve(query)
+    func shutdown(_ query: String, used: Bool = true) async throws -> DeviceInfo {
+        var device = try await resolve(query, used: used)
         // An emulator cmds started that is still starting or hung lists with no serial: stopped by its process.
         if device.platform == .android, device.serial == nil,
            let mine = started.android.first(where: { "avd:" + $0.avd == device.id }) {
@@ -476,7 +476,7 @@ final class DeviceService {
 
     /// A device command used `id`: its idle time starts again.
     private func noteUse(_ id: String) {
-        failedShutdowns[id] = nil
+        failedShutdowns.used(id)
         lastUse[id] = Date()
         startIdleTimer()
     }
@@ -523,7 +523,7 @@ final class DeviceService {
             for id in idle { lastUse[id] = now }
             idle = []
         }
-        for id in idle where failedShutdowns[id, default: 0] < DeviceInput.maxFailedShutdowns {
+        for id in idle {
             // Shut down only once per idle stretch: a failure waits for the next idle period, a few times.
             lastUse[id] = now
             Task { [weak self] in
@@ -535,10 +535,12 @@ final class DeviceService {
                     self.forgetStarted(id)
                 case nil:
                     return
+                case true? where !self.failedShutdowns.triesAgain(id):
+                    break
                 case true?:
                     deviceLog.notice("energy saver: shutting down idle \(id, privacy: .public)")
-                    do { _ = try await self.shutdown(id) } catch {
-                        self.failedShutdowns[id, default: 0] += 1
+                    do { _ = try await self.shutdown(id, used: false) } catch {
+                        self.failedShutdowns.failed(id)
                         deviceLog.error("energy saver: shutdown of \(id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                     }
                 }
@@ -563,7 +565,7 @@ final class DeviceService {
 
     /// Stops watching a device cmds started that stopped outside cmds.
     private func forgetStarted(_ id: String) {
-        failedShutdowns[id] = nil
+        failedShutdowns.used(id)
         lastUse[id] = nil
         trackedSince[id] = nil
         if id.hasPrefix("avd:") {

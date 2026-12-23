@@ -83,8 +83,6 @@ public enum DeviceInput {
 
     /// Energy saver: a device cmds started with no device command and no live view for this long is shut down.
     public static let energySaverIdleShutdown: TimeInterval = 20 * 60
-    /// Energy saver: after this many shutdowns that failed in a row, a device is left alone until a device command uses it.
-    public static let maxFailedShutdowns = 3
 
     /// Energy saver: the devices to shut down now, from those cmds started (`started`), the ones a live view shows
     /// (`shown`) and when each was last used (`lastUse`, else `since`, when it was started or the app noticed it).
@@ -94,4 +92,18 @@ public enum DeviceInput {
             !shown.contains(id) && now.timeIntervalSince(lastUse[id] ?? since) >= energySaverIdleShutdown
         }
     }
+}
+
+/// The energy saver's shutdowns that failed: after `maxInARow` a device is left running until a device command uses it
+/// (#1229).
+public struct FailedShutdowns: Equatable, Sendable {
+    public static let maxInARow = 3
+    private var counts: [String: Int] = [:]
+
+    public init() {}
+
+    public func triesAgain(_ id: String) -> Bool { counts[id, default: 0] < Self.maxInARow }
+    public mutating func failed(_ id: String) { counts[id, default: 0] += 1 }
+    /// A device command used it, or it no longer runs.
+    public mutating func used(_ id: String) { counts[id] = nil }
 }

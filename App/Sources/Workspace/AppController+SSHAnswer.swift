@@ -2,7 +2,7 @@ import AppKit
 import CmdsCore
 
 /// An SSH pane whose host stopped answering (#919, `SSHAnswerWatch`): after Return, the screen is looked at once a
-/// second; unchanged for 10 s, the pane says so with Reconnect and is looked at every 5 s. Only Return starts a watch: the remote side answers
+/// second; unchanged for 10 s, the pane says so with Reconnect. Only Return starts a watch: the remote side answers
 /// it with a new line or a redrawn screen, where other keys can rightly change nothing (Tab with no completion, ↑ at
 /// the end of history, an input method composing text). cmds adds no ssh options and ends nothing by itself.
 extension AppController {
@@ -13,11 +13,10 @@ extension AppController {
         pane.sshAnswer.keyPressed(screen: Self.answerScreen(terminal), at: Date())
         guard pane.sshAnswerTask == nil else { return }
         pane.sshAnswerTask = Task { [weak self, weak pane] in
-            var verdict = SSHAnswerWatch.Verdict.waiting
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(SSHAnswerWatch.lookInterval(after: verdict)))
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self, let pane, let ssh = pane.ssh, ssh.connected, let terminal = pane.terminal else { break }
-                verdict = pane.sshAnswer.check(screen: Self.answerScreen(terminal), at: Date())
+                let verdict = pane.sshAnswer.check(screen: Self.answerScreen(terminal), at: Date())
                 if verdict == .noAnswer { self.showSSHNoAnswer(pane) }
                 if verdict == .answered || pane.sshAnswer.since == nil { break }
             }
