@@ -1,8 +1,8 @@
 import Foundation
 
 /// A history row in little memory (#1047): the blank cells at its end left out, one byte a cell while the text is
-/// Latin-1 and nothing is wide (four otherwise), and style, link and meaning once for each run of cells that share them, or
-/// not at all when no cell has any.
+/// Latin-1 and nothing is wide (four otherwise), and style, link, meaning and protection once for each run of cells that
+/// share them, or not at all when no cell has any.
 /// `row` gives back exactly the row it was made of.
 struct VTPackedRow: @unchecked Sendable {
     private struct Header {

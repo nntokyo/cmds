@@ -234,7 +234,6 @@ public struct VTScreen: Sendable {
         var style = VTStyle()
         var semantic = VTSemantic.output
         var semanticEndsAtEOL = false
-        var protects = false
         var erasesAroundProtected = false
         /// The primary screen's viewport top as a screen row while the alternate screen is shown (nil: following
         /// the output).
@@ -246,7 +245,7 @@ public struct VTScreen: Sendable {
     var semantic = VTSemantic.output
     /// The text being printed is protected (DECSCA, SPA).
     private(set) var protects = false
-    /// The last to protect text was SPA: then all erasing leaves protected cells, also after EPA, not only DECSEL and DECSED.
+    /// The last to protect text was SPA: then ED, EL and ECH leave protected cells too, as DECSED and DECSEL do; also after EPA.
     private(set) var erasesAroundProtected = false
     /// The most columns the shown screen has had since its rows were made anew: up to there a resize that does not reflow
     /// keeps the wrap marks.
@@ -905,7 +904,7 @@ public struct VTScreen: Sendable {
         splitEdges(at: [cursorColumn, end])
         endWrap()
         // A character cut by the start goes whole, even a protected one; one cut by the end stays, as in libghostty.
-        if erasesAroundProtected { breakWide(at: cursorColumn) }
+        breakWide(at: cursorColumn)
         eraseCells(cursorColumn..<end, row: cursorRow, aroundProtected: false)
     }
 
@@ -923,7 +922,12 @@ public struct VTScreen: Sendable {
 
     private mutating func eraseCells(_ range: Range<Int>, row: Int, aroundProtected: Bool) {
         let keeps = aroundProtected || erasesAroundProtected, blank = blankCell()
-        for column in range where !(keeps && grid[row].cells[column].isProtected) {
+        for column in range {
+            if keeps {
+                // Of a character of two columns the first says it: the second may be younger (U+FE0F).
+                let isTail = column > 0 && grid[row].cells[column].isWideTail
+                if grid[row].cells[isTail ? column - 1 : column].isProtected { continue }
+            }
             grid[row].cells[column] = blank
             if column == columns - 1 { grid[row].hasEdge = false }
         }
@@ -1088,15 +1092,14 @@ public struct VTScreen: Sendable {
         let primaryViewport = alternate ? viewportPin.map { max($0 - removedRows, 0) } : inactive.viewportRow
         let shown = ScreenState(grid: grid, saved: saved, cursor: (cursorRow, cursorColumn, pendingWrap),
                                 widest: max(widest, columns), style: style, semantic: semantic,
-                                semanticEndsAtEOL: semanticEndsAtEOL, protects: protects,
+                                semanticEndsAtEOL: semanticEndsAtEOL,
                                 erasesAroundProtected: erasesAroundProtected, viewportRow: alternate ? primaryViewport : nil)
         grid = inactive.grid
         saved = inactive.saved
         widest = max(inactive.widest, columns)
-        // Each screen has a cursor of its own in libghostty, and with it the semantic state (`cursorCopy`).
-        if !copiesCursor {
-            (semantic, semanticEndsAtEOL, protects) = (inactive.semantic, inactive.semanticEndsAtEOL, inactive.protects)
-        }
+        // Each screen has a cursor of its own in libghostty, and with it the semantic state (`cursorCopy`); its protection comes
+        // with the cursor restored when it is not copied.
+        if !copiesCursor { (semantic, semanticEndsAtEOL) = (inactive.semantic, inactive.semanticEndsAtEOL) }
         erasesAroundProtected = inactive.erasesAroundProtected
         link = 0
         inactive = shown
@@ -1114,7 +1117,8 @@ public struct VTScreen: Sendable {
         inactive.viewportRow = shifted < scrollback.count ? shifted : nil
     }
 
-    /// Blanks the shown screen (1047 leaving, 1049 entering), with the background of the style set now.
+    /// Blanks the shown screen (1047 leaving, 1049 entering), with the background of the style set now;
+    /// what SPA protected there stays, as in libghostty.
     mutating func clearShownScreen() { eraseRows(0..<rows, aroundProtected: false) }
 
     /// DECALN: the screen full of E in the current colours, the margins and origin mode off, the cursor home.
