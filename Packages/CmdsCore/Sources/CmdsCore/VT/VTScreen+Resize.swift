@@ -6,7 +6,8 @@ import Foundation
 ///
 /// The screen is always the last rows of all there are, history and screen. So a screen that gets lower pushes rows into
 /// the history, after the blank ones at its end are dropped, and one that gets higher takes rows back from it when the
-/// cursor is on its last row. What points at text (the cursors, the selection, the viewport) moves with it.
+/// cursor is on its last row. What points at text (the cursors, the selection, the viewport) moves with it. A prompt the
+/// shell draws anew after a resize is blanked, so that it is not there twice.
 extension VTScreen {
     /// A position in rows counted from the oldest history row.
     typealias Position = (row: Int, column: Int)
@@ -23,8 +24,8 @@ extension VTScreen {
         let selected = selectionPoints ?? []
         let viewport = onAlternateScreen ? inactive.viewportRow : viewportScreenRow
         let shownCursor: Cursor = (cursorRow, cursorColumn, pendingWrap)
-        let primary = onAlternateScreen ? inactive : ScreenState(grid: grid, saved: saved, cursor: shownCursor, semantic: semantic)
-        let alternate = onAlternateScreen ? ScreenState(grid: grid, saved: saved, cursor: shownCursor) : inactive
+        let primary = onAlternateScreen ? inactive : ScreenState(grid: grid, saved: saved, cursor: shownCursor, widest: widest, semantic: semantic)
+        let alternate = onAlternateScreen ? ScreenState(grid: grid, saved: saved, cursor: shownCursor, widest: widest) : inactive
 
         // The history takes part as it is, packed. A limit for the new width lowers what is kept only bit by bit
         // (`VTScrollback.append`): a pane made large for a moment keeps its history.
@@ -37,13 +38,16 @@ extension VTScreen {
         second.resize(rows: newRows, columns: newColumns, reflows: false)
         second.dropHistory()
 
-        let kept = first.take(historyLimit: max(limit, scrollback.count))
+        let kept = first.take(historyLimit: max(limit, scrollback.count), byteLimit: scrollback.byteLimit)
         scrollback.replace(with: kept.history, limit: limit)
         let shown = onAlternateScreen ? second.take(historyLimit: 0) : kept, other = onAlternateScreen ? kept : second.take(historyLimit: 0)
         (grid, saved) = (shown.grid, shown.saved)
         (cursorRow, cursorColumn, pendingWrap) = shown.cursor
         (inactive.grid, inactive.saved, inactive.cursor) = (other.grid, other.saved, other.cursor)
 
+        // The alternate screen is made when it is first shown.
+        (widest, inactive.widest) = onAlternateScreen ? (second.widest, first.widest)
+            : (first.widest, inactive.widest == 0 ? 0 : second.widest)
         if columns != newColumns { tabStops = Array(stride(from: 8, to: newColumns, by: 8)) }
         (rows, columns) = (newRows, newColumns)
         // Margins go back to the whole screen.
@@ -54,10 +58,6 @@ extension VTScreen {
 
     /// A cursor in the grid with its pending wrap.
     typealias Cursor = (row: Int, column: Int, wraps: Bool)
-
-    static func isPlainBlank(_ cell: VTCell) -> Bool {
-        cell.glyph.isEmpty && !cell.isWideTail && cell.style.background == .default && cell.link == 0
-    }
 
     /// What a shell does with its prompt after a resize (OSC 133;A;redraw=…, `osc.semantic_prompt.Redraw`): draws all of
     /// it anew, its last line only, or nothing.
@@ -76,11 +76,14 @@ private struct Resizing {
     private var saved: VTScreen.SavedCursor?
     /// The cursor's row on the screen before; what follows depends on it.
     private let oldCursorRow: Int
+    /// The most columns its rows have had since they were made (the capacity of libghostty's pages).
+    private(set) var widest: Int
 
     init(history: [VTPackedRow], state: VTScreen.ScreenState, rows: Int, columns: Int, points: [VTScreen.Position]) {
         all = history + state.grid.map(VTPackedRow.init)
         (self.rows, self.columns) = (rows, columns)
         (saved, hasSaved, wraps, oldCursorRow) = (state.saved, state.saved != nil, state.cursor.wraps, state.cursor.row)
+        widest = max(columns, state.widest)
         let base = history.count
         pins = [(base + state.cursor.row, state.cursor.column)]
         if let saved { pins.append((base + saved.row, saved.column)) }
@@ -127,18 +130,19 @@ private struct Resizing {
     /// Without reflow, the columns: a wide character cut in half goes.
     private mutating func cut(to newColumns: Int) {
         guard newColumns != columns else { return }
+        // Rows made wider than they ever were are copied, and then no longer go on in the next.
+        let copies = newColumns > columns && (newColumns > widest || all.contains { $0.wrapped && $0.row.hasEdge })
+        if copies { widest = newColumns }
         for i in all.indices {
-            if all[i].storedCells <= newColumns, !all[i].wrapped {
+            if all[i].storedCells <= newColumns, !all[i].wrapped, !all[i].continues {
                 all[i].columns = newColumns
                 continue
             }
             var row = all[i].row
             row.hasEdge = false
             if newColumns > columns {
-                row.continues = false
-                // Rows made wider are copied, and no longer go on in the next.
                 row.cells += Array(repeating: .blank, count: newColumns - columns)
-                row.wrapped = false
+                if copies { (row.wrapped, row.continues) = (false, false) }
                 all[i] = VTPackedRow(row)
                 continue
             }
@@ -156,6 +160,7 @@ private struct Resizing {
         let remaining = max(0, rows - (oldCursorRow + 1)), wrapped = wrappedRowsToCursor()
         wrap(at: newColumns)
         columns = newColumns
+        widest = newColumns
         append(blanks: rows - all.count)
         guard let cursor = pins[0], cursor.row >= top else { return }
         let more = max(0, wrappedRowsToCursor() - wrapped), below = rows - (cursor.row - top + 1)
@@ -174,18 +179,22 @@ private struct Resizing {
         made.done.reserveCapacity(all.count)
         var pinned: [Int: [Int]] = [:]
         for (i, pin) in pins.enumerated() { if let pin { pinned[pin.row, default: []].append(i) } }
+        let firstPinned = pinned.keys.min() ?? all.count
         for index in all.indices {
-            let row = all[index], points = pinned[index] ?? []
+            let row = all[index], pointsHere = index < firstPinned ? nil : pinned[index]
             // Most lines are a row that fits: only its width changes.
-            if !row.wrapped, made.isAtLineStart, row.fits(newColumns), points.allSatisfy({ (pins[$0]?.column ?? 0) < newColumns }) {
-                if row.storedCells == 0, row.prompt == .none, points.isEmpty {
-                    if !row.continues { made.newRows += 1 }
-                } else {
-                    let place = made.add(row)
-                    for i in points { pins[i]?.row = place }
+            if pointsHere == nil, made.isAtLineStart {
+                switch row.fit(newColumns) {
+                case .whole:
+                    made.add(row)
+                    continue
+                case .blank:
+                    made.newRows += 1
+                    continue
+                case .no: break
                 }
-                continue
             }
+            let points = pointsHere ?? []
             let source = row.row
             var length = columns
             if !source.wrapped {
@@ -257,10 +266,19 @@ private struct Resizing {
         for i in pins.indices { if let pin = pins[i] { pins[i] = pin.row < gone ? (0, 0) : (pin.row - gone, pin.column) } }
     }
 
-    /// The result, with at most `historyLimit` rows of history; a point in rows dropped for that is nil.
-    func take(historyLimit: Int) -> (history: [VTPackedRow], grid: [VTRow], cursor: VTScreen.Cursor, saved: VTScreen.SavedCursor?,
-                                      points: [VTScreen.Position?]) {
-        let dropped = max(0, top - historyLimit)
+    /// The result, with at most `historyLimit` rows of history, no more of them than fill `byteLimit`; a point in rows
+    /// dropped for that is nil.
+    func take(historyLimit: Int, byteLimit: Int = .max)
+        -> (history: [VTPackedRow], grid: [VTRow], cursor: VTScreen.Cursor, saved: VTScreen.SavedCursor?, points: [VTScreen.Position?]) {
+        var dropped = max(0, top - historyLimit)
+        if byteLimit < .max {
+            var bytes = 0, first = top
+            while first > dropped, bytes < byteLimit {
+                first -= 1
+                bytes += all[first].size
+            }
+            dropped = first
+        }
         var saved = saved
         if hasSaved, let place = pins[1] {
             saved?.row = place.row - top
@@ -303,14 +321,16 @@ private struct Resizing {
             }
         }
 
-        /// A row as it is but for its width; gives back its place.
-        mutating func add(_ row: VTPackedRow) -> Int {
-            beginRows()
-            var same = row
-            same.columns = columns
-            done.append(same)
+        /// A row as it is but for its width.
+        mutating func add(_ row: VTPackedRow) {
+            if newRows > 0 {
+                // It takes the place of the row to begin.
+                if let current { done.append(VTPackedRow(current)) }
+                if newRows > 1 { done += Array(repeating: VTPackedRow(VTRow(columns: columns)), count: newRows - 1) }
+            }
+            done.append(row)
+            done[done.count - 1].columns = columns
             (current, newRows) = (nil, 1)
-            return done.count - 1
         }
 
         /// The first `length` cells of `source`; gives back where its cells at the `points` went.
@@ -326,8 +346,7 @@ private struct Resizing {
                 if source.hasEdge, i == source.cells.count - 1 { continue }
                 if cell.width == 2, x == columns - 1 {
                     current?.hasEdge = true
-                    wrap(source.prompt)
-                    for point in points where point.column == i { moved.append((point.pin, done.count, x)) }
+                    wrap(source.prompt) // what points at the character stays at the edge
                 }
                 current?.cells[x] = cell
                 x += 1

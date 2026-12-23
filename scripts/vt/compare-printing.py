@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Compares what the own terminal engine shows for random output with libghostty-vt (#1193), cell by cell.
 
-    python3 -I scripts/vt/compare-printing.py [--count 20000] [--resizes] [--update]
+    python3 -I scripts/vt/compare-printing.py [--count 20000] [--resizes] [--show 5] [--update]
 
 Needs libghostty-vt built from vendor/ghostty (`zig build -Demit-lib-vt` there: zig-out/lib and include); GHOSTTY names
 another checkout of it, as a worktree's is empty. The inputs
 come from `VTPrintingTests.testWriteInputs`: text with characters that join or are wide, cursor movement, margins, modes,
 editing, both screens; with --resizes the terminal changes its size up to four times. Compared are the cells with
-their styles and links, the rows' wrap and prompt marks, the history and the cursor. Prints the shortest inputs that differ; exits 1 when there are any. --update writes the first 400
-with libghostty's answers to Tests/CmdsCoreTests/VTPrinting/cases.txt, which the unit tests check without libghostty.
+their styles and links, the rows' wrap and prompt marks, the history and the cursor. Prints the shortest inputs that differ (--show); exits 1 when there are any. --update writes the
+first 400 with libghostty's answers to Tests/CmdsCoreTests/VTPrinting/cases.txt, with --resizes to resizes.txt, which the
+unit tests check without libghostty. Resizes after ED 22 are left out there: libghostty keeps what it erased on the
+alternate screen in a history nobody sees and shows it again on a higher screen, which the own engine does not.
 """
 import os
 import struct
@@ -65,10 +67,11 @@ def main():
     if update and count < 400:
         raise SystemExit("--update needs 400 inputs")
     if update:
-        path = os.path.join(CORE, "Tests", "CmdsCoreTests", "VTPrinting", "cases.txt")
+        path = os.path.join(CORE, "Tests", "CmdsCoreTests", "VTPrinting", "resizes.txt" if "--resizes" in args else "cases.txt")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
-            for (rows, columns, parts), answer in list(zip(inputs, answers))[:400]:
+            recorded = [(i, a) for i, a in zip(inputs, answers) if "--resizes" not in args or not any(b"[22J" in p[0] for p in i[2])]
+            for (rows, columns, parts), answer in recorded[:400]:
                 f.write(f"{rows}|{columns}|{','.join(f'{text.hex()};{r};{c}' for text, r, c in parts)}|{answer}\n")
     return 1 if differ else 0
 

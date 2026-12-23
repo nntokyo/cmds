@@ -90,6 +90,7 @@ final class VTScreenTextVTTests: XCTestCase {
     func testSpacerHeadAloneIsABlankRow() {
         var first = VTRow(columns: 4)
         first.wrapped = true
+        first.hasEdge = true
         first.cells[3].style.background = .indexed(1)
         var second = VTRow(columns: 4)
         second.cells[0] = VTCell(text: "漢", style: VTStyle(), width: 2, link: 0)

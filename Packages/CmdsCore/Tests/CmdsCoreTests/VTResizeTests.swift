@@ -115,11 +115,13 @@ final class VTResizeTests: XCTestCase {
         XCTAssertEqual(x.screen.grid[0].text, "0123456789A")
     }
 
-    func testAlternateScreenKeepsTheCursorRow() {
+    /// Fewer rows: the bottom ones stay, whatever row the cursor is on.
+    func testAlternateScreenKeepsItsBottomRows() {
         var t = VTTerminal(rows: 5, columns: 10)
         feed(&t, "\u{1B}[?1049h\u{1B}[1;1Hr0\u{1B}[2;1Hr1\u{1B}[3;1Hr2\u{1B}[4;1Hr3\u{1B}[5;1Hr4\u{1B}[2;1H")
         t.resize(rows: 2, columns: 10)
-        XCTAssertEqual(t.screen.grid[t.screen.cursorRow].text, "r1")
+        XCTAssertEqual(t.screen.grid.map(\.text), ["r3", "r4"])
+        XCTAssertEqual(t.screen.cursorRow, 0)
         assertWhole(t.screen)
     }
 
@@ -133,26 +135,26 @@ final class VTResizeTests: XCTestCase {
         XCTAssertEqual(t.screen.scrollback.map(\.text), ["p0", "p1", "p2"])
     }
 
-    func testBlankCellsAreNotWrappedIntoRows() {
+    func testBlankCellsBeforeTheCursorAreWrapped() {
         var t = VTTerminal(rows: 5, columns: 80)
         feed(&t, "hello\u{1B}[1;71H")
         t.resize(rows: 5, columns: 20)
         XCTAssertEqual(t.screen.grid[0].text, "hello")
-        XCTAssertFalse(t.screen.grid[0].wrapped)
-        XCTAssertEqual(t.screen.cursorRow, 0)
-        XCTAssertEqual(t.screen.cursorColumn, 19)
+        XCTAssertEqual(t.screen.grid.map(\.wrapped), [true, true, true, false, false])
+        XCTAssertEqual(t.screen.cursorRow, 3)
+        XCTAssertEqual(t.screen.cursorColumn, 10)
     }
 
-    func testTabStopsAreKept() {
+    func testTabStopsAreKeptAtTheSameWidth() {
         var t = VTTerminal(rows: 4, columns: 20)
         feed(&t, "\u{1B}[3g\u{1B}[5G\u{1B}H\u{1B}[1G")
         t.resize(rows: 5, columns: 20)
         feed(&t, "\tx")
         XCTAssertEqual(t.screen.grid[0].text, "    x")
-        // Widening adds the default stops in the new columns only.
+        // Another width sets them anew.
         t.resize(rows: 5, columns: 40)
         feed(&t, "\r\n\t\tx")
-        XCTAssertEqual(t.screen.grid[1].text, String(repeating: " ", count: 24) + "x")
+        XCTAssertEqual(t.screen.grid[1].text, String(repeating: " ", count: 16) + "x")
     }
 
     func testAlternateRowsOfAnotherWidthDoNotWrap() {
@@ -177,9 +179,9 @@ final class VTResizeTests: XCTestCase {
         feed(&t, "aaaabbbbcccc\r\n\u{1B}[1;1H\u{1B}[2K\u{1B}[2;1Hcc")
         XCTAssertEqual(t.screen.scrollback.map(\.text), ["aaaa", "bbbb"])
         t.resize(rows: 4, columns: 4)
-        // The scrollback stays where it was: it is not pulled onto the screen.
-        XCTAssertEqual(t.screen.scrollback.map(\.text), ["aaaa", "bbbb"])
-        XCTAssertEqual(t.screen.grid[0].text, "cc")
+        // The cursor was on the last row, so the new rows are the scrollback's.
+        XCTAssertEqual(t.screen.scrollback.map(\.text), [])
+        XCTAssertEqual(t.screen.grid.map(\.text), ["aaaa", "bbbb", "", "cc"])
         assertWhole(t.screen)
     }
 

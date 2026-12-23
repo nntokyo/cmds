@@ -122,8 +122,11 @@ final class VTPackedRowTests: XCTestCase {
             // From a history that was never cut short at a narrower width.
             var t = terminal(200)
             t.resize(rows: 5, columns: columns)
-            let fresh = terminal(columns)
-            for (row, new) in zip(t.screen.scrollback.suffix(20), fresh.screen.scrollback.suffix(20)) { XCTAssertEqual(row, new, "\(columns)") }
+            // The screen may end in other blank rows, and the cell the cursor is in belongs to the last line.
+            func lines(_ t: VTTerminal) -> [VTRow] {
+                Array((t.screen.scrollback + t.screen.grid).reversed().drop { $0.text.isEmpty }.dropFirst().prefix(20))
+            }
+            XCTAssertEqual(lines(t), lines(terminal(columns)), "\(columns)")
             resized.resize(rows: 5, columns: columns)
             XCTAssertTrue(resized.screen.scrollback.allSatisfy { $0.cells.count == columns })
         }

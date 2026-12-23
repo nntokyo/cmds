@@ -1,8 +1,8 @@
 @testable import CmdsCore
 import XCTest
 
-/// Text, what moves and changes it, and resizes, against libghostty (#1193, #1205): `VTPrinting/cases.txt` has random
-/// inputs with what libghostty-vt showed for them. `scripts/vt/compare-printing.py` makes many more and compares them.
+/// Text, what moves and changes it, and resizes, against libghostty (#1193, #1205): `VTPrinting/cases.txt` and, with
+/// resizes, `resizes.txt` have random inputs with what libghostty-vt showed for them. `scripts/vt/compare-printing.py` makes many more and compares them.
 final class VTPrintingTests: XCTestCase {
     private static let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("VTPrinting")
 
@@ -12,8 +12,12 @@ final class VTPrintingTests: XCTestCase {
         var size: (rows: Int, columns: Int)?
     }
 
-    func testAsLibghosttyShowsIt() throws {
-        let lines = try String(contentsOf: Self.folder.appendingPathComponent("cases.txt"), encoding: .utf8).split(separator: "\n")
+    func testAsLibghosttyShowsIt() throws { try check("cases.txt") }
+
+    func testResizesAsInLibghostty() throws { try check("resizes.txt") }
+
+    private func check(_ file: String) throws {
+        let lines = try String(contentsOf: Self.folder.appendingPathComponent(file), encoding: .utf8).split(separator: "\n")
         XCTAssertGreaterThan(lines.count, 300)
         for line in lines {
             let fields = line.split(separator: "|", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)

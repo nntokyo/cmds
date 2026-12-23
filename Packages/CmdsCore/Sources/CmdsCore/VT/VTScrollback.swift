@@ -33,8 +33,7 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
     public private(set) var pruned = 0
     /// Changes whenever kept rows are dropped or replaced other than by the limit (clearing, a lower limit, a
     /// reflow), and differs between scrollbacks (a full reset makes a new one). While it stays the same, a row's
-    /// absolute number (`pruned` + its index) names the same row with the same cells: rows only move up and fall off
-    /// the top. `VTSearch` keeps its hits in these numbers.
+    /// absolute number (`pruned` + its index) names the same row with the same cells: rows only fall off the top. `VTSearch` keeps its hits in these numbers.
     public private(set) var generation = VTScrollback.nextGeneration()
 
     init(limit: Int) {

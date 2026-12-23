@@ -202,6 +202,8 @@ public struct VTScreen: Sendable {
         var saved: SavedCursor?
         /// Where its cursor was when it was left.
         var cursor: Cursor = (0, 0, false)
+        /// See `VTScreen.widest`; 0 until the screen is first shown.
+        var widest = 0
         /// The cursor's when the screen was left: 1049 clears the alternate screen with it.
         var style = VTStyle()
         var semantic = VTSemantic.output
@@ -214,6 +216,9 @@ public struct VTScreen: Sendable {
     var link: Int32 = 0
     /// What the text being printed is by the shell integration's marks (the cursor's `semantic_content`).
     var semantic = VTSemantic.output
+    /// The most columns the shown screen has had since its rows were made anew: up to there a resize that does not reflow
+    /// keeps the wrap marks.
+    var widest = 0
     /// What the shell draws anew after a resize (OSC 133;A;redraw=…).
     var shellRedrawsPrompt = PromptRedraw.all
     /// The command line ends at the end of the line (OSC 133;I): the next line is output again.
@@ -266,9 +271,6 @@ public struct VTScreen: Sendable {
     /// The visible screen's text, rows joined by "\n" (as `TerminalSurface.visibleText`).
     public var text: String { grid.map(\.text).joined(separator: "\n") }
 
-    /// The scroll region is the whole screen.
-    var fullScreenRegion: Bool { scrollTop == 0 && scrollBottom == rows - 1 && fullWidth }
-
     /// The left and right margins are the whole width.
     var fullWidth: Bool { leftMargin == 0 && rightMargin == columns - 1 }
 
@@ -317,11 +319,14 @@ public struct VTScreen: Sendable {
                 grid[cursorRow].hasEdge = column == columns - 1
                 softWrap()
                 column = cursorColumn
+                endEdges(writing: 2)
                 grid[cursorRow].cells[column] = VTCell(glyph: cell.glyph, style: style, width: 2, link: link, semantic: semantic)
             } else {
+                if column == 0, cursorRow > 0, grid[cursorRow].cells[1].width == 2 { grid[cursorRow - 1].hasEdge = false }
                 grid[cursorRow].cells[column].width = 2
             }
             cursorColumn += 1
+            if cursorColumn == columns - 1 { grid[cursorRow].hasEdge = false }
             grid[cursorRow].cells[cursorColumn] = VTCell(glyph: .empty, style: style, width: 0, link: link, semantic: semantic)
             repairWide(row: cursorRow, around: column, width: 2)
             advance(by: 1, limit: limit)
@@ -356,7 +361,7 @@ public struct VTScreen: Sendable {
             endPendingWrap()
             let room = limit == rightLimit ? limit - cursorColumn : 1
             let count = min(bytes.count - done, room), start = cursorColumn
-            endEdges(width: 1)
+            endEdges(writing: 1)
             if start + count == columns { grid[cursorRow].hasEdge = false }
             grid[cursorRow].write(UnsafeBufferPointer(rebasing: bytes[done..<done + count]), at: start, as: cell)
             repairWide(row: cursorRow, around: start, width: count)
@@ -385,12 +390,13 @@ public struct VTScreen: Sendable {
         if width == 2, cursorColumn == rightLimit - 1, columns > 1 {
             guard autowrap else { return }
             // The last column is left blank, as in xterm.
+            endEdges(writing: 3)
             grid[cursorRow].cells[cursorColumn] = edgeBlank()
             repairWide(row: cursorRow, around: cursorColumn)
             grid[cursorRow].hasEdge = cursorColumn == columns - 1
             softWrap()
         }
-        endEdges(width: width)
+        endEdges(writing: width)
         grid[cursorRow].cells[cursorColumn] = VTCell(glyph: character, style: style, width: UInt8(width), link: link, semantic: semantic)
         if width == 2, cursorColumn + 1 < columns {
             grid[cursorRow].cells[cursorColumn + 1] = VTCell(glyph: .empty, style: style, width: 0, link: link, semantic: semantic)
@@ -401,11 +407,14 @@ public struct VTScreen: Sendable {
 
     /// Before a character of `width` columns is written at the cursor: this row's last cell may get it, and the row before
     /// has no edge any more when the wide character that made it goes (`Terminal.writeCell`).
-    private mutating func endEdges(width: Int) {
+    /// (3: only such an edge.)
+    private mutating func endEdges(writing width: Int) {
         if cursorColumn + width >= columns { grid[cursorRow].hasEdge = false }
         guard cursorColumn <= 1, cursorRow > 0, grid[cursorRow - 1].hasEdge else { return }
-        let old = Int(grid[cursorRow].cells[cursorColumn].width)
-        if old != 1, old != width { grid[cursorRow - 1].hasEdge = false }
+        let old = grid[cursorRow].cells[cursorColumn].width
+        // The second half goes over the cell after it.
+        let replacesNext = width == 2 && cursorColumn == 0 && columns > 1 && grid[cursorRow].cells[1].width == 2
+        if (old != 1 && Int(old) != width) || replacesNext { grid[cursorRow - 1].hasEdge = false }
     }
 
     /// What a wide character leaves in a cell it has no room in: empty, but in the style of the text.
@@ -518,8 +527,10 @@ public struct VTScreen: Sendable {
     ///
     /// The selection follows its rows as libghostty's tracked pins do: rows that enter the history keep their
     /// screen row; a row evicted from a full history, pruned with no history or scrolled off the whole alternate
-    /// screen counts in `removedRows`; a line feed in a smaller region moves the selected rows of the region up with
-    /// their text (`cursorScrollRegionUp`), while SU there leaves them (libghostty's `deleteLines` path).
+    /// screen counts in `removedRows`; a line feed in a region further down, or in any on the alternate screen, moves the
+    /// selected rows of the region up with their text (`cursorScrollRegionUp`), while SU there leaves them
+    /// (libghostty's `deleteLines` path). Unlike there, a selection below a region at the top stays on its text too; the
+    /// place a drag began and the selected search hit do not, as there.
     mutating func scrollUp(_ count: Int, index: Bool = false) {
         let n = min(max(count, 1), scrollBottom - scrollTop + 1)
         guard fullWidth else {
@@ -540,7 +551,9 @@ public struct VTScreen: Sendable {
         }
         if keep {
             removedRows += scrollback.pruned - pruned
-        } else if fullScreenRegion {
+            // Without a history, SU above other rows deletes lines there.
+            if !index, scrollback.limit == 0, scrollBottom < rows - 1 { endWraps(from: scrollTop) }
+        } else if scrollTop == 0, scrollBottom == rows - 1 {
             removedRows += n
         } else if index {
             moveSelection(rows: scrollTop...scrollBottom, by: -n)
@@ -698,6 +711,20 @@ public struct VTScreen: Sendable {
         if cursorRow + 1 < rows { grid[cursorRow + 1].continues = false }
     }
 
+    /// Cells of the cursor's row are about to be changed from or up to these columns: what a wide character left empty at an
+    /// edge is cleared with it (`Screen.splitCellBoundary`).
+    private mutating func splitEdges(at boundaries: [Int]) {
+        for column in boundaries {
+            if column == columns, grid[cursorRow].wrapped, grid[cursorRow].hasEdge {
+                grid[cursorRow].cells[columns - 1] = blankCell()
+                grid[cursorRow].hasEdge = false
+            } else if column <= 1, cursorRow > 0, grid[cursorRow].continues, grid[cursorRow].cells[0].width == 2, grid[cursorRow - 1].hasEdge {
+                grid[cursorRow - 1].cells[columns - 1] = blankCell()
+                grid[cursorRow - 1].hasEdge = false
+            }
+        }
+    }
+
     /// ED: 0 below, 1 above, 2 all, 3 the scrollback, 22 all into the scrollback.
     mutating func eraseDisplay(_ mode: Int) {
         switch mode {
@@ -764,6 +791,7 @@ public struct VTScreen: Sendable {
     mutating func eraseCharacters(_ count: Int) {
         pendingWrap = false
         let end = cursorColumn + min(max(count, 1), columns - cursorColumn)
+        splitEdges(at: [cursorColumn, end])
         endWrap()
         for column in cursorColumn..<end { grid[cursorRow].cells[column] = blankCell() }
         repairWide(row: cursorRow)
@@ -793,6 +821,7 @@ public struct VTScreen: Sendable {
         let end = rightMargin + 1, n = min(max(count, 1), end - cursorColumn)
         // A wide character cut by either end of the deleted range (or the margin) is blanked first, so halves of
         // two characters cannot meet and look whole.
+        splitEdges(at: [cursorColumn, cursorColumn + n, end])
         breakWide(at: cursorColumn)
         if cursorColumn + n < columns { breakWide(at: cursorColumn + n) }
         if end < columns { breakWide(at: end) }
@@ -881,10 +910,11 @@ public struct VTScreen: Sendable {
         // Each screen keeps its viewport, as each of libghostty's screens has its own: the primary screen's is kept
         // as a screen row while the alternate screen (which has no history to scroll) is shown.
         let primaryViewport = alternate ? viewportPin.map { max($0 - removedRows, 0) } : inactive.viewportRow
-        let shown = ScreenState(grid: grid, saved: saved, cursor: (cursorRow, cursorColumn, pendingWrap), style: style, semantic: semantic, semanticEndsAtEOL: semanticEndsAtEOL,
+        let shown = ScreenState(grid: grid, saved: saved, cursor: (cursorRow, cursorColumn, pendingWrap), widest: max(widest, columns), style: style, semantic: semantic, semanticEndsAtEOL: semanticEndsAtEOL,
                                 viewportRow: alternate ? primaryViewport : nil)
         grid = inactive.grid
         saved = inactive.saved
+        widest = max(inactive.widest, columns)
         // Each screen has a cursor of its own in libghostty, and with it the semantic state (`cursorCopy`).
         if !copiesCursor { (semantic, semanticEndsAtEOL) = (inactive.semantic, inactive.semanticEndsAtEOL) }
         link = 0
@@ -903,7 +933,7 @@ public struct VTScreen: Sendable {
         inactive.viewportRow = shifted < scrollback.count ? shifted : nil
     }
 
-    /// Blanks the shown screen (1047 leaving, 1049 entering), with the current background.
+    /// Blanks the shown screen (1047 leaving, 1049 entering), with the background of the style set now.
     mutating func clearShownScreen() {
         for row in 0..<rows { grid[row] = VTRow(columns: columns, style: style) }
     }

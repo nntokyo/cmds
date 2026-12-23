@@ -219,10 +219,12 @@ random-input test that checks the grid keeps its size and nothing traps.
 5. **SGR and OSC** (`VTTerminal`): SGR colours with missing arguments ignored without running them as other codes;
    OSC 0/2/4/7 (local host only)/8/9/9;4/10–12/21/52 (target kept; reads asked, never answered silently)/133/777 with field-exact
    parsing and length caps; the link table reference-counted and capped.
-6. **Scrollback and resize**: the rows packed (`VTPackedRow`), the oldest dropped at the limit; same-size resize does nothing; shrinking trims blank
-   rows below the cursor first and never evicts the cursor's row; the alternate screen is resized without reflow and
-   the primary screen is resized with it; reflow bounded to the scrollback limit, wide characters kept whole, saved
-   cursor moved with its text.
+6. **Scrollback and resize**: the rows packed (`VTPackedRow`), the oldest dropped at the limit; same-size resize does nothing; resizes
+   are a port of libghostty's (`VTScreen+Resize.swift`): the screen is always the last rows, so a lower one pushes rows
+   into the history after blank ones at the end are dropped, and a higher one takes rows back when the cursor is on the
+   last row; wrapped lines are wrapped again, wide characters kept whole, both cursors, the selection and the viewport
+   moved with their text; the alternate screen, and with autowrap off the primary one, is cut or padded; a prompt the
+   shell draws anew (OSC 133;A `redraw=`, on unless it says otherwise) is blanked.
 7. **Corpus check**: recorded byte streams from real sessions replayed through the engine and compared cell by cell
    with libghostty's screens (read through `TerminalSurface.visibleStyledRows` in a DEBUG API). Differences are listed
    per case; stage 3 starts when the agreed cases match.
@@ -265,7 +267,10 @@ recorded outside cmds and replayed into both engines, so the app does not change
   REP, character sets, tab stops, DECALN, DECSTR, prompt marks, both screens (47, 1047, 1048, 1049), parameters left out,
   0 or too many. 14 of 60,000 inputs differ: the colour of the empty cell a wide character left at the edge, once that
   character is gone, and a wide character past the right margin of a two-column region. 400 inputs with libghostty's
-  answers are unit tests (`VTPrintingTests`). With `--resizes` two in five still differ (#1205).
+  answers are unit tests (`VTPrintingTests`). With `--resizes`, up to four
+  a run, 49 of 5,000 differ; 400 of these are unit tests as well. Most of the 49 are ED 22 on the alternate screen:
+  libghostty keeps the erased rows in a history nobody sees and shows them again when the screen gets higher, which is
+  left out on purpose. The others are an emptied edge cell whose row is in the history already, and its colour.
 - **Reading libghostty**: `scripts/vt/read-libghostty-screens.py APP` starts a DEBUG build as an isolated instance and
   calls `debug.vt_replay` per case: an off-screen surface runs `/bin/sh` with the pty in raw mode and writes the parts
   with `cat`, the app sizing the surface before each part (the login banner is cleared first). The screen is read once it stays
@@ -519,8 +524,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    The history has libghostty's limits (`scrollback-limit-bytes`, `-lines`, `VTScrollbackLimits`): 50 MB of its pages are
    some 72,000 rows of 80 columns or 29,000 of 200. Differences: a small number of lines is kept as it is (there it is
    raised to a page of some hundred), and rows where every cell has another style than the one before take more room
-   here, so fewer are kept. A resize wraps only the lines that need it: under a millisecond with 29,000 short lines, some
-   0.2 s with one line of 73,000 rows.
+   here, so fewer are kept. A resize wraps only the lines that need it: some 2 ms with 29,000 short lines, 25 ms when
+   half of them wrap, 0.08 s with one line of 73,000 rows.
 
    Before this the own engine took 26 s for the first row and 73 MB for the last. What changed: a cell is plain bytes
    (`VTCellText` names its character, or a cluster in a table all terminals share; each may add 65,536 new ones, so that

@@ -77,10 +77,31 @@ final class VTPromptStateTests: XCTestCase {
     }
 
     func testMarksSurviveAResize() {
-        var terminal = self.terminal(mark("A") + "% " + mark("B") + "abc", columns: 10)
+        var terminal = self.terminal("\(e)]133;A;redraw=0\u{07}% " + mark("B") + "abc", columns: 10)
         terminal.resize(rows: 5, columns: 6)
         XCTAssertEqual(terminal.screen.grid[0].prompt, .prompt)
         XCTAssertEqual(terminal.screen.shellPromptState, ShellPromptState(atPrompt: true, inInput: true, inputCells: 3))
+    }
+
+    /// The shell draws its prompt anew after a resize: what is there of it is blanked, the cursor stays (Screen.zig's
+    /// "resize … prompt" tests).
+    func testAResizeBlanksThePromptTheShellDrawsAnew() {
+        func rows(_ text: String, columns: Int = 30) -> [String] {
+            var terminal = self.terminal(text, columns: 20)
+            let cursor = (terminal.screen.cursorRow, terminal.screen.cursorColumn)
+            terminal.resize(rows: 5, columns: columns)
+            if columns > 20 { XCTAssertTrue(cursor == (terminal.screen.cursorRow, terminal.screen.cursorColumn)) }
+            return terminal.screen.grid.map(\.text)
+        }
+        func prompt(_ options: String = "") -> String { "ABCDE\r\n\(e)]133;A\(options)\u{07}one\r\ntwo> " + mark("B") + "echo" }
+        XCTAssertEqual(rows(prompt()), ["ABCDE", "", "", "", ""])
+        XCTAssertEqual(rows(prompt(";redraw=1")), ["ABCDE", "", "", "", ""])
+        XCTAssertEqual(rows(prompt(";redraw=last")), ["ABCDE", "one", "", "", ""])
+        XCTAssertEqual(rows(prompt(";redraw=0")), ["ABCDE", "one", "two> echo", "", ""])
+        // Not while a command runs, nor below its output.
+        XCTAssertEqual(rows(prompt() + "\r\n" + mark("C") + "output"), ["ABCDE", "one", "two> echo", "output", ""])
+        // A command line wrapped by the resize goes as a whole.
+        XCTAssertEqual(rows(prompt() + " a b c d e", columns: 8), ["ABCDE", "", "", "", ""])
     }
 
     func testPromptMarkEventsStay() {

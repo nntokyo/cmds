@@ -147,11 +147,27 @@ struct VTPackedRow: Sendable {
     var continues: Bool { bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self).continues } }
     var prompt: VTRowPrompt { bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self).prompt } }
 
-    /// A line of its own that `columns` hold: a reflow only gives it the new width.
-    func fits(_ columns: Int) -> Bool {
-        let header = bytes.withUnsafeBytes { $0.loadUnaligned(as: Header.self) }, count = Int(header.cells)
-        // Blanks at the end that are kept for their style alone are dropped by a reflow.
-        return !header.wrapped && count <= columns && (count == 0 || !cell(at: count - 1).isUnused)
+    /// What a reflow to `columns` makes of it.
+    enum Fit {
+        /// A line of its own: it only gets the new width.
+        case whole
+        /// The same, but nothing is in it.
+        case blank
+        /// Its cells have to be looked at.
+        case no
+    }
+
+    func fit(_ columns: Int) -> Fit {
+        bytes.withUnsafeBytes { raw in
+            let header = raw.loadUnaligned(as: Header.self), count = Int(header.cells)
+            if header.wrapped || header.continues || count > columns { return .no }
+            if count == 0 { return header.prompt == .none ? .blank : .whole }
+            // Blanks at the end that are kept for their style alone are dropped.
+            let text = Self.headerSize + Int(header.runs) * Self.runSize
+            let hasText = header.isWide ? raw.loadUnaligned(fromByteOffset: text + (count - 1) * 4, as: UInt32.self) & ~(7 << 28) != 0
+                : raw[text + count - 1] != 0
+            return hasText || !cell(at: count - 1).isUnused ? .whole : .no
+        }
     }
 
     /// One cell of `row`, without making the others.
