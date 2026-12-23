@@ -144,7 +144,9 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      Columns are inserted, deleted and scrolled (DECIC, DECDC, DECBI, DECFI); SL and SR are not in
      libghostty either.
      DECSED and DECSEL leave protected characters (DECSCA, SPA); after SPA so do ED, EL and ECH.
-     Not yet: XTVERSION, the status display (DECSASD), the pointer's shape (OSC 22).
+     The pointer has the shape OSC 22 names. Visibility is reported (mode 2033), and text for a status line (DECSASD) is
+     not shown. The columns are the view's: modes 3 and 40 (DECCOLM) are not known.
+     Not yet: XTVERSION.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
@@ -491,7 +493,8 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    when the cell or the modifiers change, also on ⌘ pressed or let go without a move, not during a drag, and not
    while the program reports the mouse unless Shift is held); the underline is looked up again on each draw, so it
    follows the output. An OSC 8 link's underline is its run of cells (libghostty underlines every cell on screen
-   with the same link). The pointer is otherwise the text one, libghostty's default; OSC 22 shapes are not read.
+   with the same link). The pointer is otherwise the program's (OSC 22; the text one at first), and a held
+   Shift or Option shows that a drag selects text or a rectangle (`VTPointerShape`).
    `debug.terminal_mouse` drives these through the view's own handlers (right click: its selection only).
    The search model is ported too (`VTSearch`, from `terminal/search`): the plain text with soft wraps joined as
    `PageFormatter` writes it, UTF-8 compared byte for byte with ASCII case ignored, overlapping hits, newest first,

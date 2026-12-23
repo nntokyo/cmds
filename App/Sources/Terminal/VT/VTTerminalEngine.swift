@@ -70,6 +70,8 @@ final class VTTerminalSurface: TerminalSurface {
         }
         session.onEvents = { [weak self] events in MainActor.assumeIsolated { self?.handle(events) } }
         session.onExit = { [weak self] status in MainActor.assumeIsolated { self?.handleExit(status) } }
+        // Until the view is in a window that shows; one opened in the background may never have been.
+        session.show(false)
         session.start()
     }
 
@@ -249,6 +251,8 @@ final class VTTerminalSurface: TerminalSurface {
                 NSPasteboard.general.setString(text, forType: .string)
             case .clipboardRead(let target):
                 confirmClipboardRead(VTHostRequests.Clipboard(target: target))
+            case .pointerShape(let shape):
+                terminalView.showPointer(shape)
             }
         }
     }

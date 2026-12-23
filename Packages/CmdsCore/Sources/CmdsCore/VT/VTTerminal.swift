@@ -19,6 +19,8 @@ public enum VTEvent: Equatable, Sendable {
     case clipboardWrite(target: String, text: String)
     /// OSC 52 read (`?`): never answered by the terminal itself; the host asks the person and may reply.
     case clipboardRead(target: String)
+    /// OSC 22, or the program began or stopped to follow the mouse.
+    case pointerShape(VTPointerShape)
 }
 
 /// A terminal (#1047, docs/internals/terminal-engine.md stage 2): `VTParser` feeding `VTScreen`, with the modes the
@@ -42,6 +44,16 @@ public struct VTTerminal: Sendable {
     public private(set) var focusReporting = false
     /// The view has the focus: what a program is told that asks for it (mode 1004), at once and when it changes.
     public var isFocused = false
+    /// The view shows: what a program is told that asks (`CSI ? 998 n`) or has mode 2033 on, then also when it changes.
+    public var isVisible = true
+    /// Mode 2033.
+    public private(set) var reportsVisibility = false
+    /// Modes that only are what they were set to: 4 (smooth scrolling), 8 (key repeat) and 1039, as in libghostty.
+    private var idleModes: Set<Int> = []
+    /// The same of the ANSI modes: 2 (the keyboard is off: libghostty ignores it by default) and 12 (no local echo).
+    private var idleANSIModes: Set = [12]
+    /// The pointer over the view.
+    public internal(set) var pointerShape = VTPointerShape.text
     /// Mode 2048: the program is told the size when it changes (`sizeReport`).
     public private(set) var reportsSize = false
     /// A cell in pixels, for the size reports; 0: not known.
@@ -201,6 +213,7 @@ public struct VTTerminal: Sendable {
 
     private mutating func feed(_ bytes: UnsafeBufferPointer<UInt8>) -> [VTEvent] {
         var events: [VTEvent] = []
+        let shape = pointerShape
         var parser = self.parser, i = 0
         while i < bytes.count {
             // Runs of ASCII, most of all output, go to the screen as they are, and so do those of ideographs and kana.
@@ -220,6 +233,7 @@ public struct VTTerminal: Sendable {
             }
         }
         self.parser = parser
+        if pointerShape != shape { events.append(.pointerShape(pointerShape)) }
         return events
     }
 
@@ -344,6 +358,7 @@ public struct VTTerminal: Sendable {
             switch mode {
             case 4: state = screen.insertMode ? 1 : 2
             case 20: state = newLineMode ? 1 : 2
+            case 2, 12: state = idleANSIModes.contains(mode) ? 1 : 2
             default: state = 0
             }
             events.append(.reply(Array("\u{1B}[\(mode);\(state)$y".utf8)))        // DECRQM, ANSI modes
@@ -353,6 +368,7 @@ public struct VTTerminal: Sendable {
                 let (row, column) = reportedCursor()
                 events.append(.reply(Array("\u{1B}[?\(row);\(column);1R".utf8)))
             }
+            if selector == 998 { events.append(.reply(visibilityReport)) }
             if selector == 996 { events.append(.reply(colorSchemeReport)) }
         case (UInt8(ascii: "?"), [], UInt8(ascii: "u")):
             events.append(.reply(Array("\u{1B}[?\(keyboardFlags)u".utf8)))
@@ -393,6 +409,8 @@ public struct VTTerminal: Sendable {
             }
         case (UInt8(ascii: "?"), [], UInt8(ascii: "W")):
             if params.count == 1, selector == 5 { screen.resetTabStops() }          // DECST8C
+        case (nil, [UInt8(ascii: "$")], UInt8(ascii: "}")):
+            if params.count == 1, (0...1).contains(selector) { screen.writesStatusLine = selector == 1 } // DECSASD
         case (nil, [UInt8(ascii: "\"")], UInt8(ascii: "q")):
             if params.count <= 1, (0...2).contains(selector) { screen.setProtects(selector == 1) } // DECSCA
         case (UInt8(ascii: "?"), [], UInt8(ascii: "J")):
@@ -513,15 +531,21 @@ public struct VTTerminal: Sendable {
         switch mode {
         case 4: screen.setInsert(on)   // IRM
         case 20: newLineMode = on      // LNM
+        case 2, 12: if on { idleANSIModes.insert(mode) } else { idleANSIModes.remove(mode) } // KAM, SRM
         default: break
         }
     }
 
-    private static let modesOnAtStart: Set = [7, 25, 1007, 1035, 1036]
+    private static let modesOnAtStart: Set = [7, 25, 1007, 1035, 1036, 2027]
 
     private mutating func setPrivateMode(_ mode: Int, _ on: Bool, _ events: inout [VTEvent]) {
         switch mode {
         case 1: applicationCursorKeys = on
+        case 4, 8, 1039: if on { idleModes.insert(mode) } else { idleModes.remove(mode) }
+        case 2027: screen.joinsClusters = on
+        case 2033:
+            reportsVisibility = on
+            if on { events.append(.reply(visibilityReport)) }
         case 5: reverseColors = on
         case 6: screen.setOrigin(on)
         case 7: screen.setAutowrap(on)
@@ -571,6 +595,7 @@ public struct VTTerminal: Sendable {
             }
         case 9, 1000, 1001, 1002, 1003:
             if on { mouseTracking = mode } else if mouseTracking == mode { mouseTracking = nil }
+            pointerShape = mouseTracking == nil ? .text : .default
         case 1005, 1006, 1015, 1016:
             if on { mouseEncoding = mode } else if mouseEncoding == mode { mouseEncoding = nil }
         case 1004:
@@ -593,6 +618,9 @@ public struct VTTerminal: Sendable {
     private func privateMode(_ mode: Int) -> Bool? {
         switch mode {
         case 1: return applicationCursorKeys
+        case 4, 8, 1039: return idleModes.contains(mode)
+        case 2027: return screen.joinsClusters
+        case 2033: return reportsVisibility
         case 5: return reverseColors
         case 6: return screen.originMode
         case 7: return screen.autowrap
@@ -623,6 +651,9 @@ public struct VTTerminal: Sendable {
         if !screen.onAlternateScreen { primaryCursorShape = cursorShape }
     }
 
+    /// Whether the view shows, as `CSI ? 998 n` and mode 2033 report it.
+    var visibilityReport: [UInt8] { Array("\u{1B}[?999;\(isVisible ? 1 : 2)n".utf8) }
+
     /// A program that set mode 2026 and did not unset it in time: the screen is shown again.
     mutating func endSynchronizedOutput() { synchronizedOutput = false }
 
@@ -642,6 +673,8 @@ public struct VTTerminal: Sendable {
         modifyOtherKeysState2 = false
         applicationCursorKeys = false
         applicationKeypad = false
+        idleANSIModes.remove(2)
+        screen.writesStatusLine = false
         screen.setInsert(false)
         screen.setOrigin(false)
         screen.setAutowrap(true)
@@ -660,11 +693,12 @@ public struct VTTerminal: Sendable {
     /// RIS: everything back to the start (both screens, scrollback, modes, keyboard flags).
     private mutating func reset() {
         let screen = self.screen, hostNames = localHostNames, blink = cursorBlinkDefault, starts = synchronizedOutputStarts
-        let view = (isFocused: isFocused, cellSize: cellSize, cursorStyle: cursorStyleDefault)
+        let view = (isFocused: isFocused, isVisible: isVisible, cellSize: cellSize, cursorStyle: cursorStyleDefault)
         var colors = (defaults: defaultColors, program: programColors, isDark: isDark, replies: colorReplies)
         self = VTTerminal(rows: screen.rows, columns: screen.columns, scrollbackLimit: screen.scrollbackLimit)
         self.screen.scrollbackLimits = screen.scrollbackLimits
-        (isFocused, cellSize, cursorStyleDefault) = (view.isFocused, view.cellSize, view.cursorStyle)
+        (isFocused, isVisible) = (view.isFocused, view.isVisible)
+        (cellSize, cursorStyleDefault) = (view.cellSize, view.cursorStyle)
         // The host's settings, not the program's.
         localHostNames = hostNames
         cursorBlinkDefault = blink

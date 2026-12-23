@@ -44,6 +44,29 @@ final class VTSessionTests: XCTestCase {
         waitForScreen(session, "^[[48;5;119;100;1190t")
     }
 
+    /// With mode 2033 the program reads when the view hides and shows again, once each.
+    func testTheProgramIsToldWhetherTheViewShows() throws {
+        let session = try session("stty raw -echo; printf '\\033[?2033hready'; exec cat -v")
+        defer { session.close() }
+        session.resize(rows: 6, columns: 120)
+        session.start()
+        waitForScreen(session, "ready^[[?999;1n")
+        session.show(true)
+        session.show(false)
+        session.show(false)
+        session.show(true)
+        waitForScreen(session, "ready^[[?999;1n^[[?999;2n^[[?999;1n")
+        // Without the mode it is told nothing.
+        let other = try self.session("stty raw -echo; printf ready; exec cat -v")
+        defer { other.close() }
+        other.start()
+        waitForScreen(other, "ready")
+        other.show(false)
+        other.send(Array("x".utf8))
+        waitForScreen(other, "readyx")
+        XCTAssertFalse(other.withTerminal(\.isVisible))
+    }
+
     /// The focus the view had before the program asked, and no size without mode 2048.
     func testTheFocusIsKnownBeforeTheProgramAsks() throws {
         let session = try session("stty raw -echo; printf '\\033[?1004hready'; exec cat -v")
