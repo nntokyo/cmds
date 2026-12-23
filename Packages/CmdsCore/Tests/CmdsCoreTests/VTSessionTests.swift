@@ -172,6 +172,7 @@ final class VTSessionTests: XCTestCase {
         var config = VTUserConfig()
         config.colorReplies = .narrow
         config.cursorBlinks = false
+        config.cursorStyle = .bar
         let dark = session.withTerminal(\.isDark)
         session.configure(config, isDark: !dark)
         session.configure(config, isDark: !dark)
@@ -182,6 +183,7 @@ final class VTSessionTests: XCTestCase {
         waitForScreen(session, dark ? "3b326e78" : "3b316e78")
         XCTAssertEqual(session.withTerminal(\.colorReplies), .narrow)
         XCTAssertEqual(session.withTerminal(\.cursorBlinkDefault), false)
+        XCTAssertEqual(session.withTerminal(\.cursorStyleDefault), .bar)
         XCTAssertEqual(session.withTerminal(\.isDark), !dark)
     }
 
