@@ -263,7 +263,7 @@ public struct VTSearch: Sendable {
             for column in 0..<cells {
                 let cell = current.cells[column]
                 if cell.isWideTail { continue }
-                if cell.text.isEmpty || cell.text == " " {
+                if cell.glyph.isEmpty || cell.glyph == VTCellText(" ") {
                     blanks.append((rowIndex, Int32(column)))
                     continue
                 }

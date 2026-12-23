@@ -47,7 +47,7 @@ extension VTScreen {
     /// spacer head) and the next row starts with the character.
     static func endsInSpacerHead(_ row: VTRow, next: VTRow?) -> Bool {
         guard row.wrapped, let next, next.cells.first?.width == 2, let last = row.cells.last else { return false }
-        return last.text.isEmpty && !last.isWideTail
+        return last.glyph.isEmpty && !last.isWideTail
     }
 }
 
@@ -97,7 +97,7 @@ private struct VTTextFormatter {
                 continue
             }
             // Only an empty, unstyled, narrow cell is blank in styled output (a space is text).
-            if cell.text.isEmpty, cell.width == 1, cell.style == VTStyle() {
+            if cell.glyph.isEmpty, cell.width == 1, cell.style == VTStyle() {
                 blankCells += 1
                 index += 1
                 continue
@@ -156,7 +156,7 @@ private struct VTTextFormatter {
                 continue
             }
             // An empty cell with a style (no background-only one) is written as a space in it.
-            out += cell.text.isEmpty ? " " : cell.text
+            out += cell.glyph.isEmpty ? " " : cell.text
             index += 1
         }
     }
@@ -184,7 +184,7 @@ private struct VTTextFormatter {
     /// An empty cell that only carries a background (libghostty's `bg_color_palette`/`bg_color_rgb` cells, left by
     /// erasing with a background set).
     static func backgroundOnly(_ cell: VTCell) -> Bool {
-        guard cell.text.isEmpty, !cell.isWideTail, cell.style.background != .default else { return false }
+        guard cell.glyph.isEmpty, !cell.isWideTail, cell.style.background != .default else { return false }
         var rest = cell.style
         rest.background = .default
         return rest == VTStyle()

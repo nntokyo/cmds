@@ -24,9 +24,9 @@ extension VTScreen {
         for cell in row.cells where !cell.isWideTail {
             let width = max(1, Int(cell.width))
             let style = terminalStyle(cell.style)
-            text += cell.text.isEmpty ? " " : cell.text
+            text += cell.glyph.isEmpty ? " " : cell.text
             // A printed space with no style is a blank as libghostty's text reads it.
-            if (!cell.text.isEmpty && cell.text != " ") || !style.isPlain { kept = text.count }
+            if (!cell.glyph.isEmpty && cell.glyph != VTCellText(" ")) || !style.isPlain { kept = text.count }
             if !style.isPlain {
                 if let last = runs.last, last.style == style, last.end == column {
                     runs[runs.count - 1].length += width

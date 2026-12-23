@@ -45,6 +45,9 @@ struct VTCharsetState: Sendable, Equatable {
     /// A slot for the next printed character only (SS2/SS3).
     var singleShift: Int?
 
+    /// ASCII prints as it is.
+    var isPlain: Bool { singleShift == nil && (slots[gl] == .utf8 || slots[gl] == .ascii) }
+
     /// The character to print for `scalar`, using up a single shift.
     mutating func map(_ scalar: Unicode.Scalar) -> Unicode.Scalar {
         let slot = singleShift ?? gl
