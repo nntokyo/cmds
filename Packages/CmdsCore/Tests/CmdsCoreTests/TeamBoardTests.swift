@@ -59,6 +59,83 @@ final class TeamBoardTests: XCTestCase {
         XCTAssertEqual(TeamBoard.read(o).state, .idle)
     }
 
+    func testMemoGivesTheSameAnswersAndReadsAScreenOnce() {
+        var memo = TeamReadingMemo()
+        func check(_ o: TeamBoard.Observation, pane: String = "p1", misses: Int, line: UInt = #line) {
+            let kept = memo.read(pane: pane, o), reading = TeamBoard.read(o)
+            XCTAssertEqual(kept.reading, reading, line: line)
+            XCTAssertEqual(kept.last, TeamBoard.last(o, state: reading.state), line: line)
+            XCTAssertEqual(memo.misses, misses, line: line)
+        }
+        var o = agent(screen: claude(["⏺ Done."]))
+        check(o, misses: 1)
+        check(o, misses: 1)
+        // What the rules look at changed: worked out again.
+        o.activity = .busy
+        check(o, misses: 2)
+        o.activity = .idle
+        o.screen = claude(["You've hit your limit · resets 3pm"])
+        check(o, misses: 3)
+        o.handledLimitLines = ClaudeLimitDetector.hitLines(screen: o.screen)
+        check(o, misses: 4)
+        o.reportedTurnError = TurnError(kind: .limit)
+        check(o, misses: 5)
+        o.switching = true
+        check(o, misses: 6)
+        check(o, pane: "p2", misses: 7)
+        // Claude Code's title says nothing the rules use; another agent's is its `last`.
+        o.title = "✳ Fix the tests"
+        check(o, misses: 7)
+        o.kind = .antigravity
+        check(o, misses: 8)
+        o.title = "✳ Write the docs"
+        check(o, misses: 9)
+        o = TeamBoard.Observation(kind: .terminal, agentNow: false, foreground: .shell)
+        check(o, misses: 10)
+        o.lastCommand = FinishedCommand(seq: 1, exitCode: 1, seconds: 2, finishedAt: Date())
+        check(o, misses: 11)
+        // The time only by its threshold.
+        o = agent(.agent, activity: .none)
+        o.screenOnly = true
+        o.screenUnchangedFor = 1
+        check(o, misses: 12)
+        o.screenUnchangedFor = 4
+        check(o, misses: 12)
+        o.screenUnchangedFor = PaneReadiness.codexIdleTime
+        check(o, misses: 13)
+        o.screenUnchangedFor = 60
+        check(o, misses: 13)
+        memo.keep(only: ["p2"])
+        check(o, misses: 14)
+    }
+
+    func testMemoFillsInTheChoice() {
+        var memo = TeamReadingMemo()
+        let asking = "Do you trust this folder?\n❯ 1. Yes\n  2. No"
+        func choice(_ o: TeamBoard.Observation) -> Bool {
+            var o = o
+            memo.fillChoice(pane: "p1", &o)
+            return o.choiceOnScreen
+        }
+        XCTAssertTrue(choice(agent(screen: asking)))
+        XCTAssertFalse(choice(agent(screen: claude(["⏺ Done."]))))
+        // Not looked at for a working agent, nor without one; what was kept then says nothing about the screen.
+        var gone = agent(screen: asking)
+        gone.agentNow = false
+        for unread in [agent(screen: asking, activity: .busy), gone] {
+            XCTAssertFalse(choice(unread))
+            _ = memo.read(pane: "p1", unread)
+            XCTAssertTrue(choice(agent(screen: asking)))
+        }
+        var switching = agent(screen: asking, activity: .busy)
+        switching.switching = true
+        XCTAssertTrue(choice(switching), "a prompt wins over the switch")
+        // The kept answer, not worked out again; another screen is.
+        _ = memo.read(pane: "p1", agent(screen: asking, choice: false))
+        XCTAssertFalse(choice(agent(screen: asking)))
+        XCTAssertTrue(choice(agent(screen: asking + "\n")))
+    }
+
     func testStoppedOnlyWithTheShellInFront() {
         var o = agent(activity: .none)
         o.agentNow = false

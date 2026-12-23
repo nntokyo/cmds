@@ -158,6 +158,54 @@ public enum TeamBoard {
     }
 }
 
+/// The board's answers per pane, kept while what was observed stays the same (#1227): most panes show the same screen from
+/// one sample to the next, and reading it again gives the same answers.
+public struct TeamReadingMemo {
+    private struct Entry {
+        var observation: TeamBoard.Observation
+        var reading: TeamBoard.Reading
+        var last: String?
+    }
+
+    private var entries: [String: Entry] = [:]
+    /// How many observations `read` worked out (tests).
+    private(set) var misses = 0
+
+    public init() {}
+
+    /// Whether the rules look at `Observation.choiceOnScreen`: not for a working agent, unless its account switches.
+    static func asksForChoice(_ o: TeamBoard.Observation) -> Bool {
+        o.kind.isAgent && o.agentNow && (o.activity != .busy || o.switching)
+    }
+
+    /// Fills in `choiceOnScreen` (`ScheduleRunTiming.showsChoice`) where the rules look at it: the last sample's answer if
+    /// that one worked it out from the same screen.
+    public func fillChoice(pane: String, _ o: inout TeamBoard.Observation) {
+        guard Self.asksForChoice(o) else { return }
+        if let kept = entries[pane]?.observation, Self.asksForChoice(kept), kept.screen == o.screen {
+            o.choiceOnScreen = kept.choiceOnScreen
+        } else {
+            o.choiceOnScreen = ScheduleRunTiming.showsChoice(screen: o.screen)
+        }
+    }
+
+    /// `TeamBoard.read` and `TeamBoard.last`, whose answers follow from the observation alone.
+    public mutating func read(pane: String, _ observation: TeamBoard.Observation) -> (reading: TeamBoard.Reading, last: String?) {
+        var o = observation
+        // What changes without mattering: the time while the screen is still (the rules only ask whether it reached
+        // this, and only for `screenOnly`), and the title's spinner where `last` comes from the screen.
+        o.screenUnchangedFor = o.screenOnly && o.screenUnchangedFor < PaneReadiness.codexIdleTime ? 0 : PaneReadiness.codexIdleTime
+        if o.kind == .claude || o.kind == .codex { o.title = "" }
+        if let kept = entries[pane], kept.observation == o { return (kept.reading, kept.last) }
+        misses += 1
+        let reading = TeamBoard.read(o), last = TeamBoard.last(o, state: reading.state)
+        entries[pane] = Entry(observation: o, reading: reading, last: last)
+        return (reading, last)
+    }
+
+    public mutating func keep(only open: Set<String>) { entries = entries.filter { open.contains($0.key) } }
+}
+
 /// Per pane: the agent kind remembered after the agent exits (so it can be `stopped`), the state and since when, and
 /// the last state changes (phase 2's "did it work after the order"). Pure; the app updates it on a timer (detail 2.5).
 public struct TeamTracker: Sendable {

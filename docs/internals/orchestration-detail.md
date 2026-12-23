@@ -203,6 +203,8 @@ The app updates it on its own 3-second timer (`TeamBoardSource`). The queue runn
 
 When the timer was off, `since` counts from when cmds began watching the pane (`IdlePanes`' `watchedSince`), and the history has a gap. A request for the board starts the timer again.
 
+`TeamReadingMemo` keeps each pane's last observation with its state, error, prompt kind and `last`, and uses them again while the observation is the same (#1227). So the rules may only read the observation: no clock, setting or other state.
+
 ## 3. API
 
 ### 3.1 Socket method `team.status`
