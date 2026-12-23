@@ -525,6 +525,8 @@ public struct VTTerminal: Sendable {
         localHostNames = hostNames
         cursorBlinkDefault = blink
         synchronizedOutputStarts = starts
+        // What it added to the clusters all terminals share is still there.
+        self.screen.clusterQuota = screen.clusterQuota
         // As libghostty (and xterm for DECSTR): the palette is the user's again, the text's, the background's and the
         // cursor's colours stay.
         colors.program.palette = [:]

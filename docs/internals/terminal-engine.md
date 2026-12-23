@@ -515,16 +515,15 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    | coloured `git log -p`, 5.5 MB, wall s | 0.04 (0.04–0.05) | **0.18** (0.18–0.18) |
    | the same, CPU s | 0.25 (0.22–0.28) | 0.25 (0.24–0.25) |
    | idle, steady cursor, CPU ms a second | 3.81 (3.29–4.33) | 3.08 (2.97–3.19) |
-   | idle, blinking cursor, CPU ms a second | 3.39 (2.69–4.10) | **7.20** (7.14–7.26) |
    | key to image, median ms | 24.1 (24.0–24.3) | 2.7 (2.7–2.8) |
    | a pane's memory, empty, MB | 4.4 (3.8–5.0) | 0.9 (0.0–1.7) |
    | the same after 20,000 lines of 100 characters, MB | 5.4 (4.8–6.0) | 4.4 (4.1–4.7) |
 
-   The last row is not quite like for like: libghostty keeps all of these lines, the own engine 10,000. Open: the two
-   in bold, the history's limit (libghostty's is 50 MB of cells), and a final run on a quiet Mac.
+   The last row is not quite like for like: libghostty keeps all of these lines, the own engine 10,000. Open: the one
+   in bold, CPU while the cursor blinks, the history's limit (libghostty's is 50 MB of cells), and a final run on a quiet Mac.
 
    Before this the own engine took 26 s for the first row and 73 MB for the last. What changed: a cell is plain bytes
-   (`VTCellText` names its character, or a cluster in a table all terminals share; each may add 262,144 new ones, so that
+   (`VTCellText` names its character, or a cluster in a table all terminals share; each may add 65,536 new ones, so that
    no program can use up the others' room), a history row is packed
    (`VTPackedRow`), ASCII goes to the screen in runs, and widths below U+10000 come from a table.
 
