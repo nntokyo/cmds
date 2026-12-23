@@ -88,13 +88,17 @@ final class Pane {
     /// Resume was requested (button, `agent.resume`, mode Always): typed once the shell prompt is ready.
     var resumeRequestedAt: Date?
     /// Session typed into this pane in this run (never typed twice).
-    var resumedSessionID: String?
+    var resumedSessionID: String? { didSet { resumedAt = resumedSessionID == nil ? nil : Date() } }
+    /// When cmds typed that resume: until the agent works, a limit line on screen is its transcript's (#1216).
+    private(set) var resumedAt: Date?
     /// Readiness check: the screen text and since when it has not changed.
     var resumeScreen = ScreenStability()
     /// When the pane's terminal was created (the shell needs a moment to print its prompt).
     var terminalStartedAt = Date()
     /// When cmds last started a new shell here because the old one was cut off under an agent (#942).
     var shellRestartedAt: Date?
+    /// How often in a row that happened (#1217).
+    var shellRestarts = ShellRestartCount()
     /// The pane was started with a command (`cmds new --command claude`, an assistant action), not a shell: its
     /// program ending is the pane ending, never restarted (#942).
     var startedWithCommand = false
@@ -126,9 +130,9 @@ final class Pane {
     var browserProfileChosen = false
     /// The profile a browser opened from this pane starts with: a browser's own, a terminal's `browserProfile`.
     var profileForOpenedPages: String? { browser?.profile ?? (kind == .terminal ? browserProfile : nil) }
-    /// Limit lines already handled in this pane, per account (`<source>|<account>|…`), until the limit they recorded
-    /// ends, at least 5 h: Claude Code keeps showing the line while it waits.
-    var seenLimitLines: [String: Date] = [:]
+    /// Limit lines already handled in this pane, per account: Claude Code keeps showing them, also after the reset
+    /// (#1216).
+    var seenLimitLines = SeenLimitLines()
     /// When this pane last hit an account limit (a new limit line, #858): team order checks tell a turn it stopped.
     var limitHitAt: Date?
     /// After a switch: limit lines that are not the new account's: the previous account's, and every one the resumed

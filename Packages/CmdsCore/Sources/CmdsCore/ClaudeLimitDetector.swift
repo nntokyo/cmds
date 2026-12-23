@@ -24,6 +24,15 @@ public struct ClaudeLimitHit: Equatable, Sendable {
     }
 }
 
+extension ClaudeLimitHit {
+    /// Whether this is the message of `limit`, or tells its reset (the status line may have recorded it instead).
+    public func shows(_ limit: ClaudeAccountLimit) -> Bool {
+        if let message = limit.message, message == String(line.prefix(ClaudeAccountLimit.maxMessageLength)) { return true }
+        guard let resetsAt, !limit.estimated else { return false }
+        return abs(resetsAt.timeIntervalSince(limit.resetsAt)) <= 60
+    }
+}
+
 /// Recognises Claude Code's limit messages on a pane's screen and in its status-line limits.
 ///
 /// Screen lines (the last `scannedLines` non-empty lines, newest first) must *start* with the message, after the
@@ -82,6 +91,12 @@ public enum ClaudeLimitDetector {
     public static func hitLines(screen: String, memo: ClaudeLimitLineMemo? = nil) -> Set<String> {
         guard mayHaveLimit(screen) else { return [] }
         return Set(lastLines(screen, memo: memo).filter { $0.kind != nil }.map(\.text))
+    }
+
+    /// How often each limit message line is on `screen` (`SeenLimitLines.look`).
+    public static func hitCounts(screen: String, memo: ClaudeLimitLineMemo? = nil) -> [String: Int] {
+        guard mayHaveLimit(screen) else { return [:] }
+        return lastLines(screen, memo: memo).filter { $0.kind != nil }.reduce(into: [:]) { $0[$1.text, default: 0] += 1 }
     }
 
     /// The screen text `detect` and `hitLines` are to read (#1179): `quick` when that gives the same answers, else

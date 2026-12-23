@@ -67,6 +67,28 @@
         }
       }
     },
+    "Agent not resumed": {
+      "comment": "notification (#1217): the shell was cut off under its agent again and again",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントを再開していません"
+          }
+        }
+      }
+    },
+    "This pane’s shell ended %lld times in a row while its agent ran. Resume it from the bar at the top of the pane.": {
+      "comment": "notification (#1217)",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このペインのシェルが、エージェントの実行中に続けて %lld 回終了しました。再開するには、ペイン上部のバーを使ってください。"
+          }
+        }
+      }
+    },
     "Not told to continue": {
       "comment": "notification (#1209): an agent cut off by restarts again and again",
       "localizations": {

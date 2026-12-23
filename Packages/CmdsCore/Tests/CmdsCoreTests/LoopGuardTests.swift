@@ -264,4 +264,77 @@ final class LoopGuardTests: XCTestCase {
         XCTAssertEqual(typed.inARow, 0)
         XCTAssertEqual(idle.inARow, Recovery.maxInARow)
     }
+
+    /// A shell that ends under its agent every two minutes for a day: the agent is resumed three times.
+    func testAShellCutOffAgainAndAgainIsNotResumedForEver() {
+        var count = ShellRestartCount(), resumed = 0
+        for minute in stride(from: 0.0, to: 24 * 60, by: 2) where count.resumes(at: at(minute * 60)) { resumed += 1 }
+        XCTAssertEqual(resumed, ShellRestartCount.maxInARow)
+        // An hour without it: the next one is resumed again.
+        XCTAssertTrue(count.resumes(at: at(26 * 3600)))
+        for _ in 0..<5 { _ = count.resumes(at: at(26 * 3600 + 120)) }
+        count.resumedByPerson()
+        XCTAssertTrue(count.resumes(at: at(26 * 3600 + 240)))
+    }
+
+    /// The limits recorded in three days, looked at every minute as the app does. `screen`: what it shows at a time;
+    /// `worked`: when the agent worked.
+    private func limits(worked: [Double] = [0], screen: (Double) -> [String]) -> [Double] {
+        var seen = SeenLimitLines(), found: [Double] = []
+        for seconds in stride(from: 0.0, to: 3 * 24 * 3600, by: 60) {
+            let now = at(seconds), text = (screen(seconds) + ["> "]).joined(separator: "\n")
+            seen.look(at: now, counts: ClaudeLimitDetector.hitCounts(screen: text))
+            guard let hit = ClaudeLimitDetector.detect(screen: text, now: now, timeZone: TimeZone(identifier: "UTC")!) else { continue }
+            let key = SeenLimitLines.Key(.screen, account: "work", line: hit.line)
+            guard seen.isNew(key, at: now, workedSince: { date in worked.contains { $0 <= seconds && at($0) > date } }) else { continue }
+            let limit = hit.limit(now: now)
+            found.append(limit.resetsAt.timeIntervalSince1970 / 3600)
+            seen.insert(key, until: max(limit.resetsAt, now.addingTimeInterval(ClaudeLimitDetector.sessionWindow)))
+        }
+        return found
+    }
+
+    /// "resets 3am" is the next 3 am whenever it is read: a line left on an idle pane's screen was a new limit each day.
+    func testAnOldLimitLineOnScreenIsNoNewLimit() {
+        let line = "You've hit your limit · resets 3am (UTC)", hour = 3600.0
+        XCTAssertEqual(limits { _ in [line] }, [3])
+        // The agent works on with the line still in view.
+        XCTAssertEqual(limits(worked: [0, 30 * hour, 31 * hour]) { _ in [line] }, [3])
+        // It worked and the line left the screen; hours later a person scrolls back to it.
+        XCTAssertEqual(limits(worked: [0, 30 * hour]) { $0 < 30 * hour || $0 > 40 * hour ? [line] : ["done"] }, [3])
+    }
+
+    /// The first prompt after a night is refused at once in the same words: a real limit, with the old line in view or not.
+    func testTheSameLimitLineAgainIsANewLimit() {
+        let line = "You've hit your limit · resets 3am (UTC)", again = 48.0 * 3600 + 60
+        XCTAssertEqual(limits(worked: [0, again - 1]) { $0 < again ? [line] : [line, "> go on", line] }, [3, 51])
+        XCTAssertEqual(limits(worked: [0, again - 1]) { $0 < 3600 || $0 >= again ? [line] : ["done"] }, [3, 51])
+    }
+
+    func testSeenLimitLinesOfTheStatusLineAndTheirNumber() {
+        let status = SeenLimitLines.Key(.statusLine, account: "work", line: "100")
+        var seen = SeenLimitLines()
+        seen.insert(status, until: at(100))
+        XCTAssertFalse(seen.isNew(status, at: at(99), workedSince: { _ in true }))
+        XCTAssertTrue(seen.isNew(status, at: at(100), workedSince: { _ in false }), "over with its reset")
+        for number in 0...SeenLimitLines.maxLines {
+            seen.insert(.init(.screen, account: "work", line: "\(number)"), until: at(Double(number)))
+        }
+        XCTAssertEqual(seen.screenLines(account: "work").count, SeenLimitLines.maxLines)
+        XCTAssertFalse(seen.screenLines(account: "work").contains("0"))
+        XCTAssertEqual(seen.screenLines(account: nil), [])
+    }
+
+    /// A resumed session's line is about the account's limit also when the status line recorded that limit.
+    func testALimitLineShowsTheLimitItIsAbout() {
+        let utc = TimeZone(identifier: "UTC")!
+        func hit(_ line: String) -> ClaudeLimitHit? { ClaudeLimitDetector.detect(screen: line, now: at(0), timeZone: utc) }
+        let now = hit("You've hit your limit · resets 3am (UTC)"), old = hit("You've hit your limit · resets 9pm (UTC)")
+        let status = ClaudeAccountLimit(kind: .usageLimit, resetsAt: at(3 * 3600 + 20), message: "status line: 5h at 100%")
+        XCTAssertEqual(now?.shows(status), true)
+        XCTAssertEqual(old?.shows(status), false)
+        XCTAssertEqual(old?.shows(old!.limit(now: at(0))), true)
+        let guess = ClaudeAccountLimit(kind: .usageLimit, resetsAt: at(3 * 3600), estimated: true, message: "Usage limit reached")
+        XCTAssertEqual(now?.shows(guess), false, "a guessed time is no proof")
+    }
 }
