@@ -21,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Queue (#1225): while an instruction waits for a Claude Code or Codex that reports it is working, cmds looks at the pane
   every 2 seconds instead of about 3 times a second. When the work ends it looks at once, as before; as it counts from
   there how long the screen has been still, the text can be typed up to 2 seconds later than before.
+- Team board (#1227): a pane's state, error and last reply are worked out again only when its screen or something else
+  they depend on has changed, not every 3 seconds. The board shows the same.
 - Settings › Agents › Orchestration › **Compact automatically** (#1211) says that you normally do not need it, as Claude
   Code and Codex compact by themselves, and links to their pages. It stays off by default. If you turned it on, it stays
   on; since 0.169.0 it stops after 3 tries that did not bring the context down (#1209). The mark and the notice at the

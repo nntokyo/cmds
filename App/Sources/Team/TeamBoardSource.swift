@@ -16,6 +16,7 @@ final class TeamBoardSource {
     private weak var controller: AppController?
     private var tracker = TeamTracker()
     private var stability: [String: ScreenStability] = [:]
+    private var memo = TeamReadingMemo()
     /// The display name of the other agent CLI last seen per pane ("Gemini CLI"), kept like the tracker's kind.
     private var otherAgentNames: [String: String] = [:]
     private var timer: Timer?
@@ -249,6 +250,7 @@ final class TeamBoardSource {
             }
         }
         tracker.keep(only: open)
+        memo.keep(only: open)
         contextHighPanes.formIntersection(open)
         stability = stability.filter { open.contains($0.key) }
         otherAgentNames = otherAgentNames.filter { open.contains($0.key) }
@@ -296,13 +298,13 @@ final class TeamBoardSource {
             kind: kind, agentNow: agentNow, activity: pane.agentActivity, subagentRunning: pane.hasRunningSubagent,
             foreground: foreground,
             screenOnly: kind == .agent && pane.agentActivity == .none, screenUnchangedFor: unchanged,
-            choiceOnScreen: kind.isAgent && agentNow && ScheduleRunTiming.showsChoice(screen: screen),
+            choiceOnScreen: kind.isAgent && agentNow && memo.showsChoice(pane: pane.id, screen: screen),
             screen: screen, title: pane.title,
             program: foreground == .other && !agentNow ? group.flatMap(PaneProcessProbe.name(of:)) : nil,
             lastCommand: pane.lastCommand, handledLimitLines: pane.carriedLimitLines)
         observation.switching = pane.isSwitchingAccount
         if kind == .codex, let usage = pane.agentUsage, usage.agent == .codex { observation.reportedTurnError = usage.turnError }
-        let reading = TeamBoard.read(observation)
+        let (reading, last) = memo.read(pane: pane.id, observation)
         let since = tracker.update(pane: pane.id, state: reading.state, now: now, watched: watched,
                                    lastWorked: kind.isAgent ? pane.agentSignals.lastWorkedAt : nil)
         let usage = pane.agentUsage
@@ -317,7 +319,7 @@ final class TeamBoardSource {
             error: reading.error, ask: reading.ask, contextPercent: usage?.contextUsedPercent,
             contextHigh: contextHigh(pane.id, percent: usage?.contextUsedPercent), costUSD: usage?.costUSD,
             limits: limits, queued: controller.paneQueue.waitingCount(for: pane),
-            last: TeamBoard.last(observation, state: reading.state), program: observation.program,
+            last: last, program: observation.program,
             lastCommand: kind == .terminal ? pane.lastCommand : nil,
             devices: DeviceService.shared.users.names(pane: pane.id, now: now), isSelf: pane.id == caller)
         if kind.isAgent { member.localModel = pane.localModel?.launch.model }

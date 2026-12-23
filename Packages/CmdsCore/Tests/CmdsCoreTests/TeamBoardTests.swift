@@ -59,6 +59,62 @@ final class TeamBoardTests: XCTestCase {
         XCTAssertEqual(TeamBoard.read(o).state, .idle)
     }
 
+    func testMemoGivesTheSameAnswersAndReadsAScreenOnce() {
+        var memo = TeamReadingMemo()
+        func check(_ o: TeamBoard.Observation, pane: String = "p1", misses: Int, line: UInt = #line) {
+            let kept = memo.read(pane: pane, o), reading = TeamBoard.read(o)
+            XCTAssertEqual(kept.reading, reading, line: line)
+            XCTAssertEqual(kept.last, TeamBoard.last(o, state: reading.state), line: line)
+            XCTAssertEqual(memo.misses, misses, line: line)
+        }
+        var o = agent(screen: claude(["⏺ Done."]))
+        check(o, misses: 1)
+        check(o, misses: 1)
+        // Each thing the rules look at: worked out again.
+        o.activity = .busy
+        check(o, misses: 2)
+        o.activity = .idle
+        o.screen = claude(["You've hit your limit · resets 3pm"])
+        check(o, misses: 3)
+        o.handledLimitLines = ClaudeLimitDetector.hitLines(screen: o.screen)
+        check(o, misses: 4)
+        o.reportedTurnError = TurnError(kind: .limit)
+        check(o, misses: 5)
+        o.switching = true
+        check(o, misses: 6)
+        check(o, pane: "p2", misses: 7)
+        // The time only by its threshold.
+        o = agent(.agent, activity: .none)
+        o.screenOnly = true
+        o.screenUnchangedFor = 1
+        check(o, misses: 8)
+        o.screenUnchangedFor = 4
+        check(o, misses: 8)
+        o.screenUnchangedFor = PaneReadiness.codexIdleTime
+        check(o, misses: 9)
+        o.screenUnchangedFor = 60
+        check(o, misses: 9)
+        memo.keep(only: ["p2"])
+        check(o, misses: 10)
+    }
+
+    func testMemoKeepsTheChoiceWithItsScreen() {
+        var memo = TeamReadingMemo()
+        let asking = "Do you trust this folder?\n❯ 1. Yes\n  2. No"
+        XCTAssertTrue(memo.showsChoice(pane: "p1", screen: asking))
+        // Kept while no agent was seen: says nothing about a choice.
+        var gone = agent(screen: asking)
+        gone.agentNow = false
+        _ = memo.read(pane: "p1", gone)
+        XCTAssertTrue(memo.showsChoice(pane: "p1", screen: asking))
+        _ = memo.read(pane: "p1", agent(screen: asking, choice: true))
+        XCTAssertTrue(memo.showsChoice(pane: "p1", screen: asking))
+        XCTAssertFalse(memo.showsChoice(pane: "p1", screen: claude(["⏺ Done."])))
+        _ = memo.read(pane: "p1", agent(screen: claude(["⏺ Done."])))
+        XCTAssertFalse(memo.showsChoice(pane: "p1", screen: claude(["⏺ Done."])))
+        XCTAssertTrue(memo.showsChoice(pane: "p1", screen: asking))
+    }
+
     func testStoppedOnlyWithTheShellInFront() {
         var o = agent(activity: .none)
         o.agentNow = false

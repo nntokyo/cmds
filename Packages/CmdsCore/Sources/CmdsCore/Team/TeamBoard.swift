@@ -158,6 +158,42 @@ public enum TeamBoard {
     }
 }
 
+/// The board's answers per pane, kept while what was observed stays the same (#1227): most panes show the same screen from
+/// one sample to the next, and reading it again gives the same answers.
+public struct TeamReadingMemo {
+    private struct Entry {
+        var observation: TeamBoard.Observation
+        var reading: TeamBoard.Reading
+        var last: String?
+    }
+
+    private var entries: [String: Entry] = [:]
+    /// How many times a screen was worked out (tests).
+    private(set) var misses = 0
+
+    public init() {}
+
+    /// `ScheduleRunTiming.showsChoice` of the pane's screen. The answer kept is for an agent's own screen only.
+    public func showsChoice(pane: String, screen: String) -> Bool {
+        if let kept = entries[pane]?.observation, kept.agentNow, kept.kind.isAgent, kept.screen == screen { return kept.choiceOnScreen }
+        return ScheduleRunTiming.showsChoice(screen: screen)
+    }
+
+    /// `TeamBoard.read` and `TeamBoard.last`, whose answers follow from the observation alone.
+    public mutating func read(pane: String, _ observation: TeamBoard.Observation) -> (reading: TeamBoard.Reading, last: String?) {
+        var o = observation
+        // It grows with every sample; the rules only ask whether it reached this.
+        o.screenUnchangedFor = o.screenUnchangedFor < PaneReadiness.codexIdleTime ? 0 : PaneReadiness.codexIdleTime
+        if let kept = entries[pane], kept.observation == o { return (kept.reading, kept.last) }
+        misses += 1
+        let reading = TeamBoard.read(o), last = TeamBoard.last(o, state: reading.state)
+        entries[pane] = Entry(observation: o, reading: reading, last: last)
+        return (reading, last)
+    }
+
+    public mutating func keep(only open: Set<String>) { entries = entries.filter { open.contains($0.key) } }
+}
+
 /// Per pane: the agent kind remembered after the agent exits (so it can be `stopped`), the state and since when, and
 /// the last state changes (phase 2's "did it work after the order"). Pure; the app updates it on a timer (detail 2.5).
 public struct TeamTracker: Sendable {
