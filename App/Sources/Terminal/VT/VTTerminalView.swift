@@ -935,11 +935,10 @@ final class VTTerminalView: NSView, NSTextInputClient {
     }
 
     @objc func paste(_ sender: Any?) {
-        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
         lastKeyDownAt = Date()
         lastKeyWasReturn = false
         owner?.viewDidReceiveKeyInput()
-        owner?.pasteText(text)
+        owner?.pasteClipboard()
     }
 
     /// The selection's text to the clipboard (libghostty's `copy_to_clipboard`, plain text); the selection stays.
@@ -1012,11 +1011,14 @@ final class VTTerminalView: NSView, NSTextInputClient {
 
     // MARK: Confirmation
 
+    /// Whether a question could be shown now.
+    var canAsk: Bool { confirmation == nil && !closed && window != nil }
+
     /// A sheet asking a person to allow something a program asked for, Cancel the default button (Return denies:
     /// a key meant for the terminal must not allow it). One at a time: a second request while one is up is denied,
     /// as is one without a window. Closing the pane denies it.
     func presentConfirmation(message: String, detail: String, completion: @escaping @MainActor (Bool) -> Void) {
-        guard confirmation == nil, !closed, let window else {
+        guard canAsk, let window else {
             completion(false)
             return
         }
@@ -1046,7 +1048,7 @@ extension VTTerminalView: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(copy(_:)): !closed && !(session.selectionText() ?? "").isEmpty
-        case #selector(paste(_:)): !closed && NSPasteboard.general.string(forType: .string) != nil
+        case #selector(paste(_:)): !closed && (session.reportsPastes || TerminalPasteboard.text(.general) != nil)
         case #selector(selectAll(_:)): !closed
         default: true
         }

@@ -172,7 +172,12 @@ The 50 `ghostty_*` calls, by `TerminalSurface` role:
      renderer lets those in the viewport go on before each image and asks for the next one when a frame is due; unlike there, an
      animation nobody sees waits (there a placement anywhere is enough), and after the frame that shows is deleted, the one that
      takes its place shows.
-     Not yet: mode 5522.
+   - **Kitty's clipboard protocol** (`VTClipboardProtocol`, OSC 5522, after `kitty/clipboard*.zig`): programs read and write the
+     clipboard by MIME type, in parts (64 MB a write, 64 types and 64 other names, four types a read). A read is asked for as with OSC 52, except which
+     types there are; a refusal is told too (EPERM). With mode 5522 a paste is told to the program with a password that lets it read
+     once without a question, as long as the clipboard and the foreground program stay the same (there it holds for good). The app maps the types (`TerminalPasteboard`, for both engines). Unlike there, a packet over 1 MB, of
+     which the parser keeps only the beginning, ends the write (EFBIG), and passwords are only those of pastes, as cmds never offers
+     to remember an answer.
 4. **View**: renderer, cursor, selection and copy, search, link detection, scrollbar, focus, the dark and light
    themes, Retina and display changes. Measured against libghostty for CPU while idle and while streaming, memory per
    pane, and key-to-glyph latency.
