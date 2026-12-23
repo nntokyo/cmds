@@ -40,6 +40,16 @@ public struct VTTerminal: Sendable {
     public private(set) var modifyOtherKeysState2 = false
     public private(set) var bracketedPaste = false
     public private(set) var focusReporting = false
+    /// The view has the focus: what a program is told that asks for it (mode 1004), at once and when it changes.
+    public var isFocused = false
+    /// Mode 2048: the program is told the size when it changes (`sizeReport`).
+    public private(set) var reportsSize = false
+    /// A cell in pixels, for the size reports; 0: not known.
+    public private(set) var cellSize = (width: 0, height: 0)
+    /// Mode 1048 as last set.
+    private var cursorSaved = false
+    /// XTSAVE's modes. One not saved is restored to what it is at the start (12, the blinking, to off), as in libghostty.
+    private var savedModes: [Int: Bool] = [:]
     /// Mode 2031: the program is told when the colours or the appearance change.
     public private(set) var reportsColorScheme = false
     /// The appearance the view has, for that report.
@@ -101,7 +111,8 @@ public struct VTTerminal: Sendable {
     }
 
     /// A new size for both screens (a same-size call does nothing). The parser's state is kept.
-    public mutating func resize(rows: Int, columns: Int) {
+    public mutating func resize(rows: Int, columns: Int, cellSize: (width: Int, height: Int)? = nil) {
+        if let cellSize { self.cellSize = (max(cellSize.width, 0), max(cellSize.height, 0)) }
         screen.resize(rows: rows, columns: columns)
         synchronizedOutput = false // as libghostty: a program draws anew for the new size
     }
@@ -149,6 +160,22 @@ public struct VTTerminal: Sendable {
     public func focusReport(focused: Bool) -> [UInt8] {
         guard focusReporting else { return [] }
         return [0x1B, UInt8(ascii: "["), UInt8(ascii: focused ? "I" : "O")]
+    }
+
+    /// The sizes a program can ask for (XTWINOPS), and what mode 2048 sends.
+    enum SizeReport: Int { case textPixels = 14, cellPixels = 16, text = 18, display = 19, inBand = 2048 }
+
+    /// The display's size is not known here: the text's is given for it, as in libghostty.
+    func sizeReport(_ kind: SizeReport) -> [UInt8] {
+        let (rows, columns, cell) = (screen.rows, screen.columns, cellSize)
+        let values = switch kind {
+        case .textPixels: "4;\(rows * cell.height);\(columns * cell.width)"
+        case .cellPixels: "6;\(cell.height);\(cell.width)"
+        case .text: "8;\(rows);\(columns)"
+        case .display: "9;\(rows);\(columns)"
+        case .inBand: "48;\(rows);\(columns);\(rows * cell.height);\(columns * cell.width)"
+        }
+        return Array("\u{1B}[\(values)t".utf8)
     }
 
     /// CSI ? 997 ; 1 n on a dark appearance, 2 on a light one.
@@ -294,7 +321,13 @@ public struct VTTerminal: Sendable {
         switch (marker, intermediates, final) {
         case (UInt8(ascii: "?"), [], UInt8(ascii: "h")), (UInt8(ascii: "?"), [], UInt8(ascii: "l")):
             // Every parameter is a mode (CSI ? 1049 ; 2004 h).
-            for param in params { setPrivateMode(param.first ?? -1, final == UInt8(ascii: "h")) }
+            for param in params { setPrivateMode(param.first ?? -1, final == UInt8(ascii: "h"), &events) }
+        case (UInt8(ascii: "?"), [], UInt8(ascii: "s")):                          // XTSAVE
+            for mode in params.compactMap(\.first) { if let on = privateMode(mode) { savedModes[mode] = on } }
+        case (UInt8(ascii: "?"), [], UInt8(ascii: "r")):                          // XTRESTORE
+            for mode in params.compactMap(\.first) where privateMode(mode) != nil {
+                setPrivateMode(mode, savedModes[mode] ?? Self.modesOnAtStart.contains(mode), &events)
+            }
         case (UInt8(ascii: "?"), [UInt8(ascii: "$")], UInt8(ascii: "p")):
             let mode = selector
             let state = privateMode(mode).map { $0 ? 1 : 2 } ?? 0
@@ -438,6 +471,10 @@ public struct VTTerminal: Sendable {
             } else if params.isEmpty {
                 screen.saveCursor()
             }
+        case UInt8(ascii: "t"):
+            // Only what is asked; a program does not move or resize the window, nor read the title (`title-report`).
+            guard params.count == 1, let kind = SizeReport(rawValue: selector), kind != .inBand else { return }
+            events.append(.reply(sizeReport(kind)))
         case UInt8(ascii: "u"): screen.restoreCursor()
         default: break
         }
@@ -464,7 +501,9 @@ public struct VTTerminal: Sendable {
         }
     }
 
-    private mutating func setPrivateMode(_ mode: Int, _ on: Bool) {
+    private static let modesOnAtStart: Set = [7, 25, 1007, 1035, 1036]
+
+    private mutating func setPrivateMode(_ mode: Int, _ on: Bool, _ events: inout [VTEvent]) {
         switch mode {
         case 1: applicationCursorKeys = on
         case 5: reverseColors = on
@@ -491,6 +530,7 @@ public struct VTTerminal: Sendable {
             }
             screen.switchScreen(alternate: on, copiesCursor: true)
         case 1048:
+            cursorSaved = on
             if on { screen.saveCursor() } else { screen.restoreCursor() }
         case 1049:
             // The primary screen's cursor is saved, the alternate screen cleared; leaving restores the cursor.
@@ -517,10 +557,15 @@ public struct VTTerminal: Sendable {
             if on { mouseTracking = mode } else if mouseTracking == mode { mouseTracking = nil }
         case 1005, 1006, 1015, 1016:
             if on { mouseEncoding = mode } else if mouseEncoding == mode { mouseEncoding = nil }
-        case 1004: focusReporting = on
+        case 1004:
+            focusReporting = on
+            if on { events.append(.reply(focusReport(focused: isFocused))) }
         case 1007: alternateScroll = on
         case 2004: bracketedPaste = on
         case 2031: reportsColorScheme = on
+        case 2048:
+            reportsSize = on
+            if on { events.append(.reply(sizeReport(.inBand))) }
         case 2026:
             synchronizedOutput = on
             if on { synchronizedOutputStarts += 1 }
@@ -545,12 +590,14 @@ public struct VTTerminal: Sendable {
         case 12: return cursorBlinking
         case 25: return cursorVisible
         case 47, 1047, 1049: return screen.onAlternateScreen
+        case 1048: return cursorSaved
         case 9, 1000, 1001, 1002, 1003: return mouseTracking == mode
         case 1005, 1006, 1015, 1016: return mouseEncoding == mode
         case 1004: return focusReporting
         case 1007: return alternateScroll
         case 2004: return bracketedPaste
         case 2031: return reportsColorScheme
+        case 2048: return reportsSize
         case 2026: return synchronizedOutput
         default: return nil
         }
@@ -596,9 +643,11 @@ public struct VTTerminal: Sendable {
     /// RIS: everything back to the start (both screens, scrollback, modes, keyboard flags).
     private mutating func reset() {
         let screen = self.screen, hostNames = localHostNames, blink = cursorBlinkDefault, starts = synchronizedOutputStarts
+        let view = (isFocused: isFocused, cellSize: cellSize)
         var colors = (defaults: defaultColors, program: programColors, isDark: isDark, replies: colorReplies)
         self = VTTerminal(rows: screen.rows, columns: screen.columns, scrollbackLimit: screen.scrollbackLimit)
         self.screen.scrollbackLimits = screen.scrollbackLimits
+        (isFocused, cellSize) = (view.isFocused, view.cellSize)
         // The host's settings, not the program's.
         localHostNames = hostNames
         cursorBlinkDefault = blink

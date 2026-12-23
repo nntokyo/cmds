@@ -308,8 +308,12 @@ public final class VTSession: @unchecked Sendable {
         let size = VTPTYSize(rows: UInt16(clamping: rows), columns: UInt16(clamping: columns),
                              pixelWidth: UInt16(clamping: columns * cellWidth), pixelHeight: UInt16(clamping: rows * cellHeight))
         lock.withLock {
-            terminal.resize(rows: rows, columns: columns)
+            let before = (terminal.screen.rows, terminal.screen.columns), cell = terminal.cellSize
+            terminal.resize(rows: rows, columns: columns, cellSize: (cellWidth, cellHeight))
             try? pty.resize(size)
+            if terminal.reportsSize, before != (terminal.screen.rows, terminal.screen.columns) || cell != terminal.cellSize {
+                _ = enqueueWrite(terminal.sizeReport(.inBand))
+            }
         }
         searchRunner.screenChanged(self)
     }
@@ -349,7 +353,10 @@ public final class VTSession: @unchecked Sendable {
 
     /// The view gained or lost focus.
     public func focus(_ focused: Bool) {
-        lock.withLock { _ = enqueueWrite(terminal.focusReport(focused: focused)) }
+        lock.withLock {
+            terminal.isFocused = focused
+            _ = enqueueWrite(terminal.focusReport(focused: focused))
+        }
     }
 
     /// Bytes as they are (text an agent types, a committed input-method string); returns whether there were any.

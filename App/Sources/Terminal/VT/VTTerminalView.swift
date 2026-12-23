@@ -254,6 +254,11 @@ final class VTTerminalView: NSView, NSTextInputClient {
         return options
     }
 
+    /// Set in `becomeFirstResponder`, before the window says so.
+    private var isFirstResponder = false
+    /// What the session was last told (`tellFocus`).
+    private var toldFocus = false
+
     private var isFocused: Bool {
         guard let window, window.firstResponder === self else { return false }
         return window.isKeyWindow || TerminalEngineProvider.measuresUnseen
@@ -318,7 +323,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
     override func becomeFirstResponder() -> Bool {
         let accepted = super.becomeFirstResponder()
         if accepted, !closed {
-            session.focus(true)
+            isFirstResponder = true
+            tellFocus()
             owner?.viewDidBecomeFocused()
             restartBlinking()
             needsDisplay = true
@@ -329,11 +335,21 @@ final class VTTerminalView: NSView, NSTextInputClient {
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
         if resigned, !closed {
-            session.focus(false)
+            isFirstResponder = false
+            tellFocus()
             blink(false)
             needsDisplay = true
         }
         return resigned
+    }
+
+    /// The program is told when the view gets or loses the keyboard, which it has only in the key window: agents that
+    /// notify only while they are not looked at depend on it.
+    private func tellFocus() {
+        let focused = isFirstResponder && (window?.isKeyWindow ?? false || TerminalEngineProvider.measuresUnseen)
+        guard focused != toldFocus, !closed else { return }
+        toldFocus = focused
+        session.focus(focused)
     }
 
     // MARK: Mouse
@@ -659,6 +675,9 @@ final class VTTerminalView: NSView, NSTextInputClient {
         super.viewDidMoveToWindow()
         watchWindow(window != nil && !closed)
         guard !closed else { return }
+        // AppKit does not call `resignFirstResponder` when the first responder leaves the window.
+        isFirstResponder = window?.firstResponder === self
+        tellFocus()
         if let window {
             // AppKit tells of the window's appearance before `window` is set.
             if updateConfiguration() || window.backingScaleFactor != scale { updateFont() }
@@ -688,9 +707,13 @@ final class VTTerminalView: NSView, NSTextInputClient {
         }
         // The cursor is an outline while the window is not key. Each change draws again.
         let changes: [(NSNotification.Name, (VTTerminalView) -> Void)] = [
-            (NSWindow.didBecomeKeyNotification, { $0.restartBlinking() }),
+            (NSWindow.didBecomeKeyNotification, { $0.tellFocus(); $0.restartBlinking() }),
             (NSWindow.didChangeOcclusionStateNotification, { $0.freeIfUnseen() }),
-            (NSWindow.didResignKeyNotification, { $0.blink(false); $0.setLinkHover(nil, setCursor: false) }),
+            (NSWindow.didResignKeyNotification, {
+                $0.tellFocus()
+                $0.blink(false)
+                $0.setLinkHover(nil, setCursor: false)
+            }),
         ]
         keyObservers = changes.map { name, change in
             NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
