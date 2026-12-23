@@ -3,7 +3,7 @@
 public struct VTHeldKeys: Sendable {
     /// Keys whose last press did something here.
     private var taken: Set<VTKey> = []
-    /// The last event sent on, without its text; its key is `.unidentified` once released.
+    /// The release of the key pressed last, with the modifiers of the last event; `.unidentified` once it was let go.
     private var last: VTKeyEvent?
 
     public init() {}
@@ -16,18 +16,17 @@ public struct VTHeldKeys: Sendable {
         guard event.action != .release else {
             // Not forgotten until the next press: macOS may send a release twice.
             if event.key != .unidentified, taken.contains(event.key) { return false }
-            guard last != nil else { return true }
-            note(event, key: last?.key == event.key ? .unidentified : event.key)
+            if let last { note(last.key == event.key ? .unidentified : last.key, event.mods, last.unshiftedCodepoint) }
             return true
         }
         taken.remove(event.key)
-        note(event, key: event.key)
+        note(event.key, event.mods, event.unshiftedCodepoint)
         return true
     }
 
-    private mutating func note(_ event: VTKeyEvent, key: VTKey) {
-        last = key == .unidentified && event.mods.binding.isEmpty
-            ? nil : VTKeyEvent(action: .release, key: key, mods: event.mods, unshiftedCodepoint: event.unshiftedCodepoint)
+    private mutating func note(_ key: VTKey, _ mods: VTKeyMods, _ codepoint: UInt32) {
+        last = key == .unidentified && mods.binding.isEmpty
+            ? nil : VTKeyEvent(action: .release, key: key, mods: mods, unshiftedCodepoint: codepoint)
     }
 
     /// The releases of all that is held: nothing is heard of them once another view has the keyboard. Of a modifier both sides.

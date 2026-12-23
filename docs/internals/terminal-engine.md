@@ -462,6 +462,15 @@ libghostty in an isolated DEBUG instance where it does not (the view).
    (1007); drag and drop of files as quoted paths; focus reports. Mouse events go to the program while it reports
    the mouse, and to selection and links while it does not or with Shift held, as in libghostty. The Japanese input
    method is tested by hand on every change of this PR.
+
+   The keys are in (`VTTerminalView.keyDown`): every key goes through the input method first, what that commits is
+   sent as text, the rest as the key. Option is Alt when `macos-option-as-alt` says so or, without it, on the US
+   layouts (`OptionAsAlt.standard`). Releases and the modifiers themselves go to a program that asks for them (Kitty's
+   keyboard protocol), without those of keys that did something here, and with those of all held keys when the view
+   loses the keyboard (`VTHeldKeys`). ⌘ and ⌃ keys go to the main menu first; ⌘ keys nobody claims go to the program.
+   Dropped files (quoted paths) and text are pasted, and Bigger, Smaller and Actual Size change one pane.
+   `outputStamp` is the time output last changed the screen.
+
    Scrolling back is in (`VTScreen+Viewport`, `VTScrollWheel`): the viewport follows the output or is pinned to a
    row kept in absolute rows like the selection, so output keeps the same rows shown and rows pruned away leave it at
    the top; scrolling to or past the grid's top row, a resize that brings the pinned row into the grid, an erased
