@@ -148,20 +148,98 @@ extension VTScreen {
     // MARK: Primary screen: reflow
 
     /// The scrollback and `grid` joined into lines (soft wraps followed), wrapped again at `columns`, and the screen
-    /// taken from the end. Rows older than the scrollback limit are dropped as they are made, so the work and memory
-    /// stay within the scrollback limit plus the screen. `extra` points (rows counted from the oldest history row)
-    /// move with their text too; nil when their row is no longer kept.
+    /// taken from the end. `extra` points (rows counted from the oldest history row) move with their text too; nil when
+    /// their row is no longer kept.
+    ///
+    /// The lines on the screen are wrapped together. Those above it are done one by one from the newest until the
+    /// scrollback is full, and most of them fit in the new width and stay packed.
     mutating func reflow(grid: [VTRow], cursor: Mark, saved: SavedCursor?, rows newRows: Int, columns newColumns: Int,
                          extra: [Position] = [])
         -> (grid: [VTRow], cursor: Mark, saved: SavedCursor?, extra: [Position?]) {
-        let all = Array(scrollback) + grid
         let base = scrollback.count
-        // Absolute rows of the points that move with their text; a pending wrap counts as one cell more.
-        var marks: [Mark] = [(base + cursor.row, cursor.column, cursor.wrap)]
-        if let s = saved { marks.append((base + s.row, s.column, s.wrap)) }
-        let firstExtra = marks.count
-        marks += extra.map { ($0.row, $0.column, false) }
+        /// The first row of the line that row `end - 1` of the history ends.
+        func lineStart(_ end: Int) -> Int {
+            var start = end - 1
+            while start > 0, scrollback.packed(start - 1).wrapped { start -= 1 }
+            return start
+        }
+        // Where the line on the screen's first row starts.
+        let split = base > 0 && scrollback.packed(base - 1).wrapped ? lineStart(base) : base
+        let below = (split..<base).map { scrollback[$0] } + grid
 
+        // Rows of the points that move with their text; a pending wrap counts as one cell more.
+        var marks: [Mark] = [(base - split + cursor.row, cursor.column, cursor.wrap)]
+        if let s = saved { marks.append((base - split + s.row, s.column, s.wrap)) }
+        let firstExtra = marks.count, extraBelow = extra.indices.filter { extra[$0].row >= split }
+        marks += extraBelow.map { (extra[$0].row - split, extra[$0].column, false) }
+        let wrapped = Self.wrap(below, base: base - split, marks: marks, columns: newColumns,
+                                keepRows: scrollback.limit + newRows)
+        let (out, dropped, markOut, screenStartRow) = (wrapped.rows, wrapped.dropped, wrapped.marks, wrapped.screenStartRow)
+
+        // The screen: blank rows below the cursor are dropped first; the old screen's top stays at the top
+        // unless the text no longer fits; the cursor's row is never pushed out. Rows numbered past `dropped`.
+        let cursorOut = markOut[0].row - dropped
+        var end = out.count
+        while end - 1 > cursorOut, Self.isBlank(out[end - 1]) { end -= 1 }
+        let startRow = max(screenStartRow - dropped, 0)
+        var top = end - startRow > newRows ? end - newRows : startRow
+        top = min(max(top, cursorOut - newRows + 1, 0), max(cursorOut, 0))
+        var screen = Array(out[top..<min(out.count, top + newRows)])
+        while screen.count < newRows { screen.append(VTRow(columns: newColumns)) }
+        let historyStart = max(0, top - scrollback.limit)
+        let newest = out[historyStart..<top].map(VTPackedRow.init)
+
+        // The lines above, newest first; `above` is their rows from the last to the first.
+        var above: [VTPackedRow] = []
+        let room = dropped > 0 ? 0 : scrollback.limit - newest.count
+        /// Extra points above, as rows counted from the last of `above`.
+        var extraAbove: [Int: Position] = [:]
+        let marked = extra.indices.filter { extra[$0].row < split }
+        above.reserveCapacity(min(room, split))
+        var next = split
+        while next > 0, above.count < room {
+            let start = lineStart(next), points = marked.filter { (start..<next).contains(extra[$0].row) }
+            var first = scrollback.packed(start)
+            if points.isEmpty, next - start == 1, first.fits(newColumns) {
+                first.columns = newColumns
+                above.append(first)
+            } else {
+                let line = Self.wrap((start..<next).map { scrollback[$0] }, base: next - start,
+                                     marks: points.map { (extra[$0].row - start, extra[$0].column, false) },
+                                     columns: newColumns, keepRows: .max / 4)
+                for (point, mark) in zip(points, line.marks) {
+                    extraAbove[point] = (above.count + line.rows.count - 1 - mark.row, mark.column)
+                }
+                above += line.rows.reversed().map(VTPackedRow.init)
+            }
+            next = start
+        }
+        let kept = min(above.count, room)
+        scrollback.replace(with: above[..<kept].reversed() + newest)
+        // The extra points as rows of the new history and screen.
+        var movedExtra: [Position?] = Array(repeating: nil, count: extra.count)
+        for (point, position) in extraAbove where position.row < kept {
+            movedExtra[point] = (kept - 1 - position.row, position.column)
+        }
+        for (point, mark) in zip(extraBelow, markOut[firstExtra...]) {
+            let row = mark.row - dropped - historyStart
+            if row >= 0 { movedExtra[point] = (min(kept + row, scrollback.count + newRows - 1), mark.column) }
+        }
+
+        var newSaved = saved
+        if var s = saved {
+            s.row = min(max(markOut[1].row - dropped - top, 0), newRows - 1)
+            (s.column, s.wrap) = (markOut[1].column, markOut[1].wrap)
+            newSaved = s
+        }
+        return (screen, (cursorOut - top, markOut[0].column, markOut[0].wrap), newSaved, movedExtra)
+    }
+
+    /// `all` joined into lines and wrapped at `newColumns`. `base`: the screen's first row in it; `marks` move with their
+    /// text. Before the line of the first mark, rows older than the last `keepRows` are dropped as they are made (counted
+    /// in `dropped`), so the work and memory stay bounded; the marks and `screenStartRow` count them.
+    private static func wrap(_ all: [VTRow], base: Int, marks: [Mark], columns newColumns: Int, keepRows: Int)
+        -> (rows: [VTRow], dropped: Int, marks: [Mark], screenStartRow: Int) {
         // 1. Lines: soft-wrapped rows joined; plain blanks at the end of a line dropped. A mark keeps its offset
         // in the line even past its text.
         var lines: [[VTCell]] = []
@@ -202,7 +280,6 @@ extension VTScreen {
 
         // 2. Lines wrapped at the new width. `out` keeps the newest rows only: once a line before the cursor's ends,
         // rows that can be neither on the screen nor in the scrollback are dropped (`dropped` counts them).
-        let keepRows = scrollback.limit + newRows
         var out: [VTRow] = []
         var dropped = 0
         var markOut = marks.map { _ in (row: 0, column: 0, wrap: false) }
@@ -237,38 +314,13 @@ extension VTScreen {
             if lineIndex == screenStartLine, screenStartOffset > 0, screenStartOffset >= line.count {
                 screenStartRow = dropped + out.count
             }
-            if lineIndex < markLine[0], out.count > 2 * keepRows {
+            if let first = markLine.first, lineIndex < first, out.count > 2 * keepRows {
                 let extra = out.count - keepRows
                 out.removeFirst(extra)
                 dropped += extra
             }
         }
         if out.isEmpty { out.append(VTRow(columns: newColumns)) }
-
-        // 3. The screen: blank rows below the cursor are dropped first; the old screen's top stays at the top
-        // unless the text no longer fits; the cursor's row is never pushed out. Rows numbered past `dropped`.
-        let cursorOut = markOut[0].row - dropped
-        var end = out.count
-        while end - 1 > cursorOut, Self.isBlank(out[end - 1]) { end -= 1 }
-        let startRow = max(screenStartRow - dropped, 0)
-        var top = end - startRow > newRows ? end - newRows : startRow
-        top = min(max(top, cursorOut - newRows + 1, 0), max(cursorOut, 0))
-        var screen = Array(out[top..<min(out.count, top + newRows)])
-        while screen.count < newRows { screen.append(VTRow(columns: newColumns)) }
-        let historyStart = max(0, top - scrollback.limit)
-        scrollback.replace(with: out[historyStart..<top])
-        // The extra points as rows of the new history and screen.
-        let movedExtra: [Position?] = marks.indices.dropFirst(firstExtra).map { m in
-            let row = markOut[m].row - dropped - historyStart
-            return row < 0 ? nil : (min(row, scrollback.count + newRows - 1), markOut[m].column)
-        }
-
-        var newSaved = saved
-        if var s = saved {
-            s.row = min(max(markOut[1].row - dropped - top, 0), newRows - 1)
-            (s.column, s.wrap) = (markOut[1].column, markOut[1].wrap)
-            newSaved = s
-        }
-        return (screen, (cursorOut - top, markOut[0].column, markOut[0].wrap), newSaved, movedExtra)
+        return (out, dropped, markOut, screenStartRow)
     }
 }

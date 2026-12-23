@@ -86,7 +86,11 @@ public struct VTScrollback: RandomAccessCollection, Sendable {
 
     /// Replaces the rows (a reflow); only the newest `limit` are kept.
     mutating func replace<C: Collection>(with rows: C) where C.Element == VTRow {
-        storage = rows.suffix(limit).map(VTPackedRow.init)
+        replace(with: rows.suffix(limit).map(VTPackedRow.init))
+    }
+
+    mutating func replace(with rows: [VTPackedRow]) {
+        storage = rows.suffix(limit)
         head = 0
         generation = Self.nextGeneration()
     }

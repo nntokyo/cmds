@@ -22,6 +22,30 @@ final class VTPackedRowTests: XCTestCase {
         XCTAssertEqual(VTPackedRow(VTRow(columns: columns)).row, VTRow(columns: columns))
     }
 
+    /// The history after a resize is what the same text gives at that width from the start: lines that fit, that wrap, that
+    /// wrapped before, empty ones, wide characters at the edge.
+    func testTheHistoryAtAnotherWidth() {
+        let lines = (0..<60).map { i in
+            String(repeating: ["ab", "日本", "x y ", "é"][i % 4], count: i * 7 % 23) + "\u{1B}[3\(i % 8)m\(i)\u{1B}[m"
+        }
+        let bytes = Array(lines.joined(separator: "\r\n").utf8)
+        func terminal(_ columns: Int) -> VTTerminal {
+            var t = VTTerminal(rows: 5, columns: columns, scrollbackLimit: 40)
+            t.feed(bytes)
+            return t
+        }
+        var resized = terminal(200)
+        for columns in [30, 11, 12, 60, 7, 200] {
+            // From a history that was never cut short at a narrower width.
+            var t = terminal(200)
+            t.resize(rows: 5, columns: columns)
+            let fresh = terminal(columns)
+            XCTAssertEqual(t.screen.scrollback.map(\.text).suffix(20), fresh.screen.scrollback.map(\.text).suffix(20), "\(columns)")
+            resized.resize(rows: 5, columns: columns)
+            XCTAssertTrue(resized.screen.scrollback.allSatisfy { $0.cells.count == columns })
+        }
+    }
+
     /// A cell's text is exactly its scalars, also where `String` counts two spellings as equal.
     func testACellsText() {
         for text in ["", "a", "é", "e\u{301}", "\u{FA19}", "\u{795E}", "q\u{307}\u{323}", "q\u{323}\u{307}", "\u{10FFFF}"] {
