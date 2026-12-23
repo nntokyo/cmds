@@ -1032,9 +1032,10 @@ final class FileWatcher {
         let item = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, !self.cancelled, self.source == nil else { return }
-                let existed = FileManager.default.fileExists(atPath: self.path)
                 self.start()
-                if existed, delay >= 1 { self.onChange() } // the file (re)appeared while polling
+                // The file (re)appeared while polling. One that is there but cannot be opened is no change (#1209): it
+                // would be loaded again every second.
+                if self.source != nil, delay >= 1 { self.onChange() }
             }
         }
         retry = item

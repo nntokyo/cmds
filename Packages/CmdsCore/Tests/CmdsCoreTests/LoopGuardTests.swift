@@ -264,4 +264,66 @@ final class LoopGuardTests: XCTestCase {
         XCTAssertEqual(typed.inARow, 0)
         XCTAssertEqual(idle.inARow, Recovery.maxInARow)
     }
+
+    /// A shell that ends under its agent every two minutes for a day: the agent is resumed three times.
+    func testAShellCutOffAgainAndAgainIsNotResumedForEver() {
+        var count = ShellRestartCount(), resumed = 0
+        for minute in stride(from: 0.0, to: 24 * 60, by: 2) where count.resumes(at: at(minute * 60)) { resumed += 1 }
+        XCTAssertEqual(resumed, ShellRestartCount.maxInARow)
+        // An hour without it: the next one is resumed again.
+        XCTAssertTrue(count.resumes(at: at(26 * 3600)))
+    }
+
+    /// The limits recorded in three days from a screen that shows `line` until `gone`, looked at every minute as the app
+    /// does; the agent worked last at `worked`.
+    private func limits(line: String, gone: Double = .infinity, worked: Double = 0) -> [Date] {
+        var seen = SeenLimitLines(), found: [Date] = []
+        for minute in 0..<(3 * 24 * 60) {
+            let now = at(Double(minute) * 60)
+            let screen = now < at(gone) ? "\(line)\n> " : "> "
+            seen.forget(at: now, onScreen: { ClaudeLimitDetector.hitLines(screen: screen) },
+                        workedSince: { at(worked) > $0 && now >= at(worked) })
+            guard let hit = ClaudeLimitDetector.detect(screen: screen, now: now, timeZone: TimeZone(identifier: "UTC")!) else { continue }
+            let key = SeenLimitLines.Key(.screen, account: "work", line: hit.line)
+            guard !seen.contains(key) else { continue }
+            let limit = hit.limit(now: now)
+            found.append(limit.resetsAt)
+            seen.insert(key, until: max(limit.resetsAt, now.addingTimeInterval(ClaudeLimitDetector.sessionWindow)))
+        }
+        return found
+    }
+
+    /// "resets 3am" is the next 3 am whenever it is read: a line left on an idle pane's screen was a new limit each day.
+    func testAnOldLimitLineOnScreenIsNoNewLimit() {
+        let line = "You've hit your limit · resets 3am (UTC)"
+        XCTAssertEqual(limits(line: line), [at(3 * 3600)])
+        // Also when the agent works on with the line still in view.
+        XCTAssertEqual(limits(line: line, worked: 30 * 3600), [at(3 * 3600)])
+    }
+
+    /// Once the line is gone and the agent worked, the same words are the next limit; without work they are not.
+    func testTheSameLimitLineIsNewAfterWork() {
+        let key = SeenLimitLines.Key(.screen, account: "work", line: "You've hit your limit · resets 3am")
+        var seen = SeenLimitLines()
+        seen.insert(key, until: at(100))
+        seen.forget(at: at(99), onScreen: { [] }, workedSince: { _ in true })
+        XCTAssertTrue(seen.contains(key))
+        seen.forget(at: at(101), onScreen: { [] }, workedSince: { _ in false })
+        XCTAssertTrue(seen.contains(key), "scrolled away and back without work")
+        seen.forget(at: at(102), onScreen: { [key.line] }, workedSince: { _ in true })
+        XCTAssertTrue(seen.contains(key), "still on screen")
+        XCTAssertEqual(seen.screenLines(account: "work"), [key.line])
+        XCTAssertEqual(seen.screenLines(account: nil), [])
+        seen.forget(at: at(103), onScreen: { [] }, workedSince: { _ in true })
+        XCTAssertFalse(seen.contains(key))
+    }
+
+    /// The status line's figures name their reset: over with it.
+    func testAStatusLineLimitIsForgottenAtItsReset() {
+        let key = SeenLimitLines.Key(.statusLine, account: "work", line: "100")
+        var seen = SeenLimitLines()
+        seen.insert(key, until: at(100))
+        seen.forget(at: at(100), onScreen: { [] }, workedSince: { _ in false })
+        XCTAssertFalse(seen.contains(key))
+    }
 }

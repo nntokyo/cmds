@@ -14,6 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   on; since 0.169.0 it stops after 3 tries that did not bring the context down (#1209). The mark and the notice at the
   threshold (80%) stay as they are.
 
+### Fixed
+
+- Claude accounts (#1216): a limit message left on the screen of an idle pane was taken for a new limit after 5 hours, and
+  its "resets 3pm" for tomorrow's 3 pm: cmds then showed the account as limited, offered another account (or switched to
+  it, with automatic switching) and held the pane's queue. A line is now new again only when it is over, gone from the
+  screen and the agent has worked since. The same for the old messages a resumed session shows again.
+- Resume Always (#1217): an agent whose shell is cut off again and again is resumed by itself 3 times in a row, then only
+  offered, with a notification.
+- Previews (#1209): a file that is there but cannot be read was loaded again every second.
+
 ## [0.169.0] - 2026-12-23
 
 ### Changed

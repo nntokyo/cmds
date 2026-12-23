@@ -40,6 +40,9 @@ GUARDS = [
     ("App/Sources/Workspace/AppController+AgentSessions.swift", "restartNotes.tell(", "testAnAgentWhoseWorkRestartsCmdsIsNotToldForEver"),
     ("App/Sources/Workspace/AppController+AgentSessions.swift", "RestartNotes(inARow: entry.restartNotes", "testAnAgentWhoseWorkRestartsCmdsIsNotToldForEver"),
     ("App/Sources/Workspace/AppController.swift", "restartNotes: pane.restartNotes.inARow", "testAnAgentWhoseWorkRestartsCmdsIsNotToldForEver"),
+    ("App/Sources/Workspace/AppController+ShellRestart.swift", "shellRestarts.resumes(at:", "testAShellCutOffAgainAndAgainIsNotResumedForEver"),
+    ("App/Sources/Workspace/AppController+Accounts.swift", "pane.seenLimitLines.forget(at: now, onScreen: { ClaudeLimitDetector", "testAnOldLimitLineOnScreenIsNoNewLimit"),
+    ("App/Sources/Workspace/AppController+Accounts.swift", "guard !pane.seenLimitLines.contains(key)", "testAnOldLimitLineOnScreenIsNoNewLimit"),
     ("App/Sources/Workspace/AppController+AccountSwitch.swift", "ClaudeAccountSwitchTiming.quitStep(", "testAnAccountSwitchDoesNotWaitForEver"),
 ]
 

@@ -133,10 +133,11 @@ extension AppController {
     }
 
     /// An SSH pane lost its connection while an agent ran: offer to resume after reconnecting.
-    func offerResumeAfterDisconnect(_ pane: Pane) {
+    /// `byItself` false: only offered, also with Resume Always (`ShellRestartCount`).
+    func offerResumeAfterDisconnect(_ pane: Pane, byItself: Bool = true) {
         guard let session = pane.agentSession, pane.resumeOffer == nil, AgentResume.command(for: session) != nil else { return }
         pane.resumeOffer = session
-        if AgentResumeSettings.mode == .always { pane.resumeRequestedAt = Date() }
+        if byItself, AgentResumeSettings.mode == .always { pane.resumeRequestedAt = Date() }
         updateResumeBanner(pane)
         startResumeTimerIfNeeded()
     }

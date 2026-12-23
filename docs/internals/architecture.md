@@ -827,6 +827,13 @@ case (a log written by every reload, a context that never falls) and fails when 
 | Queued lines (`PaneQueue`) | the agent free | typed once; `enteredAt` is saved before Return, so a line is never typed after a restart too; confirmation gives up after 20 s | — |
 | Told to go on after a restart (`RestartNotes`) | cmds starts and the agent or its jobs were cut off | 3 restarts in a row (saved with the session), then a notification | the agent worked and is idle, an hour or more after it was told |
 | Account switch (`ClaudeAccountSwitchTiming`) | the limit, or a person | 3 double Ctrl-Cs; 10 minutes with another program in front | a new switch |
+| Shell started again under a cut-off agent (`ShellRestart`, `ShellRestartCount`) | the shell ended while its agent ran | once in 60 s (sooner: the pane closes); the agent is resumed by itself 3 times in a row, then only offered, with a notification | an hour without a restart |
+| Limit message on screen (`SeenLimitLines`) | the scan of the screen: records the limit, offers or makes the account switch | once for each line: it is new again only when its limit is over, it left the screen and the agent worked since; in a resumed session that has not worked, only while the account is limited | the next limit |
+| Automatic account switch | a limit just hit | no count: a limited account is left out until its reset, so at most one switch for each other account until then; with none left, an offer | a limit's reset |
+| Schedule at a limit's reset (`ScheduleCalendar`) | the reset of a recorded limit | one run for each reset (a repeating one: the resets after the last one handled); its own work may use the limit up again, as with any schedule that repeats: it ends with the schedule's end date or by turning it off | the next reset |
+| Stall notice (`StallNotice`) | a pane found stalled, once a minute | no count: one waiting line for each stall and 10 in all, told again after an hour at the earliest (an idle agent and a full context only once, unless asked for) | the stall is over |
+| Deleted file in a preview (`FileWatcher`) | the file is gone | no count: a look at the path, one pending, until it can be opened or the pane closes; the page is loaded again only then | — |
+| `git` and `gh` in the sidebar | the metadata scan, for folders on show | no count: `git` every 15 s for a folder, 5 minutes after one that did not answer; `gh` every 2 minutes for a branch, 10 after a failure, 2 at a time; both only read, and give up after 2 and 15 s | — |
 | Schedules | the schedule's time (see [Schedules](#schedules)) | one run; typed once, Return once | the next time |
 | GPU frame of the own terminal engine (`VTScreenRenderer`) | a frame that could not be drawn | 5 more tries, 100 ms apart | the next change to draw |
 | End of a program, own terminal engine (`VTSession.exitTold`) | macOS told the end before the program can be reaped | no count: asked again after 5 ms, the wait doubling to 0.5 s, one pending at a time; ends when it is reaped (an ending program normally waits only for its output to be read; output held with Ctrl-S holds it too), when something else reaped it, or with the session | — |
@@ -838,10 +845,6 @@ Where a count alone does not end it, on purpose: with somebody at the Mac, reloa
 cannot tell the server's writes from an editor's), a page that crashes less than once an hour is loaded again each time,
 and so is an agent told whose jobs restart cmds more than an hour later. The last row has a growing wait instead of a limit, as trying again costs nothing and is what the user wants while
 the other side is away. The counts live in memory, except those of the queue and the restarts.
-
-Found by reading, not yet looked at one by one (#1209): the shell started again after a cut-off agent (once in 60 s), an
-automatic account switch that meets the next account's limit, a schedule that fires at a limit's reset and uses it up,
-the stall notice's hourly line, polling of missing files, `git` and `gh` after a failure.
 
 `scripts/ci/repeats_check.py` holds this section against the code on every pull request ([ci.md](ci.md#loops)).
 

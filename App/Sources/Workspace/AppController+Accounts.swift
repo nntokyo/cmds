@@ -25,7 +25,8 @@ extension AppController {
     static let agentAccountSwitched = Notification.Name("cmdsAgentAccountSwitched")
     /// A limit counts as just hit when the agent worked this recently.
     static let limitHitRecentWork: TimeInterval = 5 * 60
-    /// The same limit line of an account in a pane is handled once until its limit ends, and at least this long.
+    /// The same limit line of an account in a pane is handled once until its limit ends, at least this long, and as
+    /// long as it stays on screen (`SeenLimitLines`).
     static let limitLineMemory = ClaudeLimitDetector.sessionWindow
     /// JSON-RPC "internal error": sharing failed on the Mac, not because of the request.
     private static let internalErrorCode = -32603
@@ -311,12 +312,23 @@ extension AppController {
                 }
             }
             let found = PerfProbe.measure("claudeLimits.detect") { () -> ClaudeLimitHit? in
+                pane.seenLimitLines.forget(at: now, onScreen: { ClaudeLimitDetector.hitLines(screen: screen, memo: pane.limitLineMemo) },
+                                           workedSince: pane.agentSignals.workedSince)
                 if carriesLimitLines(pane, screen: screen) { return nil }
                 return ClaudeLimitDetector.detect(screen: screen, now: now, ignoring: pane.carriedLimitLines,
                                                   memo: pane.limitLineMemo)
             }
             guard let hit = found else { continue }
-            handleLimitHit(pane, hit, key: limitKey(.screen, account: currentAccount(of: pane)) + hit.line, now: now)
+            let account = currentAccount(of: pane)
+            let key = SeenLimitLines.Key(.screen, account: account, line: hit.line)
+            // A session cmds resumed shows its old limit lines again before it works: over, unless cmds knows the
+            // account to be limited still (#1216).
+            if let resumedAt = pane.resumedAt, !pane.agentSignals.workedSince(resumedAt), !pane.seenLimitLines.contains(key),
+               account.flatMap({ claudeAccounts.account(named: $0) })?.isLimited(at: now) != true {
+                pane.seenLimitLines.insert(key, until: now)
+                continue
+            }
+            handleLimitHit(pane, hit, key: key, now: now)
         }
     }
 
@@ -341,8 +353,7 @@ extension AppController {
     /// A switch to another account is done: the limit lines on the screen and the ones the previous account hit are
     /// carried, and so is every one shown until Claude Code works under the new account (`carriesLimitLines`).
     func carryLimitLines(_ pane: Pane, from account: String?, now: Date) {
-        let prefix = limitKey(.screen, account: account)
-        var lines = Set(pane.seenLimitLines.keys.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) })
+        var lines = pane.seenLimitLines.screenLines(account: account)
         if let terminal = pane.terminal { lines.formUnion(ClaudeLimitDetector.hitLines(screen: terminal.visibleText())) }
         pane.carriedLimitLines = lines
         pane.holdsLimitLinesSince = now
@@ -351,16 +362,8 @@ extension AppController {
     /// From `agent.report`: a status-line window at 100 %.
     func noteStatusLineLimits(_ pane: Pane, usage: AgentUsage, now: Date = Date()) {
         guard usage.agent == .claude, pane.ssh == nil, let hit = ClaudeLimitDetector.hit(fromLimits: usage.limits, now: now) else { return }
-        handleLimitHit(pane, hit, key: limitKey(.statusLine, account: currentAccount(of: pane)) + "\(hit.resetsAt?.timeIntervalSince1970 ?? 0)",
-                       now: now)
-    }
-
-    /// Where a limit was seen, for the keys of `Pane.seenLimitLines`.
-    private enum LimitSource: String { case screen, statusLine = "status" }
-
-    /// The start of a `Pane.seenLimitLines` key: the source and the account (`screen|work|`); the line or reset follows.
-    private func limitKey(_ source: LimitSource, account: String?) -> String {
-        "\(source.rawValue)|\(account ?? "")|"
+        handleLimitHit(pane, hit, key: .init(.statusLine, account: currentAccount(of: pane),
+                                             line: "\(hit.resetsAt?.timeIntervalSince1970 ?? 0)"), now: now)
     }
 
     /// A local pane whose Claude account is at its limit, with no switch moving it: queued instructions and team orders
@@ -399,12 +402,13 @@ extension AppController {
         return limit
     }
 
-    private func handleLimitHit(_ pane: Pane, _ hit: ClaudeLimitHit, key: String, now: Date) {
-        pane.seenLimitLines = pane.seenLimitLines.filter { $0.value > now }
-        guard pane.seenLimitLines[key] == nil else { return }
+    private func handleLimitHit(_ pane: Pane, _ hit: ClaudeLimitHit, key: SeenLimitLines.Key, now: Date) {
+        // The status line's are over with their reset; the scan looks after the screen's.
+        pane.seenLimitLines.forget(at: now, onScreen: { [] }, workedSince: { _ in false })
+        guard !pane.seenLimitLines.contains(key) else { return }
         let limit = hit.limit(now: now)
         // At least the usage window: a line Claude Code keeps showing after the reset is not a new limit.
-        pane.seenLimitLines[key] = max(limit.resetsAt, now.addingTimeInterval(Self.limitLineMemory))
+        pane.seenLimitLines.insert(key, until: max(limit.resetsAt, now.addingTimeInterval(Self.limitLineMemory)))
         // Only a limit that stops a turn: the whole account's usage limit (not a rate limit or one model's window).
         if hit.kind == .usageLimit, limit.coversWholeAccount { pane.limitHitAt = now }
         if hit.kind == .usageLimit, pane.agentSignals.workedSince(now.addingTimeInterval(-Self.limitHitRecentWork)) {
