@@ -675,6 +675,8 @@ final class VTTerminalView: NSView, NSTextInputClient {
         super.viewDidMoveToWindow()
         watchWindow(window != nil && !closed)
         guard !closed else { return }
+        // AppKit does not call `resignFirstResponder` when the first responder leaves the window.
+        isFirstResponder = window?.firstResponder === self
         tellFocus()
         if let window {
             // AppKit tells of the window's appearance before `window` is set.
