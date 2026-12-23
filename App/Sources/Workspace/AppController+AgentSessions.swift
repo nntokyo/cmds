@@ -369,9 +369,19 @@ extension AppController {
         pane.container.setBanner(banner)
     }
 
+    /// Looks at the panes that wait for a resume, soon: also when they were looked at slowly
+    /// (`PaneReadiness.resumeLookInterval`).
     func startResumeTimerIfNeeded() {
-        guard resumeTimer == nil, workspaces.contains(where: { $0.panes.values.contains { $0.resumeRequestedAt != nil } }) else { return }
-        let timer = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in
+        guard workspaces.contains(where: { $0.panes.values.contains { $0.resumeRequestedAt != nil } }) else { return }
+        armResumeTimer(PaneReadiness.resumeLookInterval(waited: 0))
+    }
+
+    /// One look, `interval` from now at the latest; `resumeTick` arms the next.
+    private func armResumeTimer(_ interval: TimeInterval) {
+        let at = Date(timeIntervalSinceNow: interval)
+        if let resumeTimer, resumeTimer.isValid, resumeTimer.fireDate <= at { return }
+        resumeTimer?.invalidate()
+        let timer = Timer(fire: at, interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.resumeTick() }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -379,12 +389,14 @@ extension AppController {
     }
 
     private func resumeTick(now: Date = Date()) {
-        var waiting = false
+        resumeTimer = nil
+        var shortestWait: TimeInterval?
         for workspace in workspaces {
             for pane in workspace.orderedPanes where pane.resumeRequestedAt != nil && pane.resumeOffer != nil {
                 switch resumeReadiness(pane, now: now) {
                 case .wait:
-                    waiting = true
+                    let since = max(pane.resumeRequestedAt ?? now, pane.terminal == nil ? .distantPast : pane.terminalStartedAt)
+                    shortestWait = min(shortestWait ?? .infinity, now.timeIntervalSince(since))
                 case .agentRunning:
                     // Rule: never type over a running agent; the offer is moot.
                     clearResumeOffer(pane)
@@ -394,10 +406,7 @@ extension AppController {
                 }
             }
         }
-        if !waiting {
-            resumeTimer?.invalidate()
-            resumeTimer = nil
-        }
+        if let shortestWait { armResumeTimer(PaneReadiness.resumeLookInterval(waited: shortestWait)) }
     }
 
     /// Rules: `PaneReadiness.resumeGate` / `resumeStep` (always at an empty prompt: never into an editor, a password

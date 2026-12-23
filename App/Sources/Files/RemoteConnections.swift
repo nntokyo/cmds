@@ -181,6 +181,11 @@ final class RemoteConnections: @unchecked Sendable {
             idle.append(connection)
             connections[host] = nil
         }
+        // Nothing left to look at: the next connection starts the timer again.
+        if connections.isEmpty {
+            timer?.cancel()
+            timer = nil
+        }
         lock.unlock()
         for connection in idle {
             remoteLog.notice("closing idle connection to \(connection.host, privacy: .public)")

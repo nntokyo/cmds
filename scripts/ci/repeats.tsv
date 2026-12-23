@@ -1,118 +1,118 @@
 # File, places that act later or again, what they are (scripts/ci/repeats_check.py).
-# "before #1209": not looked at one by one; look at it when the file's number changes.
-App/Sources/API/APIServer+Debug.swift	10	before #1209
-App/Sources/App/AppDelegate.swift	1	before #1209
-App/Sources/App/ClaudeAccountsWindowController.swift	1	before #1209
+# Each was looked at (#1209, #1229): what starts it, what ends it. Look again when a file's number changes.
+App/Sources/API/APIServer+Debug.swift	10	DEBUG only: one-shot waits, a held main thread and polls with a deadline or count
+App/Sources/App/AppDelegate.swift	1	one shot: offers the Chrome host repair 3 s after launch
+App/Sources/App/ClaudeAccountsWindowController.swift	1	30 s timer while the window is open (also when covered); ends in windowWillClose
 App/Sources/App/HangWatchdog.swift	1	one beat a second while cmds runs; acts on nothing
-App/Sources/App/KeepAwake.swift	1	before #1209
-App/Sources/App/MainWindowController.swift	4	before #1209
-App/Sources/App/MenuBarReplyPanel+Input.swift	2	before #1209
-App/Sources/App/MenuBarReplyPanel.swift	1	before #1209
-App/Sources/App/MenuBarStatusItem.swift	1	before #1209
-App/Sources/App/PaneTitleButtons.swift	1	before #1209
+App/Sources/App/KeepAwake.swift	1	60 s timer, started once, until quit: runs pmset; redraws only when the value changed
+App/Sources/App/MainWindowController.swift	4	DEBUG only (debug.console): one-shot waits of 0.1 and 0.3 s
+App/Sources/App/MenuBarReplyPanel+Input.swift	2	one shots: Return 0.4 s after a pasted reply; a redraw 0.1 s after input
+App/Sources/App/MenuBarReplyPanel.swift	1	0.25 s timer while the panel is open; ends in close(); one panel at a time
+App/Sources/App/MenuBarStatusItem.swift	1	icon timer while agents work or the assistant listens; none when the bar is unseen
+App/Sources/App/PaneTitleButtons.swift	1	one pending: buttons redrawn 0.05 s after app events, for the window's life
 App/Sources/App/Updater.swift	1	table: Updater
-App/Sources/App/WidgetPublisher.swift	3	before #1209
-App/Sources/Assistant/AssistantBrain.swift	1	before #1209
-App/Sources/Assistant/AssistantClaudeProcess.swift	1	before #1209
-App/Sources/Assistant/AssistantController+Actions.swift	1	before #1209
-App/Sources/Assistant/AssistantController+Dictation.swift	2	before #1209
-App/Sources/Assistant/AssistantController+Listening.swift	1	before #1209
-App/Sources/Assistant/AssistantController+Remote.swift	1	before #1209
-App/Sources/Assistant/AssistantController+Thinking.swift	1	before #1209
-App/Sources/Assistant/AssistantController.swift	1	before #1209
-App/Sources/Assistant/AssistantIdleOrb.swift	1	before #1209
-App/Sources/Assistant/AssistantListener.swift	3	before #1209
-App/Sources/Assistant/AssistantNvidiaVoice.swift	1	before #1209
-App/Sources/Browser/BrowserPageDelegate.swift	4	before #1209
-App/Sources/Browser/BrowserPane+AgentRendering.swift	2	before #1209
-App/Sources/Browser/BrowserPane+DevTools.swift	1	before #1209
-App/Sources/Browser/BrowserPane+Device.swift	1	before #1209
-App/Sources/Browser/BrowserPane+Favicon.swift	5	before #1209
+App/Sources/App/WidgetPublisher.swift	3	60 s heartbeat until quit; write 2 s after a change, reload once a minute; one pending
+App/Sources/Assistant/AssistantBrain.swift	1	one shot: the model's 20 s timeout, cancelled by its answer
+App/Sources/Assistant/AssistantClaudeProcess.swift	1	one shot: ends claude -p at its timeout if it still runs
+App/Sources/Assistant/AssistantController+Actions.swift	1	one shot: Return 0.4 s after a confirmed reply was pasted
+App/Sources/Assistant/AssistantController+Dictation.swift	2	one shots: drops a dictation 4 s after release; releases a held key after 120 s
+App/Sources/Assistant/AssistantController+Listening.swift	1	looks every 0.2 s for a typed request's answer, 60 s at most
+App/Sources/Assistant/AssistantController+Remote.swift	1	0.2 s poll for a phone's answer; deadline moves on while a card is spoken or waits
+App/Sources/Assistant/AssistantController+Thinking.swift	1	one shot: says "checking" when Claude has not answered after 0.8 s
+App/Sources/Assistant/AssistantController.swift	1	0.5 s timer while the assistant is on (paused too); one at a time; ends in turnOff
+App/Sources/Assistant/AssistantIdleOrb.swift	1	one shot: hides the orb's panel after its 0.22 s fade
+App/Sources/Assistant/AssistantListener.swift	3	one shots after key release (0.2 s, 1 s); DEBUG: file fed in real time to its end
+App/Sources/Assistant/AssistantNvidiaVoice.swift	1	keychain call tried again every 0.05 s, 20 times at most, off the main thread
+App/Sources/Browser/BrowserPageDelegate.swift	4	one shots: sign-in and file dialog timeouts; 2 loads of a link that wants a window
+App/Sources/Browser/BrowserPane+AgentRendering.swift	2	20 s one shot, renewed only while an agent's call runs; one-shot wait to paint
+App/Sources/Browser/BrowserPane+DevTools.swift	1	one shot: 0.4 s wait for a file dialog after an agent's click
+App/Sources/Browser/BrowserPane+Device.swift	1	one shot, replaced by a newer one: breakpoint label 0.25 s after a load or resize
+App/Sources/Browser/BrowserPane+Favicon.swift	5	deferred page loaded once; 3 polls for a load, each with a deadline
 App/Sources/Browser/BrowserPane+LoadErrors.swift	3	table: CrashReloads
-App/Sources/Browser/BrowserPane+Passwords.swift	2	before #1209
-App/Sources/Browser/BrowserPane+Point.swift	1	before #1209
-App/Sources/Browser/BrowserPane+Profile.swift	1	before #1209
-App/Sources/Browser/BrowserPane+Snapshot.swift	3	before #1209
+App/Sources/Browser/BrowserPane+Passwords.swift	2	one shot: drops the save-password offer after 120 s; DEBUG: a 0.3 s wait
+App/Sources/Browser/BrowserPane+Point.swift	1	one shot: gives up an agent's request to point at its timeout
+App/Sources/Browser/BrowserPane+Profile.swift	1	once: loads the page again when the pane's login profile changes
+App/Sources/Browser/BrowserPane+Snapshot.swift	3	once for a snapshot: one load, its 30 s timeout, 0.6 s to settle
 App/Sources/Browser/BrowserPane+Watch.swift	6	table: ReloadGuard
-App/Sources/Browser/BrowserPane+WebDev.swift	1	before #1209
-App/Sources/Browser/BrowserPane.swift	10	before #1209
-App/Sources/Browser/BrowserPasswordsWindowController.swift	4	before #1209
-App/Sources/Browser/BrowserProfiles.swift	1	before #1209
-App/Sources/Browser/BrowserProfilesWindowController.swift	9	before #1209
-App/Sources/Browser/BrowserUploadStaging.swift	1	before #1209
-App/Sources/Browser/ChromeBookmarksBar.swift	3	before #1209
+App/Sources/Browser/BrowserPane+WebDev.swift	1	one pending: console drawer redrawn 0.25 s after messages, only if they changed
+App/Sources/Browser/BrowserPane.swift	10	loads by a person, agent or setting; notice 10 s; script check 0.2 s to its deadline
+App/Sources/Browser/BrowserPasswordsWindowController.swift	4	list read when shown or changed; one shots: hide after 30 s, clear copy after 60 s
+App/Sources/Browser/BrowserProfiles.swift	1	deleting a profile: tried every 0.5 s, 10 times at most
+App/Sources/Browser/BrowserProfilesWindowController.swift	9	no timer: lists read when shown, on a state change while visible, or after an action
+App/Sources/Browser/BrowserUploadStaging.swift	1	one shot for each upload folder: removes it unused after 15 minutes
+App/Sources/Browser/ChromeBookmarksBar.swift	3	no timer: bar rebuilt when the bookmarks changed; in no window, once when shown
 App/Sources/Browser/DirectoryWatcher.swift	1	table: ReloadGuard (the watch itself)
-App/Sources/Browser/OffscreenRenderHost.swift	1	before #1209
+App/Sources/Browser/OffscreenRenderHost.swift	1	one shot: 0.5 s wait to paint before a snapshot off screen
 App/Sources/Browser/ResponsiveView.swift	6	table: FrameBounce; file:// page: one reload per change of the file (FileSignature); Reload by a person
-App/Sources/Dashboard/ConsoleViewController.swift	3	before #1209
-App/Sources/Dashboard/ConsoleWorkspaces.swift	1	before #1209
-App/Sources/Dashboard/DashboardWindowController.swift	3	before #1209
-App/Sources/Dashboard/LocalModelChat.swift	1	before #1209
+App/Sources/Dashboard/ConsoleViewController.swift	3	3 s timer while the console shows, no reads out of view; one shots 0.15 s and 3.1 s
+App/Sources/Dashboard/ConsoleWorkspaces.swift	1	one shot: looks 15 s after a Start whether the agent runs
+App/Sources/Dashboard/DashboardWindowController.swift	3	3 s timer to windowWillClose, no reads out of view; one shots 0.15 s and 3.1 s
+App/Sources/Dashboard/LocalModelChat.swift	1	one pending: reply text shown every 0.08 s while it streams
 App/Sources/Devices/DeviceService+Show.swift	1	table: device live view
-App/Sources/Devices/DeviceService.swift	5	before #1209
-App/Sources/Files/FilesPane.swift	4	before #1209
-App/Sources/Files/FolderTreePanel.swift	1	before #1209
-App/Sources/Files/RemoteConnections.swift	1	before #1209
-App/Sources/Files/RemoteEdits.swift	2	before #1209
-App/Sources/Panes/ChatComposerView.swift	1	before #1209
-App/Sources/Panes/ChatCopyControls.swift	1	before #1209
-App/Sources/Panes/ChatTranscriptView.swift	2	before #1209
-App/Sources/Panes/TerminalFind+Debug.swift	2	before #1209
-App/Sources/Panes/TerminalFind.swift	3	before #1209
-App/Sources/Panes/WorkspaceContentViewController.swift	1	before #1209
-App/Sources/Preview/PreviewPane.swift	4	before #1209
+App/Sources/Devices/DeviceService.swift	5	table: energy saver; boot wait 4 min at most; 3 short bounded waits
+App/Sources/Files/FilesPane.swift	4	folder and .git watched until closed, hidden too; reads only, one pending 0.5 s each
+App/Sources/Files/FolderTreePanel.swift	1	FSEvents while the tree is on (hidden pane too); reads only; stopped in watch(nil)
+App/Sources/Files/RemoteConnections.swift	1	30 s timer while an SSH files connection is open; closes idle ones
+App/Sources/Files/RemoteEdits.swift	2	copy watched until the edit ends; upload 1 s after a change, only if content differs
+App/Sources/Panes/ChatComposerView.swift	1	one shot: Stop shown again after 3 s if the agent still works
+App/Sources/Panes/ChatCopyControls.swift	1	one shot: the copy icon comes back after 1.2 s
+App/Sources/Panes/ChatTranscriptView.swift	2	1 s timer while in a window, no reads out of view; Stop check 0.2 s, 3 s at most
+App/Sources/Panes/TerminalFind+Debug.swift	2	DEBUG only: waits for the search, 200 looks at most, then 0.3 s
+App/Sources/Panes/TerminalFind.swift	3	search debounce; pause between row slices; 0.25 s marker timer until the search ends
+App/Sources/Panes/WorkspaceContentViewController.swift	1	one shot, restarted by a resize: hidden panes sized 0.2 s after the last change
+App/Sources/Preview/PreviewPane.swift	4	file watched until closed, hidden too; reload 0.15 s, one pending; retry 1 s if missing
 App/Sources/Schedule/PaneQueueRunner.swift	1	table: queued lines; the timer ends with the queue
-App/Sources/Schedule/ScheduleRunner+KeepAwake.swift	1	before #1209
-App/Sources/Schedule/ScheduleRunner+Notice.swift	1	before #1209
-App/Sources/Schedule/ScheduleRunner+Runs.swift	1	before #1209
-App/Sources/Schedule/ScheduleRunner.swift	2	before #1209
-App/Sources/Schedule/SchedulesWindowController.swift	1	before #1209
-App/Sources/Shortcuts/CommandRouter.swift	1	before #1209
+App/Sources/Schedule/ScheduleRunner+KeepAwake.swift	1	one shot, one pending: decides again 10 min before the next run, always in the future
+App/Sources/Schedule/ScheduleRunner+Notice.swift	1	one shot, one pending: the next "starts in 1 minute" notice; once for each firing
+App/Sources/Schedule/ScheduleRunner+Runs.swift	1	its waits have time limits (3 s to 24 h)
+App/Sources/Schedule/ScheduleRunner.swift	2	one shot for the next firing; 60 s check while a schedule is enabled
+App/Sources/Schedule/SchedulesWindowController.swift	1	30 s refresh while the window is open; ends in windowWillClose
+App/Sources/Shortcuts/CommandRouter.swift	1	one shot, DEBUG menu only: a test notification after 3 s
 App/Sources/Stall/ContextWatchRunner.swift	1	table: ContextWatch, checked once a minute
 App/Sources/Stall/RecoveryRunner.swift	1	table: Recovery, checked once a minute
-App/Sources/Stall/StallNoticeRunner.swift	1	before #1209
-App/Sources/Sync/SyncBluetoothPeripheral.swift	1	before #1209
-App/Sources/Sync/SyncPairingWindowController.swift	1	before #1209
-App/Sources/Sync/SyncRemoteAccess.swift	3	before #1209
-App/Sources/Sync/SyncServer+Chat.swift	1	before #1209
-App/Sources/Sync/SyncServer+Schedules.swift	1	before #1209
-App/Sources/Sync/SyncServer.swift	8	before #1209
-App/Sources/Team/TeamAnswer.swift	1	before #1209
-App/Sources/Team/TeamBoardSource.swift	2	before #1209
-App/Sources/Terminal/Ghostty/GhosttyHarness.swift	4	before #1209
-App/Sources/Terminal/VT/VTTerminalView.swift	2	before #1209
-App/Sources/Video/VideoEditorBar.swift	1	before #1209
-App/Sources/Video/VideoJobs.swift	1	before #1209
-App/Sources/Video/VideoRenderer.swift	2	before #1209
+App/Sources/Stall/StallNoticeRunner.swift	1	60 s timer for the app's life, started once; returns at once while the notice is off
+App/Sources/Sync/SyncBluetoothPeripheral.swift	1	retry after a failure, one pending: 5 s to 30 min; ends on success or Bluetooth off
+App/Sources/Sync/SyncPairingWindowController.swift	1	1 s countdown while the pairing window is visible; one timer, ends itself
+App/Sources/Sync/SyncRemoteAccess.swift	3	ssh restart, one pending, wait grows to 5 min; one shot: "forwarding" after 4 s
+App/Sources/Sync/SyncServer+Chat.swift	1	1 s timer while a phone follows a chat; ends itself with the last follower
+App/Sources/Sync/SyncServer+Schedules.swift	1	one shot, one pending: a schedule change sent to phones; sending changes nothing
+App/Sources/Sync/SyncServer.swift	8	screen timer 0.1 s while panes stream; pairing code every 10 min; rest one shot or paced
+App/Sources/Team/TeamAnswer.swift	1	bounded: 20 looks at the question, 0.15 s apart, then an error
+App/Sources/Team/TeamBoardSource.swift	2	3 s timer until 15 min after the last request; 15 s timer while an order's check is open
+App/Sources/Terminal/Ghostty/GhosttyHarness.swift	4	one shots at launch, test harness build only: type, act and dump
+App/Sources/Terminal/VT/VTTerminalView.swift	2	cursor blink 0.6 s while focused and seen; autoscroll 15 ms while a drag is held
+App/Sources/Video/VideoEditorBar.swift	1	0.3 s poll until the export ends or tearDown
+App/Sources/Video/VideoJobs.swift	1	bounded: looks every 0.25 s until the job ends or the caller's time is up
+App/Sources/Video/VideoRenderer.swift	2	5 ms wait for the GIF writer until it fails; 0.3 s progress until the export ends
 App/Sources/Workspace/AppController+AccountSwitch.swift	1	table: account switch; the timer ends with the last switch
-App/Sources/Workspace/AppController+AgentSessions.swift	1	before #1209
-App/Sources/Workspace/AppController+AgentTurns.swift	1	before #1209
-App/Sources/Workspace/AppController+Agents.swift	1	before #1209
-App/Sources/Workspace/AppController+PointAtElement.swift	2	before #1209
-App/Sources/Workspace/AppController+PromptOptions.swift	1	before #1209
-App/Sources/Workspace/AppController+SSHAnswer.swift	2	before #1209
-App/Sources/Workspace/AppController+SessionLineage.swift	1	before #1209
-App/Sources/Workspace/AppController+Subagents.swift	1	before #1209
-App/Sources/Workspace/AppController+Tabs.swift	1	before #1209
-App/Sources/Workspace/AppController.swift	1	before #1209
-App/Sources/Workspace/MetadataMonitor.swift	2	before #1209
-App/Sources/Workspace/Pane+Chat.swift	4	before #1209
-App/Sources/Workspace/Pane.swift	2	before #1209
-App/WakeHelper/main.swift	1	before #1209
-Packages/CmdsCore/Sources/CmdsCore/Files/SSHFileConnection.swift	1	before #1209
-Packages/CmdsCore/Sources/CmdsCore/Files/TransferQueue.swift	1	before #1209
-Packages/CmdsCore/Sources/CmdsCore/LocalLLM/OllamaClient.swift	1	before #1209
+App/Sources/Workspace/AppController+AgentSessions.swift	1	table: requested resume; one look pending at a time
+App/Sources/Workspace/AppController+AgentTurns.swift	1	20 s timer while an agent turn is open; ends itself
+App/Sources/Workspace/AppController+Agents.swift	1	one shot, one pending: usage labels drawn 0.25 s after a report
+App/Sources/Workspace/AppController+PointAtElement.swift	2	one shots: Return 0.4 s after the text; the "done" notice after 0.3 s
+App/Sources/Workspace/AppController+PromptOptions.swift	1	bounded: up to 7 looks, 0.15 s apart, for the cursor on the option; then Return
+App/Sources/Workspace/AppController+SSHAnswer.swift	2	table: SSH host that does not answer; a look a second, only reads
+App/Sources/Workspace/AppController+SessionLineage.swift	1	bounded: 5 more reads of the transcript after 1, 2, 4, 8 and 15 s
+App/Sources/Workspace/AppController+Subagents.swift	1	1 s timer while subagents are listed; dropped 20 s after the end or 15 min unseen
+App/Sources/Workspace/AppController+Tabs.swift	1	60 s timer for the app's life, started once: suspends idle background tabs
+App/Sources/Workspace/AppController.swift	1	one shot, one pending: the session saved 2 s after a change; saving sets off no save
+App/Sources/Workspace/MetadataMonitor.swift	2	2 s timer for the app's life, scans every 6 s unwatched; one shot: 2nd scan after 1 s
+App/Sources/Workspace/Pane+Chat.swift	4	one shot: Return after a paste; 0.2 s looks for 10 s at most; two bounded DEBUG waits
+App/Sources/Workspace/Pane.swift	2	one shots: progress cleared 15 s after its last report; a command wait's timeout
+App/WakeHelper/main.swift	1	one shot: the helper exits 60 s after its last connection closed
+Packages/CmdsCore/Sources/CmdsCore/Files/SSHFileConnection.swift	1	bounded: up to 20 looks, 25 ms apart, for the rest of ssh's stderr
+Packages/CmdsCore/Sources/CmdsCore/Files/TransferQueue.swift	1	one shot, one pending: transfer changes told at most every 0.1 s
+Packages/CmdsCore/Sources/CmdsCore/LocalLLM/OllamaClient.swift	1	one shot: the time limit of a request; cancelled when the request ends
 Packages/CmdsCore/Sources/CmdsCore/VT/VTScreenRenderer.swift	2	table: VTScreenRenderer
 Packages/CmdsCore/Sources/CmdsCore/VT/VTSession.swift	2	table: VTSession.exitTold; and the end of synchronized output, a second after it was last set, one at a time
-Packages/CmdsCore/Sources/cmds-cli/Commands.swift	1	before #1209
-Packages/CmdsCore/Sources/cmds-cli/DevToolsCommands.swift	1	before #1209
-Packages/CmdsCore/Sources/cmds-cli/HarnessCommands.swift	1	before #1209
-Packages/CmdsCore/Sources/cmds-cli/MapCommands.swift	2	before #1209
-iOS/Sources/Connection/BluetoothTransport.swift	1	before #1209
-iOS/Sources/Connection/CompanionClient.swift	6	before #1209
-iOS/Sources/Connection/FallbackTransport.swift	1	before #1209
-iOS/Sources/Connection/MockTransport.swift	3	before #1209
-iOS/Sources/Views/AssistantSpeech.swift	1	before #1209
-iOS/Sources/Views/AssistantView.swift	2	before #1209
-iOS/Sources/Views/SchedulesView.swift	1	before #1209
-iOS/Sources/Views/WebPageView.swift	2	before #1209
+Packages/CmdsCore/Sources/cmds-cli/Commands.swift	1	CLI `stats --watch`: every 2 s (0.5 to 3600) until interrupted or a call fails
+Packages/CmdsCore/Sources/cmds-cli/DevToolsCommands.swift	1	CLI `browser console --follow`: every 0.5 s until interrupted or a call fails
+Packages/CmdsCore/Sources/cmds-cli/HarnessCommands.swift	1	bounded: looks every 0.2 s until claude ends, 10 min at most, then ends it
+Packages/CmdsCore/Sources/cmds-cli/MapCommands.swift	2	CLI `--every N` (60 s or more): runs until Ctrl-C; sleeps 30 s at most at a time
+iOS/Sources/Connection/BluetoothTransport.swift	1	one shot: gives up on a found Mac after 5 s; each is tried once per connection
+iOS/Sources/Connection/CompanionClient.swift	6	reconnect 0.5 to 30 s; ping 10 s; history asked again every 3 or 10 s; rest bounded
+iOS/Sources/Connection/FallbackTransport.swift	1	one shots: Bluetooth after 3 s, SSH after 6 s, once each per connection
+iOS/Sources/Connection/MockTransport.swift	3	demo only: 1 s step and 0.2 s test output until close(); one-shot delayed answers
+iOS/Sources/Views/AssistantSpeech.swift	1	bounded: listens for yes or no, a look every 0.15 s for 6 s
+iOS/Sources/Views/AssistantView.swift	2	one shots, demo Mac only: a test request and a test answer after 1 s
+iOS/Sources/Views/SchedulesView.swift	1	redrawn every minute while the schedules sheet is open
+iOS/Sources/Views/WebPageView.swift	2	a tap on Reload; a new-window link opened in the same view; no timer of its own

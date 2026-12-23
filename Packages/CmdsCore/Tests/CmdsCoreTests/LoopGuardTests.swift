@@ -337,4 +337,17 @@ final class LoopGuardTests: XCTestCase {
         let guess = ClaudeAccountLimit(kind: .usageLimit, resetsAt: at(3 * 3600), estimated: true, message: "Usage limit reached")
         XCTAssertEqual(now?.shows(guess), false, "a guessed time is no proof")
     }
+
+    func testADeviceThatCannotBeShutDownIsLeftAlone() {
+        var failures = FailedShutdowns()
+        var tries = 0
+        for _ in 0..<1000 where failures.triesAgain("a") {
+            tries += 1
+            failures.failed("a")
+        }
+        XCTAssertEqual(tries, FailedShutdowns.maxInARow)
+        XCTAssertTrue(failures.triesAgain("b"), "counted for each device")
+        failures.used("a")
+        XCTAssertTrue(failures.triesAgain("a"))
+    }
 }

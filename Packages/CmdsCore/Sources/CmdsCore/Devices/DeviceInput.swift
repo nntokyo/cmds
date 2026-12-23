@@ -93,3 +93,17 @@ public enum DeviceInput {
         }
     }
 }
+
+/// The energy saver's shutdowns that failed: after `maxInARow` a device is left running until a device command uses it
+/// (#1229).
+public struct FailedShutdowns: Equatable, Sendable {
+    public static let maxInARow = 3
+    private var counts: [String: Int] = [:]
+
+    public init() {}
+
+    public func triesAgain(_ id: String) -> Bool { counts[id, default: 0] < Self.maxInARow }
+    public mutating func failed(_ id: String) { counts[id, default: 0] += 1 }
+    /// A device command used it, or it no longer runs.
+    public mutating func used(_ id: String) { counts[id] = nil }
+}
